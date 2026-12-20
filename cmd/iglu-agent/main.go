@@ -37,13 +37,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil))) // journald keeps stdout
-	if err := run(ctx, os.Args[1:], os.Stderr); err != nil {
+	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		slog.Error("the agent stopped", "error", err.Error())
 		os.Exit(1)
 	}
 }
 
-func run(ctx context.Context, args []string, stderr io.Writer) error {
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	fs := flag.NewFlagSet("iglu-agent", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	iglu := fs.String("iglu", "", "the internal listener's URL, https://<Iglu's address on the igloo subnet>:8788")
@@ -51,7 +51,12 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 	keyFile := fs.String("enrol-key-file", "/etc/iglu/enrol.key", "the template-build enrolment key")
 	iface := fs.String("iface", "eth0", "the network interface whose MAC address identifies the igloo")
 	state := fs.String("state", "/var/lib/iglu", "where the agent keeps its certificate and tokens")
+	printVersion := fs.Bool("version", false, "print the agent's version and stop (build-template.sh records it)")
 	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *printVersion {
+		_, err := fmt.Fprintln(stdout, version)
 		return err
 	}
 	u, err := url.Parse(*iglu)

@@ -115,6 +115,8 @@ type Config struct {
 	// Live samples what the live operations console shows (spec §19.5). Nil
 	// while Proxmox is not connected.
 	Live *live.Sampler
+	// Done closes when the server stops, ending open live consoles.
+	Done <-chan struct{}
 	// Mock is true when every external system is simulated (spec §30).
 	Mock bool
 }
@@ -151,6 +153,10 @@ type Server struct {
 	workspace      *workspace.Service
 	live           *live.Sampler
 	liveOpened     openedConsoles
+	liveSeats      live.Seats
+	liveDone       <-chan struct{}
+	liveEvery      time.Duration // zero is live.DeltaEvery; tests shorten it
+	liveRecheck    time.Duration // zero is a minute; tests shorten it
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
@@ -193,6 +199,7 @@ func New(cfg Config) *Server {
 		source:         cfg.Source,
 		workspace:      cfg.Workspace,
 		live:           cfg.Live,
+		liveDone:       cfg.Done,
 		environment:    cfg.Environment,
 		stepUpWindow:   cfg.StepUpWindow,
 		providers:      cfg.Providers,

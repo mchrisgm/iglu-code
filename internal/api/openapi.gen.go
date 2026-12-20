@@ -3010,6 +3010,15 @@ type AttachGroupPolicyJSONBody struct {
 	Policy openapi_types.UUID `json:"policy"`
 }
 
+// GetLiveStreamParams defines parameters for GetLiveStream.
+type GetLiveStreamParams struct {
+	// Topics Comma-separated topics; igloos, host and events when left out.
+	Topics *string `form:"topics,omitempty" json:"topics,omitempty"`
+
+	// Hidden Send deltas every 15 seconds instead of every 2.
+	Hidden *bool `form:"hidden,omitempty" json:"hidden,omitempty"`
+}
+
 // PutOverrideJSONBody defines body for PutOverride for application/json ContentType.
 type PutOverrideJSONBody struct {
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
@@ -3691,9 +3700,15 @@ type ServerInterface interface {
 	// ListIglooOrphans Containers tagged iglu that no igloo owns.
 	// (GET /api/admin/igloos/orphans)
 	ListIglooOrphans(w http.ResponseWriter, r *http.Request)
+	// GetLiveSocket The live operations console's WebSocket.
+	// (GET /api/admin/live)
+	GetLiveSocket(w http.ResponseWriter, r *http.Request)
 	// GetLiveSnapshot Everything the live operations console shows, now.
 	// (GET /api/admin/live/snapshot)
 	GetLiveSnapshot(w http.ResponseWriter, r *http.Request)
+	// GetLiveStream The live console as Server-Sent Events, the WebSocket's fallback.
+	// (GET /api/admin/live/stream)
+	GetLiveStream(w http.ResponseWriter, r *http.Request, params GetLiveStreamParams)
 	// ListOverrides Every user override.
 	// (GET /api/admin/overrides)
 	ListOverrides(w http.ResponseWriter, r *http.Request)
@@ -5119,11 +5134,71 @@ func (siw *ServerInterfaceWrapper) ListIglooOrphans(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetLiveSocket operation middleware
+func (siw *ServerInterfaceWrapper) GetLiveSocket(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLiveSocket(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetLiveSnapshot operation middleware
 func (siw *ServerInterfaceWrapper) GetLiveSnapshot(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetLiveSnapshot(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetLiveStream operation middleware
+func (siw *ServerInterfaceWrapper) GetLiveStream(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetLiveStreamParams
+
+	// ------------- Optional query parameter "topics" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "topics", r.URL.Query(), &params.Topics, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "topics"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "topics", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "hidden" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "hidden", r.URL.Query(), &params.Hidden, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "hidden"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hidden", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetLiveStream(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -8189,6 +8264,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-assignments/people", wrapper.FindPeopleForRoles)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/role-assignments/{id}", wrapper.DeleteRoleAssignment)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/orphans", wrapper.ListIglooOrphans)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/live", wrapper.GetLiveSocket)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/live/stream", wrapper.GetLiveStream)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/live/snapshot", wrapper.GetLiveSnapshot)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/admins", wrapper.ListAdmins)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/warnings", wrapper.ListAdminWarnings)
@@ -10758,6 +10835,77 @@ func (response ListIglooOrphans403JSONResponse) VisitListIglooOrphansResponse(w 
 	return err
 }
 
+type GetLiveSocketRequestObject struct {
+}
+
+type GetLiveSocketResponseObject interface {
+	VisitGetLiveSocketResponse(w http.ResponseWriter) error
+}
+
+type GetLiveSocket101Response struct {
+}
+
+func (response GetLiveSocket101Response) VisitGetLiveSocketResponse(w http.ResponseWriter) error {
+	w.WriteHeader(101)
+	return nil
+}
+
+type GetLiveSocket401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetLiveSocket401JSONResponse) VisitGetLiveSocketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSocket403JSONResponse Error
+
+func (response GetLiveSocket403JSONResponse) VisitGetLiveSocketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSocket429JSONResponse Error
+
+func (response GetLiveSocket429JSONResponse) VisitGetLiveSocketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveSocket503JSONResponse Error
+
+func (response GetLiveSocket503JSONResponse) VisitGetLiveSocketResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetLiveSnapshotRequestObject struct {
 }
 
@@ -10810,6 +10958,127 @@ func (response GetLiveSnapshot403JSONResponse) VisitGetLiveSnapshotResponse(w ht
 type GetLiveSnapshot503JSONResponse Error
 
 func (response GetLiveSnapshot503JSONResponse) VisitGetLiveSnapshotResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveStreamRequestObject struct {
+	Params GetLiveStreamParams
+}
+
+type GetLiveStreamResponseObject interface {
+	VisitGetLiveStreamResponse(w http.ResponseWriter) error
+}
+
+type GetLiveStream200TexteventStreamResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetLiveStream200TexteventStreamResponse) VisitGetLiveStreamResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		// If w doesn't support flushing, fall back to io.Copy.
+		_, err := io.Copy(w, response.Body)
+		return err
+	}
+	// text/event-stream messages are typically small; use a
+	// modest buffer and flush after each chunk so clients see
+	// events immediately instead of waiting on OS buffering.
+	buf := make([]byte, 4096)
+	for {
+		n, err := response.Body.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+			flusher.Flush()
+		}
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+type GetLiveStream400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetLiveStream400JSONResponse) VisitGetLiveStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveStream401JSONResponse Error
+
+func (response GetLiveStream401JSONResponse) VisitGetLiveStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveStream403JSONResponse Error
+
+func (response GetLiveStream403JSONResponse) VisitGetLiveStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveStream429JSONResponse Error
+
+func (response GetLiveStream429JSONResponse) VisitGetLiveStreamResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetLiveStream503JSONResponse Error
+
+func (response GetLiveStream503JSONResponse) VisitGetLiveStreamResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -18238,9 +18507,15 @@ type StrictServerInterface interface {
 	// ListIglooOrphans Containers tagged iglu that no igloo owns.
 	// (GET /api/admin/igloos/orphans)
 	ListIglooOrphans(ctx context.Context, request ListIglooOrphansRequestObject) (ListIglooOrphansResponseObject, error)
+	// GetLiveSocket The live operations console's WebSocket.
+	// (GET /api/admin/live)
+	GetLiveSocket(ctx context.Context, request GetLiveSocketRequestObject) (GetLiveSocketResponseObject, error)
 	// GetLiveSnapshot Everything the live operations console shows, now.
 	// (GET /api/admin/live/snapshot)
 	GetLiveSnapshot(ctx context.Context, request GetLiveSnapshotRequestObject) (GetLiveSnapshotResponseObject, error)
+	// GetLiveStream The live console as Server-Sent Events, the WebSocket's fallback.
+	// (GET /api/admin/live/stream)
+	GetLiveStream(ctx context.Context, request GetLiveStreamRequestObject) (GetLiveStreamResponseObject, error)
 	// ListOverrides Every user override.
 	// (GET /api/admin/overrides)
 	ListOverrides(ctx context.Context, request ListOverridesRequestObject) (ListOverridesResponseObject, error)
@@ -19607,6 +19882,30 @@ func (sh *strictHandler) ListIglooOrphans(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// GetLiveSocket operation middleware
+func (sh *strictHandler) GetLiveSocket(w http.ResponseWriter, r *http.Request) {
+	var request GetLiveSocketRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetLiveSocket(ctx, request.(GetLiveSocketRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLiveSocket")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLiveSocketResponseObject); ok {
+		if err := validResponse.VisitGetLiveSocketResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetLiveSnapshot operation middleware
 func (sh *strictHandler) GetLiveSnapshot(w http.ResponseWriter, r *http.Request) {
 	var request GetLiveSnapshotRequestObject
@@ -19624,6 +19923,32 @@ func (sh *strictHandler) GetLiveSnapshot(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetLiveSnapshotResponseObject); ok {
 		if err := validResponse.VisitGetLiveSnapshotResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetLiveStream operation middleware
+func (sh *strictHandler) GetLiveStream(w http.ResponseWriter, r *http.Request, params GetLiveStreamParams) {
+	var request GetLiveStreamRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetLiveStream(ctx, request.(GetLiveStreamRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetLiveStream")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetLiveStreamResponseObject); ok {
+		if err := validResponse.VisitGetLiveStreamResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
