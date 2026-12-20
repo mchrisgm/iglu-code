@@ -78,6 +78,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Policies:       policies.New(pool),
 		EgressSets:     egress.NewSets(pool),
 		Registries:     packages.NewRegistries(pool),
+		CABundles:      packages.NewCABundles(pool),
 		Profiles:       packages.NewProfiles(pool),
 		Overrides:      overrides.New(pool),
 		AccessRequests: accessrequests.New(pool),

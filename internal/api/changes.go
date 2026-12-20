@@ -117,6 +117,9 @@ var governedOperations = map[string]governedOp{
 	"CreatePackageRegistry": {kind: "package_registry"},
 	"ChangePackageRegistry": {kind: "package_registry", target: 4, view: own},
 	"DeletePackageRegistry": {kind: "package_registry", target: 4, view: own},
+	"CreateCABundle":        {kind: "ca_bundle"},
+	"ChangeCABundle":        {kind: "ca_bundle", target: 4, view: own},
+	"DeleteCABundle":        {kind: "ca_bundle", target: 4, view: own},
 	"CreatePackageProfile":  {kind: "package_profile"},
 	"ChangePackageProfile":  {kind: "package_profile", target: 4, view: own},
 	"DeletePackageProfile":  {kind: "package_profile", target: 4, view: own},
@@ -460,7 +463,7 @@ var kindNames = map[string]string{
 	"policy": "a policy", "group_policies": "a group's policies", "override": "a person's override",
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
 	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members",
-	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile",
+	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle",
 }
 
 // changeSummary says what a request changes in words: "A change to a policy."
