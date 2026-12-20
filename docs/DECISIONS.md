@@ -4691,3 +4691,17 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **End of life**: the 90-day warning is bold text with the days left, not a colour
   alone. The report (versions by group, deprecated and blocked use) is 20d2.
 
+## D-419: The runtime report (§12.22)
+
+- **Permission**: `igloos.read_all`, not `policies.read`, because it names igloos and
+  their owners. It covers the owners that permission reaches (global, cost centres or
+  groups, the same filter as the users list), so a scoped helpdesk sees only its people.
+- **By group** uses `member_groups_of`: direct members and members through linked Entra
+  or GitHub groups, without walking up to parent groups. An igloo counts in each of its
+  owner's groups; owners in no group are not listed by group but still appear under
+  deprecated or blocked use.
+- **End of life** comes from the catalogue the page already reads: published, not
+  blocked, end of life 90 days away or less, including past dates. No extra query.
+- **Mock**: no igloo has runtimes installed until 20e, so the usage sections show their
+  empty states; a Go test covers the queries with installed runtimes.
+

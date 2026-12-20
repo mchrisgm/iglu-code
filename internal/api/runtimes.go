@@ -11,6 +11,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 )
 
@@ -244,3 +245,42 @@ func runtimeRow(r runtimes.Runtime) RuntimeVersion {
 func (r refused) VisitSetRuntimeStatusResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitImportRuntimeResponse(w http.ResponseWriter) error       { return r.write(w) }
 func (r refused) VisitCheckRuntimeUpdatesResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// GetRuntimeReport reports which runtime versions the igloos the caller's
+// igloos.read_all reaches have installed (spec §12.22).
+func (s *Server) GetRuntimeReport(ctx context.Context, _ GetRuntimeReportRequestObject) (GetRuntimeReportResponseObject, error) {
+	out := GetRuntimeReport200JSONResponse{ByGroup: []RuntimeGroupUse{}, AtRisk: []RuntimeIglooAtRisk{}}
+	if s.runtimes == nil {
+		return out, nil
+	}
+	me, _ := currentSession(ctx)
+	held, err := s.roles.Effective(ctx, me.UserID, me.Admin())
+	if err != nil {
+		return nil, err
+	}
+	var reach runtimes.Reach
+	var scopes []roles.Scope
+	reach.Everywhere, reach.CostCentres, scopes = held.Reach("igloos.read_all")
+	if reach.Groups, err = s.roles.GroupsIn(ctx, scopes); err != nil {
+		return nil, err
+	}
+	report, err := s.runtimes.Report(ctx, reach)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range report.ByGroup {
+		out.ByGroup = append(out.ByGroup, RuntimeGroupUse{GroupId: g.GroupID.Bytes, GroupName: g.GroupName, Lang: g.Lang, Version: g.Version, Igloos: int(g.Igloos)})
+	}
+	for _, a := range report.AtRisk {
+		row := RuntimeIglooAtRisk{IglooId: a.IglooID.Bytes, IglooName: a.IglooName, OwnerId: a.OwnerID.Bytes, OwnerName: a.OwnerName,
+			Lang: a.Lang, Version: a.Version, Status: RuntimeStatus(a.Status)}
+		if a.EolDate.Valid {
+			row.EolDate = &openapi_types.Date{Time: a.EolDate.Time}
+		}
+		if a.BlockedAt.Valid {
+			row.BlockedAt = &a.BlockedAt.Time
+		}
+		out.AtRisk = append(out.AtRisk, row)
+	}
+	return out, nil
+}

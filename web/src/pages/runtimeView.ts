@@ -1,4 +1,4 @@
-import type { AvailableRuntime, RuntimeStatus, RuntimeVersion } from '../api/client'
+import type { AvailableRuntime, RuntimeGroupUse, RuntimeStatus, RuntimeVersion } from '../api/client'
 
 const names: Record<string, string> = { python: 'Python', node: 'Node.js', java: 'Java (Temurin)', go: 'Go', r: 'R', dotnet: '.NET', rust: 'Rust' }
 
@@ -61,4 +61,26 @@ export function readChecksum(text: string): { sha256: string } | { sha512: strin
   if (t.length === 64) return { sha256: t.toLowerCase() }
   if (t.length === 128) return { sha512: t.toLowerCase() }
   return undefined
+}
+
+/** Published versions whose end of life is 90 days away or less (or past), soonest first. */
+export function endingSoon(versions: RuntimeVersion[], now: Date): (RuntimeVersion & { days: number })[] {
+  return versions
+    .filter((v) => v.published && v.status !== 'blocked')
+    .flatMap((v) => {
+      const days = daysToEOL(v.eol_date, now)
+      return eolSoon(days) && days !== undefined ? [{ ...v, days }] : []
+    })
+    .sort((a, b) => a.days - b.days)
+}
+
+/** The report's rows by group, in the order the server sends them. */
+export function usageByGroup(rows: RuntimeGroupUse[]): { id: string; name: string; rows: RuntimeGroupUse[] }[] {
+  const groups = new Map<string, { id: string; name: string; rows: RuntimeGroupUse[] }>()
+  for (const r of rows) {
+    const g = groups.get(r.group_id)
+    if (g) g.rows.push(r)
+    else groups.set(r.group_id, { id: r.group_id, name: r.group_name, rows: [r] })
+  }
+  return [...groups.values()]
 }

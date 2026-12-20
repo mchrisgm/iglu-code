@@ -854,3 +854,12 @@
   font-size: var(--text-sm);
   color: var(--color-text-secondary);
 }
+
+.runtimes__usage + .runtimes__usage {
+  margin-top: var(--space-4);
+}
+
+.runtimes__usage h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}

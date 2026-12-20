@@ -397,4 +397,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   builds upstream offers, ready to import (.NET with its SHA-512, which imports
   accept; R without a checksum, since Posit publishes none). The **Admin → Runtimes**
   page shows the catalogue with end-of-life warnings and scans, checks upstream,
-  imports and publishes.
+  imports and publishes; its **Report** lists igloos on deprecated or blocked
+  versions, versions ending within 90 days and versions in use by group.

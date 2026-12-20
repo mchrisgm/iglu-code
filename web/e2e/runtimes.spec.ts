@@ -64,3 +64,18 @@ test('an auditor reads runtimes but cannot change or import them', async ({ page
   await expect(versionRow(page, 'Python', '3.12.8')).toContainText('Current')
   await expect(page.getByRole('button', { name: /^(Block|Deprecate|Make|Publish|Check for updates)/ })).toHaveCount(0)
 })
+
+test('the runtime report shows what needs attention', async ({ page }, testInfo) => {
+  await signInAs(page, 'Microsoft', 'Erin Evans')
+  await page.goto('/admin/runtimes')
+  await page.getByRole('link', { name: 'Report' }).click()
+  await expect(page.getByRole('heading', { name: 'Runtime report', level: 1 })).toBeVisible()
+  // The mock's Node 20.18.1 ended in April 2026; no igloo has runtimes installed yet.
+  await expect(page.getByRole('list', { name: 'End of life within 90 days' })).toContainText('Node.js 20.18.1')
+  await expect(page.getByText('No igloo has a deprecated or blocked version installed.')).toBeVisible()
+  await expect(page.getByText('No versions in use yet')).toBeVisible()
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'runtime-report', testInfo.project.name)
+})

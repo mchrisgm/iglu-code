@@ -50,6 +50,125 @@ func (q *Queries) ImportRuntime(ctx context.Context, arg ImportRuntimeParams) (i
 	return result.RowsAffected(), nil
 }
 
+const runtimeIgloosAtRisk = `-- name: RuntimeIgloosAtRisk :many
+SELECT i.id AS igloo_id, i.name AS igloo_name, u.id AS owner_id, u.display_name AS owner_name,
+       ir.lang, ir.version, r.status, r.eol_date, r.blocked_at
+FROM igloo_runtimes ir
+JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
+JOIN igloos i ON i.id = ir.igloo_id
+JOIN users u ON u.id = i.owner_id
+WHERE r.status IN ('deprecated', 'blocked')
+  AND ($1::bool OR u.cost_centre = ANY($2::text[])
+       OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS m WHERE m = ANY($3::uuid[])))
+ORDER BY r.status = 'blocked' DESC, ir.lang, ir.version, u.display_name, i.name
+`
+
+type RuntimeIgloosAtRiskParams struct {
+	Everywhere  bool
+	CostCentres []string
+	Groups      []pgtype.UUID
+}
+
+type RuntimeIgloosAtRiskRow struct {
+	IglooID   pgtype.UUID
+	IglooName string
+	OwnerID   pgtype.UUID
+	OwnerName string
+	Lang      string
+	Version   string
+	Status    string
+	EolDate   pgtype.Date
+	BlockedAt pgtype.Timestamptz
+}
+
+// Igloos with a deprecated or blocked version installed, blocked first, for
+// the owners a role reaches (as RuntimeUseByGroup).
+func (q *Queries) RuntimeIgloosAtRisk(ctx context.Context, arg RuntimeIgloosAtRiskParams) ([]RuntimeIgloosAtRiskRow, error) {
+	rows, err := q.db.Query(ctx, runtimeIgloosAtRisk, arg.Everywhere, arg.CostCentres, arg.Groups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RuntimeIgloosAtRiskRow
+	for rows.Next() {
+		var i RuntimeIgloosAtRiskRow
+		if err := rows.Scan(
+			&i.IglooID,
+			&i.IglooName,
+			&i.OwnerID,
+			&i.OwnerName,
+			&i.Lang,
+			&i.Version,
+			&i.Status,
+			&i.EolDate,
+			&i.BlockedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const runtimeUseByGroup = `-- name: RuntimeUseByGroup :many
+SELECT g.id AS group_id, g.name AS group_name, ir.lang, ir.version, count(DISTINCT ir.igloo_id) AS igloos
+FROM igloo_runtimes ir
+JOIN igloos i ON i.id = ir.igloo_id
+JOIN users u ON u.id = i.owner_id
+CROSS JOIN LATERAL member_groups_of(u.id) AS mg(group_id)
+JOIN groups g ON g.id = mg.group_id
+WHERE $1::bool OR u.cost_centre = ANY($2::text[])
+   OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS m WHERE m = ANY($3::uuid[]))
+GROUP BY g.id, g.name, ir.lang, ir.version
+ORDER BY g.name, g.id, ir.lang, ir.version
+`
+
+type RuntimeUseByGroupParams struct {
+	Everywhere  bool
+	CostCentres []string
+	Groups      []pgtype.UUID
+}
+
+type RuntimeUseByGroupRow struct {
+	GroupID   pgtype.UUID
+	GroupName string
+	Lang      string
+	Version   string
+	Igloos    int64
+}
+
+// Igloos with each version installed, per group of their owners, for the
+// owners a role reaches: everyone (@everywhere), some cost centres or some
+// groups (spec §12.22 report). An igloo counts in every group its owner is in.
+func (q *Queries) RuntimeUseByGroup(ctx context.Context, arg RuntimeUseByGroupParams) ([]RuntimeUseByGroupRow, error) {
+	rows, err := q.db.Query(ctx, runtimeUseByGroup, arg.Everywhere, arg.CostCentres, arg.Groups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RuntimeUseByGroupRow
+	for rows.Next() {
+		var i RuntimeUseByGroupRow
+		if err := rows.Scan(
+			&i.GroupID,
+			&i.GroupName,
+			&i.Lang,
+			&i.Version,
+			&i.Igloos,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const runtimes = `-- name: Runtimes :many
 SELECT r.lang, r.version, r.status, r.artifact_ref, r.sha256, r.signature_ok, r.eol_date, r.notes,
        r.published_at, r.published_by, r.blocked_at, r.created_at, r.scan_json, r.scanned_at,

@@ -2467,6 +2467,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/runtimes/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report which runtime versions igloos use.
+         * @description Needs `igloos.read_all` for any part of the organisation, and covers
+         *     the igloos of the owners that role reaches (spec §12.22, Admin →
+         *     Runtimes → Report): versions installed by group (an igloo counts in
+         *     each group its owner belongs to) and the igloos on deprecated or
+         *     blocked versions, blocked first. Upcoming end-of-life dates are in the
+         *     catalogue (`GET /api/admin/runtimes`).
+         */
+        get: operations["getRuntimeReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/runtimes/updates": {
         parameters: {
             query?: never;
@@ -2786,6 +2811,34 @@ export interface components {
              */
             scanned_at?: string;
             vulnerabilities?: components["schemas"]["TemplateVulnerabilities"];
+        };
+        /** @description How many igloos of one group's members have a runtime version installed. */
+        RuntimeGroupUse: {
+            /** Format: uuid */
+            group_id: string;
+            group_name: string;
+            lang: string;
+            version: string;
+            igloos: number;
+        };
+        /** @description An igloo with a deprecated or blocked runtime version installed. */
+        RuntimeIglooAtRisk: {
+            /** Format: uuid */
+            igloo_id: string;
+            igloo_name: string;
+            /** Format: uuid */
+            owner_id: string;
+            owner_name: string;
+            lang: string;
+            version: string;
+            status: components["schemas"]["RuntimeStatus"];
+            /** Format: date */
+            eol_date?: string;
+            /**
+             * Format: date-time
+             * @description When the version was first blocked; its grace period counts from here.
+             */
+            blocked_at?: string;
         };
         /**
          * @description A version an upstream index offers, ready to import as it is. It has
@@ -7718,6 +7771,31 @@ export interface operations {
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             502: components["responses"]["Error"];
+        };
+    };
+    getRuntimeReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        by_group: components["schemas"]["RuntimeGroupUse"][];
+                        at_risk: components["schemas"]["RuntimeIglooAtRisk"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     checkRuntimeUpdates: {

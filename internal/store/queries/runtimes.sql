@@ -34,3 +34,32 @@ ON CONFLICT (lang, version) DO UPDATE SET artifact_ref = EXCLUDED.artifact_ref, 
     signature_ok = EXCLUDED.signature_ok, eol_date = EXCLUDED.eol_date, notes = EXCLUDED.notes,
     scan_json = EXCLUDED.scan_json, scanned_at = EXCLUDED.scanned_at
 WHERE runtimes.published_at IS NULL;
+
+-- name: RuntimeUseByGroup :many
+-- Igloos with each version installed, per group of their owners, for the
+-- owners a role reaches: everyone (@everywhere), some cost centres or some
+-- groups (spec §12.22 report). An igloo counts in every group its owner is in.
+SELECT g.id AS group_id, g.name AS group_name, ir.lang, ir.version, count(DISTINCT ir.igloo_id) AS igloos
+FROM igloo_runtimes ir
+JOIN igloos i ON i.id = ir.igloo_id
+JOIN users u ON u.id = i.owner_id
+CROSS JOIN LATERAL member_groups_of(u.id) AS mg(group_id)
+JOIN groups g ON g.id = mg.group_id
+WHERE @everywhere::bool OR u.cost_centre = ANY(@cost_centres::text[])
+   OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS m WHERE m = ANY(@groups::uuid[]))
+GROUP BY g.id, g.name, ir.lang, ir.version
+ORDER BY g.name, g.id, ir.lang, ir.version;
+
+-- name: RuntimeIgloosAtRisk :many
+-- Igloos with a deprecated or blocked version installed, blocked first, for
+-- the owners a role reaches (as RuntimeUseByGroup).
+SELECT i.id AS igloo_id, i.name AS igloo_name, u.id AS owner_id, u.display_name AS owner_name,
+       ir.lang, ir.version, r.status, r.eol_date, r.blocked_at
+FROM igloo_runtimes ir
+JOIN runtimes r ON r.lang = ir.lang AND r.version = ir.version
+JOIN igloos i ON i.id = ir.igloo_id
+JOIN users u ON u.id = i.owner_id
+WHERE r.status IN ('deprecated', 'blocked')
+  AND (@everywhere::bool OR u.cost_centre = ANY(@cost_centres::text[])
+       OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS m WHERE m = ANY(@groups::uuid[])))
+ORDER BY r.status = 'blocked' DESC, ir.lang, ir.version, u.display_name, i.name;

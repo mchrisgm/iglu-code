@@ -106,6 +106,7 @@ var adminOperations = map[string]roles.Permission{
 	"SetRuntimeStatus":    "settings.manage",
 	"ImportRuntime":       "settings.manage",
 	"CheckRuntimeUpdates": "settings.manage",
+	"GetRuntimeReport":    "igloos.read_all",
 
 	// Registries hold addresses and Key Vault secret names, never secrets.
 	"ListPackageRegistries":  "policies.read",
@@ -134,7 +135,7 @@ var adminOperations = map[string]roles.Permission{
 var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "GetSettingsRegistry": true, "ListGroups": true, "CreateGroup": true,
 	"ListPolicies": true, "GetPolicy": true, "ListEgressSets": true, "GetEgressSet": true,
 	"ListPackageRegistries": true, "GetPackageRegistry": true, "ListCABundles": true, "GetCABundle": true,
-	"ListTemplates": true, "ListRuntimes": true,
+	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true}
 
 // ownerOperations are what owning a group opens without any role (spec

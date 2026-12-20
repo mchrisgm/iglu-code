@@ -8,7 +8,7 @@ with `runtimes.defaults` picked first and `runtimes.auto_patch` for patch releas
 
 This page grows as the feature does. Today the catalogue, its API, the statuses below,
 importing with checksum and signature checks and a scan, checking upstream for new
-versions and the admin page are there; the report and installing in igloos follow
+versions, the admin page and its report are there; installing in igloos follows
 (STATUS row 20).
 
 ## The admin page
@@ -34,6 +34,22 @@ With `settings.manage` the page also has:
   `templates.vuln_block_severity`, with the server's reason in the dialog.
 
 Each change asks for a recent sign-in first, like other admin changes.
+
+### The report
+
+**Report** on the page (Admin → Runtimes → Report) is for anyone with
+`igloos.read_all`, and covers the igloos of the people that permission reaches
+(everyone, or some cost centres or groups). `GET /api/admin/runtimes/report` serves it.
+It shows:
+
+- igloos with a **deprecated or blocked** version installed, blocked first, with the
+  owner and when the block started (its grace period counts from then);
+- published versions whose **end of life** is 90 days away or less, or already past,
+  soonest first, with how many igloos have them;
+- the versions **in use by group**. An igloo counts in every group its owner belongs to,
+  directly or through a linked Entra or GitHub group.
+
+Until igloos install runtimes (STATUS row 20e) the usage sections are empty.
 
 ## The catalogue
 

@@ -2033,6 +2033,29 @@ type RoleRef struct {
 	Name string             `json:"name"`
 }
 
+// RuntimeGroupUse How many igloos of one group's members have a runtime version installed.
+type RuntimeGroupUse struct {
+	GroupId   openapi_types.UUID `json:"group_id"`
+	GroupName string             `json:"group_name"`
+	Igloos    int                `json:"igloos"`
+	Lang      string             `json:"lang"`
+	Version   string             `json:"version"`
+}
+
+// RuntimeIglooAtRisk An igloo with a deprecated or blocked runtime version installed.
+type RuntimeIglooAtRisk struct {
+	// BlockedAt When the version was first blocked; its grace period counts from here.
+	BlockedAt *time.Time          `json:"blocked_at,omitempty"`
+	EolDate   *openapi_types.Date `json:"eol_date,omitempty"`
+	IglooId   openapi_types.UUID  `json:"igloo_id"`
+	IglooName string              `json:"igloo_name"`
+	Lang      string              `json:"lang"`
+	OwnerId   openapi_types.UUID  `json:"owner_id"`
+	OwnerName string              `json:"owner_name"`
+	Status    RuntimeStatus       `json:"status"`
+	Version   string              `json:"version"`
+}
+
 // RuntimeStatus defines model for RuntimeStatus.
 type RuntimeStatus string
 
@@ -3410,6 +3433,9 @@ type ServerInterface interface {
 	// ImportRuntime Import a runtime version into the runtime store.
 	// (POST /api/admin/runtimes/import)
 	ImportRuntime(w http.ResponseWriter, r *http.Request)
+	// GetRuntimeReport Report which runtime versions igloos use.
+	// (GET /api/admin/runtimes/report)
+	GetRuntimeReport(w http.ResponseWriter, r *http.Request)
 	// CheckRuntimeUpdates Check the upstream release indexes for new runtime versions.
 	// (POST /api/admin/runtimes/updates)
 	CheckRuntimeUpdates(w http.ResponseWriter, r *http.Request)
@@ -5451,6 +5477,20 @@ func (siw *ServerInterfaceWrapper) ImportRuntime(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ImportRuntime(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRuntimeReport operation middleware
+func (siw *ServerInterfaceWrapper) GetRuntimeReport(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRuntimeReport(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -7627,6 +7667,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates", wrapper.ListTemplates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes", wrapper.ListRuntimes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/import", wrapper.ImportRuntime)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/runtimes/report", wrapper.GetRuntimeReport)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/runtimes/updates", wrapper.CheckRuntimeUpdates)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/runtimes/{lang}/{version}/status", wrapper.SetRuntimeStatus)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/templates/{template}/versions/{version}/status", wrapper.SetTemplateStatus)
@@ -12502,6 +12543,58 @@ func (response ImportRuntime502JSONResponse) VisitImportRuntimeResponse(w http.R
 	return err
 }
 
+type GetRuntimeReportRequestObject struct {
+}
+
+type GetRuntimeReportResponseObject interface {
+	VisitGetRuntimeReportResponse(w http.ResponseWriter) error
+}
+
+type GetRuntimeReport200JSONResponse struct {
+	AtRisk  []RuntimeIglooAtRisk `json:"at_risk"`
+	ByGroup []RuntimeGroupUse    `json:"by_group"`
+}
+
+func (response GetRuntimeReport200JSONResponse) VisitGetRuntimeReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRuntimeReport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetRuntimeReport401JSONResponse) VisitGetRuntimeReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRuntimeReport403JSONResponse Error
+
+func (response GetRuntimeReport403JSONResponse) VisitGetRuntimeReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CheckRuntimeUpdatesRequestObject struct {
 }
 
@@ -17205,6 +17298,9 @@ type StrictServerInterface interface {
 	// ImportRuntime Import a runtime version into the runtime store.
 	// (POST /api/admin/runtimes/import)
 	ImportRuntime(ctx context.Context, request ImportRuntimeRequestObject) (ImportRuntimeResponseObject, error)
+	// GetRuntimeReport Report which runtime versions igloos use.
+	// (GET /api/admin/runtimes/report)
+	GetRuntimeReport(ctx context.Context, request GetRuntimeReportRequestObject) (GetRuntimeReportResponseObject, error)
 	// CheckRuntimeUpdates Check the upstream release indexes for new runtime versions.
 	// (POST /api/admin/runtimes/updates)
 	CheckRuntimeUpdates(ctx context.Context, request CheckRuntimeUpdatesRequestObject) (CheckRuntimeUpdatesResponseObject, error)
@@ -19391,6 +19487,30 @@ func (sh *strictHandler) ImportRuntime(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ImportRuntimeResponseObject); ok {
 		if err := validResponse.VisitImportRuntimeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRuntimeReport operation middleware
+func (sh *strictHandler) GetRuntimeReport(w http.ResponseWriter, r *http.Request) {
+	var request GetRuntimeReportRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRuntimeReport(ctx, request.(GetRuntimeReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRuntimeReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRuntimeReportResponseObject); ok {
+		if err := validResponse.VisitGetRuntimeReportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

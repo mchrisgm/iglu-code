@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeVersion } from '../api/client'
-import { byLang, changesFrom, daysToEOL, eolSoon, langName, offeredChecksum, readChecksum } from './runtimeView'
+import { byLang, changesFrom, daysToEOL, endingSoon, eolSoon, langName, offeredChecksum, readChecksum, usageByGroup } from './runtimeView'
 
 const v = (lang: string, version: string, extra: Partial<RuntimeVersion> = {}): RuntimeVersion => ({
   lang,
@@ -44,5 +44,29 @@ describe('runtime view', () => {
     expect(readChecksum('z'.repeat(64))).toBeUndefined()
     expect(offeredChecksum({ lang: 'r', version: '4.6.2', url: 'u', notes_url: 'n' })).toEqual({})
     expect(offeredChecksum({ lang: 'dotnet', version: '10', url: 'u', notes_url: 'n', sha512: 'f' })).toEqual({ sha512: 'f' })
+  })
+
+  it('lists published versions ending within 90 days, soonest first', () => {
+    const now = new Date(2026, 11, 20)
+    const got = endingSoon(
+      [
+        v('node', '22.12.0', { eol_date: '2027-03-01' }),
+        v('node', '20.18.1', { eol_date: '2026-04-30' }),
+        v('python', '3.11.11', { eol_date: '2027-10-31' }),
+        v('python', '3.10.1', { eol_date: '2027-01-01', published: false }),
+        v('python', '3.9.1', { eol_date: '2026-01-01', status: 'blocked' }),
+      ],
+      now,
+    )
+    expect(got.map((r) => `${r.version} ${r.days}`)).toEqual(['20.18.1 -234', '22.12.0 71'])
+  })
+
+  it('groups report rows by group', () => {
+    const rows = [
+      { group_id: 'g1', group_name: 'Quant', lang: 'python', version: '3.12.8', igloos: 2 },
+      { group_id: 'g1', group_name: 'Quant', lang: 'node', version: '22.12.0', igloos: 1 },
+      { group_id: 'g2', group_name: 'Data', lang: 'python', version: '3.12.8', igloos: 4 },
+    ]
+    expect(usageByGroup(rows).map((g) => `${g.name} ${g.rows.length}`)).toEqual(['Quant 2', 'Data 1'])
   })
 })

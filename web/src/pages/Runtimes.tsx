@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useOutletContext } from 'react-router'
+import { Link, useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type AvailableRuntime, type Me, type RuntimeStatus, type RuntimeVersion } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import './shell.css'
@@ -128,6 +128,13 @@ export function Runtimes() {
       <p className="page__hint">
         The language and tool versions igloos can install. An imported version is offered to igloos once it is published as current or supported. Policies choose from these with runtimes.allowed.
       </p>
+      {me.permissions.includes('igloos.read_all') && (
+        <p className="page__actions">
+          <Link to="/admin/runtimes/report" className="btn btn--secondary" data-tour="runtimes-report">
+            Report
+          </Link>
+        </p>
+      )}
       {canManage && (
         <section className="runtimes__updates" aria-labelledby="runtime-updates" data-tour="runtimes-updates">
           <div className="runtimes__head">

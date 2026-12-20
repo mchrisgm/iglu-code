@@ -130,3 +130,28 @@ func TestCheckingForRuntimeUpdatesNeedsSettingsManage(t *testing.T) {
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestTheRuntimeReportNeedsIgloosReadAll(t *testing.T) {
+	s, pool := authServer(t)
+	erin := signIn(t, s, "microsoft", "erin") // auditor: viewer's igloos.read_all, firm-wide
+	dave := signIn(t, s, "microsoft", "dave") // no role
+	s.runtimes = runtimes.New(pool)
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO runtimes (lang, version, status, sha256, blocked_at) VALUES ('python', '3.12.7', 'blocked', repeat('b', 64), now());
+		INSERT INTO groups (name) VALUES ('Quant');
+		INSERT INTO group_members (group_id, user_id) SELECT g.id, u.id FROM groups g, users u WHERE g.name = 'Quant' AND u.display_name LIKE 'Dave%';
+		INSERT INTO igloos (owner_id, name, template_id, template_version, settings_json)
+			SELECT id, 'dave-one', 'base', '1', '{}' FROM users WHERE display_name LIKE 'Dave%';
+		INSERT INTO igloo_runtimes (igloo_id, lang, version, source) SELECT id, 'python', '3.12.7', 'policy' FROM igloos WHERE name = 'dave-one'`); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/api/admin/runtimes/report"
+	if rec := send(s, http.MethodGet, path, "", dave); rec.Code != http.StatusForbidden {
+		t.Errorf("no role: %d %s", rec.Code, rec.Body)
+	}
+	got := decode[GetRuntimeReport200JSONResponse](t, send(s, http.MethodGet, path, "", erin))
+	if len(got.ByGroup) != 1 || got.ByGroup[0].GroupName != "Quant" || got.ByGroup[0].Igloos != 1 ||
+		len(got.AtRisk) != 1 || got.AtRisk[0].IglooName != "dave-one" || got.AtRisk[0].Status != RuntimeStatusBlocked || got.AtRisk[0].BlockedAt == nil {
+		t.Errorf("report %+v", got)
+	}
+}

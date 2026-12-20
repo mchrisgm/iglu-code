@@ -4282,6 +4282,39 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /api/admin/runtimes/report:
+    get:
+      operationId: getRuntimeReport
+      summary: Report which runtime versions igloos use.
+      description: |
+        Needs `igloos.read_all` for any part of the organisation, and covers
+        the igloos of the owners that role reaches (spec §12.22, Admin →
+        Runtimes → Report): versions installed by group (an igloo counts in
+        each group its owner belongs to) and the igloos on deprecated or
+        blocked versions, blocked first. Upcoming end-of-life dates are in the
+        catalogue (`GET /api/admin/runtimes`).
+      tags: [admin]
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [by_group, at_risk]
+                properties:
+                  by_group:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RuntimeGroupUse"
+                  at_risk:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RuntimeIglooAtRisk"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/runtimes/updates:
     post:
       operationId: checkRuntimeUpdates
@@ -4886,6 +4919,50 @@ components:
           description: When the artifact was scanned at import; absent for a version that never was.
         vulnerabilities:
           $ref: "#/components/schemas/TemplateVulnerabilities"
+    RuntimeGroupUse:
+      description: How many igloos of one group's members have a runtime version installed.
+      type: object
+      required: [group_id, group_name, lang, version, igloos]
+      properties:
+        group_id:
+          type: string
+          format: uuid
+        group_name:
+          type: string
+        lang:
+          type: string
+        version:
+          type: string
+        igloos:
+          type: integer
+    RuntimeIglooAtRisk:
+      description: An igloo with a deprecated or blocked runtime version installed.
+      type: object
+      required: [igloo_id, igloo_name, owner_id, owner_name, lang, version, status]
+      properties:
+        igloo_id:
+          type: string
+          format: uuid
+        igloo_name:
+          type: string
+        owner_id:
+          type: string
+          format: uuid
+        owner_name:
+          type: string
+        lang:
+          type: string
+        version:
+          type: string
+        status:
+          $ref: "#/components/schemas/RuntimeStatus"
+        eol_date:
+          type: string
+          format: date
+        blocked_at:
+          type: string
+          format: date-time
+          description: When the version was first blocked; its grace period counts from here.
     AvailableRuntime:
       type: object
       description: |
