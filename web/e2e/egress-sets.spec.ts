@@ -83,7 +83,6 @@ test('an auditor reads egress sets but cannot change them', async ({ page }) => 
 })
 
 test('the new-igloo dialog names the egress sets and registry profiles a person may choose', async ({ page }) => {
-  await signInAs(page, 'Microsoft', 'Dave Diaz')
   // Nobody in the demo data is given a set, so the person's entitlement and choices gain one here.
   await page.route('/api/entitlements', async (route) => {
     const body = (await (await route.fetch()).json()) as { fields: { key: string; value: unknown }[] }
@@ -103,6 +102,8 @@ test('the new-igloo dialog names the egress sets and registry profiles a person 
       },
     })
   })
+  // Stubbed before sign-in: the dashboard may fetch these first.
+  await signInAs(page, 'Microsoft', 'Dave Diaz')
   await page.getByRole('button', { name: 'New igloo' }).click()
   const sets = page.getByRole('dialog', { name: 'New igloo' }).getByRole('group', { name: 'Egress sets' })
   await expect(sets.getByRole('checkbox', { name: 'Python docs' })).toBeVisible()

@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"unicode"
@@ -75,6 +76,8 @@ func ValidateSettings(defs []registry.Definition, ents map[string]Field, setting
 			if !same(v, asked) {
 				refuse(key, "not_entitled", "This is beyond what you may choose.", entRaw)
 			}
+		case def.PickFromGlobs:
+			v = []any{}
 		default:
 			v = ent
 			if d, ok := dialog[key]; ok {
@@ -92,6 +95,21 @@ func ValidateSettings(defs []registry.Definition, ents map[string]Field, setting
 // within holds v to the entitlement ent: the cap a restriction would apply,
 // plus, for an object keyed by name, only the names the entitlement has.
 func within(def registry.Definition, v, ent any) any {
+	if def.PickFromGlobs {
+		var patterns []string
+		for _, p := range list(ent) {
+			if s, ok := p.(string); ok {
+				patterns = append(patterns, s)
+			}
+		}
+		kept := []any{}
+		for _, e := range list(v) {
+			if s, ok := e.(string); ok && globMatch(patterns, s) {
+				kept = append(kept, e)
+			}
+		}
+		return kept
+	}
 	if def.Merge == registry.MergeRules {
 		// shortcut: a data access rule is kept only when the entitlement holds
 		// the same rule; matching narrower rules needs data sources (spec §8.3, P1).
@@ -118,4 +136,15 @@ func sentence(s string) string {
 		s += "."
 	}
 	return s
+}
+
+// globMatch reports whether name matches one of patterns. A malformed
+// pattern matches nothing.
+func globMatch(patterns []string, name string) bool {
+	for _, p := range patterns {
+		if ok, err := path.Match(p, name); ok && err == nil {
+			return true
+		}
+	}
+	return false
 }

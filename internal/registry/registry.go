@@ -118,6 +118,11 @@ type Definition struct {
 
 	ZeroIsUnlimited bool
 	EmptyMeansAll   bool
+	// PickFromGlobs marks an igloo list chosen from an entitlement of glob
+	// patterns (path.Match), such as secrets.secret_names: a chosen name
+	// stays when it matches a pattern, and an igloo that chooses nothing
+	// gets nothing, because a pattern is not a choice.
+	PickFromGlobs bool
 
 	// Objects. Fields are the parts of an object with fixed keys, each declared
 	// like a setting (Key is the part's name). Values is the type of every value

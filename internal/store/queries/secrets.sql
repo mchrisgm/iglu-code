@@ -23,3 +23,10 @@ RETURNING id;
 
 -- name: DeleteCatalogSecret :execrows
 DELETE FROM secrets_catalog WHERE id = @id;
+
+-- name: DeliveredSecrets :one
+-- The catalogue ids last handed to an igloo (spec §12.10).
+SELECT delivered_secrets FROM igloos WHERE id = @id;
+
+-- name: SetDeliveredSecrets :exec
+UPDATE igloos SET delivered_secrets = @ids::text[] WHERE id = @id;
