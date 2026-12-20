@@ -113,6 +113,10 @@ var adminOperations = map[string]roles.Permission{
 	"ChangeEgressSet": "catalog.egress.manage",
 	"DeleteEgressSet": "catalog.egress.manage",
 
+	// Policy editors choose templates; a version's row holds no key.
+	"ListTemplates":     "policies.read",
+	"SetTemplateStatus": "catalog.templates.manage",
+
 	// Registries hold addresses and Key Vault secret names, never secrets.
 	"ListPackageRegistries":  "policies.read",
 	"GetPackageRegistry":     "policies.read",
@@ -125,6 +129,11 @@ var adminOperations = map[string]roles.Permission{
 	"CreateCABundle":         "catalog.registries.manage",
 	"ChangeCABundle":         "catalog.registries.manage",
 	"DeleteCABundle":         "catalog.registries.manage",
+	"ListCatalogSecrets":     "policies.read",
+	"GetCatalogSecret":       "policies.read",
+	"CreateCatalogSecret":    "catalog.secrets.manage",
+	"ChangeCatalogSecret":    "catalog.secrets.manage",
+	"DeleteCatalogSecret":    "catalog.secrets.manage",
 	"ListPackageProfiles":    "policies.read",
 	"GetPackageProfile":      "policies.read",
 	"GetPackageProfileFiles": "policies.read",
@@ -141,6 +150,8 @@ var adminOperations = map[string]roles.Permission{
 var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "GetSettingsRegistry": true, "ListGroups": true, "CreateGroup": true,
 	"ListPolicies": true, "GetPolicy": true, "ListEgressSets": true, "GetEgressSet": true,
 	"ListPackageRegistries": true, "GetPackageRegistry": true, "ListCABundles": true, "GetCABundle": true,
+	"ListCatalogSecrets": true, "GetCatalogSecret": true,
+	"ListTemplates":       true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true}
