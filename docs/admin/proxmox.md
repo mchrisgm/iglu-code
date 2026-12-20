@@ -93,7 +93,9 @@ an API token set only the `nesting` feature flag, so igloos with docker get
 
 ## Templates and enrolment
 
-Marking a version deprecated or blocked is in [Template versions](templates.md).
+`scripts/build-template.sh` builds a template and does everything below for you; see
+[Building a template](templates.md#building-a-template). Marking a version deprecated
+or blocked is in [Template versions](templates.md).
 
 Igloos reach Iglu on the internal listener: port 8788 on `network.iglu_internal_ip`,
 HTTPS with a certificate from Iglu's own internal CA. Iglu makes the CA the first time
