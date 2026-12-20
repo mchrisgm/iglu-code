@@ -455,7 +455,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 8f | Import as one change request, applied in one transaction; conflict strategies, mirror mode | §13.4 | |
 | 8g | Admin → Settings → Configuration export & import page | §13.4 | |
 | 8h | Nightly signed backup bundle to `configio.backup_path` | §13.4 | |
-| 9 | Information barriers | §5.9 | |
+| 9 | Information barriers | §5.9 | in progress (approval thread, D-227) |
 | 10 | Pooled team quotas | §5.8 | |
 | 11 | Capacity and admission control | §12.9 | |
 | 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | |
