@@ -8,7 +8,6 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 ## Open pull requests
 
-- Row 3d2: the registry profiles pages, with the file preview (§9.2).
 - Row 3e1: the CA bundle catalogue and a registry's bundle (§9.1).
 
 ## Merged pull requests
@@ -174,6 +173,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#176](https://github.com/mchrisgm/iglu-code/pull/176) The files profiles write, rendered on the server, with an admin preview (§9.2, §9.3).
 - [#177](https://github.com/mchrisgm/iglu-code/pull/177) The agent writes the package files and keeps them current (§9.3).
 - [#179](https://github.com/mchrisgm/iglu-code/pull/179) The package registries pages (§9.1).
+- [#183](https://github.com/mchrisgm/iglu-code/pull/183) The registry profiles pages, with the file preview (§9.2).
 
 ## P0 order of work
 
@@ -391,7 +391,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3c2 | The agent writes and removes the files, kept current at reconcile | §9.3 | done (#177) |
 | 3d | Admin pages for registries and profiles, with the file preview (D-166) | §9.1, §9.2 | in progress |
 | 3d1 | The package registries pages | §9.1 | done (#179) |
-| 3d2 | The registry profiles pages, with the file preview | §9.2 | in review |
+| 3d2 | The registry profiles pages, with the file preview | §9.2 | done (#183) |
 | 3e1 | The CA bundle catalogue and a registry's bundle | §9.1 | in review |
 | 3e2 | CA bundles installed in igloos, and each tool pointed at them | §9.1, §9.3 | |
 | 3e3 | The CA bundles pages, and the bundle on a registry's page | §9.1 | |
