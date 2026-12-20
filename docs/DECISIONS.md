@@ -4287,3 +4287,28 @@ Slice 7c, on top of D-202.
 - **`change_request_id`** on settings, ceilings and role assignments (D-009) becomes a
   foreign key and is filled when a change request applies, in the same transaction; a
   direct change clears it.
+
+## D-204: Impact analysis of a change (§13.1)
+
+Slice 7d, on top of D-203.
+
+- **The analysis is a comparison, not a model.** Iglu already tries every change in
+  a rolled-back transaction (D-202), so it reads everything a change could move
+  inside that transaction just before and just after the trial, and compares. Any
+  governed change is covered the same way, with no per-kind rules to drift.
+- **What is read:** each active person's entitlements and permissions, each group's
+  effective settings, and every igloo that still holds settings. Entitlements
+  inside a transaction bypass the cache, which would otherwise hide the trial or
+  keep it. Permissions are worked out as in a Microsoft session, since roles count
+  in no other.
+- **Gained or lost follows the field's ceiling rule** (§5.3 step 4): the less
+  permissive of two values is "lost", the more permissive "gained"; preferences,
+  rules and values that cap each other are "changed".
+- **Tightened igloos** are running igloos whose settings the new entitlements refuse
+  and the old ones allowed, as the reconcile loop would clamp them. If any such
+  setting needs a restart (`Restart: igloo`), the igloo counts as tightened on
+  restart; otherwise at once.
+- **Stored with the request** (`impact_json`) as it was when proposed; it is not
+  worked out again at approval. Lists show twenty names, counts are whole.
+- shortcut: people are worked out one at a time, fine for hundreds; past a few
+  thousand, read the shared inputs once and compute in memory.

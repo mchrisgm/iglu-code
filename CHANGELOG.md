@@ -19,7 +19,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   apply at once. An admin can apply an emergency change at once, for another
   approver to review within a day; bootstrap changes join the same review queue, and
   the admin pages warn while approval is off, in bootstrap mode or short of approvers.
-  The screens for it follow.
+  Each request carries an impact analysis: the people, groups and igloos it reaches,
+  the entitlements and permissions it moves, and the running igloos it tightens now
+  or at their next restart. The screens for it follow.
 - Licence, contribution guide, security policy and code of conduct.
 - The server connects to Postgres (`IGLU_DATABASE_URL`) and applies its schema
   migrations on startup. Set `system.auto_migrate` to `false` to apply them yourself.

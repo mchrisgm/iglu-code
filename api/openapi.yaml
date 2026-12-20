@@ -6158,6 +6158,77 @@ components:
           format: date-time
         review_comment:
           type: string
+        impact:
+          $ref: "#/components/schemas/ChangeImpact"
+    ChangeImpact:
+      type: object
+      description: |
+        What a change does, worked out by trying it when it was made (spec
+        §13.1): the people, groups and igloos it reaches, the entitlements and
+        permissions it moves, and the running igloos it tightens. Missing on a
+        request made before impacts were kept.
+      required: [people, groups, igloos, fields, permissions, tightened_now, tightened_on_restart]
+      properties:
+        people:
+          description: People whose entitlements or permissions change.
+          allOf:
+            - $ref: "#/components/schemas/ImpactNames"
+        groups:
+          description: Groups whose effective settings change.
+          allOf:
+            - $ref: "#/components/schemas/ImpactNames"
+        igloos:
+          description: Igloos of the people it reaches, as "name (owner)".
+          allOf:
+            - $ref: "#/components/schemas/ImpactNames"
+        fields:
+          type: array
+          description: Each entitlement that moves, with how many people gain, lose or see it change sideways.
+          items:
+            type: object
+            required: [key, gained, lost, changed]
+            properties:
+              key:
+                type: string
+              gained:
+                type: integer
+              lost:
+                type: integer
+              changed:
+                type: integer
+                description: People for whom it moves in a way that is neither more nor less (a preference, or swapped values).
+        permissions:
+          type: array
+          description: Each permission that people gain or lose.
+          items:
+            type: object
+            required: [permission, gained, lost]
+            properties:
+              permission:
+                type: string
+              gained:
+                type: integer
+              lost:
+                type: integer
+        tightened_now:
+          description: Running igloos brought within the new limits as soon as it applies.
+          allOf:
+            - $ref: "#/components/schemas/ImpactNames"
+        tightened_on_restart:
+          description: Running igloos whose tightened settings take effect at their next restart.
+          allOf:
+            - $ref: "#/components/schemas/ImpactNames"
+    ImpactNames:
+      type: object
+      description: How many, and the names of the first twenty.
+      required: [count, names]
+      properties:
+        count:
+          type: integer
+        names:
+          type: array
+          items:
+            type: string
     NamedRef:
       type: object
       description: A group or a person, by id and name.

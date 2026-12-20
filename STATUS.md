@@ -399,7 +399,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 7a | A change can run inside a caller's transaction, so it can be tried and rolled back, and applied in one piece | §13.1 | in review (#180) |
 | 7b | Change requests: saving proposes, another person approves or rejects, the author withdraws; expiry after 7 days; conflicting requests go stale (D-202) | §13.1 | in review |
 | 7c | Emergency changes with retrospective approval, bootstrap mode and its review queue, `REQUIRE_FOUR_EYES=false` warnings and alerts (D-203) | §13.1 | in review |
-| 7d | Impact analysis: people, groups and igloos affected, features gained and lost | §13.1 | |
+| 7d | Impact analysis: people, groups and igloos affected, features gained and lost (D-204) | §13.1 | in review |
 | 7e | The change requests screen with its diff, the reason prompt, banners, the four-eyes warning (D-147) | §13.1, §28 | |
 | 7f | Versions of every applied change, history, diff and roll back; igloos record the policy versions behind their entitlements | §13.2 | |
 | 7g | Access reviews: campaigns, items, the reviewer page, outcomes, reminders and reports | §13.3 | |

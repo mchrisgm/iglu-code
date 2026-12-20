@@ -66,8 +66,10 @@ type Request struct {
 	Body             json.RawMessage
 	Before, After    json.RawMessage
 	Reason           string
-	Status           string
-	Mode             Mode
+	// Impact is the analysis made when it was proposed (Compare), or nil.
+	Impact *Impact
+	Status string
+	Mode   Mode
 	// StaleReason is not empty when the request can no longer apply as
 	// written: the author withdraws it and proposes the change again.
 	StaleReason     string
@@ -98,6 +100,8 @@ type Draft struct {
 	Operation, Method, Path  string
 	Body, Before, After      json.RawMessage
 	Reason                   string
+	// Impact is what Compare found, or nil.
+	Impact *Impact
 	// Mode is how it applies. With FourEyes the request waits as pending;
 	// with any other mode it is stored as already applied.
 	Mode Mode
@@ -128,6 +132,8 @@ type Service struct {
 	ExpiryDays func() int
 	// Now is the clock. Nil means time.Now.
 	Now func() time.Time
+	// Sources feed the impact analysis of Snapshot.
+	Sources Sources
 }
 
 // New returns a Service on pool.
@@ -202,6 +208,13 @@ func (s *Service) Create(ctx context.Context, d Draft) (Request, error) {
 	if s.ExpiryDays != nil {
 		days = s.ExpiryDays()
 	}
+	var impact []byte
+	if d.Impact != nil {
+		var err error
+		if impact, err = json.Marshal(d.Impact); err != nil {
+			return Request{}, fmt.Errorf("changes: create: impact: %w", err)
+		}
+	}
 	status := Applied
 	if d.Mode == FourEyes {
 		status = Pending
@@ -209,7 +222,7 @@ func (s *Service) Create(ctx context.Context, d Draft) (Request, error) {
 	id, err := store.New(s.db).InsertChangeRequest(ctx, store.InsertChangeRequestParams{
 		AuthorID: author, AuthorProvider: d.AuthorProvider, Kind: d.Kind, TargetID: d.TargetID,
 		Operation: d.Operation, Method: d.Method, Path: d.Path, Body: d.Body,
-		BeforeJson: d.Before, AfterJson: d.After, Reason: d.Reason, Status: status, Mode: string(d.Mode),
+		BeforeJson: d.Before, AfterJson: d.After, Reason: d.Reason, ImpactJson: impact, Status: status, Mode: string(d.Mode),
 		ExpiresAt: pgtype.Timestamptz{Time: s.now().AddDate(0, 0, days), Valid: true},
 	})
 	if err != nil {
@@ -428,6 +441,12 @@ func fromRow(c store.ChangeRequest, author, decider string) Request {
 		r.ReviewedAt = &c.ReviewedAt.Time
 	}
 	r.ReviewComment = c.ReviewComment
+	if len(c.ImpactJson) > 0 {
+		var impact Impact
+		if json.Unmarshal(c.ImpactJson, &impact) == nil {
+			r.Impact = &impact
+		}
+	}
 	return r
 }
 

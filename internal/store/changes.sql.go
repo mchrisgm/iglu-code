@@ -259,12 +259,115 @@ func (q *Queries) ExpireChangeRequests(ctx context.Context, at pgtype.Timestampt
 	return items, nil
 }
 
+const impactGroups = `-- name: ImpactGroups :many
+SELECT id, name FROM groups ORDER BY name, id
+`
+
+type ImpactGroupsRow struct {
+	ID   pgtype.UUID
+	Name string
+}
+
+func (q *Queries) ImpactGroups(ctx context.Context) ([]ImpactGroupsRow, error) {
+	rows, err := q.db.Query(ctx, impactGroups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ImpactGroupsRow
+	for rows.Next() {
+		var i ImpactGroupsRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const impactIgloos = `-- name: ImpactIgloos :many
+SELECT i.id, i.name, i.owner_id, i.status, i.settings_json, u.display_name AS owner_name
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.status NOT IN ('archived', 'deleting')
+ORDER BY i.name, i.id
+`
+
+type ImpactIgloosRow struct {
+	ID           pgtype.UUID
+	Name         string
+	OwnerID      pgtype.UUID
+	Status       string
+	SettingsJson []byte
+	OwnerName    string
+}
+
+// Igloos that still hold settings, with their owners.
+func (q *Queries) ImpactIgloos(ctx context.Context) ([]ImpactIgloosRow, error) {
+	rows, err := q.db.Query(ctx, impactIgloos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ImpactIgloosRow
+	for rows.Next() {
+		var i ImpactIgloosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.OwnerID,
+			&i.Status,
+			&i.SettingsJson,
+			&i.OwnerName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const impactPeople = `-- name: ImpactPeople :many
+SELECT id, display_name FROM users WHERE status = 'active' ORDER BY display_name, id
+`
+
+type ImpactPeopleRow struct {
+	ID          pgtype.UUID
+	DisplayName string
+}
+
+// Everyone a change could reach, for its impact analysis (spec §13.1).
+func (q *Queries) ImpactPeople(ctx context.Context) ([]ImpactPeopleRow, error) {
+	rows, err := q.db.Query(ctx, impactPeople)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ImpactPeopleRow
+	for rows.Next() {
+		var i ImpactPeopleRow
+		if err := rows.Scan(&i.ID, &i.DisplayName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertChangeRequest = `-- name: InsertChangeRequest :one
 INSERT INTO change_requests (author_id, author_provider, kind, target_id, operation, method, path, body,
-                             before_json, after_json, reason, status, mode, expires_at, applied_at)
+                             before_json, after_json, reason, impact_json, status, mode, expires_at, applied_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-        $9, $10, $11, $12, $13, $14,
-        CASE WHEN $12::text = 'applied' THEN now() END)
+        $9, $10, $11, $12, $13, $14, $15,
+        CASE WHEN $13::text = 'applied' THEN now() END)
 RETURNING id
 `
 
@@ -280,6 +383,7 @@ type InsertChangeRequestParams struct {
 	BeforeJson     []byte
 	AfterJson      []byte
 	Reason         string
+	ImpactJson     []byte
 	Status         string
 	Mode           string
 	ExpiresAt      pgtype.Timestamptz
@@ -298,6 +402,7 @@ func (q *Queries) InsertChangeRequest(ctx context.Context, arg InsertChangeReque
 		arg.BeforeJson,
 		arg.AfterJson,
 		arg.Reason,
+		arg.ImpactJson,
 		arg.Status,
 		arg.Mode,
 		arg.ExpiresAt,

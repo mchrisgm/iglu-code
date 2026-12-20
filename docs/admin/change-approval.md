@@ -17,6 +17,27 @@ the change request, and the approvers are notified.
 You can withdraw your own pending request. A request nobody decides expires after
 `admins.change_request_expiry_days` (7 by default), and you are told.
 
+## Impact analysis
+
+Every change request carries an impact analysis, worked out when the change is
+made: Iglu tries the change, compares everyone's entitlements and permissions
+before and after, and undoes the trial. It shows:
+
+- the **people** whose entitlements or permissions change, the **groups** whose
+  effective settings change, and the **igloos** of those people;
+- each **entitlement** that moves, with how many people gain it, lose it, or see it
+  change sideways (a preference, or one list swapped for another), judged by the
+  field's own ceiling rule;
+- each **permission** people gain or lose (roles are counted as in a Microsoft
+  sign-in, the only kind in which they count);
+- the **running igloos it tightens**: those whose settings the new limits refuse.
+  Settings that need a restart (cores, memory, disk and the like) take effect at the
+  igloo's next restart; the rest are clamped by the reconcile loop as soon as the
+  change applies.
+
+The analysis is of the moment it was proposed. Lists name the first twenty; the
+counts are whole.
+
 ## Approving
 
 Approvers see the requests waiting for them, with the object before and after the

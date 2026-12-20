@@ -1,8 +1,8 @@
 -- name: InsertChangeRequest :one
 INSERT INTO change_requests (author_id, author_provider, kind, target_id, operation, method, path, body,
-                             before_json, after_json, reason, status, mode, expires_at, applied_at)
+                             before_json, after_json, reason, impact_json, status, mode, expires_at, applied_at)
 VALUES (@author_id, @author_provider, @kind, @target_id, @operation, @method, @path, @body,
-        @before_json, @after_json, @reason, @status, @mode, @expires_at,
+        @before_json, @after_json, @reason, @impact_json, @status, @mode, @expires_at,
         CASE WHEN @status::text = 'applied' THEN now() END)
 RETURNING id;
 
@@ -95,3 +95,17 @@ UPDATE setting_ceilings SET change_request_id = @change_request_id WHERE key = A
 
 -- name: StampRoleAssignment :exec
 UPDATE role_assignments SET change_request_id = @change_request_id WHERE id::text = @id::text;
+
+-- name: ImpactPeople :many
+-- Everyone a change could reach, for its impact analysis (spec §13.1).
+SELECT id, display_name FROM users WHERE status = 'active' ORDER BY display_name, id;
+
+-- name: ImpactGroups :many
+SELECT id, name FROM groups ORDER BY name, id;
+
+-- name: ImpactIgloos :many
+-- Igloos that still hold settings, with their owners.
+SELECT i.id, i.name, i.owner_id, i.status, i.settings_json, u.display_name AS owner_name
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.status NOT IN ('archived', 'deleting')
+ORDER BY i.name, i.id;

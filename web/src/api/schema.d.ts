@@ -3503,6 +3503,44 @@ export interface components {
             /** Format: date-time */
             reviewed_at?: string;
             review_comment: string;
+            impact?: components["schemas"]["ChangeImpact"];
+        };
+        /**
+         * @description What a change does, worked out by trying it when it was made (spec
+         *     §13.1): the people, groups and igloos it reaches, the entitlements and
+         *     permissions it moves, and the running igloos it tightens. Missing on a
+         *     request made before impacts were kept.
+         */
+        ChangeImpact: {
+            /** @description People whose entitlements or permissions change. */
+            people: components["schemas"]["ImpactNames"];
+            /** @description Groups whose effective settings change. */
+            groups: components["schemas"]["ImpactNames"];
+            /** @description Igloos of the people it reaches, as "name (owner)". */
+            igloos: components["schemas"]["ImpactNames"];
+            /** @description Each entitlement that moves, with how many people gain, lose or see it change sideways. */
+            fields: {
+                key: string;
+                gained: number;
+                lost: number;
+                /** @description People for whom it moves in a way that is neither more nor less (a preference, or swapped values). */
+                changed: number;
+            }[];
+            /** @description Each permission that people gain or lose. */
+            permissions: {
+                permission: string;
+                gained: number;
+                lost: number;
+            }[];
+            /** @description Running igloos brought within the new limits as soon as it applies. */
+            tightened_now: components["schemas"]["ImpactNames"];
+            /** @description Running igloos whose tightened settings take effect at their next restart. */
+            tightened_on_restart: components["schemas"]["ImpactNames"];
+        };
+        /** @description How many, and the names of the first twenty. */
+        ImpactNames: {
+            count: number;
+            names: string[];
         };
         /** @description A group or a person, by id and name. */
         NamedRef: {

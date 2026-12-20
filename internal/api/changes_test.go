@@ -32,6 +32,11 @@ func changeServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		holders, err := s.roles.Holders(ctx, "changes.approve")
 		return len(holders), err
 	}
+	s.changes.Sources = changes.Sources{Entitlements: s.entitlements.For, Group: s.entitlements.ForGroup,
+		Permissions: func(ctx context.Context, user string) ([]string, error) {
+			held, err := s.roles.Effective(ctx, user, true)
+			return held.Names(), err
+		}}
 	return s, pool
 }
 
@@ -404,5 +409,65 @@ func TestBootstrapChangesWaitForReviewOnceItEnds(t *testing.T) {
 	q := decode[ListChangeRequests200JSONResponse](t, call(s, http.MethodGet, "/api/admin/change-requests?queue=review", lucy)).ChangeRequests
 	if len(q) != 1 || q[0].Mode != "bootstrap" || !q[0].CanReview {
 		t.Fatalf("review queue after bootstrap = %+v", q)
+	}
+}
+
+func TestAProposalShowsWhoAndWhatItReaches(t *testing.T) {
+	s, pool := changeServer(t)
+	frank := signIn(t, s, "microsoft", "frank")
+	signIn(t, s, "microsoft", "carol")
+	fiona := signIn(t, s, "microsoft", "fiona")
+	signIn(t, s, "microsoft", "dave")
+	var policy string
+	if err := pool.QueryRow(t.Context(), `
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Developers', 'grant', '{"igloos.cores": 4, "igloos.max_lifetime_days": 60}') RETURNING id),
+		     a AS (INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone')
+		SELECT id FROM p`).Scan(&policy); err != nil {
+		t.Fatal(err)
+	}
+	// Dave's igloo uses the cores (they wait for a restart), Fiona's the
+	// lifetime (the loop clamps it at once); a stopped igloo is reached but not tightened.
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO igloos (owner_id, name, status, settings_json) VALUES
+			($1, 'big', 'running', '{"igloos.cores": 4}'), ($2, 'long', 'running', '{"igloos.max_lifetime_days": 60}'), ($1, 'idle', 'stopped', '{"igloos.cores": 4}')`,
+		userID(t, pool, "Dave Diaz"), userID(t, pool, "Fiona Fox")); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := propose(s, http.MethodPut, "/api/admin/policies/"+policy,
+		`{"name":"Developers","kind":"grant","fields":{"igloos.cores":2,"igloos.max_lifetime_days":30},"version":1}`, "Smaller igloos", frank)
+	cr := decode[proposed](t, rec).ChangeRequest
+	if rec.Code != http.StatusAccepted || cr.Impact == nil {
+		t.Fatalf("proposal = %d %s", rec.Code, rec.Body)
+	}
+	got := decode[ChangeRequest](t, call(s, http.MethodGet, "/api/admin/change-requests/"+cr.Id.String(), fiona)).Impact
+	if got == nil || got.People.Count != 4 || got.Groups.Count == 0 || !slices.Contains(got.Groups.Names, "Everyone") {
+		t.Fatalf("impact = %+v", got)
+	}
+	if len(got.Fields) != 2 || got.Fields[0].Key != "igloos.cores" || got.Fields[0].Lost != 4 || got.Fields[1].Key != "igloos.max_lifetime_days" || got.Fields[1].Lost != 4 {
+		t.Errorf("fields = %+v", got.Fields)
+	}
+	if got.Igloos.Count != 3 || got.TightenedOnRestart.Count != 1 || got.TightenedOnRestart.Names[0] != "big (Dave Diaz)" ||
+		got.TightenedNow.Count != 1 || got.TightenedNow.Names[0] != "long (Fiona Fox)" {
+		t.Errorf("igloos = %+v, now %+v, on restart %+v", got.Igloos, got.TightenedNow, got.TightenedOnRestart)
+	}
+	if len(got.Permissions) != 0 {
+		t.Errorf("permissions = %+v, want none moved", got.Permissions)
+	}
+
+	// A role for Dave moves permissions, not entitlements.
+	approver := roleNamed(t, s, frank, "approver")
+	body := `{"role_id":"` + approver.Id.String() + `","principal_type":"user","principal_id":"` + userID(t, pool, "Dave Diaz") +
+		`","scope":{"type":"global"},"reason":"Cover"}`
+	carol := signIn(t, s, "microsoft", "carol")
+	role := decode[proposed](t, propose(s, http.MethodPost, "/api/admin/role-assignments", body, "Dave covers approvals", carol)).ChangeRequest
+	gained := false
+	if role.Impact != nil {
+		for _, p := range role.Impact.Permissions {
+			gained = gained || p.Permission == "changes.approve" && p.Gained == 1
+		}
+	}
+	if role.Impact == nil || role.Impact.People.Count != 1 || role.Impact.People.Names[0] != "Dave Diaz" || len(role.Impact.Fields) != 0 || !gained {
+		t.Errorf("role impact = %+v", role.Impact)
 	}
 }

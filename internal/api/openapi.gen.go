@@ -1081,6 +1081,43 @@ type BreakGlassSignIn struct {
 	Password string `json:"password"`
 }
 
+// ChangeImpact What a change does, worked out by trying it when it was made (spec
+// §13.1): the people, groups and igloos it reaches, the entitlements and
+// permissions it moves, and the running igloos it tightens. Missing on a
+// request made before impacts were kept.
+type ChangeImpact struct {
+	// Fields Each entitlement that moves, with how many people gain, lose or see it change sideways.
+	Fields []struct {
+		// Changed People for whom it moves in a way that is neither more nor less (a preference, or swapped values).
+		Changed int    `json:"changed"`
+		Gained  int    `json:"gained"`
+		Key     string `json:"key"`
+		Lost    int    `json:"lost"`
+	} `json:"fields"`
+
+	// Groups Groups whose effective settings change.
+	Groups ImpactNames `json:"groups"`
+
+	// Igloos Igloos of the people it reaches, as "name (owner)".
+	Igloos ImpactNames `json:"igloos"`
+
+	// People People whose entitlements or permissions change.
+	People ImpactNames `json:"people"`
+
+	// Permissions Each permission that people gain or lose.
+	Permissions []struct {
+		Gained     int    `json:"gained"`
+		Lost       int    `json:"lost"`
+		Permission string `json:"permission"`
+	} `json:"permissions"`
+
+	// TightenedNow Running igloos brought within the new limits as soon as it applies.
+	TightenedNow ImpactNames `json:"tightened_now"`
+
+	// TightenedOnRestart Running igloos whose tightened settings take effect at their next restart.
+	TightenedOnRestart ImpactNames `json:"tightened_on_restart"`
+}
+
 // ChangeRequest A change to the control plane that waits for a second person, or that
 // applied and is kept for the record (spec §13.1).
 type ChangeRequest struct {
@@ -1115,6 +1152,12 @@ type ChangeRequest struct {
 	// ExpiresAt A pending request expires then, undecided.
 	ExpiresAt time.Time          `json:"expires_at"`
 	Id        openapi_types.UUID `json:"id"`
+
+	// Impact What a change does, worked out by trying it when it was made (spec
+	// §13.1): the people, groups and igloos it reaches, the entitlements and
+	// permissions it moves, and the running igloos it tightens. Missing on a
+	// request made before impacts were kept.
+	Impact *ChangeImpact `json:"impact,omitempty"`
 
 	// Kind The kind of object it changes, such as `policy`.
 	Kind   string `json:"kind"`
@@ -1592,6 +1635,12 @@ type IglooPreset struct {
 	// TemplateId Empty when the preset names no template.
 	TemplateId string    `json:"template_id"`
 	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+// ImpactNames How many, and the names of the first twenty.
+type ImpactNames struct {
+	Count int      `json:"count"`
+	Names []string `json:"names"`
 }
 
 // Me defines model for Me.

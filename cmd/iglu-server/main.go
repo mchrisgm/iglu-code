@@ -487,6 +487,13 @@ func run(ctx context.Context) error {
 		holders, err := access.Holders(ctx, "changes.approve")
 		return len(holders), err
 	}
+	// The impact analysis tries each change and compares (spec §13.1). Roles
+	// are counted as in a Microsoft session, the only kind in which they count.
+	changeRequests.Sources = changes.Sources{Entitlements: ents.For, Group: ents.ForGroup,
+		Permissions: func(ctx context.Context, user string) ([]string, error) {
+			held, err := access.Effective(ctx, user, true)
+			return held.Names(), err
+		}}
 	sweeper := changes.Sweeper{Changes: changeRequests, Notify: notices, Holders: func(ctx context.Context, p string) ([]string, error) {
 		return access.Holders(ctx, roles.Permission(p))
 	}}

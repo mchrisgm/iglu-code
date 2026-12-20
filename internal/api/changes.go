@@ -365,6 +365,10 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 
 	target := r.URL.RequestURI()
 	before := s.viewOf(in, rp, g, path, body)
+	was, err := s.changes.Snapshot(in)
+	if err != nil {
+		return fail("reading the state before", err)
+	}
 	rec := s.run(in, rp, r.Method, target, body)
 	if !rec.ok() {
 		rec.copyTo(w) // the refusal the author would have got without approval
@@ -373,6 +377,12 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	d := changes.Draft{AuthorID: session.UserID, AuthorProvider: string(session.AuthProvider), Kind: g.kind, TargetID: segment(path, g.target),
 		Operation: operation, Method: r.Method, Path: target, Body: body, Before: before, Reason: reason, Mode: mode}
 	d.After, d.TargetID = s.afterOf(in, rp, g, path, body, rec, d.TargetID)
+	now, err := s.changes.Snapshot(in)
+	if err != nil {
+		return fail("reading the state after", err)
+	}
+	impact := changes.Compare(was, now)
+	d.Impact = &impact
 
 	if mode != changes.FourEyes {
 		cr, err := s.changes.Create(in, d)
@@ -532,6 +542,11 @@ func (v changeViewer) row(cr changes.Request) ChangeRequest {
 		if len(*raw) > 0 {
 			_ = json.Unmarshal(*raw, into) // stored as JSON
 		}
+	}
+	if cr.Impact != nil {
+		raw, _ := json.Marshal(cr.Impact) // the same shape, field for field
+		out.Impact = &ChangeImpact{}
+		_ = json.Unmarshal(raw, out.Impact)
 	}
 	notMine := cr.AuthorID != v.me.UserID
 	out.CanDecide = v.approves && notMine && cr.Status == changes.Pending && cr.ExpiresAt.After(time.Now())
