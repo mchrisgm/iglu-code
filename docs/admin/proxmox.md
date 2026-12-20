@@ -144,6 +144,17 @@ checks off, and with downloads and uploads disabled unless the igloo's
 code-server only when that file changes. With `features.sudo` on it adds
 `/etc/sudoers.d/iglu-dev` (`dev` may use sudo); with it off the file is removed.
 
+It also writes the egress proxy variables to `/etc/iglu/proxy.env` and apt's proxy
+to `/etc/apt/apt.conf.d/80iglu-proxy` (see [Igloo network](network.md#proxy-settings-inside-igloos)),
+and restarts code-server when the variables change. So the template needs:
+
+- `EnvironmentFile=-/etc/iglu/proxy.env` in `code-server.service`, so its terminals
+  and extensions use the proxy;
+- `/etc/profile.d/iglu-proxy.sh` with `set -a; [ -r /etc/iglu/proxy.env ] && . /etc/iglu/proxy.env; set +a`,
+  for login shells;
+- with Docker, the same `EnvironmentFile=` line in a drop-in for `docker.service`, so
+  image pulls use the proxy.
+
 `POST /clone` runs `git clone` as `dev` into `/home/dev/work/<repository name>`, so the
 template needs a `dev` user and git 2.31 or later (the token travels in git's
 `GIT_CONFIG_*` environment as an `Authorization` header for the repository's host

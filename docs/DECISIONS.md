@@ -3992,3 +3992,28 @@ with §18 (P2), which is what it serves.
   reason, like a new one.
 - **A lookup that fails leaves the connection to the next pass** rather than cutting
   every tunnel when the database blinks; new requests still fail closed.
+
+## D-162: proxy variables in igloos, the gateway config and the network check (§7.2, §7.5, §7.7)
+
+- **One file, many readers.** The agent writes the proxy variables to
+  `/etc/iglu/proxy.env`, and the template points code-server's unit, login shells and
+  Docker's unit at it. apt gets its own file because `sudo` cleans the environment.
+  The agent's own `git clone` passes the same lines, since it runs outside all of
+  those. The proxy address is Iglu's internal address, port 3128; `no_proxy` is
+  loopback plus that address until data sources (§8) add the hosts igloos reach
+  directly.
+- **The values are checked before they are written** (an `http://` address of host
+  characters, and a list of host characters) so a bad configuration cannot end a line
+  in the env or apt file.
+- **The gateway config is a file in the repo**, `deploy/igloo-gateway.nft`, checked
+  with `nft -c`. The README links it rather than copying it, so the two cannot drift.
+  It drops all forwarding from or to the igloo bridge except to `iglu_infra` and
+  `iglu_services`, rather than setting the whole FORWARD policy to drop, because on a
+  Proxmox node the firewall's bridge netfilter would otherwise drop other guests'
+  traffic. A dedicated router VM can add `policy drop`.
+- **The cluster IPSets are kept by hand for now**; Iglu fills `iglu_services` from
+  the data source catalogue with §8.
+- **`scripts/verify-network.sh` runs inside the igloo** (through `pct exec`, or
+  `here`) with bash's `/dev/tcp`, so it needs no tools the template may lack. It first
+  checks that the proxy answers, since otherwise every refusal proves nothing, and
+  warns when a target does not answer from the node either.

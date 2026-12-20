@@ -4,10 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 2d, the agent's proxy variables, README limits, host nftables and gateway docs, `scripts/verify-network.sh`.
+**Next task:** P1 row 3, package registries and mirrors through the proxy (§9).
 
 ## Open pull requests
 
+- Row 2d: proxy variables in igloos, the gateway config, network limits and `scripts/verify-network.sh` (§7.2, §7.5, §7.7).
 
 ## Merged pull requests
 
@@ -164,6 +165,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#168](https://github.com/mchrisgm/iglu-code/pull/168) Egress set names in the new-igloo dialog (§7.6).
 - [#169](https://github.com/mchrisgm/iglu-code/pull/169) Allowed egress counted per igloo, host and minute (§7.5).
 - [#170](https://github.com/mchrisgm/iglu-code/pull/170) Per-igloo egress connection and bandwidth limits (§7.5).
+- [#171](https://github.com/mchrisgm/iglu-code/pull/171) Open egress connections end once they are no longer allowed (§7.5).
 
 ## P0 order of work
 
@@ -360,17 +362,17 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 1b | `mount_source` and `unmount_source` with the SMB and NFS options | §8.5 | done (#163) |
 | 1c | `conntrack_flush` | §8.6 | done (#164) |
 | 1d | Iglu's side (node addresses, client certificate, a fake for mock mode) moves to row 2, its first caller; drive mount health to row 6 (D-154) | §8.5, §30 | moved |
-| 2 | Network control and the egress proxy: per-igloo allowlists, firewall rules, `/readyz` proxy check; Iglu's `iglu-hostd` client moves to row 6 (D-155) | §7, §19.1 | in progress (D-155) |
+| 2 | Network control and the egress proxy: per-igloo allowlists, firewall rules, `/readyz` proxy check; Iglu's `iglu-hostd` client moves to row 6 (D-155) | §7, §19.1 | in review (D-155) |
 | 2a | Egress proxy core: CONNECT and plain HTTP on `:3128`, the igloo by source address, decisions per mode, blocklist and public registries, internal addresses refused, refusals audited | §7.5 | done (#165) |
 | 2b | Egress sets: admin-managed named domain lists with owner, description and review date | §7.6 | done (D-156) |
 | 2b1 | The egress set catalogue, its admin API and the proxy reading it | §7.6 | done (#166) |
 | 2b2 | The admin page for egress sets (D-157) | §7.6 | done (#167) |
 | 2b3 | Egress set names in the new-igloo dialog (D-158) | §7.6, §6 | done (#168) |
-| 2c | Allow aggregation per igloo, host and minute with byte counts; connection and bandwidth limits | §7.5 | in progress (D-159) |
+| 2c | Allow aggregation per igloo, host and minute with byte counts; connection and bandwidth limits | §7.5 | done (D-159) |
 | 2c1 | Allow aggregation per igloo, host and minute with bytes each way | §7.5 | done (#169) |
 | 2c2 | Per-igloo connection limit (200) and bandwidth limit (`EGRESS_MBPS_PER_IGLOO`) (D-160) | §7.5 | done (#170) |
-| 2c3 | Open tunnels end when the igloo's settings, entitlements or state stop allowing them (D-161) | §7.5 | in review |
-| 2d | The agent's proxy variables, README limits, host nftables and gateway config, `scripts/verify-network.sh` | §7.2, §7.5, §7.7 | |
+| 2c3 | Open tunnels end when the igloo's settings, entitlements or state stop allowing them (D-161) | §7.5 | done (#171) |
+| 2d | The agent's proxy variables, README limits, host nftables and gateway config, `scripts/verify-network.sh` (D-162) | §7.2, §7.5, §7.7 | in review |
 | 3 | Package registries and mirrors through the proxy | §9 | |
 | 4 | Key Vault secrets and personal secrets | §12.10 | |
 | 5 | The credential broker | §10 | |
@@ -410,9 +412,11 @@ Admin UI for each feature lands in that feature's row.
 
 ## Known gaps
 
-- `/readyz` has no egress-proxy check yet: the proxy comes with §7 (P1) and adds its
-  check then (D-149).
-
+- Network control (§7) parts that wait for their features: per-igloo data source rules,
+  `iglu_services` filled from the catalogue, internal names re-resolved every 5 minutes
+  and data source hosts in `no_proxy` (§8, row 6); egress set changes through change
+  approval (§13.1, row 7); quarantine (§15). The cluster IPSets are kept by hand until
+  then (D-162).
 - The four-eyes warning (only one person holds `changes.approve`, §4.1) comes with
   change approval (§13.1, P1) (D-147).
 - Edit settings (D-148) is the owner's alone; admins change someone else's igloo
@@ -425,8 +429,8 @@ Admin UI for each feature lands in that feature's row.
   budget status in the summary with §14 and §5.8, template vulnerability summaries with
   §12.7.
 - `apply-config` covers code-server's download, upload and telemetry flags and sudo.
-  The extension gallery and allowlist, proxy variables, registry files and CA bundles
-  come with registries and the egress proxy (§9, §7, P1); the command-audit hook,
+  The extension gallery and allowlist, registry files and CA bundles come with
+  registries (§9, P1); proxy variables arrived with §7 (D-162); the command-audit hook,
   secret scanning and settings sync with their features (D-123).
 - Templates are built by hand until `scripts/build-template.sh` and template versioning
   (§12.7, P1); `docs/admin/proxmox.md` says what a template needs (CA, agent, key).
