@@ -38,7 +38,7 @@ func (s *Server) GetPackageRegistry(ctx context.Context, request GetPackageRegis
 func (s *Server) CreatePackageRegistry(ctx context.Context, request CreatePackageRegistryRequestObject) (CreatePackageRegistryResponseObject, error) {
 	b := request.Body
 	r, err := s.registries.Create(ctx, b.Id, registryDraft(PackageRegistryDraft{Name: b.Name, Ecosystem: b.Ecosystem, Url: b.Url, Auth: b.Auth,
-		SecretName: b.SecretName, TrustedHost: b.TrustedHost, PublicUpstream: b.PublicUpstream, Notes: b.Notes, Enabled: b.Enabled}))
+		SecretName: b.SecretName, CaBundle: b.CaBundle, TrustedHost: b.TrustedHost, PublicUpstream: b.PublicUpstream, Notes: b.Notes, Enabled: b.Enabled}))
 	if ref, ok := packageRefusal(err); ok {
 		return ref, nil
 	}
@@ -53,7 +53,7 @@ func (s *Server) CreatePackageRegistry(ctx context.Context, request CreatePackag
 func (s *Server) ChangePackageRegistry(ctx context.Context, request ChangePackageRegistryRequestObject) (ChangePackageRegistryResponseObject, error) {
 	b := request.Body
 	r, err := s.registries.Change(ctx, request.Registry, b.Version, registryDraft(PackageRegistryDraft{Name: b.Name, Ecosystem: b.Ecosystem,
-		Url: b.Url, Auth: b.Auth, SecretName: b.SecretName, TrustedHost: b.TrustedHost, PublicUpstream: b.PublicUpstream, Notes: b.Notes, Enabled: b.Enabled}))
+		Url: b.Url, Auth: b.Auth, SecretName: b.SecretName, CaBundle: b.CaBundle, TrustedHost: b.TrustedHost, PublicUpstream: b.PublicUpstream, Notes: b.Notes, Enabled: b.Enabled}))
 	if ref, ok := packageRefusal(err); ok {
 		return ref, nil
 	}
@@ -85,6 +85,9 @@ func registryDraft(b PackageRegistryDraft) packages.RegistryDraft {
 	if b.SecretName != nil {
 		d.SecretName = *b.SecretName
 	}
+	if b.CaBundle != nil {
+		d.CABundle = *b.CaBundle
+	}
 	if b.Notes != nil {
 		d.Notes = *b.Notes
 	}
@@ -98,12 +101,12 @@ func registryDraft(b PackageRegistryDraft) packages.RegistryDraft {
 func registryEvent(action string, r packages.Registry) audit.Event {
 	return audit.Event{Action: action, TargetType: "package_registry", TargetID: r.ID, Outcome: audit.Success,
 		Details: map[string]any{"name": r.Name, "version": r.Version, "ecosystem": r.Ecosystem, "url": r.URL, "auth": r.Auth,
-			"secret_name": r.SecretName, "trusted_host": r.TrustedHost, "public_upstream": r.Public, "enabled": r.Enabled}}
+			"secret_name": r.SecretName, "ca_bundle": r.CABundle, "trusted_host": r.TrustedHost, "public_upstream": r.Public, "enabled": r.Enabled}}
 }
 
 func registryRow(r packages.Registry) PackageRegistry {
 	return PackageRegistry{Id: r.ID, Name: r.Name, Ecosystem: PackageEcosystem(r.Ecosystem), Url: r.URL, Host: r.Host,
-		Auth: PackageRegistryAuth(r.Auth), SecretName: r.SecretName, TrustedHost: r.TrustedHost, PublicUpstream: r.Public,
+		Auth: PackageRegistryAuth(r.Auth), SecretName: r.SecretName, CaBundle: r.CABundle, TrustedHost: r.TrustedHost, PublicUpstream: r.Public,
 		Notes: r.Notes, Enabled: r.Enabled, Version: r.Version, UpdatedAt: r.UpdatedAt}
 }
 

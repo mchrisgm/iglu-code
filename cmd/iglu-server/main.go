@@ -698,6 +698,7 @@ func run(ctx context.Context) error {
 		Policies:       policies.New(pool),
 		EgressSets:     egress.NewSets(pool),
 		Registries:     packages.NewRegistries(pool),
+		CABundles:      packages.NewCABundles(pool),
 		Profiles:       packages.NewProfiles(pool),
 		Overrides:      overrides.New(pool),
 		AccessRequests: requests,

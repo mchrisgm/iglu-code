@@ -103,6 +103,11 @@ var adminOperations = map[string]roles.Permission{
 	"CreatePackageRegistry":  "catalog.registries.manage",
 	"ChangePackageRegistry":  "catalog.registries.manage",
 	"DeletePackageRegistry":  "catalog.registries.manage",
+	"ListCABundles":          "policies.read",
+	"GetCABundle":            "policies.read",
+	"CreateCABundle":         "catalog.registries.manage",
+	"ChangeCABundle":         "catalog.registries.manage",
+	"DeleteCABundle":         "catalog.registries.manage",
 	"ListPackageProfiles":    "policies.read",
 	"GetPackageProfile":      "policies.read",
 	"GetPackageProfileFiles": "policies.read",
@@ -118,7 +123,7 @@ var adminOperations = map[string]roles.Permission{
 // A policy holds the same values wherever it is attached.
 var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "GetSettingsRegistry": true, "ListGroups": true, "CreateGroup": true,
 	"ListPolicies": true, "GetPolicy": true, "ListEgressSets": true, "GetEgressSet": true,
-	"ListPackageRegistries": true, "GetPackageRegistry": true,
+	"ListPackageRegistries": true, "GetPackageRegistry": true, "ListCABundles": true, "GetCABundle": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true}
 
 // ownerOperations are what owning a group opens without any role (spec
