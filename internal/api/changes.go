@@ -134,6 +134,7 @@ var ungoverned = map[string]string{
 	"ReinstateUser":       "the undo of suspending",
 	"MergeUser":           "joins two accounts of one person; minimum-admin rules still apply",
 	"CheckAccess":         "a question asked with POST; it changes nothing",
+	"TestPackageRegistry": "tries a registry's connection; it changes nothing",
 	"SetGroupOwners":      "owners manage members, which access reviews cover (§13.1)",
 
 	"ApproveChangeRequest":  "the approval itself",
