@@ -1,12 +1,19 @@
 package api
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/coder/websocket/wsjson"
 
 	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
@@ -103,5 +110,110 @@ func TestTheLiveSnapshotShowsWhatTheRoleReaches(t *testing.T) {
 	}
 	if opened != 2 {
 		t.Errorf("live.open events = %d, want 2 (jane and alice)", opened)
+	}
+}
+
+func TestTheLiveSocketStreamsToWhoeverMayWatch(t *testing.T) {
+	s, pool := authServer(t)
+	jane := signIn(t, s, "microsoft", "jane")
+	dave := signIn(t, s, "microsoft", "dave")
+	s.live = live.NewSampler(live.Sources{Resources: proxmox.NewFake(9000).Resources, Workers: func() []live.Worker { return nil }}.WithDatabase(store.New(pool)))
+	s.liveSeats = live.Seats{PerUser: 1}
+	srv := httptest.NewServer(s)
+	defer srv.Close()
+	ws := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/admin/live"
+	dial := func(who *http.Cookie, origin string) (*websocket.Conn, *http.Response, error) {
+		h := http.Header{"Cookie": {who.Name + "=" + who.Value}}
+		if origin != "" {
+			h.Set("Origin", origin)
+		}
+		return websocket.Dial(t.Context(), ws, &websocket.DialOptions{HTTPHeader: h})
+	}
+
+	for name, origin := range map[string]string{"no Origin": "", "another site": "https://evil.example"} {
+		if _, resp, err := dial(jane, origin); err == nil || resp == nil || resp.StatusCode != http.StatusForbidden {
+			t.Errorf("%s: err %v, status %v; want 403", name, err, resp)
+		}
+	}
+	if _, resp, err := dial(dave, srv.URL); err == nil || resp.StatusCode != http.StatusForbidden {
+		t.Errorf("no role: want 403, got %v", resp)
+	}
+
+	conn, _, err := dial(jane, srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.CloseNow()
+	var first struct {
+		Type string       `json:"type"`
+		Data LiveSnapshot `json:"data"`
+	}
+	if err := wsjson.Read(t.Context(), conn, &first); err != nil || first.Type != "snapshot" || first.Data.SampledAt.IsZero() {
+		t.Fatalf("first message = %+v, %v", first, err)
+	}
+	if _, resp, err := dial(jane, srv.URL); err == nil || resp.StatusCode != http.StatusTooManyRequests {
+		t.Errorf("a second console over the limit: want 429, got %v", resp)
+	}
+
+	// A topic that does not exist yet is refused on the connection, which stays open.
+	if err := wsjson.Write(t.Context(), conn, map[string]any{"type": "subscribe", "topics": []string{"logs:platform"}}); err != nil {
+		t.Fatal(err)
+	}
+	var refusal struct {
+		Type string `json:"type"`
+		Data Error  `json:"data"`
+	}
+	if err := wsjson.Read(t.Context(), conn, &refusal); err != nil || refusal.Type != "error" || refusal.Data.Error != "bad_topic" {
+		t.Fatalf("refusal = %+v, %v", refusal, err)
+	}
+
+	// Signing out ends the console at its next check.
+	s.liveRecheck = 20 * time.Millisecond
+	other, _, err := dial(signIn(t, s, "microsoft", "carol"), srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.CloseNow()
+	if err := wsjson.Read(t.Context(), other, &first); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `DELETE FROM sessions`); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		var m json.RawMessage
+		if err = wsjson.Read(t.Context(), other, &m); err != nil {
+			break
+		}
+	}
+	if websocket.CloseStatus(err) != websocket.StatusPolicyViolation {
+		t.Errorf("after signing out: %v, want close 1008", err)
+	}
+	conn.Close(websocket.StatusNormalClosure, "")
+}
+
+func TestTheLiveStreamIsTheFallback(t *testing.T) {
+	s, pool := authServer(t)
+	jane := signIn(t, s, "microsoft", "jane")
+	s.live = live.NewSampler(live.Sources{Resources: proxmox.NewFake(9000).Resources, Workers: func() []live.Worker { return nil }}.WithDatabase(store.New(pool)))
+	if rec := call(s, http.MethodGet, "/api/admin/live/stream?topics=igloos,alerts", jane); rec.Code != http.StatusBadRequest {
+		t.Errorf("an unavailable topic = %d, want 400", rec.Code)
+	}
+	srv := httptest.NewServer(s)
+	defer srv.Close()
+	req, _ := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/api/admin/live/stream?topics=host&hidden=true", nil)
+	req.AddCookie(jane)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("stream = %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
+	}
+	lines := bufio.NewScanner(resp.Body)
+	lines.Scan()
+	if lines.Text() != "event: snapshot" || !lines.Scan() || !strings.HasPrefix(lines.Text(), `data: {"sampledAt":`) {
+		t.Fatalf("first event = %q", lines.Text())
 	}
 }

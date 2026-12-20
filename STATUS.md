@@ -450,7 +450,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 25e2 | Log fields: `ts`, `level`, `request_id`, `user_id`, `igloo_id`, `event`, `msg` on every line (D-307) | §19.4 | in review |
 | 26 | The live operations console | §19.5 | in progress (D-308) |
 | 26a1 | The fast sampler (one Proxmox call for every container, only while asked), snapshot and delta model, `GET /api/admin/live/snapshot` (scoped, audited once per session) | §19.5 | in review |
-| 26a2 | `wss://…/api/admin/live`: session and Origin checked, snapshot then 2 s deltas, topics, hidden tabs at 15 s, 10 consoles per admin and 100 in all; Server-Sent Events fallback | §19.5 | |
+| 26a2 | `wss://…/api/admin/live`: session and Origin checked, snapshot then 2 s deltas, topics, hidden tabs at 15 s, 10 consoles per admin and 100 in all; Server-Sent Events fallback (D-309) | §19.5 | in review |
 | 26b | The Live page: header strip, virtualised igloos table (sort, filters, search, saved views, column chooser, CSV), events feed | §19.5, §29 | |
 | 26c | Row actions and the detail drawer: agent `/stats/stream` and `/ps` (redacted), ports, sessions, events | §19.5 | |
 | 26d | Live logs: platform (50,000-line ring and `platform_logs`, 7 days), audit, egress (≤200 lines/s), provisioning; viewer controls | §19.5 | |

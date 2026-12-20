@@ -4491,3 +4491,28 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **`min_role` is stored but not yet read.** The spec lists the column and says
   nothing else about it; `igloos.allowed_templates` already decides who may use a
   template. It gets its meaning with the dialog slice (13e).
+
+## D-309: the live console's transports (§19.5)
+
+- **WebSocket library: `github.com/coder/websocket` v1.8.17**, already in the module
+  graph; it reaches the hijacker through the middleware's `Unwrap`. Its own origin check
+  lets a request with no `Origin` through, so Iglu checks first with the same rule as
+  every state-changing request: `Origin` must name this server, and a missing one is
+  refused. WebSockets are outside CORS, so this check is what keeps other sites out.
+- **The Server-Sent Events fallback has no origin check**: EventSource sends no `Origin`
+  to its own server, a page elsewhere cannot read the stream (CORS), and the session
+  cookie is `SameSite=Lax`, so it is not sent on another site's subresource request.
+- **Every minute a console reads its session again and recomputes its reach**: signing
+  out, suspension, an expired session or a lost role closes a WebSocket with 1008 and
+  ends a stream. `live.open` is still audited once per session.
+- **Deltas are checked every 2 seconds (15 while hidden) but the sampler refreshes at
+  most every 5**, so a tick with nothing new sends nothing; a heartbeat follows 30 quiet
+  seconds so proxies keep the connection.
+- **Topics now are `igloos`, `host` and `events`** (status changes found between
+  samples). `alerts` and `logs:<source>` are refused by name until their features exist,
+  rather than accepted and left silent.
+- **Consoles close when the server stops** (the server's context is passed in), so a
+  graceful shutdown is not held up by open streams.
+- **Limits** (10 per person, 100 in all) count WebSockets and streams together and answer
+  429 `too_many_consoles`.
+

@@ -384,6 +384,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
   denies a minute and sign-ins in the last hour. One Proxmox call serves every console,
   and nothing is sampled while no console asks
   ([Live console](docs/admin/live-console.md)).
+- The live console's WebSocket (`/api/admin/live`) and its Server-Sent Events fallback
+  (`/api/admin/live/stream`): a snapshot, then only what changed every 2 seconds (15 in a
+  hidden tab), and igloos' status changes as events. At most 10 consoles per person and
+  100 in all; signing out or losing the permission closes them within a minute.
 - Admins can list every template version with the igloos on it and mark a version
   current, deprecated or blocked (`/api/admin/templates`). See
   [Template versions](docs/admin/templates.md).

@@ -28,10 +28,23 @@ in the last minute, and sign-ins in the last hour.
 - If Proxmox does not answer, the console says the statistics cannot be read and tries
   again.
 
-## API
+## Connections
 
-`GET /api/admin/live/snapshot` returns the snapshot (see `api/openapi.yaml`,
-`LiveSnapshot`). It is the polling fallback of the console's live connection.
+The console keeps one live connection per tab:
+
+- **WebSocket** `wss://<IGLU_BASE_URL>/api/admin/live`. On connect Iglu sends the
+  snapshot, then only what changed every 2 seconds (every 15 seconds while the tab is
+  hidden), and an event when an igloo changes status. The page subscribes to the topics
+  `igloos`, `host` and `events`; alerts and logs arrive with their features.
+- **Server-Sent Events** `/api/admin/live/stream`, when a proxy blocks WebSockets.
+- **Polling** `GET /api/admin/live/snapshot` every 5 seconds, when neither works.
+
+A person may have 10 consoles open and everyone together 100; more are refused until
+one closes. Each connection checks every minute that its session and permission still
+hold, and closes when they do not.
+
+If a reverse proxy sits in front of Iglu, let it upgrade WebSockets on `/api/admin/live`
+and not buffer `/api/admin/live/stream` (Iglu sends `X-Accel-Buffering: no` for nginx).
 
 ## Audit
 
