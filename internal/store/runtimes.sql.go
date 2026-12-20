@@ -13,9 +13,9 @@ import (
 
 const importRuntime = `-- name: ImportRuntime :execrows
 INSERT INTO runtimes (lang, version, artifact_ref, sha256, signature_ok, eol_date, notes)
-VALUES ($1, $2, $3, $4, false, $5, $6)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (lang, version) DO UPDATE SET artifact_ref = EXCLUDED.artifact_ref, sha256 = EXCLUDED.sha256,
-    signature_ok = false, eol_date = EXCLUDED.eol_date, notes = EXCLUDED.notes
+    signature_ok = EXCLUDED.signature_ok, eol_date = EXCLUDED.eol_date, notes = EXCLUDED.notes
 WHERE runtimes.published_at IS NULL
 `
 
@@ -24,6 +24,7 @@ type ImportRuntimeParams struct {
 	Version     string
 	ArtifactRef string
 	Sha256      string
+	SignatureOk bool
 	EolDate     pgtype.Date
 	Notes       string
 }
@@ -36,6 +37,7 @@ func (q *Queries) ImportRuntime(ctx context.Context, arg ImportRuntimeParams) (i
 		arg.Version,
 		arg.ArtifactRef,
 		arg.Sha256,
+		arg.SignatureOk,
 		arg.EolDate,
 		arg.Notes,
 	)

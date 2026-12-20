@@ -389,4 +389,6 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - The runtime catalogue: admins list language and tool versions and publish,
   deprecate or block them, and import a version into the runtime store
   (`runtimes.store_dir`) from an allowed host (`runtimes.download_hosts`), kept only
-  when its SHA-256 matches upstream's published checksum.
+  when its SHA-256 matches upstream's published checksum and, for Node.js, Java and
+  Rust, upstream's OpenPGP signature checks out against the release keys shipped with
+  Iglu.

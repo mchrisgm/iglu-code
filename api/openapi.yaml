@@ -4218,12 +4218,13 @@ paths:
         Needs `settings.manage` and a sign-in from the last few minutes.
         Downloads the artifact over HTTPS from a host in
         `runtimes.download_hosts` (redirects included, at most five), checks
-        it against upstream's published SHA-256 and keeps it in the runtime
+        it against upstream's published SHA-256 and, where upstream signs
+        its releases, against upstream's signature, and keeps it in the runtime
         store (`runtimes.store_dir`) under that checksum (spec §12.22). The
         version joins the catalogue unpublished; importing again replaces the
         artifact of a version not yet published, and a published version is
-        refused. Audited as `runtime.import`, with a failed checksum audited
-        as a failure. The download runs inside the request, for up to 30
+        refused. Audited as `runtime.import`, with a failed checksum or
+        signature audited as a failure. The download runs inside the request, for up to 30
         minutes and 2 GB.
       tags: [admin]
       requestBody:
@@ -4246,6 +4247,15 @@ paths:
                 sha256:
                   type: string
                   description: Upstream's published SHA-256 of the artifact.
+                signature_url:
+                  type: string
+                  description: |
+                    Upstream's OpenPGP signature, needed for languages whose
+                    releases are signed: Node.js (the release's
+                    SHASUMS256.txt.asc, which must list the artifact with this
+                    checksum), Java (Temurin's `.sig`) and Rust (the
+                    artifact's `.asc`). Checked against upstream's release
+                    keys, which ship with Iglu.
                 eol_date:
                   type: string
                   format: date

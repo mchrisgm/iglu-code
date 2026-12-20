@@ -31,12 +31,27 @@ func TestImportKeepsOnlyAVerifiedArtifact(t *testing.T) {
 	artifact := []byte("python 3.13.1 build")
 	sum := sha256.Sum256(artifact)
 	good := hex.EncodeToString(sum[:])
+	signer, detached, sums := testSigner(t)
+	rust := []byte("rust 1.84.0 build")
+	rustSum := sha256.Sum256(rust)
+	node := []byte("node 24.1.0 build")
+	nodeSum := sha256.Sum256(node)
 	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/python.tar.gz":
 			_, _ = w.Write(artifact)
 		case "/moved":
 			http.Redirect(w, r, "/python.tar.gz", http.StatusFound)
+		case "/rust.tar.xz":
+			_, _ = w.Write(rust)
+		case "/rust.tar.xz.asc":
+			_, _ = w.Write(detached(rust))
+		case "/forged.asc":
+			_, _ = w.Write(detached([]byte("something else")))
+		case "/node.tar.xz":
+			_, _ = w.Write(node)
+		case "/SHASUMS256.txt.asc":
+			_, _ = w.Write(sums(hex.EncodeToString(nodeSum[:]) + "  node.tar.xz\n"))
 		case "/elsewhere":
 			http.Redirect(w, r, "https://evil.example/python.tar.gz", http.StatusFound)
 		default:
@@ -57,6 +72,7 @@ func TestImportKeepsOnlyAVerifiedArtifact(t *testing.T) {
 	src := Source{Dir: dir, Hosts: []string{u.Hostname()}}
 	s := New(pool)
 	s.Client = client
+	s.Signers = map[string]Signer{"rust": signer, "node": {Keys: signer.Keys, Sums: true}}
 	in := Import{Lang: "python", Version: "3.13.1", URL: at("/moved"), SHA256: good}
 
 	refused := func(want string, in Import, src Source) {
@@ -97,4 +113,26 @@ func TestImportKeepsOnlyAVerifiedArtifact(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused("published", in, src)
+
+	rustIn := Import{Lang: "rust", Version: "1.84.0", URL: at("/rust.tar.xz"), SHA256: hex.EncodeToString(rustSum[:])}
+	refused("signature_missing", rustIn, src)
+	forged := rustIn
+	forged.SignatureURL = at("/forged.asc")
+	refused("signature_invalid", forged, src)
+	if _, err := os.Stat(filepath.Join(dir, rustIn.SHA256)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("an artifact with a bad signature is kept: %v", err)
+	}
+	rustIn.SignatureURL = at("/rust.tar.xz.asc")
+	nodeIn := Import{Lang: "node", Version: "24.1.0", URL: at("/node.tar.xz"), SHA256: hex.EncodeToString(nodeSum[:]), SignatureURL: at("/SHASUMS256.txt.asc")}
+	for _, in := range []Import{rustIn, nodeIn} {
+		if _, err := s.Import(ctx, in, src); err != nil {
+			t.Fatalf("%s: %v", in.Lang, err)
+		}
+	}
+	all, _ = s.List(ctx)
+	for _, r := range all {
+		if r.SignatureOk != (r.Lang != "python") {
+			t.Errorf("%s %s signature_ok = %v", r.Lang, r.Version, r.SignatureOk)
+		}
+	}
 }

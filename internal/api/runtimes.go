@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -81,6 +80,9 @@ func (s *Server) ImportRuntime(ctx context.Context, request ImportRuntimeRequest
 	if b.EolDate != nil {
 		in.EOL = &b.EolDate.Time
 	}
+	if b.SignatureUrl != nil {
+		in.SignatureURL = *b.SignatureUrl
+	}
 	if b.Notes != nil {
 		in.Notes = *b.Notes
 	}
@@ -88,7 +90,7 @@ func (s *Server) ImportRuntime(ctx context.Context, request ImportRuntimeRequest
 	_, err := s.runtimes.Import(ctx, in, src)
 	var no *runtimes.Refusal
 	if errors.As(err, &no) {
-		if no.Code == "checksum_mismatch" {
+		if no.Code == "checksum_mismatch" || no.Code == "signature_invalid" {
 			s.record(ctx, audit.Event{Action: "runtime.import", TargetType: "runtime", TargetID: target, Outcome: audit.Failure,
 				Details: map[string]any{"url": b.Url, "sha256": in.SHA256, "reason": no.Message}})
 		}
@@ -104,12 +106,12 @@ func (s *Server) ImportRuntime(ctx context.Context, request ImportRuntimeRequest
 	if err != nil {
 		return nil, err
 	}
-	s.record(ctx, audit.Event{Action: "runtime.import", TargetType: "runtime", TargetID: target, Outcome: audit.Success,
-		Details: map[string]any{"url": b.Url, "sha256": strings.ToLower(strings.TrimSpace(b.Sha256))}})
 	row, err := s.runtimeVersion(ctx, b.Lang, b.Version)
 	if err != nil {
 		return nil, err
 	}
+	s.record(ctx, audit.Event{Action: "runtime.import", TargetType: "runtime", TargetID: target, Outcome: audit.Success,
+		Details: map[string]any{"url": b.Url, "sha256": row.Sha256, "signature_ok": row.SignatureOk}})
 	return ImportRuntime200JSONResponse(row), nil
 }
 

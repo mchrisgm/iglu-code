@@ -4575,3 +4575,31 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   the store defaults to a folder under the temporary folder, so imports work end to
   end with nothing external.
 
+## D-414: Checking upstream signatures at import (§12.22)
+
+- **Who signs.** Checked against the projects' own docs and files: Node.js signs each
+  release's `SHASUMS256.txt` (clearsigned `SHASUMS256.txt.asc`) with its releasers'
+  keys; Adoptium signs each Temurin artifact (binary `.sig`, the API's
+  `signature_link`); Rust signs each artifact (armored `.asc`). Go, .NET, Posit R
+  builds and python-build-standalone publish checksums only; ruff and uv publish
+  GitHub artifact attestations (Sigstore), not OpenPGP signatures, and are not checked
+  here (STATUS follow-up). All three real formats were verified with the library
+  against downloaded releases (Node 16, 18, 20 and 22, Temurin 21.0.13.1, Rust 1.83.0).
+- **Keys ship with Iglu, pinned.** `internal/runtimes/keys/{node,java,rust}.asc`, from
+  Node's `nodejs/release-keys` `keys.list`, `static.rust-lang.org/rust-key.gpg.ascii`
+  and Adoptium's key (fingerprint as in Adoptium's and Rust's own scripts). A test pins
+  every fingerprint, so a changed key file fails CI. Keys are not an admin setting:
+  whoever could edit them could make any artifact "signed". Node's key that expired
+  in 2021 is not loaded by the library and verifies nothing current.
+- **Library.** `github.com/ProtonMail/go-crypto` (the maintained successor of the
+  deprecated `x/crypto/openpgp`), v1.5.2. Its defaults refuse expired keys and weak
+  hashes.
+- **Required where upstream signs.** An import of node, java or rust without
+  `signature_url` is refused; the signature address passes the same host checks as the
+  artifact. A bad signature throws the artifact away and is audited as a failure, as a
+  checksum mismatch is. `signature_ok` records that the check passed.
+- **Node's list is checked before the download** (it must list the artifact's file
+  name with the given checksum), so a mismatch costs no large download.
+- **Mock.** A key made at start signs any `.asc`/`.sig` address and stands in for
+  every upstream's keys, so signed imports work in mock mode.
+

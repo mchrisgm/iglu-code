@@ -46,10 +46,13 @@ type Service struct {
 	pool *pgxpool.Pool
 	// Client downloads imports; nil means http.DefaultClient's settings.
 	Client *http.Client
+	// Signers are the upstreams whose signature an import must check, by
+	// language; New sets UpstreamSigners.
+	Signers map[string]Signer
 }
 
 // New returns a Service on pool.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool, Signers: UpstreamSigners()} }
 
 // List returns every version, by language in Kind order, newest version
 // first within each.

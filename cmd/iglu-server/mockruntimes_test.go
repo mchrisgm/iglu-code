@@ -37,8 +37,14 @@ func TestTheMockImportsRuntimesWithNothingExternal(t *testing.T) {
 	}
 	const link = "https://nodejs.org/dist/v24.0.0/node-v24.0.0-linux-x64.tar.xz"
 	sum := sha256.Sum256([]byte("iglu mock runtime " + link))
-	in := runtimes.Import{Lang: "node", Version: "24.0.0", URL: link, SHA256: hex.EncodeToString(sum[:])}
+	in := runtimes.Import{Lang: "node", Version: "24.0.0", URL: link, SHA256: hex.EncodeToString(sum[:]), SignatureURL: link + ".asc"}
 	if _, err := svc.Import(ctx, in, runtimes.Source{Dir: src.Dir, Hosts: []string{"nodejs.org"}}); err != nil {
+		t.Fatal(err)
+	}
+	const rust = "https://static.rust-lang.org/dist/rust-1.84.0-x86_64-unknown-linux-gnu.tar.xz"
+	sum = sha256.Sum256([]byte("iglu mock runtime " + rust))
+	signed := runtimes.Import{Lang: "rust", Version: "1.84.0", URL: rust, SHA256: hex.EncodeToString(sum[:]), SignatureURL: rust + ".asc"}
+	if _, err := svc.Import(ctx, signed, runtimes.Source{Dir: src.Dir, Hosts: []string{"static.rust-lang.org"}}); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -7,8 +7,8 @@ Runtimes; which ones a person's igloos may use is the policy field `runtimes.all
 with `runtimes.defaults` picked first and `runtimes.auto_patch` for patch releases.
 
 This page grows as the feature does. Today the catalogue, its API, the statuses below
-and importing with a checksum check are there; the signature check and scan at
-import, checking upstream for new versions, the admin page and installing in igloos
+and importing with checksum and signature checks are there; the scan at import,
+checking upstream for new versions, the admin page and installing in igloos
 follow (STATUS row 20).
 
 ## The catalogue
@@ -52,10 +52,31 @@ end-of-life date and notes), with a recent sign-in. Iglu then:
    way, and there may be at most five;
 2. downloads the artifact, up to 2 GB and 30 minutes, into a temporary file in the
    store folder, hashing it as it arrives;
-3. throws the file away if its SHA-256 is not the published one (audited as a failed
+3. throws the file away if its SHA-256 is not the published one, or if upstream signs
+   its releases and the signature does not check out (both audited as a failed
    `runtime.import`), and otherwise names it by its checksum in the store folder,
    readable by Iglu only;
 4. adds the version to the catalogue **unpublished**, audited as `runtime.import`.
+
+### Signatures
+
+Three upstreams sign their releases with OpenPGP, and an import of their versions
+needs `signature_url` as well:
+
+| Language | What to give as `signature_url` | What Iglu checks |
+|---|---|---|
+| Node.js | the release's `SHASUMS256.txt.asc` | the list's signature, and that it lists the artifact's file name with the given SHA-256 |
+| Java (Temurin) | the artifact's `.sig` (the `signature_link` in Adoptium's API) | a detached signature over the artifact |
+| Rust | the artifact's `.asc` | a detached signature over the artifact |
+
+The signature is checked against upstream's release keys, which ship with Iglu in
+`internal/runtimes/keys`: Node.js's `keys.list` from
+[nodejs/release-keys](https://github.com/nodejs/release-keys), Rust's
+`rust-key.gpg.ascii` and Adoptium's key from its "verify binaries" guide. A test pins
+their fingerprints. A release signed by a key that has since expired, or by a releaser
+added after this Iglu version, fails the check; update Iglu to pick up new keys. The
+other languages and the tools publish checksums only, so their rows show
+`signature_ok: false`.
 
 Importing a version again replaces its artifact while it is unpublished. A published
 version keeps the artifact it was published with: import a new version instead.
@@ -78,6 +99,8 @@ unpublished Python 3.14.0. The checksums are made up.
 
 Imports work with nothing external: every download answers with the text
 `iglu mock runtime <the address>`, so the checksum to give is that text's SHA-256
-(`printf 'iglu mock runtime %s' "$URL" | sha256sum`). The store is
+(`printf 'iglu mock runtime %s' "$URL" | sha256sum`). For Node.js, Java and Rust give
+the address with `.asc` added as `signature_url`: the mock signs it with a key it makes
+at start, which stands in for every upstream's keys. The store is
 `iglu-mock-runtimes` in the system's temporary folder unless `runtimes.store_dir`
 names another.

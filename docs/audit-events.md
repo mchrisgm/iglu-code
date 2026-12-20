@@ -61,7 +61,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `settings.tamper` | user | A request to make an igloo asks for settings or a template beyond the person's entitlement, which the dialog never offers (`denied`, answered 422). The one refusal recorded, as the spec asks. | `fields` (the refused setting keys; `template_id` for the template) |
 | `igloo.settings` | igloo | The owner edits a running, stopped or saved igloo's settings (spec §5.4). Not recorded when nothing changed. | `owner`, `status`, `changes` (each key with `before` and `after`) |
 | `runtime.publish` | runtime | An admin publishes a runtime version: its first move to `current` or `supported` (spec §12.22). The target is the language and version, such as `python 3.12.8`. | `from`, `status` |
-| `runtime.import` | runtime | An admin imports a runtime version into the runtime store, unpublished. A download whose SHA-256 differs from the published one is recorded as a failure and thrown away. | `url`, `sha256`; `reason` on failure |
+| `runtime.import` | runtime | An admin imports a runtime version into the runtime store, unpublished. A download whose SHA-256 differs from the published one, or whose upstream signature does not check out, is recorded as a failure and thrown away. | `url`, `sha256`, `signature_ok`; `reason` on failure |
 | `runtime.block` | runtime | An admin blocks a runtime version, which starts its grace period. | `from`, `status` |
 | `runtime.status` | runtime | Any other change of a runtime version's status. | `from`, `status` |
 | `template.status` | template | An admin marks a template version current, deprecated or blocked (spec §12.7). The target is the template and version, such as `base 2026.12.1`. | `from`, `status` |

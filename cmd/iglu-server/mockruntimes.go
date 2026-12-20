@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ProtonMail/go-crypto/openpgp"
+	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -67,10 +69,19 @@ func seedMockRuntimes(ctx context.Context, pool *pgxpool.Pool) error {
 
 // mockRuntimeImports lets the mock import runtimes with nothing external
 // (spec §30): every download answers "iglu mock runtime <its URL>", so the
-// checksum to give is that text's SHA-256, and the store is a folder under
+// checksum to give is that text's SHA-256; an address ending .asc or .sig
+// answers a signature of the address without it, by a key made at start
+// that stands in for every upstream that signs. The store is a folder under
 // the system's temporary folder unless runtimes.store_dir names one.
 func mockRuntimeImports(ctx context.Context, config *settings.Service, svc *runtimes.Service) error {
-	svc.Client = &http.Client{Transport: mockUpstream{}}
+	key, err := openpgp.NewEntity("Iglu mock upstream", "", "", &packet.Config{Algorithm: packet.PubKeyAlgoEdDSA})
+	if err != nil {
+		return err
+	}
+	svc.Client = &http.Client{Transport: mockUpstream{key}}
+	for lang := range svc.Signers {
+		svc.Signers[lang] = runtimes.Signer{Keys: openpgp.EntityList{key}}
+	}
 	var dir string
 	if err := config.Decode("runtimes.store_dir", &dir); err != nil || dir != "" {
 		return err
@@ -83,10 +94,21 @@ func mockRuntimeImports(ctx context.Context, config *settings.Service, svc *runt
 	return config.Set(ctx, "runtimes.store_dir", raw)
 }
 
-type mockUpstream struct{}
+type mockUpstream struct{ key *openpgp.Entity }
 
-func (mockUpstream) RoundTrip(req *http.Request) (*http.Response, error) {
-	body := "iglu mock runtime " + req.URL.String()
+func (m mockUpstream) RoundTrip(req *http.Request) (*http.Response, error) {
+	link := req.URL.String()
+	body := "iglu mock runtime " + link
+	if signed, ok := strings.CutSuffix(link, ".asc"); ok || strings.HasSuffix(link, ".sig") {
+		if !ok {
+			signed = strings.TrimSuffix(link, ".sig")
+		}
+		var sig strings.Builder
+		if err := openpgp.ArmoredDetachSign(&sig, m.key, strings.NewReader("iglu mock runtime "+signed), nil); err != nil {
+			return nil, err
+		}
+		body = sig.String()
+	}
 	return &http.Response{StatusCode: http.StatusOK, Status: "200 OK", Body: io.NopCloser(strings.NewReader(body)),
 		ContentLength: int64(len(body)), Request: req}, nil
 }

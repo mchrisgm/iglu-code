@@ -2758,6 +2758,14 @@ type ImportRuntimeJSONBody struct {
 	// Sha256 Upstream's published SHA-256 of the artifact.
 	Sha256 string `json:"sha256"`
 
+	// SignatureUrl Upstream's OpenPGP signature, needed for languages whose
+	// releases are signed: Node.js (the release's
+	// SHASUMS256.txt.asc, which must list the artifact with this
+	// checksum), Java (Temurin's `.sig`) and Rust (the
+	// artifact's `.asc`). Checked against upstream's release
+	// keys, which ship with Iglu.
+	SignatureUrl *string `json:"signature_url,omitempty"`
+
 	// Url The artifact's HTTPS address.
 	Url     string `json:"url"`
 	Version string `json:"version"`
