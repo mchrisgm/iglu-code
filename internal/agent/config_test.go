@@ -338,3 +338,34 @@ func TestTheGradleInitScriptGoesInDevsGradleHomeWithoutTakingItOver(t *testing.T
 		t.Errorf("the old init script was left: %v", err)
 	}
 }
+
+func TestSettingsHoldingCredentialsAreLinksToTmpfsAndOnlyThere(t *testing.T) {
+	f, _ := testFiles(t)
+	at := func(p string) string { return filepath.Join(f.Root, p) }
+	maven := agentapi.PackageFile{Path: "/etc/maven/settings.xml", Link: agentapi.CredsDir + "/maven"}
+	if _, err := f.apply(agentapi.Config{Packages: []agentapi.PackageFile{maven}}); err != nil {
+		t.Fatal(err)
+	}
+	if to, err := os.Readlink(at(maven.Path)); err != nil || to != maven.Link {
+		t.Fatalf("link %q, %v", to, err)
+	}
+	// Again: nothing changes. Then a plain file replaces the link.
+	if _, err := f.apply(agentapi.Config{Packages: []agentapi.PackageFile{maven}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.apply(agentapi.Config{Packages: []agentapi.PackageFile{{Path: maven.Path, Content: "<settings/>\n"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Lstat(at(maven.Path)); err != nil || !info.Mode().IsRegular() {
+		t.Fatalf("not a file again: %v %v", info, err)
+	}
+	for _, bad := range []agentapi.PackageFile{
+		{Path: "/etc/pip.conf", Link: agentapi.CredsDir + "/netrc"},
+		{Path: maven.Path, Link: "/etc/shadow"},
+		{Path: maven.Path, Link: agentapi.CredsDir + "/nuget"},
+	} {
+		if _, err := f.apply(agentapi.Config{Packages: []agentapi.PackageFile{bad}}); err == nil {
+			t.Errorf("accepted %+v", bad)
+		}
+	}
+}

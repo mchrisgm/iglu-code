@@ -118,7 +118,11 @@ func (f Files) apply(cfg agentapi.Config) (agentapi.Applied, error) {
 		return applied, errors.New("the proxy settings are not a plain http URL and host list")
 	}
 	for _, p := range cfg.Packages {
-		if agentapi.CAPath.MatchString(p.Path) {
+		if p.Link != "" {
+			if agentapi.PackageLinks[p.Path] != p.Link {
+				return applied, fmt.Errorf("%s may not link to %s", p.Path, p.Link)
+			}
+		} else if agentapi.CAPath.MatchString(p.Path) {
 			if !onlyCertificates(p.Content) {
 				return applied, fmt.Errorf("%s is not a certificate", p.Path)
 			}
@@ -198,10 +202,17 @@ func (f Files) packages(cfg agentapi.Config) (bool, error) {
 		var err error
 		if i < 0 {
 			changed, err = remove(filepath.Join(f.Root, path))
+		} else if cfg.Packages[i].Link != "" {
+			changed, err = link(filepath.Join(f.Root, path), cfg.Packages[i].Link)
 		} else if path == agentapi.GradleInit {
 			changed, err = f.gradleInit(cfg.Packages[i].Content)
 		} else {
-			changed, err = replace(filepath.Join(f.Root, path), []byte(cfg.Packages[i].Content), 0o644)
+			changed, err = unlinked(filepath.Join(f.Root, path))
+			if err == nil {
+				var wrote bool
+				wrote, err = replace(filepath.Join(f.Root, path), []byte(cfg.Packages[i].Content), 0o644)
+				changed = changed || wrote
+			}
 		}
 		if err != nil {
 			return false, err
@@ -371,6 +382,29 @@ func (f Files) proxyEnv() []string {
 }
 
 // remove deletes name and reports whether it was there.
+// link makes name a symbolic link to target unless it already is one.
+func link(name, target string) (bool, error) {
+	if have, err := os.Readlink(name); err == nil && have == target {
+		return false, nil
+	}
+	if _, err := remove(name); err != nil {
+		return false, err
+	}
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil { //nolint:gosec // a system config folder, readable like /etc
+		return false, err
+	}
+	return true, os.Symlink(target, name)
+}
+
+// unlinked removes name if it is a symbolic link, so a file is written in
+// its place rather than through it.
+func unlinked(name string) (bool, error) {
+	if info, err := os.Lstat(name); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return remove(name)
+	}
+	return false, nil
+}
+
 func remove(name string) (bool, error) {
 	err := os.Remove(name)
 	if errors.Is(err, os.ErrNotExist) {

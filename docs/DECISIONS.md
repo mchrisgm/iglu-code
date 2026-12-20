@@ -4370,6 +4370,19 @@ with §18 (P2), which is what it serves.
   NuGet's computer-level file on Linux is in `/etc/opt/NuGet/Config` (checked:
   NuGet's configuring-behaviour page). The old paths stay on the agent's list, never
   sent, so the agent removes what earlier versions left.
+- **4e3b, Maven and NuGet**: both keep credentials inside their settings, and
+  neither reads a separate credential file. Maven's `MAVEN_ARGS` (to point `-gs` at
+  tmpfs) exists only from 3.9 and Debian 12 ships 3.8.7; environment interpolation
+  would put the secret in every process's environment. So when the registry has
+  `auth`, the system settings path becomes a symbolic link to the whole settings on
+  tmpfs (0600, `dev`'s), sent through apply-secrets; the agent accepts a link only
+  at the two paths in `agentapi.PackageLinks`, each to its one target. Debian's
+  `maven` package makes `/usr/share/maven/conf` a link to `/etc/maven` (checked: the
+  package's file list), so Maven reads it as its global settings. NuGet's source
+  keys become element names under `packageSourceCredentials` (checked: NuGet's
+  config reference); a leading digit is encoded `_x0031_` as XmlConvert does. Both
+  take `basic` only. apt splits off as 4e3c, because apt reads its auth files as
+  root and `_apt`, which needs checking.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 

@@ -17,6 +17,10 @@ import (
 // root-owned, mode 0644, replacing what was there.
 type File struct {
 	Path, Content string
+	// Link, when set, makes Path a symbolic link to a credential file on
+	// tmpfs (Credentials) instead of a file: for settings that hold their
+	// credentials inline, which a world-readable file must not.
+	Link string
 }
 
 // plan is what a set of profiles asks of one igloo: per package manager,
@@ -64,13 +68,21 @@ func Generate(profiles []Profile, registries []Registry, bundles []CABundle) []F
 		add("/etc/conda/.condarc", hash, p.condarc(rs))
 	}
 	if rs := p.entries["maven"]; len(rs) > 0 {
-		add("/etc/maven/settings.xml", "<!-- "+p.header+" -->\n", mavenSettings(rs[0], p.text("maven", "mirror_of", "*")))
+		if len(p.primaryNeeds("maven")) > 0 {
+			files = append(files, File{Path: "/etc/maven/settings.xml", Link: agentapi.CredsDir + "/maven"})
+		} else {
+			add("/etc/maven/settings.xml", "<!-- "+p.header+" -->\n", mavenSettings(rs[0], p.text("maven", "mirror_of", "*"), ""))
+		}
 	}
 	if rs := p.entries["gradle"]; len(rs) > 0 {
 		add(agentapi.GradleInit, "// "+p.header+"\n", gradleInit(rs[0], p.text("gradle", "mirror_of", "*")))
 	}
 	if rs := p.entries["nuget"]; len(rs) > 0 {
-		add("/etc/opt/NuGet/Config/NuGet.Config", "<!-- "+p.header+" -->\n", nugetConfig(rs))
+		if len(p.nugetNeeds()) > 0 {
+			files = append(files, File{Path: "/etc/opt/NuGet/Config/NuGet.Config", Link: agentapi.CredsDir + "/nuget"})
+		} else {
+			add("/etc/opt/NuGet/Config/NuGet.Config", "<!-- "+p.header+" -->\n", nugetConfig(rs, ""))
+		}
 	}
 	if rs := p.entries["go"]; len(rs) > 0 {
 		vars := p.goVars(rs)
@@ -334,10 +346,11 @@ func (p plan) condarc(rs []Registry) string {
 
 // shortcut: maven and gradle use the primary registry as the one mirror;
 // a second one is ignored until someone needs a repository list.
-func mavenSettings(r Registry, mirrorOf string) string {
+// servers is the <servers> element with the mirror's credentials, if any.
+func mavenSettings(r Registry, mirrorOf, servers string) string {
 	return "<settings xmlns=\"http://maven.apache.org/SETTINGS/1.2.0\">\n  <mirrors>\n    <mirror>\n" +
 		"      <id>iglu-" + esc(r.ID) + "</id>\n      <mirrorOf>" + esc(mirrorOf) + "</mirrorOf>\n      <url>" + esc(r.URL) + "</url>\n" +
-		"    </mirror>\n  </mirrors>\n</settings>\n"
+		"    </mirror>\n  </mirrors>\n" + servers + "</settings>\n"
 }
 
 // gradleInit points every project's repositories at the mirror: with
@@ -380,13 +393,14 @@ func cargoConfig(r Registry) string {
 	return head + "[registries.iglu]\nindex = " + quote("sparse+"+r.URL) + "\ncredential-provider = " + quote("cargo:token-from-stdout cat "+agentapi.CredsDir+"/cargo") + "\n"
 }
 
-func nugetConfig(rs []Registry) string {
+// creds is the <packageSourceCredentials> element, if any.
+func nugetConfig(rs []Registry, creds string) string {
 	var b strings.Builder
 	b.WriteString("<configuration>\n  <packageSources>\n    <clear />\n")
 	for _, r := range rs {
 		b.WriteString("    <add key=\"" + esc(r.ID) + "\" value=\"" + esc(r.URL) + "\" />\n")
 	}
-	b.WriteString("  </packageSources>\n</configuration>\n")
+	b.WriteString("  </packageSources>\n" + creds + "</configuration>\n")
 	return b.String()
 }
 
