@@ -4292,8 +4292,9 @@ with §18 (P2), which is what it serves.
 - **4d, personal secrets**: `personal_secrets` (migration 00045) with the columns
   §12.10 lists. The value is sealed with the keyring, bound to the row's id, and
   capped at 32 KB of text. `igloo_ids` NULL means all the person's igloos; a chosen
-  igloo must be one of theirs. `secrets.max_personal` now defaults to 10 as §12.10
-  says (it was 0). The delivered-set id of a personal secret carries its delivery and
+  igloo must be one of theirs. `secrets.max_personal` keeps 0 as its
+  registry default (a field's default grants nothing, D-088), and 0 with
+  `secrets.personal` on means §12.10's default of 10. The delivered-set id of a personal secret carries its delivery and
   rotation time, so the reconcile loop delivers a rotation, a rescope or an expiry on
   its own. A file-delivered secret is `/run/iglu/personal/<name>` (folder 0700,
   file 0600, `dev`'s); a name clashing with a catalogue variable is left out, since
