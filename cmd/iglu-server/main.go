@@ -630,6 +630,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		first, last, _ := proxmox.ParseVMIDRange(vmids) // checked by connectProxmox
 		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		iglooRecords.Settings = config
+		iglooRecords.BaseURL = cfg.baseURL
 		liveConsole = liveSampler(pool, pve, monitor)
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents

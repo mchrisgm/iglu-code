@@ -1,0 +1,62 @@
+package igloos
+
+import (
+	"context"
+	"maps"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.BaseURL = "https://iglu.example"
+	e := ents{"igloos.idle_stop_minutes": "60"}
+	maps.Copy(e, generous)
+	id, d, r := f.running(t, e)
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"igloos.idle_stop_minutes":60}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.editor) != 1 {
+		t.Fatalf("sent %d times", len(d.editor))
+	}
+	got := d.editor[0]
+	page := "https://iglu.example/igloos/" + id.String()
+	if got.IglooID != id.String() || got.Name == "" || got.TemplateVersion == "" || len(got.Apps) != 1 || got.Cores == 0 ||
+		got.IdleStopAt == nil || got.Links.Finish != page+"?action=finish&source=editor" || got.Links.Igloo != page+"?source=editor" ||
+		got.Sources == nil || got.Ports == nil {
+		t.Fatalf("editor info %+v", got)
+	}
+	for _, link := range []string{got.Links.Settings, got.Links.SavePoints, got.Links.ReportProblem} {
+		if !strings.HasPrefix(link, page+"?action=") || !strings.HasSuffix(link, "&source=editor") {
+			t.Errorf("link %s", link)
+		}
+	}
+
+	// Unchanged: not sent again.
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.editor) != 1 {
+		t.Errorf("sent again unchanged: %d", len(d.editor))
+	}
+
+	// Keep working in the editor moves the last use, and so the idle stop.
+	kept := f.Now().Add(5 * time.Minute).Truncate(time.Second)
+	d.keptWorking = &kept
+	f.Now = func() time.Time { return kept.Add(time.Minute) }
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var last time.Time
+	if err := f.pool.QueryRow(ctx, `SELECT last_active_at FROM igloos WHERE id = $1`, id).Scan(&last); err != nil || !last.Equal(kept) {
+		t.Errorf("last active %v, want %v (%v)", last, kept, err)
+	}
+	if len(d.editor) != 2 || !d.editor[1].IdleStopAt.After(*got.IdleStopAt) {
+		t.Errorf("after keep working %d sends", len(d.editor))
+	}
+}

@@ -6454,3 +6454,24 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **jupyter-collaboration** is installed next to JupyterLab for real-time collaboration
   (§12.19). It enables `jupyter_server_ydoc` when installed, so the agent's config needs
   nothing more.
+
+## D-437: The agent's editor socket (§12.20)
+
+- **Iglu sends, the agent serves.** The agent knows nothing of idle stops,
+  template updates or data sources, so Iglu sends an `EditorInfo` document
+  (`POST /editor`) and the socket serves it as it is. Iglu sends it on its
+  reconcile pass when `GET /status` reports a different `editor_hash`, which
+  also covers an agent that restarted with nothing.
+- **One read route and Keep working.** `GET /v1/igloo` returns everything; the
+  panels filter it. `POST /v1/keep-working` only records a time, which
+  `GET /status` reports as `kept_working_at`. The reconciler then moves
+  `last_active_at` (never past Iglu's clock), so the idle stop moves too. It
+  takes effect at the next pass, well inside the 10-minute warning.
+- **Deep links** use the existing igloo page, `/igloos/<id>`, with `action`
+  and `source=editor` query parameters.
+- **Socket rights**: created by root, then chowned to group `dev` and set to
+  0660. A stale socket from an earlier run is removed first. If there is no
+  `dev` group the agent logs it and serves Iglu without the socket.
+- Lists for data sources, ports, sites, jobs and tutorials are part of the
+  contract now and stay empty until rows 6, 24 and 29 fill them, so the
+  extensions do not change when they arrive.

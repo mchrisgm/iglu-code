@@ -516,7 +516,13 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 21c | `https://<short>--<app>.ws…/` with the ticket handshake; Open menu on the card; app sessions audited | §12.15, §20 | built on the row branch (D-434) |
 | 21d | Per-app download and upload controls (JupyterLab ContentsManager hook and proxy blocking, RStudio `rsession.conf`) | §12.15 | built on the row branch (D-435) |
 | 21e | Templates ship JupyterLab with collaboration, RStudio Server and ttyd; mock, docs and screenshots | §12.15 | built on the row branch (D-436); not yet run on a real Proxmox build |
-| 22 | Iglu VS Code extension and JupyterLab sidebar | §12.20 | |
+| 22 | Iglu VS Code extension and JupyterLab sidebar | §12.20 | in progress (D-437) |
+| 22a | Agent socket `/run/iglu/agent.sock` (0660, group dev): read-only igloo information Iglu sends, Keep working | §12.20 | built on the row branch (D-437) |
+| 22b | Deep links `?action=…&source=editor` on the igloo page; actions audited with `source=editor` | §12.20 | |
+| 22c | VS Code extension `clients/vscode-iglu`: status bar, idle warning, Iglu view panels, commands, ruff and prettier defaults | §12.20, §12.21 | |
+| 22d | JupyterLab extension `clients/jupyterlab-iglu`: sidebar, Insert data snippet, `%iglu` magic, idle notification | §12.20 | |
+| 22e | RStudio addin `igluaddin`: Insert data snippet, Finish | §12.20 | |
+| 22f | Templates install the extensions; pushed with agent updates | §12.20, §15.4 | |
 | 23 | Firm code-quality hooks | §12.21 | |
 | 24 | LAN hosting with web names (not the CLI) | §24 | |
 | 25 | Metrics and per-igloo graphs | §19.1–19.4 | done (D-300) |

@@ -1,0 +1,103 @@
+package agentapi
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"time"
+)
+
+// SocketPath is the agent's local socket for in-igloo clients: the Iglu
+// editor extensions (spec §12.20). It is mode 0660, group dev.
+const SocketPath = "/run/iglu/agent.sock"
+
+// EditorInfo is POST /editor: what Iglu lets in-igloo clients read on the
+// socket (GET /v1/igloo there). It never holds credentials. Actions with
+// side effects are not offered on the socket; Links are Iglu deep links that
+// run them in the browser under the signed-in user's own session.
+type EditorInfo struct {
+	IglooID         string `json:"igloo_id"`
+	Name            string `json:"name"`
+	Template        string `json:"template"`
+	TemplateVersion string `json:"template_version"`
+	// TemplateUpdate is the template's newer current version, if any.
+	TemplateUpdate string   `json:"template_update,omitempty"`
+	Apps           []string `json:"apps"`
+	Cores          int      `json:"cores"`
+	MemoryMB       int      `json:"memory_mb"`
+	DiskGB         int      `json:"disk_gb"`
+	// IdleStopAt is when Iglu saves and stops the igloo if nobody uses it;
+	// absent when idle stop is off.
+	IdleStopAt *time.Time  `json:"idle_stop_at,omitempty"`
+	Links      EditorLinks `json:"links"`
+	// Sources, Ports, Sites, Jobs and Tutorials are empty until the data
+	// sources (§8), hosting (§24), jobs and tutorials (§29.3) features send them.
+	Sources   []EditorSource   `json:"sources"`
+	Ports     []EditorPort     `json:"ports"`
+	Sites     []EditorSite     `json:"sites"`
+	Jobs      []EditorJob      `json:"jobs"`
+	Tutorials []EditorTutorial `json:"tutorials"`
+}
+
+// EditorLinks are deep links into Iglu, each tagged source=editor.
+type EditorLinks struct {
+	Igloo         string `json:"igloo"`
+	Finish        string `json:"finish"`
+	Settings      string `json:"settings"`
+	SavePoints    string `json:"save_points"`
+	ReportProblem string `json:"report_problem"`
+}
+
+// EditorSource is an attached data source: metadata and snippets only.
+type EditorSource struct {
+	Name        string            `json:"name"`
+	Kind        string            `json:"kind"`
+	Environment string            `json:"environment"`
+	Mode        string            `json:"mode"`
+	Status      string            `json:"status"`
+	EnvVars     []string          `json:"env_vars"`
+	Snippets    map[string]string `json:"snippets"`
+}
+
+// EditorPort is a port a process in the igloo listens on.
+type EditorPort struct {
+	Port    int    `json:"port"`
+	Process string `json:"process"`
+}
+
+// EditorSite is one of the igloo's hosted sites.
+type EditorSite struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+	URL   string `json:"url"`
+}
+
+// EditorJob is a scheduled job of the igloo.
+type EditorJob struct {
+	Name       string     `json:"name"`
+	NextRun    *time.Time `json:"next_run,omitempty"`
+	LastResult string     `json:"last_result"`
+}
+
+// EditorTutorial is a tutorial and the owner's progress in it.
+type EditorTutorial struct {
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	Required bool   `json:"required"`
+	Done     bool   `json:"done"`
+}
+
+// SetEditor implements POST /editor.
+func (c *Client) SetEditor(ctx context.Context, info EditorInfo) error {
+	return c.do(ctx, http.MethodPost, "/editor", info, nil)
+}
+
+// EditorHash names info's content, so Iglu sends it again only when the
+// agent's copy differs (GET /status reports the agent's EditorHash).
+func EditorHash(info EditorInfo) string {
+	b, _ := json.Marshal(info)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}

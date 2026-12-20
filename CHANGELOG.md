@@ -11,6 +11,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- The igloo agent serves a local socket for Iglu's editor extensions with the igloo's
+  status, idle-stop time and deep links, and a Keep working action that counts as use.
 - Template images ship ttyd in every flavour, JupyterLab with real-time collaboration in
   `python-data` and `data-plus`, and RStudio Server in `data-plus`.
 - JupyterLab follows the download and upload settings: downloads are refused at Iglu's

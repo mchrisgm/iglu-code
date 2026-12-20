@@ -1,0 +1,108 @@
+package agent
+
+import (
+	"encoding/json"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+)
+
+// editorState is what Iglu last sent for in-igloo clients, and when one of
+// them last said someone is working (spec §12.20).
+type editorState struct {
+	sync.Mutex
+	info *agentapi.EditorInfo
+	kept time.Time
+}
+
+func (s *Server) setEditor(w http.ResponseWriter, r *http.Request) {
+	var info agentapi.EditorInfo
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&info); err != nil {
+		http.Error(w, "the request cannot be read", http.StatusBadRequest)
+		return
+	}
+	s.editor.Lock()
+	s.editor.info = &info
+	s.editor.Unlock()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// editorHash names the editor information held, for GET /status.
+func (s *Server) editorHash() string {
+	s.editor.Lock()
+	defer s.editor.Unlock()
+	if s.editor.info == nil {
+		return ""
+	}
+	return agentapi.EditorHash(*s.editor.info)
+}
+
+// keptWorking is when an editor last said someone is working, for GET /status.
+func (s *Server) keptWorking() *time.Time {
+	s.editor.Lock()
+	defer s.editor.Unlock()
+	if s.editor.kept.IsZero() {
+		return nil
+	}
+	t := s.editor.kept
+	return &t
+}
+
+// Socket returns the routes of the local socket for in-igloo clients
+// (spec §12.20). Everything on it reads, except Keep working, which only
+// counts as activity. Actions with side effects go through Iglu deep links
+// in the browser, never through here.
+func (s *Server) Socket() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /v1/igloo", func(w http.ResponseWriter, _ *http.Request) {
+		s.editor.Lock()
+		info := s.editor.info
+		s.editor.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if info == nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":"not_ready","message":"Iglu has not told this igloo about itself yet."}` + "\n"))
+			return
+		}
+		_ = json.NewEncoder(w).Encode(info)
+	})
+	mux.HandleFunc("POST /v1/keep-working", func(w http.ResponseWriter, _ *http.Request) {
+		s.editor.Lock()
+		s.editor.kept = s.Now()
+		s.editor.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	return mux
+}
+
+// ListenSocket makes the socket at path, mode 0660 and group gid, so only
+// root and that group (dev) can connect. A socket left from an earlier run
+// is replaced.
+func ListenSocket(path string, gid int) (net.Listener, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // the folder is listed by everyone; the socket's mode guards it
+		return nil, err
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.Chown(path, -1, gid); err != nil {
+		_ = l.Close()
+		return nil, err
+	}
+	if err := os.Chmod(path, 0o660); err != nil {
+		_ = l.Close()
+		return nil, err
+	}
+	return l, nil
+}
