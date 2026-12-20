@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { getJSON, type ApiError } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, StatusBadge } from '../components'
@@ -36,6 +36,14 @@ const unavailable = (e: ApiError) => (e.code === 'statistics_unavailable' ? 'Igl
 /** The igloo detail page's overview (spec §19.3): usage charts, disk usage by folder, and what happened to it. */
 export function IglooPage() {
   const { id = '' } = useParams()
+  const [params] = useSearchParams()
+  // An editor's deep link (spec §12.20) to an action runs it from the igloo's card on the Dashboard.
+  const action = params.get('action')
+  if (action) return <Navigate to={`/?${new URLSearchParams({ igloo: id, action, source: params.get('source') ?? '' })}`} replace />
+  return <IglooDetails id={id} />
+}
+
+function IglooDetails({ id }: { id: string }) {
   const loaded = useLoad(() => getJSON<Igloo>(`/api/igloos/${id}`))
   if (loaded.status !== 'ready') {
     return (

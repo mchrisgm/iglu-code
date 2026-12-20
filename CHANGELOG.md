@@ -11,6 +11,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Editor deep links open Finish, Edit settings or Save points on the igloo's card, and
+  the actions taken there are audited with `source: editor`.
 - The igloo agent serves a local socket for Iglu's editor extensions with the igloo's
   status, idle-stop time and deep links, and a Keep working action that counts as use.
 - Template images ship ttyd in every flavour, JupyterLab with real-time collaboration in

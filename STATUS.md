@@ -518,7 +518,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 21e | Templates ship JupyterLab with collaboration, RStudio Server and ttyd; mock, docs and screenshots | §12.15 | built on the row branch (D-436); not yet run on a real Proxmox build |
 | 22 | Iglu VS Code extension and JupyterLab sidebar | §12.20 | in progress (D-437) |
 | 22a | Agent socket `/run/iglu/agent.sock` (0660, group dev): read-only igloo information Iglu sends, Keep working | §12.20 | built on the row branch (D-437) |
-| 22b | Deep links `?action=…&source=editor` on the igloo page; actions audited with `source=editor` | §12.20 | |
+| 22b | Deep links `?action=…&source=editor` on the igloo page; actions audited with `source=editor` | §12.20 | built on the row branch (D-438) |
 | 22c | VS Code extension `clients/vscode-iglu`: status bar, idle warning, Iglu view panels, commands, ruff and prettier defaults | §12.20, §12.21 | |
 | 22d | JupyterLab extension `clients/jupyterlab-iglu`: sidebar, Insert data snippet, `%iglu` magic, idle notification | §12.20 | |
 | 22e | RStudio addin `igluaddin`: Insert data snippet, Finish | §12.20 | |

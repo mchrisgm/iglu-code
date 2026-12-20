@@ -135,3 +135,24 @@ const appNames: Record<string, string> = { vscode: 'VS Code', jupyterlab: 'Jupyt
 
 /** A workspace app as people know it (spec §12.15). */
 export const appName = (app: string) => appNames[app] ?? app
+
+/** The dialogs an editor's deep link may open on an igloo's card (spec §12.20). */
+export type EditorAction = 'finish' | 'settings' | 'save-points'
+
+/** The igloo and dialog a deep link from an editor asks for, if it names one Iglu knows. */
+export function editorAction(params: URLSearchParams): { igloo: string; action: EditorAction } | undefined {
+  const igloo = params.get('igloo')
+  const action = params.get('action')
+  if (!igloo || params.get('source') !== 'editor') return undefined
+  return action === 'finish' || action === 'settings' || action === 'save-points' ? { igloo, action } : undefined
+}
+
+/** Whether the card can open the dialog now, as its buttons would. */
+export const editorActionOpen = (action: EditorAction, can: ReturnType<typeof actions>) =>
+  action === 'finish' ? can.finish : action === 'settings' ? can.edit : can.savePoints
+
+const actionNames: Record<EditorAction, string> = { finish: 'finish work on', settings: 'change the settings of', 'save-points': 'see the save points of' }
+
+/** Why the deep link's dialog did not open. */
+export const editorActionRefused = (action: EditorAction, name: string, status: IglooStatus) =>
+  `You can’t ${actionNames[action]} ${name} while it is ${statusLabel(status).toLowerCase()}.`

@@ -43,11 +43,11 @@ type EditorInfo struct {
 
 // EditorLinks are deep links into Iglu, each tagged source=editor.
 type EditorLinks struct {
-	Igloo         string `json:"igloo"`
-	Finish        string `json:"finish"`
-	Settings      string `json:"settings"`
-	SavePoints    string `json:"save_points"`
-	ReportProblem string `json:"report_problem"`
+	Igloo      string `json:"igloo"`
+	Finish     string `json:"finish"`
+	Settings   string `json:"settings"`
+	SavePoints string `json:"save_points"`
+	// Report a problem (§13.5) joins when that feature lands.
 }
 
 // EditorSource is an attached data source: metadata and snippets only.

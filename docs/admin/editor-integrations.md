@@ -32,7 +32,13 @@ Each action with side effects is a link into Iglu, tagged `source=editor`:
 | Finish | `…/igloos/<id>?action=finish&source=editor` |
 | Settings | `…/igloos/<id>?action=settings&source=editor` |
 | Save points | `…/igloos/<id>?action=save-points&source=editor` |
-| Report a problem | `…/igloos/<id>?action=report-problem&source=editor` |
+
+Report a problem (§13.5) joins the list when that feature lands. A deep link
+to an action goes through the Dashboard, which opens that dialog on the
+igloo's card, or says why it cannot (Finish on a stopped igloo, for example),
+and clears the address so a reload does not open it again. What the dialog
+sends carries `Iglu-Source: editor`, and Iglu adds `source: editor` to the
+details of every audit event the request writes. No other value is accepted.
 
 The action runs in the browser under the signed-in user's own session, with
 all the normal checks, so a collaboration guest in the same container cannot

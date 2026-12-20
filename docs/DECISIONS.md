@@ -6475,3 +6475,18 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - Lists for data sources, ports, sites, jobs and tutorials are part of the
   contract now and stay empty until rows 6, 24 and 29 fill them, so the
   extensions do not change when they arrive.
+
+## D-438: Editor deep links and their audit tag (§12.20)
+
+- **Deep links go through the Dashboard.** `/igloos/<id>?action=…` sends the
+  browser to `/?igloo=<id>&action=…&source=editor`, and the igloo's card opens
+  the same dialog its button opens: Finish, Edit settings or Save points. The
+  dialog's own checks and confirmations stay. An action the igloo cannot take
+  now is explained on the card. The address is cleared at once, so a reload
+  does not open the dialog again.
+- **The tag is a header.** While the deep-linked dialog is open, the API
+  client sends `Iglu-Source: editor` on changes (never on reads). The API
+  accepts only that value and puts it in the request context, and the audit
+  log adds `source: editor` to every event the request records. A user could
+  send the header by hand, but it only labels their own actions.
+- **Report a problem** (§13.5) has no link until that feature exists.

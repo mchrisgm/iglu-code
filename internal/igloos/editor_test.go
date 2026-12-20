@@ -31,7 +31,7 @@ func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
 		got.Sources == nil || got.Ports == nil {
 		t.Fatalf("editor info %+v", got)
 	}
-	for _, link := range []string{got.Links.Settings, got.Links.SavePoints, got.Links.ReportProblem} {
+	for _, link := range []string{got.Links.Settings, got.Links.SavePoints} {
 		if !strings.HasPrefix(link, page+"?action=") || !strings.HasSuffix(link, "&source=editor") {
 			t.Errorf("link %s", link)
 		}
