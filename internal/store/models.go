@@ -293,6 +293,7 @@ type Igloo struct {
 	ExpiresAt            pgtype.Timestamptz
 	AgentControlSealed   []byte
 	ShortID              pgtype.Text
+	DeliveredSecrets     []string
 	PolicyVersionsJson   []byte
 	MovedFrom            pgtype.UUID
 	RuntimesJson         []byte
@@ -405,6 +406,19 @@ type PackageRegistry struct {
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
 	CaBundleName     pgtype.Text
+}
+
+type PersonalSecret struct {
+	ID          pgtype.UUID
+	UserID      pgtype.UUID
+	Name        string
+	ValueEnc    []byte
+	Description string
+	Delivery    string
+	IglooIds    []pgtype.UUID
+	ExpiresAt   pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+	RotatedAt   pgtype.Timestamptz
 }
 
 type PlatformLog struct {
@@ -549,6 +563,49 @@ type SettingCeiling struct {
 	UpdatedBy       pgtype.UUID
 	UpdatedAt       pgtype.Timestamptz
 	ChangeRequestID pgtype.UUID
+}
+
+type StatusDay struct {
+	Day         pgtype.Date
+	Component   string
+	Name        string
+	Minutes     int32
+	Degraded    int32
+	Outage      int32
+	Maintenance int32
+}
+
+type StatusIncident struct {
+	ID         pgtype.UUID
+	Kind       string
+	Title      string
+	Body       string
+	Components []string
+	Impact     string
+	StartsAt   pgtype.Timestamptz
+	EndsAt     pgtype.Timestamptz
+	ResolvedAt pgtype.Timestamptz
+	CreatedBy  pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+	Version    int32
+}
+
+type StatusIncidentUpdate struct {
+	ID         int64
+	IncidentID pgtype.UUID
+	Body       string
+	CreatedBy  pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+}
+
+type StatusOverride struct {
+	Component string
+	State     string
+	Message   string
+	ExpiresAt pgtype.Timestamptz
+	SetBy     pgtype.UUID
+	SetAt     pgtype.Timestamptz
 }
 
 type Template struct {

@@ -19,6 +19,16 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Newly published language patches roll out on their own to igloos with automatic
   patching: 5%, then 25%, then all, pausing above 2% failures. Admins see, pause and
   resume rollouts on Admin → Runtimes; the old patch goes at the igloo's next Finish.
+- Status page (§19.6): `/status` and `/status.json` show whether each part of Iglu is
+  working, worked out from the readiness checks, background workers, error rates and
+  compute nodes, without names or addresses. Open to the LAN unless
+  `status.public_on_lan` is off. People with `status.manage` can set a component's state
+  by hand, post incidents and scheduled maintenance with updates, and the page keeps 90
+  days of history with uptime per component. `/status/feed.atom` carries the posts;
+  `status.static_export_path` gets a copy written every minute that outlives Iglu, and
+  `iglu-admin status post` posts to it while Iglu is down. The app's header shows a
+  coloured status dot, and a banner while an incident is in force.
+
 - The live console's igloo panel charts the igloo every 5 seconds from its agent, and
   lists its busiest processes and listening ports for those who may read workspace logs.
 

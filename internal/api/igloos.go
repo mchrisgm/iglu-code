@@ -181,6 +181,12 @@ func (s *Server) moveIgloo(ctx context.Context, session identity.Session, id, na
 
 func (a answer) VisitMoveIglooResponse(w http.ResponseWriter) error { return a.write(w) }
 
+// RefreshIglooSecrets fetches a running igloo's secrets again, so a value
+// rotated in the vault takes effect (spec §12.10).
+func (s *Server) RefreshIglooSecrets(ctx context.Context, request RefreshIglooSecretsRequestObject) (RefreshIglooSecretsResponseObject, error) {
+	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "refresh_secrets", s.igloos.RefreshSecrets)
+}
+
 // CloneIntoIgloo clones a repository into the owner's running igloo with
 // the owner's own provider access (spec §10).
 func (s *Server) CloneIntoIgloo(ctx context.Context, request CloneIntoIglooRequestObject) (CloneIntoIglooResponseObject, error) {
@@ -629,14 +635,15 @@ func (a answer) write(w http.ResponseWriter) error {
 	return err
 }
 
-func (a answer) VisitStartIglooResponse(w http.ResponseWriter) error      { return a.write(w) }
-func (a answer) VisitCloneIntoIglooResponse(w http.ResponseWriter) error  { return a.write(w) }
-func (a answer) VisitStopIglooResponse(w http.ResponseWriter) error       { return a.write(w) }
-func (a answer) VisitRestartIglooResponse(w http.ResponseWriter) error    { return a.write(w) }
-func (a answer) VisitPatchIglooResponse(w http.ResponseWriter) error      { return a.write(w) }
-func (a answer) VisitSnapshotIglooResponse(w http.ResponseWriter) error   { return a.write(w) }
-func (a answer) VisitFinishIglooResponse(w http.ResponseWriter) error     { return a.write(w) }
-func (a answer) VisitDeleteSavePointResponse(w http.ResponseWriter) error { return a.write(w) }
-func (a answer) VisitRestoreIglooResponse(w http.ResponseWriter) error    { return a.write(w) }
-func (a answer) VisitResetIglooResponse(w http.ResponseWriter) error      { return a.write(w) }
-func (a answer) VisitDeleteIglooResponse(w http.ResponseWriter) error     { return a.write(w) }
+func (a answer) VisitStartIglooResponse(w http.ResponseWriter) error          { return a.write(w) }
+func (a answer) VisitCloneIntoIglooResponse(w http.ResponseWriter) error      { return a.write(w) }
+func (a answer) VisitStopIglooResponse(w http.ResponseWriter) error           { return a.write(w) }
+func (a answer) VisitRestartIglooResponse(w http.ResponseWriter) error        { return a.write(w) }
+func (a answer) VisitRefreshIglooSecretsResponse(w http.ResponseWriter) error { return a.write(w) }
+func (a answer) VisitSnapshotIglooResponse(w http.ResponseWriter) error       { return a.write(w) }
+func (a answer) VisitFinishIglooResponse(w http.ResponseWriter) error         { return a.write(w) }
+func (a answer) VisitDeleteSavePointResponse(w http.ResponseWriter) error     { return a.write(w) }
+func (a answer) VisitRestoreIglooResponse(w http.ResponseWriter) error        { return a.write(w) }
+func (a answer) VisitResetIglooResponse(w http.ResponseWriter) error          { return a.write(w) }
+func (a answer) VisitDeleteIglooResponse(w http.ResponseWriter) error         { return a.write(w) }
+func (a answer) VisitPatchIglooResponse(w http.ResponseWriter) error          { return a.write(w) }

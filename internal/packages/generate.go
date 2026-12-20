@@ -17,6 +17,10 @@ import (
 // root-owned, mode 0644, replacing what was there.
 type File struct {
 	Path, Content string
+	// Link, when set, makes Path a symbolic link to a credential file on
+	// tmpfs (Credentials) instead of a file: for settings that hold their
+	// credentials inline, which a world-readable file must not.
+	Link string
 }
 
 // plan is what a set of profiles asks of one igloo: per package manager,
@@ -36,8 +40,102 @@ type plan struct {
 // It is pure, so the admin preview shows exactly what the agent writes.
 // The CA bundles of the registries used go into the system trust store,
 // one certificate per file, and the tools that keep their own trust are
-// pointed at it (§9.1). Credential files come with Key Vault (§12.10).
+// pointed at it (§9.1). The credential files themselves are Credentials'.
 func Generate(profiles []Profile, registries []Registry, bundles []CABundle) []File {
+	p := newPlan(profiles, registries)
+	if p.header == "" {
+		return nil
+	}
+	var files []File
+	var env []string
+	add := func(path, comment, body string) {
+		files = append(files, File{Path: path, Content: comment + body})
+	}
+	hash := "# " + p.header + "\n"
+	if rs := p.entries["pip"]; len(rs) > 0 {
+		add("/etc/pip.conf", hash, p.pipConf(rs))
+		add("/etc/uv/uv.toml", hash, uvToml(rs))
+	}
+	if rs := p.entries["npm"]; len(rs) > 0 {
+		add("/etc/npmrc", hash, p.npmrc(rs))
+		env = append(env, "NPM_CONFIG_GLOBALCONFIG='/etc/npmrc'")
+	}
+	if rs := p.entries["apt"]; len(rs) > 0 {
+		add("/etc/apt/sources.list.d/iglu.sources", hash, p.aptSources(rs))
+		files = append(files, p.aptKeys...)
+		if len(p.authed("apt")) > 0 {
+			files = append(files, File{Path: agentapi.AptAuth, Link: agentapi.CredsDir + "/apt"})
+		}
+	}
+	if rs := p.entries["conda"]; len(rs) > 0 {
+		add("/etc/conda/.condarc", hash, p.condarc(rs))
+	}
+	if rs := p.entries["maven"]; len(rs) > 0 {
+		if len(p.primaryNeeds("maven")) > 0 {
+			files = append(files, File{Path: "/etc/maven/settings.xml", Link: agentapi.CredsDir + "/maven"})
+		} else {
+			add("/etc/maven/settings.xml", "<!-- "+p.header+" -->\n", mavenSettings(rs[0], p.text("maven", "mirror_of", "*"), ""))
+		}
+	}
+	if rs := p.entries["gradle"]; len(rs) > 0 {
+		add(agentapi.GradleInit, "// "+p.header+"\n", gradleInit(rs[0], p.text("gradle", "mirror_of", "*")))
+	}
+	if rs := p.entries["nuget"]; len(rs) > 0 {
+		if len(p.authed("nuget")) > 0 {
+			files = append(files, File{Path: "/etc/opt/NuGet/Config/NuGet.Config", Link: agentapi.CredsDir + "/nuget"})
+		} else {
+			add("/etc/opt/NuGet/Config/NuGet.Config", "<!-- "+p.header+" -->\n", nugetConfig(rs, ""))
+		}
+	}
+	if rs := p.entries["go"]; len(rs) > 0 {
+		vars := p.goVars(rs)
+		var sh strings.Builder
+		for _, v := range vars {
+			sh.WriteString("export " + v + "\n")
+		}
+		add("/etc/profile.d/iglu-go.sh", hash, sh.String())
+		env = append(env, vars...)
+	}
+	if rs := p.entries["cargo"]; len(rs) > 0 {
+		// shortcut: the primary registry replaces crates.io; a second one is
+		// not written, because cargo takes one replacement per source.
+		add("/.cargo/config.toml", hash, cargoConfig(rs[0]))
+	}
+	if rs := p.entries["cran"]; len(rs) > 0 {
+		add("/usr/lib/R/etc/Rprofile.site", hash, cranProfile(rs))
+	}
+	if rs := p.entries["openvsx"]; len(rs) > 0 {
+		base := strings.TrimRight(rs[0].URL, "/")
+		gallery, _ := json.Marshal(struct {
+			ServiceURL string `json:"serviceUrl"`
+			ItemURL    string `json:"itemUrl"`
+			Latest     string `json:"latestUrlTemplate"`
+		}{base + "/vscode/gallery", base + "/vscode/item", base + "/vscode/gallery/{publisher}/{name}/latest"})
+		env = append(env, "EXTENSIONS_GALLERY="+single(string(gallery)))
+	}
+	// The credential files (Credentials) sit on tmpfs, outside the tools' usual places.
+	if len(p.netrcNeeds()) > 0 {
+		env = append(env, "NETRC='"+agentapi.CredsDir+"/netrc'")
+	}
+	if len(p.npmNeeds()) > 0 {
+		env = append(env, "NPM_CONFIG_USERCONFIG='"+agentapi.CredsDir+"/npmrc'")
+	}
+	if certs := p.certificates(bundles); len(certs) > 0 {
+		files = append(files, certs...)
+		// update-ca-certificates rebuilds this file; the variables reach tools
+		// that would otherwise trust only their own list (Python, Node, cargo).
+		for _, v := range []string{"SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_CERT", "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "CARGO_HTTP_CAINFO"} {
+			env = append(env, v+"='"+systemTrust+"'")
+		}
+	}
+	if len(env) > 0 {
+		add("/etc/iglu/packages.env", hash, strings.Join(env, "\n")+"\n")
+	}
+	return files
+}
+
+// newPlan gathers what the profiles ask; its header is empty without any.
+func newPlan(profiles []Profile, registries []Registry) plan {
 	p := plan{entries: map[string][]Registry{}, options: map[string]map[string]any{}, byID: map[string]Registry{}}
 	for _, r := range registries {
 		p.byID[r.ID] = r
@@ -65,82 +163,14 @@ func Generate(profiles []Profile, registries []Registry, bundles []CABundle) []F
 		}
 	}
 	if len(names) == 0 {
-		return nil
+		return p
 	}
 	word := "profile"
 	if len(names) > 1 {
 		word = "profiles"
 	}
 	p.header = fmt.Sprintf("Managed by Iglu, %s %s. Edits will be overwritten.", word, strings.Join(names, ", "))
-
-	var files []File
-	var env []string
-	add := func(path, comment, body string) {
-		files = append(files, File{Path: path, Content: comment + body})
-	}
-	hash := "# " + p.header + "\n"
-	if rs := p.entries["pip"]; len(rs) > 0 {
-		add("/etc/pip.conf", hash, p.pipConf(rs))
-		add("/etc/uv/uv.toml", hash, uvToml(rs))
-	}
-	if rs := p.entries["npm"]; len(rs) > 0 {
-		add("/etc/npmrc", hash, p.npmrc(rs))
-		env = append(env, "NPM_CONFIG_GLOBALCONFIG='/etc/npmrc'")
-	}
-	if rs := p.entries["apt"]; len(rs) > 0 {
-		add("/etc/apt/sources.list.d/iglu.sources", hash, p.aptSources(rs))
-		files = append(files, p.aptKeys...)
-	}
-	if rs := p.entries["conda"]; len(rs) > 0 {
-		add("/etc/conda/.condarc", hash, p.condarc(rs))
-	}
-	if rs := p.entries["maven"]; len(rs) > 0 {
-		add("/etc/maven/settings.xml", "<!-- "+p.header+" -->\n", mavenSettings(rs[0], p.text("maven", "mirror_of", "*")))
-	}
-	if rs := p.entries["gradle"]; len(rs) > 0 {
-		add("/etc/gradle/init.d/iglu.gradle", "// "+p.header+"\n", gradleInit(rs[0], p.text("gradle", "mirror_of", "*")))
-	}
-	if rs := p.entries["nuget"]; len(rs) > 0 {
-		add("/etc/nuget/NuGet.Config", "<!-- "+p.header+" -->\n", nugetConfig(rs))
-	}
-	if rs := p.entries["go"]; len(rs) > 0 {
-		vars := p.goVars(rs)
-		var sh strings.Builder
-		for _, v := range vars {
-			sh.WriteString("export " + v + "\n")
-		}
-		add("/etc/profile.d/iglu-go.sh", hash, sh.String())
-		env = append(env, vars...)
-	}
-	if rs := p.entries["cargo"]; len(rs) > 0 {
-		// shortcut: the primary registry replaces crates.io; a second one is
-		// not written, because cargo takes one replacement per source.
-		add("/etc/cargo/config.toml", hash, "[source.crates-io]\nreplace-with = \"iglu\"\n\n[source.iglu]\nregistry = "+quote("sparse+"+rs[0].URL)+"\n")
-	}
-	if rs := p.entries["cran"]; len(rs) > 0 {
-		add("/usr/lib/R/etc/Rprofile.site", hash, cranProfile(rs))
-	}
-	if rs := p.entries["openvsx"]; len(rs) > 0 {
-		base := strings.TrimRight(rs[0].URL, "/")
-		gallery, _ := json.Marshal(struct {
-			ServiceURL string `json:"serviceUrl"`
-			ItemURL    string `json:"itemUrl"`
-			Latest     string `json:"latestUrlTemplate"`
-		}{base + "/vscode/gallery", base + "/vscode/item", base + "/vscode/gallery/{publisher}/{name}/latest"})
-		env = append(env, "EXTENSIONS_GALLERY="+single(string(gallery)))
-	}
-	if certs := p.certificates(bundles); len(certs) > 0 {
-		files = append(files, certs...)
-		// update-ca-certificates rebuilds this file; the variables reach tools
-		// that would otherwise trust only their own list (Python, Node, cargo).
-		for _, v := range []string{"SSL_CERT_FILE", "REQUESTS_CA_BUNDLE", "PIP_CERT", "CURL_CA_BUNDLE", "NODE_EXTRA_CA_CERTS", "CARGO_HTTP_CAINFO"} {
-			env = append(env, v+"='"+systemTrust+"'")
-		}
-	}
-	if len(env) > 0 {
-		add("/etc/iglu/packages.env", hash, strings.Join(env, "\n")+"\n")
-	}
-	return files
+	return p
 }
 
 // systemTrust is the trust store's bundle on Debian and Ubuntu.
@@ -319,10 +349,11 @@ func (p plan) condarc(rs []Registry) string {
 
 // shortcut: maven and gradle use the primary registry as the one mirror;
 // a second one is ignored until someone needs a repository list.
-func mavenSettings(r Registry, mirrorOf string) string {
+// servers is the <servers> element with the mirror's credentials, if any.
+func mavenSettings(r Registry, mirrorOf, servers string) string {
 	return "<settings xmlns=\"http://maven.apache.org/SETTINGS/1.2.0\">\n  <mirrors>\n    <mirror>\n" +
 		"      <id>iglu-" + esc(r.ID) + "</id>\n      <mirrorOf>" + esc(mirrorOf) + "</mirrorOf>\n      <url>" + esc(r.URL) + "</url>\n" +
-		"    </mirror>\n  </mirrors>\n</settings>\n"
+		"    </mirror>\n  </mirrors>\n" + servers + "</settings>\n"
 }
 
 // gradleInit points every project's repositories at the mirror: with
@@ -333,23 +364,46 @@ func gradleInit(r Registry, mirrorOf string) string {
 	for _, n := range strings.Split(mirrorOf, ",") {
 		names = append(names, groovy(strings.TrimSpace(n)))
 	}
-	return "def igluMirror = " + groovy(r.URL) + "\ndef igluMirrorOf = [" + strings.Join(names, ", ") + "]\n" +
+	mirror := "    repos.maven { url igluMirror }\n"
+	creds := ""
+	if r.Auth != "none" && r.Auth != "" {
+		// The credentials sit on tmpfs (Credentials), read at each build so
+		// a rotated secret needs no new init script.
+		creds = "def igluCreds = new File(" + groovy(agentapi.CredsDir+"/gradle") + ")\n"
+		mirror = "    repos.maven {\n        url igluMirror\n        if (igluCreds.canRead()) {\n" +
+			"            def p = new Properties()\n            igluCreds.withInputStream { p.load(it) }\n" +
+			"            credentials {\n                username = p.getProperty('username')\n                password = p.getProperty('password')\n            }\n" +
+			"        }\n    }\n"
+	}
+	return "def igluMirror = " + groovy(r.URL) + "\ndef igluMirrorOf = [" + strings.Join(names, ", ") + "]\n" + creds +
 		"def igluRepos = { RepositoryHandler repos ->\n" +
 		"    repos.all { ArtifactRepository repo ->\n" +
 		"        if (repo instanceof MavenArtifactRepository && repo.url.toString() != igluMirror && (igluMirrorOf.contains('*') || igluMirrorOf.contains(repo.name))) {\n" +
 		"            repos.remove(repo)\n        }\n    }\n" +
-		"    repos.maven { url igluMirror }\n}\n" +
+		mirror + "}\n" +
 		"beforeSettings { settings -> igluRepos(settings.pluginManagement.repositories) }\n" +
 		"allprojects {\n    igluRepos(buildscript.repositories)\n    igluRepos(repositories)\n}\n"
 }
 
-func nugetConfig(rs []Registry) string {
+// cargoConfig replaces crates.io with the registry. One with credentials is
+// a named registry, as only those take a credential provider; the provider
+// prints the token from tmpfs (Credentials) at each use.
+func cargoConfig(r Registry) string {
+	head := "[source.crates-io]\nreplace-with = \"iglu\"\n\n"
+	if r.Auth == "none" || r.Auth == "" {
+		return head + "[source.iglu]\nregistry = " + quote("sparse+"+r.URL) + "\n"
+	}
+	return head + "[registries.iglu]\nindex = " + quote("sparse+"+r.URL) + "\ncredential-provider = " + quote("cargo:token-from-stdout cat "+agentapi.CredsDir+"/cargo") + "\n"
+}
+
+// creds is the <packageSourceCredentials> element, if any.
+func nugetConfig(rs []Registry, creds string) string {
 	var b strings.Builder
 	b.WriteString("<configuration>\n  <packageSources>\n    <clear />\n")
 	for _, r := range rs {
 		b.WriteString("    <add key=\"" + esc(r.ID) + "\" value=\"" + esc(r.URL) + "\" />\n")
 	}
-	b.WriteString("  </packageSources>\n</configuration>\n")
+	b.WriteString("  </packageSources>\n" + creds + "</configuration>\n")
 	return b.String()
 }
 

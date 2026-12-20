@@ -320,6 +320,87 @@ func TestAgentConfigCarriesTheProfilesFiles(t *testing.T) {
 	}
 }
 
+func TestRegistryCredentialsGoOnlyWhenTheOwnerIsEntitledToTheirSecret(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO package_registries (id, name, ecosystem, url, auth_type, auth_secret_name) VALUES
+			('nexus-pypi', 'Nexus PyPI', 'pip', 'https://nexus.firm.example/simple/', 'basic', 'nexus-pypi-cred'),
+			('trades-npm', 'Trades npm', 'npm', 'https://npm.trades.example/', 'bearer', 'trades-npm-token');
+		INSERT INTO package_profiles (id, name, entries_json) VALUES ('ds', 'Data science', '{"pip": ["nexus-pypi"], "npm": ["trades-npm"]}')`); err != nil {
+		t.Fatal(err)
+	}
+	catalog := secrets.NewCatalog(f.pool)
+	for _, e := range []struct{ id, vault, env string }{{"nexus-pypi", "nexus-pypi-cred", "NEXUS_PYPI"}, {"trades-npm", "trades-npm-token", "TRADES_NPM"}} {
+		if _, err := catalog.Create(ctx, e.id, secrets.Draft{Name: e.id, VaultName: e.vault, EnvVar: e.env}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.Secrets = &secrets.Delivery{Catalog: catalog, Vault: secrets.Fake{"nexus-pypi-cred": "svc:pw", "trades-npm-token": "tok"}}
+	f.Entitlements = ents{"secrets.secret_names": `["nexus-*"]`, "packages.package_profiles": `["ds"]`} //nolint:gosec // G101: secret names, no values
+	d := &dialled{}
+	id, _, p := f.enrolled(t, d)
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"packages.package_profiles": ["ds"]}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if took, err := p.Next(ctx); err != nil || !took {
+		t.Fatalf("Next = %v, %v", took, err)
+	}
+	if status, reason := f.statusOf(t, id); status != "running" {
+		t.Fatalf("status %s (%s)", status, reason)
+	}
+	if len(d.secrets) != 1 {
+		t.Fatalf("delivered %d times", len(d.secrets))
+	}
+	creds := map[string]string{}
+	for _, c := range d.secrets[0].Creds {
+		creds[c.Name] = c.Content
+	}
+	// Entitled to nexus-*, not to trades-npm: its token stays in the vault, its npmrc empty.
+	if !strings.Contains(creds["netrc"], "machine nexus.firm.example login svc password pw") || strings.Contains(creds["npmrc"], "tok") || !strings.HasPrefix(creds["npmrc"], "# Managed by Iglu") {
+		t.Errorf("creds %q", creds)
+	}
+	var outcomes, details string
+	if err := f.pool.QueryRow(ctx, `SELECT string_agg(outcome, ',' ORDER BY id), string_agg(details_json::text, ' ') FROM audit_events WHERE action = 'secret.fetch'`).Scan(&outcomes, &details); err != nil {
+		t.Fatal(err)
+	}
+	if outcomes != "success,failure" || strings.Contains(details, "svc:pw") || !strings.Contains(details, "trades-npm-token") {
+		t.Errorf("audited %s: %s", outcomes, details)
+	}
+}
+
+func TestAProfileIsLockedWhileItNeedsARegistrySecretTheOwnerMayNotUse(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO package_registries (id, name, ecosystem, url, auth_type, auth_secret_name) VALUES
+			('nexus-pypi', 'Nexus PyPI', 'pip', 'https://nexus.firm.example/simple/', 'basic', 'nexus-pypi-cred'),
+			('trades-npm', 'Trades npm', 'npm', 'https://npm.trades.example/', 'bearer', 'trades-npm-token'),
+			('public-pypi', 'PyPI', 'pip', 'https://pypi.org/simple/', 'none', '');
+		INSERT INTO package_profiles (id, name, entries_json) VALUES
+			('ds', 'Data science', '{"pip": ["nexus-pypi"], "npm": ["trades-npm"]}'),
+			('open', 'Open', '{"pip": ["public-pypi"]}')`); err != nil {
+		t.Fatal(err)
+	}
+	catalog := secrets.NewCatalog(f.pool)
+	for _, e := range []struct{ id, vault, env string }{{"nexus-pypi", "nexus-pypi-cred", "NEXUS_PYPI"}, {"trades-npm", "trades-npm-token", "TRADES_NPM"}} {
+		if _, err := catalog.Create(ctx, e.id, secrets.Draft{Name: e.id, VaultName: e.vault, EnvVar: e.env}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.Secrets = &secrets.Delivery{Catalog: catalog, Vault: secrets.Fake{}}
+	locked, err := f.LockedProfiles(ctx, []string{"ds", "open", "gone"}, []string{"nexus-*"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(locked) != 1 || !slices.Equal(locked["ds"], []string{"Trades npm"}) {
+		t.Errorf("locked %v", locked)
+	}
+	if locked, err = f.LockedProfiles(ctx, []string{"ds"}, []string{"nexus-*", "trades-*"}); err != nil || len(locked) != 0 {
+		t.Errorf("fully entitled: %v, %v", locked, err)
+	}
+}
+
 func TestSecretsAreFetchedAuditedByNameAndDelivered(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)

@@ -70,6 +70,8 @@ type Service struct {
 	// Secrets, if set, reads the catalogue secrets igloos get (spec §12.10);
 	// unset, igloos get none.
 	Secrets *secrets.Delivery
+	// Personal, if set with Secrets, reads owners' personal secrets.
+	Personal *secrets.Personal
 	// Notices, if set, tells owners about igloos that are ready or broke,
 	// and clones that failed.
 	Notices interface {

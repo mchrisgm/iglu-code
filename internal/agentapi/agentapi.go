@@ -123,14 +123,38 @@ type Config struct {
 type PackageFile struct {
 	Path    string `json:"path"`
 	Content string `json:"content"`
+	// Link makes Path a symbolic link instead, only as PackageLinks allows.
+	Link string `json:"link,omitempty"`
 }
 
-// PackagePaths are the only paths a PackageFile may name (spec §9.3).
+// PackageLinks are the package files that may instead link to a credential
+// file on tmpfs, for settings that hold credentials inline (spec §9.3).
+var PackageLinks = map[string]string{
+	"/etc/maven/settings.xml":            CredsDir + "/maven",
+	"/etc/opt/NuGet/Config/NuGet.Config": CredsDir + "/nuget",
+	AptAuth:                              CredsDir + "/apt",
+}
+
+// AptAuth is apt's credentials file. apt opens auth.conf.d as root before
+// dropping to _apt, so a root-only file on tmpfs is enough (spec §9.3).
+const AptAuth = "/etc/apt/auth.conf.d/iglu.conf"
+
+// GradleInit is the Gradle init script. Gradle reads init scripts only from
+// the Gradle user home and an installed distribution, never a wrapper's,
+// so it goes in dev's (spec §9.3).
+const GradleInit = "/home/dev/.gradle/init.d/iglu.init.gradle"
+
+// PackagePaths are the only paths a PackageFile may name (spec §9.3). cargo
+// reads /.cargo/config.toml for any project, walking up from it, and NuGet
+// its computer-level file in /etc/opt/NuGet/Config.
 var PackagePaths = []string{
-	"/etc/pip.conf", "/etc/uv/uv.toml", "/etc/npmrc", "/etc/apt/sources.list.d/iglu.sources",
-	"/etc/conda/.condarc", "/etc/maven/settings.xml", "/etc/gradle/init.d/iglu.gradle",
-	"/etc/nuget/NuGet.Config", "/etc/profile.d/iglu-go.sh", "/etc/cargo/config.toml",
+	"/etc/pip.conf", "/etc/uv/uv.toml", "/etc/npmrc", "/etc/apt/sources.list.d/iglu.sources", AptAuth,
+	"/etc/conda/.condarc", "/etc/maven/settings.xml", GradleInit,
+	"/etc/opt/NuGet/Config/NuGet.Config", "/etc/profile.d/iglu-go.sh", "/.cargo/config.toml",
 	"/usr/lib/R/etc/Rprofile.site", "/etc/iglu/packages.env",
+	// Where earlier agents wrote, though no tool reads there: never sent,
+	// so the agent removes them.
+	"/etc/gradle/init.d/iglu.gradle", "/etc/nuget/NuGet.Config", "/etc/cargo/config.toml",
 }
 
 // CADir is where CA bundles' certificates go, one per file, for
@@ -148,6 +172,21 @@ var CAPath = regexp.MustCompile(`^/usr/local/share/ca-certificates/iglu/[a-z0-9]
 // agent refuses to write it anywhere else.
 const SecretsFile = "/run/iglu/secrets.env" //nolint:gosec // G101: a path, not a credential
 
+// PersonalDir holds the personal secrets delivered as files, one per
+// secret named after it, on the same tmpfs as SecretsFile (spec §12.10).
+const PersonalDir = "/run/iglu/personal"
+
+// CredsDir holds registry credential files (spec §9.3), on the same tmpfs
+// as SecretsFile, readable only by dev. The tools find them through
+// variables in /etc/iglu/packages.env.
+const CredsDir = "/run/iglu/creds" //nolint:gosec // G101: a path, not a credential
+
+// CredNames are the credential files the agent writes in CredsDir: netrc
+// for pip, uv, conda and go, npmrc as npm's user config, gradle read by the
+// Gradle init script, cargo printed by cargo's credential provider, and
+// maven, nuget and apt, the whole files PackageLinks point at.
+var CredNames = []string{"netrc", "npmrc", "gradle", "cargo", "maven", "nuget", "apt"}
+
 // SecretName is what a secret's variable may be called (spec §12.10).
 var SecretName = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
 
@@ -155,12 +194,22 @@ var SecretName = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
 // A secret not sent is gone, and none at all removes the file.
 type Secrets struct {
 	Secrets []Secret `json:"secrets"`
+	// Creds are the registry credential files, each named in CredNames.
+	Creds []Cred `json:"creds,omitempty"`
+}
+
+// Cred is one credential file's name in CredsDir and its content.
+type Cred struct {
+	Name    string `json:"name"`
+	Content string `json:"content"`
 }
 
 // Secret is one variable and its value.
 type Secret struct {
 	Name  string `json:"name"`
 	Value string `json:"value"`
+	// File delivers it as PersonalDir/<name> instead of a variable.
+	File bool `json:"file,omitempty"`
 }
 
 // Applied is the answer to POST /apply-config: the services the agent

@@ -17,6 +17,7 @@ import {
 } from '../api/client'
 import { Button, ButtonLink, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { Access } from './Access'
+import { MySecrets } from './MySecrets'
 import { scopeText } from './assignmentView'
 import {
   endedMessage,
@@ -78,6 +79,7 @@ export function Profile() {
       {me.auth_provider === 'microsoft' && <EligibleRoles activated={result.activated} />}
       {me.auth_provider === 'microsoft' && <Permissions />}
       <Access />
+      <MySecrets />
       {me.auth_provider !== 'breakglass' && <Accounts me={me} notice={result.notice} />}
       <Sessions />
       <section aria-labelledby="export-heading" data-tour="profile-export">

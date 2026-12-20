@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -56,5 +57,28 @@ func TestPackageProfilesAreManagedByCatalogueAdmins(t *testing.T) {
 	}
 	if actions != "package_profile.create,package_profile.change,package_profile.delete" {
 		t.Errorf("audited %q", actions)
+	}
+}
+
+func TestTheProfilePreviewShowsCredentialFilesWithSecretsMasked(t *testing.T) {
+	s, pool := authServer(t)
+	erin := signIn(t, s, "microsoft", "erin")
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO package_registries (id, name, ecosystem, url, auth_type, auth_secret_name) VALUES
+			('nexus-pypi', 'Nexus PyPI', 'pip', 'https://nexus.firm.example/simple/', 'basic', 'nexus-pypi-cred'),
+			('nexus-maven', 'Nexus Maven', 'maven', 'https://nexus.firm.example/maven/', 'basic', 'nexus-maven-cred');
+		INSERT INTO package_profiles (id, name, entries_json) VALUES ('ds', 'Data science', '{"pip": ["nexus-pypi"], "maven": ["nexus-maven"]}')`); err != nil {
+		t.Fatal(err)
+	}
+	rec := send(s, http.MethodGet, "/api/admin/package-profiles/ds/files", "", erin)
+	files := map[string]string{}
+	for _, f := range decode[PackageProfileFiles](t, rec).Files {
+		files[f.Path] = f.Content
+	}
+	if rec.Code != http.StatusOK || !strings.HasSuffix(files["/run/iglu/creds/netrc"], "machine nexus.firm.example login ******** password ********\n") {
+		t.Errorf("files = %d %q", rec.Code, files)
+	}
+	if !strings.HasPrefix(files["/etc/maven/settings.xml"], "A link to /run/iglu/creds/maven") || !strings.Contains(files["/run/iglu/creds/maven"], "<password>********</password>") {
+		t.Errorf("maven = %q", files)
 	}
 }

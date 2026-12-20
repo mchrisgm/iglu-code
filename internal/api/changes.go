@@ -184,6 +184,10 @@ var ungoverned = map[string]string{
 	"PauseRuntimeRollout":  "an emergency brake on a rollout already approved with its publish; waiting for a second admin would let it spread",
 	"ResumeRuntimeRollout": "continues a rollout already approved with its publish, to versions the policies already allow",
 	"StreamWorkspaceLogs":  "reads an igloo's logs; each session is audited with its reason and changes nothing",
+	"SetStatusOverride":    "what the status page shows; it changes no setting or access",
+	"ClearStatusOverride":  "what the status page shows; it changes no setting or access",
+	"CreateStatusIncident": "a post on the status page; it changes no setting or access",
+	"ChangeStatusIncident": "a post on the status page; it changes no setting or access",
 
 	"ApproveChangeRequest":  "the approval itself",
 	"RejectChangeRequest":   "the approval itself",

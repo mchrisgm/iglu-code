@@ -60,6 +60,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The status page. Whether Iglu is working, component by component.
+         * @description Open to anyone on the LAN while `status.public_on_lan` is on (the
+         *     default); otherwise only to signed-in people (401). It names only
+         *     components and numbered compute nodes, never people, igloos or
+         *     addresses (spec §19.6). Worked out at most every 15 seconds.
+         */
+        get: operations["getStatusPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/status.json": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The status page as JSON, for the firm's monitoring.
+         * @description Open to the same callers as `/status`.
+         */
+        get: operations["getStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/status/feed.atom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Incidents and maintenance as an Atom feed, for monitoring and chat channels.
+         * @description Open to the same callers as `/status`. Newest change first.
+         */
+        get: operations["getStatusFeed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/providers": {
         parameters: {
             query?: never;
@@ -818,6 +881,31 @@ export interface paths {
          *     may, and `Idempotency-Key`, as for start.
          */
         post: operations["upgradeIglooLanguage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/refresh-secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch a running igloo's secrets again.
+         * @description The "Refresh secrets" of spec §12.10: reads the igloo's catalogue
+         *     secrets from Key Vault again and hands them to its agent, so a
+         *     rotated value takes effect without a restart. Each fetch is audited
+         *     by name. Answers 202 with the igloo once they are delivered. Only a
+         *     running igloo; any other status is 409. Who may, and
+         *     `Idempotency-Key`, as for start.
+         */
+        post: operations["refreshIglooSecrets"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3214,6 +3302,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in person's own secrets, without their values.
+         * @description Spec §12.10, Profile → My secrets. `allowed` and `max` come from
+         *     the person's `secrets.personal` and `secrets.max_personal`.
+         */
+        get: operations["listPersonalSecrets"];
+        put?: never;
+        /**
+         * Keep a new personal secret.
+         * @description The value is sealed with Iglu's keyring and never shown again; it
+         *     reaches the person's igloos in scope at their next start, Refresh
+         *     secrets or reconcile pass. 403 `not_allowed` without
+         *     `secrets.personal`; 409 `too_many` at `secrets.max_personal`, or
+         *     `name_taken`; 422 `invalid` naming the field.
+         */
+        post: operations["createPersonalSecret"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/secrets/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change or rotate a personal secret.
+         * @description Sets the description, delivery, scope and expiry; the name stays.
+         *     A non-empty `value` rotates the secret. 404 `not_found`; 422
+         *     `invalid`.
+         */
+        put: operations["changePersonalSecret"];
+        post?: never;
+        /**
+         * Delete a personal secret.
+         * @description Igloos lose it at their next reconcile pass. 404 `not_found`.
+         */
+        delete: operations["deletePersonalSecret"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/access-requests": {
         parameters: {
             query?: never;
@@ -4026,6 +4169,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/status/overrides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The status page's overrides in force.
+         * @description Needs `status.manage`.
+         */
+        get: operations["listStatusOverrides"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/status/incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Incidents and scheduled maintenance, open, upcoming or from the last 90 days.
+         * @description Needs `status.manage`. Newest start first.
+         */
+        get: operations["listStatusIncidents"];
+        put?: never;
+        /**
+         * Post an incident or schedule maintenance on the status page.
+         * @description Needs `status.manage` and a sign-in from the last few minutes. The
+         *     title and body are public: no names, igloos or addresses. An open
+         *     incident sets its components to its impact; maintenance sets them to
+         *     `maintenance` between its start and end. 400 `invalid` names the
+         *     field. Audited as `status.incident_create`.
+         */
+        post: operations["createStatusIncident"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/status/incidents/{incident}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change a post, add an update to it, or resolve it.
+         * @description Needs `status.manage` and a sign-in from the last few minutes. Fields
+         *     left out keep their value. `update` adds a note shown under the post;
+         *     `resolve` ends it now (a resolved post cannot be reopened). 409
+         *     `stale` when it changed since `version` was read. Audited as
+         *     `status.incident_change`.
+         */
+        patch: operations["changeStatusIncident"];
+        trace?: never;
+    };
+    "/api/admin/status/components/{component}/override": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a component's state on the status page by hand.
+         * @description Needs `status.manage` and a sign-in from the last few minutes. The
+         *     state and message show on the page until `expires_at`, or until the
+         *     override is cleared. The message is public: no names, igloos or
+         *     addresses. 404 `not_found` for a component that does not exist.
+         *     Audited as `status.override_set`.
+         */
+        put: operations["setStatusOverride"];
+        post?: never;
+        /**
+         * Go back to the worked-out state for a component.
+         * @description Needs `status.manage` and a sign-in from the last few minutes.
+         *     Audited as `status.override_cleared`. 404 when no override is set.
+         */
+        delete: operations["clearStatusOverride"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4665,6 +4909,11 @@ export interface components {
         IglooChoices: {
             /** @description The languages and versions the person may give an igloo (spec §12.22), in catalogue order. */
             languages: components["schemas"]["LanguageChoice"][];
+            /**
+             * @description The catalogue secrets the person may give an igloo, by name: the
+             *     entries their `secrets.secret_names` patterns match (spec §12.10).
+             */
+            secrets: components["schemas"]["SecretChoice"][];
             /** @description The registry profiles the person may give an igloo, by name (spec §9.2). */
             package_profiles: components["schemas"]["PackageProfileChoice"][];
             /** @description The egress sets the person may give an igloo, by name (spec §7.6). */
@@ -4686,10 +4935,50 @@ export interface components {
             name: string;
             description: string;
         };
+        PersonalSecret: {
+            /** Format: uuid */
+            id: string;
+            /** @description The variable, or the file's name under /run/iglu/personal. */
+            name: string;
+            description: string;
+            delivery: components["schemas"]["PersonalSecretDelivery"];
+            /** @description The igloos that get it; null for all the person's igloos. */
+            igloo_ids: string[] | null;
+            /** Format: date-time */
+            expires_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            rotated_at: string;
+        };
+        /**
+         * @description An environment variable, or a file at /run/iglu/personal/<name>.
+         * @enum {string}
+         */
+        PersonalSecretDelivery: "env" | "file";
+        PersonalSecretDraft: {
+            /** @description Capital letters, digits and underscores, such as MY_API_KEY. Ignored when changing. */
+            name: string;
+            /** @description Write-only. Required to create; when changing, a value rotates the secret. */
+            value?: string;
+            description?: string;
+            delivery: components["schemas"]["PersonalSecretDelivery"];
+            /** @description Null or absent for all the person's igloos. */
+            igloo_ids?: string[] | null;
+            /** Format: date-time */
+            expires_at?: string | null;
+        };
+        SecretChoice: {
+            id: string;
+            name: string;
+            description: string;
+        };
         PackageProfileChoice: {
             id: string;
             name: string;
             description: string;
+            /** @description Why the person cannot pick this profile now, such as a registry secret they may not use; absent when they can. */
+            unavailable?: string;
         };
         /**
          * @description The version of a template new igloos get: the newest that is not
@@ -5793,7 +6082,7 @@ export interface components {
             files: components["schemas"]["PackageFile"][];
         };
         PackageFile: {
-            /** @description Where the agent writes it, root-owned, mode 0644. */
+            /** @description Where the agent writes it. Package files are root-owned, mode 0644; credential files under /run/iglu/creds belong to the user, mode 0600, and the preview masks their secrets. */
             path: string;
             content: string;
         };
@@ -6043,6 +6332,111 @@ export interface components {
             /** @enum {string} */
             status: "ok";
         };
+        /** @enum {string} */
+        StatusState: "operational" | "degraded" | "outage" | "maintenance";
+        StatusComponent: {
+            id: string;
+            name: string;
+            state: components["schemas"]["StatusState"];
+            /** @description An admin's note, set with an override. */
+            message?: string;
+            /**
+             * Format: double
+             * @description Percent of the last 90 days it was not out; missing before it was first measured.
+             */
+            uptime?: number;
+            /** @description The last 90 days, oldest first, each with its worst state; no state when not measured. */
+            history?: components["schemas"]["StatusDay"][];
+        };
+        StatusDay: {
+            /** Format: date */
+            date: string;
+            state?: components["schemas"]["StatusState"];
+        };
+        StatusPage: {
+            status: components["schemas"]["StatusState"];
+            /** Format: date-time */
+            updated_at: string;
+            components: components["schemas"]["StatusComponent"][];
+            incidents: {
+                active: components["schemas"]["StatusIncident"][];
+                upcoming: components["schemas"]["StatusIncident"][];
+                past: components["schemas"]["StatusIncident"][];
+            };
+        };
+        StatusIncident: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "incident" | "maintenance";
+            title: string;
+            /** @description Markdown, shown sanitised on the page. */
+            body: string;
+            components: string[];
+            impact: components["schemas"]["StatusState"];
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            ends_at?: string;
+            /** Format: date-time */
+            resolved_at?: string;
+            updates: {
+                body: string;
+                /** Format: date-time */
+                at: string;
+            }[];
+            version: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        StatusIncidentDraft: {
+            /** @enum {string} */
+            kind: "incident" | "maintenance";
+            title: string;
+            body?: string;
+            components?: string[];
+            /**
+             * @description For an incident; defaults to degraded. Maintenance is always `maintenance`.
+             * @enum {string}
+             */
+            impact?: "degraded" | "outage";
+            /**
+             * Format: date-time
+             * @description Defaults to now for an incident; needed for maintenance.
+             */
+            starts_at?: string;
+            /**
+             * Format: date-time
+             * @description Needed for maintenance, after `starts_at`.
+             */
+            ends_at?: string;
+        };
+        StatusIncidentChange: {
+            version: number;
+            title?: string;
+            body?: string;
+            components?: string[];
+            /** @enum {string} */
+            impact?: "degraded" | "outage";
+            /** Format: date-time */
+            starts_at?: string;
+            /** Format: date-time */
+            ends_at?: string;
+            update?: string;
+            resolve?: boolean;
+        };
+        StatusOverride: {
+            state: components["schemas"]["StatusState"];
+            /** @description Plain text shown on the page beside the component. */
+            message?: string;
+            /**
+             * Format: date-time
+             * @description When the override ends by itself. Must be in the future.
+             */
+            expires_at?: string;
+        };
         Readiness: {
             /** @enum {string} */
             status: "ok" | "failing";
@@ -6095,6 +6489,8 @@ export interface components {
     parameters: {
         RolloutLang: string;
         RolloutVersion: string;
+        /** @description A component's id, such as `egress` or `node-2`. */
+        StatusComponentId: string;
         /**
          * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
          *     `config.export`; held for only part of the organisation, only groups,
@@ -6213,6 +6609,77 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    getStatusPage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description The page is for signed-in people only. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+        };
+    };
+    getStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The state of Iglu and of each component. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusPage"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getStatusFeed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The feed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/atom+xml": string;
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     getAuthProviders: {
@@ -7194,6 +7661,41 @@ export interface operations {
                 };
             };
         };
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    refreshIglooSecrets: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description The igloo as it is now. */
             202: {
@@ -11268,6 +11770,114 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    listPersonalSecrets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The secrets, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        secrets: components["schemas"]["PersonalSecret"][];
+                        /** @description Whether the person may keep personal secrets. */
+                        allowed: boolean;
+                        /** @description How many they may keep. */
+                        max: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    createPersonalSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalSecretDraft"];
+            };
+        };
+        responses: {
+            /** @description The secret, without its value. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalSecret"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    changePersonalSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonalSecretDraft"];
+            };
+        };
+        responses: {
+            /** @description The secret, without its value. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalSecret"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deletePersonalSecret: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
     listAccessRequestsToDecide: {
         parameters: {
             query?: never;
@@ -12404,6 +13014,171 @@ export interface operations {
                     };
                 };
             };
+            404: components["responses"]["Error"];
+        };
+    };
+    listStatusOverrides: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Each override, by component. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        overrides: {
+                            component: string;
+                            state: components["schemas"]["StatusState"];
+                            message: string;
+                            /** Format: date-time */
+                            expires_at?: string;
+                        }[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listStatusIncidents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The posts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        incidents: components["schemas"]["StatusIncident"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createStatusIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusIncidentDraft"];
+            };
+        };
+        responses: {
+            /** @description The post. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusIncident"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    changeStatusIncident: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                incident: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusIncidentChange"];
+            };
+        };
+        responses: {
+            /** @description The post after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatusIncident"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setStatusOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A component's id, such as `egress` or `node-2`. */
+                component: components["parameters"]["StatusComponentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusOverride"];
+            };
+        };
+        responses: {
+            /** @description The override is in force. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    clearStatusOverride: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A component's id, such as `egress` or `node-2`. */
+                component: components["parameters"]["StatusComponentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The override is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };
     };

@@ -1,6 +1,7 @@
 // Package reminders sends the timed notices of spec §22: role assignments
 // about to end (§4.1: 7 days and 1 day before), temporary grants about to
-// end (§5.5: 24 hours before) and access requests that owners left for two
+// end (§5.5: 24 hours before), personal secrets about to expire (§12.10: 7
+// days and 1 day before) and access requests that owners left for two
 // business days (§5.5). Each notice goes out once, however many instances
 // run the pass.
 package reminders
@@ -39,7 +40,7 @@ const day = 24 * time.Hour
 // Once runs every pass, and returns the errors of those that failed.
 func (r *Reminders) Once(ctx context.Context) error {
 	now := r.Now()
-	return errors.Join(r.assignments(ctx, now), r.grants(ctx, now), r.escalated(ctx, now))
+	return errors.Join(r.assignments(ctx, now), r.grants(ctx, now), r.secrets(ctx, now), r.escalated(ctx, now))
 }
 
 func when(t time.Time) string { return t.UTC().Format("2 Jan 2006 15:04") + " UTC" }
@@ -87,6 +88,29 @@ func (r *Reminders) grants(ctx context.Context, now time.Time) error {
 			Kind: notify.GrantExpiring, Link: "/profile", Severity: "warning",
 			Title: "Your temporary access ends within a day",
 			Body:  fmt.Sprintf("%s ends on %s. Ask again from Profile if you still need it.", accessrequests.Summary(g.Field, g.Value), when(g.ExpiresAt.Time)),
+		}))
+	}
+	return errors.Join(errs...)
+}
+
+// secrets tells a person their personal secret expires: once within 7 days,
+// once within 1 day. The key holds the expiry, so a new date counts down again.
+func (r *Reminders) secrets(ctx context.Context, now time.Time) error {
+	rows, err := store.New(r.pool).ExpiringPersonalSecrets(ctx, store.ExpiringPersonalSecretsParams{Now: ts(now), Until: ts(now.Add(7 * day))})
+	if err != nil {
+		return fmt.Errorf("reminders: personal secrets: %w", err)
+	}
+	var errs []error
+	for _, s := range rows {
+		stage := "7d"
+		if s.ExpiresAt.Time.Sub(now) <= day {
+			stage = "1d"
+		}
+		key := fmt.Sprintf("personal_secret:%s/%d/%s", s.ID, s.ExpiresAt.Time.Unix(), stage)
+		errs = append(errs, r.once(ctx, key, []string{s.UserID.String()}, notify.Notice{
+			Kind: notify.SecretExpiring, Link: "/profile", Severity: "warning",
+			Title: fmt.Sprintf("Your secret %s expires soon", s.Name),
+			Body:  fmt.Sprintf("%s expires on %s; after that your igloos stop getting it. Give it a new value or a later date under Profile, My secrets.", s.Name, when(s.ExpiresAt.Time)),
 		}))
 	}
 	return errors.Join(errs...)
