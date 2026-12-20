@@ -4329,8 +4329,9 @@ pushing; 5d the igloo side (`git-credential-iglu`, git's configuration, the temp
   audience = the push app, nonce, tenant), and its `oid` must be the person's own
   active Microsoft account in Iglu, so nobody can link a colleague's consent.
 - **5c, the link**: `ado_push_links` (migration 00047) keeps the push app's refresh
-  token sealed with the keyring (context `ado_push_links.refresh_token:<user>`, resealed
-  by `rotate-keys`). Its access token is cached like sign-in's. Microsoft refusing the
+  token sealed with the keyring (context `ado_push_links.refresh_token:<Microsoft oid>`,
+  resealed by `rotate-keys`). The context names the account, not the user, so merging
+  two people moves the link with the Microsoft account; the kept user's own link wins. Its access token is cached like sign-in's. Microsoft refusing the
   refresh token (`invalid_grant`, consent withdrawn) deletes the link, so the person
   links again. Unlinking is the person's own, on the Profile page.
 - **5c, which token the broker gives**: a write request for Azure DevOps (the owner may

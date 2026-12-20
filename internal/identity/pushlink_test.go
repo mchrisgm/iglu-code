@@ -47,6 +47,17 @@ func TestThePushAppLinksOnlyThePersonsOwnMicrosoftAccount(t *testing.T) {
 	if err := f.pool.QueryRow(ctx, "SELECT refresh_token FROM ado_push_links").Scan(&sealed); err != nil || string(sealed) == "rt-0" {
 		t.Errorf("the refresh token is stored as %q, %v; want it sealed", sealed, err)
 	}
+	// A merge moves the link to another user; the token still opens.
+	other, err := f.Session(ctx, f.signIn(t, bob))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, "UPDATE ado_push_links SET user_id = $1", other.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.PushToken(ctx, &pushApp{}, other.UserID); err != nil || got != "push-1" {
+		t.Errorf("PushToken after a merge = %q, %v", got, err)
+	}
 }
 
 func TestPushTokensAreReusedRotatedAndForgottenWhenMicrosoftRefuses(t *testing.T) {

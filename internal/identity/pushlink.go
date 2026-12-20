@@ -23,7 +23,9 @@ var ErrOtherAccount = errors.New("identity: the push app was linked with another
 // adoPush keys the push token in the access cache; it is no provider name.
 const adoPush = "ado-push"
 
-func pushContext(userID string) []byte { return []byte("ado_push_links.refresh_token:" + userID) }
+// pushContext binds the sealed token to the Microsoft account, not the user,
+// so a merge can move the link (internal/roles/merge.go).
+func pushContext(subject string) []byte { return []byte("ado_push_links.refresh_token:" + subject) }
 
 // LinkPush keeps the push app's refresh token for the person (spec §10,
 // D-169 5c). The consenting account (oid) must be their own linked
@@ -45,7 +47,7 @@ func (s *Service) LinkPush(ctx context.Context, userID, subject, refreshToken st
 		if !own {
 			return ErrOtherAccount
 		}
-		sealed, err := s.keys.Seal([]byte(refreshToken), pushContext(userID))
+		sealed, err := s.keys.Seal([]byte(refreshToken), pushContext(subject))
 		if err != nil {
 			return err
 		}
@@ -107,7 +109,7 @@ func (s *Service) PushToken(ctx context.Context, app PushApp, userID string) (st
 		if err != nil {
 			return err
 		}
-		rt, err := s.keys.Open(row.RefreshToken, pushContext(userID))
+		rt, err := s.keys.Open(row.RefreshToken, pushContext(row.Subject))
 		if err != nil {
 			return fmt.Errorf("open the push token: %w", err)
 		}
@@ -121,7 +123,7 @@ func (s *Service) PushToken(ctx context.Context, app PushApp, userID string) (st
 			return err
 		}
 		if got.RefreshToken != "" && got.RefreshToken != string(rt) {
-			sealed, err := s.keys.Seal([]byte(got.RefreshToken), pushContext(userID))
+			sealed, err := s.keys.Seal([]byte(got.RefreshToken), pushContext(row.Subject))
 			if err != nil {
 				return err
 			}

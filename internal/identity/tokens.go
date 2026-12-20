@@ -79,7 +79,7 @@ func (s *Service) Reseal(ctx context.Context) (done, failed int, err error) {
 			if !s.keys.Stale(row.RefreshToken) {
 				continue
 			}
-			bound := pushContext(row.UserID.String())
+			bound := pushContext(row.Subject)
 			plain, err := s.keys.Open(row.RefreshToken, bound)
 			if err != nil {
 				failed++
