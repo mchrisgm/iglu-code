@@ -4,11 +4,11 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 3e, CA bundles, test connection, locked settings and their drift check (§9.1, §9.3).
+**Next task:** P1 row 3e2, CA bundles installed in igloos (§9.1, §9.3).
 
 ## Open pull requests
 
-- Row 3d2: the registry profiles pages, with the file preview (§9.2).
+- Row 3e1: the CA bundle catalogue and a registry's bundle (§9.1).
 
 ## Merged pull requests
 
@@ -173,6 +173,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#176](https://github.com/mchrisgm/iglu-code/pull/176) The files profiles write, rendered on the server, with an admin preview (§9.2, §9.3).
 - [#177](https://github.com/mchrisgm/iglu-code/pull/177) The agent writes the package files and keeps them current (§9.3).
 - [#179](https://github.com/mchrisgm/iglu-code/pull/179) The package registries pages (§9.1).
+- [#183](https://github.com/mchrisgm/iglu-code/pull/183) The registry profiles pages, with the file preview (§9.2).
 
 ## P0 order of work
 
@@ -390,13 +391,18 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3c2 | The agent writes and removes the files, kept current at reconcile | §9.3 | done (#177) |
 | 3d | Admin pages for registries and profiles, with the file preview (D-166) | §9.1, §9.2 | in progress |
 | 3d1 | The package registries pages | §9.1 | done (#179) |
-| 3d2 | The registry profiles pages, with the file preview | §9.2 | in review |
-| 3e | CA bundles, test connection, locked settings and their drift check | §9.1, §9.3 | |
+| 3d2 | The registry profiles pages, with the file preview | §9.2 | done (#183) |
+| 3e1 | The CA bundle catalogue and a registry's bundle | §9.1 | in review |
+| 3e2 | CA bundles installed in igloos, and each tool pointed at them | §9.1, §9.3 | |
+| 3e3 | The CA bundles pages, and the bundle on a registry's page | §9.1 | |
+| 3e4 | Test connection | §9.1 | |
+| 3e5 | The apt signing key | §9.2, §9.3 | |
+| 3e6 | Locked settings: user-level overrides and their drift check | §9.3 | |
 | 4 | Key Vault secrets and personal secrets | §12.10 | |
 | 5 | The credential broker | §10 | |
 | 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) | §8 | |
 | 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |
-| 7a | A change can run inside a caller's transaction, so it can be tried and rolled back, and applied in one piece | §13.1 | in review (#180) |
+| 7a | A change can run inside a caller's transaction, so it can be tried and rolled back, and applied in one piece | §13.1 | merged (#180) |
 | 7b | Change requests: saving proposes, another person approves or rejects, the author withdraws; expiry after 7 days; conflicting requests go stale (D-202) | §13.1 | in review |
 | 7c | Emergency changes with retrospective approval, bootstrap mode and its review queue, `REQUIRE_FOUR_EYES=false` | §13.1 | |
 | 7d | Impact analysis: people, groups and igloos affected, features gained and lost | §13.1 | |

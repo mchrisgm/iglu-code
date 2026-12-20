@@ -2,7 +2,7 @@
 
 IT defines the package sources igloos use, and Iglu writes each package manager's
 settings into every igloo (spec §9). This page grows as that work lands; today it
-covers registries and registry profiles.
+covers registries, CA bundles and registry profiles.
 
 ## Registries
 
@@ -20,11 +20,32 @@ needs a recent sign-in and is audited as `package_registry.create`, `.change` or
 | `url` | Its full address. It must be `https://`, unless the host is marked trusted, and it carries no user name, password, query or fragment. |
 | `auth` | `none`, `basic`, `bearer` or `netrc`. |
 | `secret_name` | With any `auth` but `none`: the name of the Key Vault secret holding the credentials. Iglu never stores the credentials. |
+| `ca_bundle` | The id of a [CA bundle](#ca-bundles), for a registry whose certificate a private CA signed. Empty for none. |
 | `trusted_host` | Allows plain `http://` and tells tools to trust the host. |
 | `public_upstream` | Marks a public registry, such as pypi.org itself. |
 | `notes`, `enabled` | Free text, and whether profiles may use it. |
 
 A registry that a profile uses, as an entry or an npm scope, cannot be deleted.
+
+## CA bundles
+
+A CA bundle holds the certificates of the firm's private CAs, so igloos can trust an
+internal registry. Manage bundles with `/api/admin/ca-bundles`, with the same
+permissions as registries; changes are audited as `ca_bundle.create`, `.change` or
+`.delete`, with the certificates' SHA-256 fingerprints.
+
+| Field | What it is |
+|---|---|
+| `id` | The name registries use for it, such as `firm-root`, fixed once made. |
+| `name` | 1 to 100 characters, unique whatever the case. |
+| `pem` | One or more certificates in PEM form, at most 64 KB. Nothing else is accepted, and never a key. Iglu keeps the certificates without any comments around them. |
+| `notes` | Free text. |
+
+The answer lists each certificate's subject, issuer, dates, fingerprint and whether it
+says it is a CA. Iglu accepts an expired certificate, and one that is not a CA, so
+check those. A bundle a registry points at cannot be deleted.
+
+Igloos do not install bundles yet; that is the next step of this work.
 
 ## Registry profiles
 
