@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useOutletContext } from 'react-router'
+import type { Me } from '../api/client'
 import { Button, Card, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { bytesText, percentText } from './iglooPageView'
 import { statusTone, type IglooStatus } from './iglooView'
@@ -39,6 +40,7 @@ import {
 } from './liveView'
 import './shell.css'
 import { LiveDrawer } from './LiveDrawer'
+import { LiveLogs } from './LiveLogs'
 import { useLive, type Transport } from './useLive'
 
 const rowHeight = 44
@@ -50,6 +52,7 @@ const transportText: Record<Transport, string> = { websocket: 'Live', stream: 'L
 export function Live() {
   const [attempt, setAttempt] = useState(0)
   const live = useLive(attempt)
+  const me = useOutletContext<Me>()
   const [filters, setFilters] = useState<Filters>(noFilters)
   const [sort, setSort] = useState<{ key: SortKey; descending: boolean }>({ key: 'name', descending: false })
   const [hidden, setHidden] = useState<SortKey[]>([])
@@ -104,6 +107,7 @@ export function Live() {
             </section>
             <EventsFeed events={live.events} />
           </div>
+          <LiveLogs logs={live.logs} transport={live.transport} permissions={me.permissions} />
           {openedIgloo && <LiveDrawer key={openedIgloo.id} igloo={openedIgloo} onClose={() => setOpened(undefined)} />}
         </>
       )}

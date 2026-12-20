@@ -66,7 +66,9 @@ The console keeps one live connection per tab:
 - **WebSocket** `wss://<IGLU_BASE_URL>/api/admin/live`. On connect Iglu sends the
   snapshot, then only what changed every 2 seconds (every 15 seconds while the tab is
   hidden), and an event when an igloo changes status. The page subscribes to the topics
-  `igloos`, `host` and `events`; alerts and logs arrive with their features.
+  `igloos`, `host` and `events`; alerts arrive with their feature. A client may also
+  subscribe to `logs:platform`, `logs:provisioning`, `logs:egress` and `logs:audit`
+  (below).
 - **Server-Sent Events** `/api/admin/live/stream`, when a proxy blocks WebSockets.
 - **Polling** `GET /api/admin/live/snapshot` every 5 seconds, when neither works.
 
@@ -76,6 +78,57 @@ hold, and closes when they do not.
 
 If a reverse proxy sits in front of Iglu, let it upgrade WebSockets on `/api/admin/live`
 and not buffer `/api/admin/live/stream` (Iglu sends `X-Accel-Buffering: no` for nginx).
+
+## Logs
+
+Four log sources follow on the same connection, from the moment of subscribing:
+
+| Topic | What it carries | Needs |
+|---|---|---|
+| `logs:platform` | Iglu's own JSON log lines | `ops.logs.read`, granted globally |
+| `logs:provisioning` | The platform lines whose event starts `provision.`: each step of building or updating an igloo, its start, finish and failure | `ops.logs.read`, granted globally |
+| `logs:egress` | The egress proxy's allow and deny decisions (refusals are WARN), written at most 200 a second; the server keeps the last 10,000 in memory | `ops.logs.read`, granted globally |
+| `logs:audit` | Audit events as lines (actor, action, target, outcome; no IP or user agent) | `audit.read`, granted globally |
+
+A connection that asks for a topic its role does not grant gets one `error` message
+(`forbidden`, with the topic) and nothing more for that topic. Each tick sends at most
+400 new lines per topic; when more arrived, the message says how many were skipped, and
+the history endpoints below fill the gap.
+
+The server keeps its last 50,000 log lines in memory, and copies them to the
+`platform_logs` table every 5 seconds, where they stay 7 days. Older pages:
+
+- `GET /api/admin/logs/platform?until=&level=&q=&limit=`: newest first; without `until`
+  from memory, with `until` from the table. `level` is a minimum (DEBUG, INFO, WARN,
+  ERROR), `q` a case-insensitive search of the message, `limit` at most 1,000.
+  `next_until` is set while more lines may exist. `event=provision.` gives the
+  Provisioning source.
+- `GET /api/admin/logs/egress?before=&until=&level=&q=&limit=`: egress decisions from
+  memory, with `next_before`. Decisions over the 200-a-second limit are not kept.
+- `GET /api/admin/logs/audit?before=&until=&q=&limit=`: the audit log as lines, with
+  `next_before`.
+
+### The Logs section
+
+Below the igloos, **Logs** shows the sources your role may read; pick one or both and
+their lines are merged in time order. The section starts with each source's newest 200
+lines, then follows new ones.
+
+- **Pause** holds new lines (the count shows how many wait); **Follow** adds them and
+  scrolls to the newest.
+- **Level** shows that level and above; **Search** keeps lines whose message contains
+  the text, in any case, and marks each match.
+- **Jump to** reads the lines before a time, from the 7-day table, and pauses; **Follow**
+  returns to now. **Load older** reads the page before the oldest line shown.
+- **Wrap lines** wraps long lines instead of scrolling sideways.
+- **Copy** and **Download** give the lines shown as JSON lines (one object per line, as
+  Iglu wrote it, with its source). They appear only with `audit.export`.
+
+The viewer keeps the newest 2,000 lines. When the page has fallen back to polling, it
+reads the newest lines every 5 seconds instead of following them.
+
+Data and Edge logs come with data sources and hosted sites, and workspace logs with
+their own slice.
 
 ## Audit
 
