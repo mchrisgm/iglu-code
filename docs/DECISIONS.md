@@ -4148,6 +4148,43 @@ with §18 (P2), which is what it serves.
   the API returns each certificate's subject, issuer, dates, fingerprint and CA flag
   so the page can show both.
 - **The audit record holds fingerprints**, not the PEM.
+- **3e2, installing bundles**: the bundles of the enabled registries a profile uses
+  (entries and npm scopes) become package files at
+  `/usr/local/share/ca-certificates/iglu/<bundle>-<n>.crt`, one certificate per file,
+  because `openssl rehash` reads only a file's first certificate (checked in Ubuntu
+  24.04's `update-ca-certificates`, which finds `.crt` files in subdirectories and
+  appends whole files to the bundle). They show in the profile preview like any file.
+- **The agent runs `update-ca-certificates --fresh`** when that directory changed, so a
+  removed certificate leaves no link behind, and restarts code-server so Node reads the
+  store again. It owns the directory and removes what it was not sent. It checks each
+  file is only parseable certificates before writing anything.
+- **Tools are pointed at the system store**, not at the bundle alone, so public
+  registries keep working where allowed: `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`,
+  `PIP_CERT`, `CURL_CA_BUNDLE`, `NODE_EXTRA_CA_CERTS`, `CARGO_HTTP_CAINFO` in
+  `packages.env`, only when a bundle is written. apt, Go, .NET and R read the store
+  already; Java needs `ca-certificates-java` in the template.
+- **apply-config takes up to 4 MB** (was 64 KB), since one bundle may be 64 KB.
+- **3e3, the pages** follow the registries pages: a list, one bundle read-only until
+  Edit, the same save bar, step-up and delete dialog. The PEM is a monospace text area;
+  the server's refusal shows beside it. Each certificate shows its subject, issuer
+  ("itself" when self-signed), end date and fingerprint, with **Expired**, **Expires
+  soon** (30 days, a choice of ours) and **Not a CA** badges, because the server
+  accepts those (above). The registry form offers the bundles in a list with "None".
+- **The browser test's certificate is a committed `.crt` fixture**, self-signed with a
+  key that was thrown away; `.pem` stays ignored so no key is committed by mistake.
+- **3e4, test connection**: Iglu is the igloos' gateway (their traffic leaves through
+  its egress proxy), so "from the gateway path" means the server asks. One GET of a
+  known index address per package manager (table in `docs/admin/packages.md`); the
+  spec names pip's and npm's, the others are the cheapest address each protocol
+  defines, and the URL itself where none is cheap and standard.
+- **Guards**: `catalog.registries.manage` only (it makes Iglu send a request), no
+  credentials, no redirects followed (the status is reported), 10 s, the body never
+  read or returned, audited with the address and status. Registry addresses are
+  internal by design, so private addresses are not refused; the admin who may set the
+  address is the only one who may test it.
+- **TLS is checked by hand** after the handshake, so an untrusted certificate is
+  still described; the request then goes ahead only for a trusted host, as its tools
+  would. No step-up, like Check access: nothing changes.
 
 ## D-200: Migrations may land out of number order (§15.4, §27)
 
