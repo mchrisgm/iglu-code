@@ -152,6 +152,15 @@ const SecretsFile = "/run/iglu/secrets.env" //nolint:gosec // G101: a path, not 
 // secret named after it, on the same tmpfs as SecretsFile (spec §12.10).
 const PersonalDir = "/run/iglu/personal"
 
+// CredsDir holds registry credential files (spec §9.3), on the same tmpfs
+// as SecretsFile, readable only by dev. The tools find them through
+// variables in /etc/iglu/packages.env.
+const CredsDir = "/run/iglu/creds" //nolint:gosec // G101: a path, not a credential
+
+// CredNames are the credential files the agent writes in CredsDir: netrc
+// for pip, uv, conda and go, npmrc as npm's user config.
+var CredNames = []string{"netrc", "npmrc"}
+
 // SecretName is what a secret's variable may be called (spec §12.10).
 var SecretName = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
 
@@ -159,6 +168,14 @@ var SecretName = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,63}$`)
 // A secret not sent is gone, and none at all removes the file.
 type Secrets struct {
 	Secrets []Secret `json:"secrets"`
+	// Creds are the registry credential files, each named in CredNames.
+	Creds []Cred `json:"creds,omitempty"`
+}
+
+// Cred is one credential file's name in CredsDir and its content.
+type Cred struct {
+	Name    string `json:"name"`
+	Content string `json:"content"`
 }
 
 // Secret is one variable and its value.

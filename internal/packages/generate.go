@@ -36,43 +36,12 @@ type plan struct {
 // It is pure, so the admin preview shows exactly what the agent writes.
 // The CA bundles of the registries used go into the system trust store,
 // one certificate per file, and the tools that keep their own trust are
-// pointed at it (§9.1). Credential files come with Key Vault (§12.10).
+// pointed at it (§9.1). The credential files themselves are Credentials'.
 func Generate(profiles []Profile, registries []Registry, bundles []CABundle) []File {
-	p := plan{entries: map[string][]Registry{}, options: map[string]map[string]any{}, byID: map[string]Registry{}}
-	for _, r := range registries {
-		p.byID[r.ID] = r
-	}
-	var names []string
-	for _, pr := range profiles {
-		names = append(names, fmt.Sprintf("%s v%d", strings.Join(strings.FieldsFunc(pr.Name, isControl), " "), pr.Version))
-		if key, ok := pr.Options["apt"]["signing_key"].(string); ok {
-			p.aptKeys = append(p.aptKeys, File{Path: agentapi.AptKeyDir + "iglu-" + pr.ID + ".asc", Content: key})
-		}
-		for _, eco := range Ecosystems {
-			for _, id := range pr.Entries[eco] {
-				if r, ok := p.byID[id]; ok && r.Enabled && !slices.ContainsFunc(p.entries[eco], func(e Registry) bool { return e.ID == id }) {
-					p.entries[eco] = append(p.entries[eco], r)
-				}
-			}
-			for k, v := range pr.Options[eco] {
-				if p.options[eco] == nil {
-					p.options[eco] = map[string]any{}
-				}
-				if _, set := p.options[eco][k]; !set {
-					p.options[eco][k] = v
-				}
-			}
-		}
-	}
-	if len(names) == 0 {
+	p := newPlan(profiles, registries)
+	if p.header == "" {
 		return nil
 	}
-	word := "profile"
-	if len(names) > 1 {
-		word = "profiles"
-	}
-	p.header = fmt.Sprintf("Managed by Iglu, %s %s. Edits will be overwritten.", word, strings.Join(names, ", "))
-
 	var files []File
 	var env []string
 	add := func(path, comment, body string) {
@@ -129,6 +98,13 @@ func Generate(profiles []Profile, registries []Registry, bundles []CABundle) []F
 		}{base + "/vscode/gallery", base + "/vscode/item", base + "/vscode/gallery/{publisher}/{name}/latest"})
 		env = append(env, "EXTENSIONS_GALLERY="+single(string(gallery)))
 	}
+	// The credential files (Credentials) sit on tmpfs, outside the tools' usual places.
+	if len(p.netrcNeeds()) > 0 {
+		env = append(env, "NETRC='"+agentapi.CredsDir+"/netrc'")
+	}
+	if len(p.npmNeeds()) > 0 {
+		env = append(env, "NPM_CONFIG_USERCONFIG='"+agentapi.CredsDir+"/npmrc'")
+	}
 	if certs := p.certificates(bundles); len(certs) > 0 {
 		files = append(files, certs...)
 		// update-ca-certificates rebuilds this file; the variables reach tools
@@ -141,6 +117,45 @@ func Generate(profiles []Profile, registries []Registry, bundles []CABundle) []F
 		add("/etc/iglu/packages.env", hash, strings.Join(env, "\n")+"\n")
 	}
 	return files
+}
+
+// newPlan gathers what the profiles ask; its header is empty without any.
+func newPlan(profiles []Profile, registries []Registry) plan {
+	p := plan{entries: map[string][]Registry{}, options: map[string]map[string]any{}, byID: map[string]Registry{}}
+	for _, r := range registries {
+		p.byID[r.ID] = r
+	}
+	var names []string
+	for _, pr := range profiles {
+		names = append(names, fmt.Sprintf("%s v%d", strings.Join(strings.FieldsFunc(pr.Name, isControl), " "), pr.Version))
+		if key, ok := pr.Options["apt"]["signing_key"].(string); ok {
+			p.aptKeys = append(p.aptKeys, File{Path: agentapi.AptKeyDir + "iglu-" + pr.ID + ".asc", Content: key})
+		}
+		for _, eco := range Ecosystems {
+			for _, id := range pr.Entries[eco] {
+				if r, ok := p.byID[id]; ok && r.Enabled && !slices.ContainsFunc(p.entries[eco], func(e Registry) bool { return e.ID == id }) {
+					p.entries[eco] = append(p.entries[eco], r)
+				}
+			}
+			for k, v := range pr.Options[eco] {
+				if p.options[eco] == nil {
+					p.options[eco] = map[string]any{}
+				}
+				if _, set := p.options[eco][k]; !set {
+					p.options[eco][k] = v
+				}
+			}
+		}
+	}
+	if len(names) == 0 {
+		return p
+	}
+	word := "profile"
+	if len(names) > 1 {
+		word = "profiles"
+	}
+	p.header = fmt.Sprintf("Managed by Iglu, %s %s. Edits will be overwritten.", word, strings.Join(names, ", "))
+	return p
 }
 
 // systemTrust is the trust store's bundle on Debian and Ubuntu.

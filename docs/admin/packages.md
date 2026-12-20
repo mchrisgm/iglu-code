@@ -129,7 +129,27 @@ profile order and an option from the first profile that sets it.
 
 `/etc/iglu/packages.env` also holds `NPM_CONFIG_GLOBALCONFIG` and Go's variables,
 for code-server's terminals and login shells. Maven, Gradle and cargo use only the
-primary registry. Credentials are never in these files: they come with Key Vault.
+primary registry. Credentials are never in these files; see below.
+
+### Registry credentials
+
+A registry with `auth` gets its Key Vault secret at every start, Refresh secrets and
+reconcile change, never stored in Iglu. The agent writes the credential files to
+`/run/iglu/creds/` (tmpfs, a folder only `dev` can open, each file 0600), so they are
+in no snapshot, backup or template, and `packages.env` points the tools at them:
+
+| File | Read by | Variable | From `auth` |
+|---|---|---|---|
+| `/run/iglu/creds/netrc` | pip, uv, conda, go | `NETRC` | `basic` (the secret is `user:password`) becomes `machine <host> login … password …`; `netrc` is a whole netrc entry, written as it is |
+| `/run/iglu/creds/npmrc` | npm, yarn, pnpm | `NPM_CONFIG_USERCONFIG` | `bearer` becomes `//<host>/<path>/:_authToken=…`; `basic` becomes `:_auth=` with `user:password` in base64 |
+
+A registry's secret reaches an igloo only when the owner is entitled to it: some
+[secrets catalogue](secrets.md) entry must hold that Key Vault secret and match the
+owner's `secrets.secret_names`. Without that, the registry works without credentials
+and the igloo's audit shows a failed `secret.fetch` naming the registry and the
+secret. A value that does not fit its form (a basic secret with no colon or with
+spaces, a bearer token for a netrc-only tool) is left out the same way. Maven, Gradle,
+NuGet, cargo and apt credentials come later (STATUS row 4e3).
 
 When any bundle is written, the agent runs `update-ca-certificates --fresh`, which adds
 the certificates to the system trust store, and `packages.env` points the tools that

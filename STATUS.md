@@ -4,7 +4,7 @@ The working log for the Iglu build. Read this first in every session. The specif
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
 **Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 4e, registry credentials on tmpfs (§9.1, §12.10).
+**Next task:** P1 row 4e2, unavailable profiles in the dialog and the masked preview (§12.10, §9.2).
 
 ## Open pull requests
 
@@ -15,6 +15,7 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - Row 4d1: personal secrets, storage, API and delivery (§12.10).
 - Row 4d2: Profile → My secrets (§12.10).
 - Row 4d3: personal secret expiry reminders (§12.10).
+- Row 4e1: registry credentials for netrc and npm on tmpfs (§9.1, §9.3, §12.10).
 
 ## Merged pull requests
 
@@ -420,7 +421,10 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 4d1 | Personal secrets: storage, API, delivery as variable or file, reconcile | §12.10 | in review |
 | 4d2 | Profile → My secrets page, mock seed for alice | §12.10 | in review |
 | 4d3 | Expiry reminders at 7 days and 1 day | §12.10 | in review |
-| 4e | Registry credentials on tmpfs | §9.1, §12.10 | |
+| 4e | Registry credentials on tmpfs | §9.1, §12.10 | in progress |
+| 4e1 | netrc (pip, uv, conda, go) and npmrc on tmpfs, only for secrets the owner is entitled to | §9.1, §9.3, §12.10 | in review |
+| 4e2 | A profile whose secret the user lacks is unavailable in the dialog, with the reason; secrets masked in the admin preview | §9.2, §12.10 | |
+| 4e3 | Maven, Gradle, NuGet, cargo and apt credential files | §9.3 | |
 | 4f | The secrets catalogue pages | §12.10 | |
 | 5 | The credential broker | §10 | |
 | 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) | §8 | |

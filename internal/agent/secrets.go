@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -26,11 +27,11 @@ func (s *Server) applySecrets(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the secrets cannot be read", http.StatusBadRequest)
 		return
 	}
-	if err := checkSecrets(in.Secrets); err != nil {
+	if err := errors.Join(checkSecrets(in.Secrets), checkCreds(in.Creds)); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if err := s.Files.secrets(in.Secrets); err != nil {
+	if err := s.Files.secrets(in.Secrets, in.Creds); err != nil {
 		slog.Error("the secrets were not written", "error", err.Error())
 		http.Error(w, "the secrets were not written", http.StatusInternalServerError)
 		return
@@ -58,32 +59,54 @@ func checkSecrets(list []agentapi.Secret) error {
 	return nil
 }
 
+// checkCreds refuses a credential file outside CredNames, or one sent twice.
+func checkCreds(list []agentapi.Cred) error {
+	seen := map[string]bool{}
+	for _, c := range list {
+		switch {
+		case !slices.Contains(agentapi.CredNames, c.Name):
+			return fmt.Errorf("%q is not a credential file", c.Name)
+		case seen[c.Name]:
+			return fmt.Errorf("%s is sent twice", c.Name)
+		}
+		seen[c.Name] = true
+	}
+	return nil
+}
+
 // secrets writes the variables to the secrets file for the dev user and
-// the file secrets under PersonalDir, removing what is no longer sent. The
+// the file secrets under PersonalDir and the registry credentials under
+// CredsDir, removing what is no longer sent. The
 // secrets file is shell: /etc/profile.d/iglu-secrets.sh sources it for new
 // shells, so nothing restarts and open sessions keep running.
-func (f Files) secrets(list []agentapi.Secret) error {
+func (f Files) secrets(list []agentapi.Secret, creds []agentapi.Cred) error {
 	path := filepath.Join(f.Root, agentapi.SecretsFile)
-	personal := filepath.Join(f.Root, agentapi.PersonalDir)
-	var vars, files []agentapi.Secret
+	var vars []agentapi.Secret
+	files, credFiles := map[string]string{}, map[string]string{}
 	for _, sec := range list {
 		if sec.File {
-			files = append(files, sec)
+			files[sec.Name] = sec.Value
 		} else {
 			vars = append(vars, sec)
 		}
+	}
+	for _, c := range creds {
+		credFiles[c.Name] = c.Content
 	}
 	if len(vars) == 0 {
 		if _, err := remove(path); err != nil {
 			return err
 		}
 	}
-	if len(files) == 0 {
-		if err := os.RemoveAll(personal); err != nil {
-			return err
+	dirs := map[string]map[string]string{filepath.Join(f.Root, agentapi.PersonalDir): files, filepath.Join(f.Root, agentapi.CredsDir): credFiles}
+	for dir, content := range dirs {
+		if len(content) == 0 {
+			if err := os.RemoveAll(dir); err != nil {
+				return err
+			}
 		}
 	}
-	if len(list) == 0 {
+	if len(list) == 0 && len(creds) == 0 {
 		return nil
 	}
 	dir := filepath.Dir(path)
@@ -115,29 +138,37 @@ func (f Files) secrets(list []agentapi.Secret) error {
 			return err
 		}
 	}
-	if len(files) == 0 {
-		return nil
+	for dir, content := range dirs {
+		if len(content) > 0 {
+			if err := f.ownedDir(dir, content, uid, gid); err != nil {
+				return err
+			}
+		}
 	}
-	if err := os.MkdirAll(personal, 0o700); err != nil {
+	return nil
+}
+
+// ownedDir makes dir a folder only uid can open, on tmpfs, holding exactly
+// the named files, each 0600.
+func (f Files) ownedDir(dir string, files map[string]string, uid, gid int) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	if err := errors.Join(os.Chmod(personal, 0o700), os.Chown(personal, uid, gid), f.Tmpfs(personal)); err != nil { //nolint:gosec // G302: a folder needs x for its owner; only dev can open it
+	if err := errors.Join(os.Chmod(dir, 0o700), os.Chown(dir, uid, gid), f.Tmpfs(dir)); err != nil { //nolint:gosec // G302: a folder needs x for its owner; only dev can open it
 		return err
 	}
-	keep := map[string]bool{}
-	for _, sec := range files {
-		keep[sec.Name] = true
-		if err := writeOwned(filepath.Join(personal, sec.Name), sec.Value, uid, gid); err != nil {
+	for name, content := range files {
+		if err := writeOwned(filepath.Join(dir, name), content, uid, gid); err != nil {
 			return err
 		}
 	}
-	entries, err := os.ReadDir(personal)
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return err
 	}
 	for _, e := range entries {
-		if !keep[e.Name()] {
-			if err := os.RemoveAll(filepath.Join(personal, e.Name())); err != nil {
+		if _, keep := files[e.Name()]; !keep {
+			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
 				return err
 			}
 		}
