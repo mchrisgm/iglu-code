@@ -5605,3 +5605,22 @@ reporting and activity; 6j the admin pages.
 - **6b, disabling is a change** of `enabled`, under approval like any other, so no
   separate route. Test connection and Who has access move to 6d (they need the
   data broker's probes and the grants), and the YAML export of a source to 6j.
+- **6c, the rules engine is pure.** `datasources.Options` takes the sources, the
+  person's rules and limits (read from their entitlement's steps with the policy,
+  group and version each came from, by `RulesOf` and `LimitsOf`) and the firm's
+  guardrails, and returns per source every usable option, most permissive first:
+  a wider mode, then less approval, then a longer grant. `Option.Unmet` checks an
+  igloo against the rule's, each limit's and each guardrail's conditions, all of
+  which must hold; conditions are kept as a list rather than merged into one, so
+  two hours windows both apply and the explanation names each. The per-source
+  explanation is shown where it is used, in the dialog and the igloo's Data tab
+  (6e), rather than as a new admin page.
+- **6c, defaults of a rule.** Mode `read`, approval `none`, 90-day grants, and the
+  sign-in `service` when the source allows it, else the source's first. A rule
+  whose sign-in the source does not allow gives no option, and subpaths are kept
+  only for drives.
+- **6c, guardrails** are the global settings `data.prod_requires_approval` (on),
+  `data.prod_deny_open_network` (on) and `data.rw_on_prod_allowed` (off), seeded
+  from the spec's environment names; each needs four-eyes to change. Production
+  means the source's environment `prod`.
+- **6c, a user override replaces** the rules before it, as the merge does (D-102).

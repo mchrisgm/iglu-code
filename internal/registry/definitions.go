@@ -602,6 +602,51 @@ var globalSettings = []Definition{
 		Since:       "0.1.0",
 		EnvSeed:     "DATA_ALLOWED_CIDRS",
 	},
+	{
+		Key:         "data.prod_requires_approval",
+		Label:       "Production data needs approval",
+		Help:        "Every rule for a production source needs at least the owner's approval, whatever the policy says.",
+		Type:        TypeBool,
+		Default:     true,
+		Category:    "data_access",
+		Subcategory: "Guardrails",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		FourEyes:    &yes, // an off switch opens production data without approval
+		Since:       "0.1.0",
+		EnvSeed:     "DATA_PROD_REQUIRES_APPROVAL",
+	},
+	{
+		Key:         "data.prod_deny_open_network",
+		Label:       "No production data with open internet",
+		Help:        "Igloos with open internet cannot attach production sources.",
+		Type:        TypeBool,
+		Default:     true,
+		Category:    "data_access",
+		Subcategory: "Guardrails",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		FourEyes:    &yes, // an off switch lets production data reach open internet
+		Since:       "0.1.0",
+		EnvSeed:     "DATA_PROD_DENY_OPEN_NETWORK",
+	},
+	{
+		Key:         "data.rw_on_prod_allowed",
+		Label:       "Read-write on production",
+		Help:        "Whether any rule may give read-write access to a production source. Off caps every production rule at read.",
+		Type:        TypeBool,
+		Default:     false,
+		Category:    "data_access",
+		Subcategory: "Guardrails",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		FourEyes:    &yes, // an on switch allows writes to production data
+		Since:       "0.1.0",
+		EnvSeed:     "DATA_RW_ON_PROD_ALLOWED",
+	},
 }
 
 var (

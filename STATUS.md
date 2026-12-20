@@ -429,6 +429,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) (D-170) | §8 | in progress |
 | 6a | The catalogue: table, checks per type, network targets, `DATA_ALLOWED_CIDRS` | §8.1 | done |
 | 6b | The admin API for data sources, under change approval and versioned | §8.1, §13.1–13.2 | done |
+| 6c | The rules engine: selectors, restrict limits as ceilings, firm guardrails, unmet conditions, hours windows | §8.3 | done |
 | 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |
 | 7a | A change can run inside a caller's transaction, so it can be tried and rolled back, and applied in one piece | §13.1 | merged (#180) |
 | 7b | Change requests: saving proposes, another person approves or rejects, the author withdraws; expiry after 7 days; conflicting requests go stale (D-202) | §13.1 | in review (#270) |
@@ -565,9 +566,6 @@ Admin UI for each feature lands in that feature's row.
 - Access requests: no igloo reconcile and no public holidays in the escalation, until
   igloos and a holiday calendar exist
   ([#108](https://github.com/mchrisgm/iglu-code/issues/108), D-104).
-- Data access restrict entries (§8.3) are collected in entitlements but applied to
-  the grant rules they match only once data sources exist (§8, P1), because a
-  selector can only be matched against real sources (D-093).
 
 - Gate that has nothing to check yet (`data-tour` check, with the first tutorial):
   [#1](https://github.com/mchrisgm/iglu-code/issues/1), decision D-004.

@@ -314,9 +314,8 @@ func capWith(def registry.Definition, v, c any, numeric bool) any {
 	case registry.MergeFieldwise:
 		return parts(def, v, c, false, func(d registry.Definition, x, y any) any { return capWith(d, x, y, numeric) })
 	case registry.MergeRules:
-		// shortcut: restrict entries are collected but not applied to the
-		// rules they match (spec §8.3): matching needs the data sources
-		// (spec §8, P1), so it lands with them (D-093).
+		// Rules stay a list here: datasources.Options applies the restrict
+		// entries to the rules whose sources they match (spec §8.3, D-170).
 		return union(registry.Definition{}, v, c)
 	}
 	return v // a preference is never capped
