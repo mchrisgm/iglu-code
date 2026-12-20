@@ -7,7 +7,73 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const cABundle = `-- name: CABundle :one
+SELECT id, name, pem, notes, version, created_at, updated_at FROM ca_bundles WHERE id = $1
+`
+
+func (q *Queries) CABundle(ctx context.Context, id string) (CaBundle, error) {
+	row := q.db.QueryRow(ctx, cABundle, id)
+	var i CaBundle
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Pem,
+		&i.Notes,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const cABundles = `-- name: CABundles :many
+SELECT id, name, pem, notes, version, created_at, updated_at FROM ca_bundles ORDER BY lower(name)
+`
+
+func (q *Queries) CABundles(ctx context.Context) ([]CaBundle, error) {
+	rows, err := q.db.Query(ctx, cABundles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CaBundle
+	for rows.Next() {
+		var i CaBundle
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Pem,
+			&i.Notes,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteCABundle = `-- name: DeleteCABundle :execrows
+DELETE FROM ca_bundles WHERE id = $1
+`
+
+// A registry that points at the bundle stops this with a foreign key error.
+func (q *Queries) DeleteCABundle(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteCABundle, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
 
 const deletePackageProfile = `-- name: DeletePackageProfile :execrows
 DELETE FROM package_profiles p WHERE p.id = $1
@@ -40,6 +106,29 @@ func (q *Queries) DeletePackageRegistry(ctx context.Context, id string) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const insertCABundle = `-- name: InsertCABundle :one
+INSERT INTO ca_bundles (id, name, pem, notes) VALUES ($1, $2, $3, $4) RETURNING id
+`
+
+type InsertCABundleParams struct {
+	ID    string
+	Name  string
+	Pem   string
+	Notes string
+}
+
+func (q *Queries) InsertCABundle(ctx context.Context, arg InsertCABundleParams) (string, error) {
+	row := q.db.QueryRow(ctx, insertCABundle,
+		arg.ID,
+		arg.Name,
+		arg.Pem,
+		arg.Notes,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const insertPackageProfile = `-- name: InsertPackageProfile :one
 INSERT INTO package_profiles (id, name, description, entries_json, extra_config_json)
 VALUES ($1, $2, $3, $4, $5)
@@ -68,8 +157,8 @@ func (q *Queries) InsertPackageProfile(ctx context.Context, arg InsertPackagePro
 }
 
 const insertPackageRegistry = `-- name: InsertPackageRegistry :one
-INSERT INTO package_registries (id, name, ecosystem, url, auth_type, auth_secret_name, trusted_host, is_public_upstream, notes, enabled)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO package_registries (id, name, ecosystem, url, auth_type, auth_secret_name, ca_bundle_name, trusted_host, is_public_upstream, notes, enabled)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING id
 `
 
@@ -80,6 +169,7 @@ type InsertPackageRegistryParams struct {
 	Url              string
 	AuthType         string
 	AuthSecretName   string
+	CaBundleName     pgtype.Text
 	TrustedHost      bool
 	IsPublicUpstream bool
 	Notes            string
@@ -94,6 +184,7 @@ func (q *Queries) InsertPackageRegistry(ctx context.Context, arg InsertPackageRe
 		arg.Url,
 		arg.AuthType,
 		arg.AuthSecretName,
+		arg.CaBundleName,
 		arg.TrustedHost,
 		arg.IsPublicUpstream,
 		arg.Notes,
@@ -158,7 +249,7 @@ func (q *Queries) PackageProfiles(ctx context.Context) ([]PackageProfile, error)
 }
 
 const packageRegistries = `-- name: PackageRegistries :many
-SELECT id, name, ecosystem, url, auth_type, auth_secret_name, trusted_host, is_public_upstream, notes, enabled, version, created_at, updated_at FROM package_registries ORDER BY lower(name)
+SELECT id, name, ecosystem, url, auth_type, auth_secret_name, trusted_host, is_public_upstream, notes, enabled, version, created_at, updated_at, ca_bundle_name FROM package_registries ORDER BY lower(name)
 `
 
 func (q *Queries) PackageRegistries(ctx context.Context) ([]PackageRegistry, error) {
@@ -184,6 +275,7 @@ func (q *Queries) PackageRegistries(ctx context.Context) ([]PackageRegistry, err
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.CaBundleName,
 		); err != nil {
 			return nil, err
 		}
@@ -196,7 +288,7 @@ func (q *Queries) PackageRegistries(ctx context.Context) ([]PackageRegistry, err
 }
 
 const packageRegistry = `-- name: PackageRegistry :one
-SELECT id, name, ecosystem, url, auth_type, auth_secret_name, trusted_host, is_public_upstream, notes, enabled, version, created_at, updated_at FROM package_registries WHERE id = $1
+SELECT id, name, ecosystem, url, auth_type, auth_secret_name, trusted_host, is_public_upstream, notes, enabled, version, created_at, updated_at, ca_bundle_name FROM package_registries WHERE id = $1
 `
 
 func (q *Queries) PackageRegistry(ctx context.Context, id string) (PackageRegistry, error) {
@@ -216,6 +308,7 @@ func (q *Queries) PackageRegistry(ctx context.Context, id string) (PackageRegist
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.CaBundleName,
 	)
 	return i, err
 }
@@ -252,6 +345,34 @@ func (q *Queries) ProfileAddresses(ctx context.Context, ids []string) ([]string,
 	return items, nil
 }
 
+const updateCABundle = `-- name: UpdateCABundle :one
+UPDATE ca_bundles SET name = $1, pem = $2, notes = $3, version = version + 1, updated_at = now()
+WHERE id = $4 AND version = $5
+RETURNING id
+`
+
+type UpdateCABundleParams struct {
+	Name    string
+	Pem     string
+	Notes   string
+	ID      string
+	Version int32
+}
+
+// Changes a bundle only at the version the caller read.
+func (q *Queries) UpdateCABundle(ctx context.Context, arg UpdateCABundleParams) (string, error) {
+	row := q.db.QueryRow(ctx, updateCABundle,
+		arg.Name,
+		arg.Pem,
+		arg.Notes,
+		arg.ID,
+		arg.Version,
+	)
+	var id string
+	err := row.Scan(&id)
+	return id, err
+}
+
 const updatePackageProfile = `-- name: UpdatePackageProfile :one
 UPDATE package_profiles SET name = $1, description = $2, entries_json = $3,
     extra_config_json = $4, version = version + 1, updated_at = now()
@@ -285,9 +406,9 @@ func (q *Queries) UpdatePackageProfile(ctx context.Context, arg UpdatePackagePro
 
 const updatePackageRegistry = `-- name: UpdatePackageRegistry :one
 UPDATE package_registries SET name = $1, ecosystem = $2, url = $3, auth_type = $4,
-    auth_secret_name = $5, trusted_host = $6, is_public_upstream = $7,
-    notes = $8, enabled = $9, version = version + 1, updated_at = now()
-WHERE id = $10 AND version = $11
+    auth_secret_name = $5, ca_bundle_name = $6, trusted_host = $7, is_public_upstream = $8,
+    notes = $9, enabled = $10, version = version + 1, updated_at = now()
+WHERE id = $11 AND version = $12
 RETURNING id
 `
 
@@ -297,6 +418,7 @@ type UpdatePackageRegistryParams struct {
 	Url              string
 	AuthType         string
 	AuthSecretName   string
+	CaBundleName     pgtype.Text
 	TrustedHost      bool
 	IsPublicUpstream bool
 	Notes            string
@@ -313,6 +435,7 @@ func (q *Queries) UpdatePackageRegistry(ctx context.Context, arg UpdatePackageRe
 		arg.Url,
 		arg.AuthType,
 		arg.AuthSecretName,
+		arg.CaBundleName,
 		arg.TrustedHost,
 		arg.IsPublicUpstream,
 		arg.Notes,
