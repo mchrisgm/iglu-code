@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 
@@ -107,17 +108,46 @@ func (s *Service) honourPins(ctx context.Context, id, owner pgtype.UUID, agent A
 	if len(told) == 0 {
 		return nil
 	}
-	if err := event(ctx, q, id, "runtime.pin_fallback", map[string]any{"dir": dir, "pins": pins, "notes": told}); err != nil {
-		return err
+	// Told once for each set of fallbacks, though pins are read at every start.
+	// The terminal says it too (the agent's profile); the Iglu extension (§12.20, row 22) will.
+	sent := true
+	if s.Notices != nil {
+		sent, err = s.Notices.SendOnce(ctx, "igloo:"+id.String()+"/pins:"+dir+":"+strings.Join(told, " "), []string{owner.String()}, notify.Notice{
+			Kind: notify.IglooRuntimeFallback, Severity: "warning", Link: "/?igloo=" + id.String(),
+			Title: dir + " pins a language version that is not allowed",
+			Body:  strings.Join(told, " ") + " To ask for it, request access to Language versions in the igloo's Edit settings.",
+		})
+		if err != nil {
+			return err
+		}
 	}
-	if s.Notices == nil {
+	if !sent {
 		return nil
 	}
-	// shortcut: told by notice only; the terminal and the Iglu extension (§12.20) say it too once the extension exists.
-	_, err = s.Notices.Send(ctx, []string{owner.String()}, notify.Notice{
-		Kind: notify.IglooRuntimeFallback, Severity: "warning", Link: "/?igloo=" + id.String(),
-		Title: dir + " pins a language version that is not allowed",
-		Body:  strings.Join(told, " ") + " To ask for it, request access to Language versions in the igloo's Edit settings.",
-	})
-	return err
+	return event(ctx, q, id, "runtime.pin_fallback", map[string]any{"dir": dir, "pins": pins, "notes": told})
+}
+
+// rereadPins honours the pins of every repository in a started igloo
+// again, so a pin changed since the clone is installed or falls back
+// (spec §12.22, "installed on demand"). A failure is logged, not fatal:
+// the igloo works on its defaults.
+// shortcut: an override Iglu wrote for a pin that is allowed now stays until
+// the person deletes .mise.local.toml; drop it here if that turns out common.
+func (s *Service) rereadPins(ctx context.Context, ig Igloo, agent Agent) {
+	got, err := agent.Pins(ctx)
+	if err == nil {
+		dirs := make([]string, 0, len(got.Repos))
+		for dir := range got.Repos {
+			dirs = append(dirs, dir)
+		}
+		slices.Sort(dirs)
+		for _, dir := range dirs {
+			if err = s.honourPins(ctx, ig.ID, ig.OwnerID, agent, dir, got.Repos[dir]); err != nil {
+				break
+			}
+		}
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "repository pins could not be honoured at the start", "event", "igloo.pins_failed", "igloo_id", ig.ID.String(), "error", err.Error())
+	}
 }

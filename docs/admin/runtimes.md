@@ -210,7 +210,9 @@ blocked between Create and configure is left out and logged (`runtime.skipped`).
 
 ### Repository pins
 
-When a repository is cloned, the agent reads the versions it pins in its top folder:
+When a repository is cloned, and again for every repository in the work folder at each
+start of the igloo (so a pin changed since the clone is honoured), the agent reads the
+versions it pins in its top folder:
 `mise.toml` or `.mise.toml` (`[tools]`), `.tool-versions`, `.python-version`, `.nvmrc`
 or `.node-version`, go.mod's `toolchain` line and `global.json`. mise's own files win
 over the others, as in mise. Links are never followed.
@@ -226,11 +228,16 @@ For Python, Node.js, Java, Go and Rust, Iglu resolves each pin against the igloo
   tie) is installed, and the agent writes `.mise.local.toml` in the repository pointing
   mise at it, kept out of git through `.git/info/exclude`. A `.mise.local.toml` the
   person wrote is left alone. The owner gets an `igloo.runtime_fallback` notice saying
-  what was pinned and what is used, and where to request access to Language versions.
+  what was pinned and what is used, and where to request access to Language versions,
+  once for each set of fallbacks however often the pins are read. An interactive bash
+  terminal opened in the repository, or a `cd` into it, prints the same warning once per
+  shell (`__iglu_pins` in `/etc/profile.d/iglu-runtimes.sh`, which reads the comments of
+  the `.mise.local.toml` Iglu wrote).
 - **No version of the language allowed**: nothing is installed; the notice says so.
 
-R, .NET and tool pins are read but not yet honoured (STATUS 20f2), nor is the warning
-shown in the terminal or the Iglu extension.
+R, .NET and tool pins are read but not yet honoured (STATUS 20f2). The Iglu extension
+shows the warning once it exists (STATUS row 22). An override Iglu wrote stays after the
+pinned version becomes allowed, until the person deletes `.mise.local.toml`.
 
 ### Upgrading a language in an igloo
 

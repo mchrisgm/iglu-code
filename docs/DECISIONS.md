@@ -5894,3 +5894,23 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   logged and the patch stays until the next Finish, so a Finish never fails on it.
 - **Mock**: the mock seeds Python 3.12.8 at stage 25 (once), as replacing the blocked
   3.12.7, so the page shows a rollout; the mock seeds no igloos, so it updates none.
+
+## D-429: Pins read again at each start, and the terminal warning (§12.22)
+
+- **When pins are read again**: at every start, once the agent answers (after any
+  blocked-version switch), through a new agent route `GET /pins` that reads each folder
+  of the work folder holding a `.git` folder, never through a link. "Installed on
+  demand" then covers a pin changed since the clone at the next start. Watching files
+  for changes while running would need an inotify loop in the agent for little gain.
+- **A failure does not fail the start**: the igloo works on its defaults; it is logged
+  as `igloo.pins_failed`.
+- **Told once**: the fallback notice is sent with `SendOnce`, keyed by igloo, folder and
+  what was said, so a restart with the same pins tells nothing new; a changed set of
+  fallbacks tells again. The `runtime.pin_fallback` event follows the notice.
+- **The terminal warning** is part of the profile the agent writes
+  (`/etc/profile.d/iglu-runtimes.sh`): in an interactive bash it adds `__iglu_pins` to
+  `PROMPT_COMMAND`, which finds the nearest `.mise.local.toml` above the current folder
+  and, if Iglu wrote it (its first line), prints its "is pinned; is used" lines and
+  where to ask, once per repository per shell. No extra state file: the override
+  already says what was replaced. Other shells source the file without effect.
+- **The Iglu extension's warning** waits for the extension (row 22).

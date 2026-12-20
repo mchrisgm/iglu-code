@@ -178,4 +178,29 @@ func TestARepositorysPinsAreInstalledOrFallBackToTheNearestAllowed(t *testing.T)
 		body != "go 1.24.3 is pinned, and no version of it is allowed. node 18 is pinned but not allowed; 22.12.0 is used instead. To ask for it, request access to Language versions in the igloo's Edit settings." {
 		t.Errorf("notice %q, %v", body, err)
 	}
+	// Pins are read again at each start: the same fallback is not told twice,
+	// and a pin changed since the clone is honoured.
+	restart := func(pins map[string]string) {
+		t.Helper()
+		d.repoPins = agentapi.Pins{Repos: map[string]map[string]string{"app": pins}}
+		for _, act := range []func(context.Context, string, audit.Event) (Igloo, error){f.Stop, f.Start} {
+			if _, err := act(ctx, id.String(), audit.Event{}); err != nil {
+				t.Fatal(err)
+			}
+			f.actions.Wait()
+		}
+	}
+	notices := func() (n int) {
+		t.Helper()
+		_ = f.pool.QueryRow(ctx, "SELECT count(*) FROM notifications WHERE kind = $1", notify.IglooRuntimeFallback).Scan(&n)
+		return n
+	}
+	restart(map[string]string{"python": "3.13", "node": "18", "go": "1.24.3"})
+	if len(d.runtimes) != 2 || notices() != 1 {
+		t.Errorf("the same pins again: asked %d times, %d notices", len(d.runtimes), notices())
+	}
+	restart(map[string]string{"node": "20", "go": "1.24.3"})
+	if got := d.runtimes[len(d.runtimes)-1].Runtimes; len(d.runtimes) != 3 || got[len(got)-1] != (agentapi.Runtime{Lang: "node", Version: "20.18.1", SHA256: sum}) || notices() != 2 {
+		t.Errorf("a changed pin: asked %+v, %d notices", d.runtimes[2:], notices())
+	}
 }

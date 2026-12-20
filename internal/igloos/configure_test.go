@@ -39,6 +39,7 @@ type dialled struct {
 	patch         agentapi.Patched
 	patchErr      error
 	runtimesErr   error
+	repoPins      agentapi.Pins
 	workSize      int64
 	workErr       error
 	restored      []agentapi.Restored
@@ -53,6 +54,8 @@ func (d *dialled) ApplyRuntimes(ctx context.Context, req agentapi.RuntimesReques
 	}
 	return agentapi.Fake{}.ApplyRuntimes(ctx, req)
 }
+
+func (d *dialled) Pins(context.Context) (agentapi.Pins, error) { return d.repoPins, nil }
 
 func (d *dialled) Sync(context.Context) error {
 	if d.down {

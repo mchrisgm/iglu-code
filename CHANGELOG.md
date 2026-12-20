@@ -11,6 +11,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Repository pins are read again at each start, and a terminal opened in a repository
+  that pins a version policy does not allow says which allowed version is used.
 - Newly published language patches roll out on their own to igloos with automatic
   patching: 5%, then 25%, then all, pausing above 2% failures. Admins see, pause and
   resume rollouts on Admin → Runtimes; the old patch goes at the igloo's next Finish.

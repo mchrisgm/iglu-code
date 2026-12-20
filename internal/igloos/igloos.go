@@ -74,6 +74,7 @@ type Service struct {
 	// and clones that failed.
 	Notices interface {
 		Send(ctx context.Context, users []string, n notify.Notice) (int, error)
+		SendOnce(ctx context.Context, key string, users []string, n notify.Notice) (bool, error)
 	}
 	// agentWait is how long Iglu waits for an agent that has just started to
 	// answer, asking every retry.

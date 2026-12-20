@@ -334,6 +334,7 @@ func (rt Runtimes) switcher(ctx context.Context, req agentapi.RuntimesRequest) e
 	}
 	path = append(path, MiseData+"/shims")
 	profile += "case \":$PATH:\" in *\":" + MiseData + "/shims:\"*) ;; *) PATH=\"" + strings.Join(path, ":") + ":$PATH\" ;; esac\nexport PATH\n"
+	profile += pinWarning
 	for file, text := range map[string]string{rt.MiseConfig: tools, rt.Profile: profile} {
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil { //nolint:gosec // read by every user's shell
 			return err
@@ -393,6 +394,30 @@ func (g Git) overrides(ctx context.Context, list []agentapi.Override) []string {
 	}
 	return done
 }
+
+// pinWarning is the part of the profile that warns, once per repository in
+// each interactive bash, when Iglu points a repository at an allowed version
+// in place of the one it pins: it reads the comments of the .mise.local.toml
+// Git.overrides wrote (spec §12.22, "a warning in the terminal").
+const pinWarning = `if [ -n "${BASH_VERSION:-}" ] && [ -n "${PS1:-}" ]; then
+  __iglu_pins() {
+    local d=$PWD first
+    while [ -n "$d" ] && [ "$d" != / ]; do
+      if [ -f "$d/.mise.local.toml" ] && [ ! -L "$d/.mise.local.toml" ]; then
+        case " ${__IGLU_PINS_TOLD:-} " in *" $d "*) return ;; esac
+        if IFS= read -r first <"$d/.mise.local.toml" && [ "${first#\# Written by Iglu}" != "$first" ]; then
+          __IGLU_PINS_TOLD="${__IGLU_PINS_TOLD:-} $d"
+          sed -n 's/^# \(.* is pinned; .* is used\.\)$/Iglu: \1/p' "$d/.mise.local.toml" >&2
+          printf '%s\n' "Iglu: your firm's policy does not allow the pinned version. To ask for it, request access to Language versions in the igloo's Edit settings." >&2
+        fi
+        return
+      fi
+      d=${d%/*}
+    done
+  }
+  case ";${PROMPT_COMMAND:-};" in *";__iglu_pins;"*) ;; *) PROMPT_COMMAND="__iglu_pins${PROMPT_COMMAND:+;$PROMPT_COMMAND}" ;; esac
+fi
+`
 
 // rProfile is where the firm's package profiles name R's CRAN mirror
 // (internal/packages); the store's R builds read it through R_PROFILE.
