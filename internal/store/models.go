@@ -65,6 +65,36 @@ type CaBundle struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type ChangeApprovalState struct {
+	One              bool
+	BootstrapEndedAt pgtype.Timestamptz
+}
+
+type ChangeRequest struct {
+	ID              pgtype.UUID
+	AuthorID        pgtype.UUID
+	AuthorProvider  string
+	Kind            string
+	TargetID        string
+	Operation       string
+	Method          string
+	Path            string
+	Body            []byte
+	BeforeJson      []byte
+	AfterJson       []byte
+	Reason          string
+	ImpactJson      []byte
+	Status          string
+	Mode            string
+	StaleReason     string
+	CreatedAt       pgtype.Timestamptz
+	ExpiresAt       pgtype.Timestamptz
+	DecidedBy       pgtype.UUID
+	DecidedAt       pgtype.Timestamptz
+	DecisionComment string
+	AppliedAt       pgtype.Timestamptz
+}
+
 type EgressSet struct {
 	ID          string
 	Name        string

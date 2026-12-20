@@ -29,11 +29,12 @@ SELECT role_id, parent_role_id FROM role_parents ORDER BY role_id, parent_role_i
 -- The assignments that count for an active user right now: their own, and
 -- those of Entra groups their active Microsoft account holds. A GitHub team
 -- never matches (spec §4.1). An eligible assignment counts only while this
--- person has it activated.
+-- person has it activated, or when as_activated asks what they could do with
+-- every eligible role switched on (an approved change of theirs, §13.1).
 SELECT a.id, a.role_id, a.principal_type, a.principal_id, a.scope_json
 FROM role_assignments a
 JOIN users u ON u.id = @user_id AND u.status = 'active'
-WHERE (NOT a.eligible OR EXISTS (
+WHERE (NOT a.eligible OR @as_activated::bool OR EXISTS (
         SELECT 1 FROM role_activations x
         WHERE x.assignment_id = a.id AND x.user_id = u.id AND x.activated_at <= @at AND x.expires_at > @at
     ))
