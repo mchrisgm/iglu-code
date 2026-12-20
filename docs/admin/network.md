@@ -44,6 +44,74 @@ Rules for attached data sources, hosted sites and local IDE access are added by 
 features. Any other rule on an igloo's container, including one added by hand on
 Proxmox, is removed the next time Iglu applies the firewall.
 
+## The igloo gateway
+
+The bridge's gateway (`network.igloo_gateway`) is the Proxmox node or a small router
+VM. Igloos reach the outside only through the egress proxy, so the gateway forwards
+igloo traffic to two sets of addresses and drops the rest:
+
+- `iglu_infra`: the Iglu host, when igloos reach it through the gateway rather than
+  on the bridge.
+- `iglu_services`: internal services igloos may reach directly, which are the
+  attached data sources (§8). Iglu's per-igloo firewall still decides which igloo may
+  reach which of them.
+
+It also rewrites the source of that traffic to one address, `IGLU_EGRESS_SNAT_IP`,
+so a service owner allowlists one address rather than the whole igloo subnet.
+
+[`deploy/igloo-gateway.nft`](../../deploy/igloo-gateway.nft) is the nftables
+configuration. Copy it to `/etc/nftables.d/iglu-gateway.nft` on the gateway, put in
+your bridge, subnet, addresses and SNAT address, include it from
+`/etc/nftables.conf` and run `nft -f /etc/nftables.conf`. Reloading it replaces only
+its own table. Its forward chain drops everything from or to the igloo bridge that
+the two sets do not allow, and leaves other traffic alone, so it is safe on a
+Proxmox node that hosts other guests. On a router VM that does nothing else, make the
+chain's policy `drop` as well.
+
+On Proxmox, keep the same two sets as cluster IPSets in
+`/etc/pve/firewall/cluster.fw` (or **Datacenter → Firewall → IPSet**), where the
+per-igloo rules for data sources will refer to them:
+
+```
+[IPSET iglu_infra] # the Iglu host
+10.0.5.20
+
+[IPSET iglu_services] # internal services igloos may reach (data sources)
+10.20.0.15
+```
+
+Today you keep both by hand. Iglu will fill `iglu_services` from the data source
+catalogue when data sources arrive (§8).
+
+## Proxy settings inside igloos
+
+When it applies an igloo's settings, the agent writes `/etc/iglu/proxy.env` with
+`http_proxy`, `https_proxy`, `no_proxy` and their upper-case forms, pointing at
+`http://<network.iglu_internal_ip>:3128`. `no_proxy` holds `localhost`, `127.0.0.1`,
+`::1` and Iglu's address. It also writes `/etc/apt/apt.conf.d/80iglu-proxy`, so `apt`
+under `sudo` finds the proxy too. The agent's own `git clone` uses the same
+variables. The template makes code-server and login shells read the file (see
+[Proxmox](proxmox.md#the-agent)). The variables only point tools at the proxy: an
+igloo that ignores them still cannot get past the firewall and the gateway.
+
+## Checking the network
+
+[`scripts/verify-network.sh`](../../scripts/verify-network.sh) proves that an igloo
+cannot reach an internal address it was not granted. As root on the Proxmox node:
+
+```sh
+scripts/verify-network.sh <vmid> 10.77.0.2 10.20.0.40:445 10.30.0.9:1433
+```
+
+The first argument is a running igloo's container id (or `here`, to run inside an
+igloo). The second is `network.iglu_internal_ip`, and the rest are internal addresses
+the igloo has no grant for. Pick ones that answer from the node, such as a file
+server, so a refusal shows the network stopped the igloo. For each address the
+script checks that a direct connection fails and that the egress proxy refuses it.
+It also checks that the proxy answers and that a public address cannot be reached
+around the proxy. It prints `ok` or `FAIL` per check and exits non-zero on any
+failure. Run it after setting up the gateway and after any firewall change.
+
 ## The egress proxy
 
 Igloos reach the outside only through Iglu's egress proxy on Iglu's address, port

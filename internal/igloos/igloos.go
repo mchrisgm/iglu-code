@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -51,6 +52,9 @@ type Service struct {
 	Enrolled func()
 	// Dial reaches an igloo's agent (DialAgent outside tests and mock mode).
 	Dial Dialer
+	// Internal is Iglu's address on the igloo network, where igloos reach the
+	// egress proxy; unset, agents are given no proxy.
+	Internal netip.Addr
 	// Settings, if set, gives global settings; unset, their defaults apply.
 	Settings interface {
 		Decode(key string, into any) error

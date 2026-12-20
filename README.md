@@ -285,14 +285,34 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `defaults.dialog` | Pre-selected dialog values | advisory |
 <!-- control-table:end -->
 
+## Network limits
+
+Igloos reach the outside only through Iglu's egress proxy, and an igloo gateway that
+drops everything else (spec §7). The setup, the gateway's nftables configuration
+([`deploy/igloo-gateway.nft`](deploy/igloo-gateway.nft)), the Proxmox cluster IPSets
+and the check that proves an igloo cannot reach an internal address it was not granted
+([`scripts/verify-network.sh`](scripts/verify-network.sh)) are in
+[Igloo network](docs/admin/network.md). What this does not do:
+
+- **No content inspection.** The proxy decides on the host and port it is asked for
+  and never reads TLS, so it cannot see what is sent to an allowed host.
+- **DNS answers are restricted, not inspected.** Igloos use the resolver in
+  `network.igloo_dns`, which should answer public names and only the internal names of
+  data sources, and the proxy refuses any name that resolves to an internal address.
+  Nothing reads the queries themselves, so data could leave in DNS lookups.
+- **SSH to git hosts is blocked.** Igloos clone and push over HTTPS only.
+- **An allowed domain can still carry data out.** Anything an igloo may reach, such as
+  a code host or a package registry, can be used to send data the firm did not mean to
+  share. Keep allowlists short, and use the audit log and the per-minute traffic
+  counts to look for unusual use.
+
 ## Not implemented
 
 Iglu is built in three tiers (spec §0). The core tier (P0) is built; the gaps it
 leaves for later tiers are listed under "Known gaps" in [STATUS.md](STATUS.md).
 
 **Governed use (P1), not started:** pre-provisioning and first-day paths (§4.2),
-projects and new repositories (§10.1), configuration export and import (§13.4), network
-control and the egress proxy (§7), data sources and data access (§8), Key Vault and
+projects and new repositories (§10.1), configuration export and import (§13.4), data sources and data access (§8), Key Vault and
 personal secrets (§12.10), package registries and mirrors (§9), the git credential
 broker (§10), change approval, policy history and access reviews (§13.1–13.3), kill
 switch and quarantine (§15), template versions, patching and scanning (§12.7), capacity

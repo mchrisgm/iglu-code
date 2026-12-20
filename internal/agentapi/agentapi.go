@@ -72,6 +72,10 @@ type Config struct {
 	FileDownloads bool `json:"file_downloads"`
 	FileUploads   bool `json:"file_uploads"`
 	Sudo          bool `json:"sudo"`
+	// Proxy is the egress proxy's URL, such as http://10.77.0.2:3128, and
+	// NoProxy the hosts reached directly, comma-separated (spec §7.5).
+	Proxy   string `json:"proxy"`
+	NoProxy string `json:"no_proxy"`
 }
 
 // Applied is the answer to POST /apply-config: the services the agent

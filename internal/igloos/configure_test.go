@@ -180,13 +180,18 @@ func TestAgentConfigFollowsTheIgloosSettings(t *testing.T) {
 		{`{"features.file_download":"approval","features.file_upload":"off","features.sudo":false}`, agentapi.Config{}},
 		{`{"features.file_download":"on","features.file_upload":"on","features.sudo":true}`, agentapi.Config{FileDownloads: true, FileUploads: true, Sudo: true}},
 	} {
-		got, err := agentConfig([]byte(tc.settings))
+		got, err := (&Service{}).agentConfig([]byte(tc.settings))
 		if err != nil || got != tc.want {
 			t.Errorf("%s: %+v, %v", tc.settings, got, err)
 		}
 	}
-	if _, err := agentConfig([]byte(`{"features.sudo":"yes"}`)); err == nil {
+	if _, err := (&Service{}).agentConfig([]byte(`{"features.sudo":"yes"}`)); err == nil {
 		t.Error("a malformed setting was accepted")
+	}
+	// With Iglu's igloo-facing address known, the igloo is pointed at its egress proxy.
+	got, err := (&Service{Internal: netip.MustParseAddr("10.77.0.2")}).agentConfig([]byte(`{}`))
+	if err != nil || got.Proxy != "http://10.77.0.2:3128" || got.NoProxy != "localhost,127.0.0.1,::1,10.77.0.2" {
+		t.Errorf("proxy config = %+v, %v", got, err)
 	}
 	if ConfigHash(agentapi.Config{}) == ConfigHash(agentapi.Config{Sudo: true}) {
 		t.Error("different configurations share a hash")
