@@ -6,6 +6,7 @@ import { Disk, Events, Usage } from './IglooPage'
 import { statusTone, type IglooStatus } from './iglooView'
 import { kindText, liveStatus, primaryGroup, type LiveIgloo } from './liveView'
 import { StepUp } from './StepUp'
+import { WorkspaceLogs } from './WorkspaceLogs'
 import './igloo-page.css'
 
 type Action = 'start' | 'stop' | 'finish' | 'message'
@@ -20,8 +21,8 @@ const confirmText: Record<Exclude<Action, 'message'>, { label: string; text: (ig
   },
 }
 
-/** One igloo in the live console: its facts, row actions, charts, disk and events (spec §19.5). */
-export function LiveDrawer({ igloo: ig, onClose }: { igloo: LiveIgloo; onClose: () => void }) {
+/** One igloo in the live console: its facts, row actions, charts, disk, events and logs (spec §19.5). */
+export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgloo; permissions: string[]; onClose: () => void }) {
   const [doing, setDoing] = useState<Action>()
   const [busy, setBusy] = useState(false)
   const [notice, setNotice] = useState<string>()
@@ -139,6 +140,7 @@ export function LiveDrawer({ igloo: ig, onClose }: { igloo: LiveIgloo; onClose: 
           <Disk id={ig.id} running={running} />
           <Events id={ig.id} />
         </div>
+        {permissions.includes('ops.logs.read_workspace') && <WorkspaceLogs igloo={ig} permissions={permissions} />}
       </div>
     </Dialog>
   )

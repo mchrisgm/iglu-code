@@ -401,3 +401,22 @@
   background: var(--color-accent-subtle);
   color: var(--color-accent-subtle-text);
 }
+
+.live-wlogs {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.live-wlogs h3 {
+  margin: 0;
+}
+
+.live-wlogs__form {
+  display: grid;
+  gap: var(--space-3);
+  max-inline-size: 40rem;
+}
+
+.live-wlogs__box {
+  max-block-size: max(16rem, 40vh);
+}

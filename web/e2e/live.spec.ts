@@ -169,6 +169,8 @@ test('the detail drawer shows an igloo and acts on it', async ({ page }, testInf
   await expect(drawer.getByRole('list', { name: 'Largest folders' })).toContainText('data')
   await expect(drawer.getByRole('list', { name: 'Events, newest first' }).getByRole('listitem').last()).toContainText('Created')
   await expect(drawer.getByRole('button', { name: 'Start' })).toHaveCount(0)
+  // Jane is helpdesk, without ops.logs.read_workspace.
+  await expect(drawer.getByRole('region', { name: 'Logs inside the igloo' })).toHaveCount(0)
 
   await drawer.getByRole('button', { name: 'Message the owner' }).click()
   await drawer.getByRole('textbox', { name: 'Message' }).fill('This node restarts at 6 pm. Please save your work.')
@@ -188,6 +190,61 @@ test('the detail drawer shows an igloo and acts on it', async ({ page }, testInf
 
   await drawer.getByRole('button', { name: 'Close' }).click()
   await expect(drawer).toBeHidden()
+})
+
+test('logs inside an igloo need a reason, and a security investigation can skip the owner notice', async ({ page }, testInfo) => {
+  await playBack(page)
+  const id = '3e0c1a52-0000-4000-8000-000000000001'
+  const asked: unknown[] = []
+  await page.route(`**/api/admin/igloos/${id}/workspace-logs`, (route) => {
+    asked.push(route.request().postDataJSON())
+    const line = (seq: number, level: string, msg: string) => JSON.stringify({ seq, ts: `2026-12-20T10:0${seq}:00Z`, level, msg, line: { unit: 'code-server', msg } })
+    return route.fulfill({
+      contentType: 'application/x-ndjson',
+      body: [line(1, 'INFO', 'HTTP server listening on 127.0.0.1:8080'), line(2, 'WARN', 'extension host slow to start'), line(3, 'INFO', 'token=[masked] accepted')].join('\n') + '\n',
+    })
+  })
+  // Harry is security: ops.logs.read_workspace and forensics.export for everyone.
+  await signInAs(page, 'Microsoft', 'Harry Hill')
+  await page.goto('/admin/live')
+  const row = page.getByRole('table', { name: 'Igloos' }).getByRole('row').filter({ has: page.getByRole('link', { name: 'pricing-model' }) })
+  await row.getByRole('button', { name: 'Details and actions for pricing-model' }).click()
+  const logs = page.getByRole('dialog', { name: 'pricing-model' }).getByRole('region', { name: 'Logs inside the igloo' })
+  await logs.getByRole('combobox', { name: 'Service' }).selectOption('code-server')
+  const read = logs.getByRole('button', { name: 'Read logs' })
+  await logs.getByRole('textbox', { name: 'Reason' }).fill('short')
+  await expect(read).toBeDisabled()
+  await logs.getByRole('textbox', { name: 'Reason' }).fill('Ticket 4411: the editor will not load')
+  await expect(logs).toContainText('Maya Moore is told who is reading')
+  await logs.getByRole('checkbox', { name: 'Security investigation' }).check()
+  await expect(logs).not.toContainText('Maya Moore is told who is reading')
+  await logs.getByRole('checkbox', { name: 'Security investigation' }).uncheck()
+  await logs.getByLabel('Read from').fill('2026-12-20T09:30')
+  await read.click()
+
+  const box = logs.getByRole('log', { name: 'Log lines of code-server' })
+  await expect(box.getByRole('listitem')).toHaveCount(3)
+  await expect(box.getByRole('listitem').nth(1)).toContainText('WARN')
+  await expect(logs).toContainText('The session ended.')
+  expect(asked).toEqual([{ unit: 'code-server', reason: 'Ticket 4411: the editor will not load', security_investigation: false, since: new Date('2026-12-20T09:30').toISOString() }])
+  await logs.getByRole('searchbox', { name: 'Search' }).fill('TOKEN')
+  await expect(box.getByRole('listitem')).toHaveCount(1)
+  await expect(box.locator('mark')).toHaveText('token')
+  await logs.getByRole('searchbox', { name: 'Search' }).fill('')
+  await logs.getByRole('combobox', { name: 'Level' }).selectOption('WARN')
+  await expect(box.getByRole('listitem')).toHaveCount(1)
+  // Harry lacks audit.export.
+  await expect(logs.getByRole('button', { name: 'Download' })).toHaveCount(0)
+  await logs.getByRole('combobox', { name: 'Level' }).selectOption('DEBUG')
+  expect((await scan(page)).violations).toEqual([])
+  if (process.env.IGLU_SCREENSHOTS === '1') await logs.screenshot({ path: `../docs/screenshots/live-workspace-logs-${testInfo.project.name}.png` })
+
+  // A site or job is named by its unit.
+  await logs.getByRole('combobox', { name: 'Service' }).selectOption('other')
+  await logs.getByRole('textbox', { name: 'Unit' }).fill('Not A Unit')
+  await expect(logs.getByRole('button', { name: 'Read logs' })).toBeDisabled()
+  await logs.getByRole('textbox', { name: 'Unit' }).fill('iglu-site-docs')
+  await expect(logs.getByRole('button', { name: 'Read logs' })).toBeEnabled()
 })
 
 test('the live console is closed to people without ops.live.view', async ({ page }) => {

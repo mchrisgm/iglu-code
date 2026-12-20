@@ -34,6 +34,10 @@ test('the igloo page shows usage charts, disk usage by folder and events', async
   await card.getByRole('link', { name, exact: true }).click()
 
   await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  // Live figures arrive over the owner's own view of their igloos.
+  const now = page.getByRole('region', { name: 'Now' })
+  await expect(now.getByRole('definition').first()).not.toHaveText('')
+  for (const figure of ['Processor', 'Memory', 'Network', 'Disk', 'Running for']) await expect(now.getByRole('term').filter({ hasText: figure })).toBeVisible()
   for (const chart of ['CPU', 'Memory', 'Disk', 'Network']) await expect(page.getByRole('heading', { name: chart, exact: true })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Time range' }).getByRole('button', { name: 'Hour' })).toHaveAttribute('aria-pressed', 'true')
 

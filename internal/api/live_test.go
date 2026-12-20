@@ -238,3 +238,76 @@ func TestTheLiveStreamIsTheFallback(t *testing.T) {
 		t.Fatalf("first event = %q", lines.Text())
 	}
 }
+
+func TestOwnersWatchOnlyTheirOwnIgloos(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	signIn(t, s, "microsoft", "nina")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO igloos (owner_id, name, status, node, ip)
+		SELECT id, 'bobs', 'running', $1, '10.77.0.5'::inet FROM users WHERE display_name = 'Bob Brown'
+		UNION ALL SELECT id, 'ninas', 'running', $1, '10.77.0.6'::inet FROM users WHERE display_name = 'Nina Nash'`, proxmox.FakeNode); err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(s)
+	defer srv.Close()
+	ws := "ws" + strings.TrimPrefix(srv.URL, "http") + "/api/live"
+	dial := func(origin string) (*websocket.Conn, int, error) {
+		h := http.Header{"Cookie": {bob.Name + "=" + bob.Value}}
+		if origin != "" {
+			h.Set("Origin", origin)
+		}
+		conn, resp, err := websocket.Dial(t.Context(), ws, &websocket.DialOptions{HTTPHeader: h})
+		status := 0
+		if resp != nil {
+			status = resp.StatusCode
+			if resp.Body != nil {
+				_ = resp.Body.Close()
+			}
+		}
+		return conn, status, err
+	}
+	if _, status, err := dial(srv.URL); err == nil || status != http.StatusServiceUnavailable {
+		t.Errorf("without Proxmox: want 503, got %d", status)
+	}
+	s.live = live.NewSampler(live.Sources{Resources: proxmox.NewFake(9000).Resources, Workers: func() []live.Worker { return nil }}.WithDatabase(store.New(pool)))
+	if _, status, err := dial("https://evil.example"); err == nil || status != http.StatusForbidden {
+		t.Errorf("another site: want 403, got %d", status)
+	}
+
+	conn, _, err := dial(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.CloseNow() }()
+	var first struct {
+		Type string       `json:"type"`
+		Data LiveSnapshot `json:"data"`
+	}
+	if err := wsjson.Read(t.Context(), conn, &first); err != nil || first.Type != "snapshot" {
+		t.Fatalf("first message = %+v, %v", first, err)
+	}
+	if got := first.Data.Igloos; len(got) != 1 || got[0].Name != "bobs" || got[0].Node != "" || got[0].Ip != "" {
+		t.Errorf("Bob sees %+v, want only bobs without node or address", got)
+	}
+	if n := first.Data.Header.Nodes; n != nil && len(*n) != 0 {
+		t.Errorf("Bob sees the host: %+v", first.Data.Header)
+	}
+	// The host and logs are the operators'.
+	for _, topic := range []string{"host", "logs:platform"} {
+		if err := wsjson.Write(t.Context(), conn, map[string]any{"type": "subscribe", "topics": []string{"igloos", topic}}); err != nil {
+			t.Fatal(err)
+		}
+		var refusal struct {
+			Type string `json:"type"`
+			Data Error  `json:"data"`
+		}
+		if err := wsjson.Read(t.Context(), conn, &refusal); err != nil || refusal.Type != "error" || refusal.Data.Error != "bad_topic" {
+			t.Fatalf("%s: refusal = %+v, %v", topic, refusal, err)
+		}
+	}
+	_ = conn.Close(websocket.StatusNormalClosure, "")
+	var opened int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'live.open'`).Scan(&opened); err != nil || opened != 0 {
+		t.Errorf("watching one's own igloos was audited: %d, %v", opened, err)
+	}
+}
