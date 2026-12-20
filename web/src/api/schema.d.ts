@@ -504,6 +504,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What happened to an igloo, newest first.
+         * @description The igloo's events (spec §19.3): actions and who asked for them, how
+         *     they ended, settings edits, changes the reconcile loop applied,
+         *     repositories cloned, and failures. The last page ends with a
+         *     `created` entry. Pass `nextBefore` from one page as `before` to get
+         *     the next. Open to whoever may see the igloo.
+         */
+        get: operations["getIglooTimeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/finish": {
         parameters: {
             query?: never;
@@ -2656,6 +2680,36 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        IglooTimeline: {
+            events: components["schemas"]["TimelineEvent"][];
+            /**
+             * Format: int64
+             * @description Present when there may be older events.
+             */
+            nextBefore?: number;
+        };
+        /** @description One event. Only the fields its kind carries are present. */
+        TimelineEvent: {
+            /**
+             * Format: int64
+             * @description Absent on the `created` entry.
+             */
+            id?: number;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error";
+            /** @description Who asked, for an action or a settings edit. */
+            by?: string;
+            /** @description The action that a done or failed event ends. */
+            action?: string;
+            error?: string;
+            repo?: string;
+            /** @description The settings an edit changed. */
+            keys?: string[];
+            /** @description What the reconcile loop put right. */
+            what?: string;
+        };
         IglooGraphs: {
             /** @enum {string} */
             timeframe: "hour" | "day" | "week";
@@ -4696,6 +4750,33 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             503: components["responses"]["Error"];
+        };
+    };
+    getIglooTimeline: {
+        parameters: {
+            query?: {
+                before?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the timeline. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooTimeline"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     finishIgloo: {

@@ -631,6 +631,64 @@ func (q *Queries) IglooTemplateCounts(ctx context.Context) ([]IglooTemplateCount
 	return items, nil
 }
 
+const iglooTimeline = `-- name: IglooTimeline :many
+SELECT e.id, e.ts, e.kind, e.data_json, coalesce(u.display_name, '')::text AS by_name
+FROM igloo_events e
+LEFT JOIN users u ON u.id::text = e.data_json->>'by'
+WHERE e.igloo_id = $1 AND e.kind = ANY($2::text[]) AND ($3::bigint = 0 OR e.id < $3::bigint)
+ORDER BY e.id DESC
+LIMIT $4
+`
+
+type IglooTimelineParams struct {
+	IglooID pgtype.UUID
+	Kinds   []string
+	Before  int64
+	Lim     int32
+}
+
+type IglooTimelineRow struct {
+	ID       int64
+	Ts       pgtype.Timestamptz
+	Kind     string
+	DataJson []byte
+	ByName   string
+}
+
+// An igloo's events of the given kinds, newest first, before the event id
+// @before (0 for the newest), with the display name of whoever caused each
+// (spec §19.3).
+func (q *Queries) IglooTimeline(ctx context.Context, arg IglooTimelineParams) ([]IglooTimelineRow, error) {
+	rows, err := q.db.Query(ctx, iglooTimeline,
+		arg.IglooID,
+		arg.Kinds,
+		arg.Before,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IglooTimelineRow
+	for rows.Next() {
+		var i IglooTimelineRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Ts,
+			&i.Kind,
+			&i.DataJson,
+			&i.ByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const igloosOf = `-- name: IgloosOf :many
 SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id FROM igloos WHERE owner_id = $1 ORDER BY created_at DESC, id
 `

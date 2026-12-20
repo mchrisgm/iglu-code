@@ -714,6 +714,45 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/timeline:
+    get:
+      operationId: getIglooTimeline
+      summary: What happened to an igloo, newest first.
+      description: |
+        The igloo's events (spec §19.3): actions and who asked for them, how
+        they ended, settings edits, changes the reconcile loop applied,
+        repositories cloned, and failures. The last page ends with a
+        `created` entry. Pass `nextBefore` from one page as `before` to get
+        the next. Open to whoever may see the igloo.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: before
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        "200":
+          description: A page of the timeline.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooTimeline"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/finish:
     post:
       operationId: finishIgloo
@@ -4713,6 +4752,56 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
   schemas:
+    IglooTimeline:
+      type: object
+      additionalProperties: false
+      required: [events]
+      properties:
+        events:
+          type: array
+          items:
+            $ref: "#/components/schemas/TimelineEvent"
+        nextBefore:
+          type: integer
+          format: int64
+          description: Present when there may be older events.
+    TimelineEvent:
+      type: object
+      additionalProperties: false
+      required: [at, kind]
+      description: One event. Only the fields its kind carries are present.
+      properties:
+        id:
+          type: integer
+          format: int64
+          description: Absent on the `created` entry.
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          enum: [created, action.start, action.stop, action.restart, action.finish, action.park, action.autosave,
+            action.snapshot, action.save_point.delete, action.restore, action.reset, action.clone, action.delete,
+            action.done, action.failed, provision.failed, agent.enrolled, settings.edited, reconcile.fixed,
+            clone.done, clone.failed, recovery.error]
+        by:
+          type: string
+          description: Who asked, for an action or a settings edit.
+        action:
+          type: string
+          description: The action that a done or failed event ends.
+        error:
+          type: string
+        repo:
+          type: string
+        keys:
+          type: array
+          items:
+            type: string
+          description: The settings an edit changed.
+        what:
+          type: string
+          description: What the reconcile loop put right.
     IglooGraphs:
       type: object
       additionalProperties: false

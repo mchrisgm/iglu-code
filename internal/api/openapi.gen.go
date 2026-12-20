@@ -747,6 +747,84 @@ func (e TemplateStatus) Valid() bool {
 	}
 }
 
+// Defines values for TimelineEventKind.
+const (
+	ActionAutosave        TimelineEventKind = "action.autosave"
+	ActionClone           TimelineEventKind = "action.clone"
+	ActionDelete          TimelineEventKind = "action.delete"
+	ActionDone            TimelineEventKind = "action.done"
+	ActionFailed          TimelineEventKind = "action.failed"
+	ActionFinish          TimelineEventKind = "action.finish"
+	ActionPark            TimelineEventKind = "action.park"
+	ActionReset           TimelineEventKind = "action.reset"
+	ActionRestart         TimelineEventKind = "action.restart"
+	ActionRestore         TimelineEventKind = "action.restore"
+	ActionSavePointDelete TimelineEventKind = "action.save_point.delete"
+	ActionSnapshot        TimelineEventKind = "action.snapshot"
+	ActionStart           TimelineEventKind = "action.start"
+	ActionStop            TimelineEventKind = "action.stop"
+	AgentEnrolled         TimelineEventKind = "agent.enrolled"
+	CloneDone             TimelineEventKind = "clone.done"
+	CloneFailed           TimelineEventKind = "clone.failed"
+	Created               TimelineEventKind = "created"
+	ProvisionFailed       TimelineEventKind = "provision.failed"
+	ReconcileFixed        TimelineEventKind = "reconcile.fixed"
+	RecoveryError         TimelineEventKind = "recovery.error"
+	SettingsEdited        TimelineEventKind = "settings.edited"
+)
+
+// Valid indicates whether the value is a known member of the TimelineEventKind enum.
+func (e TimelineEventKind) Valid() bool {
+	switch e {
+	case ActionAutosave:
+		return true
+	case ActionClone:
+		return true
+	case ActionDelete:
+		return true
+	case ActionDone:
+		return true
+	case ActionFailed:
+		return true
+	case ActionFinish:
+		return true
+	case ActionPark:
+		return true
+	case ActionReset:
+		return true
+	case ActionRestart:
+		return true
+	case ActionRestore:
+		return true
+	case ActionSavePointDelete:
+		return true
+	case ActionSnapshot:
+		return true
+	case ActionStart:
+		return true
+	case ActionStop:
+		return true
+	case AgentEnrolled:
+		return true
+	case CloneDone:
+		return true
+	case CloneFailed:
+		return true
+	case Created:
+		return true
+	case ProvisionFailed:
+		return true
+	case ReconcileFixed:
+		return true
+	case RecoveryError:
+		return true
+	case SettingsEdited:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListAuditEventsParamsOutcome.
 const (
 	ListAuditEventsParamsOutcomeDenied  ListAuditEventsParamsOutcome = "denied"
@@ -1636,6 +1714,14 @@ type IglooPreset struct {
 	UpdatedAt  time.Time `json:"updated_at"`
 }
 
+// IglooTimeline defines model for IglooTimeline.
+type IglooTimeline struct {
+	Events []TimelineEvent `json:"events"`
+
+	// NextBefore Present when there may be older events.
+	NextBefore *int64 `json:"nextBefore,omitempty"`
+}
+
 // Me defines model for Me.
 type Me struct {
 	// AuthProvider How the session signed in. `breakglass` is the break-glass account (spec §4).
@@ -2472,6 +2558,31 @@ type TemplateVulnerabilities struct {
 	Top     []TemplateCVE  `json:"top"`
 }
 
+// TimelineEvent One event. Only the fields its kind carries are present.
+type TimelineEvent struct {
+	// Action The action that a done or failed event ends.
+	Action *string   `json:"action,omitempty"`
+	At     time.Time `json:"at"`
+
+	// By Who asked, for an action or a settings edit.
+	By    *string `json:"by,omitempty"`
+	Error *string `json:"error,omitempty"`
+
+	// Id Absent on the `created` entry.
+	Id *int64 `json:"id,omitempty"`
+
+	// Keys The settings an edit changed.
+	Keys *[]string         `json:"keys,omitempty"`
+	Kind TimelineEventKind `json:"kind"`
+	Repo *string           `json:"repo,omitempty"`
+
+	// What What the reconcile loop put right.
+	What *string `json:"what,omitempty"`
+}
+
+// TimelineEventKind defines model for TimelineEvent.Kind.
+type TimelineEventKind string
+
 // UnsavedRepo defines model for UnsavedRepo.
 type UnsavedRepo struct {
 	Branch string `json:"branch"`
@@ -3045,6 +3156,12 @@ type StopIglooParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// GetIglooTimelineParams defines parameters for GetIglooTimeline.
+type GetIglooTimelineParams struct {
+	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
+	Limit  *int   `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // CreateAccessRequestJSONBody defines body for CreateAccessRequest for application/json ContentType.
 type CreateAccessRequestJSONBody struct {
 	Days int `json:"days"`
@@ -3580,6 +3697,9 @@ type ServerInterface interface {
 	// StopIgloo Stop a running igloo.
 	// (POST /api/igloos/{id}/stop)
 	StopIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params StopIglooParams)
+	// GetIglooTimeline What happened to an igloo, newest first.
+	// (GET /api/igloos/{id}/timeline)
+	GetIglooTimeline(w http.ResponseWriter, r *http.Request, id IglooId, params GetIglooTimelineParams)
 	// GetUnsavedWork Repositories in a running igloo holding work on no remote.
 	// (GET /api/igloos/{id}/unsaved-work)
 	GetUnsavedWork(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -6715,6 +6835,61 @@ func (siw *ServerInterfaceWrapper) StopIgloo(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetIglooTimeline operation middleware
+func (siw *ServerInterfaceWrapper) GetIglooTimeline(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetIglooTimelineParams
+
+	// ------------- Optional query parameter "before" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "before", r.URL.Query(), &params.Before, runtime.BindQueryParameterOptions{Type: "integer", Format: "int64"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "before"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "before", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIglooTimeline(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetUnsavedWork operation middleware
 func (siw *ServerInterfaceWrapper) GetUnsavedWork(w http.ResponseWriter, r *http.Request) {
 
@@ -7576,6 +7751,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/open", wrapper.OpenIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/unsaved-work", wrapper.GetUnsavedWork)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/graphs", wrapper.GetIglooGraphs)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/timeline", wrapper.GetIglooTimeline)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/finish", wrapper.FinishIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restore", wrapper.RestoreIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/reset", wrapper.ResetIgloo)
@@ -15495,6 +15671,57 @@ func (response StopIgloo422JSONResponse) VisitStopIglooResponse(w http.ResponseW
 	return err
 }
 
+type GetIglooTimelineRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params GetIglooTimelineParams
+}
+
+type GetIglooTimelineResponseObject interface {
+	VisitGetIglooTimelineResponse(w http.ResponseWriter) error
+}
+
+type GetIglooTimeline200JSONResponse IglooTimeline
+
+func (response GetIglooTimeline200JSONResponse) VisitGetIglooTimelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooTimeline401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetIglooTimeline401JSONResponse) VisitGetIglooTimelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooTimeline404JSONResponse Error
+
+func (response GetIglooTimeline404JSONResponse) VisitGetIglooTimelineResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetUnsavedWorkRequestObject struct {
 	Id IglooId `json:"id"`
 }
@@ -17342,6 +17569,9 @@ type StrictServerInterface interface {
 	// StopIgloo Stop a running igloo.
 	// (POST /api/igloos/{id}/stop)
 	StopIgloo(ctx context.Context, request StopIglooRequestObject) (StopIglooResponseObject, error)
+	// GetIglooTimeline What happened to an igloo, newest first.
+	// (GET /api/igloos/{id}/timeline)
+	GetIglooTimeline(ctx context.Context, request GetIglooTimelineRequestObject) (GetIglooTimelineResponseObject, error)
 	// GetUnsavedWork Repositories in a running igloo holding work on no remote.
 	// (GET /api/igloos/{id}/unsaved-work)
 	GetUnsavedWork(ctx context.Context, request GetUnsavedWorkRequestObject) (GetUnsavedWorkResponseObject, error)
@@ -20517,6 +20747,33 @@ func (sh *strictHandler) StopIgloo(w http.ResponseWriter, r *http.Request, id Ig
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StopIglooResponseObject); ok {
 		if err := validResponse.VisitStopIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIglooTimeline operation middleware
+func (sh *strictHandler) GetIglooTimeline(w http.ResponseWriter, r *http.Request, id IglooId, params GetIglooTimelineParams) {
+	var request GetIglooTimelineRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIglooTimeline(ctx, request.(GetIglooTimelineRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIglooTimeline")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIglooTimelineResponseObject); ok {
+		if err := validResponse.VisitGetIglooTimelineResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
