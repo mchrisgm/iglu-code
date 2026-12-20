@@ -5,6 +5,48 @@ each build is a **version** (`base 2026.12.1`). Every igloo remembers the versio
 was built from. Registering a build is covered in
 [Proxmox](proxmox.md#templates-and-enrolment).
 
+## Building a template
+
+`scripts/build-template.sh` builds a template container on a Proxmox node. The flavours
+are `base` (Debian 12, git, build tools, code-server, the agent, gitleaks, mise, the
+ODBC drivers for SQL Server, PostgreSQL and MariaDB, `sqlcmd` and `psql`, a `dev` user
+without sudo, and Debian security updates through the egress proxy), `python-data`
+(adds Python 3.12 from uv, JupyterLab, pandas, papermill and the VS Code Python and
+Jupyter extensions) and `data-plus` (adds the Oracle Instant Client with SQL*Plus, the
+MariaDB and SQLite clients, and the Python `oracledb`, SQLAlchemy, psycopg and pyodbc
+packages).
+
+On the node, as root, from a copy of the repository:
+
+```sh
+pveam update && pveam available --section system   # once: find the Debian 12 standard template
+pveam download local <debian-12-standard file>
+IGLU_URL=https://<network.iglu_internal_ip>:8788 AGENT=bin/iglu-agent CA=iglu-internal-ca.pem \
+  scripts/build-template.sh python-data
+```
+
+`CA` comes from `iglu-admin internal-ca` on the Iglu host. Optional variables: `VMID`
+(default: the next free id), `STORAGE` (`local-lvm`), `BRIDGE` (`vmbr0`; the build
+downloads packages through it, with DHCP), `OSTEMPLATE`, `TEMPLATE_ID` (default: the
+flavour) and `OUT` (`/root/iglu-templates`). The version defaults to the year, month and
+build number, such as `2026.12.1`; give a second argument to choose it.
+
+The script creates an unprivileged container, runs `deploy/template/provision.sh` in
+it, writes the package manifest (and an SBOM if `syft` is installed on the node), empties
+the machine ID, turns the container into a template and adds it to
+`/etc/iglu/templates.list` for the nightly rescan. It prints the vmid, the build ID, the
+enrolment key and the `iglu-admin template register` command to run on the Iglu host
+with the manifest folder. The key is printed once and not kept on the node.
+
+Downloads are pinned to a version and SHA-256 at the top of `provision.sh`: code-server,
+gitleaks, mise, uv and the Oracle Instant Client. Debian and Microsoft packages are
+checked by apt against their repositories' signing keys. To move to a newer version,
+change the version and its hash together.
+
+Not yet in the image: the default runtimes for mise (they come with the runtime store),
+the Iglu editor integrations, the firm's code-quality hooks, the credential helper and
+the `iglu-data` helpers. Each arrives with its feature.
+
 ## Seeing the versions
 
 `GET /api/admin/templates` lists every version of every template, newest build first,
@@ -34,11 +76,12 @@ igloos from that template.
 
 ## Vulnerability scans
 
-Scan a template's files on the Proxmox host with Trivy and give the JSON report to
-Iglu on the Iglu host:
+Scan a template's files on the Proxmox host with Trivy or Grype and give the JSON
+report to Iglu on the Iglu host:
 
 ```sh
-trivy rootfs --format json /path/to/the/template/rootfs > scan.json     # on the Proxmox host
+trivy rootfs --quiet --scanners vuln --format json /path/to/rootfs > scan.json   # on the Proxmox host
+# or: grype dir:/path/to/rootfs -o json > scan.json
 iglu-admin template import-scan --id base --version 2026.12.1 < scan.json   # on the Iglu host
 ```
 
@@ -48,6 +91,36 @@ many of those have a fix available, and the worst twenty with their package, ins
 version and fixed version. `GET /api/admin/templates` returns it as `vulnerabilities`
 with `scanned_at`. A later scan of the same version replaces the summary. Each import
 is audited as `template.scan`.
+
+On the node, `scripts/scan-template.sh VMID` mounts the template's disk, runs Trivy
+(or Grype if Trivy is not installed; `SCANNER=grype` chooses), unmounts it and prints the
+report, so the two steps above become:
+
+```sh
+scripts/scan-template.sh 9000 | ssh iglu-scans@<iglu host> --id base --version 2026.12.1
+```
+
+### Nightly rescan
+
+New vulnerabilities are published every day, so rescan the templates each night. On the
+Iglu host, give the node's root SSH key a forced command that can only import a scan.
+In `~iglu-scans/.ssh/authorized_keys`:
+
+```text
+command="/opt/iglu/scripts/import-scan-ssh.sh",restrict ssh-ed25519 AAAA... root@pve1
+```
+
+`import-scan-ssh.sh` accepts only `--id ID --version VERSION`, reads
+`IGLU_DATABASE_URL` and `IGLU_ENC_KEYS` from `/etc/iglu/admin.env` (readable by
+`iglu-scans` alone) and runs `iglu-admin template import-scan`. Then on each node:
+
+```sh
+# /etc/cron.d/iglu-template-scans
+30 2 * * * root /opt/iglu/scripts/scan-template.sh --all ssh -i /root/.ssh/iglu-scans iglu-scans@<iglu host>
+```
+
+`--all` scans every template in `/etc/iglu/templates.list`, skipping any that no longer
+exist, and exits non-zero if one failed.
 
 When a scan of a `current` version finds something with a fix available at the
 severity in **Severity that deprecates a template version**

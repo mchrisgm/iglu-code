@@ -72,7 +72,7 @@ export function IglooPage() {
   )
 }
 
-function Usage({ id }: { id: string }) {
+export function Usage({ id }: { id: string }) {
   const [timeframe, setTimeframe] = useState<Timeframe>('hour')
   return (
     <section className="igloo-page__usage" aria-labelledby="usage-title" data-tour="igloo-charts">
@@ -131,7 +131,7 @@ function UsageCharts({ id, timeframe }: { id: string; timeframe: Timeframe }) {
   )
 }
 
-function Disk({ id, running }: { id: string; running: boolean }) {
+export function Disk({ id, running }: { id: string; running: boolean }) {
   const loaded = useLoad(() => (running ? getJSON<DiskUsage>(`/api/igloos/${id}/disk-usage`) : Promise.resolve(undefined)))
   let body
   if (!running) body = <EmptyState title="Not running">Disk usage by folder shows while the igloo is running.</EmptyState>
@@ -187,7 +187,7 @@ function Folders({ usage }: { usage: DiskUsage }) {
   )
 }
 
-function Events({ id }: { id: string }) {
+export function Events({ id }: { id: string }) {
   const [events, setEvents] = useState<TimelineEvent[]>()
   const [next, setNext] = useState<number>()
   const [failed, setFailed] = useState(false)

@@ -13,16 +13,18 @@ import (
 // Igloo is one row of the console's igloos table. The usage fields are nil
 // when the container is not running or Proxmox did not say.
 type Igloo struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Status   string `json:"status"`
-	Kind     string `json:"kind"`
-	Owner    string `json:"owner"`
-	OwnerID  string `json:"ownerId"`
-	Template string `json:"template"`
-	Version  string `json:"version"`
-	Node     string `json:"node"`
-	IP       string `json:"ip"`
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Kind    string `json:"kind"`
+	Owner   string `json:"owner"`
+	OwnerID string `json:"ownerId"`
+	// Groups are the owner's groups, primary first (D-311).
+	Groups   []Group `json:"groups"`
+	Template string  `json:"template"`
+	Version  string  `json:"version"`
+	Node     string  `json:"node"`
+	IP       string  `json:"ip"`
 	// Uptime is seconds since the container started; Idle seconds since its
 	// owner last used a workspace app.
 	Uptime int64 `json:"uptime"`
@@ -37,6 +39,12 @@ type Igloo struct {
 	// Flags.
 	Quarantined bool `json:"quarantined"`
 	LegalHold   bool `json:"legalHold"`
+}
+
+// Group is one of an igloo owner's groups.
+type Group struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // Node is one Proxmox node of the header strip.
