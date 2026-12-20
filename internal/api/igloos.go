@@ -47,8 +47,12 @@ func (s *Server) ListIgloos(ctx context.Context, _ ListIgloosRequestObject) (Lis
 	if err != nil {
 		return nil, err
 	}
+	note, err := s.igloos.TemplateNotes(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for _, ig := range got {
-		out.Igloos = append(out.Igloos, igloo(ig))
+		out.Igloos = append(out.Igloos, noted(igloo(ig), note))
 	}
 	return out, nil
 }
@@ -67,7 +71,23 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 	if !see {
 		return GetIgloo404JSONResponse(noIgloo.body), nil
 	}
-	return GetIgloo200JSONResponse(igloo(ig)), nil
+	note, err := s.igloos.TemplateNotes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return GetIgloo200JSONResponse(noted(igloo(ig), note)), nil
+}
+
+// noted adds what the Dashboard says about the igloo's template version.
+func noted(out Igloo, note func(template, version string) igloos.TemplateNote) Igloo {
+	n := note(out.TemplateId, out.TemplateVersion)
+	if n.Update != "" {
+		out.TemplateUpdate = &n.Update
+	}
+	if !n.BlockedUntil.IsZero() {
+		out.TemplateBlockedUntil = &n.BlockedUntil
+	}
+	return out
 }
 
 // StartIgloo starts a stopped igloo (spec §12.6).
