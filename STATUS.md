@@ -456,6 +456,12 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 8g | Admin → Settings → Configuration export & import page | §13.4 | |
 | 8h | Nightly signed backup bundle to `configio.backup_path` | §13.4 | |
 | 9 | Information barriers | §5.9 | in progress (approval thread, D-227) |
+| 9a | Barrier definitions: `barriers`, sides, crossings and events tables; `GET/POST/PATCH /api/admin/barriers`; governed with history (D-227) | §5.9 | done (row-9 branch) |
+| 9b | `barrier_check` in authorization: approvals routing, people pickers, admin inspection; blocked attempts audited | §5.9 | |
+| 9c | Group conflicts refused with the barrier named; compliance override with a reason | §5.9 | |
+| 9d | Wall crossings: request, approve, reject, revoke, expiry, register export | §5.9 | |
+| 9e | Anomaly rule (more than 3 blocked a day), reconcile of existing objects with a report | §5.9 | |
+| 9f | Admin → Barriers & crossings page; crossing request UI; mock barrier and crossing | §5.9 | |
 | 10 | Pooled team quotas | §5.8 | |
 | 11 | Capacity and admission control | §12.9 | |
 | 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | |

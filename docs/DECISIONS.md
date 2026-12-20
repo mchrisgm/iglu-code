@@ -4421,6 +4421,27 @@ from 00300. Decision ids follow the same split (D-200 to D-299 here).
   written; within a range the numbers still give the order. Expand/contract (§15.4)
   already keeps migrations additive, which is what makes any order safe.
 
+## D-227: barrier definitions (§5.9)
+
+Slice 9a of row 9.
+
+- **Sides are rows, not arrays.** The spec writes `side_a_group_ids[]`; a
+  `barrier_sides` table holds the same thing with a restricting foreign key, so a
+  group a barrier names cannot be deleted from under it (409 `in_barrier`). The API
+  still shows and takes `side_a` and `side_b`.
+- **Routes as §28 names them:** `GET/POST /api/admin/barriers`, `GET/PATCH
+  /api/admin/barriers/{id}`. There is no delete; a barrier is switched off with
+  `enabled: false`, so its history and events keep their barrier. PATCH carries the
+  whole barrier with the version read, like the other catalogue changes.
+- **`barriers.manage` reads them too.** Who is on which side of a barrier is itself
+  sensitive, so neither admins nor auditors see barriers without the permission;
+  the built-in `compliance` role holds it.
+- **Governed like the other catalogues.** Barriers are in §13.1's scope, so creating
+  and changing one is a change request under the usual mode, kept in history with
+  roll back.
+- All three tables arrive in one migration: crossings and stopped attempts are used
+  by slices 9b to 9e.
+
 ## D-300: metrics endpoint and how row 25 is sliced (§19.2–19.4)
 
 - **Row 25 in five slices**: 25a `/metrics`, its protection and the gauges read from

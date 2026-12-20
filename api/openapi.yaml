@@ -4598,6 +4598,142 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/barriers:
+    get:
+      operationId: listBarriers
+      summary: List information barriers.
+      description: |
+        Needs `barriers.manage` (spec §5.9). Every barrier with the groups on
+        each side, by name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The barriers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [barriers]
+                properties:
+                  barriers:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Barrier"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createBarrier
+      summary: Create an information barrier.
+      description: |
+        Needs `barriers.manage` and a sign-in from the last few minutes; goes
+        through change approval (spec §13.1). 422 `invalid` names the field in
+        `details.field`; 409 `name_taken` when another barrier has the name.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BarrierDraft"
+      responses:
+        "201":
+          description: The barrier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Barrier"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/barriers/{id}:
+    get:
+      operationId: getBarrier
+      summary: One information barrier.
+      description: Needs `barriers.manage`.
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The barrier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Barrier"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: changeBarrier
+      summary: Change an information barrier.
+      description: |
+        Needs `barriers.manage` and a sign-in from the last few minutes; goes
+        through change approval. The body is the whole barrier as it should
+        be, with the version read; switch a barrier off with `enabled: false`.
+        409 `stale` when it changed since `version` was read; 422 `invalid` as
+        for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/BarrierDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The barrier's version when it was read.
+      responses:
+        "200":
+          description: The barrier after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Barrier"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/egress-sets:
     get:
       operationId: listEgressSets
@@ -10303,6 +10439,70 @@ components:
     PackageRegistryAuth:
       type: string
       enum: [none, basic, bearer, netrc]
+    Barrier:
+      type: object
+      description: An information barrier (spec §5.9) keeping two sides of groups apart.
+      required: [id, name, description, mode, enabled, side_a, side_b, version, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        mode:
+          type: string
+          enum: [block, crossing_required]
+          description: block denies outright; crossing_required denies unless an approved crossing is active.
+        owner:
+          $ref: "#/components/schemas/NamedRef"
+        enabled:
+          type: boolean
+        side_a:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamedRef"
+        side_b:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamedRef"
+        version:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    BarrierDraft:
+      type: object
+      required: [name, mode, owner, enabled, side_a, side_b]
+      properties:
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        description:
+          type: string
+          maxLength: 500
+        mode:
+          type: string
+          enum: [block, crossing_required]
+        owner:
+          type: string
+          format: uuid
+        enabled:
+          type: boolean
+        side_a:
+          type: array
+          description: Group ids, 1 to 50; members of nested and linked groups count.
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        side_b:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
     EgressSet:
       type: object
       description: A named list of destinations policies give igloos in allowlist mode (spec §7.6).

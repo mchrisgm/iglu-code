@@ -141,6 +141,10 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ExportAccessReview":     "config.export",
 
 	// Policy editors choose egress sets, which hold only domain names.
+	"ListBarriers":    "barriers.manage",
+	"GetBarrier":      "barriers.manage",
+	"CreateBarrier":   "barriers.manage",
+	"ChangeBarrier":   "barriers.manage",
 	"ListEgressSets":  "policies.read",
 	"GetEgressSet":    "policies.read",
 	"CreateEgressSet": "catalog.egress.manage",

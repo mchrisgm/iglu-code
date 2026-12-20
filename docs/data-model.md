@@ -829,6 +829,27 @@ One row per component and UTC day: `minutes` measured, and how many were `degrad
 `outage` or `maintenance` (migration `00202`). `name` is the component's shown name. Rows
 older than 90 days are deleted as new minutes are recorded.
 
+### `barriers`, `barrier_sides`
+
+Information barriers (migration `00109`, spec §5.9, D-227). A barrier has a `name`
+(unique whatever the case), `description`, `mode` (`block` or `crossing_required`),
+`owner_id` (null once that user is deleted), `enabled` and `version`. `barrier_sides`
+holds one row per group on side `a` or `b`; its `group_id` restricts deleting the group,
+and the rows go with their barrier.
+
+### `barrier_crossings`
+
+Time-boxed crossings of a barrier (migration `00109`): who asked (`user_id`), the person
+or resource on the other side (`counterpart_json`), `reason`, `days` (1 to 30),
+`status` (`pending`, `approved`, `rejected`, `revoked`), who decided (`approved_by`),
+`decided_at`, `decision_note` and `expires_at`, set on approval.
+
+### `barrier_events`
+
+Each attempt a barrier stopped (migration `00109`): `barrier_id`, `actor_id`,
+`other_id`, `purpose` and `created_at`, for the barriers page's last 30 days and the
+anomaly rule.
+
 ## Internal
 
 ### `first_start_imports`

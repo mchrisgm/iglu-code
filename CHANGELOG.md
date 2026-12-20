@@ -11,6 +11,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Information barriers (§5.9): compliance defines barriers between two sides of
+  groups, in block or crossing-required mode, through change approval with history.
+
 - Status page (§19.6): `/status` and `/status.json` show whether each part of Iglu is
   working, worked out from the readiness checks, background workers, error rates and
   compute nodes, without names or addresses. Open to the LAN unless
