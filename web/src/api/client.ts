@@ -2,6 +2,7 @@ import type { components } from './schema'
 
 export type AuthProviders = components['schemas']['AuthProviders']
 export type Identity = components['schemas']['Identity']
+export type AdoPushLink = components['schemas']['AdoPushLink']
 export type Me = components['schemas']['Me']
 export type MockPerson = components['schemas']['MockPerson']
 export type ProviderID = components['schemas']['ProviderID']

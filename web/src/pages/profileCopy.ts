@@ -39,6 +39,21 @@ export function profileNotice(params: URLSearchParams): { tone: 'ok' | 'error'; 
   return undefined
 }
 
+const pushErrors: Record<string, string> = {
+  other_account: 'You consented with a different Microsoft account, so pushing wasn’t allowed. Use the account you sign in to Iglu with.',
+  not_allowed: 'Your policies don’t let you push to Azure DevOps, so pushing wasn’t allowed.',
+  denied: 'Consent was not given at Microsoft, so pushing wasn’t allowed.',
+}
+
+/** The result of allowing or stopping pushes to Azure DevOps, as fixed words. */
+export function pushNotice(params: URLSearchParams): { tone: 'ok' | 'error'; text: string } | undefined {
+  if (params.get('push_linked') === '1') return { tone: 'ok', text: 'Igloos can now push to Azure DevOps as you.' }
+  if (params.get('push_unlinked') === '1') return { tone: 'ok', text: 'Igloos can no longer push to Azure DevOps as you. They can still clone and fetch.' }
+  const error = params.get('push_error')
+  if (error !== null) return { tone: 'error', text: (Object.hasOwn(pushErrors, error) && pushErrors[error]) || 'Allowing pushes didn’t complete. Try again.' }
+  return undefined
+}
+
 /** Whether the page was loaded again after "I just activated a role" checked the groups. */
 export const groupsRefreshed = (params: URLSearchParams): boolean => params.get('groups') === 'refreshed'
 

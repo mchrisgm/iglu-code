@@ -417,7 +417,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 5b | GitHub tokens for the broker: the person's own token, not read-only (D-169) | §10 | in review |
 | 5c | The Azure DevOps write scope for pushing: the push app, a second app registration (D-169) | §10 | in progress |
 | 5c1 | The push app on the server: consent, the stored link, the broker's write token, `/api/me/azure-devops-push`, mock | §10 | in review |
-| 5c2 | Profile page: link and unlink the push app | §10 | |
+| 5c2 | Profile page: link and unlink the push app | §10 | in review |
 | 5d | `git-credential-iglu`, git's configuration and the template | §10 | in review |
 | 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) | §8 | |
 | 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |
