@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { applyDelta, durationText, eventText, filterIgloos, historyLength, noFilters, sortIgloos, sparkline, windowed, type LiveIgloo, type Snapshot } from './liveView'
+import { applyDelta, columns, csvField, durationText, eventText, filterIgloos, groups, historyLength, noFilters, parseViews, sortIgloos, sparkline, toCSV, windowed, withView, type LiveIgloo, type Snapshot } from './liveView'
 
 const igloo = (over: Partial<LiveIgloo>): LiveIgloo => ({
-  id: 'a', name: 'alpha', status: 'running', kind: 'lxc', owner: 'Alice Adams', ownerId: 'u1', template: 'python', version: '1',
+  id: 'a', name: 'alpha', status: 'running', kind: 'lxc', owner: 'Alice Adams', ownerId: 'u1', groups: [], template: 'python', version: '1',
   node: 'pve1', ip: '10.0.0.2', uptime: 60, idle: 0, cpu: 0.1, memory: 100, memoryMax: 400, netIn: null, netOut: null, disk: 0.2,
   quarantined: false, legalHold: false, ...over,
 })
@@ -75,5 +75,66 @@ describe('text and geometry', () => {
     expect(windowed(1000, 0, 360, 36)).toEqual({ first: 0, last: 18 })
     expect(windowed(1000, 3600, 360, 36)).toEqual({ first: 92, last: 118 })
     expect(windowed(5, 0, 360, 36)).toEqual({ first: 0, last: 5 })
+  })
+})
+
+describe('groups', () => {
+  const rates = { id: 'g1', name: 'Rates' }
+  const quants = { id: 'g2', name: 'Quants' }
+  const list = [igloo({ id: 'a', groups: [rates, quants] }), igloo({ id: 'b', name: 'beta', groups: [quants] }), igloo({ id: 'c', name: 'gamma' })]
+
+  it('filters by any of the owner’s groups, not only the primary one', () => {
+    expect(filterIgloos(list, { ...noFilters, group: 'g2' }).map((ig) => ig.id)).toEqual(['a', 'b'])
+    expect(filterIgloos(list, { ...noFilters, group: 'g1' }).map((ig) => ig.id)).toEqual(['a'])
+  })
+
+  it('offers each group once, by name', () => {
+    expect(groups(list)).toEqual([quants, rates])
+  })
+})
+
+describe('CSV', () => {
+  it('neutralises formulas and quotes what needs it', () => {
+    expect(csvField('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`)
+    expect(csvField('-1+2')).toBe("'-1+2")
+    expect(csvField('@sum')).toBe("'@sum")
+    expect(csvField('a,b')).toBe('"a,b"')
+    expect(csvField('plain')).toBe('plain')
+    expect(csvField(-3)).toBe('-3')
+    expect(csvField(null)).toBe('')
+  })
+
+  it('writes the rows shown with the columns shown, numbers in plain units', () => {
+    const shown = columns.filter((c) => ['name', 'owner', 'cpu'].includes(c.key))
+    const csv = toCSV([igloo({ cpu: 0.256, groups: [{ id: 'g1', name: 'Rates' }, { id: 'g2', name: 'Quants' }] }), igloo({ id: 'b', name: 'beta', status: 'stopped', cpu: null })], shown)
+    expect(csv.split('\r\n')).toEqual([
+      'Name,Quarantined,Legal hold,Owner,Primary group,Groups,CPU (%)',
+      'alpha,no,no,Alice Adams,Rates,Rates; Quants,25.6',
+      'beta,no,no,Alice Adams,,,',
+      '',
+    ])
+  })
+})
+
+describe('saved views', () => {
+  it('drops malformed entries and unknown columns, and keeps the name column', () => {
+    const raw = JSON.stringify([
+      { name: ' Hot ones ', filters: { hot: true, q: 7 }, sort: { key: 'cpu', descending: true }, hidden: ['kind', 'name', 'bogus'] },
+      { name: '' },
+      'nonsense',
+      { name: 'Bad sort', sort: { key: 'constructor' } },
+    ])
+    expect(parseViews(raw)).toEqual([
+      { name: 'Hot ones', filters: { ...noFilters, hot: true }, sort: { key: 'cpu', descending: true }, hidden: ['kind'] },
+      { name: 'Bad sort', filters: noFilters, sort: { key: 'name', descending: false }, hidden: [] },
+    ])
+    expect(parseViews('{not json')).toEqual([])
+    expect(parseViews(null)).toEqual([])
+  })
+
+  it('replaces a view of the same name and puts it first', () => {
+    const a = { name: 'A', filters: noFilters, sort: { key: 'name' as const, descending: false }, hidden: [] }
+    const b = { ...a, name: 'B' }
+    expect(withView([a, b], { ...b, hidden: ['kind'] }).map((v) => [v.name, v.hidden])).toEqual([['B', ['kind']], ['A', []]])
   })
 })

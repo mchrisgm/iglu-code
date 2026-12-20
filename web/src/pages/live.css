@@ -137,13 +137,12 @@
 }
 
 .live__table {
-  min-inline-size: 78rem;
+  /* min-inline-size is set from the columns shown. */
   font-size: var(--text-sm);
 }
 
 .live__row {
   display: grid;
-  grid-template-columns: 8rem minmax(10rem, 1.4fr) minmax(8rem, 1fr) 6rem minmax(7rem, 1fr) minmax(8rem, 1fr) 5.5rem 5.5rem 7.5rem 10rem 6rem 6rem 4.5rem;
   align-items: center;
   inset-inline: 0;
   border-bottom: 1px solid var(--color-border);
@@ -203,6 +202,37 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+.live__owner {
+  display: grid;
+  line-height: var(--leading-tight);
+}
+
+.live__owner > .live__muted {
+  font-size: var(--text-xs);
+}
+
+.live__viewbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2);
+  margin-block-end: var(--space-3);
+}
+
+.live__columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  gap: var(--space-2) var(--space-4);
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.live__columns > legend {
+  margin-block-end: var(--space-2);
+  padding: 0;
 }
 
 .live__muted {

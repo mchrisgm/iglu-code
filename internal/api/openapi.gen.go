@@ -1788,8 +1788,14 @@ type LiveIgloo struct {
 	Cpu *float64 `json:"cpu"`
 
 	// Disk Share of the disk in use, 0 to 1.
-	Disk *float64           `json:"disk"`
-	Id   openapi_types.UUID `json:"id"`
+	Disk *float64 `json:"disk"`
+
+	// Groups The owner's groups, primary first (direct memberships by when they began, then groups held through Entra or GitHub by name). Built-in groups are left out.
+	Groups []struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+	} `json:"groups"`
+	Id openapi_types.UUID `json:"id"`
 
 	// Idle Seconds since the owner last used a workspace app.
 	Idle      int64  `json:"idle"`

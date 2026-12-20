@@ -11,8 +11,9 @@ people inside them.
   running there, and a platform card with the provisioning queue, egress requests refused
   in the last minute, sign-ins in the last hour and a dot per background worker (a hollow
   dot for silent, a square for failing, so state is not told by colour alone).
-- **Igloos**: a table of every igloo you can reach. Sort by any column (click its
-  header), search by name, owner or address, and filter by status, owner, template and
+- **Igloos**: a table of every igloo you can reach, with each owner's primary group
+  under their name. Sort by any column (click its header), search by name, owner or
+  address, and filter by status, group (any of the owner's groups), owner, template and
   node, or to igloos over 80% CPU or idle for more than 2 hours. Only the rows on screen
   are drawn, so a few thousand igloos scroll smoothly. On a phone the table scrolls
   sideways.
@@ -21,7 +22,15 @@ people inside them.
   and when the numbers were sampled. When Proxmox cannot be read it says so and keeps
   the last numbers.
 
-Saved views, the column chooser, CSV export and the group filter come next.
+- **Views**: **Columns** hides or shows columns (the name always shows). **Save view**
+  keeps the current filters, sort and columns under a name, in this browser, up to 20;
+  pick one from **View** to go back to it. **Export CSV** downloads the rows and columns
+  on screen, with numbers in plain units (seconds, bytes, percent). A cell that starts
+  with `=`, `+`, `-` or `@` gets a leading `'` so a spreadsheet does not run it.
+
+An owner's **primary group** is the group they joined directly first; someone in groups
+only through Entra or GitHub has the first of those by name. Built-in groups such as
+Everyone are not shown.
 
 ## What it shows
 
