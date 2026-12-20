@@ -148,6 +148,25 @@ profile asks for any more are removed. With public registries blocked
 own apt sources are turned off, so apt uses only the profile's registries. The agent
 writes nothing outside these paths.
 
+## Locked package settings
+
+With **Lock package settings** (`packages.package_config_locked`) on in a person's
+entitlements, the agent in each of their igloos also writes the user-level files the
+package managers read after the system-wide ones, empty and owned by root, and makes
+them immutable where the container allows it:
+
+`~/.pip/pip.conf`, `~/.config/pip/pip.conf`, `~/.config/uv/uv.toml`, `~/.npmrc`,
+`~/.condarc`, `~/.m2/settings.xml`, `~/.nuget/NuGet/NuGet.Config`,
+`~/.cargo/config.toml`, `~/.config/go/env` and `~/.Rprofile`.
+
+A file the person had there is set aside as `<file>.before-iglu-lock` and comes back
+when the lock goes. Every five minutes the agent puts back any of these files that was
+changed or removed, and Iglu records it in the audit log as `igloo.reconcile` with
+`what: package_config` and the paths. The lock is advisory: a person can still pass
+`--index-url` on a command line. The egress proxy's block on public registries is the
+control that holds. Gradle has no user-level file that only names repositories, so it
+is left to the proxy too.
+
 ## What igloos may reach
 
 People choose among the profiles their policies give them in the new-igloo dialog.
