@@ -318,6 +318,7 @@ type Igloo struct {
 	ExpiresAt            pgtype.Timestamptz
 	AgentControlSealed   []byte
 	ShortID              pgtype.Text
+	DeliveredSecrets     []string
 	PolicyVersionsJson   []byte
 }
 
@@ -420,6 +421,19 @@ type PackageRegistry struct {
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
 	CaBundleName     pgtype.Text
+}
+
+type PersonalSecret struct {
+	ID          pgtype.UUID
+	UserID      pgtype.UUID
+	Name        string
+	ValueEnc    []byte
+	Description string
+	Delivery    string
+	IglooIds    []pgtype.UUID
+	ExpiresAt   pgtype.Timestamptz
+	CreatedAt   pgtype.Timestamptz
+	RotatedAt   pgtype.Timestamptz
 }
 
 type PlatformLog struct {

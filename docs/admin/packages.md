@@ -119,17 +119,55 @@ profile order and an option from the first profile that sets it.
 | apt | `/etc/apt/sources.list.d/iglu.sources`, `/etc/apt/keyrings/iglu-<profile>.asc` | a deb822 stanza per registry (suite `bookworm`, component `main` unless set); with signing keys, each stanza's `Signed-By` names every profile's key, so apt trusts only those for Iglu's registries |
 | conda | `/etc/conda/.condarc` | `channels`, `channel_alias`, `default_channels`, `custom_channels` |
 | maven | `/etc/maven/settings.xml` | the primary as the mirror of `mirror_of` (default `*`) |
-| gradle | `/etc/gradle/init.d/iglu.gradle` | the primary replacing the repositories `mirror_of` names (default all) |
-| nuget | `/etc/nuget/NuGet.Config` | the registries as package sources, the defaults cleared |
+| gradle | `/home/dev/.gradle/init.d/iglu.init.gradle` (Gradle reads init scripts only from the user's Gradle home or an installed distribution; the folders stay `dev`'s) | the primary replacing the repositories `mirror_of` names (default all) |
+| nuget | `/etc/opt/NuGet/Config/NuGet.Config` (NuGet's computer-level file on Linux) | the registries as package sources, the defaults cleared |
 | go | `/etc/profile.d/iglu-go.sh` | `GOPROXY` (the registries in order, never `direct`), `GONOSUMDB`, `GOPRIVATE`, `GOFLAGS` |
-| cargo | `/etc/cargo/config.toml` | crates.io replaced by the primary as a sparse index |
+| cargo | `/.cargo/config.toml` (cargo walks up from the project to `/`) | crates.io replaced by the primary as a sparse index |
 | cran | `/usr/lib/R/etc/Rprofile.site` | `repos`, the primary as `CRAN` |
 | openvsx | `/etc/iglu/packages.env` | `EXTENSIONS_GALLERY` for code-server |
 | CA bundles | `/usr/local/share/ca-certificates/iglu/<bundle>-<n>.crt` | one certificate per file, for each bundle a used registry points at |
 
 `/etc/iglu/packages.env` also holds `NPM_CONFIG_GLOBALCONFIG` and Go's variables,
 for code-server's terminals and login shells. Maven, Gradle and cargo use only the
-primary registry. Credentials are never in these files: they come with Key Vault.
+primary registry. Credentials go in their own files; see below.
+
+### Registry credentials
+
+A registry with `auth` gets its Key Vault secret at every start, Refresh secrets and
+reconcile change, never stored in Iglu. The agent writes the credential files to
+`/run/iglu/creds/` (tmpfs, a folder only `dev` can open, each file 0600), so they are
+in no snapshot, backup or template, and `packages.env` points the tools at them:
+
+| File | Read by | Variable | From `auth` |
+|---|---|---|---|
+| `/run/iglu/creds/netrc` | pip, uv, conda, go | `NETRC` | `basic` (the secret is `user:password`) becomes `machine <host> login … password …`; `netrc` is a whole netrc entry, written as it is |
+| `/run/iglu/creds/npmrc` | npm, yarn, pnpm | `NPM_CONFIG_USERCONFIG` | `bearer` becomes `//<host>/<path>/:_authToken=…`; `basic` becomes `:_auth=` with `user:password` in base64 |
+| `/run/iglu/creds/gradle` | Gradle, through the init script at each build | none | `basic` becomes `username=…` and `password=…` (a properties file); Gradle takes no token |
+| `/run/iglu/creds/maven` | Maven, through `/etc/maven/settings.xml`, which becomes a link to it | none | the whole global settings: the mirror plus a `<server>` with the same id, `basic` only |
+| `/run/iglu/creds/nuget` | NuGet, through `/etc/opt/NuGet/Config/NuGet.Config`, which becomes a link to it | none | the whole computer-level config: the sources plus `packageSourceCredentials` with `Username` and `ClearTextPassword`, `basic` only |
+| `/run/iglu/creds/apt` | apt, through `/etc/apt/auth.conf.d/iglu.conf`, which becomes a link to it | none | `basic` becomes `machine <scheme>://<host>/<path> login … password …`; `netrc` is written as it is (name the machine with its scheme for an `http` registry); apt takes no token. The file has no header, as apt has no comments |
+| `/run/iglu/creds/cargo` | cargo, through `credential-provider = "cargo:token-from-stdout cat /run/iglu/creds/cargo"` | none | `bearer` is the token as it is; `basic` becomes `Basic` and `user:password` in base64. The registry's `config.json` must say `"auth-required": true` |
+
+A registry's secret reaches an igloo only when the owner is entitled to it: some
+[secrets catalogue](secrets.md) entry must hold that Key Vault secret and match the
+owner's `secrets.secret_names`. Without that, the registry works without credentials
+and the igloo's audit shows a failed `secret.fetch` naming the registry and the
+secret. A value that does not fit its form (a basic secret with no colon or with
+spaces, a bearer token for a netrc-only tool) is left out the same way. Gradle and cargo
+use only the primary registry's credentials, as they use only that registry. Maven and NuGet
+keep credentials inside their settings, so when a profile's Maven or NuGet registry
+has `auth` the settings file in `/etc` is a link to the copy on tmpfs, readable only
+by `dev`. Debian's Maven reads `/etc/maven/settings.xml` as its global settings; a
+Maven installed another way (SDKMAN, `mvnw`) reads its own and gets neither the
+mirror nor the credentials. apt uses every registry's credentials; it reads them as root
+before dropping to its `_apt` user, so the file on tmpfs needs no other owner.
+
+The new-igloo dialog shows a profile the person is entitled to, but whose registry
+secret they may not use, greyed out with the reason ("Needs credentials for Trades
+npm, which you may not use."), and creating or changing an igloo with it is refused
+with the same reason. The profile's **Files this profile writes** preview includes
+the credential files, every secret shown as `********` and a `netrc`-type secret as a
+comment naming it, plus a comment for any registry that would get nothing.
 
 When any bundle is written, the agent runs `update-ca-certificates --fresh`, which adds
 the certificates to the system trust store, and `packages.env` points the tools that
