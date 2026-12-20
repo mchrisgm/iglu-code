@@ -11,6 +11,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Change approval (§13.1): changes to policies, roles, role assignments, group
+  parents and links, overrides, settings marked for it and the catalogues now wait
+  as change requests until another approver approves them, with a reason, and
+  expire after `admins.change_request_expiry_days`. `REQUIRE_FOUR_EYES=false` turns
+  this off; until two people can approve, Iglu is in bootstrap mode and changes
+  apply at once. The screens for it follow.
 - Licence, contribution guide, security policy and code of conduct.
 - The server connects to Postgres (`IGLU_DATABASE_URL`) and applies its schema
   migrations on startup. Set `system.auto_migrate` to `false` to apply them yourself.
@@ -422,3 +428,5 @@ Iglu has no release yet. Progress towards the first one is tracked in
   `scripts/import-scan-ssh.sh` gives a nightly rescan into Iglu.
 - **Admin → Templates** lists template versions with their status and scan findings, and
   lets catalogue admins make a version current, deprecate it or block it.
+- The new-igloo dialog shows each template's vulnerability counts and tags the analyst
+  flavours; blocking a template's newest version sends new igloos to the one before it.
