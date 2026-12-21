@@ -96,6 +96,34 @@ func (c Catalogue) IDs() []string {
 	return ids
 }
 
+// Ordered lists the ids as a learning path: tutorials for everyone first,
+// then each tutorial after its prerequisites, then by id.
+func (c Catalogue) Ordered() []string {
+	depth := map[string]int{}
+	var deep func(id string) int
+	deep = func(id string) int {
+		if d, ok := depth[id]; ok {
+			return d
+		}
+		depth[id] = 0 // Check refuses cycles; this only stops a loop
+		d := 0
+		for _, p := range c[id].Prerequisites {
+			d = max(d, deep(p)+1)
+		}
+		depth[id] = d
+		return d
+	}
+	ids := c.IDs()
+	rank := func(id string) int {
+		if slices.Contains(c[id].Audience, "everyone") {
+			return deep(id)
+		}
+		return 1000 + deep(id)
+	}
+	sort.SliceStable(ids, func(i, j int) bool { return rank(ids[i]) < rank(ids[j]) })
+	return ids
+}
+
 // Offered is whether a person is offered the tutorial: its requires holds
 // for their facts (spec §29.3).
 func (t Tutorial) Offered(f Facts) bool { return Holds(t.Requires, f) }

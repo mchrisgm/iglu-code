@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
+import { TutorialProvider } from './TutorialPlayer'
 import { getJSON, post, type AdminWarning, type Me } from '../api/client'
 import { Button, ErrorState, Icon, Logo, Skeleton } from '../components'
 import { seesRequests } from './accessView'
@@ -74,6 +75,9 @@ export function Shell() {
         )}
         {me.status === 'ready' && (
           <div className="topbar__user" data-tour="user-menu">
+            <Link to="/learn" className="topbar__link" aria-current={pathname === '/learn' ? 'page' : undefined} data-tour="learn-link">
+              Learn
+            </Link>
             <StatusDot status={status} />
             <Bell pathname={pathname} />
             <Link to="/profile" className="topbar__person" data-tour="profile-link">
@@ -127,7 +131,9 @@ export function Shell() {
       )}
       {me.status === 'ready' ? (
         <>
-          <Outlet context={me.data} />
+          <TutorialProvider>
+            <Outlet context={me.data} />
+          </TutorialProvider>
           <ChangeReasonPrompt emergencyAllowed={me.data.emergency_changes} />
         </>
       ) : (

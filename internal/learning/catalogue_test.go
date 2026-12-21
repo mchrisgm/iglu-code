@@ -4,9 +4,12 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
 func TestTheBuiltInLibraryLoads(t *testing.T) {
@@ -51,6 +54,58 @@ func TestEveryTargetIsInTheWebApp(t *testing.T) {
 		for i, s := range c[id].Steps {
 			if s.Target != "" && !ids[s.Target] {
 				t.Errorf("%s step %d: no element has data-tour=%q", id, i+1, s.Target)
+			}
+		}
+	}
+}
+
+// An admin tutorial names the permission it is for; a misspelt one would
+// hide the tutorial from everyone.
+func TestEveryPermissionATutorialNamesExists(t *testing.T) {
+	c, err := Builtins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := regexp.MustCompile(`'([a-z_.]+)' in permissions`)
+	admin := 0
+	for _, tu := range c {
+		for _, m := range named.FindAllStringSubmatch(tu.Requires, -1) {
+			if _, ok := roles.Lookup(roles.Permission(m[1])); !ok {
+				t.Errorf("%s requires unknown permission %q", tu.ID, m[1])
+			}
+		}
+		if slices.Contains(tu.Audience, "admin") && !named.MatchString(tu.Requires) && !slices.Contains(tu.Audience, "approver") {
+			t.Errorf("%s is for admins but names no permission", tu.ID)
+		}
+		if named.MatchString(tu.Requires) {
+			admin++
+		}
+	}
+	if admin == 0 {
+		t.Fatal("no tutorial is gated on a permission")
+	}
+	if !Holds("'groups.manage' in permissions", Facts{Permissions: []string{"groups.manage"}}) || Holds("'groups.manage' in permissions", Facts{}) {
+		t.Fatal("permissions are not read")
+	}
+}
+
+func TestTheLibraryIsListedAsALearningPath(t *testing.T) {
+	c, err := Builtins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := c.Ordered()
+	at := map[string]int{}
+	for i, id := range ids {
+		at[id] = i
+	}
+	if len(ids) != len(c) || at["welcome"] > at["first-igloo"] || at["first-igloo"] > at["setup-wizard"] {
+		t.Fatalf("order: %v", ids)
+	}
+	for _, id := range ids {
+		for _, p := range c[id].Prerequisites {
+			if at[p] > at[id] && slices.Contains(c[id].Audience, "everyone") == slices.Contains(c[p].Audience, "everyone") {
+				t.Errorf("%s comes before its prerequisite %s", id, p)
 			}
 		}
 	}

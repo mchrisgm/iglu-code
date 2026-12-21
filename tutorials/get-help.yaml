@@ -4,6 +4,7 @@ title: Get help and report a problem
 summary: Help for the page you're on, firm support and how to report a problem.
 audience: [everyone]
 duration_min: 2
+prerequisites: [welcome]
 steps:
   - title: Help for this page
     body: "The **?** button on every page opens help about that page, plus links to firm support and keyboard shortcuts."

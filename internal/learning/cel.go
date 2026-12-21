@@ -18,11 +18,12 @@ import (
 )
 
 // Facts are what an expression may read about a person (spec §29.3): their
-// effective entitlements, keyed as in the registry ("hosting.enabled"), and
-// the data sources they are entitled to.
+// effective entitlements, keyed as in the registry ("hosting.enabled"), the
+// data sources they are entitled to and the admin permissions they hold.
 type Facts struct {
 	Entitlements map[string]json.RawMessage
 	DataAccess   []DataSource
+	Permissions  []string
 }
 
 // DataSource is one entitled data source, as data_access lists it.
@@ -32,10 +33,13 @@ type DataSource struct {
 	Environment    string `json:"environment"`
 	// Type is the kind of source, such as postgres, smb or nfs.
 	Type string `json:"type"`
+	// Tags are the source's tags; not readable by expressions.
+	Tags []string `json:"-"`
 }
 
 // The CEL environment is built once: one dyn variable per top-level group
-// of policy fields ("hosting", "workspace", ...) plus data_access, and only
+// of policy fields ("hosting", "workspace", ...) plus data_access and
+// permissions (so admin tutorials go only to admins), and only
 // CEL's standard functions and the any() macro (spec §29.3).
 var (
 	envOnce sync.Once
@@ -55,7 +59,7 @@ var anyMacro = parser.NewReceiverMacro("any", 1, func(eh parser.ExprHelper, targ
 
 func celEnv() (*cel.Env, error) {
 	envOnce.Do(func() {
-		opts := []cel.EnvOption{cel.Macros(anyMacro), cel.Variable("data_access", cel.ListType(cel.MapType(cel.StringType, cel.StringType)))}
+		opts := []cel.EnvOption{cel.Macros(anyMacro), cel.Variable("data_access", cel.ListType(cel.MapType(cel.StringType, cel.StringType))), cel.Variable("permissions", cel.ListType(cel.StringType))}
 		for _, g := range groups() {
 			opts = append(opts, cel.Variable(g, cel.DynType))
 		}
@@ -167,6 +171,7 @@ func (f Facts) activation() map[string]any {
 		sources = append(sources, map[string]string{"slug": s.Slug, "classification": s.Classification, "environment": s.Environment, "type": s.Type})
 	}
 	vars["data_access"] = sources
+	vars["permissions"] = append([]string{}, f.Permissions...)
 	return vars
 }
 

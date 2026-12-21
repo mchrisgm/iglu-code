@@ -8335,3 +8335,29 @@ Slice 9g.
   rules out are left out of both the steps and the score.
 - **Not yet here:** custom tutorials stored in the database (29g), `{{...}}` step
   variables (29b), audit of required-tutorial completions and gate unlocks (29f).
+
+## D-254: Tutorial player, live tutorial events and step variables (§29.3)
+
+- **Server events:** a step's server event comes from the person's own audit entries
+  (successful ones only), mapped to tutorial events (`igloo.finish` is `igloo.saved`,
+  `igloo.start` is both `igloo.started` and `igloo.resumed`, and so on) and sent on a new
+  `activity` topic of the live WebSocket (§19.5) that every person may subscribe to. It
+  needs no new event bus, covers actions taken from the CLI, and shows a person only their
+  own actions. `owner: me` in `complete_when` is therefore always true and is ignored.
+- **UI events** go through an in-page event bus: `page.opened` on every route change,
+  `dialog.opened` and `dialog.field_set` from the New igloo dialog. The palette and help
+  panel emit theirs when they land (29d, 29e).
+- **Player:** one panel for the whole app, mounted in the shell. The active tutorial is
+  kept in the browser so it survives a reload; the place is kept on the server. A missing
+  target with a different `route` shows "Take me back to this step"; a missing target on
+  the right page says it may appear once the step before is done.
+- **Step variables:** only `{{data.tutorial_source}}` and `{{first_entitled('<list>')}}`
+  over five fixed lists. They are checked when a tutorial is loaded and filled by the
+  server, so step text never runs an expression from the browser.
+- **Permissions in expressions:** `permissions`, the list of admin permissions a person
+  holds, joins the expression variables, and every admin, compliance and privacy tutorial
+  requires the permission for its task (a test checks the names exist). Without it every
+  person was offered the admin library.
+- **Learning path order:** tutorials for everyone first, each after its prerequisites,
+  then the rest; recommendations join in 29f.
+

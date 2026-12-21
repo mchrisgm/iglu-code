@@ -12,6 +12,7 @@ import { changedSettings, choiceWord, progress, sections, suggestName, summary, 
 import './new-igloo.css'
 import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
 import { severityText } from './templateView'
+import { emitTutorialEvent } from './tutorialBus'
 
 type Choices = components['schemas']['IglooChoices']
 type Repo = components['schemas']['Repo']
@@ -54,6 +55,8 @@ export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved }: P
   const [created, setCreated] = useState<Igloo>()
   const [dirty, setDirty] = useState(false)
   const [discarding, setDiscarding] = useState(false)
+  // Tutorials wait for the dialog to open (spec §29.3).
+  useEffect(() => emitTutorialEvent({ event: 'dialog.opened', data: { dialog: editing ? 'edit-igloo' : 'new-igloo' } }), [editing])
 
   const load = () => {
     setFailed(false)
@@ -337,6 +340,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
                 onChange={(e) => {
                   setNamed(true)
                   changed(setName)(e.target.value)
+                  emitTutorialEvent({ event: 'dialog.field_set', data: { field: 'name', value: e.target.value } })
                 }}
                 help="Lower-case letters, numbers and hyphens, 3 to 64 characters. None of your igloos may have it already."
                 error={problem.name}
@@ -362,7 +366,10 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
                             value={t.id}
                             checked={template === t.id}
                             disabled={off}
-                            onChange={() => changed(setTemplate)(t.id)}
+                            onChange={() => {
+                              changed(setTemplate)(t.id)
+                              emitTutorialEvent({ event: 'dialog.field_set', data: { field: 'template', value: t.id } })
+                            }}
                           />
                           <span className="new-igloo__template-head">
                             <strong>{t.name}</strong>

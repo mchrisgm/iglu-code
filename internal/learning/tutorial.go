@@ -156,6 +156,9 @@ func (t Tutorial) Validate() error {
 		if s.Route != "" && !strings.HasPrefix(s.Route, "/") {
 			bad("step %d: route must start with /", n)
 		}
+		if err := checkVars(s.Title + " " + s.Body); err != nil {
+			bad("step %d: %v", n, err)
+		}
 		if err := checkExpr(s.When); err != nil {
 			bad("step %d: when: %v", n, err)
 		}

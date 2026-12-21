@@ -4,6 +4,7 @@ title: Export and import configuration
 summary: Move settings, groups and policies between installs as a reviewed bundle.
 audience: [admin]
 duration_min: 6
+requires: "'config.export' in permissions"
 steps:
   - title: Export
     target: config-export

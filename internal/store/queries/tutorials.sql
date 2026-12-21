@@ -20,3 +20,15 @@ ON CONFLICT (user_id, tutorial_id) DO UPDATE SET
     started_at = CASE WHEN tutorial_progress.status = 'completed' AND EXCLUDED.status = 'in_progress' AND EXCLUDED.step = 0 THEN now() ELSE tutorial_progress.started_at END,
     updated_at = now()
 RETURNING *;
+
+-- name: LatestAuditID :one
+SELECT coalesce(max(id), 0)::bigint FROM audit_events;
+
+-- name: ActivityOf :many
+-- A person's own successful actions after an audit id, for the events that
+-- complete tutorial steps (spec §29.3).
+SELECT id, action, target_type, target_id
+FROM audit_events
+WHERE actor_user_id = @actor AND id > @after AND outcome = 'success' AND action = ANY(@actions::text[])
+ORDER BY id
+LIMIT 50;

@@ -2996,9 +2996,12 @@ paths:
         then `delta` messages with only the changed fields every 2 seconds
         (every 15 seconds while the tab is hidden), `event` messages as
         igloos change status, `error` when Proxmox cannot be read, and a
-        `heartbeat` after 30 quiet seconds. The client sends
+        `heartbeat` after 30 quiet seconds. With the `activity` topic it also
+        sends `{"type":"activity","data":{"event","target_type","target_id"}}`
+        for the person's own actions that complete tutorial steps (spec
+        §29.3), such as `igloo.saved`. The client sends
         `{"type":"subscribe","topics":[...]}` (topics `igloos`, `host`,
-        `events`; alerts and logs arrive with their features) and
+        `events`, `activity`; alerts and logs arrive with their features) and
         `{"type":"visibility","hidden":true|false}`. At most 10 consoles per
         person and 100 in all. The server rechecks the session and the
         permission every minute and closes with 1008 when either is gone.

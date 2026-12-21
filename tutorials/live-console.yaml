@@ -4,6 +4,7 @@ title: Use the live console
 summary: Watch igloos, events and logs as they happen.
 audience: [admin]
 duration_min: 4
+requires: "'ops.live.view' in permissions"
 steps:
   - title: Live igloos
     target: live-igloos

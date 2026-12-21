@@ -4,6 +4,7 @@ title: Approve a change request
 summary: Check another admin's change and approve it.
 audience: [admin, approver]
 duration_min: 4
+requires: "'changes.approve' in permissions"
 steps:
   - title: Waiting changes
     target: changes-list

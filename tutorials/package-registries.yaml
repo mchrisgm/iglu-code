@@ -4,6 +4,7 @@ title: Configure package registries
 summary: Point every igloo at the firm's package mirrors.
 audience: [admin]
 duration_min: 5
+requires: "'catalog.registries.manage' in permissions"
 steps:
   - title: New registry
     target: registries-new

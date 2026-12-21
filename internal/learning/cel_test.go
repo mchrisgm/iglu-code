@@ -46,3 +46,19 @@ func TestBadExpressionsAreRefusedWhenSaved(t *testing.T) {
 		}
 	}
 }
+
+func TestStepTextFillsTheFixedVariables(t *testing.T) {
+	f := facts(map[string]any{"igloos.allowed_templates": []string{"python-data", "base"}})
+	if got := Fill("Pick **{{first_entitled('templates')}}** then use {{ data.tutorial_source }}.", f); got != "Pick **python-data** then use demo-market-data." {
+		t.Errorf("filled %q", got)
+	}
+	f.DataAccess = []DataSource{{Slug: "trades-uat"}, {Slug: "prices", Tags: []string{TutorialSafeTag}}}
+	if got := Fill("{{data.tutorial_source}} {{first_entitled('apps')}}", f); got != "prices " {
+		t.Errorf("filled %q", got)
+	}
+	for _, bad := range []string{"{{secret}}", "{{first_entitled('users')}}", "{{ data.password }}"} {
+		if checkVars(bad) == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+}

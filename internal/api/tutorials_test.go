@@ -1,9 +1,13 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/learning"
 )
 
 // Spec §29.3: tutorials offered by entitlement, steps adapted, progress kept
@@ -64,5 +68,44 @@ func TestTutorialsFollowEntitlementsAndKeepProgress(t *testing.T) {
 	}
 	if got := list()["finish-and-resume"]; got.Progress == nil || got.Progress.Status != "completed" {
 		t.Errorf("listed progress %+v", got.Progress)
+	}
+}
+
+// The person's own audited actions become the events tutorial steps wait
+// for; other people's, and failures, do not.
+func TestOwnActionsBecomeTutorialEvents(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := context.Background()
+	p := learning.NewProgress(pool)
+	var me, other string
+	if err := pool.QueryRow(ctx, `INSERT INTO users (display_name) VALUES ('Me') RETURNING id::text`).Scan(&me); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO users (display_name) VALUES ('Other') RETURNING id::text`).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	start, err := p.LatestActivity(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []audit.Event{
+		{Actor: audit.Actor{UserID: me}, Action: "igloo.finish", TargetType: "igloo", TargetID: "ig1", Outcome: audit.Success},
+		{Actor: audit.Actor{UserID: other}, Action: "igloo.finish", TargetType: "igloo", TargetID: "ig2", Outcome: audit.Success},
+		{Actor: audit.Actor{UserID: me}, Action: "igloo.start", TargetType: "igloo", TargetID: "ig1", Outcome: audit.Failure},
+		{Actor: audit.Actor{UserID: me}, Action: "settings.change", Outcome: audit.Success},
+		{Actor: audit.Actor{UserID: me}, Action: "igloo.start", TargetType: "igloo", TargetID: "ig1", Outcome: audit.Success},
+	} {
+		s.record(ctx, e)
+	}
+	got, next, err := p.ActivitySince(ctx, me, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []learning.Activity{{Event: "igloo.saved", TargetType: "igloo", TargetID: "ig1"}, {Event: "igloo.started", TargetType: "igloo", TargetID: "ig1"}, {Event: "igloo.resumed", TargetType: "igloo", TargetID: "ig1"}}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+		t.Fatalf("activity = %+v", got)
+	}
+	if again, _, _ := p.ActivitySince(ctx, me, next); len(again) != 0 {
+		t.Errorf("sent again: %+v", again)
 	}
 }

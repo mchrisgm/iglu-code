@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -24,12 +25,12 @@ func (s *Server) ListTutorials(ctx context.Context, _ ListTutorialsRequestObject
 	if !ok {
 		return ListTutorials401JSONResponse{unauthenticated}, nil
 	}
-	cat, facts, progress, err := s.tutorialsFor(ctx, session.UserID)
+	cat, facts, progress, err := s.tutorialsFor(ctx, session)
 	if err != nil {
 		return nil, err
 	}
 	out := []TutorialSummary{}
-	for _, id := range cat.IDs() {
+	for _, id := range cat.Ordered() {
 		t := cat[id]
 		if !t.Offered(facts) {
 			continue
@@ -45,7 +46,7 @@ func (s *Server) GetTutorial(ctx context.Context, req GetTutorialRequestObject) 
 	if !ok {
 		return GetTutorial401JSONResponse{unauthenticated}, nil
 	}
-	cat, facts, progress, err := s.tutorialsFor(ctx, session.UserID)
+	cat, facts, progress, err := s.tutorialsFor(ctx, session)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +63,7 @@ func (s *Server) GetTutorial(ctx context.Context, req GetTutorialRequestObject) 
 		out.Audience = append(out.Audience, TutorialAudience(a))
 	}
 	for _, st := range steps {
-		step := TutorialStep{Index: st.Index, Title: st.Title, Body: optional(st.Body), Target: optional(st.Target), Where: optional(st.Where), Route: optional(st.Route)}
+		step := TutorialStep{Index: st.Index, Title: learning.Fill(st.Title, facts), Body: optional(learning.Fill(st.Body, facts)), Target: optional(st.Target), Where: optional(st.Where), Route: optional(st.Route)}
 		if st.CompleteWhen != nil {
 			step.CompleteWhen = &st.CompleteWhen
 		}
@@ -84,7 +85,7 @@ func (s *Server) SaveTutorialProgress(ctx context.Context, req SaveTutorialProgr
 	if !ok {
 		return SaveTutorialProgress401JSONResponse(unauthenticated), nil
 	}
-	cat, facts, progress, err := s.tutorialsFor(ctx, session.UserID)
+	cat, facts, progress, err := s.tutorialsFor(ctx, session)
 	if err != nil {
 		return nil, err
 	}
@@ -138,22 +139,24 @@ func (s *Server) SaveTutorialProgress(ctx context.Context, req SaveTutorialProgr
 
 // tutorialsFor gathers what deciding a person's tutorials needs: the
 // catalogue, their facts and their progress by tutorial.
-func (s *Server) tutorialsFor(ctx context.Context, userID string) (learning.Catalogue, learning.Facts, map[string]store.TutorialProgress, error) {
+func (s *Server) tutorialsFor(ctx context.Context, session identity.Session) (learning.Catalogue, learning.Facts, map[string]store.TutorialProgress, error) {
 	cat, err := learning.Builtins()
 	if err != nil {
 		return nil, learning.Facts{}, nil, err
 	}
-	facts, err := s.learningFacts(ctx, userID)
+	facts, err := s.learningFacts(ctx, session)
 	if err != nil {
 		return nil, learning.Facts{}, nil, err
 	}
-	progress, err := s.learning.Of(ctx, userID)
+	progress, err := s.learning.Of(ctx, session.UserID)
 	return cat, facts, progress, err
 }
 
 // learningFacts are a person's effective entitlements and the data sources
-// they may use, the only inputs of tutorial expressions (spec §29.3).
-func (s *Server) learningFacts(ctx context.Context, userID string) (learning.Facts, error) {
+// they may use, and the permissions they hold: the only inputs of tutorial
+// expressions (spec §29.3).
+func (s *Server) learningFacts(ctx context.Context, session identity.Session) (learning.Facts, error) {
+	userID := session.UserID
 	ents, err := s.entitlements.For(ctx, userID)
 	if err != nil {
 		return learning.Facts{}, err
@@ -161,6 +164,13 @@ func (s *Server) learningFacts(ctx context.Context, userID string) (learning.Fac
 	f := learning.Facts{Entitlements: map[string]json.RawMessage{}}
 	for k, v := range ents {
 		f.Entitlements[k] = v.Value
+	}
+	if s.roles != nil {
+		held, err := s.roles.Effective(ctx, userID, session.Admin())
+		if err != nil {
+			return learning.Facts{}, errors.Join(errors.New("tutorials: permissions"), err)
+		}
+		f.Permissions = held.Names()
 	}
 	if s.dataCheck == nil {
 		return f, nil
@@ -171,7 +181,7 @@ func (s *Server) learningFacts(ctx context.Context, userID string) (learning.Fac
 	}
 	for _, src := range v.Sources {
 		if _, granted := v.Grants[src.Slug]; src.Enabled && (granted || len(v.Options[src.Slug]) > 0) {
-			f.DataAccess = append(f.DataAccess, learning.DataSource{Slug: src.Slug, Classification: src.Classification, Environment: src.Environment, Type: src.Type})
+			f.DataAccess = append(f.DataAccess, learning.DataSource{Slug: src.Slug, Classification: src.Classification, Environment: src.Environment, Type: src.Type, Tags: src.Tags})
 		}
 	}
 	return f, nil

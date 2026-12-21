@@ -20,6 +20,7 @@ import { Reviews } from './pages/Reviews'
 import { AccessReviewPage, AccessReviews } from './pages/AccessReviews'
 import { BarrierPage, Barriers } from './pages/Barriers'
 import { Profile } from './pages/Profile'
+import { Learn } from './pages/Learn'
 import { RoleEditorPage } from './pages/RoleEditor'
 import { RolePage, Roles } from './pages/Roles'
 import { Policies, PolicyPage } from './pages/Policies'
@@ -71,6 +72,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="igloos/:id" element={<IglooPage />} />
           <Route path="sites/:id" element={<SitePage />} />
           <Route path="profile" element={<Profile />} />
+          <Route path="learn" element={<Learn />} />
           <Route path="requests" element={<Decide />} />
           <Route path="reviews" element={<Reviews />} />
           <Route path="notifications" element={<Notifications />} />

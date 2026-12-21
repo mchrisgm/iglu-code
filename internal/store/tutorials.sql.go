@@ -11,6 +11,65 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activityOf = `-- name: ActivityOf :many
+SELECT id, action, target_type, target_id
+FROM audit_events
+WHERE actor_user_id = $1 AND id > $2 AND outcome = 'success' AND action = ANY($3::text[])
+ORDER BY id
+LIMIT 50
+`
+
+type ActivityOfParams struct {
+	Actor   pgtype.UUID
+	After   int64
+	Actions []string
+}
+
+type ActivityOfRow struct {
+	ID         int64
+	Action     string
+	TargetType string
+	TargetID   string
+}
+
+// A person's own successful actions after an audit id, for the events that
+// complete tutorial steps (spec §29.3).
+func (q *Queries) ActivityOf(ctx context.Context, arg ActivityOfParams) ([]ActivityOfRow, error) {
+	rows, err := q.db.Query(ctx, activityOf, arg.Actor, arg.After, arg.Actions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ActivityOfRow
+	for rows.Next() {
+		var i ActivityOfRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Action,
+			&i.TargetType,
+			&i.TargetID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const latestAuditID = `-- name: LatestAuditID :one
+SELECT coalesce(max(id), 0)::bigint FROM audit_events
+`
+
+func (q *Queries) LatestAuditID(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, latestAuditID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const saveTutorialProgress = `-- name: SaveTutorialProgress :one
 INSERT INTO tutorial_progress (user_id, tutorial_id, version, status, step, answers, score, passed_version, passed_at, completed_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7,

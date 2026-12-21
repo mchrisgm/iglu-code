@@ -4,6 +4,7 @@ title: First-run setup wizard
 summary: The eight steps that make a fresh Iglu ready for people.
 audience: [admin]
 duration_min: 20
+requires: "'settings.manage' in permissions"
 steps:
   - title: Sign-in providers
     body: "Confirm Entra and GitHub with a test sign-in."
