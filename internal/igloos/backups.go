@@ -286,24 +286,7 @@ func (s *Service) RestoreBackup(ctx context.Context, id, volid string, by audit.
 				return err
 			}
 		}
-		storage := ""
-		if s.Settings != nil {
-			_ = s.Settings.Decode("cluster.pve_storage", &storage) // empty keeps the backup's own
-		}
-		err := s.task(ctx, func() (string, error) {
-			return s.pve.Restore(ctx, proxmox.RestoreRequest{Node: ig.Node, VMID: int(ig.Vmid.Int32), Volid: b.Volid, Storage: storage, Force: true})
-		})
-		if err != nil {
-			return fmt.Errorf("the backup could not be restored: %w", err)
-		}
-		q := store.New(s.pool)
-		if err := q.SetIglooRestoredFrom(ctx, store.SetIglooRestoredFromParams{ID: ig.ID, Volid: pgtype.Text{String: b.Volid, Valid: true}}); err != nil {
-			return err
-		}
-		if err := q.ForgetAgent(ctx, ig.ID); err != nil {
-			return err
-		}
-		return s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) })
+		return s.restoreHere(ctx, ig, b)
 	}
 	return s.act(ctx, id, by, a)
 }

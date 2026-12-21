@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"regexp"
@@ -166,7 +167,7 @@ func clusterNode(r store.ClusterNodesRow) ClusterNode {
 	n := ClusterNode{Name: r.Node, State: ClusterNodeState(r.State), StateReason: r.StateReason, Labels: r.Labels, Cores: int(r.Cores),
 		MemoryMb: r.MemoryMb, StorageGb: r.StorageGb, StorageUsedGb: r.StorageUsedGb, Gpus: int(r.Gpus), StorageIds: r.StorageIds,
 		Igloos: int(r.Igloos), Running: int(r.Running), CoresCommitted: int(r.CoresCommitted), MemoryCommittedMb: r.MemoryCommittedMb,
-		ToMove: int(r.ToMove), DrainNote: r.DrainNote}
+		ToMove: int(r.ToMove), DrainNote: r.DrainNote, Recovering: new(r.RecoverAt.Valid)}
 	if r.DrainAt.Valid {
 		n.DrainAt = &r.DrainAt.Time
 	}
@@ -188,3 +189,91 @@ func clusterNode(r store.ClusterNodesRow) ClusterNode {
 func (a answer) VisitChangeClusterNodeResponse(w http.ResponseWriter) error { return a.write(w) }
 func (a answer) VisitDrainClusterNodeResponse(w http.ResponseWriter) error  { return a.write(w) }
 func (a answer) VisitReturnClusterNodeResponse(w http.ResponseWriter) error { return a.write(w) }
+
+// ListClusterNodeIgloos lists the igloos on a node (spec §15.3).
+func (s *Server) ListClusterNodeIgloos(ctx context.Context, request ListClusterNodeIgloosRequestObject) (ListClusterNodeIgloosResponseObject, error) {
+	out := ListClusterNodeIgloos200JSONResponse{Igloos: []NodeIgloo{}}
+	if s.igloos == nil {
+		return out, nil
+	}
+	rows, err := s.igloos.OnNode(ctx, request.Node)
+	for _, r := range rows {
+		out.Igloos = append(out.Igloos, NodeIgloo{Id: r.ID.Bytes, Name: r.Name, OwnerName: r.OwnerName, Status: r.Status})
+	}
+	return out, err
+}
+
+// recoverAsked checks a recovery request: a reason, the powered-off
+// confirmation and a recent sign-in.
+func (s *Server) recoverAsked(ctx context.Context, b *RecoverRequest) *refused {
+	session, _ := currentSession(ctx)
+	switch {
+	case b == nil || strings.TrimSpace(b.Reason) == "" || len(b.Reason) > 500:
+		return &refused{status: http.StatusBadRequest, body: Error{Error: "bad_request", Message: "Say why, in up to 500 characters."}}
+	case !b.PoweredOff:
+		return &refused{status: http.StatusBadRequest, body: Error{Error: "confirm_powered_off", Message: "Check that the node is powered off first: a node that is only cut off still runs its igloos, and two copies would damage their disks."}}
+	case time.Since(session.AuthenticatedAt) > s.stepUpWindow():
+		return &stepUpRequired
+	}
+	return nil
+}
+
+// RecoverClusterNode starts recovering a failed node's igloos (spec §15.3).
+func (s *Server) RecoverClusterNode(ctx context.Context, request RecoverClusterNodeRequestObject) (RecoverClusterNodeResponseObject, error) {
+	if no := s.recoverAsked(ctx, request.Body); no != nil {
+		return refusedAnswer(*no)
+	}
+	if s.capacity == nil || s.igloos == nil {
+		return refusedAnswer(noNode)
+	}
+	n, err := s.clusterNode(ctx, request.Node)
+	if err != nil || n == nil {
+		return refusedAnswer(noNode)
+	}
+	if n.State != ClusterNodeStateOffline {
+		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "node_online", Message: "Only an offline node's igloos are recovered. Drain a node that is up."}})
+	}
+	reason := strings.TrimSpace(request.Body.Reason)
+	if err := s.capacity.Recover(ctx, request.Node, reason); errors.Is(err, capacity.ErrNoNode) {
+		return refusedAnswer(noNode)
+	} else if err != nil {
+		return nil, err
+	}
+	s.record(ctx, audit.Event{Action: "cluster.node.recover", TargetType: "node", TargetID: request.Node, Outcome: audit.Success,
+		Details: map[string]any{"reason": reason, "powered_off": true}})
+	if n, err = s.clusterNode(ctx, request.Node); err != nil || n == nil {
+		return refusedAnswer(noNode)
+	}
+	return RecoverClusterNode200JSONResponse(*n), nil
+}
+
+// RecoverIgloo recovers one igloo from a failed node (spec §15.3).
+func (s *Server) RecoverIgloo(ctx context.Context, request RecoverIglooRequestObject) (RecoverIglooResponseObject, error) {
+	if no := s.recoverAsked(ctx, request.Body); no != nil {
+		return refusedAnswer(*no)
+	}
+	if s.igloos == nil {
+		return refusedAnswer(noIgloo)
+	}
+	session, _ := currentSession(ctx)
+	by := audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx),
+		Details: map[string]any{"reason": strings.TrimSpace(request.Body.Reason), "powered_off": true}}
+	ig, err := s.igloos.RecoverIgloo(ctx, request.Id.String(), by)
+	var no *igloos.Refusal
+	var busy *igloos.Busy
+	switch {
+	case errors.As(err, &no):
+		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: no.Code, Message: no.Message}})
+	case errors.As(err, &busy):
+		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "busy", Message: "The igloo is " + busy.Status + "; it can be recovered from running, stopped, saved or error."}})
+	case errors.Is(err, igloos.ErrNotFound):
+		return refusedAnswer(noIgloo)
+	case err != nil:
+		return nil, err
+	}
+	body, err := json.Marshal(igloo(ig))
+	return answer{http.StatusAccepted, body}, err
+}
+
+func (a answer) VisitRecoverClusterNodeResponse(w http.ResponseWriter) error { return a.write(w) }
+func (a answer) VisitRecoverIglooResponse(w http.ResponseWriter) error       { return a.write(w) }

@@ -82,6 +82,7 @@ connections are not ended when access goes. Mock mode uses an in-memory helper.
 | `resume_mount` | Opens it again by unmounting that tmpfs, and only that: if the folder's top mount is not `iglu-suspended`, nothing is unmounted. |
 | `flow_counts` | Reads the igloo gateway's counted sets (`nft -j list set inet iglu_gateway data_up`, `data_down`, `data_new`) and returns, per igloo address, service address and port, the bytes each way and the connections so far. A node without the `iglu_gateway` table answers `gateway: false` and no counts. |
 | `conntrack_flush` | Ends the established flows from one igloo address to one target address, optionally only one TCP or UDP port, after Iglu removes the firewall rule that allowed them (§8.6). Nothing to end is fine. |
+| `adopt_guest` | Takes over a container from a failed node (spec §15.3): moves `/etc/pve/nodes/<from>/lxc/<vmid>.conf` to this node's folder, Proxmox's manual recovery. Refused unless `/etc/pve/.members` shows this node's partition quorate and `<from>` a member that is offline; one already here is fine. Iglu asks only after an admin confirms the failed node is powered off. |
 
 SMB mounts use `vers=` (3.1.1 unless the source allows an older SMB 3), `seal` when
 asked, `ro` or `rw`, the credentials file, `uid=101000,gid=101000` (the igloo's dev

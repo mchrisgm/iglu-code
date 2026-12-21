@@ -2764,6 +2764,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/cluster/nodes/{node}/igloos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The igloos on one node.
+         * @description What a failed node's recovery would bring back (spec §15.3): each
+         *     igloo on the node with its owner and last known status. Needs
+         *     `cluster.manage`.
+         */
+        get: operations["listClusterNodeIgloos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/cluster/nodes/{node}/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recover a failed node's igloos on other nodes.
+         * @description For a node offline for 2 minutes or more (spec §15.3). The admin
+         *     confirms it is powered off, since a node that is only cut off would
+         *     still run its igloos. Its igloos are then recovered one at a time:
+         *     another node's iglu-hostd adopts each container; on shared storage it
+         *     starts from its disk as it was, on local storage from its newest
+         *     backup. Anything since is lost. Needs `cluster.manage`, a recent
+         *     sign-in and a reason. Recorded as `cluster.node.recover`.
+         */
+        post: operations["recoverClusterNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{id}/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recover one igloo from a failed node.
+         * @description As recovering a node, for one igloo (spec §15.3). Recorded as
+         *     `igloo.recover`.
+         */
+        post: operations["recoverIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/cluster/nodes/{node}/return": {
         parameters: {
             query?: never;
@@ -8791,8 +8860,24 @@ export interface components {
              * @description While draining, when running igloos start moving.
              */
             drain_at?: string;
-            /** @description While draining, why the next igloo could not move. */
+            /** @description While draining or recovering, why the next igloo could not move. */
             drain_note: string;
+            /** @description An admin started recovering this failed node's igloos. */
+            recovering?: boolean;
+        };
+        /** @description An igloo on a node, as recovery lists it (spec §15.3). */
+        NodeIgloo: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            owner_name: string;
+            /** @description The last status Iglu knew. */
+            status: string;
+        };
+        RecoverRequest: {
+            /** @description The admin has checked the node is powered off. Must be true. */
+            powered_off: boolean;
+            reason: string;
         };
         CapacityReport: {
             /**
@@ -13895,6 +13980,96 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClusterNode"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listClusterNodeIgloos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Proxmox node's name. */
+                node: components["parameters"]["NodeName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloos, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        igloos: components["schemas"]["NodeIgloo"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    recoverClusterNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Proxmox node's name. */
+                node: components["parameters"]["NodeName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoverRequest"];
+            };
+        };
+        responses: {
+            /** @description The node as it now is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterNode"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    recoverIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoverRequest"];
+            };
+        };
+        responses: {
+            /** @description The igloo, now moving. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
                 };
             };
             400: components["responses"]["Error"];

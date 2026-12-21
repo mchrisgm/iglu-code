@@ -65,6 +65,28 @@ A node not seen online for 2 minutes shows as **Offline**, takes no igloos, and 
 show **Host unavailable** to their owners, with a note that changes since the last save
 point may be lost. Their status stays the last one Iglu knew.
 
+**Recover igloos** on the node's row (`cluster.manage`, a recent sign-in and a reason)
+lists its igloos. First check at the server or its management board that the node is
+**powered off**, and tick that box: a node that is only cut off from the network still
+runs its igloos, and two copies of one igloo would damage its disk. Then recover one
+igloo, or **Recover all** (recorded as `cluster.node.recover`; each igloo as
+`igloo.recover`).
+
+For each igloo, placement picks another node and that node's iglu-hostd takes the
+container over by moving its configuration in `/etc/pve`, Proxmox's documented recovery
+for a failed node. iglu-hostd refuses unless its own part of the cluster has quorum and
+the cluster sees the failed node offline.
+
+- **Shared storage:** the disk is as it was when the node failed. A running igloo starts
+  again; a stopped or saved one stays so.
+- **The node's own storage:** the disk went with the node, so the igloo's newest backup is
+  restored and it enrols again. An igloo with no backup cannot be recovered and waits
+  for its node; the row says so.
+
+Whatever was only in memory, or written after the backup, is lost. Recover all works one
+igloo at a time and stops if the node comes back. Recovery needs iglu-hostd on the
+nodes (`IGLU_HOSTD_NODES`).
+
 ## Placement
 
 Every new igloo, start and resume picks a node (spec §15.3), in the same step that

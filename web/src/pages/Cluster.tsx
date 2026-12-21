@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import { Button, Checkbox, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
-import { drainText, nodeLoadText, nodeState, parseLabels, seenText, type ClusterNode, type ClusterNodes } from './clusterView'
+import { drainText, nodeLoadText, recoverText, nodeState, parseLabels, seenText, type ClusterNode, type ClusterNodes, type NodeIgloo } from './clusterView'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 
@@ -12,9 +12,10 @@ export function Cluster() {
   const [notice, setNotice] = useState('')
   const [draining, setDraining] = useState<ClusterNode>()
   const [returning, setReturning] = useState<ClusterNode>()
+  const [recovering, setRecovering] = useState<ClusterNode>()
   const [fresh, setFresh] = useState<ClusterNodes>()
   // While a node drains, the list is read again every 5 seconds; a failed read keeps the last one.
-  const moving = !!(fresh ?? (loaded.status === 'ready' ? loaded.data : undefined))?.nodes.some((n) => n.state === 'draining')
+  const moving = !!(fresh ?? (loaded.status === 'ready' ? loaded.data : undefined))?.nodes.some((n) => n.state === 'draining' || !!n.recovering)
   useEffect(() => {
     if (!moving) return
     const timer = setInterval(() => getJSON<ClusterNodes>('/api/admin/cluster').then(setFresh, () => {}), 5000)
@@ -82,6 +83,11 @@ export function Cluster() {
                       {drainText(n)}
                     </div>
                   )}
+                  {n.state === 'offline' && n.igloos > 0 && (
+                    <div className="rows__meta" data-tour="cluster-recover-progress">
+                      {recoverText(n)}
+                    </div>
+                  )}
                 </div>
                 {can_manage && (
                   <div className="page__actions">
@@ -91,6 +97,11 @@ export function Cluster() {
                     {n.state === 'active' && (
                       <Button variant="ghost" onClick={() => setDraining(n)} data-tour="cluster-drain">
                         Drain
+                      </Button>
+                    )}
+                    {n.state === 'offline' && n.igloos > 0 && (
+                      <Button variant="ghost" onClick={() => setRecovering(n)} data-tour="cluster-recover">
+                        Recover igloos
                       </Button>
                     )}
                     {(n.state === 'draining' || n.state === 'maintenance') && (
@@ -126,6 +137,18 @@ export function Cluster() {
           onDone={(n) => {
             setDraining(undefined)
             setNotice(`${n.name} is draining. Its igloos are moving to other nodes.`)
+            reload()
+          }}
+        />
+      )}
+      {recovering && (
+        <Recover
+          key={`recover-${recovering.name}`}
+          node={recovering}
+          onClose={() => setRecovering(undefined)}
+          onDone={(text) => {
+            setRecovering(undefined)
+            setNotice(text)
             reload()
           }}
         />
@@ -203,6 +226,87 @@ function NodeAction({ node, kind, onClose, onDone }: { node: ClusterNode; kind: 
           </>
         ) : (
           <p>Placement may use this node again. Igloos already moved stay where they are.</p>
+        )}
+      </Dialog>
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} />
+    </>
+  )
+}
+
+/** Recover a failed node's igloos, all or one, once the admin confirms it is off (spec §15.3). */
+function Recover({ node, onClose, onDone }: { node: ClusterNode; onClose: () => void; onDone: (text: string) => void }) {
+  const loaded = useLoad<{ igloos: NodeIgloo[] }>(() => getJSON(`/api/admin/cluster/nodes/${encodeURIComponent(node.name)}/igloos`))
+  const [reason, setReason] = useState('')
+  const [off, setOff] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState('')
+  const [askSignIn, setAskSignIn] = useState(false)
+  const ready = off && !!reason.trim()
+  const go = (what: 'all' | NodeIgloo) => {
+    setBusy(what === 'all' ? 'all' : what.id)
+    setError('')
+    const body = { powered_off: true, reason: reason.trim() }
+    const path = what === 'all' ? `/api/admin/cluster/nodes/${encodeURIComponent(node.name)}/recover` : `/api/admin/igloos/${what.id}/recover`
+    sendJSON('POST', path, body).then(
+      () => onDone(what === 'all' ? `${node.name}’s igloos are being recovered on other nodes.` : `${what.name} is being recovered on another node.`),
+      (e: unknown) => {
+        setBusy('')
+        if (e instanceof ApiError && e.code === 'step_up_required') setAskSignIn(true)
+        else setError((e instanceof ApiError && e.detail) || 'That did not work. Check your connection and try again.')
+      },
+    )
+  }
+  return (
+    <>
+      <Dialog
+        open
+        onClose={onClose}
+        title={`Recover igloos from ${node.name}`}
+        footer={
+          <>
+            <Button variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button onClick={() => go('all')} loading={busy === 'all'} disabled={!ready || !!busy} data-tour="cluster-recover-all">
+              Recover all
+            </Button>
+          </>
+        }
+      >
+        {error && (
+          <p className="notice notice--error" role="alert">
+            {error}
+          </p>
+        )}
+        <p>
+          Each igloo is taken over by another node and started there. On shared storage it comes back with its disk as it was when the node failed; on the node’s
+          own storage, from its newest backup. Anything not on disk, or since that backup, is lost, and owners see it.
+        </p>
+        <Checkbox
+          label={`${node.name} is powered off`}
+          checked={off}
+          onChange={(e) => setOff(e.target.checked)}
+          note="Check it at the server or its management board. A node that is only cut off still runs its igloos, and two copies would damage their disks."
+        />
+        <TextField label="Reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} help="Recorded in the audit log." />
+        {loaded.status === 'loading' && <Skeleton label="Loading its igloos" lines={3} />}
+        {loaded.status === 'error' && <p className="notice notice--error">Its igloos could not be listed.</p>}
+        {loaded.status === 'ready' && (
+          <ul className="rows" aria-label={`Igloos on ${node.name}`}>
+            {loaded.data.igloos.map((i) => (
+              <li key={i.id} className="rows__split">
+                <div className="rows__grow">
+                  <div className="rows__title">{i.name}</div>
+                  <div className="rows__meta">
+                    {i.owner_name} · last {i.status}
+                  </div>
+                </div>
+                <Button variant="ghost" onClick={() => go(i)} loading={busy === i.id} disabled={!ready || !!busy}>
+                  Recover
+                </Button>
+              </li>
+            ))}
+          </ul>
         )}
       </Dialog>
       <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} />

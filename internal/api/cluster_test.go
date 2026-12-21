@@ -67,6 +67,34 @@ func TestTheClusterPageListsNodesAndAdminsLabelThem(t *testing.T) {
 			t.Errorf("%s host unavailable = %v", ig.Name, down)
 		}
 	}
+	// An admin lists what is on it and recovers it, once they confirm it is off.
+	on := decode[struct{ Igloos []NodeIgloo }](t, send(s, http.MethodGet, "/api/admin/cluster/nodes/pve2/igloos", "", carol)).Igloos
+	if len(on) != 1 || on[0].Name != "two" || on[0].OwnerName != "Dave Diaz" {
+		t.Errorf("igloos on pve2 = %+v", on)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/cluster/nodes/pve2/recover", `{"powered_off":false,"reason":"PSU failed"}`, carol); rec.Code != http.StatusBadRequest {
+		t.Errorf("without the powered-off check = %d", rec.Code)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/cluster/nodes/pve1/recover", `{"powered_off":true,"reason":"x"}`, carol); rec.Code != http.StatusConflict {
+		t.Errorf("recovering an online node = %d", rec.Code)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/igloos/"+mine[0].Id.String()+"/recover", `{"powered_off":true,"reason":"x"}`, dave); rec.Code != http.StatusForbidden {
+		t.Errorf("recovering without cluster.manage = %d", rec.Code)
+	}
+	recovering := decode[ClusterNode](t, send(s, http.MethodPost, "/api/admin/cluster/nodes/pve2/recover", `{"powered_off":true,"reason":"PSU failed"}`, carol))
+	if recovering.Recovering == nil || !*recovering.Recovering || recovering.StateReason != "PSU failed" {
+		t.Errorf("recovering = %+v", recovering)
+	}
+	for _, ig := range mine {
+		if ig.Name == "two" { // no container: nothing to adopt
+			if rec := send(s, http.MethodPost, "/api/admin/igloos/"+ig.Id.String()+"/recover", `{"powered_off":true,"reason":"PSU failed"}`, carol); rec.Code != http.StatusConflict {
+				t.Errorf("recovering an igloo with no container = %d %s", rec.Code, rec.Body)
+			}
+		}
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM igloos WHERE name = 'two'; UPDATE capacity_nodes SET recover_at = NULL WHERE node = 'pve2'`); err != nil {
+		t.Fatal(err)
+	}
 
 	rec := send(s, http.MethodPatch, "/api/admin/cluster/nodes/pve2", `{"labels":["gpu","fast-disk","gpu"],"gpus":2}`, carol)
 	changed := decode[ClusterNode](t, rec)

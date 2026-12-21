@@ -2,6 +2,7 @@ import type { components } from '../api/schema'
 
 export type ClusterNode = components['schemas']['ClusterNode']
 export type ClusterNodes = { nodes: ClusterNode[]; can_manage: boolean }
+export type NodeIgloo = components['schemas']['NodeIgloo']
 
 /** A node's state as a badge (spec §15.3). */
 export const nodeState = (state: ClusterNode['state']): { label: string; tone: 'running' | 'neutral' | 'info' | 'danger' } =>
@@ -47,4 +48,11 @@ export function drainText(n: ClusterNode, now = new Date()): string {
   const minutes = n.drain_at ? Math.ceil((new Date(n.drain_at).getTime() - now.getTime()) / 60000) : 0
   const when = minutes > 0 ? `; running igloos move in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}` : ''
   return `${left}${when}.${n.drain_note ? ` Held up: ${n.drain_note}` : ''}`
+}
+
+/** A failed node's igloos: how many are left, and whether recovery is under way or held up. */
+export function recoverText(n: ClusterNode): string {
+  const count = `${n.igloos} ${n.igloos === 1 ? 'igloo' : 'igloos'}`
+  if (!n.recovering) return `${count} unavailable until the node is back or they are recovered.`
+  return `Recovering ${count} on other nodes.${n.drain_note ? ` Held up: ${n.drain_note}` : ''}`
 }

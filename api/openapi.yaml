@@ -4176,6 +4176,105 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/cluster/nodes/{node}/igloos:
+    get:
+      operationId: listClusterNodeIgloos
+      summary: The igloos on one node.
+      description: |
+        What a failed node's recovery would bring back (spec §15.3): each
+        igloo on the node with its owner and last known status. Needs
+        `cluster.manage`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/NodeName"
+      responses:
+        "200":
+          description: The igloos, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [igloos]
+                properties:
+                  igloos:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NodeIgloo"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/cluster/nodes/{node}/recover:
+    post:
+      operationId: recoverClusterNode
+      summary: Recover a failed node's igloos on other nodes.
+      description: |
+        For a node offline for 2 minutes or more (spec §15.3). The admin
+        confirms it is powered off, since a node that is only cut off would
+        still run its igloos. Its igloos are then recovered one at a time:
+        another node's iglu-hostd adopts each container; on shared storage it
+        starts from its disk as it was, on local storage from its newest
+        backup. Anything since is lost. Needs `cluster.manage`, a recent
+        sign-in and a reason. Recorded as `cluster.node.recover`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/NodeName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecoverRequest"
+      responses:
+        "200":
+          description: The node as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterNode"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/igloos/{id}/recover:
+    post:
+      operationId: recoverIgloo
+      summary: Recover one igloo from a failed node.
+      description: |
+        As recovering a node, for one igloo (spec §15.3). Recorded as
+        `igloo.recover`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecoverRequest"
+      responses:
+        "202":
+          description: The igloo, now moving.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/cluster/nodes/{node}/return:
     post:
       operationId: returnClusterNode
@@ -14793,7 +14892,36 @@ components:
           description: While draining, when running igloos start moving.
         drain_note:
           type: string
-          description: While draining, why the next igloo could not move.
+          description: While draining or recovering, why the next igloo could not move.
+        recovering:
+          type: boolean
+          description: An admin started recovering this failed node's igloos.
+    NodeIgloo:
+      type: object
+      description: An igloo on a node, as recovery lists it (spec §15.3).
+      required: [id, name, owner_name, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner_name:
+          type: string
+        status:
+          type: string
+          description: The last status Iglu knew.
+    RecoverRequest:
+      type: object
+      required: [powered_off, reason]
+      properties:
+        powered_off:
+          type: boolean
+          description: The admin has checked the node is powered off. Must be true.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
     CapacityReport:
       type: object
       required: [cores, memory_mb, disk_gb, running, max_running, limits, range, history, queue, top_people, top_groups, idle, forecasts]

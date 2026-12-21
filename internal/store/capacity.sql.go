@@ -131,7 +131,7 @@ func (q *Queries) CapacityHistory(ctx context.Context, arg CapacityHistoryParams
 }
 
 const capacityNodes = `-- name: CapacityNodes :many
-SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, shared_storage_ids, template_vmids, last_seen, drain_at, drain_note FROM capacity_nodes ORDER BY node
+SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, shared_storage_ids, template_vmids, last_seen, drain_at, drain_note, recover_at FROM capacity_nodes ORDER BY node
 `
 
 func (q *Queries) CapacityNodes(ctx context.Context) ([]CapacityNode, error) {
@@ -162,6 +162,7 @@ func (q *Queries) CapacityNodes(ctx context.Context) ([]CapacityNode, error) {
 			&i.LastSeen,
 			&i.DrainAt,
 			&i.DrainNote,
+			&i.RecoverAt,
 		); err != nil {
 			return nil, err
 		}
@@ -213,7 +214,7 @@ func (q *Queries) ClusterCommitment(ctx context.Context) (ClusterCommitmentRow, 
 
 const clusterNodes = `-- name: ClusterNodes :many
 SELECT n.node, n.cores, n.memory_mb, n.storage_gb, n.storage_used_gb, n.labels, n.gpus, n.storage_ids, n.last_seen,
-       n.state_reason, n.state_at, n.drain_at, n.drain_note,
+       n.state_reason, n.state_at, n.drain_at, n.drain_note, n.recover_at,
        (count(i.id) FILTER (WHERE i.status IN ('running', 'stopped', 'saved', 'moving', 'starting', 'configuring', 'stopping', 'saving', 'restoring')))::int AS to_move,
        (CASE WHEN n.last_seen IS NULL OR n.last_seen < $1 THEN 'offline' ELSE n.state END)::text AS state,
        count(i.id)::int AS igloos,
@@ -238,6 +239,7 @@ type ClusterNodesRow struct {
 	StateAt           pgtype.Timestamptz
 	DrainAt           pgtype.Timestamptz
 	DrainNote         string
+	RecoverAt         pgtype.Timestamptz
 	ToMove            int32
 	State             string
 	Igloos            int32
@@ -271,6 +273,7 @@ func (q *Queries) ClusterNodes(ctx context.Context, offlineBefore pgtype.Timesta
 			&i.StateAt,
 			&i.DrainAt,
 			&i.DrainNote,
+			&i.RecoverAt,
 			&i.ToMove,
 			&i.State,
 			&i.Igloos,
@@ -362,6 +365,15 @@ func (q *Queries) DrainingNodes(ctx context.Context) ([]DrainingNodesRow, error)
 		return nil, err
 	}
 	return items, nil
+}
+
+const endRecovery = `-- name: EndRecovery :exec
+UPDATE capacity_nodes SET recover_at = NULL, drain_note = '' WHERE node = $1
+`
+
+func (q *Queries) EndRecovery(ctx context.Context, node string) error {
+	_, err := q.db.Exec(ctx, endRecovery, node)
+	return err
 }
 
 const foldCapacitySamples = `-- name: FoldCapacitySamples :exec
@@ -458,16 +470,17 @@ func (q *Queries) IglooHasDrives(ctx context.Context, id pgtype.UUID) (bool, err
 }
 
 const igloosOnNode = `-- name: IgloosOnNode :many
-SELECT id, name, owner_id, status FROM igloos
-WHERE node = $1 AND status NOT IN ('archived', 'deleting')
-ORDER BY status = 'running', created_at, id
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.node = $1 AND i.status NOT IN ('archived', 'deleting')
+ORDER BY i.status = 'running', i.created_at, i.id
 `
 
 type IgloosOnNodeRow struct {
-	ID      pgtype.UUID
-	Name    string
-	OwnerID pgtype.UUID
-	Status  string
+	ID        pgtype.UUID
+	Name      string
+	OwnerID   pgtype.UUID
+	OwnerName string
+	Status    string
 }
 
 // The igloos a drain must move off @node: saved and stopped first, then the
@@ -485,6 +498,7 @@ func (q *Queries) IgloosOnNode(ctx context.Context, node string) ([]IgloosOnNode
 			&i.ID,
 			&i.Name,
 			&i.OwnerID,
+			&i.OwnerName,
 			&i.Status,
 		); err != nil {
 			return nil, err
@@ -561,7 +575,7 @@ func (q *Queries) LatestCapacitySample(ctx context.Context) (CapacitySample, err
 }
 
 const lockCapacityNodes = `-- name: LockCapacityNodes :many
-SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, shared_storage_ids, template_vmids, last_seen, drain_at, drain_note FROM capacity_nodes WHERE online ORDER BY node FOR UPDATE
+SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, shared_storage_ids, template_vmids, last_seen, drain_at, drain_note, recover_at FROM capacity_nodes WHERE online ORDER BY node FOR UPDATE
 `
 
 // The online nodes, locked for an admission check (spec §12.9 "No races").
@@ -593,6 +607,7 @@ func (q *Queries) LockCapacityNodes(ctx context.Context) ([]CapacityNode, error)
 			&i.LastSeen,
 			&i.DrainAt,
 			&i.DrainNote,
+			&i.RecoverAt,
 		); err != nil {
 			return nil, err
 		}
@@ -652,6 +667,55 @@ func (q *Queries) NodeCommitments(ctx context.Context, owner pgtype.UUID) ([]Nod
 	return items, nil
 }
 
+const recoverNode = `-- name: RecoverNode :one
+UPDATE capacity_nodes SET recover_at = coalesce(recover_at, now()), state_reason = $1, state_at = now()
+WHERE node = $2
+RETURNING node
+`
+
+type RecoverNodeParams struct {
+	Reason string
+	Node   string
+}
+
+// An admin confirmed a failed node is powered off (spec §15.3): its igloos
+// are recovered on other nodes, one by one.
+func (q *Queries) RecoverNode(ctx context.Context, arg RecoverNodeParams) (string, error) {
+	row := q.db.QueryRow(ctx, recoverNode, arg.Reason, arg.Node)
+	var node string
+	err := row.Scan(&node)
+	return node, err
+}
+
+const recoveringNodes = `-- name: RecoveringNodes :many
+SELECT node, last_seen FROM capacity_nodes WHERE recover_at IS NOT NULL ORDER BY node
+`
+
+type RecoveringNodesRow struct {
+	Node     string
+	LastSeen pgtype.Timestamptz
+}
+
+func (q *Queries) RecoveringNodes(ctx context.Context) ([]RecoveringNodesRow, error) {
+	rows, err := q.db.Query(ctx, recoveringNodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RecoveringNodesRow
+	for rows.Next() {
+		var i RecoveringNodesRow
+		if err := rows.Scan(&i.Node, &i.LastSeen); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const returnNode = `-- name: ReturnNode :one
 UPDATE capacity_nodes SET state = 'active', state_reason = '', state_at = now(), drain_at = NULL, drain_note = ''
 WHERE node = $1 AND state IN ('draining', 'maintenance')
@@ -686,7 +750,7 @@ func (q *Queries) SetClusterNodeLabels(ctx context.Context, arg SetClusterNodeLa
 }
 
 const setDrainNote = `-- name: SetDrainNote :exec
-UPDATE capacity_nodes SET drain_note = $1 WHERE node = $2 AND state = 'draining'
+UPDATE capacity_nodes SET drain_note = $1 WHERE node = $2 AND (state = 'draining' OR recover_at IS NOT NULL)
 `
 
 type SetDrainNoteParams struct {
@@ -694,7 +758,7 @@ type SetDrainNoteParams struct {
 	Node string
 }
 
-// Why the drain cannot move its next igloo, for Admin → Cluster.
+// Why a drain or recovery cannot move its next igloo, for Admin → Cluster.
 func (q *Queries) SetDrainNote(ctx context.Context, arg SetDrainNoteParams) error {
 	_, err := q.db.Exec(ctx, setDrainNote, arg.Note, arg.Node)
 	return err

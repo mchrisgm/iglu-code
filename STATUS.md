@@ -515,6 +515,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 12f | `capacity.n_plus_one`: admission keeps the busiest node's running commitment free (D-249) | §15.3 | done |
 | 12g | Placement's drive filter: an igloo with SMB or NFS drives goes only to a node with iglu-hostd; drives mount on the new node before it starts (D-250) | §15.3 | done |
 | 12e1 | "Host unavailable" on the igloo card and page while its node is offline (spec §15.3) | §15.3 | done |
+| 12e2 | Recover a failed node's igloos, one or all, after the admin confirms it is powered off: iglu-hostd `adopt_guest` (quorum and offline checks), start from the shared disk or restore the newest backup (D-251) | §15.3 | done |
 | 13 | Template versioning, patching and vulnerability scanning | §12.7 | done (#271, D-400; 13h is P2) |
 | 13a | Every version listed with its igloos; marking a version current, deprecated or blocked | §12.7 | done (#181) |
 | 13b | Vulnerability scan import (Trivy), `VULN_BLOCK_SEVERITY` deprecating a version, the admin alert (D-401) | §12.7 | done (#184) |

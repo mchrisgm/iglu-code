@@ -8154,3 +8154,30 @@ Slice 9g.
 - `GET /api/admin/ai-providers/usage?days=1..395` needs `igloos.read_all` and covers the
   owners that role reaches (as the runtime report). `usage` is a reserved provider id.
 - Metering (§14) and anomalies (§17) are P2 and read the same counts.
+
+## D-251: Recovering a failed node's igloos (§15.3)
+
+- **How a container leaves a dead node.** Proxmox has no API call for it: `pct migrate`
+  needs the source node up. Its documented manual recovery is moving the guest's
+  configuration file in `/etc/pve` from the failed node's folder to a live one
+  (pve-docs, pmxcfs "Recovery"), with a warning to make sure the failed node is really
+  powered off or fenced. iglu-hostd gains one fixed action, `adopt_guest {vmid, from}`,
+  run on the receiving node, that does exactly that.
+- **Guards in iglu-hostd:** it reads pmxcfs's `/etc/pve/.members` (format checked in
+  pve-cluster's `status.c`) and refuses unless this node's partition is quorate, the
+  source is a cluster member, and the cluster sees it offline. The vmid and node name are
+  validated; nothing else is taken from Iglu.
+- **The admin confirms the node is powered off**, on every recovery, because quorum and
+  "offline" do not stop a cut-off node's guests without fencing. The API refuses without
+  `powered_off: true` and a reason, and needs `cluster.manage` and a recent sign-in.
+- **Disk:** if the igloo storage is shared on the failed node (as Proxmox reported it),
+  the disk is used as it was. Otherwise the newest backup is restored over the adopted
+  configuration (`force`), and the igloo enrols again as after Restore in place; with no
+  backup the igloo is refused and left for its node.
+- **Recover all** sets `recover_at` on the node and a 15-second worker recovers one igloo
+  at a time (placement is not held between moves, as in D-248), skipping refused ones and
+  noting why on the node. It ends when none is left or the node is seen again.
+- **Automatic recovery** (`ha.auto_recover`) waits on Chris's choice of method; until
+  then recovery is manual.
+- **Mock mode:** the fake iglu-hostd's adoption moves the container in the Proxmox fake.
+

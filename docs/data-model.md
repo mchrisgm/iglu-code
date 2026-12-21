@@ -889,7 +889,8 @@ Each Proxmox node's size as the capacity sampler last read it (migration `00114`
 | `template_vmids` | `integer[]` | no | The templates on the node: where a new igloo is cloned before any move. |
 | `last_seen` | `timestamptz` | yes | The last sample that found the node online. |
 | `drain_at` | `timestamptz` | yes | While draining (migration `00118`, §15.3, D-248): when running igloos start moving, 10 minutes after their owners were told, or at once when urgent. |
-| `drain_note` | `text` | no | While draining: why the drain could not move its next igloo, such as no node with room; at most 500 characters. |
+| `drain_note` | `text` | no | While draining or recovering: why the next igloo could not move, such as no node with room; at most 500 characters. |
+| `recover_at` | `timestamptz` | yes | When an admin confirmed this failed node powered off and started recovering its igloos (D-251); cleared once none is left or the node is back. |
 
 ### `capacity_samples`
 

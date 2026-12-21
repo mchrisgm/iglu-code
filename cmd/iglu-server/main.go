@@ -728,6 +728,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			iglooRecords.Drives = &datasources.Drives{Hosts: cfg.hosts, Broker: dataBroker}
 			if fake, ok := pve.(*proxmox.Fake); ok && cfg.hostFake != nil {
 				cfg.hostFake.OnBind = mockBinds(fake)
+				cfg.hostFake.OnAdopt = func(node string, a hostapi.Adopt) error { return fake.Adopt(a.VMID, node) }
 			}
 		}
 		var pvePool, storage string
@@ -842,6 +843,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go monitor.Every(ctx, "admission", 15*time.Second, nil, iglooRecords.AdmitWaiting)
 				// Draining nodes move their igloos off one at a time (spec §15.3).
 				go monitor.Every(ctx, "drain", 15*time.Second, nil, iglooRecords.DrainNodes)
+				// Failed nodes an admin confirmed off have their igloos recovered (spec §15.3).
+				go monitor.Every(ctx, "recover", 15*time.Second, nil, iglooRecords.RecoverNodes)
 				// The cluster's size and what igloos take of it, every minute (spec §12.9).
 				sampled := storage
 				if cfg.mock && sampled == "" {

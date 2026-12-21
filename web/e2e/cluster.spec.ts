@@ -56,3 +56,48 @@ test('an admin sees the cluster’s nodes and labels one', async ({ page }, test
   await dialog.getByRole('button', { name: 'Save labels' }).click()
   await expect(second).toContainText(/Labels: gpu, fast-disk(?!,)/)
 })
+
+test('an admin recovers a failed node’s igloos only once it is confirmed off', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const seen = new Date(Date.now() - 7 * 60_000).toISOString()
+  // The mock's nodes never fail, so a third, offline one is added to what the server says.
+  await page.route('**/api/admin/cluster', async (route) => {
+    const real = await (await route.fetch()).json()
+    real.nodes.push({ ...real.nodes[0], name: 'pve-mock-3', state: 'offline', last_seen: seen, igloos: 2, running: 1, to_move: 2, labels: [], recovering: false })
+    await route.fulfill({ json: real })
+  })
+  await page.route('**/api/admin/cluster/nodes/pve-mock-3/igloos', (route) =>
+    route.fulfill({
+      json: {
+        igloos: [
+          { id: '3e0c1a52-0000-4000-8000-0000000000a1', name: 'pricing-model', owner_name: 'Sam Singh', status: 'running' },
+          { id: '3e0c1a52-0000-4000-8000-0000000000a2', name: 'old-report', owner_name: 'Fiona Fox', status: 'saved' },
+        ],
+      },
+    }),
+  )
+  let sent: unknown
+  await page.route('**/api/admin/cluster/nodes/pve-mock-3/recover', async (route) => {
+    sent = route.request().postDataJSON()
+    await route.fulfill({ json: { name: 'pve-mock-3', state: 'offline', recovering: true } })
+  })
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/cluster')
+  const failed = page.getByRole('list', { name: 'Nodes' }).getByRole('listitem').filter({ hasText: 'pve-mock-3' })
+  await expect(failed).toContainText('Offline')
+  await expect(failed).toContainText('2 igloos unavailable until the node is back or they are recovered.')
+  await failed.getByRole('button', { name: 'Recover igloos' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Recover igloos from pve-mock-3' })
+  await expect(dialog.getByRole('list', { name: 'Igloos on pve-mock-3' })).toContainText('pricing-model')
+  const all = dialog.getByRole('button', { name: 'Recover all' })
+  await dialog.getByRole('textbox', { name: 'Reason' }).fill('Power supply failed')
+  await expect(all).toBeDisabled()
+  await dialog.getByRole('checkbox', { name: 'pve-mock-3 is powered off' }).check()
+  await expect(all).toBeEnabled()
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await shot(page, 'cluster-recover', project)
+  await all.click()
+  await expect(page.getByText('pve-mock-3’s igloos are being recovered on other nodes.')).toBeVisible()
+  expect(sent).toEqual({ powered_off: true, reason: 'Power supply failed' })
+})

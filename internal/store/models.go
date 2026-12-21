@@ -182,6 +182,7 @@ type CapacityNode struct {
 	LastSeen         pgtype.Timestamptz
 	DrainAt          pgtype.Timestamptz
 	DrainNote        string
+	RecoverAt        pgtype.Timestamptz
 }
 
 type CapacitySample struct {

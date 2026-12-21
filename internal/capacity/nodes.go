@@ -51,3 +51,13 @@ func (s *Service) Return(ctx context.Context, node string) error {
 	}
 	return err
 }
+
+// Recover marks a failed node for recovery of its igloos (spec §15.3). A
+// node Iglu has not seen is ErrNoNode.
+func (s *Service) Recover(ctx context.Context, node, reason string) error {
+	_, err := store.New(s.pool).RecoverNode(ctx, store.RecoverNodeParams{Node: node, Reason: reason})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNoNode
+	}
+	return err
+}

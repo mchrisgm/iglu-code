@@ -145,6 +145,19 @@ func (f *Fake) Migrate(_ context.Context, req MigrateRequest) (string, error) {
 	return f.startTask("vzmigrate", req.VMID, ""), nil
 }
 
+// Adopt moves a container's configuration to node, as moving its file in
+// /etc/pve does after its node failed (spec §15.3): it ends up stopped there.
+func (f *Fake) Adopt(vmid int, node string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, ok := f.containers[vmid]
+	if !ok {
+		return fmt.Errorf("CT %d does not exist", vmid)
+	}
+	c.Node, c.Status = node, "stopped"
+	return nil
+}
+
 // SetNodeStatus sets an added node's status: online or offline.
 func (f *Fake) SetNodeStatus(name, status string) {
 	f.mu.Lock()

@@ -127,7 +127,7 @@ ORDER BY active_at, i.id LIMIT @top;
 -- Admin → Cluster (spec §15.3): every node with what its igloos have
 -- committed. Offline is a node not seen online since @offline_before.
 SELECT n.node, n.cores, n.memory_mb, n.storage_gb, n.storage_used_gb, n.labels, n.gpus, n.storage_ids, n.last_seen,
-       n.state_reason, n.state_at, n.drain_at, n.drain_note,
+       n.state_reason, n.state_at, n.drain_at, n.drain_note, n.recover_at,
        (count(i.id) FILTER (WHERE i.status IN ('running', 'stopped', 'saved', 'moving', 'starting', 'configuring', 'stopping', 'saving', 'restoring')))::int AS to_move,
        (CASE WHEN n.last_seen IS NULL OR n.last_seen < @offline_before THEN 'offline' ELSE n.state END)::text AS state,
        count(i.id)::int AS igloos,
@@ -179,8 +179,8 @@ RETURNING node;
 SELECT node, drain_at FROM capacity_nodes WHERE state = 'draining' ORDER BY node;
 
 -- name: SetDrainNote :exec
--- Why the drain cannot move its next igloo, for Admin → Cluster.
-UPDATE capacity_nodes SET drain_note = @note WHERE node = @node AND state = 'draining';
+-- Why a drain or recovery cannot move its next igloo, for Admin → Cluster.
+UPDATE capacity_nodes SET drain_note = @note WHERE node = @node AND (state = 'draining' OR recover_at IS NOT NULL);
 
 -- name: SetNodeMaintenance :exec
 -- A drained node (spec §15.3): nothing left to move, ready for its updates.
@@ -190,12 +190,25 @@ WHERE node = @node AND state = 'draining';
 -- name: IgloosOnNode :many
 -- The igloos a drain must move off @node: saved and stopped first, then the
 -- running ones, oldest first.
-SELECT id, name, owner_id, status FROM igloos
-WHERE node = @node AND status NOT IN ('archived', 'deleting')
-ORDER BY status = 'running', created_at, id;
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.node = @node AND i.status NOT IN ('archived', 'deleting')
+ORDER BY i.status = 'running', i.created_at, i.id;
 
 -- name: IglooHasDrives :one
 -- Whether an igloo has network drives attached, which only nodes with
 -- iglu-hostd can mount (spec §15.3 placement).
 SELECT EXISTS (SELECT 1 FROM data_attachments a JOIN data_sources s ON s.id = a.source_id
                WHERE a.igloo_id = @id AND s.type IN ('smb', 'nfs'))::bool;
+
+-- name: RecoverNode :one
+-- An admin confirmed a failed node is powered off (spec §15.3): its igloos
+-- are recovered on other nodes, one by one.
+UPDATE capacity_nodes SET recover_at = coalesce(recover_at, now()), state_reason = @reason, state_at = now()
+WHERE node = @node
+RETURNING node;
+
+-- name: RecoveringNodes :many
+SELECT node, last_seen FROM capacity_nodes WHERE recover_at IS NOT NULL ORDER BY node;
+
+-- name: EndRecovery :exec
+UPDATE capacity_nodes SET recover_at = NULL, drain_note = '' WHERE node = @node;

@@ -208,6 +208,8 @@ var ungoverned = map[string]string{
 	"ChangeClusterNode":           "labels steer where igloos are placed; they give nobody access",
 	"DrainClusterNode":            "maintenance has to start when the host needs it; it moves igloos and gives nobody access",
 	"ReturnClusterNode":           "returning a node only lets placement use it again",
+	"RecoverClusterNode":          "recovery cannot wait for a second approver while a node is down; it moves igloos and gives nobody access",
+	"RecoverIgloo":                "recovery cannot wait for a second approver while a node is down; it moves igloos and gives nobody access",
 	"CheckRuntimeUpdates":         "reads upstream release indexes; it changes nothing",
 	"ImportRuntime":               "adds an unpublished version no igloo can get until publishing, which is governed",
 	"PauseRuntimeRollout":         "an emergency brake on a rollout already approved with its publish; waiting for a second admin would let it spread",
