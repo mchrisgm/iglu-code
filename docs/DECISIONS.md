@@ -6614,3 +6614,37 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Audience.** `same_group` means a non-built-in group the owner counts as a member of
   (Everyone says nothing about a person); named people must share one. A site names at
   most 100 people and groups. "Include project collaborators" waits for projects (row 18).
+
+## D-331: the edge router shares Iglu's listener, and how viewers get in (§24.1, §24.4, §24.6, §24.8)
+
+- **One listener, routed by Host.** §2 lists 8443 for the workspace origin and the edge.
+  Workspaces already come in on the main listener behind the firm's TLS reverse proxy
+  (D-142), so sites do the same: a host under `hosting.web_zone` goes to the edge,
+  through the same request ID, access log, recovery and rate-limit middleware. One
+  TLS proxy and one wildcard certificate set-up serves all three. The access log
+  records paths, never query strings.
+- **Short names on their own listener.** `IGLU_SHORT_NAME_ADDR` (unset by default) is
+  the §2 port-80 listener. It answers a bare name with a 308 to the full HTTPS name
+  and 404 for anything else. Bare names are not accepted on the main listener, where
+  `localhost` would look like one.
+- **Sign-in.** The edge redirects a request without a valid cookie to
+  `/sites/open?name=&next=` on Iglu (a GET; other methods and upgrades get 404). With
+  no session, Iglu keeps the open address in a `__Host-iglu-return` cookie through
+  sign-in, and `finishLogin` goes back to it (only to `/sites/open?…`). The ticket is
+  bound to the user, their session, the site and the browser's user agent, lasts 30 s
+  and is burned once; the `__Host-iglu-site` cookie lasts 8 h. Both are stored as
+  SHA-256 hashes, as for workspaces.
+- **Re-checks.** A cookie is re-checked every 5 minutes and whenever the in-process
+  site generation changes (every create, change, pause, end or admin action bumps it);
+  other Iglu instances are caught by rebuilding the route table every 15 s. WebSockets
+  are re-checked each minute and on every change, and closed when no longer allowed.
+- **Inspect as admin** (`hosting.inspect`) mints the same ticket marked with its reason.
+  An inspect session skips the audience check, not the session check. The owner is told
+  unless `security_investigation` is set. Information-barrier crossings for inspection
+  wait for row 9.
+- **Pass identity** sends `X-Iglu-Viewer: upn=…; name=…`, URL-encoded, after deleting
+  any copy the browser sent.
+- **Mock mode** seeds `hosting.web_zone = apps.localhost` (only when nothing is stored):
+  browsers resolve `*.localhost` to the computer (RFC 6761), and the address keeps the
+  base URL's plain HTTP and port, such as `http://myriskapp.apps.localhost:8787/`. A
+  mock app answers for every live site.
