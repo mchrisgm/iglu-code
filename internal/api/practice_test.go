@@ -93,3 +93,36 @@ func TestPracticeIgloosStandApart(t *testing.T) {
 		t.Errorf("audit practice_for = %q (%v)", details, err)
 	}
 }
+
+// Spec §29.3: editing a practice igloo is held to the practice limits, not to
+// what its owner may otherwise choose.
+func TestEditingAPracticeIglooStaysWithinThePracticeLimits(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	dave := signIn(t, s, "microsoft", "dave")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000);
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Igloos', 'grant',
+			'{"igloos.max_igloos": 1, "igloos.cores": 8, "igloos.memory_mb": 16384, "igloos.disk_gb": 50,
+			  "network.network_mode": "open", "igloos.allowed_templates": ["base"]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone';`); err != nil {
+		t.Fatal(err)
+	}
+	rec := send(s, http.MethodPost, "/api/practice-igloo", `{"tutorial_id":"first-igloo"}`, dave)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("practice igloo = %d %s", rec.Code, rec.Body)
+	}
+	id := decode[Igloo](t, rec).Id.String()
+	if _, err := pool.Exec(ctx, `UPDATE igloos SET status = 'stopped' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	rec = send(s, http.MethodPatch, "/api/igloos/"+id, `{"settings":{"igloos.cores":8,"network.network_mode":"open"}}`, dave)
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("beyond the practice limits = %d %s", rec.Code, rec.Body)
+	}
+	var tampered int
+	if err := pool.QueryRow(ctx, "SELECT count(*) FROM audit_events WHERE action = 'settings.tamper' AND outcome = 'denied'").Scan(&tampered); err != nil || tampered != 1 {
+		t.Errorf("%d settings.tamper events, %v", tampered, err)
+	}
+}

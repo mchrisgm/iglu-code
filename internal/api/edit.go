@@ -35,6 +35,9 @@ func (s *Server) EditIglooSettings(ctx context.Context, request EditIglooSetting
 	if err != nil {
 		return nil, err
 	}
+	if ig.Practice {
+		ents = igloos.PracticeEntitlements(ents)
+	}
 	// A setting the dialog does not draw keeps its stored value, not the default.
 	asked := igloo(ig).Settings
 	maps.Copy(asked, b.Settings)
