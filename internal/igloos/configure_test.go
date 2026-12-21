@@ -53,6 +53,7 @@ type dialled struct {
 	repoPins      agentapi.Pins
 	workSize      int64
 	workErr       error
+	workStream    io.Reader
 	restored      []agentapi.Restored
 	runtimes      []agentapi.RuntimesRequest
 	pins          map[string]string
