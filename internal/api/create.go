@@ -10,10 +10,13 @@ import (
 	"slices"
 	"strings"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/registry"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 )
 
@@ -24,7 +27,7 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 		return GetIglooChoices401JSONResponse{unauthenticated}, nil
 	}
 	defs := definitions(func(d registry.Definition) bool { return slices.Contains(d.Scopes, registry.ScopeIgloo) })
-	out := GetIglooChoices200JSONResponse{Categories: defs.Categories, Fields: defs.Settings, Templates: []TemplateChoice{}, EgressSets: []EgressSetChoice{}, PackageProfiles: []PackageProfileChoice{}, Secrets: []SecretChoice{}}
+	out := GetIglooChoices200JSONResponse{Categories: defs.Categories, Fields: defs.Settings, Templates: []TemplateChoice{}, EgressSets: []EgressSetChoice{}, PackageProfiles: []PackageProfileChoice{}, Languages: []LanguageChoice{}, Secrets: []SecretChoice{}}
 	if s.igloos == nil {
 		return out, nil
 	}
@@ -40,7 +43,10 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 	for _, t := range templates {
 		choice := TemplateChoice{Id: t.ID, Version: t.Version, Name: t.Name, Description: t.Description, Flavour: t.Flavour,
 			ForAnalysts: t.Flavour == "python-data" || t.Flavour == "data-plus",
-			Status:      TemplateChoiceStatus(t.Status), Allowed: t.Status != "blocked" && slices.Contains(allowed, t.ID)}
+			Status:      TemplateChoiceStatus(t.Status), Allowed: t.Status != "blocked" && slices.Contains(allowed, t.ID), Apps: []TemplateChoiceApps{}}
+		for _, a := range t.Apps {
+			choice.Apps = append(choice.Apps, TemplateChoiceApps(a))
+		}
 		var scan igloos.ScanSummary
 		if t.ScannedAt.Valid && json.Unmarshal(t.VulnSummaryJson, &scan) == nil {
 			counts := severityCounts(scan.Counts)
@@ -92,13 +98,59 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 			}
 		}
 	}
+	offers, err := s.runtimeOffers(ctx, ents["runtimes.allowed"].Value, ents)
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range offers {
+		choice := LanguageChoice{Lang: o.Lang, Versions: make([]LanguageVersion, len(o.Versions))}
+		if o.Default != "" {
+			choice.Default = &o.Default
+		}
+		for i, v := range o.Versions {
+			choice.Versions[i] = LanguageVersion{Version: v.Version, Status: RuntimeStatus(v.Status)}
+			if v.EolDate.Valid {
+				choice.Versions[i].EolDate = &openapi_types.Date{Time: v.EolDate.Time}
+			}
+		}
+		out.Languages = append(out.Languages, choice)
+	}
 	count, err := s.igloos.Count(ctx, session.UserID)
 	if err != nil {
 		return nil, err
 	}
 	out.Counts.Igloos, out.Counts.Running = int(count.Total), int(count.Running)
 	out.Counts.MaxIgloos, out.Counts.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
+	if group := billingGroup(ents["igloos.cores"]); group != "" && s.quotas != nil {
+		team, err := s.quotas.TightestCores(ctx, group)
+		if err != nil {
+			return nil, err
+		}
+		if team != nil {
+			out.Team = &struct {
+				CoresLimit int      `json:"cores_limit"`
+				CoresUsed  int      `json:"cores_used"`
+				Group      NamedRef `json:"group"`
+			}{CoresLimit: team.Limit, CoresUsed: team.CoresUsed, Group: NamedRef{Id: mustUUID(team.Group), Name: team.GroupName}}
+		}
+	}
 	return out, nil
+}
+
+// runtimeOffers are the versions an igloo may be given under allowed (an
+// igloo's or a person's runtimes.allowed), with the person's defaults
+// (spec §12.22); none without a catalogue.
+func (s *Server) runtimeOffers(ctx context.Context, allowed json.RawMessage, ents map[string]entitlements.Field) ([]runtimes.Offer, error) {
+	if s.runtimes == nil {
+		return nil, nil
+	}
+	all, err := s.runtimes.Installable(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var patterns map[string][]string
+	_ = json.Unmarshal(allowed, &patterns) // a value it cannot decode allows nothing
+	return runtimes.Offers(all, patterns, entitled[map[string]string](ents, "runtimes.defaults")), nil
 }
 
 // entitled decodes a person's entitlement for a field; a value it cannot
@@ -143,18 +195,29 @@ func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObje
 		}
 		n.Repos = append(n.Repos, ref)
 	}
+	var asked map[string]string
+	if b.Runtimes != nil {
+		asked = *b.Runtimes
+	}
 	raw, err := json.Marshal(b)
 	if err != nil {
 		return nil, err
 	}
 	sum := sha256.Sum256(raw)
 	return s.once(ctx, session.UserID, request.Params.IdempotencyKey, "create", "sha256:"+hex.EncodeToString(sum[:]), func() (int, []byte, error) {
-		a, err := s.createIgloo(ctx, n, b.Settings)
+		var data []IglooDataChoice
+		if b.Data != nil {
+			data = *b.Data
+		}
+		a, err := s.createIgloo(ctx, n, b.Settings, asked, data)
 		return a.status, a.body, err
 	})
 }
 
-func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[string]any) (answer, error) {
+// createIgloo checks and queues n with the settings, language versions and
+// data sources asked for; nil runtimes means every default. A moved igloo
+// takes the old one's data that may still be attached and leaves the rest.
+func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[string]any, runtimesAsked map[string]string, data []IglooDataChoice) (answer, error) {
 	if s.igloos == nil {
 		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "no_cluster", Message: "Iglu has no cluster to make igloos on."}})
 	}
@@ -169,12 +232,34 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 		list, _ := json.Marshal(allowed)
 		wrong = append(wrong, entitlements.Violation{Field: "template_id", Code: "not_entitled", Message: "You may not use this template.", Allowed: list})
 	}
+	// Versions are checked against the igloo's own runtimes.allowed, which
+	// is within the entitlement; the setting itself is checked below.
+	allowedRaw, _ := json.Marshal(asked["runtimes.allowed"])
+	if _, ok := asked["runtimes.allowed"]; !ok {
+		allowedRaw = ents["runtimes.allowed"].Value
+	}
+	offers, err := s.runtimeOffers(ctx, allowedRaw, ents)
+	if err != nil {
+		return answer{}, err
+	}
+	n.Runtimes, err = runtimes.Choose(offers, runtimesAsked)
+	var notOffered *runtimes.Refusal
+	if errors.As(err, &notOffered) {
+		wrong = append(wrong, entitlements.Violation{Field: "runtimes", Code: notOffered.Code, Message: notOffered.Message})
+	} else if err != nil {
+		return answer{}, err
+	}
 	normalised, refusal, err := s.checkSettings(ctx, n.Owner, ents, asked, wrong...)
 	if refusal != nil || err != nil {
 		return *refusal, err
 	}
 	n.Settings = normalised
+	use, data, refusal, err := s.checkData(ctx, n, data)
+	if refusal != nil || err != nil {
+		return *refusal, err
+	}
 	n.MaxIgloos, n.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
+	n.BillingGroup = billingGroup(ents["igloos.cores"])
 	ig, err := s.igloos.Create(ctx, audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)}, n)
 	var no *igloos.Refusal
 	if errors.As(err, &no) {
@@ -188,8 +273,67 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	if err != nil {
 		return answer{}, err
 	}
+	use.IglooID = ig.ID.String()
+	for _, d := range data {
+		if _, err := s.attach(ctx, use, d.Source, string(d.Mode)); err != nil && !errors.As(err, new(refusedErr)) {
+			return answer{}, err
+		}
+	}
 	body, err := json.Marshal(igloo(ig))
 	return answer{http.StatusAccepted, body}, err
+}
+
+// checkData checks the data sources asked for a new igloo, once each, and
+// returns those to attach once it is made (spec §8.4).
+func (s *Server) checkData(ctx context.Context, n igloos.NewIgloo, data []IglooDataChoice) (dataUse, []IglooDataChoice, *answer, error) {
+	if len(data) == 0 {
+		return dataUse{}, nil, nil, nil
+	}
+	use, err := s.dataUseOf(ctx, n.Owner, "", n.Template, n.Settings)
+	if err != nil {
+		return use, nil, &answer{}, err
+	}
+	var keep []IglooDataChoice
+	var bad []map[string]any
+	for _, d := range data {
+		if slices.ContainsFunc(keep, func(k IglooDataChoice) bool { return k.Source == d.Source }) {
+			continue
+		}
+		_, _, no, err := s.choose(ctx, use, d.Source, string(d.Mode))
+		if err != nil {
+			return use, nil, &answer{}, err
+		}
+		switch {
+		case no == nil:
+			keep = append(keep, d)
+		case n.MovedFrom == "":
+			bad = append(bad, map[string]any{"source": d.Source, "code": no.Code, "unmet": no.Unmet})
+		}
+	}
+	if len(bad) > 0 {
+		a, err := refusedAnswer(refused{status: http.StatusUnprocessableEntity,
+			body:    Error{Error: "data_not_allowed", Message: "Some data sources cannot be attached to this igloo as set up."},
+			details: map[string]any{"sources": bad}})
+		return use, nil, &a, err
+	}
+	return use, keep, nil, nil
+}
+
+// billingGroup is the group whose policy granted the most cores (spec
+// §14.2), the first such grant on a tie; empty when no group's grant set
+// them.
+func billingGroup(cores entitlements.Field) string {
+	group, most := "", -1
+	for _, st := range cores.Steps {
+		var n int
+		if st.Layer != entitlements.LayerGrant || st.GroupID == "" || json.Unmarshal(st.Value, &n) != nil {
+			continue
+		}
+		if n > most {
+			group, most = st.GroupID, n
+		}
+	}
+	return group
 }
 
 // checkSettings checks settings asked for against the owner's entitlements,

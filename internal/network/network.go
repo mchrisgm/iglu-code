@@ -12,6 +12,7 @@ import (
 	"net/netip"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -166,23 +168,71 @@ func Baseline(cfg Config, iglooID pgtype.UUID) []proxmox.Rule {
 	}
 }
 
+// Data is the rules that let an igloo reach one attached source (spec §8.6):
+// an OUT rule for each resolved address and port.
+func Data(iglooID pgtype.UUID, slug string, to []netip.AddrPort) []proxmox.Rule {
+	out := make([]proxmox.Rule, 0, len(to))
+	for _, t := range to {
+		out = append(out, proxmox.Rule{Type: "out", Action: "ACCEPT", Proto: "tcp", Dest: t.Addr().String(), Dport: strconv.Itoa(int(t.Port())),
+			Comment: comment(iglooID, DataPurpose+slug), Enable: 1})
+	}
+	return out
+}
+
+// Cut is the firewall of an igloo whose network is cut (spec §15: a
+// network_cut stop, quarantine): only Iglu may reach the agent, and the
+// igloo may reach nothing, so it keeps running for investigation.
+func Cut(cfg Config, iglooID pgtype.UUID) []proxmox.Rule {
+	return []proxmox.Rule{
+		{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: cfg.Internal.String(), Dport: strconv.Itoa(agentapi.Port), Comment: comment(iglooID, "agent"), Enable: 1},
+	}
+}
+
+// Sites are the IN rules for hosted sites (spec §24.1): Iglu's host may
+// reach each relay or static port of a site the igloo serves, and nothing else.
+func Sites(cfg Config, iglooID pgtype.UUID, ports []int) []proxmox.Rule {
+	out := make([]proxmox.Rule, 0, len(ports))
+	for _, p := range ports {
+		out = append(out, proxmox.Rule{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: cfg.Internal.String(), Dport: strconv.Itoa(p),
+			Comment: comment(iglooID, "site-"+strconv.Itoa(p)), Enable: 1})
+	}
+	return out
+}
+
+// DataPurpose starts the purpose of every data source rule.
+const DataPurpose = "data-"
+
+// IsData reports whether r is one of Data's rules.
+func IsData(r proxmox.Rule) bool {
+	_, purpose, _ := strings.Cut(strings.TrimPrefix(r.Comment, "iglu:"), ":")
+	return strings.HasPrefix(r.Comment, "iglu:") && strings.HasPrefix(purpose, DataPurpose)
+}
+
+// Applied is what Apply changed.
+type Applied struct{ Added, Dropped []proxmox.Rule }
+
+// Changed reports whether Apply changed anything.
+func (a Applied) Changed() bool { return len(a.Added)+len(a.Dropped) > 0 }
+
 // Apply makes a container's firewall exactly the options and rules wanted:
 // it removes every rule that is not wanted, whoever added it, and adds what
-// is missing. It reports whether anything changed.
-func Apply(ctx context.Context, pve proxmox.API, node string, vmid int, want []proxmox.Rule) (bool, error) {
+// is missing. It reports what it added and removed, also when it fails part
+// way.
+func Apply(ctx context.Context, pve proxmox.API, node string, vmid int, want []proxmox.Rule) (Applied, error) {
+	var done Applied
 	if err := pve.FirewallOptions(ctx, node, vmid, Options()); err != nil {
-		return false, err
+		return done, err
 	}
 	have, err := pve.FirewallRules(ctx, node, vmid)
 	if err != nil {
-		return false, err
+		return done, err
 	}
 	key := func(r proxmox.Rule) proxmox.Rule { r.Pos = 0; return r }
 	wanted := map[proxmox.Rule]bool{}
 	for _, r := range want {
 		wanted[key(r)] = true
 	}
-	var drop []int
+	var drop []proxmox.Rule
 	present := map[proxmox.Rule]bool{}
 	for _, r := range have {
 		k := key(r)
@@ -190,24 +240,25 @@ func Apply(ctx context.Context, pve proxmox.API, node string, vmid int, want []p
 			present[k] = true
 			continue
 		}
-		drop = append(drop, r.Pos)
+		drop = append(drop, r)
 	}
 	// Highest position first, so the positions still to remove stay put.
-	sort.Sort(sort.Reverse(sort.IntSlice(drop)))
-	for _, pos := range drop {
-		if err := pve.DeleteFirewallRule(ctx, node, vmid, pos); err != nil {
-			return true, err
+	sort.Slice(drop, func(i, j int) bool { return drop[i].Pos > drop[j].Pos })
+	for _, r := range drop {
+		if err := pve.DeleteFirewallRule(ctx, node, vmid, r.Pos); err != nil {
+			return done, err
 		}
+		done.Dropped = append(done.Dropped, r)
 	}
-	changed := len(drop) > 0
 	for _, r := range want {
 		if present[key(r)] {
 			continue
 		}
 		if err := pve.AddFirewallRule(ctx, node, vmid, r); err != nil {
-			return true, err
+			return done, err
 		}
-		changed = true
+		present[key(r)] = true
+		done.Added = append(done.Added, r)
 	}
-	return changed, nil
+	return done, nil
 }

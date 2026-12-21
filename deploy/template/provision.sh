@@ -27,6 +27,21 @@ ORACLE_IC_DIR=2326400
 ORACLE_IC_BASIC_SHA256=cab59aa3b411b3b50898e456fa9aabfe48d67e25cbc1bb23303800390ce7de26
 ORACLE_IC_SQLPLUS_SHA256=3cd43219cbaad59bb75cee18e7af074ada707446f13397b6f93ec7e4ca870490
 PYTHON_VERSION=3.12
+TTYD_VERSION=1.7.7
+TTYD_SHA256=8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55
+RSTUDIO_VERSION=2026.12.0-298
+RSTUDIO_SHA256=b472d8edb2ae04f33cb2292e3201523cc5297f9db8f1e33667c8fb51061423cd
+# The code-quality tools (spec §12.21). PyPI packages are pinned by version;
+# prettier's npm tarball by SHA-256 (it matches the registry's sha512 integrity).
+PRE_COMMIT_VERSION=4.7.0
+PRE_COMMIT_HOOKS_VERSION=6.0.0
+RUFF_VERSION=0.17.8
+NBSTRIPOUT_VERSION=0.9.2
+PRETTIER_VERSION=3.10.3
+PRETTIER_SHA256=ffa3b7561988ecf005bf73684c2a04364470f11c8c12834224bc8915d797467c
+JUPYTERLAB_CODE_FORMATTER_VERSION=3.1.0
+VSCODE_RUFF_VERSION=2026.102.0
+VSCODE_PRETTIER_VERSION=12.4.0
 
 die() { echo "provision: $*" >&2; exit 1; }
 case $FLAVOUR in base | python-data | data-plus) ;; *) die "unknown flavour $FLAVOUR" ;; esac
@@ -40,7 +55,7 @@ fetch() {
 
 apt-get update
 apt-get install -y --no-install-recommends \
-	ca-certificates curl git build-essential jq unzip sudo locales \
+	ca-certificates curl git build-essential jq unzip sudo locales nodejs \
 	unattended-upgrades apt-listchanges \
 	unixodbc odbc-postgresql odbc-mariadb postgresql-client libgssapi-krb5-2
 cd /tmp
@@ -60,26 +75,72 @@ fetch "https://github.com/coder/code-server/releases/download/v$CODE_SERVER_VERS
 	"$CODE_SERVER_SHA256" code-server.deb
 apt-get install -y ./code-server.deb
 rm code-server.deb
+
+# ttyd, the browser terminal app (spec §12.15): the release's static binary,
+# since Debian 12 has no package. The agent writes its unit.
+fetch "https://github.com/tsl0922/ttyd/releases/download/$TTYD_VERSION/ttyd.x86_64" "$TTYD_SHA256" ttyd
+install -m 0755 ttyd /usr/local/bin/ttyd
+rm ttyd
 fetch "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
 	"$GITLEAKS_SHA256" gitleaks.tar.gz
 tar -xzf gitleaks.tar.gz -C /usr/local/bin gitleaks
 rm gitleaks.tar.gz
 fetch "https://github.com/jdx/mise/releases/download/v$MISE_VERSION/mise-v$MISE_VERSION-linux-x64" "$MISE_SHA256" /usr/local/bin/mise
 chmod 0755 /usr/local/bin/mise
-# shortcut: mise is installed with no runtimes; the default runtimes come with
-# the runtime store (STATUS.md P1 row 20). The editor integrations (row 22),
-# code-quality tools (row 23) and iglu-data helpers (row 6) join this script
-# with those rows.
+# shortcut: mise is installed with no runtimes; the agent installs them from
+# the runtime store (POST /runtimes/apply). Baking the current defaults into
+# the monthly rebuild follows with STATUS.md P1 row 20e3.
+
+# uv, in every flavour: it installs the code-quality tools and, in the Python
+# flavours, the notebook environment.
+fetch "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-x86_64-unknown-linux-gnu.tar.gz" "$UV_SHA256" uv.tar.gz
+tar -xzf uv.tar.gz --strip-components=1 -C /usr/local/bin uv-x86_64-unknown-linux-gnu/uv uv-x86_64-unknown-linux-gnu/uvx
+rm uv.tar.gz
+export UV_PYTHON_INSTALL_DIR=/opt/iglu/python
+uv python install "$PYTHON_VERSION"
+
+# The code-quality tools (spec §12.21), each in its own environment under
+# /opt/iglu/tools with its commands in /usr/local/bin. The firm's hooks are
+# local system hooks, so pre-commit runs these and never downloads hook code.
+for t in "pre-commit==$PRE_COMMIT_VERSION" "pre-commit-hooks==$PRE_COMMIT_HOOKS_VERSION" "ruff==$RUFF_VERSION" "nbstripout==$NBSTRIPOUT_VERSION"; do
+	UV_TOOL_DIR=/opt/iglu/tools UV_TOOL_BIN_DIR=/usr/local/bin uv tool install --python "$PYTHON_VERSION" "$t"
+done
+fetch "https://registry.npmjs.org/prettier/-/prettier-$PRETTIER_VERSION.tgz" "$PRETTIER_SHA256" prettier.tgz
+install -d /opt/iglu/tools/prettier
+tar -xzf prettier.tgz --strip-components=1 -C /opt/iglu/tools/prettier
+rm prettier.tgz
+printf '#!/bin/sh\nexec node /opt/iglu/tools/prettier/bin/prettier.cjs "$@"\n' >/usr/local/bin/prettier
+chmod 0755 /usr/local/bin/prettier
+
+# The git hook dispatcher (spec §12.21, §12.12): root-owned and set for
+# every repository, it scans commits and pushes for secrets, then runs the
+# firm's code-quality checks and the repository's own.
+# The agent writes the firm's files to /etc/iglu/code-quality.
+install -d -m 0755 /usr/local/lib/iglu/hooks /etc/iglu/code-quality
+install -m 0755 "$BUILD/pre-commit" /usr/local/lib/iglu/hooks/pre-commit
+# The same dispatcher scans pushes for secrets (spec §12.12).
+ln -sf pre-commit /usr/local/lib/iglu/hooks/pre-push
+git config --system core.hooksPath /usr/local/lib/iglu/hooks
 
 # The non-root user, without sudo; the agent adds a sudoers entry only when
 # the igloo's features.sudo is on.
 id dev >/dev/null 2>&1 || useradd --create-home --shell /bin/bash dev
 install -d -o dev -g dev -m 0755 /home/dev/work
+# Enforce-mode blocks are counted here; the agent reads the count.
+install -d -o root -g dev -m 0770 /var/spool/iglu-hooks
 
 # Iglu: the internal CA, the agent and the template's enrolment key.
 install -m 0644 "$BUILD/iglu-internal-ca.pem" /usr/local/share/ca-certificates/iglu-internal-ca.crt
 update-ca-certificates
 install -m 0755 "$BUILD/iglu-agent" /usr/local/bin/iglu-agent
+# The data helpers (spec §8.6): they reach Iglu only through the agent's socket.
+install -m 0755 "$BUILD/iglu-data" /usr/local/bin/iglu-data
+# iglu_data is stdlib-only, so one copy serves the system Python and every
+# version mise installs, through PYTHONPATH.
+install -d -m 0755 /usr/local/lib/iglu/python
+install -m 0644 "$BUILD/iglu_data.py" /usr/local/lib/iglu/python/iglu_data.py
+ln -sf /usr/local/lib/iglu/python/iglu_data.py /usr/lib/python3/dist-packages/iglu_data.py
+echo 'export PYTHONPATH="/usr/local/lib/iglu/python${PYTHONPATH:+:$PYTHONPATH}"' >/etc/profile.d/iglu-python.sh
 install -d -m 0755 /etc/iglu
 install -m 0600 "$BUILD/enrol.key" /etc/iglu/enrol.key
 install -d -m 0700 /var/lib/iglu
@@ -131,6 +192,13 @@ for host in https://github.com https://dev.azure.com; do
 	git config --system "credential.$host.helper" iglu
 	git config --system "credential.$host.useHttpPath" true
 done
+# Iglu's editor integrations (spec §12.20), pinned to this build. The agent
+# installs the RStudio addin into each R version it applies (runtimes.go).
+install -d -m 0755 /opt/iglu/clients
+install -m 0644 "$BUILD/iglu.vsix" "$BUILD/igluaddin.tar.gz" /opt/iglu/clients/
+su - dev -c 'code-server --install-extension /opt/iglu/clients/iglu.vsix'
+# The formatters the Iglu extension sets, reading the firm configs (spec §12.21).
+su - dev -c "code-server --install-extension charliermarsh.ruff@$VSCODE_RUFF_VERSION --install-extension esbenp.prettier-vscode@$VSCODE_PRETTIER_VERSION"
 
 for f in proxy packages; do
 	printf 'set -a; [ -r /etc/iglu/%s.env ] && . /etc/iglu/%s.env; set +a\n' "$f" "$f" >/etc/profile.d/iglu-$f.sh
@@ -145,13 +213,23 @@ APT
 
 VENV=/opt/iglu/venv
 if [ "$FLAVOUR" != base ]; then
-	fetch "https://github.com/astral-sh/uv/releases/download/$UV_VERSION/uv-x86_64-unknown-linux-gnu.tar.gz" "$UV_SHA256" uv.tar.gz
-	tar -xzf uv.tar.gz --strip-components=1 -C /usr/local/bin uv-x86_64-unknown-linux-gnu/uv uv-x86_64-unknown-linux-gnu/uvx
-	rm uv.tar.gz
-	export UV_PYTHON_INSTALL_DIR=/opt/iglu/python
-	uv python install "$PYTHON_VERSION"
 	uv venv --python "$PYTHON_VERSION" "$VENV"
-	uv pip install --python "$VENV" jupyterlab ipykernel pandas papermill
+	uv pip install --python "$VENV" jupyterlab jupyter-collaboration ipykernel pandas papermill \
+		"jupyterlab-code-formatter==$JUPYTERLAB_CODE_FORMATTER_VERSION" "$BUILD"/jupyterlab_iglu-*.whl
+	# Notebook cells format with ruff and the firm's ruff.toml (spec §12.21).
+	install -d "$VENV/share/jupyter/lab/settings"
+	cat >"$VENV/share/jupyter/lab/settings/overrides.json" <<'JSON'
+{
+  "jupyterlab_code_formatter:settings": {
+    "preferences": { "default_formatter": { "python": ["ruff", "ruffformat"] } },
+    "ruff": { "args": ["--config", "/etc/iglu/code-quality/ruff.toml"] },
+    "ruffformat": { "args": ["--config", "/etc/iglu/code-quality/ruff.toml"] }
+  }
+}
+JSON
+	# %iglu in every IPython kernel of this Python: IPython reads sys.prefix/etc/ipython.
+	install -d "$VENV/etc/ipython"
+	echo 'c.InteractiveShellApp.extensions = ["jupyterlab_iglu"]' >"$VENV/etc/ipython/ipython_config.py"
 	"$VENV/bin/python" -m ipykernel install --prefix /usr/local --name python3 --display-name "Python $PYTHON_VERSION"
 	ln -sf "$VENV/bin/jupyter" "$VENV/bin/papermill" /usr/local/bin/
 	printf 'PATH="%s/bin:$PATH"\n' "$VENV" >/etc/profile.d/iglu-python.sh
@@ -173,12 +251,25 @@ if [ "$FLAVOUR" = data-plus ]; then
 	ldconfig
 	printf 'PATH="$PATH:%s"\n' "$icdir" >/etc/profile.d/iglu-oracle.sh
 	uv pip install --python "$VENV" oracledb sqlalchemy psycopg pyodbc
+	# RStudio Server (open source). The agent runs it as dev in its own unit,
+	# so the packaged root service is masked. R comes from the runtime store.
+	fetch "https://download2.rstudio.org/server/jammy/amd64/rstudio-server-$RSTUDIO_VERSION-amd64.deb" "$RSTUDIO_SHA256" rstudio.deb
+	apt-get install -y ./rstudio.deb
+	rm rstudio.deb
+	systemctl disable --now rstudio-server.service || true
+	systemctl mask rstudio-server.service
 fi
 
 apt-get clean
 rm -rf /var/lib/apt/lists/* /tmp/*
 
-# The manifest: Debian packages, Python packages, code-server and the agent.
+# The workspace apps the template ships (spec §12.15): what is installed.
+apps='"vscode"'
+[ -x /usr/local/bin/jupyter ] && apps="$apps,\"jupyterlab\""
+[ -x /usr/lib/rstudio-server/bin/rserver ] && apps="$apps,\"rstudio\""
+apps="$apps,\"terminal\""
+
+# The manifest: Debian packages, Python packages, code-server, apps and the agent.
 dpkg-query -W -f '${Package}\t${Version}\t${Architecture}\n' |
 	jq -R -s 'split("\n") | map(select(length > 0) | split("\t") | {name: .[0], version: .[1], arch: .[2]})' >/tmp/dpkg.json
 if [ -x "$VENV/bin/python" ]; then
@@ -186,8 +277,11 @@ if [ -x "$VENV/bin/python" ]; then
 else
 	echo '[]' >/tmp/pip.json
 fi
+tools=$(jq -n --arg pc "$PRE_COMMIT_VERSION" --arg pch "$PRE_COMMIT_HOOKS_VERSION" --arg ruff "$RUFF_VERSION" \
+	--arg nb "$NBSTRIPOUT_VERSION" --arg pr "$PRETTIER_VERSION" --arg gl "$GITLEAKS_VERSION" \
+	'{"pre-commit": $pc, "pre-commit-hooks": $pch, ruff: $ruff, nbstripout: $nb, prettier: $pr, gitleaks: $gl}')
 jq -n --arg cs "$(dpkg-query -W -f '${Version}' code-server)" --arg agent "$(/usr/local/bin/iglu-agent -version)" \
-	--slurpfile dpkg /tmp/dpkg.json --slurpfile pip /tmp/pip.json \
-	'{"code-server": $cs, agent: $agent, dpkg: $dpkg[0], pip: $pip[0]}' >"$BUILD/manifest.json"
+	--argjson apps "[$apps]" --argjson tools "$tools" --slurpfile dpkg /tmp/dpkg.json --slurpfile pip /tmp/pip.json \
+	'{"code-server": $cs, apps: $apps, tools: $tools, agent: $agent, dpkg: $dpkg[0], pip: $pip[0]}' >"$BUILD/manifest.json"
 rm -f /tmp/dpkg.json /tmp/pip.json
 echo "provisioned $FLAVOUR"

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useOutletContext } from 'react-router'
-import { ApiError, deleteJSON, getJSON, postJSON, sendJSON, type Me } from '../api/client'
+import { Link, useOutletContext, useSearchParams } from 'react-router'
+import { ApiError, deleteJSON, getJSON, postJSON, sendJSON, tagSource, type Me } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { NewIgloo } from './NewIgloo'
+import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { actions, blockedText, busy, lifetimeText, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, type Igloo } from './iglooView'
+import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, busy, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, underReview, waitText, type Igloo } from './iglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
@@ -24,6 +25,12 @@ export function Dashboard() {
   const [said, setSaid] = useState('')
   const [making, setMaking] = useState(false)
   const known = useRef(new Map<string, Igloo['status']>())
+  // An editor's deep link (spec §12.20) opens one dialog once; the address is cleared so a reload does not.
+  const [params, setParams] = useSearchParams()
+  const [deep] = useState(() => editorAction(params))
+  useEffect(() => {
+    if (deep) setParams({}, { replace: true })
+  }, [])
 
   const load = () =>
     getJSON<{ igloos: Igloo[] }>('/api/igloos').then(
@@ -41,7 +48,7 @@ export function Dashboard() {
   useEffect(() => {
     load()
   }, [])
-  const watching = igloos?.some((i) => busy(i.status)) ?? false
+  const watching = igloos?.some((i) => busy(i.status) || i.waiting) ?? false
   useEffect(() => {
     if (!watching) return
     const timer = setInterval(load, watchEvery)
@@ -84,19 +91,39 @@ export function Dashboard() {
         <ul className="igloos" aria-label="Your igloos" data-tour="igloo-cards">
           {igloos.map((i) => (
             <li key={i.id}>
-              <IglooCard igloo={i} onChanged={changed} />
+              <IglooCard
+                igloo={i}
+                movedFrom={igloos.find((o) => o.id === i.moved_from)}
+                taken={igloos.map((o) => o.name)}
+                onChanged={changed}
+                onMoved={() => load()}
+                deepLink={deep?.igloo === i.id ? deep.action : undefined}
+              />
             </li>
           ))}
         </ul>
       )}
+      <SavedDefinitions onProvisioned={load} />
       {making && <NewIgloo taken={igloos?.map((i) => i.name) ?? []} onClose={() => setMaking(false)} onCreated={() => load()} />}
     </main>
   )
 }
 
-type Action = 'start' | 'stop' | 'restart' | 'refresh-secrets'
+type Action = 'start' | 'stop' | 'restart' | 'patch' | 'refresh-secrets' | 'cancel-wait'
 
-function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) => void }) {
+type CardProps = {
+  igloo: Igloo
+  /** The igloo whose work folder was copied into this one, while it exists. */
+  movedFrom?: Igloo
+  /** Every name the person's igloos use, for the name a move suggests. */
+  taken: string[]
+  onChanged: (i: Igloo) => void
+  onMoved: () => void
+  /** The dialog an editor's deep link asks this card to open. */
+  deepLink?: EditorAction
+}
+
+function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: CardProps) {
   const [doing, setDoing] = useState<Action>()
   const [problem, setProblem] = useState('')
   const [done, setDone] = useState('')
@@ -104,11 +131,32 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
   const [finishing, setFinishing] = useState(false)
   const [points, setPoints] = useState(false)
   const [editing, setEditing] = useState(false)
+  const [moving, setMoving] = useState(false)
+  const [deletingOld, setDeletingOld] = useState(false)
   const [waiting, setWaiting] = useState<string[]>([])
-  const can = actions(igloo.status)
+  const can = actions(igloo.status, !!igloo.waiting)
   const size = sizeText(igloo.settings)
   const chosenSecrets = igloo.settings['secrets.secret_names']
   const hasSecrets = Array.isArray(chosenSecrets) && chosenSecrets.length > 0
+  const [fromEditor, setFromEditor] = useState(false)
+
+  useEffect(() => {
+    if (!deepLink) return
+    if (!editorActionOpen(deepLink, can)) {
+      setProblem(editorActionRefused(deepLink, igloo.name, igloo.status))
+      return
+    }
+    setFromEditor(true)
+    if (deepLink === 'finish') setFinishing(true)
+    else if (deepLink === 'settings') setEditing(true)
+    else setPoints(true)
+  }, [])
+  // What the deep-linked dialog sends is audited as coming from the editor, until it closes.
+  const open = fromEditor && (finishing || editing || points)
+  useEffect(() => (open ? tagSource('editor') : undefined), [open])
+  useEffect(() => {
+    if (fromEditor && !open) setFromEditor(false)
+  }, [open])
 
   const act = (what: Action) => {
     setDoing(what)
@@ -168,7 +216,21 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
           {blockedText(igloo.template_blocked_until, new Date())}
         </p>
       )}
-      {(igloo.status_detail || igloo.error) && (
+      {movedFrom && movedFrom.status !== 'deleting' && (
+        <div className="notice igloo__waiting" data-tour="igloo-moved">
+          <p>
+            Your work was copied from {movedFrom.name}. Check it, then delete {movedFrom.name}.
+          </p>
+          <Button onClick={() => setDeletingOld(true)} data-tour="igloo-delete-old">
+            Delete {movedFrom.name}
+          </Button>
+        </div>
+      )}
+      {igloo.status === 'quarantined' ? (
+        <p className="notice notice--error" data-tour="igloo-under-review">
+          {underReview}
+        </p>
+      ) : (igloo.status_detail || igloo.error) && (
         <p className={igloo.error ? 'notice notice--error' : 'igloo__detail'}>{igloo.error || `${igloo.status_detail}…`}</p>
       )}
       {problem && (
@@ -180,6 +242,16 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
         <p className="igloo__detail" role="status">
           {done}
         </p>
+      )}
+      {igloo.waiting && (
+        <div className="notice igloo__waiting" role="status" data-tour="igloo-waiting">
+          <p>
+            {igloo.waiting.reason} {waitText(igloo.waiting.position, igloo.waiting.until)}
+          </p>
+          <Button loading={doing === 'cancel-wait'} onClick={() => act('cancel-wait')} data-tour="igloo-cancel-wait">
+            {igloo.waiting.action === 'create' ? 'Cancel' : 'Stop waiting'}
+          </Button>
+        </div>
       )}
       {waiting.length > 0 && igloo.status === 'running' && (
         <div className="notice igloo__waiting" role="status" data-tour="igloo-restart-needed">
@@ -202,11 +274,26 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
             href={`/api/igloos/${igloo.id}/open`}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`Open ${igloo.name} in a new tab`}
+            aria-label={`Open ${igloo.name} in ${appName(igloo.apps[0]?.app ?? 'vscode')} in a new tab`}
             data-tour="igloo-open"
           >
             Open
           </ButtonLink>
+        )}
+        {can.open && igloo.apps.length > 1 && (
+          <details className="igloo__apps" data-tour="igloo-open-apps">
+            <summary className="btn btn--ghost">Other apps</summary>
+            <ul aria-label={`Other apps in ${igloo.name}`}>
+              {igloo.apps.slice(1).map((a) => (
+                <li key={a.app}>
+                  <a href={`/api/igloos/${igloo.id}/open?app=${a.app}`} target="_blank" rel="noopener noreferrer">
+                    {appName(a.app)}
+                    {a.state === 'down' && <span className="igloo__app-down"> (not running)</span>}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
         {can.finish && (
           <Button icon="check" onClick={() => setFinishing(true)} data-tour="igloo-finish">
@@ -216,6 +303,16 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
         {can.stop && (
           <Button icon="stop" loading={doing === 'stop'} onClick={() => act('stop')} data-tour="igloo-stop">
             Stop
+          </Button>
+        )}
+        {igloo.status === 'running' && (
+          <Button variant="ghost" loading={doing === 'patch'} onClick={() => act('patch')} data-tour="igloo-patch">
+            Patch now
+          </Button>
+        )}
+        {['running', 'stopped', 'saved'].includes(igloo.status) && igloo.template_update && (
+          <Button variant="ghost" onClick={() => setMoving(true)} data-tour="igloo-move">
+            Move to new version
           </Button>
         )}
         {can.stop && hasSecrets && (
@@ -269,6 +366,27 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
           }}
         />
       )}
+      {moving && (
+        <MoveIgloo
+          igloo={igloo}
+          taken={taken}
+          onClose={() => setMoving(false)}
+          onMoved={() => {
+            setMoving(false)
+            onMoved()
+          }}
+        />
+      )}
+      {deletingOld && movedFrom && (
+        <DeleteIgloo
+          igloo={movedFrom}
+          onClose={() => setDeletingOld(false)}
+          onDeleted={(i) => {
+            setDeletingOld(false)
+            onChanged(i)
+          }}
+        />
+      )}
       {deleting && (
         <DeleteIgloo
           igloo={igloo}
@@ -280,6 +398,59 @@ function IglooCard({ igloo, onChanged }: { igloo: Igloo; onChanged: (i: Igloo) =
         />
       )}
     </Card>
+  )
+}
+
+/**
+ * Move to new template (spec §12.7): a new igloo from the newer version with
+ * the same settings, into which Iglu copies the work folder.
+ */
+function MoveIgloo({ igloo, taken, onClose, onMoved }: { igloo: Igloo; taken: string[]; onClose: () => void; onMoved: () => void }) {
+  const [name, setName] = useState(() => moveName(igloo.name, taken))
+  const [sending, setSending] = useState(false)
+  const [problem, setProblem] = useState('')
+  // One key for one move: a retry after a dropped answer is not a second igloo.
+  const key = useRef(crypto.randomUUID())
+  const move = () => {
+    setSending(true)
+    setProblem('')
+    sendJSON<Igloo>('POST', `/api/igloos/${igloo.id}/move`, { name: name.trim() }, { 'Idempotency-Key': key.current }).then(onMoved, (e: ApiError) => {
+      setSending(false)
+      key.current = crypto.randomUUID()
+      setProblem(e.detail || 'Unable to move it. Check your connection and try again.')
+    })
+  }
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Move ${igloo.name} to ${igloo.template_id} ${igloo.template_update}?`}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" loading={sending} disabled={name.trim() === ''} onClick={move} data-tour="igloo-move-confirm">
+            Move
+          </Button>
+        </>
+      }
+    >
+      <p>
+        Iglu makes a new igloo from the newer version with the same settings, and copies your work folder into it, repositories included. Tools you installed and
+        files outside the work folder don’t move.
+      </p>
+      <p>
+        {igloo.status === 'running'
+          ? `Keep ${igloo.name} running until the copy is done: changes you make meanwhile may be left behind.`
+          : `Iglu starts ${igloo.name} only to copy its work folder, then stops it again.`}{' '}
+        {igloo.name} stays as it is until you delete it.
+      </p>
+      <TextField label="Name of the new igloo" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" spellCheck={false} />
+      {problem && (
+        <p className="notice notice--error" role="alert">
+          {problem}
+        </p>
+      )}
+    </Dialog>
   )
 }
 

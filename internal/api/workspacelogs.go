@@ -12,6 +12,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 )
 
@@ -81,7 +82,13 @@ func (s *Server) StreamWorkspaceLogs(ctx context.Context, request StreamWorkspac
 		details["since"] = since.UTC().Format(time.RFC3339)
 	}
 	s.record(ctx, audit.Event{Action: "workspace_logs.open", TargetType: "igloo", TargetID: ig.ID.String(), Outcome: audit.Success, Details: details})
+	s.streamUnit(ctx, ig, unit, since)
+	return nil, nil
+}
 
+// streamUnit writes one unit's journal from inside ig as JSON lines until
+// the agent's stream ends, the reader leaves or an hour passes.
+func (s *Server) streamUnit(ctx context.Context, ig igloos.Igloo, unit string, since time.Time) {
 	x := ctx.Value(exchangeKey{}).(exchange)
 	rc := http.NewResponseController(x.w)
 	x.w.Header().Set("Content-Type", "application/x-ndjson")
@@ -99,7 +106,7 @@ func (s *Server) StreamWorkspaceLogs(ctx context.Context, request StreamWorkspac
 	}
 	streamCtx, cancel := context.WithTimeout(ctx, workspaceLogsFor)
 	defer cancel()
-	err = s.igloos.WorkspaceLogs(streamCtx, ig, unit, since, write)
+	err := s.igloos.WorkspaceLogs(streamCtx, ig, unit, since, write)
 	if err != nil && streamCtx.Err() == nil {
 		slog.WarnContext(ctx, "a workspace log stream ended", "event", "workspace_logs.failed", "error", err.Error())
 		msg := "The igloo's agent stopped answering."
@@ -109,5 +116,4 @@ func (s *Server) StreamWorkspaceLogs(ctx context.Context, request StreamWorkspac
 		}
 		_ = write(agentapi.LogLine{TS: time.Now().UTC(), Level: "ERROR", Unit: unit, Msg: msg})
 	}
-	return nil, nil
 }

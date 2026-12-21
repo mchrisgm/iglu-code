@@ -246,7 +246,7 @@ func (p *Provider) addAzureDevOps(ctx context.Context, now *identity.Refreshed, 
 	if rt == "" {
 		rt = old
 	}
-	got, err := p.redeem(ctx, rt, AzureDevOpsScope)
+	got, err := p.ResourceToken(ctx, rt, AzureDevOpsScope)
 	if err != nil {
 		slog.Warn("entra: no Azure DevOps token", "event", "entra.ado_token_failed", "error", err.Error())
 		return
@@ -257,22 +257,25 @@ func (p *Provider) addAzureDevOps(ctx context.Context, now *identity.Refreshed, 
 	}
 }
 
-// redeem asks for an access token of scope with a refresh token. Microsoft's
-// invalid_grant is identity.ErrRevoked; only its error number is kept, as
-// the rest of the text is Microsoft's.
-func (p *Provider) redeem(ctx context.Context, refreshToken, scope string) (identity.Refreshed, error) {
+// ResourceToken redeems the refresh token for an access token to another
+// resource the person consented to, such as Azure DevOps or Azure SQL for a
+// data source (spec §8.2 entra_token, §10). The answer's RefreshToken, when
+// not empty, replaces the one held. Microsoft's invalid_grant is
+// identity.ErrRevoked; only its error number is kept, as the rest of the
+// text is Microsoft's.
+func (p *Provider) ResourceToken(ctx context.Context, refreshToken, scope string) (identity.Refreshed, error) {
 	form := url.Values{
 		"grant_type": {"refresh_token"}, "refresh_token": {refreshToken}, "scope": {scope + " " + oidc.ScopeOfflineAccess},
 		"client_id": {p.oauth.ClientID}, "client_secret": {p.oauth.ClientSecret},
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.oauth.Endpoint.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return identity.Refreshed{}, err
+		return identity.Refreshed{}, fmt.Errorf("entra: token for %s: %w", scope, err)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	res, err := p.client.Do(req)
 	if err != nil {
-		return identity.Refreshed{}, err
+		return identity.Refreshed{}, fmt.Errorf("entra: token for %s: %w", scope, err)
 	}
 	defer func() { _ = res.Body.Close() }()
 	var got struct {
@@ -285,13 +288,11 @@ func (p *Provider) redeem(ctx context.Context, refreshToken, scope string) (iden
 	err = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&got)
 	switch {
 	case got.Error == "invalid_grant":
-		return identity.Refreshed{}, fmt.Errorf("entra: refused (invalid_grant %s): %w", stsCode.FindString(got.Description), identity.ErrRevoked)
+		return identity.Refreshed{}, fmt.Errorf("entra: token for %s refused (invalid_grant %s): %w", scope, stsCode.FindString(got.Description), identity.ErrRevoked)
 	case err != nil || res.StatusCode != http.StatusOK || got.AccessToken == "":
-		return identity.Refreshed{}, fmt.Errorf("entra: no token: status %d, error %q %s", res.StatusCode, got.Error, stsCode.FindString(got.Description))
+		return identity.Refreshed{}, fmt.Errorf("entra: no token for %s: status %d, error %q %s", scope, res.StatusCode, got.Error, stsCode.FindString(got.Description))
 	}
-	return identity.Refreshed{
-		AccessToken: got.AccessToken, AccessExpiry: time.Now().Add(time.Duration(got.ExpiresIn) * time.Second), RefreshToken: got.RefreshToken,
-	}, nil
+	return identity.Refreshed{AccessToken: got.AccessToken, AccessExpiry: time.Now().Add(time.Duration(got.ExpiresIn) * time.Second), RefreshToken: got.RefreshToken}, nil
 }
 
 // directory asks Microsoft Graph, as the person, what the firm's directory

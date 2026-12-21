@@ -19,31 +19,51 @@ import (
 
 // The kinds of notice. More arrive with the features that send them.
 const (
-	AccessRequestPending = "access_request.pending"
-	AccessRequestDecided = "access_request.decided"
-	ChangeRequestPending = "change_request.pending"
-	ChangeRequestDecided = "change_request.decided"
-	AccessReviewDue      = "access_review.due"
-	RoleActivated        = "role.activated"
-	RoleExpiring         = "role.expiring"
-	GrantExpiring        = "grant.expiring"
-	SecretExpiring       = "secret.expiring"
-	AuditChainBroken     = "alert.audit_chain"
-	BreakGlassUsed       = "alert.break_glass"
-	TemplateVulnerable   = "alert.template_vulnerable"
-	ChangeApprovalAlert  = "alert.change_approval"
-	IglooReady           = "igloo.ready"
-	IglooError           = "igloo.error"
-	IglooTightened       = "igloo.settings_tightened"
-	IglooRestartNeeded   = "igloo.restart_needed"
-	IglooExpiring        = "igloo.expiring"
-	IglooTemplateBlocked = "igloo.template_blocked"
-	IglooUpdateAvailable = "igloo.update_available"
-	IglooCloneFailed     = "igloo.clone_failed"
-	IglooIdleSoon        = "igloo.idle_soon"
-	IglooIdleStopped     = "igloo.idle_stopped"
-	IglooAdminMessage    = "igloo.admin_message"
-	IglooWorkspaceLogs   = "igloo.workspace_logs"
+	AccessRequestPending  = "access_request.pending"
+	AccessRequestDecided  = "access_request.decided"
+	DataRequestPending    = "data_request.pending"
+	DataRequestDecided    = "data_request.decided"
+	DataGrantChanged      = "data_grant.changed"
+	DataAttachmentChanged = "data_attachment.changed"
+	ChangeRequestPending  = "change_request.pending"
+	ChangeRequestDecided  = "change_request.decided"
+	AccessReviewDue       = "access_review.due"
+	RoleActivated         = "role.activated"
+	RoleExpiring          = "role.expiring"
+	GrantExpiring         = "grant.expiring"
+	SecretExpiring        = "secret.expiring"
+	AuditChainBroken      = "alert.audit_chain"
+	BreakGlassUsed        = "alert.break_glass"
+	TemplateVulnerable    = "alert.template_vulnerable"
+	ChangeApprovalAlert   = "alert.change_approval"
+	DriveUnavailable      = "alert.drive_unavailable"
+	IglooReady            = "igloo.ready"
+	IglooError            = "igloo.error"
+	IglooTightened        = "igloo.settings_tightened"
+	IglooRestartNeeded    = "igloo.restart_needed"
+	IglooExpiring         = "igloo.expiring"
+	IglooTemplateBlocked  = "igloo.template_blocked"
+	IglooUpdateAvailable  = "igloo.update_available"
+	IglooPatched          = "igloo.patched"
+	IglooMoved            = "igloo.moved"
+	IglooCloneFailed      = "igloo.clone_failed"
+	IglooRuntimeFallback  = "igloo.runtime_fallback"
+	IglooRuntimeBlocked   = "igloo.runtime_blocked"
+	IglooIdleSoon         = "igloo.idle_soon"
+	IglooIdleStopped      = "igloo.idle_stopped"
+	IglooAdminMessage     = "igloo.admin_message"
+	IglooWorkspaceLogs    = "igloo.workspace_logs"
+	IglooEmergencyStop    = "igloo.emergency_stop"
+	SiteChanged           = "site.changed"
+	SiteExpiring          = "site.expiring"
+	SiteInspected         = "site.inspected"
+	IglooAdmission        = "igloo.admission"
+	IglooFinishAsked      = "igloo.finish_asked"
+	CrossingPending       = "barrier.crossing_pending"
+	CrossingDecided       = "barrier.crossing_decided"
+	BarrierAttempts       = "alert.barrier_attempts"
+	BarrierReport         = "barrier.report"
+	GroupQuotaHigh        = "alert.group_quota"
 )
 
 // Kind describes one kind of notice for the mute settings.
@@ -58,6 +78,10 @@ type Kind struct {
 var Kinds = []Kind{
 	{AccessRequestPending, "Access requests waiting for your decision", false},
 	{AccessRequestDecided, "Decisions on your access requests", false},
+	{DataRequestPending, "Data access requests waiting for your decision", false},
+	{DataRequestDecided, "Decisions on your data access requests", false},
+	{DataGrantChanged, "Data access an owner gives you or takes away", false},
+	{DataAttachmentChanged, "Data that stops or starts working in your igloos", false},
 	{ChangeRequestPending, "Changes waiting for your approval", false},
 	{ChangeRequestDecided, "Decisions on the changes you proposed", false},
 	{AccessReviewDue, "Access reviews waiting for your decisions", false},
@@ -72,15 +96,31 @@ var Kinds = []Kind{
 	{IglooExpiring, "An igloo about to reach its lifetime", false},
 	{IglooTemplateBlocked, "An igloo built from a blocked template", false},
 	{IglooUpdateAvailable, "A newer template version for an igloo", false},
+	{IglooPatched, "Security updates installed in an igloo, or not", false},
+	{IglooMoved, "A work folder copied to a new igloo, or not", false},
 	{IglooCloneFailed, "A repository that could not be cloned", false},
+	{IglooRuntimeFallback, "A repository pinning a language version that is not allowed", false},
+	{IglooRuntimeBlocked, "A blocked language version in an igloo, and its switch", false},
 	{IglooIdleSoon, "An idle igloo about to be stopped", false},
 	{IglooIdleStopped, "An igloo stopped for being idle", false},
 	{IglooAdminMessage, "Messages from administrators about your igloos", false},
 	{IglooWorkspaceLogs, "An administrator reading your igloo's logs", true},
+	{IglooEmergencyStop, "An emergency stop of your igloos", true},
+	{SiteChanged, "A hosted site narrowed, suspended or taken offline", false},
+	{SiteExpiring, "A hosted site about to end", false},
+	{SiteInspected, "An administrator opening your hosted site", true},
+	{IglooAdmission, "An igloo that waited too long for capacity", false},
+	{IglooFinishAsked, "A team's owner asking you to finish in an igloo", false},
+	{CrossingPending, "Barrier crossings waiting for your decision", false},
+	{CrossingDecided, "Decisions on your barrier crossings", false},
+	{BarrierAttempts, "Someone stopped by information barriers more than 3 times in a day", false},
+	{BarrierReport, "People on both sides of a barrier when it is switched on", false},
+	{GroupQuotaHigh, "A team you look after using 90% of a pooled quota for an hour", false},
 	{TemplateVulnerable, "A template version deprecated after a vulnerability scan", false},
 	{AuditChainBroken, "A broken audit chain", true},
 	{BreakGlassUsed, "The break-glass account switched on or used", true},
 	{ChangeApprovalAlert, "Unreviewed emergency changes, or too few approvers", true},
+	{DriveUnavailable, "A network drive you own that stopped answering for 10 minutes", true},
 }
 
 func kind(id string) (Kind, bool) {

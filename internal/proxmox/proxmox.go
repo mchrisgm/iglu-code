@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,6 +45,9 @@ type API interface {
 	Start(ctx context.Context, node string, vmid int) (string, error)
 	// Shutdown asks the container to shut down, and stops it after timeout.
 	Shutdown(ctx context.Context, node string, vmid int, timeout time.Duration) (string, error)
+	// Stop stops the container at once, without a clean shutdown, and ends
+	// any shutdown task still running for it.
+	Stop(ctx context.Context, node string, vmid int) (string, error)
 	Snapshot(ctx context.Context, node string, vmid int, name, description string) (string, error)
 	// Rollback returns a container to a snapshot, stopping it first if it
 	// runs. On ZFS only the most recent snapshot can be rolled back to.
@@ -63,6 +67,10 @@ type API interface {
 	FirewallRules(ctx context.Context, node string, vmid int) ([]Rule, error)
 	AddFirewallRule(ctx context.Context, node string, vmid int, rule Rule) error
 	DeleteFirewallRule(ctx context.Context, node string, vmid int, pos int) error
+	// IPSet lists a cluster IPSet's entries, such as iglu_services (§7.2).
+	IPSet(ctx context.Context, name string) ([]IPSetEntry, error)
+	AddToIPSet(ctx context.Context, name string, entry IPSetEntry) error
+	DeleteFromIPSet(ctx context.Context, name, cidr string) error
 
 	// RRDData reads a container's statistics over a timeframe (hour, day or
 	// week), averaged over each sample's period, oldest first.
@@ -99,6 +107,12 @@ type Snapshot struct {
 	Description string
 	// Time is when it was taken; zero if Proxmox did not say.
 	Time time.Time
+}
+
+// IPSetEntry is one address or network in a cluster IPSet.
+type IPSetEntry struct {
+	CIDR    string `json:"cidr"`
+	Comment string `json:"comment,omitempty"`
 }
 
 // Rule is one firewall rule of a container. Empty fields match anything.
@@ -339,6 +353,12 @@ func (c *Client) Shutdown(ctx context.Context, node string, vmid int, timeout ti
 	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/status/shutdown", form)
 }
 
+// Stop implements API: POST status/stop, with overrule-shutdown so a
+// shutdown under way does not hold it up.
+func (c *Client) Stop(ctx context.Context, node string, vmid int) (string, error) {
+	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/status/stop", url.Values{"overrule-shutdown": {"1"}})
+}
+
 // Snapshot implements API.
 func (c *Client) Snapshot(ctx context.Context, node string, vmid int, name, description string) (string, error) {
 	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/snapshot", url.Values{"snapname": {name}, "description": {description}})
@@ -452,6 +472,27 @@ func (c *Client) AddFirewallRule(ctx context.Context, node string, vmid int, rul
 // DeleteFirewallRule implements API.
 func (c *Client) DeleteFirewallRule(ctx context.Context, node string, vmid int, pos int) error {
 	return c.call(ctx, http.MethodDelete, lxc(node, vmid)+"/firewall/rules/"+strconv.Itoa(pos), nil, nil)
+}
+
+// IPSet implements API.
+func (c *Client) IPSet(ctx context.Context, name string) ([]IPSetEntry, error) {
+	var out []IPSetEntry
+	err := c.call(ctx, http.MethodGet, "/cluster/firewall/ipset/"+url.PathEscape(name), nil, &out)
+	return out, err
+}
+
+// AddToIPSet implements API.
+func (c *Client) AddToIPSet(ctx context.Context, name string, entry IPSetEntry) error {
+	form := url.Values{"cidr": {entry.CIDR}}
+	if entry.Comment != "" {
+		form.Set("comment", entry.Comment)
+	}
+	return c.call(ctx, http.MethodPost, "/cluster/firewall/ipset/"+url.PathEscape(name), form, nil)
+}
+
+// DeleteFromIPSet implements API.
+func (c *Client) DeleteFromIPSet(ctx context.Context, name, cidr string) error {
+	return c.call(ctx, http.MethodDelete, "/cluster/firewall/ipset/"+url.PathEscape(name)+"/"+url.PathEscape(cidr), nil, nil)
 }
 
 // RRDData implements API.
@@ -605,4 +646,20 @@ func ParseVMIDRange(s string) (first, last int, err error) {
 		return 0, 0, fmt.Errorf("%q is not a VM id range such as 20000-29999 (ids run from 100, first not above last)", s)
 	}
 	return first, last, nil
+}
+
+// Tagged lists the container ids that carry a tag (spec §15.1: an emergency
+// stop by tag).
+func Tagged(ctx context.Context, api API, tag string) ([]int32, error) {
+	all, err := api.Resources(ctx, "vm")
+	if err != nil {
+		return nil, err
+	}
+	var out []int32
+	for _, r := range all {
+		if slices.Contains(strings.Split(r.Tags, ";"), tag) {
+			out = append(out, int32(r.VMID)) //nolint:gosec // Proxmox ids are below 1e9
+		}
+	}
+	return out, nil
 }

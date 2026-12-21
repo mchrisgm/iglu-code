@@ -132,3 +132,10 @@ export function changedSettings(defs: SettingDefinition[], before: Record<string
   const changed = defs.filter((d) => d.key in after && JSON.stringify(before[d.key]) !== JSON.stringify(after[d.key]))
   return { changed: changed.map((d) => d.label), restart: changed.filter((d) => d.restart === 'igloo').map((d) => d.label) }
 }
+
+/** Settings with `workspace.apps` cut to the apps the template ships (spec §12.15). */
+export function withShippedApps(settings: Record<string, unknown>, shipped: string[] | undefined): Record<string, unknown> {
+  const apps = settings['workspace.apps']
+  if (!shipped || !Array.isArray(apps)) return settings
+  return { ...settings, 'workspace.apps': apps.filter((a) => shipped.includes(String(a))) }
+}

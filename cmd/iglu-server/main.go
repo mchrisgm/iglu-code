@@ -30,13 +30,18 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/github"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/internalapi"
@@ -46,13 +51,16 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/ops"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/reminders"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
@@ -184,6 +192,8 @@ type config struct {
 	githubClientSecret string
 	// pveTokenSecret is the Proxmox API token's secret (spec §12.1).
 	pveTokenSecret string
+	// dataAWS is Iglu's own AWS key for S3 sources' roles (spec §8.6).
+	dataAWS datasources.AWSKeys
 	// roleMap gives built-in roles to Entra groups at the first start
 	// (spec §4.1).
 	roleMap []roles.RoleMapEntry
@@ -204,9 +214,45 @@ type config struct {
 	egressBytesPerSecond float64
 	// metrics says who may read /metrics (spec §19.2).
 	metrics api.MetricsAccess
+	// hosts finds each Proxmox node's iglu-hostd (spec §8.5); nil when none
+	// is configured.
+	hosts hostapi.Hosts
+	// hostFake is mock mode's in-memory helper, so its binds reach the
+	// mock Proxmox configuration.
+	hostFake *hostapi.Fake
+	// shortNameAddr, when set, is the plain-HTTP listener that sends bare
+	// site names to their full HTTPS names (spec §2, §24.4).
+	shortNameAddr string
 	// keyVaultURL is the Key Vault Iglu reads secrets from (spec §12.10);
 	// empty when none is configured.
 	keyVaultURL string
+}
+
+// hostdConfig reads where each node's iglu-hostd listens and the certificates
+// Iglu calls it with (spec §8.5). Mock mode uses an in-memory helper.
+func hostdConfig(cfg *config, getenv func(string) string) []string {
+	if cfg.mock {
+		cfg.hostFake = hostapi.NewFake()
+		cfg.hosts = cfg.hostFake.Hosts()
+		return nil
+	}
+	nodes, err := hostapi.ParseNodes(getenv("IGLU_HOSTD_NODES"))
+	if err != nil {
+		return []string{"IGLU_HOSTD_NODES: " + err.Error() + " (use node=management IP pairs such as pve1=10.0.10.11, separated by commas)"}
+	}
+	if len(nodes) == 0 {
+		return nil
+	}
+	ca, cert, key := getenv("IGLU_HOSTD_CA"), getenv("IGLU_HOSTD_CERT"), getenv("IGLU_HOSTD_KEY")
+	if ca == "" || cert == "" || key == "" {
+		return []string{"IGLU_HOSTD_CA, IGLU_HOSTD_CERT and IGLU_HOSTD_KEY must name ca.crt, iglu.crt and iglu.key from scripts/install-hostd.sh when IGLU_HOSTD_NODES is set"}
+	}
+	pool, pair, err := hostapi.LoadTLS(ca, cert, key)
+	if err != nil {
+		return []string{"iglu-hostd certificates: " + err.Error()}
+	}
+	cfg.hosts = hostapi.Dial(nodes, pool, pair)
+	return nil
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
@@ -229,6 +275,8 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	cfg.entraPushClientSecret = getenv("IGLU_ENTRA_PUSH_CLIENT_SECRET")
 	cfg.githubClientSecret = getenv("IGLU_GITHUB_CLIENT_SECRET")
 	cfg.pveTokenSecret = getenv("IGLU_PVE_TOKEN_SECRET")
+	// Iglu's own AWS key, which assumes S3 sources' roles (spec §8.6).
+	cfg.dataAWS = datasources.AWSKeys{AccessKeyID: getenv("IGLU_DATA_AWS_ACCESS_KEY_ID"), SecretAccessKey: getenv("IGLU_DATA_AWS_SECRET_ACCESS_KEY")}
 	switch raw := getenv("IGLU_BASE_URL"); {
 	case raw != "":
 		origin, err := baseOrigin(raw, cfg.mock || cfg.insecureDev)
@@ -242,6 +290,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		problems = append(problems, "IGLU_BASE_URL is not set (the address people open Iglu at, such as https://iglu.firm.example)")
 	}
 	problems = append(problems, workspaceConfig(&cfg, getenv)...)
+	cfg.shortNameAddr = getenv("IGLU_SHORT_NAME_ADDR")
 	switch spec := getenv("IGLU_ENC_KEYS"); {
 	case spec != "":
 		keys, err := keyring.Parse(spec)
@@ -318,6 +367,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		}
 		cfg.keyVaultURL = u
 	}
+	problems = append(problems, hostdConfig(&cfg, getenv)...)
 	cfg.metrics.Token = getenv("METRICS_TOKEN")
 	if t := cfg.metrics.Token; t != "" && len(t) < 32 {
 		problems = append(problems, "METRICS_TOKEN must be at least 32 characters (make one with: openssl rand -hex 32)")
@@ -341,7 +391,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 }
 
 // metricsState reads what the /metrics gauges show (spec §19.2).
-func metricsState(records *igloos.Service, monitor *workers.Monitor, checks map[string]api.Check) func(context.Context) (metrics.State, error) {
+func metricsState(records *igloos.Service, pools *quotas.Service, room *capacity.Service, limits func() capacity.Limits, monitor *workers.Monitor, checks map[string]api.Check) func(context.Context) (metrics.State, error) {
 	return func(ctx context.Context) (metrics.State, error) {
 		var state metrics.State
 		if records != nil {
@@ -358,14 +408,20 @@ func metricsState(records *igloos.Service, monitor *workers.Monitor, checks map[
 		for name, err := range api.RunChecks(ctx, checks) {
 			state.Ready[name] = err == nil
 		}
-		return state, nil
+		var err error
+		if state.GroupQuotas, err = pools.GroupRatios(ctx); err != nil {
+			return state, err
+		}
+		now, err := room.Now(ctx, limits())
+		state.CapacityCommitted, state.HostUsage = now.Ratios()
+		return state, err
 	}
 }
 
 // statusPage reads what the status page shows (spec §19.6): the readiness
 // checks, the workers, the compute nodes, external error rates and admins'
 // overrides.
-func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api.Check, store *status.Store, baseURL string) *status.Page {
+func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api.Check, store *status.Store, controls *ops.Service, baseURL string) *status.Page {
 	src := status.Sources{
 		Checks: func(ctx context.Context) map[string]error { return api.RunChecks(ctx, checks) },
 		Workers: func() []status.Worker {
@@ -381,6 +437,17 @@ func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api
 		Days:      store.Days,
 		External:  metrics.External,
 		BaseURL:   baseURL,
+		Freezes: func(ctx context.Context) ([]string, error) {
+			all, err := controls.Freezes(ctx)
+			var in []string
+			for _, f := range all {
+				// A freeze on named people is theirs alone, not the service's.
+				if f.InForce(time.Now()) && f.Scope != ops.ScopeUsers {
+					in = append(in, f.Message)
+				}
+			}
+			return in, err
+		},
 	}
 	if pve != nil {
 		src.Nodes = func(ctx context.Context) ([]status.Node, error) {
@@ -482,8 +549,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err := seedMockOrganisation(ctx, pool, cfg.keys); err != nil {
 			return err
 		}
+		// Browsers resolve every *.localhost name to this computer (RFC 6761).
+		if err := store.New(pool).SeedSetting(ctx, store.SeedSettingParams{Key: "hosting.web_zone", ValueJson: []byte(`"apps.localhost"`)}); err != nil {
+			return err
+		}
 	}
 	config := settings.New(pool)
+	room := capacity.New(pool) // the cluster's sampled capacity (spec §12.9)
 	if problems := config.Seed(ctx, os.Getenv); len(problems) > 0 {
 		return fmt.Errorf("configuration problems: %s", strings.Join(problems, "; "))
 	}
@@ -606,7 +678,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return access.Holders(ctx, roles.Permission(p))
 	}}.Once)
 	var iglooRecords *igloos.Service
+	var dataBroker *datasources.Broker // the igloos' data broker, once they are set up
 	var liveConsole *live.Sampler
+	dataCatalog, dataAccess := datasources.NewCatalog(pool, dataNetworks(config)), datasources.NewAccess(pool)
+	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode}
+	// One instance: credentials kept for a session live in its memory, for the broker.
+	dataCreds := datasources.NewCredentials(pool, cfg.keys)
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
 	startIgloos := func() {}
@@ -624,6 +701,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 	}
+	controls := ops.New(pool)
+	controls.Audit, controls.Notices = auditLog, notices
 	if pve != nil {
 		var vmids string
 		if err := config.Decode("cluster.pve_vmid_range", &vmids); err != nil {
@@ -632,11 +711,27 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		first, last, _ := proxmox.ParseVMIDRange(vmids) // checked by connectProxmox
 		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		iglooRecords.Settings = config
+		iglooRecords.Frozen = controls.Frozen
+		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
+		iglooRecords.BaseURL = cfg.baseURL
 		liveConsole = liveSampler(pool, pve, monitor)
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
 		iglooRecords.Personal = secrets.NewPersonal(pool, cfg.keys)
+		iglooRecords.Data = &datasources.Broker{Checker: dataCheck, Credentials: dataCreds, Vault: vault,
+			Roles: datasources.STS{Client: &http.Client{Timeout: 15 * time.Second}}, AWS: cfg.dataAWS}
+		if cfg.mock {
+			iglooRecords.Data.Roles = mockRoles{}
+			iglooRecords.Data.AWS = mockAWS
+		}
+		dataBroker = iglooRecords.Data
+		if cfg.hosts != nil {
+			iglooRecords.Drives = &datasources.Drives{Hosts: cfg.hosts, Broker: dataBroker}
+			if fake, ok := pve.(*proxmox.Fake); ok && cfg.hostFake != nil {
+				cfg.hostFake.OnBind = mockBinds(fake)
+			}
+		}
 		var pvePool, storage string
 		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
 			return err
@@ -645,13 +740,24 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			if err := registerMockTemplate(ctx, pool); err != nil {
 				return err
 			}
+			if err := seedMockRuntimes(ctx, pool); err != nil {
+				return err
+			}
 		}
 		// Igloos enrol and fetch credentials on the internal listener (spec §12.3).
 		internal, err := listenInternal(ctx, pool, cfg.keys, cfg.mock, iglooNet.Internal)
 		if err != nil {
 			return err
 		}
-		_, internalHandler := internalapi.New(iglooRecords)
+		internalSrv, internalHandler := internalapi.New(iglooRecords)
+		runtimeStore := runtimes.New(pool)
+		internalSrv.Artifact = func(ctx context.Context, sha256 string) (string, error) {
+			var dir string
+			if err := config.Decode("runtimes.store_dir", &dir); err != nil {
+				return "", err
+			}
+			return runtimeStore.Artifact(ctx, dir, sha256)
+		}
 		go func() {
 			if err := serve(ctx, internal, internalHandler); err != nil {
 				slog.Error("the internal listener stopped", "event", "server.internal_listener_stopped", "error", err.Error())
@@ -663,10 +769,17 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 		usage := &egress.Usage{}
-		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents), Denied: egress.AuditDenied(auditLog), Usage: usage,
+		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents, dataCheck.Proxied), Denied: egress.AuditDenied(auditLog), Usage: usage,
 			Decided:  egress.DecisionLog(api.NewLogger(egressLogs), egressLogRate),
 			MaxConns: cfg.egressMaxConns, BytesPerSecond: cfg.egressBytesPerSecond}
-		flushUsage := usage.Flush(egress.WriteUsage(store.New(pool)))
+		dataActivity := datasources.NewActivity(pool, dataCheck)
+		writeUsage := egress.WriteUsage(store.New(pool))
+		flushUsage := usage.Flush(func(ctx context.Context, rows []egress.UsageRow) error {
+			if err := writeUsage(ctx, rows); err != nil {
+				return err
+			}
+			return dataActivity.FromProxy(ctx, rows) // what went to proxied data sources (§8.7)
+		})
 		go func() {
 			monitor.Every(ctx, "egress-usage", time.Minute, nil, flushUsage)
 			// shortcut: the last minute's counts on the way out, best effort: nothing waits for it, so the pool may close first and lose them.
@@ -693,6 +806,21 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		// Running igloos follow their settings and their owners' entitlements
 		// (spec §12.5): every minute, and at once when entitlements change.
 		reconciler := igloos.NewReconciler(iglooRecords, iglooNet, ents, notices)
+		reconciler.Data = &datasources.Delivery{Checker: dataCheck, Allowed: dataNetworks(config)}
+		if cfg.mock {
+			reconciler.Data.Resolve = mockResolve
+		}
+		reconciler.Hosts = cfg.hosts
+		reconciler.Activity = dataActivity
+		if cfg.hosts != nil {
+			reconciler.Flush = func(ctx context.Context, node string, f hostapi.Flows) error {
+				h, err := cfg.hosts.For(node)
+				if err != nil {
+					return err
+				}
+				return h.FlushFlows(ctx, f)
+			}
+		}
 		ents.Changed = reconciler.Wake
 		if cfg.mock {
 			iglooRecords.Dial = mockDial
@@ -710,6 +838,18 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			// an igloo this instance is building.
 			go func() {
 				recoverIgloos(ctx, iglooRecords)
+				// A stop a restart interrupted carries on (spec §15.1).
+				go controls.Resume(ctx)
+				// Requests waiting for capacity get in as it frees (spec §5.8, §12.9).
+				go monitor.Every(ctx, "admission", 15*time.Second, nil, iglooRecords.AdmitWaiting)
+				// The cluster's size and what igloos take of it, every minute (spec §12.9).
+				sampled := storage
+				if cfg.mock && sampled == "" {
+					sampled = proxmox.FakeStorage // mock mode sets no storage; the fake's disks live here
+				}
+				go monitor.Every(ctx, "capacity-samples", time.Minute, nil, func(ctx context.Context) error {
+					return room.Sample(ctx, pve.Resources, sampled, time.Now())
+				})
 				provisioner.Run(ctx)
 				monitor.Every(ctx, "reconciler", time.Minute, reconciler.Woken(), reconciler.Pass)
 			}()
@@ -807,6 +947,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			refreshers[name] = r
 		}
 	}
+	if iglooRecords != nil && iglooRecords.Data != nil {
+		iglooRecords.Data.Tokens = entraTokens{sessions, refreshers}
+	}
 	refreshCtx, stopRefresh := context.WithCancel(ctx)
 	refreshed := make(chan struct{})
 	go func() {
@@ -862,6 +1005,14 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	checks["workers"] = monitor.Check
 	workspaces := workspace.New(pool, sessions, cfg.workspace)
+	workspaces.Record = func(ctx context.Context, e audit.Event) {
+		if ip := api.ClientIP(ctx); ip.IsValid() {
+			e.Actor.IP = ip.String()
+		}
+		if err := auditLog.Write(ctx, e); err != nil {
+			slog.ErrorContext(ctx, "a workspace app session was not audited", "event", "workspace.audit_failed", "error", err.Error())
+		}
+	}
 	workspaces.Hosting = func(ctx context.Context, userID string) bool {
 		held, err := ents.For(ctx, userID)
 		if err != nil {
@@ -870,11 +1021,38 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return string(held["hosting.enabled"].Value) == "true"
 	}
+	sites := newSites(pool, cfg.keys, config, ents, auditLog, notices)
+	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor)
+	catalogue := runtimes.New(pool)
+	catalogue.Scanner = scanRuntime
 	if cfg.mock {
 		workspaces.Upstream = workspace.Mock
+		if err := mockRuntimeImports(ctx, config, catalogue); err != nil {
+			return err
+		}
 	}
+	exporter := &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
+		Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
+		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
+		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), DataSources: dataCatalog, Reviews: reviews, Entitlements: ents}
+	// The nightly configuration backup (spec §13.4), when a folder is set.
+	go monitor.Every(ctx, "config-backup", 15*time.Minute, nil, func(ctx context.Context) error {
+		var dir string
+		keep := 90
+		if err := config.Decode("configio.backup_path", &dir); err != nil {
+			return err
+		}
+		if err := config.Decode("configio.backup_retention_days", &keep); err != nil {
+			return err
+		}
+		path, err := exporter.BackUpDaily(ctx, dir, keep)
+		if path != "" {
+			slog.Info("configuration backed up", "event", "config.backup", "path", path)
+		}
+		return err
+	})
 	statusStore := status.NewStore(pool)
-	statusNow := statusPage(pve, monitor, checks, statusStore, cfg.baseURL)
+	statusNow := statusPage(pve, monitor, checks, statusStore, controls, cfg.baseURL)
 	// Each minute counts towards the page's 90 days of history (spec §19.6).
 	go monitor.Every(ctx, "status-history", time.Minute, nil, func(ctx context.Context) error {
 		st, err := statusNow.Current(ctx)
@@ -895,12 +1073,18 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return status.Export(dir, st, cfg.baseURL)
 	})
+	// Pooled quotas are sampled for the group page's history and the 90% rule (spec §5.8).
+	pools := quotas.New(pool)
+	go monitor.Every(ctx, "quota-samples", 5*time.Minute, nil, func(ctx context.Context) error {
+		return pools.Sample(ctx, time.Now(), notices)
+	})
 	app := api.New(api.Config{
 		Status:          statusNow,
 		StatusStore:     statusStore,
+		Ops:             controls,
 		Checks:          checks,
 		Workers:         monitor,
-		Metrics:         metrics.New(metricsState(iglooRecords, monitor, checks)).Handler(),
+		Metrics:         metrics.New(metricsState(iglooRecords, pools, room, func() capacity.Limits { return capacity.LimitsFrom(config) }, monitor, checks)).Handler(),
 		MetricsAccess:   cfg.metrics,
 		TrustedProxies:  func() []netip.Prefix { return trustedProxies(config) },
 		UI:              webui.Files(),
@@ -909,31 +1093,38 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Settings:        config,
 		Environment:     api.Environment(os.Getenv),
 		Groups:          groups.New(pool),
+		Quotas:          pools,
+		Capacity:        room,
 		Policies:        policies.New(pool),
 		EgressSets:      egress.NewSets(pool),
+		Barriers:        barriers.New(pool, groups.New(pool)),
 		Registries:      packages.NewRegistries(pool),
+		DataSources:     dataCatalog,
+		DataAccess:      dataAccess,
+		DataCredentials: dataCreds,
+		DataBroker:      dataBroker,
 		CABundles:       packages.NewCABundles(pool),
 		SecretsCatalog:  secrets.NewCatalog(pool),
 		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),
 		Profiles:        packages.NewProfiles(pool),
+		CodeQuality:     codequality.NewProfiles(pool),
+		Runtimes:        catalogue,
 		Overrides:       overrides.New(pool),
 		Changes:         changeRequests,
 		AccessRequests:  requests,
 		AccessReviews:   reviews,
-		Export: &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
-			Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
-			EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
-			CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: reviews, Entitlements: ents},
-		Audit:        auditLog,
-		Igloos:       iglooRecords,
-		Source:       repos,
-		PushApp:      pushApp,
-		Notify:       notices,
-		PlatformLogs: platformLogs,
-		EgressLogs:   egressLogs,
-		Entitlements: ents,
-		StepUpWindow: func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
-		Providers:    providers,
+		ForensicDir:     forensicDir(cfg.mock, os.Getenv),
+		Export:          exporter,
+		Audit:           auditLog,
+		Igloos:          iglooRecords,
+		Source:          repos,
+		PushApp:         pushApp,
+		Notify:          notices,
+		PlatformLogs:    platformLogs,
+		EgressLogs:      egressLogs,
+		Entitlements:    ents,
+		StepUpWindow:    func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
+		Providers:       providers,
 		AllowedProviders: func() []identity.Provider {
 			var allowed []identity.Provider
 			if err := config.Decode("identity.login_providers", &allowed); err != nil {
@@ -943,6 +1134,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return allowed
 		},
 		Workspace: workspaces,
+		Hosting:   sites,
 		Live:      liveConsole,
 		Done:      ctx.Done(),
 		Mock:      cfg.mock,
@@ -950,9 +1142,22 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// Workspace hosts never reach the API's routes, only the edge of its
 	// middleware: request ID, access log, recovery, rate limit (spec §20).
 	edge := api.Edge(workspaces, workspaceRatePerMinute, func() []netip.Prefix { return trustedProxies(config) })
+	// Sites come in on the same listener and go by Host header (spec §24.1).
+	sitesEdge := api.Edge(siteEdge, siteRatePerMinute, func() []netip.Prefix { return trustedProxies(config) })
+	if cfg.shortNameAddr != "" {
+		go func() {
+			if err := listenShortNames(ctx, cfg.shortNameAddr, siteEdge); err != nil {
+				slog.Error("the short-name listener stopped", "event", "hosting.short_names_failed", "error", err.Error())
+			}
+		}()
+	}
 	return serve(ctx, ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, _, ok := workspaces.Route(r); ok {
+		if _, _, _, ok := workspaces.Route(r); ok {
 			edge.ServeHTTP(w, r)
+			return
+		}
+		if siteEdge.Owns(r) {
+			sitesEdge.ServeHTTP(w, r)
 			return
 		}
 		app.ServeHTTP(w, r)
@@ -1085,4 +1290,32 @@ func signingKeys(pool *pgxpool.Pool, ring *keyring.Keyring, config *settings.Ser
 		return ref
 	}
 	return keys
+}
+
+// dataNetworks reads data.allowed_cidrs as it is now (spec §8.1). The
+// settings check refuses a value that is not a CIDR, so none is skipped in
+// practice; an unreadable setting allows no address.
+func dataNetworks(config *settings.Service) func() []netip.Prefix {
+	return func() []netip.Prefix {
+		var raw []string
+		if err := config.Decode("data.allowed_cidrs", &raw); err != nil {
+			return nil
+		}
+		out := make([]netip.Prefix, 0, len(raw))
+		for _, r := range raw {
+			if p, err := netip.ParsePrefix(r); err == nil {
+				out = append(out, p.Masked())
+			}
+		}
+		return out
+	}
+}
+
+// forensicDir is where forensic bundles go (spec §15.2): IGLU_FORENSIC_EXPORT_PATH,
+// or in mock mode a folder in the temporary directory, so make demo can export.
+func forensicDir(mock bool, getenv func(string) string) string {
+	if dir := getenv("IGLU_FORENSIC_EXPORT_PATH"); dir != "" || !mock {
+		return dir
+	}
+	return filepath.Join(os.TempDir(), "iglu-forensics")
 }

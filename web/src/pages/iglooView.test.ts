@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actions, blockedText, busy, deletable, lifetimeText, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText } from './iglooView'
+import { actions, blockedText, busy, editorAction, editorActionOpen, editorActionRefused, deletable, lifetimeText, moveName, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText, waitText } from './iglooView'
 
 describe('status', () => {
   it('words every status and marks running warm, error red', () => {
@@ -22,6 +22,9 @@ describe('status', () => {
     expect(actions('stopped')).toEqual({ edit: true, start: true, open: false, stop: false, finish: false, savePoints: true, remove: true })
     expect(actions('saved')).toEqual({ edit: true, start: true, open: false, stop: false, finish: false, savePoints: true, remove: true })
     expect(actions('running')).toEqual({ edit: true, start: false, open: true, stop: true, finish: true, savePoints: true, remove: true })
+    // Under review by IT: the owner can do nothing with it (spec §15.2).
+    expect(actions('quarantined')).toEqual({ edit: false, start: false, open: false, stop: false, finish: false, savePoints: false, remove: false })
+    expect(actions('stopped', true).start).toBe(false)
     expect(actions('creating')).toEqual({ edit: false, start: false, open: false, stop: false, finish: false, savePoints: false, remove: false })
     expect(actions('error')).toEqual({ edit: false, start: false, open: false, stop: false, finish: false, savePoints: false, remove: true })
   })
@@ -88,9 +91,45 @@ describe('save points', () => {
 describe('blockedText', () => {
   const now = new Date('2026-12-20T12:00:00Z')
   it('says when the igloo will be stopped', () => {
-    expect(blockedText('2027-01-03T00:00:00Z', now)).toMatch(/^Its template version is blocked\. It will be saved and stopped on .*2027.*\. Make a new igloo from a newer template before then\.$/)
+    expect(blockedText('2027-01-03T00:00:00Z', now)).toMatch(/^Its template version is blocked\. It will be saved and stopped on .*2027.*\. Move it to a newer version before then\.$/)
   })
   it('says it stays stopped once the grace period is over', () => {
-    expect(blockedText('2026-12-19T00:00:00Z', now)).toBe('Its template version is blocked, so it stays stopped. Make a new igloo from a newer template.')
+    expect(blockedText('2026-12-19T00:00:00Z', now)).toBe('Its template version is blocked, so it stays stopped. Move it to a newer version.')
+  })
+})
+
+describe('moveName', () => {
+  it('takes the first free number', () => {
+    expect(moveName('alpha', [])).toBe('alpha-2')
+    expect(moveName('alpha', ['alpha-2', 'alpha-3'])).toBe('alpha-4')
+  })
+  it('stays within 64 characters', () => {
+    const long = 'a'.repeat(63) + 'b'
+    expect(moveName(long, [])).toHaveLength(64)
+    expect(moveName(long, []).endsWith('-2')).toBe(true)
+  })
+})
+
+describe('editor deep links', () => {
+  it('opens only the dialogs it knows, and only from an editor', () => {
+    expect(editorAction(new URLSearchParams('igloo=a&action=finish&source=editor'))).toEqual({ igloo: 'a', action: 'finish' })
+    expect(editorAction(new URLSearchParams('igloo=a&action=save-points&source=editor'))).toEqual({ igloo: 'a', action: 'save-points' })
+    expect(editorAction(new URLSearchParams('igloo=a&action=delete&source=editor'))).toBeUndefined()
+    expect(editorAction(new URLSearchParams('igloo=a&action=finish'))).toBeUndefined()
+    expect(editorAction(new URLSearchParams('action=finish&source=editor'))).toBeUndefined()
+  })
+  it('follows the card buttons and says why not', () => {
+    expect(editorActionOpen('finish', actions('running'))).toBe(true)
+    expect(editorActionOpen('finish', actions('stopped'))).toBe(false)
+    expect(editorActionOpen('settings', actions('stopped'))).toBe(true)
+    expect(editorActionRefused('finish', 'risk-model', 'stopped')).toBe('You can’t finish work on risk-model while it is stopped.')
+  })
+})
+
+describe('waiting', () => {
+  it('says its place in the queue and when it gives up', () => {
+    const until = new Date(2026, 11, 21, 14, 30).toISOString()
+    expect(waitText(2, until)).toBe('Position 2 in the queue. It gives up at 14:30 if no room frees up.')
+    expect(waitText(0, until)).toBe('It gives up at 14:30 if no room frees up.')
   })
 })

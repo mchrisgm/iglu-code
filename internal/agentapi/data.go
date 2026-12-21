@@ -1,0 +1,105 @@
+package agentapi
+
+import (
+	"context"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Data is POST /apply-data: the data sources attached to the igloo now
+// (spec §8.6). It never holds a secret: credentials come from the data
+// broker. A source not sent is gone, and its files with it.
+type Data struct {
+	Sources []DataSource `json:"sources"`
+}
+
+// DataSource is one attached source as the igloo's files describe it.
+type DataSource struct {
+	Slug           string `json:"slug"`
+	Name           string `json:"name"`
+	Type           string `json:"type"`
+	Environment    string `json:"environment"`
+	Classification string `json:"classification"`
+	Mode           string `json:"mode"`      // read or read_write
+	AuthMode       string `json:"auth_mode"` // service, user_password, entra_token or anonymous
+	Host           string `json:"host,omitempty"`
+	Port           int    `json:"port,omitempty"`
+	// Database is the database, or Oracle's service name.
+	Database string `json:"database,omitempty"`
+	// Settings are the type's other connection settings, never secrets:
+	// ODBC keywords (Encrypt, TrustServerCertificate, ApplicationIntent,
+	// sslmode, a generic driver's keys), and driver, bucket, prefix,
+	// region, endpoint, account, container, warehouse, http_path and
+	// header where the type has them.
+	Settings map[string]string `json:"settings,omitempty"`
+	// URLs are an HTTP API's base URLs.
+	URLs []string `json:"urls,omitempty"`
+}
+
+// DataTypes are the source types the agent writes files for (§8.1).
+var DataTypes = []string{"smb", "nfs", "mssql", "postgres", "mysql", "oracle", "odbc_generic", "snowflake", "databricks", "azure_blob", "adls", "s3", "http_api"}
+
+var (
+	dataSlug  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+	dataKey   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,63}$`)
+	dataHost  = regexp.MustCompile(`^[A-Za-z0-9.:-]{1,253}$`)
+	dataValue = regexp.MustCompile(`^[^\x00-\x1f\x7f"'\x60\\;{}\[\]]{0,512}$`)
+	dataURL   = regexp.MustCompile(`^https?://[^\s"'\x60$\\]+$`)
+)
+
+// Problem says what is wrong with s, or "" when the agent may write it: the
+// values go into ini files and shell lines, so none may break out of them.
+func (s DataSource) Problem() string {
+	words := []string{s.Mode, s.AuthMode, s.Environment, s.Classification}
+	switch {
+	case !dataSlug.MatchString(s.Slug):
+		return "the slug " + s.Slug + " is not a slug"
+	case !slices.Contains(DataTypes, s.Type):
+		return s.Slug + ": unknown type " + s.Type
+	case s.Host != "" && !dataHost.MatchString(s.Host):
+		return s.Slug + ": the host is not a host name or address"
+	case s.Port < 0 || s.Port > 65535:
+		return s.Slug + ": the port is out of range"
+	case !dataValue.MatchString(s.Name) || !dataValue.MatchString(s.Database) || strings.Contains(s.Name+s.Database, "\n"):
+		return s.Slug + ": the name or database holds characters files cannot carry"
+	}
+	for _, w := range words {
+		if !dataSlug.MatchString(strings.ReplaceAll(w, "_", "-")) {
+			return s.Slug + ": " + w + " is not a plain word"
+		}
+	}
+	for k, v := range s.Settings {
+		if !dataKey.MatchString(k) || !dataValue.MatchString(v) {
+			return s.Slug + ": the setting " + k + " holds characters files cannot carry"
+		}
+	}
+	for _, u := range s.URLs {
+		if len(u) > 2000 || !dataURL.MatchString(u) {
+			return s.Slug + ": " + u + " is not an http(s) URL"
+		}
+	}
+	return ""
+}
+
+// ApplyData implements POST /apply-data.
+func (c *Client) ApplyData(ctx context.Context, d Data) error {
+	return c.do(ctx, http.MethodPost, "/apply-data", d, nil)
+}
+
+// DataCredentialRequest is POST /v1/data-credential on the agent's socket,
+// which the iglu-data helpers call: the agent adds its token and relays it
+// to Iglu's data broker (spec §8.6), so the token stays root's.
+type DataCredentialRequest struct {
+	Source  string `json:"source"`
+	Purpose string `json:"purpose"`
+}
+
+// Valid reports whether r names a source and a purpose in the shapes Iglu
+// accepts, so a malformed request never leaves the igloo.
+func (r DataCredentialRequest) Valid() bool {
+	return dataSlug.MatchString(r.Source) && dataPurpose.MatchString(r.Purpose)
+}
+
+var dataPurpose = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)

@@ -75,5 +75,5 @@ func (a *PushApp) Exchange(ctx context.Context, code, secret string) (subject, r
 // token, when Microsoft sends one, replaces the old. identity.ErrRevoked
 // means the person must link the app again.
 func (a *PushApp) Token(ctx context.Context, refreshToken string) (identity.Refreshed, error) {
-	return a.p.redeem(ctx, refreshToken, AzureDevOpsWriteScope)
+	return a.p.ResourceToken(ctx, refreshToken, AzureDevOpsWriteScope)
 }

@@ -487,13 +487,21 @@ those whose feature is not built yet keep an empty default.
 | `node` | `text` | no | The Proxmox node it runs on. |
 | `apps_json`, `gpu_json`, `pr_ref_json`, `repo_refs_json`, `quarantine_json`, `settings_json` | `jsonb` | no | Filled by their features. |
 | `template_id`, `template_version` | `text` | no | The template it was cloned from. |
+| `moved_from` | `uuid` | yes | "Move to new template" (migration `00301`, §12.7): the igloo whose work folder this one copies at its first configure. References `igloos`, set null when that igloo is deleted; cleared if the copy fails. |
+| `runtimes_json` | `jsonb` | no | The language versions chosen in the dialog (migration `00304`, §12.22): `{lang: {"version", "source": "policy"\|"user"}}`. The first configure installs them and records each in `igloo_runtimes`. Default `{}`. |
+| `wait_action` | `text` | yes | Waiting for capacity (migration `00112`, §5.8, §12.9, D-236): `create` (the igloo is `waiting`), `start` or `resume` (it stays stopped or saved). Null when it does not wait. The queue is every igloo with one, oldest `wait_since` first. |
+| `wait_save_point` | `text` | yes | The save point a waiting resume restores. |
+| `wait_group_id` | `uuid` | yes | The group whose pooled quota it waits for. References `groups`, set null on delete. |
+| `wait_reason` | `text` | no | The words its owner sees, such as "Waiting for team capacity: Quant Developers is using 62 of 64 cores." |
+| `wait_since`, `wait_until` | `timestamptz` | yes | When it started waiting, and when it gives up (`capacity.queue_timeout_minutes`). Set exactly when `wait_action` is. |
+| `wait_priority` | `smallint` | no | Its band in the queue (migration `00115`, D-242): 2 promoted by an admin, 1 its owner is in a priority group, 0 otherwise. |
 | `vmid` | `integer` | yes | The Proxmox container id, unique, given from `cluster.pve_vmid_range` under an advisory lock. |
 | `ip`, `mac` | `inet`, `macaddr` | yes | Its static address (§7). |
-| `status` | `text` | no | `queued`, `creating`, `starting`, `configuring`, `cloning`, `running`, `stopping`, `stopped`, `saving`, `saved`, `restoring`, `archived`, `quarantined`, `error` or `deleting`. |
+| `status` | `text` | no | `waiting` (a new igloo waiting for capacity, D-236), `queued`, `creating`, `starting`, `configuring`, `cloning`, `running`, `stopping`, `stopped`, `saving`, `saved`, `restoring`, `archived`, `quarantined`, `error` or `deleting`. |
 | `status_at` | `timestamptz` | no | When `status` last changed; finds igloos stuck in a transitional state. |
 | `status_detail`, `error` | `text` | no | The step in progress; the readable reason for `error`. |
 | `settings_hash` | `text` | no | Hash of the agent configuration last applied (§12.4); the reconcile loop compares it (§12.5). |
-| `billing_group_id` | `uuid` | yes | Billing group (§17). |
+| `billing_group_id` | `uuid` | yes | Billing group (§5.8, §14.2): the group whose grant gave the most cores, set at create (D-235). |
 | `agent_token_hash` | `bytea` | yes | Hash of the agent's token (§12.3). |
 | `agent_control_sealed` | `bytea` | yes | The token Iglu presents to the agent, sealed with `IGLU_ENC_KEYS` (§12.4; the agent keeps only its hash). |
 | `agent_cert_fingerprint`, `agent_version` | `text` | no | The agent's pinned certificate and version. |
@@ -561,6 +569,38 @@ policy name.
 | `min_role` | `text` | no | |
 | `enrol_key_hash` | `bytea` | yes | SHA-256 of the enrolment key, set by `iglu-admin template register` (§12.3). |
 | `blocked_at` | `timestamptz` | yes | When the version was blocked. Igloos on it run until `igloos.blocked_template_grace_days` after it (§12.7). Whatever blocks a version sets it. |
+
+### `runtimes`
+
+The runtime catalogue (migration `00302`, spec §12.22), one row per language or tool
+version. Key `(lang, version)`.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `lang` | `text` | no | Such as `python`, `node` or `ruff`. |
+| `version` | `text` | no | Such as `3.12.8`. |
+| `status` | `text` | no | `current`, `supported`, `deprecated` or `blocked`. |
+| `artifact_ref` | `text` | no | Where the artifact is in the runtime store. |
+| `sha256` | `text` | no | The artifact's checksum, checked against upstream's at import. |
+| `signature_ok` | `boolean` | no | Upstream signs it and the signature checked out. |
+| `eol_date` | `date` | yes | Upstream's end-of-life date. |
+| `notes` | `text` | no | |
+| `published_at`, `published_by` | `timestamptz`, `uuid` | yes | When and by whom it was published (first marked current or supported). Unpublished versions are offered to no igloo. `published_by` references `users`. |
+| `change_request_id` | `uuid` | yes | The change request that published or blocked it, once change approval exists (§13.1). |
+| `blocked_at` | `timestamptz` | yes | When it was first blocked; the grace period counts from here. |
+| `created_at` | `timestamptz` | no | |
+| `scan_json`, `scanned_at` | `jsonb`, `timestamptz` | yes | The vulnerability scan taken at import (migration `00303`): the same summary as a template's `vuln_summary_json`. Publishing needs one. |
+
+### `igloo_runtimes`
+
+The runtime versions installed in each igloo (migration `00302`, spec §27). Key
+`(igloo_id, lang, version)`; `(lang, version)` references `runtimes`, and rows go with
+their igloo.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `source` | `text` | no | `policy`, `repo` or `user`: why it was installed. |
+| `installed_at` | `timestamptz` | no | |
 
 ### `ip_allocations`
 
@@ -725,6 +765,39 @@ Every configuration bundle made (migration `00106`, spec §13.4, D-220).
 | `created_at` | `timestamptz` | no | |
 | `path` | `text` | no | Where a scheduled backup wrote it; empty for a download. |
 
+### `config_imports`
+
+Configuration bundles uploaded for import (migration `00107`, spec §13.4, D-221).
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key; the import names it. |
+| `bundle` | `bytea` | no | The uploaded zip, at most 64 MB. |
+| `manifest_json` | `jsonb` | no | Its manifest. |
+| `diff_json` | `jsonb` | no | The dry run's findings: signature, problems, warnings, objects with their actions, mappings, redacted settings. |
+| `mapping_json` | `jsonb` | no | The admin's choices on import; `{}` until then. |
+| `change_request_id` | `uuid` | yes | The change request that applies it. |
+| `status` | `text` | no | `validated`, `proposed` or `applied`; a rejected or withdrawn import reads its change request's status (D-222). |
+| `created_by` | `uuid` | yes | Who uploaded it; null once the person is deleted. |
+| `created_at` | `timestamptz` | no | |
+
+### `igloo_definitions`
+
+Igloo configurations in the "saved definition" state (migration `00108`,
+spec §13.4, D-224): imported from a bundle or a settings file, never built
+until their owner provisions them.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | `uuid` | no | Primary key. |
+| `owner_id` | `uuid` | no | Whose it is; unique with `name`. |
+| `name` | `text` | no | An igloo name; provisioning uses it. |
+| `description` | `text` | no | Up to 500 characters. |
+| `template_id` | `text` | no | Empty when it names none. |
+| `settings_json` | `jsonb` | no | Igloo settings as imported, redacted values left out; checked when provisioned. |
+| `created_by` | `uuid` | yes | Who saved or imported it; null once the person is deleted. |
+| `created_at` | `timestamptz` | no | |
+
 ### `access_review_campaigns`
 
 An access review (migration `00104`, spec §13.3, D-211). A recurring review
@@ -753,7 +826,7 @@ One access to keep or remove, listed when its review starts.
 |---|---|---|---|
 | `id` | `uuid` | no | Primary key. |
 | `campaign_id` | `uuid` | no | References `access_review_campaigns`, deleted with it. |
-| `subject_type` | `text` | no | `membership`, `external_member` (for information: a linked group makes them a member), `override`, `grant` or `role_assignment`. |
+| `subject_type` | `text` | no | `membership`, `external_member` (for information: a linked group makes them a member), `override`, `grant`, `role_assignment` or `barrier_crossing` (a wall crossing in force; migration `00110`, D-233). |
 | `subject_id` | `text` | no | The group of a membership, the person of an override, the grant, or the role assignment. |
 | `group_id` | `uuid` | yes | The group it is listed under. |
 | `user_id` | `uuid` | yes | Whose access; null for a role given to a group. |
@@ -762,6 +835,63 @@ One access to keep or remove, listed when its review starts.
 | `decision` | `text` | yes | `keep` or `remove`. A removal decided by a person has a reason. |
 | `reason`, `decided_by`, `decided_at` | | | `decided_by` is null for a decision the review's rule made. |
 | `applied_at`, `apply_error` | `timestamptz`, `text` | | When a removal took effect, or why it could not. |
+### `group_quotas`
+
+A group's pooled quotas (migration `00111`, spec §5.8, D-234). A group with no
+row has no pooled limits. An igloo counts against its billing group and every
+group above it.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `group_id` | `uuid` | no | Primary key; references `groups`, deleted with it. |
+| `running_cores`, `running_memory_gb`, `running_igloos` | `integer` | yes | Limits on running igloos; null means no limit. |
+| `total_disk_gb` | `integer` | yes | Disk of every igloo that is not archived or being deleted. |
+| `gpus` | `integer` | yes | GPUs of running igloos. |
+| `team_templates`, `sites` | `integer` | yes | Stored now; counted once team templates and hosted sites are. |
+| `version` | `integer` | no | Starts at 1; a change names the version it replaces. |
+| `updated_by` | `uuid` | yes | References `users`. |
+| `change_request_id` | `uuid` | yes | The change request that made the current values. |
+| `updated_at` | `timestamptz` | no | |
+
+### `group_quota_samples`
+
+What each group with quotas used, every five minutes (migration `00113`, §5.8,
+D-238), for the group page's 30-day history and the 90% rule. Kept 30 days.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `group_id` | `uuid` | no | References `groups`, deleted with it. With `at`, the primary key. |
+| `at` | `timestamptz` | no | The minute it was taken. |
+| `running_cores`, `running_memory_mb`, `running_igloos`, `total_disk_gb`, `gpus` | `integer` | no | Use counted over the group and every group below it. |
+
+## Capacity
+
+### `capacity_nodes`
+
+Each Proxmox node's size as the capacity sampler last read it (migration `00114`,
+§12.9, D-240). Admission locks these rows while it checks a commitment.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `node` | `text` | no | Primary key. |
+| `online` | `boolean` | no | Only online nodes count. |
+| `cores`, `memory_mb` | `integer`, `bigint` | no | The node's physical size. |
+| `storage_gb`, `storage_used_gb` | `bigint` | no | The igloo storage (`cluster.pve_storage`) on the node. |
+| `sampled_at` | `timestamptz` | no | Rows the cluster stops listing are deleted at the next sample. |
+
+### `capacity_samples`
+
+The cluster's size, committed and used capacity every minute (migration `00114`,
+§12.9, D-240). Kept 90 days; after 7 days minutes fold into hours.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `at`, `hourly` | `timestamptz`, `boolean` | no | Together the primary key. `hourly` rows hold the highest value in the hour. |
+| `cores`, `cores_committed`, `cores_used` | `integer`, `integer`, `real` | no | Physical cores, cores given to running igloos, cores busy. |
+| `memory_mb`, `memory_committed_mb`, `memory_used_mb` | `bigint` | no | |
+| `disk_gb`, `disk_committed_gb`, `disk_used_gb` | `bigint` | no | Igloo storage size, disks given to igloos, space used. |
+| `running_igloos` | `integer` | no | |
+
 ## Status page
 
 ### `status_overrides`
@@ -794,6 +924,54 @@ their post.
 One row per component and UTC day: `minutes` measured, and how many were `degraded`,
 `outage` or `maintenance` (migration `00202`). `name` is the component's shown name. Rows
 older than 90 days are deleted as new minutes are recorded.
+
+### `barriers`, `barrier_sides`
+
+Information barriers (migration `00109`, spec §5.9, D-227). A barrier has a `name`
+(unique whatever the case), `description`, `mode` (`block` or `crossing_required`),
+`owner_id` (null once that user is deleted), `enabled` and `version`. `barrier_sides`
+holds one row per group on side `a` or `b`; its `group_id` restricts deleting the group,
+and the rows go with their barrier.
+
+### `barrier_crossings`
+
+Time-boxed crossings of a barrier (migration `00109`): who asked (`user_id`), the person
+or resource on the other side (`counterpart_json`), `reason`, `days` (1 to 30),
+`status` (`pending`, `approved`, `rejected`, `revoked`), who decided (`approved_by`),
+`decided_at`, `decision_note` and `expires_at`, set on approval.
+
+### `barrier_events`
+
+Each attempt a barrier stopped (migration `00109`): `barrier_id`, `actor_id`,
+`other_id`, `purpose` and `created_at`, for the barriers page's last 30 days and the
+anomaly rule.
+
+## Operations
+
+### `ops_freezes`
+
+Freezes (migration `00203`, spec §15.1, D-324). `scope` is `all`, `groups` or `templates`,
+with group or template ids in `targets` (empty for all). `message` and `eta` are shown to
+everyone signed in; `reason` is for admins. `starts_at` may be in the future, for a
+scheduled freeze. `stop_id` names the emergency stop that left it on. Lifting sets
+`lifted_at` and `lifted_by`; rows are kept. Migration `00204` adds the scope `users`, for
+the freeze a stop by users or tag leaves on the people it reached.
+
+### `ops_stops` and `ops_stop_items`
+
+Emergency stops (migration `00204`, spec §15.1, D-325). A stop has a `scope` (`all`,
+`groups`, `templates`, `users` or `tag`), its `targets`, a `mode` (`save_and_stop`,
+`hard_stop` or `network_cut`), a reason, who made it (none from the host tool) and
+`finished_at` once every item has an outcome. Each item is one igloo, `pending` until it
+is `done`, `failed` (with `error`) or `skipped`.
+
+`igloos.network_cut_at` (same migration) is set while an igloo's network is cut; the
+reconciler then keeps the cut firewall in place of the baseline.
+
+`igloos.quarantine_json` holds a quarantine (spec §15.2): `reason`, `by`, `at`, `was`
+(the status before), `snapshots` (the forensic save points), `secrets_cleared`,
+`problems` and `quota_excluded`. Release clears it with `network_cut_at`; the
+`legal_hold` column stays until a second admin approves its removal.
 
 ## Internal
 

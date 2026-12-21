@@ -4512,6 +4512,108 @@ from 00300. Decision ids follow the same split (D-200 to D-299 here).
   written; within a range the numbers still give the order. Expand/contract (§15.4)
   already keeps migrations additive, which is what makes any order safe.
 
+## D-227: barrier definitions (§5.9)
+
+Slice 9a of row 9.
+
+- **Sides are rows, not arrays.** The spec writes `side_a_group_ids[]`; a
+  `barrier_sides` table holds the same thing with a restricting foreign key, so a
+  group a barrier names cannot be deleted from under it (409 `in_barrier`). The API
+  still shows and takes `side_a` and `side_b`.
+- **Routes as §28 names them:** `GET/POST /api/admin/barriers`, `GET/PATCH
+  /api/admin/barriers/{id}`. There is no delete; a barrier is switched off with
+  `enabled: false`, so its history and events keep their barrier. PATCH carries the
+  whole barrier with the version read, like the other catalogue changes.
+- **`barriers.manage` reads them too.** Who is on which side of a barrier is itself
+  sensitive, so neither admins nor auditors see barriers without the permission;
+  the built-in `compliance` role holds it.
+- **Governed like the other catalogues.** Barriers are in §13.1's scope, so creating
+  and changing one is a change request under the usual mode, kept in history with
+  roll back.
+- All three tables arrive in one migration: crossings and stopped attempts are used
+  by slices 9b to 9e.
+
+## D-228: barrier_check and where it applies (§5.9)
+
+Slice 9b.
+
+- **One check, two forms.** `barriers.Check(actor, other)` returns the barrier that
+  keeps them apart: always in block mode, and in crossing-required mode unless an
+  approved, unexpired crossing between the two is in force, whoever asked for it.
+  Sides come from `groups.Of`, so nested and linked membership count, and someone on
+  both sides is across from everyone on either. The API's `barrierStop` records the
+  attempt (a `barrier_events` row and a `barrier.blocked` audit event);
+  `barrierBetween` only answers, for hiding people from lists, since not finding
+  someone is no attempt and would set off the anomaly rule.
+- **`barriers.exempt` covers every check.** The spec names it for support and admin
+  inspection; its description is "work across information barriers without a
+  crossing", and compliance needs to see everyone to run barriers, so it applies to
+  lists and routing too.
+- **Where it applies today:**
+  - admin inspection of someone's igloo: every route that goes through `iglooFor`
+    (view, graphs, timeline, disk use, logs, messages, actions); the igloo answers
+    404, as hosted sites do across a barrier;
+  - the admin people list and the role-assignment person search hide people across
+    a barrier;
+  - access requests are never routed to an owner or helpdesk member across a barrier,
+    and deciding one is refused with the barrier named.
+- **Added with their features:** read-only shares and live collaboration (§12.14,
+  §12.19), hosted-site audiences (§24), project collaborators and transfers (§10.1,
+  §25.2), team templates (§12.16), data sources with `barrier_side` (§8.1) and
+  global search (§29.2) call the same check when those rows land. Group membership
+  conflicts are slice 9c.
+- **Not cached yet.** Sides are read on each check; the LISTEN/NOTIFY cache of §18
+  comes when profiles ask for it (`shortcut:` in `check.go`).
+
+## D-229: group conflicts and the compliance override (§5.9)
+
+Slice 9c.
+
+- **Checked where people are added by hand:** adding members and applying a member
+  import. A person counts as joining the group and every group above it; it is a
+  conflict when that gives them a side of a barrier they did not have and so puts
+  them on both. Refused with 409 `barrier_conflict`, naming the barrier and listing
+  each person in `details.conflicts`; each refusal is a stopped attempt.
+- **The override is a field, not a route:** `barrier_override_reason` (10 to 500
+  characters) on the same request, honoured only for `barriers.manage` holders, who
+  still need the right to manage the group's members. It is audited as
+  `barrier.override` with the conflicts and reason. The person is then on both sides
+  and, by D-228, across from everyone on either.
+- **Not checked here:** putting a group under another, linking it to an Entra group or
+  GitHub team, and memberships that arrive from those providers can also put people
+  on both sides. Those are changes to groups, not to one person, and they are found
+  by the barrier reconcile of slice 9e, which reports them to compliance.
+
+## D-230: wall crossings (§5.9)
+
+Slice 9d.
+
+- **Between two people, for now.** A crossing names the person asking and the person
+  on the other side (`counterpart_json` `{"type":"user"}`); the barrier is the one
+  that stands between them, found when it is asked for. Crossings to a resource
+  (`{"type":"resource"}`) arrive with the shared resources of §8, §12.14 and §24,
+  whose checks map to a person today (an igloo to its owner).
+- **Routes.** §28's `GET/POST /api/admin/barrier-crossings` and
+  `POST .../{id}/approve|reject|revoke` (one route with the decision as a path
+  segment), plus `GET .../export` for the register as CSV, `GET /api/me/barrier-crossings`
+  and `POST /api/me/barrier-crossings` for people asking themselves. The admin POST
+  asks on someone's behalf and needs `barriers.manage`; the register and decisions
+  need `barriers.cross_approve`.
+- **The other person is named by email, UPN or sign-in name,** since people across a
+  barrier are hidden from pickers (D-228). Asking says whether a barrier stands
+  between them, which the person asking already believes.
+- **Separation of duties.** Neither person in a crossing may decide it. A
+  crossing waiting does not open the barrier; an approved one runs for its 1 to 30
+  days from the approval and then ends by itself (`expired` is worked out, not
+  stored). `block` barriers cannot be crossed. One crossing between two people may
+  be waiting or in force at a time.
+- **Its own approval, not a change request.** A crossing is decided by a
+  `barriers.cross_approve` holder, which is the approval the spec gives it, so the
+  routes are named in `ungoverned`.
+- **Left for later slices:** the badge on objects a crossing touches (the page,
+  9f) and active crossings as access review items reviewed by compliance (§13.3,
+  slice 9g).
+
 ## D-300: metrics endpoint and how row 25 is sliced (§19.2–19.4)
 
 - **Row 25 in five slices**: 25a `/metrics`, its protection and the gauges read from
@@ -5048,6 +5150,189 @@ Slice 8d4. Slices 8a to 8d3 used `GET /api/admin/config/export` and
   `personal`), SHA-256 and who. A single object's file is audited only;
   it is not a bundle. `path` is for the nightly backup (8h).
 
+## D-221: The import's dry run (§13.4)
+
+Slice 8e.
+
+- **The diff is against a fresh export.** Iglu exports its own configuration
+  with the bundle's selection and compares file by file, as plain values, so
+  YAML against JSON, key order and number types do not count. Both sides come
+  from the same code, so the comparison cannot drift from what export writes.
+  A policy's `version` and `versions` are left out: they number this Iglu's
+  history, not the policy.
+- **The bundle is kept** in `config_imports.bundle` (a column beyond §27's
+  list), so the import names a validation by id and its change request
+  stores a small JSON body rather than a zip of up to 64 MB.
+- **Uploads are `application/zip`.** The guard's JSON-only rule exists so a
+  cross-site form cannot post; `application/zip` is not a type a form can
+  send either, so only this operation accepts it. Its body limit is 64 MB
+  (`largeBodies`); unzipped, `Read` keeps its 256 MB cap.
+- **Signature status.** `trusted` means a key in `config_signing_keys`,
+  current or retired; any other valid signature is `foreign`. The import's
+  extra confirmation for both untrusted kinds comes with 8f.
+- **What counts as found.** People by UPN as export writes them. An Entra
+  group or GitHub team is found once Iglu has seen it, in `external_groups`,
+  an existing link or an existing role assignment, since Iglu cannot list a
+  tenant's groups. Key Vault
+  names are kept as they are, and checked when they are used.
+- **Deletes.** Mirror mode never deletes settings (they always have a
+  value), templates (built images), igloo configurations or presets (they
+  carry disks; §13.4 says imports never touch them). A scoped or personal
+  bundle lists no deletes, since it holds only part of each kind.
+- **The dry run is ungoverned and needs no step-up**, like export: it keeps
+  the upload and changes no configuration.
+- A bundle that cannot be read, or has another schema version, is not kept:
+  it cannot be imported.
+
+## D-222: Applying an import (§13.4)
+
+Slice 8f1: settings, policies, roles, groups and role assignments. The
+catalogues, templates and access reviews follow in 8f2, igloo
+configurations and presets in 8f3; until then an import that would apply
+them is refused, naming the file.
+
+- **Through Iglu's own routes.** `POST /api/admin/import` is a governed
+  operation (kind `config_import`). Its handler sends each object's
+  requests through the same routes an admin uses (`s.run`), as the person
+  importing, inside the change request's transaction. Every step is
+  validated, permission-checked and audited as if made by hand, and keeps
+  its version (§13.2); nothing in the import path duplicates the services'
+  rules. The versions it keeps name who imported, not the change request:
+  inner steps run before the request exists. `config_imports` links the
+  import to its request.
+- **It runs twice.** Proposing tries it in a transaction that is rolled
+  back, so a refusal comes back at once, naming the file; approving runs it
+  again against Iglu as it is then, with a fresh dry run, so the diff
+  cannot be stale.
+- **Always four-eyes** (§13.4): with `REQUIRE_FOUR_EYES=false` an import
+  still waits for a second person. Bootstrap mode (fewer than two
+  approvers) still applies it at once, as the first-run wizard's "Import a
+  configuration bundle" needs, and puts it in the review queue (D-203).
+- **Strategies.** `skip` leaves objects Iglu has alone. `overwrite`
+  replaces them, including their links, policies, members and assignments.
+  `keep_both` creates the bundle's object beside Iglu's, named
+  "<name> (imported)" (roles "<name>_imported"), and the bundle's own
+  references to it follow the copy; for a role's assignments it adds the
+  missing ones and removes none; a settings category has one value, so it
+  overwrites.
+- **Built-in objects** are the same in every Iglu: built-in policies and
+  roles are passed over, and a built-in group only gets its policies.
+  Mirror mode never deletes them.
+- **Owners left out.** A group whose every owner the mapping leaves out is
+  owned by the person importing, since a group needs an owner.
+- **Untrusted bundles** need `accept_untrusted`; every mapping the dry run
+  listed needs a choice (a person's UPN who has signed in, a group id, or
+  empty to leave the reference out).
+- **Status.** `config_imports.status` is `validated`, `proposed` (with the
+  change request) or `applied`; a rejected or withdrawn import reads its
+  request's status, so the two cannot disagree.
+
+## D-223: Importing catalogues, templates and access reviews (§13.4)
+
+Slice 8f2. The same importer (D-222) sends each object through the admin
+routes, in this order: CA bundles, package registries, package profiles,
+egress sets, the secrets catalogue, then settings, policies, roles, groups
+and assignments (policies name the catalogues), then template statuses and
+access reviews (which name groups). Mirror deletes run the other way round.
+
+- **Catalogue ids are the bundle's.** Entries already have slug ids, so an
+  import creates them under the same id; `keep_both` uses `<id>-imported`
+  and "<name> (imported)", and a registry's CA bundle or a profile's
+  registries in the same bundle follow the copy. An npm scope option that
+  names a registry still names the original (a `shortcut:` comment in the
+  importer): the copy is for side-by-side review, and the admin edits it.
+- **Templates are only statuses.** A template is a built image, not
+  configuration, so an import sets `current`, `deprecated` or `blocked` on
+  the versions Iglu has built and never creates or copies a template; the
+  dry run warns about versions built only elsewhere.
+- **Access reviews are created, never changed.** Iglu has no route to
+  change or delete a campaign (it is the record of a review), so an import
+  creates the definitions Iglu lacks, passes over those it has, and mirror
+  mode leaves them (`access_reviews` joins the kinds it never deletes).
+- **Owners.** An egress set needs an owner: one the mapping left out
+  becomes the person importing, as with groups. A secret's owner is
+  optional and is simply left out.
+- **Two writes escaped the change request's transaction.** The CA bundle
+  catalogue and template statuses wrote through the pool, not
+  `store.Route`, so proposing a CA bundle stored it before approval and a
+  rolled-back import would have kept them. Both now use the request's
+  transaction (D-201), with a test that a proposed bundle is not stored.
+
+## D-224: Saved igloo definitions (§13.4)
+
+Slice 8f3. "Importing an igloo configuration creates it only in the saved
+definition state, and the user or admin then provisions it."
+
+- **A table of its own, not an igloo status.** `igloo_definitions` (migration
+  00108) holds the owner, name, description, template and settings. A new
+  igloo status would have put never-built rows in front of every query the
+  reconcile loop, the counts, capacity and the console run; a definition
+  has no VM, address or agent, so it lives apart and no existing path can
+  mistake it for an igloo.
+- **Provisioning is the ordinary create.** `POST /api/me/igloo-definitions/{id}/provision`
+  replays the definition through `POST /api/igloos` as its owner, so
+  entitlements, allowed templates, limits and naming are checked at that
+  moment, as when it was saved they may differ; its answer is passed on.
+  The definition is deleted once the igloo is queued. An admin provisions
+  for someone by asking them to: Iglu has no route to make an igloo in
+  another person's name, and this slice adds none (#275).
+- **Kept as imported, checked when used**, like presets (§6): an import
+  stores definitions and presets without checking them against the owner's
+  entitlements, since those can change before use. Redacted values are
+  left out; a file's `.iglu.yml` keys win over its settings block, as
+  someone may have edited them.
+- **Owner by mapping.** An import saves each definition and preset for its
+  owner's mapped UPN; one left out is passed over. `keep_both` saves
+  "<name>-imported" (definitions) or "<name> (imported)" (presets).
+  `POST /api/igloos/import-settings` always saves for the caller.
+- **In the transaction.** Saving presets used its own pool transaction, so
+  an import's presets would have survived a rolled-back proposal; it now
+  takes the request's transaction (a savepoint inside it).
+
+## D-225: The configuration export & import page (§13.4)
+
+Slice 8g. Admin → Settings → Configuration export & import shows an Export
+and an Import panel above the category's own settings, each only to holders
+of its permission.
+
+- **The client builds no rules of its own.** Every check stays on the server
+  (the dry run, the strategies, four-eyes); the page only gathers choices,
+  and lists what still stops the proposal (problems, the trust confirmation
+  for a foreign or unsigned bundle, an open mapping, nothing chosen).
+- **Unchanged objects are hidden by default**: a whole-Iglu bundle lists
+  hundreds, and the admin acts on what differs.
+- **Deletes need mirror mode first**: they are listed but cannot be ticked
+  until mirror mode is on, and then are ticked, since turning it on is the
+  intent to delete.
+- **Proposing is the usual governed path**: a 202 opens the change request
+  (client.ts), a 200 in bootstrap mode shows what was applied.
+- An unreadable upload now answers with an `unsigned` signature rather than
+  an empty one, so the schema's required fields always hold.
+
+## D-226: nightly configuration backups (§13.4)
+
+Slice 8h.
+
+- **A worker every 15 minutes, backing up when the last is 23 hours old.** The
+  spec says nightly. Counting from the last recorded backup, not a wall-clock
+  time, means a restart or a missed run catches up at once and never doubles a
+  day. There is no hour setting; the spec asks for none.
+- **The same signed bundle as an export of everything,** in YAML, with all
+  policy versions and hand-added group members, so a backup is restored with the
+  ordinary import and its dry run. Recorded in `config_exports` with its path
+  and no exporter; no audit event, since it changes nothing, and the server
+  logs `config.backup`.
+- **Iglu prunes only what it wrote.** Retention deletes regular files named
+  `iglu-config-YYYYMMDD-HHMMSS.zip` older than `configio.backup_retention_days`
+  (1-3650, default 90), by the time in the name. Other files, folders and
+  links in the folder stay, so a shared folder is safe.
+- **Files readable by Iglu alone.** Folder 0700, files 0600, written aside and
+  renamed. Encryption at rest is the storage's, as the spec's "encrypted
+  storage" says; the folder must be an absolute, clean path.
+- **Read-only API.** `GET /api/admin/config-backups` needs `config.export`.
+  The two settings are changed on the settings page like any other, so their
+  permission, approval and history are the settings route's own.
+
 ## D-301: counters and histograms (§19.2)
 
 - **Counted where it happens, in process-wide collectors** (`internal/metrics/events.go`).
@@ -5558,6 +5843,77 @@ Slice 8d4. Slices 8a to 8d3 used `GET /api/admin/config/export` and
 - **Sessions, data attachments, hosted sites and the remaining row actions** wait for
   the rows that build those features (26c3 in STATUS.md).
 
+## D-324: freezes (§15.1)
+
+- **Row 14 is built on one branch** in slices: 14a freezes, 14b the emergency stop,
+  14c `iglu-admin emergency-stop`, 14d quarantine, 14e agent tokens, 14f the forensic
+  bundle and file viewer. Jobs (§23) do not exist yet, so freezing jobs and freezing
+  running jobs on quarantine come with them.
+- **A freeze is a row in `ops_freezes`**, scope `all`, `groups` or `templates` with
+  their ids, a public one-line message, an optional ETA, a start (now or later, so it
+  can be scheduled) and a reason for the audit log. Several can be open at once, for
+  example a scheduled one and one an emergency stop left on. Lifting sets
+  `lifted_at`; nothing is deleted.
+- **What it blocks**: `igloos.Create` and `startable` (Start and Resume, which is a
+  Start from `saved`) refuse with 409 `frozen` and the message. A group freeze covers
+  members of the group and of groups below it, the same reach policies have. Running
+  igloos are left alone.
+- **Who sees it**: everyone signed in (`GET /api/freezes`, without targets or
+  reasons) as a banner, and the status page shows Workspaces as `maintenance` with
+  the message while any freeze is in force, unless something worse is already true.
+- **`ops.freeze` without a change request** (listed in `ungoverned`): it is an urgent
+  control that grants nothing. Step-up applies as for every admin change. Audited as
+  `ops.freeze` and `ops.freeze_lift`. The routes are §26's: `POST /api/admin/freeze`
+  creates, `GET` the same path lists, `POST /api/admin/freeze/{id}/lift` lifts.
+- **Waiting requests.** A create, start or resume waiting for team capacity (§5.8) is
+  checked against freezes again when its turn comes; a freeze in force then ends the wait
+  with its message, as it would have refused the request.
+
+## D-325: the emergency stop (§15.1)
+
+- **A stop is a row in `ops_stops` with one `ops_stop_items` row per igloo** that has a
+  container in scope (not queued, creating, deleting or archived). Items move from
+  `pending` to `done`, `failed` (with the error) or `skipped` (nothing to do, such as a
+  stop mode on an igloo that is not running). The counts are the live progress; the
+  page asks `GET /api/admin/emergency-stop/{id}` every two seconds.
+- **Scopes**: all, groups (members and members of groups below, as for freezes),
+  templates, users, or one Proxmox tag (`proxmox.Tagged` reads `/cluster/resources`).
+- **Ten at a time**: a pool of `ops.StopBatch` = 10 workers, each igloo bounded by ten
+  minutes. An igloo busy with another action is waited for, every two seconds, then
+  stopped. A stop a restart interrupted is resumed at startup after recovery.
+- **Modes** use the igloo's own actions, so status, events and audit stay as for any
+  action. `save_and_stop` is `Park` with the reason "emergency stop": a graceful
+  shutdown, then the autosave of the stopped disk (the same save as the spec's "autosave
+  then stop", taken when nothing writes to it), ending `saved`. `hard_stop` is the new
+  action `igloo.hard_stop`: Proxmox `POST …/status/stop` with `overrule-shutdown=1`
+  (verified against the Proxmox VE API viewer and the pve-devel patch adding the
+  parameter), ending `stopped`. `network_cut` sets `igloos.network_cut_at` and applies
+  `network.Cut`: policy DROP both ways with one rule, Iglu's address to the agent port
+  8081. The reconciler keeps the cut while the column is set; `POST
+  …/{id}/restore-network` (with a reason) clears it and the next pass puts the
+  baseline back. Quarantine will reuse the column.
+- **Confirmation**: `STOP ALL` for all, the tag, the one target's name, or
+  `STOP <n> GROUPS|TEMPLATES|USERS` for several, so the phrase is short but names what
+  is stopped. `POST /api/admin/emergency-stop/preview` gives the phrase and the counts
+  of igloos and people before anything happens.
+- **The freeze stays on**: the stop inserts a freeze with its id over the same scope; a
+  stop by users or tag freezes the people it reached (new freeze scope `users`). A
+  `users` freeze shows its banner only to those people and does not put the status
+  page into maintenance.
+- **Telling owners**: one notice of the new critical kind `igloo.emergency_stop` to each
+  owner reached, worded by mode. It names no reason: the reason is for the audit log.
+- **Audit**: one `ops.emergency_stop` event (scope, targets, mode, reason, count), and
+  each igloo's own action record carries `stop_id`, which makes them its children.
+- **`iglu-admin emergency-stop`** builds the same services from the database, the stored
+  `cluster.*` and `network.*` settings and `IGLU_PVE_TOKEN_SECRET`, and runs the stop in
+  the foreground. Its audit event has no actor and carries `via` and `host`, as
+  `break_glass.*` does. If the server restarts while the tool runs, both may work on the
+  same pending igloos; an item is finished only once, and stopping an igloo twice does
+  nothing the second time.
+- **Not yet**: hosted sites, tunnels and SSH gateway sessions (§24, §12.19) do not exist;
+  a stopped igloo ends them all, and a cut one cannot carry their traffic. When they
+  land they must also end them on a stop, as §15.1 and §24 say.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1
@@ -5732,3 +6088,1944 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Once per igloo and version** (`SendOnce` key `igloo:ID/update:VERSION`): a second
   newer version sends a second notice; nothing repeats.
 - **Info, and mutable.** It asks nothing urgent of the owner, unlike the blocked notice.
+
+## D-170: Data sources and data access (§8)
+
+Row 6 is one branch and one pull request. Its slices, each a commit:
+6a the catalogue (table, checks per type, network targets, `DATA_ALLOWED_CIDRS`);
+6b its admin API under change approval, Test connection, Disable, Who has access;
+6c the policy rules (selectors, restrict ceilings, firm guardrails, the explanation);
+6d grants and access requests for data; 6e the dialog's Data section and the igloo's
+Data tab (attach, detach, conditions); 6f delivery of databases, storage and APIs
+(`/apply-data`, firewall and proxy rules); 6g the data broker, the helpers and
+Profile → Data credentials; 6h drives through `iglu-hostd`; 6i hours windows,
+reporting and activity; 6j the admin pages.
+
+- **6a, one config struct for every type.** `datasources.Config` carries every type's
+  fields and `check` validates those its type uses, filling in the secure default
+  (SMB 3.1.1, `sslmode=verify-full`, `Encrypt=Strict`, `VERIFY_IDENTITY`, NFS 4.2).
+  One shape keeps the API schema, the form and the versioned history simple.
+- **6a, the slug is the handle.** Paths, rules (`slug:`) and igloo files name the
+  slug, so it and the type cannot change after creation; the uuid stays internal.
+- **6a, `DATA_ALLOWED_CIDRS`** is the global setting `data.allowed_cidrs`, empty by
+  default, which allows no direct target: an admin must name the data networks
+  before the first source. A target given as an address is checked when the source
+  is saved; a host name is checked when the gateway resolves it (6f). Sources
+  reached over HTTPS through the egress proxy (Snowflake, Databricks, Azure storage,
+  HTTP APIs) are host names on the proxy allowlist, not firewall rules, so the
+  guardrail, which is about private ranges, does not apply to them.
+- **6a, authentication per type.** Entra tokens only where Microsoft issues them
+  (Azure SQL via `mssql`, Snowflake, Databricks, Azure storage, APIs); anonymous only
+  for `http_api` and `nfs` (§8.2); Kerberos is not offered (§8.2). A service account
+  needs a Key Vault secret name, except NFS (the host mounts with `sec=sys`) and S3
+  with a role ARN.
+- **6a, `odbc_generic`** takes the host and port as their own fields, because the
+  firewall rule needs them and DSN keys differ per driver; DSN keys are plain words
+  and never carry `UID`, `PWD`, `User` or `Password`.
+- **6a, owners** are active Iglu users, at least one, because they approve requests.
+  A merge of two accounts replaces the merged one in every source's owners.
+- **6b, the API's JSON is the catalogue's.** `datasources.Source` and `Draft` carry
+  the API's field names, so the handlers convert by JSON and the history's versions
+  are the API's view. `keep` stores only the type's own `config` fields, so a field
+  of another type never reaches an igloo's files; free-text names (schema, catalog,
+  region, prefix) are checked like the others.
+- **6b, versions by slug.** A source's history is kept under its slug, the name its
+  paths use; a governed create names the answer's field that holds it (`key`), as
+  the other kinds use `id`.
+- **6b, disabling is a change** of `enabled`, under approval like any other, so no
+  separate route. Test connection and Who has access move to 6d (they need the
+  data broker's probes and the grants), and the YAML export of a source to 6j.
+- **6c, the rules engine is pure.** `datasources.Options` takes the sources, the
+  person's rules and limits (read from their entitlement's steps with the policy,
+  group and version each came from, by `RulesOf` and `LimitsOf`) and the firm's
+  guardrails, and returns per source every usable option, most permissive first:
+  a wider mode, then less approval, then a longer grant. `Option.Unmet` checks an
+  igloo against the rule's, each limit's and each guardrail's conditions, all of
+  which must hold; conditions are kept as a list rather than merged into one, so
+  two hours windows both apply and the explanation names each. The per-source
+  explanation is shown where it is used, in the dialog and the igloo's Data tab
+  (6e), rather than as a new admin page.
+- **6c, defaults of a rule.** Mode `read`, approval `none`, 90-day grants, and the
+  sign-in `service` when the source allows it, else the source's first. A rule
+  whose sign-in the source does not allow gives no option, and subpaths are kept
+  only for drives.
+- **6c, guardrails** are the global settings `data.prod_requires_approval` (on),
+  `data.prod_deny_open_network` (on) and `data.rw_on_prod_allowed` (off), seeded
+  from the spec's environment names; each needs four-eyes to change. Production
+  means the source's environment `prod`.
+- **6c, a user override replaces** the rules before it, as the merge does (D-102).
+- **6d, requests.** A person asks for a source only through a rule that needs
+  approval; a rule without approval needs no request (`not_needed`). The ask
+  is checked against the person's options at that moment (mode, subpaths, days
+  up to the rule's `max_grant_days`). One open request per person and source.
+  A rule needing the manager is refused up front (`no_manager`) when the person
+  has none, rather than waiting forever.
+- **6d, deciding.** Any one owner approves for the owners; the manager decides
+  as manager; a person who is both decides as both at once. The requester never
+  decides. One denial ends the request. A decision needs a recent sign-in, like
+  other changes that give access. The grant runs from the decision for the
+  days asked.
+- **6d, a grant lasts while it is still askable**: it is shown and used only
+  while a current rule would let the person ask for that mode again (or, with
+  no rule, while the source lets owners grant directly). Removing the policy
+  ends the access without touching the grant row.
+- **6d, API.** `/api/data-sources` (my sources, options, grant, open request),
+  `/api/data-access-requests` (`mine` and `to_decide`; POST asks),
+  `DELETE …/{id}` withdraws, `POST …/{id}/decision` decides. Owners and the
+  manager are notified of a new request, the requester of the outcome.
+- **6d, Who has access** (`GET /api/data-sources/{source}/access`) is for the
+  source's owners, its steward group, and holders of `catalog.data.manage` or
+  `policies.read`; anyone else gets 404. It works out each active person's
+  rules with the same engine as the dialog, so restrictions and guardrails are
+  applied, and lists one row per way: a rule needing no approval, a grant from
+  a request, or an owner grant. Grants whose rule has gone are not listed.
+- **6d, owner grants** need the source's `owner_can_grant`, come from one of
+  its owners, never to themselves, need a recent sign-in, take a reason for
+  the audit log, and follow the read-write-on-production guardrail. Owners and
+  catalogue admins revoke; the person is told either way.
+- **6d, Test connection** runs on the server, which is the igloos' gateway
+  path, and needs `catalog.data.manage` but no recent sign-in (it changes
+  nothing, like a registry test). The handshakes follow the protocols'
+  documents: PostgreSQL SSLRequest (an `N` answer is Postgres without TLS,
+  reported as a failure since sources require TLS), the MySQL initial
+  handshake (protocol 10, or an error packet), MS-TDS PRELOGIN (type 0x12,
+  VERSION and ENCRYPTION, answered by type 0x04), MS-SMB2 NEGOTIATE over direct
+  TCP offering only 3.0 and 3.0.2 (no negotiate contexts without 3.1.1), a TLS
+  handshake for HTTPS sources, and S3 HEAD bucket without credentials (any
+  answer but 404). Oracle, NFS and generic ODBC get TCP reachability.
+- **6d, the test reaches only allowed addresses**, checked on the address
+  dialled after resolution (so a name cannot redirect it): inside
+  `DATA_ALLOWED_CIDRS` for a direct target, a public address for one through
+  the egress proxy, using the proxy's own rule (`egress.Public`). The test
+  with the service credential needs the broker's secret fetch, so it comes
+  with 6g.
+- **6e, attaching** stands on the most permissive rule needing no approval
+  whose conditions the igloo meets, else on a grant in force (with the
+  conditions of the rules it was asked under; an owner's grant keeps only the
+  production open-network guardrail). Only the igloo's owner attaches; the
+  owner or an admin with `igloos.control` detaches. Each attachment is checked
+  again whenever the Data tab reads it (`blocked`, `outside_hours` when only
+  an hours window is unmet, `expired`); the reconcile loop that acts on that
+  comes with delivery (6f).
+- **6e, a new igloo's data** is checked with its settings before it is made,
+  and any refusal answers 422 `data_not_allowed`. A moved igloo takes the old
+  one's attachments that still pass and leaves the rest (spec §12.7: re-
+  attached, not copied). An approved request attaches its source to the igloos
+  it named that are still the requester's; requests may name only one's own
+  igloos.
+- **6e, hours windows are read in `system.display_tz`** (seeded from
+  `IGLU_DISPLAY_TZ`, default UTC; an unknown name counts as UTC). Hosted-site
+  exposure and tutorial conditions see none until rows 24 and §29.3 land.
+- **6e2, the igloo page gets a Data section, not a tab.** The page has no
+  tabs (it is one overview, §19.3), so Data is a card on it, like Disk usage
+  and Events. It lists each attachment with its environment (PROD in red, and
+  in words), mode, where it came from and its status, waiting requests, and
+  for the owner a choice of the sources a rule lets them attach now or a
+  grant covers. Asking for access lives in the dialog and the requests page
+  (next slice). Copy snippet and Test from the igloo wait for delivery (6f,
+  6g); drive mount paths for 6h.
+- **6e2, mock data sources** are the eight of §30, owned by fiona (research,
+  trades) and carol (technology). Their hosts are names under
+  `firm.example` (6f1 resolves them in mock mode). Analysts
+  get the research drive (auto-attach, read), Trades UAT (service, read) and
+  Trades PROD (own sign-in, owner approval, 30 days); Developers the team
+  share (read-write), reference data, risk Azure SQL (Entra), the research
+  bucket and the market-data API. The research drive is PROD, so the PROD
+  guardrail makes it need approval: the demo shows that guardrail at work.
+- **6e2, the dialog's Data section** groups the sources a person may attach
+  now under Drives, Databases, Storage and APIs, with the environment beside
+  each (PROD in red and in words), auto-attach ones ticked, the access mode
+  where a rule offers more than one, and each condition the dialog's own
+  settings miss (template, network access, file download, command audit)
+  with a one-click fix that sets that setting. Hours, igloo counts and
+  tutorials are said in words, since the dialog cannot settle them. Sources
+  that need approval offer **Ask for access** instead; from the dialog the
+  request names no igloo (the igloo does not exist yet), from the igloo page
+  it names that igloo, so approval attaches it there. Create checks it all
+  again (422 `data_not_allowed`, shown source by source).
+- **Command audit is the enum the registry defines** (`off`, `commands`):
+  a rule's `require_command_audit` is met by `commands`. 6e1 read it as a
+  boolean, so the condition could never be met; fixed with a test.
+- **6e2, data requests live on the Requests page**, below the access
+  requests: owners and managers decide them there (step-up as for any
+  decision, kept across the sign-in), and requesters follow theirs and
+  withdraw one still open. `Me.data_requests` counts what waits for the
+  person or is theirs, so the page's link shows for a requester who decides
+  nothing else; the settings queue shows only to people who decide those.
+- **6f1, the reconcile loop delivers the network.** Each pass re-checks every
+  attachment with the same `datasources.Checker` the API uses (rules, grants,
+  guardrails, the igloo's settings, hours) and records its status. For each
+  one still attached it resolves the source's direct targets (re-resolved
+  after 5 minutes) and adds an OUT rule per address and port, with comment
+  `iglu:<igloo>:data-<slug>`. A name that does not resolve, or an address
+  outside `DATA_ALLOWED_CIDRS`, opens nothing and puts the attachment in
+  `error` with the reason, shown on the Data section. Rules of attachments
+  that end (detach, expiry, a rule or condition gone, outside hours, a
+  disabled source) go in the same pass, and their established flows are
+  ended through `iglu-hostd conntrack_flush`, wired with hostd in 6h.
+- **A disabled source stays listed as expired** rather than being deleted
+  from igloos: its rules go at once, the owner is told, and enabling it
+  again brings it back without re-attaching. Data rules are not drift: only
+  baseline rules put back count as a `firewall` correction; status changes
+  are their own `data` correction, and the owner gets a
+  `data_attachment.changed` notice when data stops or starts working.
+- **Mock mode resolves names under `firm.example`** to fixed addresses in
+  `10.20.0.0/16`, and the demo and browser tests seed `DATA_ALLOWED_CIDRS`
+  with that network, so the mock firewall shows the data rules.
+- **Proxmox cluster IPSets** are `/cluster/firewall/ipset/{name}`: GET lists
+  entries (`cidr`, `comment`, `nomatch`), POST adds `cidr` (with
+  `comment`), and DELETE `/cluster/firewall/ipset/{name}/{cidr}` removes one
+  (checked against the PVE API schema as published in the `pve` crate).
+- **6f2, HTTPS sources go through the egress proxy.** The proxy's lookup adds
+  the HTTPS targets (Snowflake, Databricks, Azure storage, HTTPS APIs) of the
+  igloo's attachments the reconcile loop last saw as attached, allowed in
+  every network mode after the block list. Such a name may resolve to an
+  internal address only inside `DATA_ALLOWED_CIDRS`, and only for that host
+  and port; every other name still has to resolve to public addresses. Open
+  tunnels end at the next recheck (30 s) once the attachment ends.
+- **6f2, `iglu_services`.** After each pass Iglu makes its own entries in the
+  cluster IPSet (comment `iglu:data`, one plain address each) the addresses
+  attached data reaches, and leaves other entries alone. After a pass in which
+  an igloo failed or was autosaving it only adds, so a failure never cuts
+  another igloo off. The IPSet itself is still created by hand (D-162).
+- **6f3, connection files.** The reconcile loop sends `POST /apply-data` the
+  attached sources whenever that list changes (a hash kept in memory, so a
+  restarted server sends each igloo its files once more). The agent writes
+  each file whole and removes the ones nothing needs: `/etc/odbc.ini`,
+  `pg_service.conf`, `tnsnames.ora`, the AWS config, `iglu-<slug>.cnf`,
+  `~/.iglu/data/<slug>.json`, `/etc/profile.d/iglu-data.sh` and
+  `~/data/README.md`. System-wide files live under `/etc/iglu/data/` and the
+  profile script points `PGSERVICEFILE`, `TNS_ADMIN` and `AWS_CONFIG_FILE`
+  at them; a shell that already sets `AWS_CONFIG_FILE` keeps its own.
+- **6f3, `/etc/odbcinst.ini` is only added to.** The driver packages
+  register themselves there, and a generic source names a driver the
+  template installed, so the agent adds an entry only for a shipped driver
+  (SQL Server 18, PostgreSQL Unicode, MariaDB Unicode) whose library is
+  installed and whose entry is missing, and never removes one.
+- **6f3, what reaches the files.** Only connection settings, never a secret
+  or a secret's reference. The agent refuses a value with a quote, backtick,
+  backslash, control character, `;` or bracket, since values go into ini
+  files and single-quoted shell lines; a source whose settings would be
+  refused shows as an error instead of breaking the other sources' files.
+  Drives (smb, nfs) appear in the README only; the host mounts them (6h).
+  HTTPS sources need no `no_proxy` entry: their traffic goes through the
+  proxy (6f2), and database drivers do not read the proxy variables.
+- **6g1, Profile → Data credentials.** `GET/PUT/DELETE
+  /api/me/data-credentials/{source}` as §26 lists them, plus `GET
+  /api/me/data-credentials`, which the Profile section needs: the enabled
+  sources that allow `user_password` and that the person can see (a rule, a
+  grant, or discoverable), each with the stored user name. A source the
+  person cannot see answers 404, so a restricted slug is not confirmed. The
+  password is sealed with the keyring bound to person and source
+  (`data_credentials.secret_enc:<user>:<source>`) and is never returned;
+  audit records the source and `remember`, never the user name.
+- **6g1, `remember: false`.** Nothing is written: the server keeps it in
+  memory with the session's key and drops it once that session no longer
+  exists or has expired (sign-out deletes the session row). Shortcut: one
+  server's memory, so behind several replicas only the server that took it
+  can hand it to the broker.
+- **6g1, deleting needs no visibility.** A person may delete their sign-in
+  for a source they can no longer see, since access may have ended.
+- **6g1, merging accounts deletes the merged person's data sign-ins.** They
+  are sealed to that person and source, so they cannot move; the kept
+  person sets their own again.
+- **6g2, the broker.** `POST /internal/data-credential` takes the igloo's
+  agent token like the other internal calls. Each call checks again, in
+  order: purpose (`^[a-z][a-z0-9_-]{0,31}$`), the igloo is running and its
+  owner active, the source is attached, the policy still allows the mode
+  (`Choose`), and the rate limit. A refusal is audited with its reason.
+- **6g2, Key Vault value format.** A service account's secret is either a
+  JSON object (`username` and `password`, `token`, or `access_key_id` and
+  `secret_access_key`) or a plain value, which is the
+  password, or the token for `http_api`. Admins keep one secret per source
+  and mode, so no second "user name" setting is needed.
+- **6g2, `entra_token` and S3 roles refuse with `not_available`** until 6g3
+  adds token exchange; `anonymous` issues nothing but is still recorded.
+- **6g2, 120 credentials an hour per igloo** (`IssuesPerHour`), counted from
+  `data_credential_issues`, which keeps who, which source, mode and purpose,
+  never the value. Shortcut: count and insert are separate statements, so a
+  burst can pass the limit by a few; a row lock per igloo fixes it if needed.
+  Helpers may cache a credential for 8 hours (`expires`).
+- **6g2, the metric** `iglu_data_credentials_issued_total{type,auth_mode}`.
+- **6g2, helpers will reach the broker through the agent** (6g4): the agent
+  token is root-only, so a local socket relays requests from the igloo user
+  and the agent adds its token.
+- **6g3, `entra_token`.** The broker redeems the owner's stored Microsoft
+  refresh token for the source's scope (one refresh token serves every
+  resource the person consented to). Standard scopes: Azure SQL
+  `https://database.windows.net/.default`, Azure storage
+  `https://storage.azure.com/.default`, Databricks
+  `2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default` (Microsoft's documented
+  application ID). Snowflake and APIs need a new `token_scope` config field,
+  since their app is the firm's. A token is kept in memory until five minutes
+  before it expires; a rotated refresh token is sealed and stored. No
+  Microsoft account gives `no_credential`; a refusal (say, no consent) gives
+  `not_available` and keeps only Microsoft's error number.
+- **6g3, S3 roles.** STS `AssumeRole` (Query API 2011-06-15, Signature
+  Version 4 written in a few lines with the standard library rather than
+  adding the AWS SDK; tested against AWS's `get-vanilla` vector),
+  `DurationSeconds` 3600, `RoleSessionName` the owner's UPN with characters
+  AWS refuses replaced by `-`. A source with an endpoint (MinIO) is asked
+  there, else `sts.<region>.amazonaws.com`. The caller is the source's own
+  service account when named, else Iglu's key from
+  `IGLU_DATA_AWS_ACCESS_KEY_ID`/`IGLU_DATA_AWS_SECRET_ACCESS_KEY` (secrets
+  stay in the environment, like the other client secrets). Errors keep
+  AWS's code only.
+- **6g3, mock mode.** The mock directory redeems Microsoft tokens for any
+  scope, and a mock STS hands out fake temporary keys, so the spec's Azure
+  SQL and MinIO sources work end to end.
+- **6g4, helpers reach the broker through the agent's socket.**
+  `POST /v1/data-credential` on `/run/iglu/agent.sock` (group `dev`): the
+  agent checks only the request's shape and relays it with its own token,
+  which stays root-only, so a process in the igloo cannot use the token for
+  the agent's other internal calls. Iglu still decides everything. This is
+  the socket's first call with an effect (an audited issuance); its other
+  calls stay read-only.
+- **6g4, `iglu-data` is a Go binary** (`cmd/iglu-data`, stdlib) with `env`,
+  `get` and `aws-credentials` (the AWS `credential_process` version 1
+  format the 6f3 profiles name). `env` replaces itself with the command
+  (no shell) and sets `IGLU_DATA_<NAME>_USER/PASSWORD/TOKEN/EXPIRES`, the
+  `AWS_*` trio, and the variables the type's own client reads (`PGUSER`
+  and `PGPASSWORD`, `MYSQL_PWD`, `SQLCMDUSER` and `SQLCMDPASSWORD`). The
+  cache is `/run/iglu/data/<slug>.env` as the spec names it, one Go-quoted
+  `KEY="value"` per line, written whole with mode 0600; the agent makes the
+  folder (0700, `dev`) and deletes a detached source's file.
+- **6g4, `iglu_data` is one stdlib file** that calls `iglu-data get`
+  instead of speaking to the socket itself, so caching lives in one place.
+  It reads non-secret settings from `/etc/profile.d/iglu-data.sh` (which now
+  also exports `IGLU_DATA_<NAME>_TYPE`), so Jupyter kernels that skip login
+  shells still find them. Adapters: pyodbc (Entra tokens through
+  `SQL_COPT_SS_ACCESS_TOKEN`, 1256, UTF-16-LE with a length prefix),
+  psycopg or psycopg2 through `pg_service.conf`, PyMySQL, SQLAlchemy URLs
+  and engines, boto3 through the `iglu-<slug>` profile, Snowflake and
+  Databricks connectors, and `read()` for pandas, which the editor snippets
+  use. Templates install it in `/usr/local/lib/iglu/python`, on PYTHONPATH,
+  so every mise Python finds it.
+- **6g5, Test connection can sign in.** `POST /api/admin/data-sources/{slug}/test`
+  takes `{"sign_in": true}`: after the handshakes, Iglu asks the broker for
+  the service credential (owner `iglu-connection-test`, so the issuance and
+  any STS session name say what it was) and signs in once. Postgres signs in
+  with pgconn through the same Allowed-checked dialer and the source's CA
+  bundle; S3 sends a SigV4-signed HEAD bucket; HTTP APIs send the bearer or
+  header credential to the base URL. Other types report `skipped` with the
+  reason instead of guessing a protocol we would have to add a driver for
+  (shortcut: SQL Server, MySQL, Oracle, SMB and Snowflake sign-ins come with
+  their drivers, when a deployment asks). A skipped probe does not fail the
+  test. Errors keep the server's words, never the secret.
+- **6h1, node helpers are listed, not discovered.** `IGLU_HOSTD_NODES`
+  (`pve1=10.0.10.11,...`) with `IGLU_HOSTD_CA`, `IGLU_HOSTD_CERT` and
+  `IGLU_HOSTD_KEY`. Proxmox's `/cluster/status` gives node IPs, but not
+  always (a single node outside a cluster leaves it out), and it may be the
+  cluster network rather than the management address the node certificate
+  names; the install script already takes the name and address per node, so
+  the same pair is configured once. A host name is refused for the same
+  reason. Half a configuration (nodes without certificates) stops startup.
+- **6h1, `hostapi.Host` is an interface** so mock mode can use an in-memory
+  helper (`hostapi.Fake`, checking requests as the helper does) next to
+  `proxmox.Fake`. With no nodes configured the reconcile loop still removes
+  rules and leaves open flows to close by themselves, as before.
+- **6h2, iglu-hostd binds drives (`bind_drives`).** §8.5's `mpN` bind mounts
+  can be set by `root@pam` only (D-120), so the helper, already root on the
+  node, runs `pct config` and `pct set` for them; it is a seventh action next
+  to §8.5's six. It only binds drives that are mounted under
+  `/srv/iglu/drives`, works the host path out itself, and adds or removes
+  only mount points whose `mp=` is under `/mnt/drives/`, so it cannot expose
+  another host folder or disturb an admin's own mount points. Options are the
+  spec's (`ro`, `backup=0`, `replicate=0`, checked against the pct.conf manual).
+- **6h2, drives are prepared before every start**, in provisioning, Start
+  and a move's copy start: a stop unmounts the igloo's own mounts and removes
+  their mount points, and Proxmox refuses to start a container whose bind
+  source is missing. Each start fetches the sign-in again (recorded with the
+  purpose `mount`), so a changed password or an ended grant takes effect then.
+  A drive that cannot be mounted is left out and the igloo starts; its
+  attachment shows `error` with the reason until the next start.
+- **6h2, subpaths.** One mount per subpath (rule or grant, else the
+  source's allowed subpaths, else the whole share), at
+  `shared/<slug>/<mode>+<sub>` or `igloo-<id>/<slug>+<sub>`, where `<sub>` is
+  the subpath in lower case with other characters as hyphens; `+` is in no
+  slug, so the path splits back. In the igloo it is `/mnt/drives/<slug>/<sub>`.
+  SMB remotes may hold spaces (`mount` takes the remote as its own argument).
+- **6h2, drives open no igloo firewall rule**: the node mounts them, so the
+  igloo never talks SMB or NFS itself. Their host names are still resolved
+  and checked against the data networks.
+- **6h2, what a running igloo does not lose yet.** A drive detached, expired
+  or outside its hours stays bound until the next stop (Proxmox applies mount
+  points at start). Cutting it live needs `suspend_mount`, which waits on
+  checking real CIFS and NFS behaviour (D-153) and comes with hours windows
+  in 6i (shortcut, marked in `Drives.Prepare`). Shared mounts nobody binds
+  are unmounted by the health pass in 6h3.
+- **6h3, health is checked by the helper on each call.** `list_mounts`
+  runs `statfs` on each drive with a 5 second limit, one call per path at a
+  time (a dead CIFS server can hang a call for minutes; such a path stays
+  stale until it returns). The reconcile loop reads each node once a pass,
+  every minute, which is §8.5's 60-second report without a second timer.
+- **6h3, the alert goes to the source's owners** (`alert.drive_unavailable`,
+  critical, once per outage keyed by node, path and start), since they run
+  the file server relationship; the igloo's owner already gets the attachment
+  change notice when the drive turns to error.
+- **6h3, unused mounts.** A host mount (shared or an igloo's own) that no
+  running igloo binds for 5 minutes is unmounted, not after an incomplete
+  pass, and not within 5 minutes of a start that mounted it (kept in the
+  instance's memory, shortcut). The next start mounts it again.
+- **6h3, `download_from_drives` waits for its consumers.** §8.5 has Iglu's
+  file viewer, download panel and published-site snapshots refuse
+  `/mnt/drives`; none of the three exists yet (download approval is row 15,
+  site snapshots come with hosting), so the check lands with them; the
+  STATUS row 6h3 says so for whoever builds them. The README note on copying files out of drives is the
+  admin guide's.
+- **6i1, a closed drive is covered, not remounted.** §8.4 says iglu-hostd
+  "remounts with no access", but a container's bind mount keeps the mount it
+  was given at start: remounting or unmounting the node's copy changes nothing
+  inside, and CIFS and NFS have no "no access" option. So `suspend_mount`
+  mounts an empty read-only tmpfs over `/mnt/drives/<name>` inside the
+  container and `resume_mount` takes it away. It runs through `pct exec` as
+  the container's own unprivileged root, never with `nsenter` as the node's
+  root, so no binary of the container's runs with the node's rights. The
+  limit: an igloo with sudo on can unmount the cover; the admin guide says to
+  give timed drives to policies with sudo off (off by default, §12.3).
+- **6i1, drives are bound outside their window too.** An igloo started
+  before 07:00 would otherwise lose a 07:00-20:00 drive until a restart. A
+  drive refused only for its hours is mounted and bound at start and closed
+  right after the container starts, then held by the reconcile loop. Which
+  folders are closed is kept in memory per igloo (shortcut); after a restart
+  of Iglu nothing is known, so each bound folder is set once and iglu-hostd
+  answers the same either way.
+- **6i1, the 15-minute warning** re-checks an attachment with the clock 15
+  minutes ahead; the notice is sent once per igloo, source and day.
+- **6i2, two counters, one table.** Proxied sources already pass the egress
+  proxy, which counts per igloo and host; a flush now also adds the rows for
+  hosts that are an attached source's target to `data_usage`. Direct sources
+  never reach the proxy, so the gateway's nftables file counts them: three
+  dynamic sets with per-element counters (`data_up`, `data_down`, `data_new`,
+  keyed igloo . service . port, forgotten after three idle hours), checked
+  with nft 1.0.9. iglu-hostd's `flow_counts` reads them as JSON, and the
+  reconcile loop takes the growth since its last read and books it to the
+  source the igloo's rule for that address belongs to. The first read after a
+  restart of Iglu only sets the starting point, so nothing is counted twice;
+  a counter lower than last time was forgotten and restarted, and counts in
+  full.
+- **6i2, the proxy counts by host,** so a host two attached sources share on
+  different ports is booked to the first. Hourly rows are kept 25 months, as
+  §14 keeps hourly metering.
+- **6i2, drives are not counted per igloo.** The node mounts them and one
+  shared mount serves every igloo with that drive, so no counter can tell
+  igloos apart; the report shows no bytes for drives.
+- **6i2, a router VM gateway is not read** (shortcut): flow counts come from
+  the iglu-hostd of nodes running igloos. The bulk data extraction rule of
+  §17 has no home yet; STATUS row 6i2 says it reads `data_usage`.
+- **6i3, the report is Who has access for every source.** One function works
+  out the holders of a list of sources (each active person's rules once, then
+  each source's grants), so the report and a source's page can never
+  disagree. It lives at `/api/admin/data-access-report` rather than under
+  `/api/admin/data-sources/`, where a source slugged `report` would clash.
+  CSV cells go through the same formula guard as the audit export. Each run
+  is audited, since it lists who can reach what.
+- **6i3, issuances are kept as long as usage** (25 months), purged with it
+  once an hour (shortcut until §21.1 sets a period per data type); every
+  issuance is also in the audit log, which has its own retention.
+- **6j1, a data source's config goes through JSON in a bundle**, so YAML and
+  JSON bundles name the type's fields the same way (`host`, `ca_bundle`),
+  matching the API. The service account appears as `keyvault_secret_names`,
+  names only, like the registries and the secrets catalogue.
+- **6j1, saved definitions keep their data attachments** (`data_json`) and
+  send them with the new-igloo request when provisioned, so they are checked
+  against the owner's rules at that moment, never at import. The migration is
+  numbered 00199, after 00108 which made `igloo_definitions`: this row's own
+  range (below 00100) sorts before it, and Iglu runs migrations out of order.
+- **6j2, the admin pages fix the type once made**: the type picker shows only
+  on a new source, as the server refuses a type change. An owner or steward who
+  gets 403 on the admin read sees Who has access instead, so a notice link to
+  `/admin/data-sources/<slug>` works for them too. List and read answers name
+  owners and steward in `people` so the pages need no extra lookups.
+- **6j3, the report page filters on the server**, so Download CSV carries the
+  same filters and the file matches the screen. Owners to filter by come from
+  the catalogue list, which auditors and compliance read through `viewer`.
+
+## D-408: Patch now (§12.7)
+
+- **`unattended-upgrade`, not `apt-get upgrade`.** The spec says "the security
+  upgrade"; the template installs `unattended-upgrades`, whose default Debian origins
+  are the security ones, so the agent runs it after `apt-get update`. Both are fixed
+  commands: Iglu sends no arguments.
+- **Changes come from `dpkg-query` before and after**, not from parsing apt's output,
+  which changes between releases.
+- **The igloo shows `configuring`, "Installing security updates".** A new status would
+  need a schema change and every status list touched; `configuring` already keeps the
+  egress proxy open for the igloo and is recovered if Iglu stops part way. The upgrade
+  is bounded at 10 minutes, under `StuckAfter`.
+- **A failed upgrade is the owner's to see, not an igloo error**, as for a failed
+  clone: the igloo is running again, the event `patch.failed` and a warning notice say
+  why.
+- **Who may:** as for start and stop (the owner, or `igloos.control` with step-up).
+
+## D-409: Move to new template, the work folder archive (§12.7)
+
+- **Split in two.** 13g1 adds the agent's two routes that carry `/home/dev/work`; 13g2
+  adds the move itself (a new igloo with the same settings, the copy through Iglu
+  capped by `MIGRATE_MAX_GB`, progress, then the offer to delete the old igloo) and its
+  UI.
+- **A tar stream, agent to Iglu to agent.** The spec says "an Iglu-mediated tar
+  stream through both agents": the old agent writes the tar, Iglu copies it to the new
+  agent without storing it, so neither igloo reaches the other. Go's `archive/tar` is
+  the standard library; no `tar` binary runs.
+- **The size comes first.** The archive walks the folder once to total its file bytes
+  and sends that in `X-Iglu-Work-Bytes` before the tar, so Iglu can refuse a folder
+  over the cap before anything moves and show progress against a known total.
+- **Safe extraction.** Only folders, regular files and symbolic links are restored. A
+  name that is absolute, contains `..` or passes through a link or file is refused;
+  files are created with `O_EXCL`, so nothing already there (including a link planted
+  by an earlier entry) is written through or replaced. Owners in the tar are ignored:
+  every entry becomes `dev`'s, and only permission bits are kept (no set-uid).
+- **No deadline but the caller's.** A 20 GB folder takes as long as it takes, so the
+  client drops its usual request timeout for these two calls and the move bounds them
+  (`MoveTimeout`, D-410).
+
+## D-410: Move to new template, the move (§12.7)
+
+- **A new igloo through the create path.** `POST /api/igloos/{id}/move` takes only the
+  new name; the description, settings and repository list come from the old igloo,
+  and the request goes through the same checks as the new-igloo dialog (allowed
+  templates, settings against the owner's entitlements now, count limits). Settings
+  the owner may no longer have are refused (422) rather than silently lowered, as
+  for any create. The template is the old igloo's; its version is the one new
+  igloos get.
+- **Only from a running igloo, only by its owner.** The old agent sends the folder,
+  so it must be up; the new igloo is the owner's, so an admin's `igloos.control`
+  does not reach. A move is offered only when a newer current version exists.
+  Moving a stopped igloo (including one blocked past its grace period, which cannot
+  start) is row 13g3 (D-411).
+- **The cap is checked twice.** Before anything is made (the old agent's size
+  header, then the stream is closed) and again when the copy starts, since the
+  folder may have grown.
+- **The copy is the new igloo's first-configure step**, after the base snapshot,
+  in place of cloning: the repositories are in the work folder, so none is cloned
+  and the provider tokens are not needed. Progress is in `status_detail`, at most
+  every 2 seconds; the copy is bounded by `MoveTimeout` (2 hours).
+- **A failed copy does not fail the igloo.** As for a failed clone, the new igloo
+  is running and empty, the owner gets a warning notice and the old igloo is as it
+  was. `moved_from` is cleared then, so the Dashboard offers to delete the old igloo
+  only after a copy that worked.
+- **"Offer to delete the old one after the user confirms"**: the new card shows
+  "Your work was copied from X. Check it, then delete X." with the usual delete
+  dialog (the name typed). Iglu never deletes it on its own.
+- **The old igloo keeps running during the copy.** Freezing it would need a new
+  status; the dialog says changes made meanwhile may be left behind.
+- **Not carried yet:** data attachments, drives and secrets (spec: "re-attached, not
+  copied") do not exist yet; their features re-attach them when they arrive (§8.5,
+  §11).
+
+## D-411: Move to new template from a stopped igloo (§12.7)
+
+- **Iglu starts the old container for the copy only.** A blocked igloo past its grace
+  period "cannot start until it moves to a newer version", so the move cannot ask the
+  owner to start it. The copy step starts the container itself, bypassing the start
+  rules (suspended owner aside: a suspended owner cannot sign in to ask), reads the
+  work folder through the agent and shuts the container down again, whatever the
+  copy's outcome.
+- **The old igloo shows `starting` meanwhile** ("Starting to copy its work folder",
+  then "Sending its work folder"), then `stopping`, then the status it had. Being in a
+  transitional status keeps every other action off it, and a crash part way is found
+  by recovery as for any start. Its configuration is not re-applied and its egress
+  stays shut: only Iglu talks to it.
+- **The cap is checked at the copy** for a stopped igloo, since its agent is not up
+  when the move is asked for. One over the cap gives a new, empty igloo and a notice
+  saying why; the owner can delete it.
+- **Archived igloos do not move**: their container is gone. Restoring one first is
+  the way (§12.8).
+
+## D-412: Runtime catalogue, the slices and the first choices (§12.22)
+
+- **Slices.** 20a the catalogue (table, list and status API, mock catalogue); 20b the
+  runtime store and import (download, checksum and signature check, scan, encrypted
+  store served on the internal listener); 20c "Check for updates" from the upstream
+  release indexes, with a fake index in mock mode; 20d the admin Runtimes page and its
+  report; 20e the agent's `POST /runtimes/apply` with mise, the Languages picker and
+  Jupyter kernels; 20f repo pins; 20g upgrades (staged patch rollout, opt-in minor
+  upgrades, blocked grace and forced switch).
+- **`settings.manage` publishes and blocks.** The spec's permission list has no
+  runtime permission and places the catalogue in Admin → Settings → Languages, tools &
+  code quality, so the permission for that page applies. Listing needs `policies.read`,
+  as for templates, so policy editors see what `runtimes.allowed` chooses from.
+- **Unpublished is `published_at` null**, not a fifth status: the spec's statuses are
+  current, supported, deprecated and blocked, and "publishing a version (status
+  current or supported)" is the first move to one of those. An imported version
+  waits unpublished and is offered to no igloo.
+- **Languages and tools are fixed lists in code** (`runtimes.Languages`,
+  `runtimes.Tools`): the seven languages and the tools the spec names, with the
+  database CLIs as `psql`, `sqlcmd` and `mariadb` (the clients the templates install).
+- **Versions sort by their parts**, numbers as numbers (`3.12.10` after `3.12.8`).
+- **No change approval yet.** Publishing and blocking are in §13.1's scope; they apply
+  at once until row 7 lands, as template statuses do (D-400).
+
+## D-413: Runtime import, the store and its checks (§12.22)
+
+- **20b split.** 20b1 downloads with the checksum check into the store; 20b2 adds the
+  signature check where upstream signs; 20b3 adds the Trivy scan, and publishing then
+  needs a scan without blocking findings. Installing in igloos (20e) serves the store
+  on the internal listener.
+- **Content-addressed store.** An artifact is kept as `<runtimes.store_dir>/<sha256>`,
+  mode 0640, written to a temporary file in the same folder, synced and renamed, so a
+  half-written or unverified file never carries a checksum name. `artifact_ref` is
+  that name. "Encrypted Iglu storage" is the folder's storage, as for other on-disk
+  data: the setting's help says to put it on encrypted storage.
+- **The admin gives the published checksum.** Upstream checksum formats differ
+  (`SHASUMS256.txt`, `.sha256` files, JSON indexes); "Check for updates" (20c) will
+  read them and fill it in. A mismatch throws the file away and is audited as a failure.
+- **Allowed hosts, not open egress.** `runtimes.download_hosts` (four-eyes) lists the
+  only hosts an import may use, checked for the first address and every redirect (at
+  most five), HTTPS on 443 only, no credentials in the address. This is "the Iglu
+  host's own allowlisted egress" for imports; the firm's Artifactory joins the list to
+  be the source. The default lists the upstream hosts of the seven languages and tools.
+- **Caps.** 2 GB and 30 minutes a download; the largest upstream builds are a few
+  hundred MB. The download runs in the request; the admin page (20d) shows it.
+- **A published version's artifact never changes.** Re-importing replaces only an
+  unpublished one, guarded in the database so a publish in between wins.
+- **Mock upstream.** In mock mode every download answers `iglu mock runtime <URL>` and
+  the store defaults to a folder under the temporary folder, so imports work end to
+  end with nothing external.
+
+## D-414: Checking upstream signatures at import (§12.22)
+
+- **Who signs.** Checked against the projects' own docs and files: Node.js signs each
+  release's `SHASUMS256.txt` (clearsigned `SHASUMS256.txt.asc`) with its releasers'
+  keys; Adoptium signs each Temurin artifact (binary `.sig`, the API's
+  `signature_link`); Rust signs each artifact (armored `.asc`). Go, .NET, Posit R
+  builds and python-build-standalone publish checksums only; ruff and uv publish
+  GitHub artifact attestations (Sigstore), not OpenPGP signatures, and are not checked
+  here (STATUS follow-up). All three real formats were verified with the library
+  against downloaded releases (Node 16, 18, 20 and 22, Temurin 21.0.13.1, Rust 1.83.0).
+- **Keys ship with Iglu, pinned.** `internal/runtimes/keys/{node,java,rust}.asc`, from
+  Node's `nodejs/release-keys` `keys.list`, `static.rust-lang.org/rust-key.gpg.ascii`
+  and Adoptium's key (fingerprint as in Adoptium's and Rust's own scripts). A test pins
+  every fingerprint, so a changed key file fails CI. Keys are not an admin setting:
+  whoever could edit them could make any artifact "signed". Node's key that expired
+  in 2021 is not loaded by the library and verifies nothing current.
+- **Library.** `github.com/ProtonMail/go-crypto` (the maintained successor of the
+  deprecated `x/crypto/openpgp`), v1.5.2. Its defaults refuse expired keys and weak
+  hashes.
+- **Required where upstream signs.** An import of node, java or rust without
+  `signature_url` is refused; the signature address passes the same host checks as the
+  artifact. A bad signature throws the artifact away and is audited as a failure, as a
+  checksum mismatch is. `signature_ok` records that the check passed.
+- **Node's list is checked before the download** (it must list the artifact's file
+  name with the given checksum), so a mismatch costs no large download.
+- **Mock.** A key made at start signs any `.asc`/`.sig` address and stands in for
+  every upstream's keys, so signed imports work in mock mode.
+
+## D-415: Scanning runtimes at import, and publishing on a clean scan (§12.22)
+
+- **The host scanner.** Iglu runs the Iglu host's `trivy rootfs --format json
+  --scanners vuln` on the artifact unpacked into a scratch folder beside it in the
+  store (`.scan-*`, removed afterwards). `iglu-hostd` runs on the Proxmox nodes for
+  drive mounts and never sees the store, so "the host scanner" is the one used. Trivy
+  cannot look inside a tarball, so it has to be unpacked; GNU `tar` with
+  `--no-same-owner --no-same-permissions` does it, as it refuses absolute and `..`
+  names and defers links that point out of the folder, and the artifact has already
+  passed its checksum (and signature, where upstream signs). Verified by hand against
+  Temurin 21.0.13.1 with Trivy 0.77.
+- **The same summary as templates** (`igloos.SummariseTrivy`): counts, fixable counts
+  and the worst twenty, kept in `runtimes.scan_json` with `scanned_at` (migration
+  00303), shown on the API row as `vulnerabilities`.
+- **No scan, no catalogue row.** A failed scan (Trivy missing, an archive that will not
+  unpack, a timeout of 15 minutes) refuses the import; the verified artifact stays in
+  the store, so importing again only scans.
+- **Publishing needs a clean scan.** Moving an unpublished version to current or
+  supported is refused without a scan (`not_scanned`) or with a fixable finding at or
+  above `templates.vuln_block_severity` (`vulnerable`). The spec names one threshold,
+  `VULN_BLOCK_SEVERITY`, so runtimes use it rather than a second setting. Versions
+  already published are not re-checked here; rescans and blocking belong with the
+  upgrade work (20g).
+- **The check sits in the API**, which already knows both the catalogue and the scan
+  summary type, so `internal/runtimes` does not import `internal/igloos` (which will
+  import it for installs, 20e).
+
+## D-416: Checking for runtime updates (§12.22)
+
+- **Indexes, checked live (December 2026) before use**: python-build-standalone's
+  `latest-release.json` (the machine-readable file its docs point to, so no GitHub API
+  token is needed) with the release's `SHA256SUMS`; `peps.python.org/api/release-cycle.json`
+  for Python's support status and end of life; `nodejs.org/dist/index.json` with each
+  release's `SHASUMS256.txt` and `nodejs/Release`'s `schedule.json`; `go.dev/dl/?mode=json`;
+  Adoptium's `available_releases` and `assets/latest/{release}/hotspot`; Rust's
+  `channel-rust-stable.toml`, read line by line for `[pkg.rust] version` and the x86_64
+  Linux `xz_url`/`xz_hash` (no TOML library for three keys).
+- **What is offered**: the newest build of each supported line that the catalogue
+  lacks: Python minors in bugfix or security support, Node majors still in the
+  schedule (no pre-releases), every Temurin LTS plus the newest feature release, Go's
+  stable releases, Rust stable. x86_64 Linux only, which is what igloos run.
+- **Through the download hosts.** "The Iglu host's own allowlisted egress" is the same
+  four-eyes list as imports; `raw.githubusercontent.com` and `peps.python.org` join its
+  default. One upstream failing is a problem in the answer, not a failed call.
+- **Nothing is stored.** The answer is computed each time; the admin page (20d) imports
+  from it. No audit: nothing changes.
+- **Later (20c2)**: .NET publishes SHA-512 checksums only, so imports need a SHA-512
+  path; Posit's R builds need their checksum source verified; the firm's Artifactory as
+  the index source needs a mapping from upstream index addresses to its remote
+  repositories.
+- **Mock indexes** have the real shapes and offer one newer version per language, each
+  with the mock upstream's checksum, so check-then-import works end to end.
+
+## D-417: .NET and R in the update check (§12.22)
+
+- **.NET, checked live (December 2026)**: `builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json`
+  lists each channel's `support-phase`, `eol-date` and `releases.json`; the newest
+  release's `sdk.files` has the `linux-x64` `.tar.gz` with `hash`, a SHA-512 (128 hex
+  characters). Microsoft publishes no SHA-256, so imports take `sha512` instead of
+  `sha256` (exactly one of them), hash with both while downloading, and still name the
+  stored file by its SHA-256 so the store and `artifact_ref` stay one scheme. Channels
+  offered: active or maintenance, end of life still ahead; previews are not.
+- **R from Posit, checked live**: `cdn.posit.co/r/versions.json` lists releases;
+  Posit's portable build `manylinux_2_34/R-<v>-manylinux_2_34.tar.gz` runs on the
+  Debian 12 templates (its `debian-12` `.deb`s lag behind). Posit publishes **no
+  checksum or signature** (`.sha256`, `.sha512`, `.asc`, `.sig` all 403). The update
+  check still lists R, with no checksum, and the import keeps requiring one: the admin
+  brings it from a source the firm trusts (its Artifactory). Downloading and trusting
+  whatever arrives would drop the checksum control. Offered: the newest release of the
+  two newest minor versions.
+- **CRAN's own R source tarballs** were not chosen: they would have to be compiled
+  for every igloo, where the other languages install a prebuilt build.
+
+## D-418: The admin Runtimes page (§12.22)
+
+- **Where**: its own entry in the admin navigation, after Templates, at
+  `/admin/runtimes`. The spec names it both "Admin → Settings → Languages, tools & code
+  quality → Runtimes" and "Admin → Runtimes → Report"; the settings pages are generic
+  registry forms, and a catalogue with actions reads better as a page of its own, like
+  Templates. The store and download-host settings stay in that settings category.
+- **Who sees what**: the list needs `policies.read` (as the API); checking, importing
+  and status changes need `settings.manage`, so a policy editor or auditor sees no
+  buttons.
+- **Checksum field**: prefilled with upstream's checksum and editable, so an admin can
+  give one from the firm's Artifactory; the page sends `sha256` or `sha512` by length.
+- **End of life**: the 90-day warning is bold text with the days left, not a colour
+  alone. The report (versions by group, deprecated and blocked use) is 20d2.
+
+## D-419: The runtime report (§12.22)
+
+- **Permission**: `igloos.read_all`, not `policies.read`, because it names igloos and
+  their owners. It covers the owners that permission reaches (global, cost centres or
+  groups, the same filter as the users list), so a scoped helpdesk sees only its people.
+- **By group** uses `member_groups_of`: direct members and members through linked Entra
+  or GitHub groups, without walking up to parent groups. An igloo counts in each of its
+  owner's groups; owners in no group are not listed by group but still appear under
+  deprecated or blocked use.
+- **End of life** comes from the catalogue the page already reads: published, not
+  blocked, end of life 90 days away or less, including past dates. No extra query.
+- **Mock**: no igloo has runtimes installed until 20e, so the usage sections show their
+  empty states; a Go test covers the queries with installed runtimes.
+
+## D-420: Serving the runtime store to igloos (§12.22)
+
+- **Pull over the internal listener**, as the spec says: the agent fetches
+  `GET /internal/runtimes/{sha256}` rather than Iglu pushing the file to the agent.
+- **Who may download**: the agent's own token (the one enrolment returns for calls to
+  Iglu, kept only as `igloos.agent_token_hash`), from the address of the igloo that
+  holds it. This is the first agent-to-Iglu call after enrolment; the control token,
+  which Iglu presents to the agent, does not work here.
+- **What is served**: artifacts of published versions that are not blocked, looked up
+  by SHA-256, and only where the stored ref is itself a bare SHA-256, so no path from
+  the database is ever joined unchecked. Whether this igloo's policy allows the version
+  is decided by Iglu when it tells the agent what to install (20e3), not here: the
+  artifacts are not secret, and an agent that asks for another version gains nothing
+  it could not get from upstream.
+- **Logs, not audit**: each download is logged with `event=runtime.download` and the
+  igloo; the install itself is audited at apply time (spec: rollouts and per-igloo
+  upgrades are audited).
+
+## D-421: Installing runtimes in igloos with mise (§12.22)
+
+- **mise checked on the shipped version (2026.12.14)**, offline, as the spec asks:
+  `mise link --force <tool>@<version> <folder>` registers a local folder as an
+  installed version (a symlink under `MISE_DATA_DIR/installs`); `[tools]` in
+  `/etc/mise/config.toml` sets the system default; `mise reshim` writes the shims.
+  This works, with working shims, for python, node, java, go, rust, uv, ruff,
+  prettier and pre-commit.
+- **Where mise falls short**: `r` is not in mise's registry; a linked `dotnet` shows
+  as "missing" (its backend keeps one shared root); Quarto's aqua backend links but
+  makes no shims offline; `path:` versions make no shims. For these the agent puts the
+  default version on `PATH` itself (`DOTNET_ROOT` for .NET); repo pins for them are
+  20f's job. Recorded rather than forcing mise to download plugins.
+- **No downloads by mise**: `MISE_AUTO_INSTALL=0` and `MISE_OFFLINE=1` for the agent
+  and every shell, and `MISE_DATA_DIR=/opt/iglu/mise` so links and shims are shared by
+  all users.
+- **Unpacking**: GNU tar (Python, Node and Rust ship `.tar.xz` or `.tar.gz`; Go's
+  standard library has no xz) with `--no-same-owner`; GNU tar refuses members that
+  leave the folder, and a test proves it. A single top folder is the version (most
+  builds; Posit's R is `<version>/`, and its `bin/R` finds its home with `readlink`, so
+  it runs from anywhere); otherwise the whole archive is (.NET). Rust runs its own
+  `install.sh --prefix=<folder> --without=rust-docs,rust-docs-json-preview
+  --disable-ldconfig` (options read from the 1.92.0 installer).
+- **Idempotent**: a `.iglu-sha256` marker in each version folder; an apply skips
+  versions already unpacked from the same artifact.
+
+## D-422: The Languages picker and installing at first configure (§12.22)
+
+- **The choice is its own field, not `runtimes.allowed`.** `runtimes.allowed` is an
+  igloo setting meaning what the igloo *may* use (repo pins rely on it, 20f); the
+  picker's choice is a concrete version per language, sent as `runtimes` on Create and
+  kept in `igloos.runtimes_json` (migration 00304) until the first configure records
+  it in `igloo_runtimes`. This matches `.iglu.yml`'s `runtimes: {python: "3.12"}`.
+- **Pattern rule**: a pattern matches the version, a glob, or whole leading parts
+  (`3.12` matches 3.12.8 but `3.1` does not). The same rule reads `runtimes.defaults`;
+  the newest matching offered version is the default.
+- **Offered**: published, not blocked, allowed. Deprecated versions are offered with
+  a warning (the spec warns rather than hides them). Tools appear too, as they share
+  the catalogue.
+- **Leaving `runtimes` out installs every default**, so API callers get the policy's
+  versions; `{}` installs none. A version not offered is a 422 violation on field
+  `runtimes`, recorded with the other violations as `settings.tamper`.
+- **Installed before the base snapshot**, so Reset keeps the languages. A version
+  blocked after Create is skipped and logged rather than failing the build; the
+  blocked-version switch (20g) handles igloos that already have one.
+- **Move to new template keeps the old igloo's versions**, checked again; if one is
+  no longer allowed the move is refused with the violation. shortcut: no fallback to
+  the nearest allowed version yet; that arrives with 20g's nearest-version logic.
+
+## D-423: A Jupyter kernel for each Python and R version (§12.22)
+
+- **The kernel package comes from the firm's registries.** python-build-standalone and
+  Posit's R builds ship without `ipykernel` or `IRkernel`. The agent adds them with the
+  version's own pip (`python3 -m pip install ipykernel`) or R
+  (`install.packages("IRkernel", lib = .Library)`), using the package profiles' pip.conf
+  and Rprofile.site and the egress proxy's environment (`/etc/iglu/proxy.env`). Bundling
+  the packages into the store's artifacts would need Iglu to repackage upstream builds,
+  which breaks their published checksums.
+- **The kernel spec is written by the agent** (`kernel.json` under
+  `/usr/local/share/jupyter/kernels/<lang>-<version>`), not by `jupyter kernelspec`, so it
+  works whatever Jupyter the template carries. Python runs `-m ipykernel_launcher`, R runs
+  `IRkernel::main()` with `R_PROFILE` set.
+- **No kernel is not a failure**: the language works without one. The agent reports the
+  versions with none (`no_kernel`) and Iglu logs `runtime.no_kernel`.
+- **Checked**: unit tests with stand-in programs cover the commands, the proxy
+  environment and the kernel files. A real `pip install ipykernel` into a
+  python-build-standalone 3.12.8 build was not run from the build container (its
+  automation policy refused the package download), so the first real igloo is the
+  check of that step.
+
+## D-424: Honouring repository pins (§12.22)
+
+- **mise does the per-folder switching.** Checked on mise 2026.12.14 offline: its
+  idiomatic files (`.python-version`, `.nvmrc`, …) are off by default and are turned on
+  with `[settings] idiomatic_version_file_enable_tools` in the system config; it reads
+  go.mod's `toolchain` line itself; `.python-version` `3.12` resolves to an installed
+  3.12.8; `.mise.local.toml` wins over `.python-version`. A pinned version that is not
+  installed makes mise warn and fall back to the program on PATH, so Iglu installs the
+  resolved version.
+- **When**: pins are read by the agent right after a clone and sent back with the
+  clone's answer; Iglu resolves them and installs in the same action. "On demand" for a
+  pin changed later in the repository waits for a re-read (20f2).
+- **Fallback**: the nearest allowed version shares the most leading version parts with
+  the pin, newest on a tie. The override is a `.mise.local.toml` written by the agent as
+  the dev user (so a link in the repository reaches only their own files), excluded from
+  git in `.git/info/exclude`; a file of the person's own is never replaced.
+- **The warning** is an owner notice (`igloo.runtime_fallback`) linking to the igloo,
+  whose Edit settings offer Request access on Language versions. The terminal and
+  extension warnings wait for the extension (§12.20).
+- **Scope**: Python, Node.js, Java, Go and Rust, which mise switches per folder. R and
+  .NET (`global.json` needs SDKs in one root) are read and reported but not honoured yet.
+
+
+## D-425: The grace period of a blocked language version (§12.22)
+
+- **Clock**: `runtimes.block_grace_days` (default 14, global) counts from the version's
+  `blocked_at`, set the first time it is blocked and kept if it is blocked again.
+- **Warnings** come from the reconcile loop: one `igloo.runtime_blocked` notice per
+  igloo, version and block, sent once (`SendOnce`), naming the day the switch is due.
+  The spec asks for owners to be notified; a notice is the channel every other igloo
+  rule uses.
+- **The switch waits for a start.** The spec says "at their next start", so a running
+  igloo is never switched; it may run past the grace period. Before the container
+  starts, Iglu takes an autosave of the stopped disk (consistent, and pruned with the
+  other autosaves) as the spec's snapshot. If the save point fails, the start fails.
+- **Nearest allowed version** uses the pin rule of D-424: the version the igloo's
+  `runtimes.allowed` offers that shares the most leading parts with the blocked one,
+  newest on a tie (3.12.7 → 3.12.8 before 3.13.1). It becomes the default wherever the
+  blocked one was. A language with nothing allowed left loses the blocked version only.
+- **The blocked version is removed**, not just demoted, since a block is usually a
+  security issue: the agent's `POST /runtimes/apply` gained `remove`. Checked on mise
+  2026.12.14 offline: `mise uninstall <tool>@<version>` on a version made with
+  `mise link` removes the link and its aliases and leaves the linked folder, and exits 0
+  for a version not installed; the agent then deletes the folder and the kernel, and the
+  usual `mise reshim` drops the shims.
+- **Audit** `igloo.runtime.forced_switch` (the versions swapped), plus a second notice
+  saying what changed and that the save point is kept.
+- **Not yet**: the mock seeds no igloos at all, and a blocked version cannot be chosen,
+  so the mock has no "igloo inside its grace period" (§30) until mock igloos are seeded
+  (STATUS 20g1). Go tests cover the warning and the switch on the fake Proxmox.
+
+## D-426: Runtime status changes go through change approval (§12.22, §13.1)
+
+- `SetRuntimeStatus` is a governed operation of kind `runtime_version`, as
+  `SetTemplateStatus` is: the spec puts "runtime catalogue publishing and blocks" in
+  scope and asks for four-eyes approval of publishing. As for templates, the change
+  request's target is the language, so a pending change to one version goes stale when
+  another version of that language changes.
+- `ImportRuntime` and `CheckRuntimeUpdates` stay outside it: an import adds an
+  unpublished version that no igloo can install, and a check changes nothing.
+
+## D-231: barrier anomalies and reconcile report (§5.9)
+
+Slice 9e.
+
+- **The anomaly rule is §17's "more than 3 blocked a day"**: the fourth attempt
+  by the same person in 24 hours (rolling, counted in `barrier_events`) sends one
+  `alert.barrier_attempts` warning to `barriers.manage` holders other than that
+  person. Later attempts that day do not alert again, so a loop cannot flood
+  compliance.
+- **Reconcile means people on both sides.** Objects shared across a barrier (shares,
+  sites, projects) do not exist yet; when they land they use the same check
+  (D-228). Today the existing objects that can break a new barrier are group
+  memberships, so creating or changing an enabled barrier lists who is on both
+  sides, audits `barrier.report` and tells compliance and the owner. Nothing is
+  removed: membership comes from the directory or group owners, and taking someone
+  out of a group is their call.
+- **Routes.** `GET /api/admin/barrier-events` (last 30 days, at most 500, optional
+  `barrier`) and `GET /api/admin/barriers/{id}/members`, both `barriers.manage`.
+  A deleted person or barrier keeps its name in the list with a nil id.
+- Group changes after a barrier exists are refused at the join (D-229); nesting
+  and link changes that create overlap show up in the members list.
+
+## D-232: the barriers page, crossing requests and the badge (§5.9)
+
+Slice 9f.
+
+- **One admin page, "Barriers & crossings",** as §28 names it, shown to holders of
+  `barriers.manage` or `barriers.cross_approve`; each part shows only to the
+  permission its API needs (barriers and stopped attempts: manage; register and
+  decisions: cross_approve). A barrier's own page lists members per side, its
+  crossings and its stopped attempts, with the History tab of D-208.
+- **Sides are chosen from Iglu's groups as checkboxes,** the way access reviews pick
+  groups; the owner defaults to whoever creates the barrier and changes through the
+  person search. Barriers are switched off, never deleted (no delete route in §28).
+- **The badge.** `GET /api/igloos/{id}` read by someone other than the owner carries
+  `crossing`, the crossing in force between the two, and the igloo page shows "Wall
+  crossing until …". The objects of later rows (shares, sites, collaborations) show
+  the same badge from the same lookup (`barriers.Service.Between`).
+- **Profile → Information barriers** lists the crossings you are in and asks for one
+  by the other person's email or sign-in name (D-230).
+- **Mock seed (§30).** "Research and Trading" between the Research and Trading
+  groups, owned by quinn, crossing required, with an approved 14-day crossing between
+  bob and pete written directly (neither has memberships before first sign-in). A
+  database seeded before barriers existed gets it at the next start.
+
+## D-233: active wall crossings in access reviews (§5.9, §13.3)
+
+Slice 9g.
+
+- **A campaign over everything lists each crossing in force** (approved, not yet
+  expired) as an item `barrier_crossing` whose subject is the crossing, under the
+  person who asked for it. Like role assignments, a campaign over some groups does not
+  list them: crossings belong to no group. Migration 00110 widens the item's type
+  check.
+- **Compliance reviews them:** the item is left to the pool `barriers.cross_approve`
+  ("Compliance" in reports). Neither person in the crossing reviews it: the asker is
+  the item's own person, and the counterpart is left out of their list and refused
+  (`own_access`) on deciding.
+- **Removing it revokes the crossing** when the removal applies (at once or at close,
+  as for every item), with the note "Removed in an access review."
+- Items carry `crossing_detail` ("Pete Park, across Research and Trading") so the
+  reviewer sees with whom and across which barrier.
+
+## D-427: Opt-in minor and major upgrades per igloo (§12.22)
+
+- **Where**: the spec puts the button on "the igloo's Settings", which is the Edit
+  settings dialog; it gains a Languages part listing the default version of each
+  language with its status, and an upgrade button per offer. The upgrade is its own
+  action, not part of saving the settings.
+- **What is offered**: a release line is a version's first two parts. Offers are the
+  newest published, unblocked version of each line newer than the current one that the
+  igloo's `runtimes.allowed` matches, newest first. The same line's patches are left to
+  the patch rollout (20g3).
+- **Running igloos only**: installing needs the agent. The snapshot is an autosave of
+  the live disk (crash-consistent, after the agent flushes), like the forced switch's
+  (D-425), so it does not use one of the owner's named save points and is pruned with
+  the other autosaves.
+- **The old version stays installed**, so a project pinned to it keeps working and
+  going back needs no restore; only the default moves. The upgrade is recorded with
+  source `user`.
+- **Dirty-work check** reuses Finish's (`unsaved_work` with the repositories, and
+  `upgrade_anyway` to go ahead).
+
+## D-428: Staged patch rollouts (§12.22, §15.4)
+
+- **Started by publishing.** A rollout starts when a version is first published and the
+  catalogue has a published older patch of its line (first two parts); otherwise no
+  igloo could be on that line. A newer patch completes the older rollouts of the line,
+  so one rollout per line is active and it covers igloos two patches behind.
+- **Stages as the agent rollout's**: 5%, 25%, 100%, pausing above 2% failures of the
+  igloos reached (§15.4). The spec names no soak time, so `runtimes.rollout_stage_hours`
+  (global, default 24, 1-720) sets it. An igloo's bucket is FNV-32a of its id and the
+  patch, modulo 100, so stages nest and different patches canary on different igloos.
+- **The reconcile loop applies it** to running igloos only (installing needs the
+  agent), reading the owner's `runtimes.auto_patch` from the same entitlements pass
+  and the igloo's clamped `runtimes.allowed`. No save point: a patch installs side by
+  side and only moves the default, and the old patch stays until the next Finish.
+- **Repository pins are left alone** (source `repo`): an exact pin is the
+  repository's choice; the owner's or policy's defaults move.
+- **Rollouts do not complete on a timer.** A rollout at 100% stays active until a newer
+  patch takes over, so an igloo stopped during the stages is patched when it next runs.
+- **Resume retries the failed igloos** and restarts the stage's wait, so a fix to the
+  cause lets the rollout carry on instead of re-pausing on old failures.
+- **Pause and resume are not governed** (change approval): they control a rollout
+  already approved with its publish, and a pause is an emergency brake. Both need
+  `settings.manage`, like publishing, and are audited.
+- **Finish takes the replaced patch out** before stopping, best effort: a failure is
+  logged and the patch stays until the next Finish, so a Finish never fails on it.
+- **Mock**: the mock seeds Python 3.12.8 at stage 25 (once), as replacing the blocked
+  3.12.7, so the page shows a rollout; the mock seeds no igloos, so it updates none.
+
+## D-429: Pins read again at each start, and the terminal warning (§12.22)
+
+- **When pins are read again**: at every start, once the agent answers (after any
+  blocked-version switch), through a new agent route `GET /pins` that reads each folder
+  of the work folder holding a `.git` folder, never through a link. "Installed on
+  demand" then covers a pin changed since the clone at the next start. Watching files
+  for changes while running would need an inotify loop in the agent for little gain.
+- **A failure does not fail the start**: the igloo works on its defaults; it is logged
+  as `igloo.pins_failed`.
+- **Told once**: the fallback notice is sent with `SendOnce`, keyed by igloo, folder and
+  what was said, so a restart with the same pins tells nothing new; a changed set of
+  fallbacks tells again. The `runtime.pin_fallback` event follows the notice.
+- **The terminal warning** is part of the profile the agent writes
+  (`/etc/profile.d/iglu-runtimes.sh`): in an interactive bash it adds `__iglu_pins` to
+  `PROMPT_COMMAND`, which finds the nearest `.mise.local.toml` above the current folder
+  and, if Iglu wrote it (its first line), prints its "is pinned; is used" lines and
+  where to ask, once per repository per shell. No extra state file: the override
+  already says what was replaced. Other shells source the file without effect.
+- **The Iglu extension's warning** waits for the extension (row 22).
+
+## D-430: R and .NET repository pins (§12.22)
+
+- **Wrappers, not mise.** mise 2026.12 has no R and cannot link .NET (D-421), so the
+  agent writes `R`, `Rscript` and `dotnet` wrappers in `/opt/iglu/runtimes/.wrappers`,
+  first on PATH. Each looks up `/etc/iglu/pins/<repository>/<lang>` for the repository
+  the current folder is in (under `/home/dev/work`) and runs that version's program,
+  else the default (or the newest installed when the policy names none). `dotnet` gets
+  `DOTNET_ROOT` set to the version's folder.
+- **Selections, not overrides.** Iglu sends `selected` (folder, language, version, and
+  the pin it replaces for a fallback) with the install; the agent replaces that
+  folder's selections. Nothing is written in the repository, and mise is never given a
+  tool it does not know (a `.mise.local.toml` naming `r` would break mise there).
+- **.NET side by side in one root** (Microsoft: "Different versions of .NET can be
+  extracted to the same folder", learn.microsoft.com/dotnet/core/install/linux-scripted-manual)
+  was the alternative; it would make `global.json` choose natively but the default
+  then needs a `global.json` in the person's home, and removing a blocked version
+  means picking its files out of a shared folder. Per-version folders keep removal
+  and defaults as for every other language; an allowed pin resolves to the exact SDK.
+  A fallback works only within the repository's `rollForward`; otherwise `dotnet`
+  refuses after Iglu's warning.
+- **The warning** for R and .NET comes from the wrapper, on every run, since there is
+  no `.mise.local.toml` for the terminal hook to read.
+- Not verified against a real R or .NET build in this container; the wrappers were
+  tested with stand-in programs, as the kernels were (D-423).
+
+## D-431: The firm's Artifactory as the runtime index source (§12.22)
+
+- **Per-host mirrors.** `runtimes.index_mirrors` (global, four-eyes) maps an upstream
+  host to an Artifactory remote repository address; every request Iglu makes for a
+  runtime (update-check indexes, imports, signatures) to that host goes to the address
+  plus the upstream path and query instead, and the host allowlist then applies to the
+  mirror's host. One list for both, because the spec's "the firm's Artifactory if
+  configured as the source" covers the check, and an import of what the check offered
+  should take the same road.
+- **Offers keep upstream addresses**, so an offer reads the same with or without a
+  mirror and the import maps it; changing the mirror needs no data migration.
+- **Verified:** JFrog documents remote-repository downloads as
+  `/artifactory/<remote-repository-name>/<artifact-path>` and an opt-in "Propagate Query
+  Params" for Generic remotes (docs.jfrog.com/artifactory/docs/remote-repositories,
+  read 2026-12-20). **Not verified:** that the artifact path maps one-to-one onto the
+  upstream URL's path; the page read does not say so verbatim. It is how Generic
+  remotes behave in practice, and the admin guide tells admins to set the remote's URL
+  to the upstream root. No Artifactory was available to test against.
+- **Integrity:** checksums still come from upstream's own index and signatures are
+  checked against keys pinned in Iglu, so a mirror cannot substitute an artifact
+  without failing verification, except R (no published checksum; the admin supplies one).
+
+
+## D-326: quarantine, release, destroy and legal hold (§15.2)
+
+- **Who may quarantine.** §15.2 names security, helpdesk or admin; the role table gives
+  `igloos.quarantine` to security and admin only. Both hold: quarantining one igloo, or
+  all of a person's, and reading the list also accept `igloos.control` (helpdesk).
+  Release, destroy and the quota exclusion stay `igloos.quarantine`, as §15.2 says
+  ("security or admin"). The `{igloo}` path value scopes the check like `{user}`.
+- **Order of effects, and what is not built yet.** The network cut (the emergency stop's
+  `network.Cut`: one rule in, from Iglu to the agent port) and the egress refusal
+  (`EgressIgloo` skips cut igloos) come first, then the secrets are emptied on tmpfs,
+  the `forensic-<ts>` save point is taken live and, when asked, a second one after a
+  stop. Legal hold and status `quarantined` are set together in one CAS. The credential
+  broker, sites, tunnels, SSH, shares, data credentials and jobs do not exist yet: their
+  rows will check the igloo's status when they land (each owner row's follow-up). A step
+  that fails is kept in `problems` and the quarantine holds anyway: stopping half way
+  would leave the igloo open.
+- **Release** restores to saved, never running: a running igloo is stopped first. It
+  keeps the forensic save points (legal hold stays until removed). The new agent token
+  is issued by the next start, as every start does (D-327), before anything else talks
+  to the agent; a saved igloo has no running agent to give it to sooner.
+- **Removing a legal hold always waits for a second admin.** The governed operation has
+  `always`: it is four-eyes even where change approval is off or in bootstrap, and it can
+  never be an emergency change (403), so destroy can't skip the second person.
+- **Quota.** A quarantined igloo counts toward its owner's `max_igloos` unless security
+  excludes it (`quarantine_json.quota_excluded`); it never counts as running.
+- **Owner view.** The card and the igloo page show "This igloo is under review by IT";
+  open, start, edit, save points and delete are hidden, and the server refuses them
+  because no action runs from `quarantined` except destroy.
+- **Where admins act.** Quarantine one igloo from its row in the live console's drawer;
+  the Operations page lists the quarantined igloos with release, hold, quota and destroy
+  controls, and quarantines all of one person's igloos.
+
+## D-327: agent token rotation and revocation (§12.3, D-122)
+
+- **Rotated on every start.** §12.3 rotates the tokens "on every resume". Every start
+  (start, resume, restart, restore) asks `/status`, then sends `POST /rotate` with a new
+  agent token and control token over the channel the old control token authenticates,
+  and dials again with the new one before the config and secrets go. Both tokens are
+  new: rotating only the agent token would leave the control token, the one that opens
+  the agent, valid for the igloo's whole life.
+- **Neither side is stranded.** Iglu writes the new hash and sealed control token in a
+  transaction (a CAS on the old sealed value, so `rotate-keys` cannot race it) and
+  commits only after the agent answers 204. The agent writes the token, then the
+  control hash, then swaps its in-memory hash under a lock: a crash before the swap
+  leaves the old pair on both sides. If the commit itself fails after the agent took
+  the new pair, Iglu cannot reach it again and says so: rebuild the igloo.
+- **Revoked on quarantine** by replacing the agent token's hash with the hash of a token
+  nobody holds. The control token stays, because a quarantined igloo keeps agent access
+  (§15.2 step 1) for the secrets wipe and the forensic work; the next start after a
+  release issues a fresh pair. Iglu's internal listener finds the calling igloo by
+  this hash (`IglooOfAgent`), so a revoked agent's calls to Iglu are refused.
+- **The mock agent** accepts any rotation (spec §30).
+
+## D-328: the forensic bundle (§15.2)
+
+- **`IGLU_FORENSIC_EXPORT_PATH`**, the spec's `FORENSIC_EXPORT_PATH` with the prefix every
+  Iglu variable carries. Unset outside mock mode, exports are refused with 409
+  `exports_off`; mock mode writes to a folder in the temporary directory so `make demo`
+  can export. The folder is made 0700 and each tar 0600, written under a temporary name
+  and renamed. The encrypted-volume check of §31 (`ENCRYPTED_PATHS` from the host check)
+  is not built yet; it lands with the host check and covers this path and the download
+  staging store together. Until then the README tells operators to use an encrypted
+  volume.
+- **Only for quarantined igloos.** The bundle is the investigation step of a quarantine;
+  anything else is a 409 `not_quarantined`. It needs `forensics.export` (security) for
+  the igloo's owner, not `igloos.control`: helpdesk may quarantine but not take evidence.
+- **One key.** The manifest is signed with the Ed25519 key that signs configuration
+  bundles (`configio`, in Key Vault when `configio.signing_key_ref` is set), and carries
+  its id and public key. A second key would add a rotation story for no gain.
+- **What goes in** (as JSON files): the igloo and its settings and quarantine record, its
+  save points (the forensic snapshot references), every `igloo_events` row (the settings
+  history), every audit event about it (egress denials among them), its `egress_usage`
+  rows, and the egress proxy's recent decisions about it from the in-memory ring
+  (`shortcut:` only what the ring still holds). Command events, alerts and job logs do
+  not exist yet and are named in `not_included` with the reason; each joins the bundle
+  with its feature. Command events will need the exporter to hold `command_auditor`.
+- **Synchronous.** The bundle is a few database reads and one Proxmox call, so the
+  answer waits for the file and returns its path, size and SHA-256, which also go in
+  the audit event.
+
+## D-329: security's read-only file viewer (§15.2)
+
+- **Through the agent, confined by `os.Root`.** The agent's `GET /files` and `GET /file`
+  open the dev user's home (the work folder's parent, so dotfiles such as shell history
+  are in reach) as an `os.Root`, which refuses `..`, absolute paths and symbolic links
+  that leave it. Links are listed as links and never followed; only regular files are
+  read.
+- **Shown, never handed over.** A file read returns its first 128 KiB as text when it is
+  UTF-8 without NUL bytes, otherwise only `binary: true`. There is no download: the
+  evidence leaves only as the forensic bundle, on the host. 128 KiB keeps the JSON (at
+  most six bytes per byte) inside the agent client's 1 MiB answer limit.
+- **Who and when.** `forensics.export` (security), quarantined igloos only. Each file
+  opened is audited (`igloo.file_view`, with the path); folder listings are not, as for
+  the share viewer's "per file opened".
+- `shortcut:` a quarantine that stopped the igloo has no viewer (409 `unreachable`); its
+  files are in the forensic save points. A host-side reader of the stopped disk
+  (iglu-hostd) would lift that.
+## D-432: Which workspace apps an igloo runs (§12.15)
+
+- **Templates record their apps** in `templates.apps`, taken from the build manifest's
+  `apps` list. Versions registered before that, and manifests without the list, get
+  `{vscode}`, because code-server is the only app every template has shipped so far.
+- **The igloo's apps** are its `workspace.apps` setting, already limited to the policy by
+  the usual entitlement check. They are then cut to what the template ships and, with
+  `features.terminal` off, the terminal is dropped. `workspace.default_app` is moved to
+  the front when it is one of them. The spec says "the first is the default", and a
+  checkbox list has no order, so the existing Default app setting supplies it.
+- **No app chosen means code-server.** `workspace.apps` defaults to an empty list, and
+  every igloo made before this change runs code-server. Running nothing would leave those
+  igloos unreachable. An admin who wants no code-server allows other apps and people pick
+  those.
+- **Creating an igloo with an app the template lacks is refused** (`app_not_shipped`),
+  not silently trimmed, so the person learns why. The dialog only offers shipped apps.
+
+## D-433: How the agent runs workspace apps (§12.15)
+
+- **The agent writes the units.** JupyterLab, RStudio and ttyd units are written by the
+  agent, not the template, so the flags that carry policy (downloads, uploads) and the
+  port live in one place that tests cover. code-server keeps its template unit.
+- **Health** comes from `systemctl is-active`. It is returned by `POST /apps/apply`, and
+  by `GET /status` for the last request, which the agent keeps in `/etc/iglu/apps.json`.
+  The reconciler now reads the status once per pass, because locked-package drift is
+  reported only once per read.
+- **Verified** (2026-12-20):
+  - JupyterLab: `IdentityProvider.token` replaces the deprecated `ServerApp.token` in
+    jupyter_server 2.x (jupyter-server.readthedocs.io full-config).
+  - ttyd 1.7.7: `-W` is needed since 1.7.4 made terminals read-only, and the default bind
+    moved to 127.0.0.1, so the unit names `eth0`. The ttyd man page.
+  - RStudio: `www-port`, `www-address`, `auth-none` and `server-user` in `rserver.conf`,
+    and `allow-file-downloads`/`allow-file-uploads` in `rsession.conf`. These come from
+    Posit's 2026.12 admin reference, which covers Workbench. The options carry no
+    Workbench-only mark.
+- **RStudio runs in single-user mode as `dev`.** With `auth-none`, rserver signs people
+  in as the `$USER` of its own process (RStudio source, `ServerPAMAuth.cpp`). The
+  packaged root unit would make sessions run as root. Posit documents single-user mode
+  (systemd `User=`, `auth-none=1`). Not yet tested in a real igloo.
+
+
+## D-434: Each workspace app has its own address (§12.15, §20)
+
+- **One host per app**: `<short>--<label>` under the workspace domain, where the label is
+  `jupyter`, `rstudio` or `terminal`. code-server keeps the plain `<short>` host, so links
+  people already have keep working. `--` cannot occur in a short id, so the split is
+  unambiguous. A separate origin per app keeps each app's cookies, storage and service
+  workers apart, which a path prefix would not.
+- **Tickets and sessions carry the app.** A ticket minted for one app is refused on
+  another app's host, and so is a session cookie; each cookie name includes the host
+  label. An unknown label, or an app the igloo does not run, answers 404.
+- **Session audit**: `igloo.app.session_start` when the ticket is exchanged,
+  `igloo.app.session_end` when the expiry sweep removes the session. Sessions removed by
+  sign-out are not logged one by one; the sign-out event covers them.
+- The download and session-tail refusals that read code-server URLs stay code-server
+  only. Per-app download controls come in 21d.
+
+## D-435: JupyterLab download and upload controls (§12.15)
+
+- **Downloads**: Iglu's proxy refuses `/files/`, `/nbconvert/` and any request with a
+  `download` query on the JupyterLab host, unless downloads are fully on. In the igloo,
+  `ContentsManager.files_handler_class` is set to null, which drops the `/files/` route
+  (jupyter_server `get_extra_handlers` adds it only when set), and the plugins
+  `@jupyterlab/docmanager-extension:download` and
+  `@jupyterlab/filebrowser-extension:download` are disabled in
+  `/etc/jupyter/labconfig/page_config.json`, which jupyterlab_server reads from the
+  system config path. `/api/contents` reads stay, because the editor needs them.
+- **Uploads**: `ContentsManager.pre_save_hook` names a hook that raises tornado's
+  `HTTPError(403)` for a model of type `file` in `base64`. jupyter_server re-raises a
+  hook's `HTTPError` and refuses the save. JupyterLab's uploader sends every file, notebooks
+  included, that way (filebrowser `model.ts`), and editors save text or JSON.
+  `AsyncLargeFileManager` runs hooks on the first chunk only, so with uploads off the
+  server uses `AsyncFileContentsManager`, which runs them on every save.
+- Verified 2026-12-20 against jupyter_server and jupyterlab `main` sources. Not yet run
+  in a real igloo.
+
+## D-436: Workspace apps in the template images (§12.15)
+
+- **What a template ships is what the build installed.** `provision.sh` writes `apps` to
+  the manifest from the programs present, so a flavour cannot claim an app it lacks.
+- **ttyd 1.7.7** is the release's static `ttyd.x86_64`, checked against the release's
+  `SHA256SUMS`, because Debian 12 has no package.
+- **RStudio Server 2026.12.0+298** is Posit's jammy (Ubuntu 22.04) amd64 package, which
+  Posit offers for Debian 12 too. The SHA-256 is from Posit's `downloads.json`. The
+  package's `rstudio-server.service` runs as root on port 8787, so it is masked. The
+  agent's unit runs `rserver` as `dev` (D-433).
+- **R for RStudio**: `rsession-which-r` (an rserver option in RStudio's
+  `ServerOptions.gen.hpp`) points at the runtime wrapper, so RStudio uses the igloo's R
+  version and repository pins (D-430). This is not yet tested with a real rsession.
+- **jupyter-collaboration** is installed next to JupyterLab for real-time collaboration
+  (§12.19). It enables `jupyter_server_ydoc` when installed, so the agent's config needs
+  nothing more.
+
+## D-437: The agent's editor socket (§12.20)
+
+- **Iglu sends, the agent serves.** The agent knows nothing of idle stops,
+  template updates or data sources, so Iglu sends an `EditorInfo` document
+  (`POST /editor`) and the socket serves it as it is. Iglu sends it on its
+  reconcile pass when `GET /status` reports a different `editor_hash`, which
+  also covers an agent that restarted with nothing.
+- **One read route and Keep working.** `GET /v1/igloo` returns everything; the
+  panels filter it. `POST /v1/keep-working` only records a time, which
+  `GET /status` reports as `kept_working_at`. The reconciler then moves
+  `last_active_at` (never past Iglu's clock), so the idle stop moves too. It
+  takes effect at the next pass, well inside the 10-minute warning.
+- **Deep links** use the existing igloo page, `/igloos/<id>`, with `action`
+  and `source=editor` query parameters.
+- **Socket rights**: created by root, then chowned to group `dev` and set to
+  0660. A stale socket from an earlier run is removed first. If there is no
+  `dev` group the agent logs it and serves Iglu without the socket.
+- Lists for data sources, ports, sites, jobs and tutorials are part of the
+  contract now and stay empty until rows 6, 24 and 29 fill them, so the
+  extensions do not change when they arrive.
+
+## D-438: Editor deep links and their audit tag (§12.20)
+
+- **Deep links go through the Dashboard.** `/igloos/<id>?action=…` sends the
+  browser to `/?igloo=<id>&action=…&source=editor`, and the igloo's card opens
+  the same dialog its button opens: Finish, Edit settings or Save points. The
+  dialog's own checks and confirmations stay. An action the igloo cannot take
+  now is explained on the card. The address is cleared at once, so a reload
+  does not open the dialog again.
+- **The tag is a header.** While the deep-linked dialog is open, the API
+  client sends `Iglu-Source: editor` on changes (never on reads). The API
+  accepts only that value and puts it in the request context, and the audit
+  log adds `source: editor` to every event the request records. A user could
+  send the header by hand, but it only labels their own actions.
+- **Report a problem** (§13.5) has no link until that feature exists.
+
+## D-439: The VS Code extension's build and shape (§12.20)
+
+- **Plain TypeScript, no bundler.** `tsc` compiles to `out/`, and `vsce package
+  --no-dependencies` makes the `.vsix`. The extension has no runtime dependencies,
+  only Node's `http` over the socket (`socketPath`), so nothing is bundled.
+- **The logic is testable without VS Code.** `src/view.ts` and `src/socket.ts` import no
+  `vscode`, and `node --test` covers them, including a real Unix-socket server. The
+  `vscode` glue in `src/extension.ts` is thin. `make test` runs the tests, and
+  `make audit` audits the extension's npm tree. `minimatch` is overridden to 11.0.19
+  because `@vscode/vsce` 4.1.1 pins a version with advisories GHSA-g3hv-75wg-m249
+  and GHSA-c859-jr93-m5j4. The override is a dev dependency of packaging only.
+- **Engine** `^1.100.0` with `@types/vscode` 1.100.0. code-server 4.151.0 in the
+  templates is far newer.
+- **Polling**: the extension asks the socket every 30 seconds. That is cheap (a local
+  socket), and the idle warning has ten minutes of room.
+- **Formatter defaults** use `configurationDefaults` per language. Users and
+  workspaces can still override them. The ruff and prettier extensions themselves
+  come with the code-quality row (§12.21).
+- Not yet run inside a real code-server: that comes with the template build (22f).
+
+## D-440: The JupyterLab extension's build and shape (§12.20)
+
+- **One Python package, prebuilt.** `hatchling` with `hatch-jupyter-builder` runs
+  `npm run build:prod` (`tsc`, then `jupyter-builder build .`) and ships the result
+  as shared data, so templates install one wheel and need no Node.js in the igloo.
+  JupyterLab 4.7's own `jupyter labextension build` (with `@jupyterlab/builder`)
+  fails to resolve `@jupyterlab/core-meta`; the separate `@jupyter/builder` 1.4.0
+  and the `jupyter-builder` Python command are the supported route and work.
+- **Server extension as the bridge.** The browser cannot open a Unix socket, so two
+  `APIHandler` routes under `<base_url>/iglu/` forward to the agent socket with
+  JupyterLab's own authentication (`tornado.web.authenticated`). Socket calls run in
+  `asyncio.to_thread` so they never block the server. Only the two read and
+  Keep working actions pass through; everything with side effects stays a deep link
+  into Iglu (D-438).
+- **`%iglu` via `load_ipython_extension`** in the same package, talking to the socket
+  directly from the kernel. Templates load it from the IPython profile (22f).
+- **The sidebar sets text only** (no `innerHTML`), so names from the igloo cannot
+  inject markup. It uses JupyterLab's theme variables only.
+- **Tests**: `python3 -m unittest` against a fake agent socket (`IGLU_AGENT_SOCKET`
+  points the client at it); no Jupyter packages needed, so `make test` runs it.
+  Checked by hand in a real JupyterLab 4.7.0 with Playwright: sidebar, idle warning,
+  Keep working and Insert snippet, no page errors.
+- **Audit**: `make audit` audits the npm tree. `glob` is overridden to 15.0.9 and
+  `katex` to 0.19.1 (GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g, GHSA-g3hv-75wg-m249,
+  GHSA-238p-pmpm-9mq7). Both are build-time only: JupyterLab packages are shared
+  singletons the extension never bundles. The wheel rebuilt and ran with them.
+
+## D-441: The RStudio addin (§12.20)
+
+- **A plain R package**, `igluaddin`, with `inst/rstudio/addins.dcf` binding
+  "Insert data snippet" and "Finish". It imports only `jsonlite` and `rstudioapi`,
+  both on CRAN, so the template installs them through the CRAN profile (§9).
+- **The socket through the `curl` command.** Base R cannot open a Unix socket, and
+  the R `curl` package would be one more compiled dependency; the template already
+  ships the `curl` command (`provision.sh`). The socket path is passed through
+  `shQuote`, and `IGLU_AGENT_SOCKET` overrides it for tests, as in JupyterLab.
+- **Finish is a deep link** opened with `utils::browseURL`, which RStudio Server
+  sends to the user's browser; nothing with side effects runs in the igloo (D-438).
+- **Several sources** are offered with `utils::select.list`, which RStudio shows as
+  a dialog; cancelling inserts nothing.
+- **Checks**: `check/run.R` runs the addins against the JupyterLab tests' fake agent
+  socket, with the RStudio calls injected. `R CMD check` on R 4.5.2 gives Status OK.
+  `make test` runs `check/run.R` only where `Rscript` exists, because CI has no R
+  (a `shortcut:` in the Makefile). Not yet run inside a real RStudio Server: that
+  comes with the template build (22f).
+- **Maintainer** in `DESCRIPTION` is a placeholder address, since R requires one and
+  the project has no contact address; a firm publishing the package to its own
+  CRAN-like repository sets its own.
+
+## D-442: How templates get the editor integrations (§12.20)
+
+- **Built once, pushed into the build.** `make clients` builds the `.vsix`, the wheel
+  and the addin tarball into `bin/clients`, and `build-template.sh` refuses to build
+  without them and pushes them like the agent binary. Templates then install pinned,
+  local files and fetch nothing of Iglu's from the internet. The firm's Open VSX
+  mirror and CRAN-like repository are not needed for Iglu's own clients.
+- **`%iglu` everywhere** through `<venv>/etc/ipython/ipython_config.py`, which IPython
+  reads from `sys.prefix` for every kernel of that Python. Checked with a fresh
+  `IPYTHONDIR`: `%iglu` printed the fake agent's igloo.
+- **The addin goes into each R version, by the agent.** R arrives from the runtime
+  store after the template is built (row 20), so the template keeps the tarball in
+  `/opt/iglu/clients/` and the agent installs it after applying runtimes, next to the
+  Jupyter kernels, through the same proxy and CRAN profile. A failure is logged
+  (`agent.addin_missing`), not reported: R works without it.
+- **Pushing new versions to running igloos** needs the staged agent rollout (§15.4),
+  which is P2. Until then new versions come with template rebuilds.
+
+## D-330: hosted sites, web names and what caps them (§24.3–24.5)
+
+- **The igloo picks its hosting settings.** `hosting.max_exposure`, `hosting.audience`,
+  `hosting.keep_awake` and `hosting.wake_on_request` gain igloo scope, so the new-igloo
+  dialog and Edit settings choose them within the owner's entitlements, as §24.3 says.
+  An igloo made before them has none and its sites stay `private`, the narrowest choice.
+- **A site's limits are read, never stored.** Every check takes the narrower of the
+  igloo's setting and the owner's entitlement now, so a policy change reaches every site at
+  its next request without a migration. The site keeps the exposure its owner chose; the
+  API shows `effective_exposure` and the reason it is capped. `max_site_exposure` from data
+  access rules joins the cap when data sources attach to igloos (STATUS row 6).
+- **Names.** 3–40 lowercase letters, digits and hyphens, unique among sites that have not
+  ended (a partial unique index). One `site_names` table holds what blocks a name:
+  admin reservations (for everyone or one group, `owner_group`), an old name redirecting
+  for 30 days after a rename, and a cooldown of `hosting.name_cooldown_days` after a site
+  ends. The built-in list cannot be removed because it is code, not data; admins add words
+  with `hosting.reserved_names`. Renaming a site back to the name it had takes its own
+  redirect back.
+- **Naming rules (§10.1) wait for row 18.** `hosting.naming_rule` is stored but not yet
+  applied: the rule engine does not exist yet. Free choice within the checks above is
+  what the built-in `site-default` rule would allow.
+- **`.local` is refused** by the registry with RFC 6762's reason. The check is keyed on the
+  setting, because RE2 has no negative look-ahead for the pattern.
+- **Always the relay.** A live port is always reached through the agent's loopback relay
+  on 40000–40999, whether the app listens on 127.0.0.1 or 0.0.0.0. Both work the same way,
+  the firewall opens only Iglu's own ports, and the user's port stays closed.
+- **`paused`** joins the states in §24.6: the owner's own pause in the actions list needs a
+  state viewers can be shown. Admins' suspensions say so in `state_reason`; a site held
+  because its igloo is quarantined or its owner lost hosting cannot be unsuspended (409
+  `held`).
+- **Admin actions are ungoverned.** Narrowing, suspending and revoking only remove access,
+  so waiting for a second admin would leave a site open longer. Reserving and releasing
+  names give no access.
+- **Audience.** `same_group` means a non-built-in group the owner counts as a member of
+  (Everyone says nothing about a person); named people must share one. A site names at
+  most 100 people and groups. "Include project collaborators" waits for projects (row 18).
+
+## D-331: the edge router shares Iglu's listener, and how viewers get in (§24.1, §24.4, §24.6, §24.8)
+
+- **One listener, routed by Host.** §2 lists 8443 for the workspace origin and the edge.
+  Workspaces already come in on the main listener behind the firm's TLS reverse proxy
+  (D-142), so sites do the same: a host under `hosting.web_zone` goes to the edge,
+  through the same request ID, access log, recovery and rate-limit middleware. One
+  TLS proxy and one wildcard certificate set-up serves all three. The access log
+  records paths, never query strings.
+- **Short names on their own listener.** `IGLU_SHORT_NAME_ADDR` (unset by default) is
+  the §2 port-80 listener. It answers a bare name with a 308 to the full HTTPS name
+  and 404 for anything else. Bare names are not accepted on the main listener, where
+  `localhost` would look like one.
+- **Sign-in.** The edge redirects a request without a valid cookie to
+  `/sites/open?name=&next=` on Iglu (a GET; other methods and upgrades get 404). With
+  no session, Iglu keeps the open address in a `__Host-iglu-return` cookie through
+  sign-in, and `finishLogin` goes back to it (only to `/sites/open?…`). The ticket is
+  bound to the user, their session, the site and the browser's user agent, lasts 30 s
+  and is burned once; the `__Host-iglu-site` cookie lasts 8 h. Both are stored as
+  SHA-256 hashes, as for workspaces.
+- **Re-checks.** A cookie is re-checked every 5 minutes and whenever the in-process
+  site generation changes (every create, change, pause, end or admin action bumps it);
+  other Iglu instances are caught by rebuilding the route table every 15 s. WebSockets
+  are re-checked each minute and on every change, and closed when no longer allowed.
+- **Inspect as admin** (`hosting.inspect`) mints the same ticket marked with its reason.
+  An inspect session skips the audience check, not the session check. The owner is told
+  unless `security_investigation` is set. Information-barrier crossings for inspection
+  wait for row 9.
+- **Pass identity** sends `X-Iglu-Viewer: upn=…; name=…`, URL-encoded, after deleting
+  any copy the browser sent.
+- **Mock mode** seeds `hosting.web_zone = apps.localhost` (only when nothing is stored):
+  browsers resolve `*.localhost` to the computer (RFC 6761), and the address keeps the
+  base URL's plain HTTP and port, such as `http://myriskapp.apps.localhost:8787/`. A
+  mock app answers for every live site.
+
+## D-332: the agent serves sites in-process, and the reconciler keeps them (§24.1, §24.2)
+
+- **Relays and static folders run inside the agent**, one listener per site on its
+  relay (40000–40999) or static (41000–41999) port, rather than as separate
+  `iglu-relay-<site>` and `iglu-static` units. The agent is already the one Go process
+  Iglu trusts in the igloo; a listener per site keeps one binary, starts and stops with
+  `POST /sites/apply`, and closes every open connection the moment a site stops being
+  served. Each listener accepts only Iglu's address, as the firewall rule does.
+- **Static folders** are served through `os.Root`, so no symlink leaves the folder;
+  any path segment starting with a dot is a 404; a folder serves its `index.html` and
+  never a listing; a missing path with no extension serves the root `index.html`, which
+  is what single-page apps need. The spec's index-file and SPA options are these fixed
+  behaviours; a per-site choice can come if anyone needs another index name.
+- **Managed processes** are systemd units `iglu-site-<id>.service` as `dev`, argv
+  quoted word by word (no shell), restarting on failure with a backoff from 2 s to
+  2 minutes and no start limit. A unit whose site is no longer served is disabled and
+  deleted.
+- **The request is desired state.** The reconciler sends every site of the igloo that
+  is not paused, suspended or ended (snapshots never go to the agent) on each pass and
+  at every start; the agent keeps the last request in `/etc/iglu/sites.json` and serves
+  it again after a restart. The firewall is the baseline plus one IN rule from
+  `network.iglu_internal_ip` per served site's port (`iglu:<igloo>:site-<port>`), so a
+  paused or ended site's port closes on the next pass.
+- **`GET /ports`** lists listening sockets with process names; the API hides ports a
+  site may never use and says when an app listens on 127.0.0.1 only.
+- **Health** (`starting`, `live`, `down`) is set by the edge's health check (row 24f),
+  not by the agent's report, so one writer owns a site's state.
+
+## D-333: published snapshots live in Postgres, sealed per file (§24.2)
+
+- **Where.** Each file of a published snapshot is sealed with Iglu's keyring (the same
+  AES-GCM keys as every stored secret, bound to the site and the file's SHA-256) and
+  stored once per site by content in `site_blobs`. Versions keep a manifest of path,
+  size and hash, so a new version stores only the files that changed, the diff summary
+  is a manifest comparison, and rollback only moves `live_version`. The database is
+  already encrypted at rest by the host and backed up; a separate file store would be a
+  second thing to back up and secure for at most 100 MB a site.
+- **How many.** A site keeps its 10 newest versions and the live one; the rest, and
+  files no kept version names, are deleted when a version goes live. Ending a site
+  deletes its files at once (the version list stays for the record).
+- **What is copied.** The agent sends regular files only: no dotfiles or dot folders,
+  no symlinks, and it refuses with 413 before sending anything when the folder is over
+  `hosting.snapshot_max_mb` or 5,000 files. Iglu checks every name and the totals again
+  as it reads.
+- **The download level.** `on` publishes. `approval` refuses with `download_approval`
+  until the download approval workflow (§16, STATUS row 15) lands, rather than letting
+  data out unapproved. `off` refuses. The "DLP warn-only" pass joins with the DLP engine.
+- **Serving** is the live folder's rules: `index.html` for a folder and for an unknown
+  path without an extension, never a listing, a strict CSP, `ETag` from the hash.
+
+## D-334: site lifecycle and health (§24.3, §24.5, §24.6)
+
+- **Two passes.** `site-lifecycle` runs every minute and holds each site's row lock
+  while it applies the rules: a site whose igloo is being deleted or has another owner
+  is revoked (name on cooldown); an expired site ends (`site.expire`, cooldown); a
+  quarantined igloo, an owner no longer entitled to hosting, to the site's type, to a
+  managed process or to its port suspends the site, and the site comes back by itself
+  once that ends. A suspension an admin made (`state_reason` starts "Suspended by an
+  admin:") is only lifted by an admin. A site wider than its owner's policies now allow
+  is narrowed (exposure, audience, longest share, keep awake, wake on request); an
+  audience the policies no longer allow makes the site private rather than guessing who
+  may stay. Owners are told of every change, and warned once a day before the end.
+- **Deletion** runs the same revoke from the delete action itself, before the igloo row
+  (and with it the site rows) is removed, so the names go on cooldown even when deletion
+  finishes inside one pass.
+- **Health.** `site-health` asks each live-port and live-folder site in a running igloo
+  `GET <health_path>` through its relay or static port, at most once per
+  `hosting.health_check_interval`, eight at a time, five seconds each. 2xx and 3xx (not
+  followed) are healthy; three failures in a row mark it `down` and tell the owner once.
+  A site whose igloo is not running is `asleep`. The verdict is written only while the
+  site is still starting, live, down or asleep, so a pause or a suspension that lands
+  during a check wins. Mock mode counts every site healthy, since the mock upstream
+  answers for them.
+- **Keep awake.** A site with keep awake, shared beyond its owner and not paused or
+  suspended, skips its igloo's idle stop (and the editor shows no idle stop time).
+  `always_on` behaves like `while_shared` until budgets exist to pay for an igloo that
+  never sleeps (follow-up); the budget hard stop that sleeps always-on sites joins then.
+- **Access summary.** `site-access-summary` runs daily and writes one
+  `site.access_summary` event per site and viewer with the requests since the last one,
+  taken atomically. Hourly counts are kept 7 days (the sparklines need 24 hours, the
+  Admin → Hosting viewer count 7 days).
+
+## D-335: the hosting screens, port preview and process logs (§24.1, §24.3, §24.6)
+
+- **Where it lives.** An igloo page gains a Hosting tab (`?tab=hosting`): detected
+  servers with Preview and "Name it…", the site list, and "Host a folder". Each site has
+  its own page (`/sites/:id`) with the address, a QR code, the audience in one sentence,
+  Change, Publish, Pause or Resume, Revoke, 24-hour sparklines, viewers, versions with
+  rollback, recent requests and the managed process's logs. Admins get Admin → Hosting
+  (`hosting.read_all`) with the filters from §24.6 and the reserved names.
+- **Preview** reuses the workspace open flow: `GET /api/igloos/{id}/open?port=N` opens
+  the editor's workspace session and lands on its `/proxy/N/` path. The workspace host
+  only follows `next` when it is exactly that path for a port 1–65535, so it cannot be
+  turned into an open redirect. Preview is the owner's alone, as the workspace is.
+- **Audience picker.** `GET /api/igloos/{id}/sites/audience` lists the groups and active
+  people the owner's audience rule allows, so the dialog never offers a choice the server
+  would refuse. Owner only.
+- **Process logs.** `GET /api/sites/{site}/logs` streams the site's managed process unit
+  (`iglu-site-<id>`) as NDJSON through the same agent path as the workspace logs; a site
+  with no managed process, or an igloo that is not running, answers 409.
+- **QR code.** `qrcode-generator` 2.0.4 (MIT, no dependencies, pinned exactly) draws the
+  matrix; the page renders it as one SVG path, so no image or canvas is needed.
+- **The end date** in the dialog is the end of the chosen local day, and the latest day
+  offered is `max_days - 1` days from today, so the server's `now + max_days` cap always
+  holds.
+- **Firm viewers** need nothing new: any Microsoft sign-in already creates a user with
+  no entitlements, and the `firm` check admits only active member accounts (an Entra
+  guest, whose UPN carries `#EXT#`, is refused).
+- **Mock mode** gives the Hosting-Firm and Analyst-Notebook entitlements hosting
+  settings. It seeds no sites, because the mock seeds no igloos (as for 20g1); the e2e
+  creates a site through the UI instead.
+## D-443: Code-quality profiles name checks, not hook YAML (§12.21)
+
+- **A profile names checks from Iglu's catalogue** (`internal/codequality`), and Iglu
+  writes the `.pre-commit-config.yaml`. The spec's `code_quality_profiles` row has a
+  `hooks_yaml` column; free YAML would let a profile name a remote hook repository or
+  another language, which the spec rules out ("every hook is `repo: local` with
+  `language: system`"). Generating the YAML enforces that by construction. The table
+  keeps `hooks` (check ids) and `max_file_kb` instead, and the API shows the generated
+  YAML as `pre_commit_config`.
+- **The catalogue** is the spec's list: ruff check and ruff format, prettier,
+  nbstripout, gitleaks, the end-of-file and trailing-whitespace fixers, YAML, JSON and
+  TOML syntax, merge-conflict markers and the large-file guard. The fixers and syntax
+  checks are the `pre-commit-hooks` package's console scripts (checked:
+  `end-of-file-fixer`, `trailing-whitespace-fixer`, `check-yaml`, `check-json`,
+  `check-toml`, `check-merge-conflict`, `check-added-large-files --maxkb`). Checks run
+  read-only where the tool allows it (`ruff format --check`, `prettier --check`), so
+  warn mode reports without rewriting code. The fixers and nbstripout change files
+  by nature.
+- **Verified** with pre-commit 4.7.0, ruff 0.17.8, nbstripout 0.9.2 and gitleaks
+  8.30.1 (`gitleaks git --pre-commit --staged --redact --no-banner`): the generated
+  config ran from a path outside the repository (`pre-commit run --config`), and each
+  check failed on a bad file and passed on a clean one.
+- **The firm default** (`firm`) is seeded by the migration and is what an empty
+  `code_quality.profile` means. Profiles have no delete: the spec's API lists
+  GET, POST and PATCH only.
+- **Governed** (`code_quality_profile`, §13.1) with `settings.manage`; lists and reads
+  need `policies.read`, like registry profiles. `ruff.toml` is checked for size and text
+  only, since the module has no TOML parser and ruff reports a broken file in the
+  igloo (a `shortcut:` in `check`).
+- **The admin page** sits in the Admin nav as **Code quality**, next to Runtimes. The
+  spec files it under Settings → Languages, tools & code quality, which Iglu's admin
+  area doesn't have as its own page yet; the nav entry is where admins look for the
+  other catalogues. Profiles get a History tab (`code_quality_profile` is versioned,
+  §13.2).
+
+## D-444: The commit hook dispatcher and how checks reach igloos (§12.21, §12.12)
+
+- The reconciler reads `code_quality.profile` and `code_quality.mode` from the owner's
+  entitlements (they are policy fields, not igloo settings) and sends the agent
+  `POST /hooks/apply` when the hash of mode, generated config, ruff.toml, prettier config
+  and fix hints differs from the agent's `hooks_hash`. Same push pattern as the editor info.
+- The agent writes the files root-owned 0644 under `/etc/iglu/code-quality`; the request is
+  capped at 256 KB and unknown fields are refused.
+- One root-owned dispatcher (`deploy/template/iglu-hooks/pre-commit`) is installed as the
+  system `core.hooksPath`. It runs the firm profile, then the repository's own
+  `.pre-commit-config.yaml`, so repository hooks keep working. Row 17 (secret scanning)
+  adds its own mode to the same dispatcher.
+- Enforce-mode blocks append a UTC timestamp to `/var/spool/iglu-hooks/blocks`
+  (dev-writable). The agent reads that file for the weekly per-group count, so the server
+  only ever sees counts, never file names or contents.
+- A missing named profile falls back to the firm default rather than to no checks.
+- The dispatcher reads `IGLU_CODE_QUALITY` and `IGLU_HOOKS_SPOOL` only so its test can run
+  outside an igloo; in an igloo they are unset and the fixed paths apply.
+
+## D-445: How the template installs the code-quality tools (§12.21)
+
+- uv now installs in every flavour, because the base flavour needs it for the tools too.
+  Each PyPI tool goes into its own `uv tool` environment under `/opt/iglu/tools`, with its
+  commands in `/usr/local/bin`, so the firm's `language: system` hooks find them and they
+  stay apart from the notebook venv and the user's projects. Verified: the pinned
+  pre-commit-hooks 6.0.0 install gives every entry the catalogue names.
+- prettier has no dependencies, so its npm tarball is fetched and checked by SHA-256 (it
+  matches the registry's sha512 integrity) and run with Debian's `nodejs`, instead of
+  adding npm. Verified locally: prettier 3.10.3 `--check --config` flags a badly formatted
+  file.
+- Editors: verified in each extension's `package.json` that `ruff.configuration` takes a
+  path to a `ruff.toml` and `prettier.configPath` takes a path; the Iglu extension sets
+  both as configuration defaults. Open VSX versions checked: charliermarsh.ruff 2026.102.0,
+  esbenp.prettier-vscode 12.4.0.
+- JupyterLab: `jupyterlab-code-formatter` 3.1.0 has `ruff` (fix) and `ruffformat`
+  formatters whose `args` are appended after `-`; verified that ruff 0.17.8 honours
+  `--config` placed after `-`. Set through the venv's `share/jupyter/lab/settings/overrides.json`.
+- The tool versions are pinned per template build. Upgrades through the tool catalogue
+  (§12.22) use the runtime store's tool entries (`runtimes.Tools`), installed by the agent.
+- Not run on a real Proxmox build from this container (no Proxmox here); shellcheck is clean.
+
+## D-446: CI templates run the commit hook's checks on the pull request's changes (§12.21)
+
+- The firm's files live in the repository under `.iglu/code-quality/`; CI has no Iglu
+  credentials, and the starters (row 18) will write them. The generated config names
+  `/etc/iglu/code-quality/...`, so CI copies the files there (hosted Ubuntu agents on both
+  GitHub and Azure DevOps have passwordless sudo) rather than Iglu keeping a second,
+  path-relative copy of every hook entry.
+- CI runs `git reset --soft <merge-base>` and then plain `pre-commit run`: the whole pull
+  request is staged as one commit, so `gitleaks --staged` and `check-added-large-files`
+  (which only looks at added, staged files) judge exactly what an igloo's commit hook would.
+  `--from-ref/--to-ref` would have skipped both. Verified locally with the generated firm
+  config: a pull request adding an unused import fails ruff check and ruff format; a clean
+  one passes.
+- Tools are installed at the template's pinned versions with the runners' own Python and
+  Node, so only `actions/checkout` (pinned by commit, as in Iglu's own CI) is used.
+
+## D-447: Code-quality profiles in configuration export and import (§12.21, §13.4)
+
+- Folder `code-quality-profiles/`, one file per profile with its checks, large-file limit,
+  `ruff.toml` and prettier config, named by id. They import before policies (with the
+  other catalogues), through the governed create and change routes, so an import of a
+  profile is approved like any other change. The change route is PATCH, so catalogue routes
+  now carry their change method.
+- Mirror mode never deletes them (`kept`): profiles have no delete (D-443), and a policy
+  may still name one.
+- "Export as YAML" on the profile page: `GET /api/admin/code-quality-profiles/{slug}/export`.
+
+## D-448: Blocked-commit counts and the weekly report (§12.21)
+
+- The agent reports `hook_blocks` in its status: per UTC day, the last 8 days, counted from
+  the last 64 KB of the spool (the dev user can write that file, so it is bounded and
+  non-timestamp lines are skipped). The server keeps them in `code_quality_blocks` per igloo
+  and day, dropping days outside the window by its own clock, clamping a day to 10,000 and
+  never lowering a stored count (a restored disk has a shorter file).
+- Rows carry the owner, not a foreign key to the igloo, so a deleted igloo's blocks stay in
+  the report. The report groups by the owner's groups at the time it is read (like the
+  runtime report) and is limited to the owners the caller's `igloos.read_all` reaches.
+- Profile ids `new` and `report` are refused: they are the admin pages' own addresses.
+## D-234: Pooled team quotas (§5.8)
+
+- **One row per group** in `group_quotas`, with a `version` like policies, so a
+  stale change is refused (409 `stale`) instead of overwriting someone else's. No
+  row means no pooled limits; `GET` answers version 0.
+- **Owners set their own group's quotas.** The spec puts quotas on the group's page;
+  an owner of that group may read and change them, as admins with `groups.manage`
+  may. Every change goes through change approval (`group_quota` kind) and keeps a
+  version for history and rollback.
+- **Usage is shown, not versioned.** `GET` adds the group's use now, counted over the
+  group and every group below it. The version and the change view drop `usage`, so
+  a rollback or a diff shows only the limits.
+- **Disk is the size given to each igloo** (`igloos.disk_gb`), counting every igloo
+  that is not archived or being deleted. Snapshot sizes are not stored yet, so they
+  are not added (a `shortcut:` in the query).
+- **Team templates and sites** are stored and versioned now, and counted once those
+  features exist.
+- **Limits are 0 to 1,000,000**; 0 is a real limit (nothing may run), empty is none.
+
+## D-235: Billing group and team admission (§5.8, §14.2)
+
+- **The billing group is set at create**: the group of the grant that gave the most
+  `igloos.cores`, the first on a tie. Someone whose cores come only from the global
+  policy or an override has no billing group, so no pooled quota applies to them.
+  Choosing another group in the dialog (`allow_billing_group_choice`) comes with
+  cost reporting (§14.2).
+- **One check, three doors.** Create, start and resume (restoring a saved igloo) run
+  the same check inside the transaction that queues or moves the igloo. It locks the
+  quota rows up the billing group's chain (`FOR UPDATE`), so two admissions in the
+  same team wait for each other instead of both taking the last cores.
+- **Running means what the owner's own limit counts**: every status but stopped,
+  saved, archived, error, deleting and quarantined. Memory in use is rounded up to
+  whole GB, as the limit is set in GB. Creating also asks for its disk; starting does
+  not, as a stopped igloo's disk is counted already.
+- **Over a pool, the request waits** with the spec's words ("Waiting for team
+  capacity: Technology is using 4 of 6 cores."), in the waiting room of D-236.
+
+## D-236: The waiting room (§5.8, §12.9)
+
+- **The queue lives on the igloo.** Six `wait_*` columns on `igloos` say what waits,
+  for which group, why and until when; the queue is every igloo with a `wait_action`,
+  oldest first. The Igloo answer carries `waiting`, so the Dashboard needs no second
+  call, and row 11's host-capacity admission can wait the same way.
+- **A new igloo waits as `waiting`**, a status of its own, so the provisioner never
+  takes it and nothing is made for it. A start or resume leaves the igloo stopped or
+  saved with the wait recorded, so nothing else about it changes while it waits.
+- **Waiting requests count against the owner's own running limit**, so nobody queues
+  more starts than they may run. They count against a team's pool only once let in.
+- **First in, first out per group.** A worker goes through the queue every 15 seconds
+  (and the same check runs on every new request). Once a request for a group does
+  not fit, later ones for that group wait their turn even if smaller.
+- **Cancel** (`POST /api/igloos/{id}/cancel-wait`) is open to whoever may start the
+  igloo. A waiting new igloo is deleted outright, as there is no container to remove.
+- **Timeout** is `capacity.queue_timeout_minutes` (default 30, spec §12.9). A new
+  igloo that times out goes to `error` with the reason; a start or resume is dropped
+  with the reason in `error`. The owner gets an `igloo.admission` notice.
+
+## D-237: Group owners' view of running igloos (§5.8)
+
+- **Who sees what.** `GET /api/admin/groups/{group}/igloos` lists running igloos billed
+  to the group or a group below it, longest idle first, to `groups.read` holders and
+  the owners of the group or a group above it. Asking to finish and saving & stopping
+  need `groups.manage` or owning it, the same rule as setting the group's quotas.
+- **Idle** is the time since the later of the igloo's last use (`last_active_at`) and
+  its last status change, as idle stop counts it.
+- **Settings** are `quotas.group_owner_can_stop_idle` (default off) and
+  `quotas.group_owner_stop_after_minutes` (default 120, 15 to 1,440), global, under
+  Igloos & resources → Team quotas. The spec gives the names without a prefix;
+  `quotas.` puts them with the feature.
+- **Save & stop is idle stop by a person**: the same autosave and keep-three rule
+  (`ParkAs`), recorded as `igloo.park` with the group owner as actor, and the owner
+  gets the idle-stopped notice naming who stopped it. It is not governed: one idle
+  igloo stopped under a setting that is itself governed.
+- **Ask to finish** is a notice of its own kind, `igloo.finish_asked`, so people can
+  mute it apart from admin messages.
+
+## D-238: Quota samples, the metric and the 90% rule (§5.8)
+
+- **One sampler for both.** Every five minutes Iglu records each group's use in
+  `group_quota_samples` (kept 30 days). The group page's history reads the highest
+  sample in each hour; the 90% rule reads the last hour.
+- **"Sustained for an hour"** means every sample in the last hour is at 90% or more of
+  the limit, and the samples reach back at least 55 minutes, so a sampler that just
+  started does not alert early. Owners get an `alert.group_quota` notice once a day
+  for each limit (a `SendOnce` key per group, limit and UTC day).
+- **The metric is computed at scrape** from the quotas and live use, so it is exact
+  at that moment. Only groups with quotas get a series, labelled with the group's
+  name, which bounds the label as the spec asks. A limit of 0 reads 1 once anything
+  uses it. The Prometheus rule `IgluGroupQuotaNearlyFull` mirrors the in-app rule for
+  operators.
+- **Mock mode** seeds 40 cores on Technology and 16 on Developers (§30), once, and
+  only while no group has quotas.
+
+## D-239: Where quotas show in the dashboard (§5.8)
+
+- **A Quotas tab on the group page**, beside Details and History, rather than more
+  sections on an already long page. Its version history lives at
+  `/admin/groups/{id}/quotas/changes`, apart from the 30-day usage history on the tab.
+- **Settings → Igloos & resources → Team quotas** is a list of the groups with quotas
+  that links to each tab; quotas are edited in one place, the tab.
+- **The dialog's team line** names the cores pool with the least room up the billing
+  group's chain (`IglooChoices.team`), since that is the one that makes a new igloo
+  wait. It says so when that pool is full.
+- **A waiting start or resume keeps its status** (stopped or saved), so the card hides
+  Start and shows the reason and **Stop waiting**; a waiting create shows **Cancel**.
+  The dashboard keeps polling while anything waits.
+- **The Live console's existing Group filter** covers "filter by group"; nothing new
+  was needed there.
+
+
+## D-449: The firm's secret-scanning rules are a global setting (§12.12)
+
+- The spec asks for an admin-editable custom ruleset pushed with config. It is the global
+  setting `hygiene.secret_rules` (Security & monitoring, four-eyes like the rest of that
+  category): a list of rules, each with an id, a description, a Go regular expression
+  (validated as one; gitleaks uses Go's regexp) and optional keywords. A structured list
+  is validated field by field, where a raw TOML text box would not be.
+- Iglu turns it into a gitleaks config with `[extend] useDefault = true`, so the firm's
+  rules add to gitleaks' built-in ones. Strings are written as JSON strings, whose escapes
+  are valid TOML basic-string escapes. Verified with gitleaks 8.30.1: a generated config
+  with a firm rule finds both the firm rule and a built-in AWS key in staged changes, and
+  the JSON report (with `--redact`) carries the rule id, file and line, with the secret
+  replaced by REDACTED.
+
+## D-450: One dispatcher scans commits and pushes for secrets (§12.12)
+
+- The row 23 dispatcher is installed as both `pre-commit` and `pre-push` (a link) and
+  branches on its name. The secret scan runs first: `gitleaks git --pre-commit --staged`
+  for a commit; for a push, `--log-opts=<remote>..<local>`, or `<local> --not --remotes`
+  for a new branch. Verified with gitleaks 8.30.1: a range of clean commits passes, and a
+  new branch with a secret is found, the report naming the commit.
+- The mode (`hygiene.secret_scanning`) and the gitleaks config travel in the existing
+  `POST /hooks/apply` request and hash (`secret_mode`, `secret_rules`); the agent writes
+  `secret-mode` and `gitleaks.toml` beside the code-quality files. The code-quality
+  profile's gitleaks check uses the same config, so both scans apply the firm's rules.
+- A finding is written to the dev-writable spool `/var/spool/iglu-hooks/secrets` as one
+  JSON line with an id, time, hook, outcome, repository (the origin URL without
+  credentials), rule, file, line and commit, built by `jq` from the redacted report's
+  named fields only. gitleaks prints its findings with `--verbose --redact`, so the
+  person sees what and where, never the value.
+- If gitleaks cannot run (missing, a broken config), the hook says so and lets the commit
+  through: the scan is advisory, and a broken scanner should not stop all work.
+
+## D-451: Secret findings reach the audit log through the agent's status (§12.12)
+
+- The agent reads the hook spool's `secrets` file (last 64 KB, the last 200 findings of
+  the last 8 days) and reports it in `Status.secret_events`; the reconciler already pulls
+  status every pass, so no new agent-to-Iglu call or credential is needed.
+- The spool is written by the igloo's user, so Iglu treats each finding as untrusted:
+  every field is checked for shape and length (hook, outcome, an RFC 3339 time, rule,
+  file, line, commit), and a malformed one is dropped.
+- `secret_scan_events (igloo_id, event_id)` remembers which findings were recorded, so
+  a finding the agent repeats on each pass is audited once. Rows older than 30 days are
+  pruned in the reconcile pass (the agent reports only 8 days back).
+- Each new finding is an `igloo.secret_detected` audit event with the owner as actor,
+  `denied` for a block and `success` for a warning, carrying rule, file, line, repo,
+  commit and hook. The anomalies feed (§17, P2) reads these events for repeated blocks.
+- Mock mode: Dev-Standard blocks, Analyst-Notebook warns.
+
+## D-452: Personal secrets are flagged through a per-user gitleaks config on tmpfs (§12.10)
+
+- §12.10 asks the secret scan to flag a personal secret's value if it is committed. The
+  values must not reach the root-owned, world-readable firm config, so the agent writes
+  a second config in `/run/iglu/scan/gitleaks.toml` (tmpfs, folder 0700 and file 0600,
+  owned by `dev`, the same handling as `/run/iglu/personal`) whenever personal secrets
+  are delivered, and removes it when none are.
+- That config is `[extend] path = "/etc/iglu/code-quality/gitleaks.toml"` (the firm's
+  config, which itself extends gitleaks' defaults; checked with gitleaks 8.30.1, all three
+  rule sets fire) plus one rule per value, matched literally (`regexp.QuoteMeta`), id
+  `personal-secret-<name>`. The hooks use it when it is readable, so mode, spool and
+  audit work as for any finding, and the audit names the secret, never its value.
+- `agentapi.Secret.personal` tells the agent which secrets are the owner's; catalogue
+  secrets are not matched (§12.10 names personal secrets only).
+- Short values (under 8 characters) and short lines of file secrets (under 20, and PEM
+  armour lines) are skipped: matching them would block ordinary code. Marked as a
+  shortcut in the code.
+
+## D-240: The capacity sampler and its tables (§12.9)
+
+- **One read of `/cluster/resources`** (types `node` and `storage`) every minute gives
+  each node's cores, memory and status and the igloo storage's size and use. It holds
+  the same values as `/nodes/{node}/status` and `/nodes/{node}/storage/{storage}/status`
+  in one call for the whole cluster, and the live console reads it already. Per-CT
+  `status/current` is not needed: what igloos have *committed* comes from their stored
+  sizes, which is what admission must compare.
+- **`capacity_nodes`** keeps each node's last-read size, one row per node; nodes the
+  cluster stops listing are removed. Admission locks these rows (D-241).
+- **`capacity_samples`** keeps one cluster-wide row a minute: size, committed and used
+  for CPU, memory and disk, and running igloos. Minutes older than 7 days fold into one
+  row per hour holding the highest of each value; rows older than 90 days are deleted.
+- **Committed** counts cores and memory of igloos that are running or on their way to
+  running, and the disk of every igloo that has one, like team quotas (D-234); waiting
+  requests count once admitted.
+- **Settings:** `capacity.cpu_overcommit` (3.0), `capacity.mem_overcommit` (1.0),
+  `capacity.disk_ceiling_pct` (85), `capacity.max_running_igloos_global` (0, no cap: the
+  spec gives no default) and `capacity.priority_groups` (group names, so the setting
+  reads well in Settings and exports cleanly between installations).
+
+## D-241: Host admission and the queue position (§12.9)
+
+- **One check, one transaction.** Creating, starting and resuming run the team check
+  (D-235) and then the host check in the same transaction. The host check locks the
+  online `capacity_nodes` rows after the quota rows, always in that order, so two
+  requests cannot both take the last slot and cannot deadlock.
+- **What it compares:** committed cores against cores × `capacity.cpu_overcommit`,
+  committed memory against memory × `capacity.mem_overcommit`, committed disk against
+  the igloo storage × `capacity.disk_ceiling_pct`, and running igloos against
+  `capacity.max_running_igloos_global` when that is above 0. Until the sampler has
+  seen a node, only the running cap applies, so a fresh install is not blocked.
+- **Whole cluster for now.** Placement (§15.3, row 12) picks a node; until then the
+  template's node takes every igloo and the cluster is checked as one pool. Row 12
+  narrows the check to the chosen node's row.
+- **First in, first out.** A new request that fits still waits while earlier requests
+  wait for the cluster ("Waiting for capacity: requests made earlier go first."), so a
+  small request cannot overtake a large one for ever. Team waits hold back only their
+  own group (D-236).
+- **Position** is the igloo's place in the whole queue, counted from 1, worked out when
+  the owner's igloos are read. The card says "Position 2 in the queue" under the
+  reason, rather than folding a changing number into the stored reason.
+- **A wait's reason is kept current:** a request that moves from a team wait to a
+  cluster wait keeps its place and timeout and gets the new reason.
+
+## D-242: Priority groups, promote and cancel (§12.9)
+
+- **Three bands in one queue.** `igloos.wait_priority` is 2 for a request an admin
+  promoted, 1 when its owner is in a priority group (or a group below one), and 0
+  otherwise. The queue runs by band, then oldest first. Promoting twice keeps the
+  earlier-promoted request ahead; there is no "demote".
+- **Priority is decided when a request starts waiting**, from
+  `capacity.priority_groups` and the owner's memberships then (direct, nested and
+  external-linked, as everywhere else). A request already waiting keeps its band if
+  the setting changes, so the queue never reshuffles under people.
+- **A priority request still waits for room.** It goes ahead of the queue, not past
+  the limits.
+- **Admins manage the queue with `ops.queue.manage`**, which already existed for this,
+  scoped to the igloo's owner like other igloo actions, behind a recent sign-in and
+  any information barrier. It counts for an admin's own igloos too, so promoting
+  needs the permission even for one's own request. Cancel works like the owner's and
+  tells the owner who did it. Neither goes through change approval: both are
+  operations on one request, not configuration.
+
+## D-243: The capacity API, the estimate and the metrics (§12.9, §19.2)
+
+- **`GET /api/admin/capacity`** needs `ops.live.view`, the permission that already
+  shows the live state of igloos. A role scoped to part of the organisation sees the
+  cluster's totals and history (they name nobody) and, in the queue, top consumers
+  and idle igloos, only the people it reaches. Top groups need an unscoped role,
+  since a group's total mixes people from anywhere. `can_manage` on a queue row says
+  whether `ops.queue.manage` reaches its owner.
+- **History buckets:** 24 h in 15-minute points, 7 d in 2-hour points, 30 d in 6-hour
+  points, each the highest value in its stretch, so a short peak is not averaged away.
+- **Idle-but-running** means no use for over an hour, the 20 longest idle. Top
+  consumers are the 10 with the most running cores.
+- **Forecast:** a least-squares line through the last 7 days of each resource's
+  committed share of its limit; a warning when the line reaches the limit within
+  14 days, with at least 6 points so a new install does not warn on noise.
+- **`GET /api/capacity/estimate`** runs the real admission check (team quotas and the
+  cluster) inside a transaction that is rolled back, so it answers exactly what a
+  create would do now and changes nothing. It is open to any signed-in person for
+  themselves and says only their own wait reason and how many requests wait.
+- **Metrics:** `iglu_capacity_committed_ratio{resource}` (cpu, memory, disk, and
+  igloos when a global cap is set) and `iglu_host_usage_ratio{resource}` are read at
+  scrape from the sampled nodes and the live commitment, so the shipped Grafana panels
+  and `IgluDiskCeiling` now have data.
+
+
+## D-244: The capacity page and the dialog's estimate (§12.9)
+
+- **Admin → Capacity** sits beside Live under the same permission, `ops.live.view`,
+  since both show the cluster as it runs. Queue actions show only on rows whose
+  `can_manage` is true.
+- **Range** is a select (24 h, 7 d, 30 d) that reloads the report; the charts draw
+  committed and in-use on one scale whose top is the admission limit.
+- **The dialog's estimate** is asked 300 ms after the last change to cores, memory or
+  disk, as the settings check is. It shows nothing when the igloo would start, and a
+  failed estimate shows nothing either: create checks again and queues it anyway.
+- **Mock mode** sets no igloo storage, so the sampler reads the fake's
+  snapshot-capable storage (`local-zfs`, 2 TiB) instead; the page then has every gauge.

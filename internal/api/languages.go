@@ -1,0 +1,62 @@
+package api
+
+import (
+	"context"
+	"net/http"
+
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
+)
+
+// GetIglooLanguages lists the languages an igloo uses by default and the
+// upgrades it may take (spec §12.22), to whoever may control it.
+func (s *Server) GetIglooLanguages(ctx context.Context, request GetIglooLanguagesRequestObject) (GetIglooLanguagesResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return GetIglooLanguages401JSONResponse{unauthenticated}, nil
+	}
+	if s.igloos == nil {
+		return GetIglooLanguages404JSONResponse(noIgloo.body), nil
+	}
+	ig, see, _, err := s.iglooFor(ctx, session, request.Id.String(), "igloos.control")
+	if err != nil {
+		return nil, err
+	}
+	if !see {
+		return GetIglooLanguages404JSONResponse(noIgloo.body), nil
+	}
+	langs, err := s.igloos.Languages(ctx, ig)
+	if err != nil {
+		return nil, err
+	}
+	out := GetIglooLanguages200JSONResponse{Languages: make([]IglooLanguage, len(langs))}
+	for i, l := range langs {
+		out.Languages[i] = IglooLanguage{Lang: l.Lang, Version: l.Version, Source: IglooLanguageSource(l.Source), Status: RuntimeStatus(l.Status), Upgrades: l.Upgrades}
+		if l.EOL.Valid {
+			out.Languages[i].EolDate = &openapi_types.Date{Time: l.EOL.Time}
+		}
+	}
+	return out, nil
+}
+
+// UpgradeIglooLanguage moves a running igloo to a newer release line of a
+// language, after a save point (spec §12.22).
+func (s *Server) UpgradeIglooLanguage(ctx context.Context, request UpgradeIglooLanguageRequestObject) (UpgradeIglooLanguageResponseObject, error) {
+	var version string
+	anyway := false
+	if b := request.Body; b != nil {
+		version = b.Version
+		anyway = b.UpgradeAnyway != nil && *b.UpgradeAnyway
+	}
+	if !runtimes.ValidName(request.Lang, version) {
+		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request", Message: "Name a language and one of its upgrades, as the igloo's languages list them."}})
+	}
+	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "runtime.upgrade", func(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
+		return s.igloos.UpgradeRuntime(ctx, id, request.Lang, version, anyway, by)
+	})
+}
+
+func (a answer) VisitUpgradeIglooLanguageResponse(w http.ResponseWriter) error { return a.write(w) }

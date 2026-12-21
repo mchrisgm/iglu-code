@@ -399,6 +399,38 @@ Longest temporary grant. How many days a person can ask for when they request ac
 
 ## Igloos & resources
 
+### `quotas.group_owner_can_stop_idle`
+
+Group owners may stop idle team igloos. Lets a group's owners save and stop the team's running igloos that have been idle longer than the time below, from the group's page. Owners can always ask a person to finish.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Team quotas |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `quotas.group_owner_stop_after_minutes`
+
+Idle time before group owners may stop an igloo. How long a team igloo must go unused before its group's owners may save and stop it.
+
+| | |
+|---|---|
+| Type | int, min 15, max 1440, in minutes |
+| Default | `120` |
+| Subcategory | Team quotas |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `igloos.blocked_template_grace_days`
 
 Grace period for blocked templates. How many days igloos built from a blocked template version may keep running. Their owners are warned when the version is blocked; at the end the igloos are saved and stopped, and cannot start until they move to a newer version.
@@ -414,6 +446,23 @@ Grace period for blocked templates. How many days igloos built from a blocked te
 | Needs a second approver | no |
 | Sensitive | no |
 | Since | 0.1.0 |
+
+### `igloos.migrate_max_gb`
+
+Largest work folder a move carries. "Move to new template" copies the igloo's work folder to the new igloo. A folder larger than this is refused before anything is made; its owner can make it smaller first.
+
+| | |
+|---|---|
+| Type | int, min 1, max 1000, in GB |
+| Default | `20` |
+| Subcategory | Templates |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `MIGRATE_MAX_GB` environment variable |
 
 ### `templates.vuln_block_severity`
 
@@ -1033,7 +1082,7 @@ Pre-selected dialog values. Values the new-igloo dialog starts with, such as the
 
 | | |
 |---|---|
-| Type | object: igloos.cores (int, min 0, merge preference); igloos.memory_mb (int, min 0, in MB, merge preference); igloos.disk_gb (int, min 0, in GB, merge preference); igloos.max_lifetime_days (int, min 0, in days, 0 means no limit, merge preference); igloos.idle_stop_minutes (int, min 0, in minutes, 0 means no limit, merge preference); igloos.allowed_templates (list of string, merge preference); network.network_mode (enum (none, allowlist, open), merge preference); network.egress_sets (list of string, merge preference); network.extra_domains (list of domain, merge preference); features.terminal (bool, merge preference); features.extensions (enum (none, allowlist, marketplace), merge preference); features.extension_allowlist (list of string, merge preference); features.sudo (bool, merge preference); features.docker (bool, merge preference); features.snapshots (bool, merge preference); features.reset (bool, merge preference); features.file_upload (enum (off, on), merge preference); features.file_download (enum (off, approval, on), merge preference); audit.command_audit (enum (off, commands), merge preference); audit.session_recording (enum (off, on), merge preference); hygiene.secret_scanning (enum (off, warn, block), merge preference); packages.package_profiles (list of string, merge preference); workspace.apps (list of enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.kinds (list of enum (lxc, vm_linux, vm_windows), merge preference); workspace.windows_templates (list of string, merge preference); gpu.mode (enum (none, shared, mig, dedicated), merge preference); gpu.models (list of string, merge preference); gpu.max_per_igloo (int, min 0, merge preference); collab.collaboration (enum (off, watch, pair), merge preference); saving.autosave_interval_hours (int, min 0, in hours, merge preference); saving.vm_ram_snapshots (bool, merge preference); ai.ai_providers (list of string, merge preference); secrets.secret_names (list of string, merge preference); workspace.default_app (enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.vm_sizes (object: cores (int, min 0, merge max); memory_mb (int, min 0, in MB, merge max); disk_gb (int, min 0, in GB, merge max), merge preference); runtimes.allowed (object of language name → list of string (merge union), merge preference) |
+| Type | object: igloos.cores (int, min 0, merge preference); igloos.memory_mb (int, min 0, in MB, merge preference); igloos.disk_gb (int, min 0, in GB, merge preference); igloos.max_lifetime_days (int, min 0, in days, 0 means no limit, merge preference); igloos.idle_stop_minutes (int, min 0, in minutes, 0 means no limit, merge preference); igloos.allowed_templates (list of string, merge preference); network.network_mode (enum (none, allowlist, open), merge preference); network.egress_sets (list of string, merge preference); network.extra_domains (list of domain, merge preference); features.terminal (bool, merge preference); features.extensions (enum (none, allowlist, marketplace), merge preference); features.extension_allowlist (list of string, merge preference); features.sudo (bool, merge preference); features.docker (bool, merge preference); features.snapshots (bool, merge preference); features.reset (bool, merge preference); features.file_upload (enum (off, on), merge preference); features.file_download (enum (off, approval, on), merge preference); audit.command_audit (enum (off, commands), merge preference); audit.session_recording (enum (off, on), merge preference); hygiene.secret_scanning (enum (off, warn, block), merge preference); packages.package_profiles (list of string, merge preference); workspace.apps (list of enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.kinds (list of enum (lxc, vm_linux, vm_windows), merge preference); workspace.windows_templates (list of string, merge preference); gpu.mode (enum (none, shared, mig, dedicated), merge preference); gpu.models (list of string, merge preference); gpu.max_per_igloo (int, min 0, merge preference); collab.collaboration (enum (off, watch, pair), merge preference); saving.autosave_interval_hours (int, min 0, in hours, merge preference); saving.vm_ram_snapshots (bool, merge preference); hosting.max_exposure (enum (private, iglu_users, firm), merge preference); hosting.audience (enum (same_group, groups, any_user), merge preference); hosting.keep_awake (enum (off, while_shared, always_on), merge preference); hosting.wake_on_request (bool, merge preference); ai.ai_providers (list of string, merge preference); secrets.secret_names (list of string, merge preference); workspace.default_app (enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.vm_sizes (object: cores (int, min 0, merge max); memory_mb (int, min 0, in MB, merge max); disk_gb (int, min 0, in GB, merge max), merge preference); runtimes.allowed (object of language name → list of string (merge union), merge preference) |
 | Default | `{}` |
 | Subcategory | Dialog defaults |
 | Scopes | global, policy, user_override |
@@ -1074,6 +1123,108 @@ Team templates. How many team templates a person may publish.
 | Subcategory | Team templates |
 | Scopes | global, policy, user_override |
 | Policy merge | max |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+## Capacity & queue
+
+### `capacity.queue_timeout_minutes`
+
+Queue timeout. How long a create, start or resume may wait for capacity, including a team's pooled quota, before it fails with a message to its owner.
+
+| | |
+|---|---|
+| Type | int, min 1, max 1440, in minutes |
+| Default | `30` |
+| Subcategory | Queue |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `capacity.cpu_overcommit`
+
+CPU overcommit. How many igloo cores Iglu admits for each physical core on the cluster. Above this, a create, start or resume waits for capacity.
+
+| | |
+|---|---|
+| Type | number, min 1, max 20 |
+| Default | `3` |
+| Subcategory | Limits |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `CPU_OVERCOMMIT` environment variable |
+
+### `capacity.mem_overcommit`
+
+Memory overcommit. How much igloo memory Iglu admits for each byte of memory on the cluster. 1 admits no more than the cluster has.
+
+| | |
+|---|---|
+| Type | number, min 0.5, max 4 |
+| Default | `1` |
+| Subcategory | Limits |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `MEM_OVERCOMMIT` environment variable |
+
+### `capacity.disk_ceiling_pct`
+
+Disk ceiling. The share of the igloo storage that igloos' disks may take up. A new igloo that would go past it waits for capacity.
+
+| | |
+|---|---|
+| Type | int, min 10, max 100, in % |
+| Default | `85` |
+| Subcategory | Limits |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DISK_CEILING_PCT` environment variable |
+
+### `capacity.max_running_igloos_global`
+
+Most running igloos. How many igloos may run at once across the whole cluster. 0 sets no cap beyond CPU, memory and disk.
+
+| | |
+|---|---|
+| Type | int, min 0, max 100000, in igloos |
+| Default | `0` |
+| Subcategory | Limits |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `MAX_RUNNING_IGLOOS_GLOBAL` environment variable |
+
+### `capacity.priority_groups`
+
+Priority groups. Groups, by name, whose members' requests go to the front of the capacity queue, for example production support. Members of groups below them count too.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Queue |
+| Scopes | global |
 | Control | hard |
 | Restart needed | none |
 | Needs a second approver | no |
@@ -1389,6 +1540,74 @@ Extra domains. Further domains an igloo may reach in allowlist mode.
 | Since | 0.1.0 |
 
 ## Data access
+
+### `data.allowed_cidrs`
+
+Networks data sources may be in. Every data source's servers must lie inside these networks, so nobody can grant a whole private range. Sources reached over HTTPS through the egress proxy are checked by host name instead. Empty allows none.
+
+| | |
+|---|---|
+| Type | list of cidr |
+| Default | `[]` |
+| Subcategory | Guardrails |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DATA_ALLOWED_CIDRS` environment variable |
+
+### `data.prod_requires_approval`
+
+Production data needs approval. Every rule for a production source needs at least the owner's approval, whatever the policy says.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Guardrails |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DATA_PROD_REQUIRES_APPROVAL` environment variable |
+
+### `data.prod_deny_open_network`
+
+No production data with open internet. Igloos with open internet cannot attach production sources.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Guardrails |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DATA_PROD_DENY_OPEN_NETWORK` environment variable |
+
+### `data.rw_on_prod_allowed`
+
+Read-write on production. Whether any rule may give read-write access to a production source. Off caps every production rule at read.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Guardrails |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DATA_RW_ON_PROD_ALLOWED` environment variable |
 
 ### `data.data_access`
 
@@ -1844,6 +2063,150 @@ Download approval. How downloads are approved when file download needs approval:
 
 ## Hosting & web names
 
+### `hosting.web_zone`
+
+Web zone. The DNS zone sites are named in: https://<name>.<zone>. It needs a wildcard record in the firm's internal DNS pointing at Iglu's edge, and a wildcard certificate from the firm's internal CA. Use a subdomain of the firm's internal domain or one under .internal. Never .local: it is reserved for multicast DNS, and many computers never ask the firm's DNS servers for it. Leave empty to host nothing.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Web names |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.short_names`
+
+Short names. Accept a bare name such as http://myriskapp/ and redirect it to its full https address. It works only on managed devices that get the web zone as a DNS search domain.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Web names |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.reserved_names`
+
+Reserved names. Words no site may be named, added to the built-in list (www, api, admin, iglu, ws, login, auth, mail, static, status, docs), which cannot be removed. To keep a name for one team, reserve it in Admin → Hosting.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Web names |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.name_cooldown_days`
+
+Name cooldown. How long a deleted site's name is held before someone else may take it, so nobody can catch the old site's bookmarks.
+
+| | |
+|---|---|
+| Type | int, min 0, max 365, in days |
+| Default | `7` |
+| Subcategory | Web names |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.default_exposure`
+
+Audience of a new site. Who a new site is shown to until its owner widens it, within what the igloo allows.
+
+| | |
+|---|---|
+| Type | enum (private, iglu_users, firm) |
+| Default | `"private"` |
+| Subcategory | Sites |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.snapshot_max_mb`
+
+Largest snapshot. The most a published snapshot may hold, in megabytes. A snapshot also holds at most 5,000 files.
+
+| | |
+|---|---|
+| Type | int, min 1, max 10240, in MB |
+| Default | `100` |
+| Subcategory | Sites |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.health_check_interval`
+
+Health check interval. How often Iglu asks each live site's health path. Three failures in a row mark the site down.
+
+| | |
+|---|---|
+| Type | duration, min 10, max 3600 |
+| Default | `"30s"` |
+| Subcategory | Sites |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.static_csp_sources`
+
+Sources a static site may add. Hosts an owner may add to a static site's strict Content-Security-Policy, such as the firm's own script or font server. Anything not listed stays blocked.
+
+| | |
+|---|---|
+| Type | list of domain |
+| Default | `[]` |
+| Subcategory | Sites |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.cli_local_port`
+
+Command-line local port. The port the iglu command-line tool's local name router listens on, as in http://myriskapp.localhost:7700.
+
+| | |
+|---|---|
+| Type | int, min 1, max 65535 |
+| Default | `7700` |
+| Subcategory | Sites |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `hosting.enabled`
 
 Hosting. Whether a person may host sites from their igloos.
@@ -1904,7 +2267,7 @@ Widest audience. Who a site may be shown to at most: only its owner, people who 
 | Type | enum (private, iglu_users, firm) |
 | Default | `"private"` |
 | Subcategory | Sites |
-| Scopes | global, policy, user_override |
+| Scopes | global, policy, user_override, igloo |
 | Policy merge | most_permissive |
 | Control | hard |
 | Restart needed | none |
@@ -1921,7 +2284,7 @@ Audience picker. Who the owner may pick as a site's audience: people in their gr
 | Type | enum (same_group, groups, any_user) |
 | Default | `"same_group"` |
 | Subcategory | Sites |
-| Scopes | global, policy, user_override |
+| Scopes | global, policy, user_override, igloo |
 | Policy merge | most_permissive |
 | Control | hard |
 | Restart needed | none |
@@ -1972,7 +2335,7 @@ Keep awake. Whether an igloo with a site may skip its idle stop: never, while th
 | Type | enum (off, while_shared, always_on) |
 | Default | `"off"` |
 | Subcategory | Sites |
-| Scopes | global, policy, user_override |
+| Scopes | global, policy, user_override, igloo |
 | Policy merge | most_permissive |
 | Control | hard |
 | Restart needed | none |
@@ -1989,7 +2352,7 @@ Wake on request. Whether a visit to a sleeping live site starts its igloo, if ca
 | Type | bool |
 | Default | `false` |
 | Subcategory | Sites |
-| Scopes | global, policy, user_override |
+| Scopes | global, policy, user_override, igloo |
 | Policy merge | or |
 | Control | hard |
 | Restart needed | none |
@@ -2137,6 +2500,23 @@ Schedules. How many job schedules a person may keep.
 
 ## Security & monitoring
 
+### `hygiene.secret_rules`
+
+Firm secret-scanning rules. Rules igloos check commits and pushes with, beside gitleaks' built-in ones: each has an id, what it finds, a regular expression (Go syntax, as gitleaks uses), and optional keywords, lower-case words that must appear on the line before the expression is tried. Policies set whether a match warns or blocks (hygiene.secret_scanning).
+
+| | |
+|---|---|
+| Type | list of object: id (string, required); description (string, required); regex (regex, required); keywords (list of string) |
+| Default | `[]` |
+| Subcategory | Secret scanning |
+| Scopes | global |
+| Policy merge | rules |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `audit.command_audit`
 
 Command audit. Whether the commands typed in an igloo's terminals are recorded. A requirement: the strictest value among a person's policies applies.
@@ -2269,6 +2649,38 @@ Configuration signing key. The name of the Key Vault secret holding Iglu's Ed255
 | Type | string |
 | Default | `""` |
 | Subcategory | Signing |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `configio.backup_path`
+
+Nightly backup folder. The absolute path of the folder, on encrypted storage, where Iglu writes a signed bundle of all its configuration once a day. Leave empty for no scheduled backups.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Scheduled backups |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `configio.backup_retention_days`
+
+Keep nightly backups for. How many days Iglu keeps its nightly configuration backups before deleting them from the backup folder.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `90` |
+| Subcategory | Scheduled backups |
 | Scopes | global |
 | Control | hard |
 | Restart needed | none |
@@ -2433,6 +2845,88 @@ Backups kept. How many daily, weekly and monthly backups of an igloo are kept.
 
 ## Languages, tools & code quality
 
+### `runtimes.store_dir`
+
+Runtime store folder. The folder on the Iglu host where imported language and tool versions are kept, by checksum, and served to igloos. Put it on encrypted storage. Empty means nothing can be imported.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Runtimes |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `RUNTIME_STORE_DIR` environment variable |
+
+### `runtimes.block_grace_days`
+
+Grace period for blocked language versions. How many days igloos may keep a blocked language or tool version. Their owners are told when it is blocked; afterwards each igloo switches to the nearest allowed version at its next start, after a save point.
+
+| | |
+|---|---|
+| Type | int, min 0, max 365, in days |
+| Default | `14` |
+| Subcategory | Runtimes |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `runtimes.rollout_stage_hours`
+
+Hours between patch rollout stages. A newly published patch goes to 5% of the igloos on its release line, then 25%, then all of them. Each stage waits this long, and a rollout pauses if more than 2% of the igloos it updated failed.
+
+| | |
+|---|---|
+| Type | int, min 1, max 720, in hours |
+| Default | `24` |
+| Subcategory | Runtimes |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `runtimes.download_hosts`
+
+Where runtimes are downloaded from. The only hosts an import, or a check for updates, may download from, redirects included, over HTTPS. Add the firm's Artifactory here to import from it instead.
+
+| | |
+|---|---|
+| Type | list of domain |
+| Default | `["github.com","objects.githubusercontent.com","release-assets.githubusercontent.com","nodejs.org","go.dev","dl.google.com","api.adoptium.net","cdn.posit.co","builds.dotnet.microsoft.com","dotnetcli.azureedge.net","static.rust-lang.org","registry.npmjs.org","files.pythonhosted.org","raw.githubusercontent.com","peps.python.org"]` |
+| Subcategory | Runtimes |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `runtimes.index_mirrors`
+
+Artifactory mirrors of runtime sources. Send update checks and imports for an upstream host through the firm's Artifactory instead: each entry names the upstream host and the HTTPS address of the remote repository that mirrors it, such as https://artifactory.example.com/artifactory/nodejs-dist. The upstream path is added to that address. The Artifactory host must also be in runtimes.download_hosts.
+
+| | |
+|---|---|
+| Type | list of object: upstream (domain); url (string) |
+| Default | `[]` |
+| Subcategory | Runtimes |
+| Scopes | global |
+| Policy merge | rules |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `runtimes.allowed`
 
 Language versions. The versions of each language an igloo may use, as versions or patterns such as 3.12.*.
@@ -2535,6 +3029,23 @@ Apply database migrations on startup. When on, Iglu brings its database schema u
 | Needs a second approver | no |
 | Sensitive | no |
 | Since | 0.1.0 |
+
+### `system.display_tz`
+
+Display time zone. The IANA time zone, such as Europe/London, that Iglu shows times in and reads data access hours windows in. An unknown name counts as UTC.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"UTC"` |
+| Subcategory | Time |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_DISPLAY_TZ` environment variable |
 
 ### `system.trusted_proxy_cidrs`
 

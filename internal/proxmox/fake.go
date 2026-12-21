@@ -28,6 +28,7 @@ type Fake struct {
 	containers map[int]*FakeContainer
 	tasks      map[string]fakeTask
 	seq        int
+	ipsets     map[string][]IPSetEntry
 }
 
 // FakeContainer is what the Fake knows of one container.
@@ -61,13 +62,16 @@ var configID = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]+$`)
 // FakeNode is the Fake's one node.
 const FakeNode = "pve-mock"
 
+// FakeStorage is the fake's snapshot-capable storage, where mock igloo disks go.
+const FakeStorage = "local-zfs"
+
 // NewFake returns a Fake with storage "local-zfs" (zfspool) and "local"
 // (dir), and the given template container ids.
 func NewFake(templates ...int) *Fake {
 	f := &Fake{
 		node: FakeNode,
 		storages: []Resource{
-			{ID: "storage/" + FakeNode + "/local-zfs", Type: "storage", Node: FakeNode, Storage: "local-zfs", PluginType: "zfspool"},
+			{ID: "storage/" + FakeNode + "/" + FakeStorage, Type: "storage", Node: FakeNode, Storage: FakeStorage, PluginType: "zfspool", MaxDisk: 2 << 40, Disk: 300 << 30},
 			{ID: "storage/" + FakeNode + "/local", Type: "storage", Node: FakeNode, Storage: "local", PluginType: "dir"},
 		},
 		containers: map[int]*FakeContainer{},
@@ -254,6 +258,11 @@ func (f *Fake) Start(_ context.Context, node string, vmid int) (string, error) {
 // Shutdown implements API.
 func (f *Fake) Shutdown(_ context.Context, node string, vmid int, _ time.Duration) (string, error) {
 	return f.setStatus("POST shutdown", "vzshutdown", node, vmid, "stopped")
+}
+
+// Stop implements API.
+func (f *Fake) Stop(_ context.Context, node string, vmid int) (string, error) {
+	return f.setStatus("POST stop", "vzstop", node, vmid, "stopped")
 }
 
 func (f *Fake) setStatus(op, kind, node string, vmid int, status string) (string, error) {
@@ -497,3 +506,38 @@ func fakeWave(t int64, every, phase float64) float64 {
 
 var _ API = (*Fake)(nil)
 var _ API = (*Client)(nil)
+
+// IPSet implements API. Every IPSet exists, empty until something is added.
+func (f *Fake) IPSet(_ context.Context, name string) ([]IPSetEntry, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]IPSetEntry(nil), f.ipsets[name]...), nil
+}
+
+// AddToIPSet implements API. Like Proxmox, it refuses an entry already there.
+func (f *Fake) AddToIPSet(_ context.Context, name string, entry IPSetEntry) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, e := range f.ipsets[name] {
+		if e.CIDR == entry.CIDR {
+			return &Error{Kind: Failed, Op: "POST ipset", Status: http.StatusInternalServerError, Message: entry.CIDR + " is already in " + name}
+		}
+	}
+	if f.ipsets == nil {
+		f.ipsets = map[string][]IPSetEntry{}
+	}
+	f.ipsets[name] = append(f.ipsets[name], entry)
+	return nil
+}
+
+// DeleteFromIPSet implements API.
+func (f *Fake) DeleteFromIPSet(_ context.Context, name, cidr string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	i := slices.IndexFunc(f.ipsets[name], func(e IPSetEntry) bool { return e.CIDR == cidr })
+	if i < 0 {
+		return &Error{Kind: NotFound, Op: "DELETE ipset", Status: http.StatusInternalServerError, Message: cidr + " is not in " + name}
+	}
+	f.ipsets[name] = slices.Delete(f.ipsets[name], i, i+1)
+	return nil
+}

@@ -9,6 +9,8 @@ import (
 	"net/netip"
 	"runtime/debug"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
 )
 
 // maxBodyBytes is the default request body limit (spec §31: 1 MB JSON). Routes
@@ -28,7 +30,7 @@ const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 
 // and the rate limit sits inside the security headers so a 429 carries them.
 func (s *Server) chain(next http.Handler) http.Handler {
 	return withRequestID(s.withClientIP(withAccessLog(withRecovery(
-		withSecurityHeaders(s.withRateLimit(withBodyLimit(next)))))))
+		withSecurityHeaders(s.withRateLimit(withBodyLimit(withSource(next))))))))
 }
 
 // Internal wraps another listener's handler (the internal listener, spec
@@ -46,6 +48,18 @@ func Internal(next http.Handler, perMinute int) http.Handler {
 func Edge(next http.Handler, perMinute int, trusted func() []netip.Prefix) http.Handler {
 	s := &Server{limiter: newRateLimiter(perMinute), trustedProxies: trusted}
 	return withRequestID(s.withClientIP(withAccessLog(withRecovery(s.withRateLimit(next)))))
+}
+
+// withSource tags the request's audit events with source=editor when the
+// page sending it was opened from an editor's deep link (spec §12.20). Any
+// other value is ignored, so a caller cannot write free text into the audit.
+func withSource(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Iglu-Source") == "editor" {
+			r = r.WithContext(audit.WithSource(r.Context(), "editor"))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // withRequestID gives every request a fresh random ID, in the context and in
@@ -142,11 +156,20 @@ func withSecurityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// withBodyLimit caps request bodies at maxBodyBytes. Reading past the limit
-// fails with *http.MaxBytesError and closes the connection.
+// largeBodies are the routes that take an upload larger than maxBodyBytes,
+// with their own limit.
+var largeBodies = map[string]int64{"POST /api/admin/import/validate": maxBundleBytes}
+
+// withBodyLimit caps request bodies at maxBodyBytes, or a route's own limit
+// in largeBodies. Reading past the limit fails with *http.MaxBytesError and
+// closes the connection.
 func withBodyLimit(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+		limit, ok := largeBodies[r.Method+" "+r.URL.Path]
+		if !ok {
+			limit = maxBodyBytes
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
 }

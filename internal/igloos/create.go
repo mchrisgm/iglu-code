@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -27,6 +29,15 @@ type NewIgloo struct {
 	Template    string
 	Repos       []RepoRef
 	Settings    map[string]json.RawMessage
+	// MovedFrom is the igloo whose work folder the new one copies once it is
+	// configured ("Move to new template", spec §12.7); empty for none.
+	MovedFrom string
+	// Runtimes are the language versions chosen in the dialog, which the
+	// first configure installs (spec §12.22).
+	Runtimes map[string]runtimes.Choice
+	// BillingGroup is the group the igloo counts against for pooled quotas
+	// (spec §5.8, §14.2); empty for none.
+	BillingGroup string
 	// MaxIgloos and MaxRunning are the owner's count limits.
 	MaxIgloos, MaxRunning int
 }
@@ -66,8 +77,28 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 	if err != nil {
 		return Igloo{}, err
 	}
+	if err := s.frozen(ctx, owner, n.Template); err != nil {
+		return Igloo{}, err
+	}
+	var apps []string
+	if raw, ok := n.Settings["workspace.apps"]; ok && json.Unmarshal(raw, &apps) == nil {
+		for _, a := range apps {
+			if !slices.Contains(template.Apps, a) {
+				return Igloo{}, &Refusal{Code: "app_not_shipped", Message: template.Name + " does not ship " + a + ". Choose another template or leave the app out."}
+			}
+		}
+	}
 	for _, ref := range n.Repos {
+		if n.MovedFrom != "" {
+			break // the repositories come with the work folder, not by cloning
+		}
 		if _, err := s.cloneRequest(ctx, owner, ref); err != nil {
+			return Igloo{}, err
+		}
+	}
+	var movedFrom pgtype.UUID
+	if n.MovedFrom != "" {
+		if err := movedFrom.Scan(n.MovedFrom); err != nil {
 			return Igloo{}, err
 		}
 	}
@@ -78,6 +109,19 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 	refs, err := json.Marshal(append([]RepoRef{}, n.Repos...))
 	if err != nil {
 		return Igloo{}, err
+	}
+	if n.Runtimes == nil {
+		n.Runtimes = map[string]runtimes.Choice{}
+	}
+	chosen, err := json.Marshal(n.Runtimes)
+	if err != nil {
+		return Igloo{}, err
+	}
+	var billing pgtype.UUID
+	if n.BillingGroup != "" {
+		if err := billing.Scan(n.BillingGroup); err != nil {
+			return Igloo{}, err
+		}
 	}
 	var ig Igloo
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -94,9 +138,13 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		case count.Running >= int64(n.MaxRunning):
 			return &Refusal{Code: "running_limit", Message: "You have as many running igloos as you may. Stop one first, or ask for more."}
 		}
+		wt, err := s.admit(ctx, q, pgtype.UUID{}, owner, billing, needOf(settings, nil, true))
+		if err != nil {
+			return err
+		}
 		id, err := q.InsertIgloo(ctx, store.InsertIglooParams{
 			OwnerID: owner, Name: n.Name, Description: n.Description, TemplateID: template.ID,
-			TemplateVersion: template.Version, SettingsJson: settings, RepoRefsJson: refs,
+			TemplateVersion: template.Version, SettingsJson: settings, RepoRefsJson: refs, MovedFrom: movedFrom, RuntimesJson: chosen, BillingGroupID: billing,
 		})
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // igloos_owner_name
@@ -105,17 +153,28 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		if err != nil {
 			return err
 		}
-		if ig, err = q.IglooByID(ctx, id); err != nil {
+		if wt != nil { // it waits for its team's capacity (spec §5.8)
+			ig, _, err = s.enqueue(ctx, q, id, "create", "", wt)
+		} else {
+			ig, err = q.IglooByID(ctx, id)
+		}
+		if err != nil {
 			return err
 		}
 		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.create", "igloo", id.String(), audit.Success
-		by.Details = map[string]any{"name": n.Name, "template": template.ID, "version": template.Version, "repos": len(n.Repos)}
+		by.Details = map[string]any{"name": n.Name, "template": template.ID, "version": template.Version, "repos": len(n.Repos), "runtimes": n.Runtimes}
+		if n.MovedFrom != "" {
+			by.Details["moved_from"] = n.MovedFrom
+		}
+		if wt != nil {
+			by.Details["waiting"] = wt.reason
+		}
 		return s.audit.Record(ctx, tx, by)
 	})
 	if err != nil {
 		return Igloo{}, err
 	}
-	if s.Queued != nil {
+	if s.Queued != nil && ig.Status == "queued" {
 		s.Queued()
 	}
 	return ig, nil

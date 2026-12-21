@@ -8,12 +8,15 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -64,9 +68,12 @@ type Service struct {
 	pool     *pgxpool.Pool
 	sessions Sessions
 	cfg      Config
-	// Upstream is the handler a request for a running igloo goes to: the
-	// proxy to its code-server, or the mock workspace.
-	Upstream func(ig store.Igloo) http.Handler
+	// Upstream is the handler a request for a running igloo's app goes to:
+	// the proxy to the app's port, or the mock workspace.
+	Upstream func(ig store.Igloo, app string) http.Handler
+	// Record writes an audit event: app sessions starting and ending
+	// (spec §12.15). Nil records nothing.
+	Record func(ctx context.Context, e audit.Event)
 	// Hosting says whether a person may host, which previewing ports needs
 	// (spec §20, hosting.enabled). Nil means nobody may.
 	Hosting func(ctx context.Context, userID string) bool
@@ -83,21 +90,64 @@ type Service struct {
 // visit is a workspace cookie checked within the last recheck interval.
 type visit struct {
 	userID, iglooID pgtype.UUID
+	app             string
 	checked         time.Time
 }
 
-// New returns a Service proxying to each igloo's code-server.
+// ErrNoApp means the igloo does not run the app asked for.
+var ErrNoApp = errors.New("workspace: the igloo does not run that app")
+
+// hostLabels name each app's host after the igloo's short id: code-server
+// keeps the igloo's own host, the others add --<label> (spec §12.15).
+var hostLabels = map[string]string{"vscode": "", "jupyterlab": "jupyter", "rstudio": "rstudio", "terminal": "terminal"}
+
+// site is an app's host label (or, in path mode, its path segment).
+func site(short, app string) string {
+	if l := hostLabels[app]; l != "" {
+		return short + "--" + l
+	}
+	return short
+}
+
+// parseSite splits a host label into the igloo's short id and its app.
+func parseSite(label string) (short, app string, ok bool) {
+	short, l, two := strings.Cut(label, "--")
+	if !shortID.MatchString(short) {
+		return "", "", false
+	}
+	for a, want := range hostLabels {
+		if two && l == want && want != "" || !two && want == "" {
+			return short, a, true
+		}
+	}
+	return "", "", false
+}
+
+// AppsOf are the apps the igloo's agent was last asked to run, its default
+// first: igloos.apps_json, or code-server before the first push.
+func AppsOf(ig store.Igloo) []string {
+	var rec struct {
+		Apps []string `json:"apps"`
+	}
+	if json.Unmarshal(ig.AppsJson, &rec) != nil || len(rec.Apps) == 0 {
+		return []string{"vscode"}
+	}
+	return rec.Apps
+}
+
+// New returns a Service proxying to each igloo's apps.
 func New(pool *pgxpool.Pool, sessions Sessions, cfg Config) *Service {
 	s := &Service{pool: pool, sessions: sessions, cfg: cfg, Now: time.Now, known: map[string]*visit{}, liveRecheck: recheck, active: map[pgtype.UUID]time.Time{}}
-	s.Upstream = CodeServer
+	s.Upstream = Proxy
 	return s
 }
 
 var shortID = regexp.MustCompile(`^[a-z2-7]{12}$`)
 
 // Open mints a one-time ticket for the session's own running igloo and
-// returns the workspace address that takes it (spec §20).
-func (s *Service) Open(ctx context.Context, session identity.Session, iglooID, userAgent string) (string, error) {
+// returns the workspace address that takes it (spec §20): app's host, or
+// the igloo's default app's when app is empty (spec §12.15).
+func (s *Service) Open(ctx context.Context, session identity.Session, iglooID, userAgent, app string) (string, error) {
 	if s.cfg.Domain == "" && !s.cfg.PathMode {
 		return "", ErrNoOrigin
 	}
@@ -113,6 +163,13 @@ func (s *Service) Open(ctx context.Context, session identity.Session, iglooID, u
 	if err != nil {
 		return "", err
 	}
+	apps := AppsOf(ig)
+	if app == "" {
+		app = apps[0]
+	}
+	if !slices.Contains(apps, app) {
+		return "", ErrNoApp
+	}
 	ticket, sum, err := secret()
 	if err != nil {
 		return "", err
@@ -123,58 +180,73 @@ func (s *Service) Open(ctx context.Context, session identity.Session, iglooID, u
 	}
 	agent := sha256.Sum256([]byte(userAgent))
 	if err := q.InsertWorkspaceTicket(ctx, store.InsertWorkspaceTicketParams{
-		Hash: sum, UserID: ig.OwnerID, SessionHash: session.Key, IglooID: ig.ID, AgentHash: agent[:], ExpiresAt: at(now.Add(ticketLife)),
+		Hash: sum, UserID: ig.OwnerID, SessionHash: session.Key, IglooID: ig.ID, AgentHash: agent[:], ExpiresAt: at(now.Add(ticketLife)), App: app,
 	}); err != nil {
 		return "", err
 	}
-	return s.origin(ig.ShortID.String) + s.prefix(ig.ShortID.String) + authPath + "?ticket=" + url.QueryEscape(ticket), nil
+	at := site(ig.ShortID.String, app)
+	return s.origin(at) + s.prefix(at) + authPath + "?ticket=" + url.QueryEscape(ticket), nil
 }
 
-// origin is the scheme and host a workspace is served from.
-func (s *Service) origin(short string) string {
+// Preview opens the igloo's code-server at its proxy for port, so the owner
+// sees a server before naming it (spec §24.6). The workspace still refuses
+// the proxy to an owner without hosting.
+func (s *Service) Preview(ctx context.Context, session identity.Session, iglooID, userAgent string, port int) (string, error) {
+	link, err := s.Open(ctx, session, iglooID, userAgent, "vscode")
+	if err != nil {
+		return "", err
+	}
+	return link + "&next=" + url.QueryEscape(previewPath(port)), nil
+}
+
+func previewPath(port int) string { return "/proxy/" + strconv.Itoa(port) + "/" }
+
+// origin is the scheme and host an app's site is served from.
+func (s *Service) origin(at string) string {
 	if s.cfg.Domain != "" {
-		return "https://" + short + "." + s.cfg.Domain
+		return "https://" + at + "." + s.cfg.Domain
 	}
 	return s.cfg.BaseURL
 }
 
-func (s *Service) prefix(short string) string {
+func (s *Service) prefix(at string) string {
 	if s.cfg.Domain != "" {
 		return ""
 	}
-	return "/w/" + short
+	return "/w/" + at
 }
 
-func (s *Service) cookieName(short string) string {
+func (s *Service) cookieName(at string) string {
 	if s.cfg.Domain != "" {
 		return "__Host-iglu-ws"
 	}
-	return "__Host-iglu-ws-" + short // path mode shares one origin among igloos
+	return "__Host-iglu-ws-" + at // path mode shares one origin among igloos and apps
 }
 
-// Route says whether r is for a workspace, and which: its short id and the
-// path within it.
-func (s *Service) Route(r *http.Request) (short, rest string, ok bool) {
+// Route says whether r is for a workspace, and which: the igloo's short id,
+// the app and the path within it.
+func (s *Service) Route(r *http.Request) (short, app, rest string, ok bool) {
 	if s.cfg.Domain != "" {
 		host := r.Host
 		if h, _, err := net.SplitHostPort(host); err == nil {
 			host = h
 		}
-		label, found := strings.CutSuffix(strings.ToLower(host), "."+s.cfg.Domain)
-		if found && shortID.MatchString(label) {
-			return label, r.URL.Path, true
+		if label, found := strings.CutSuffix(strings.ToLower(host), "."+s.cfg.Domain); found {
+			if short, app, ok = parseSite(label); ok {
+				return short, app, r.URL.Path, true
+			}
 		}
-		return "", "", false
+		return "", "", "", false
 	}
 	if s.cfg.PathMode {
 		if after, found := strings.CutPrefix(r.URL.Path, "/w/"); found {
-			short, rest, _ = strings.Cut(after, "/")
-			if shortID.MatchString(short) {
-				return short, "/" + rest, true
+			label, rest, _ := strings.Cut(after, "/")
+			if short, app, ok = parseSite(label); ok {
+				return short, app, "/" + rest, true
 			}
 		}
 	}
-	return "", "", false
+	return "", "", "", false
 }
 
 // secret returns a new random token and the SHA-256 kept in its place.

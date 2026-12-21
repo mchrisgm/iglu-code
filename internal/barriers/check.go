@@ -1,0 +1,265 @@
+package barriers
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// Purposes a check is made for, as recorded with a stopped attempt.
+const (
+	Inspect    = "inspect"    // an admin reading or acting on someone's igloo
+	Approve    = "approve"    // routing a request to an approver
+	Find       = "find"       // finding a person in a picker
+	Membership = "membership" // adding a person to a group
+)
+
+// Stop is the barrier that keeps two people apart.
+type Stop struct{ BarrierID, Name, Mode string }
+
+// sides is which sides of each barrier a person is on.
+type sides map[string]map[string]bool
+
+// sidesOf works out a person's sides from every group they count as a
+// member of (spec §5.9: nested and linked membership included).
+func (s *Service) sidesOf(ctx context.Context, rows []store.EnabledBarrierSidesRow, user string) (sides, error) {
+	held, err := s.groups.Of(ctx, user)
+	if err != nil {
+		return nil, fmt.Errorf("barriers: groups of %s: %w", user, err)
+	}
+	in := map[string]bool{}
+	for _, g := range held {
+		in[g.ID] = true
+	}
+	out := sides{}
+	for _, r := range rows {
+		if in[r.GroupID.String()] {
+			b := r.BarrierID.String()
+			if out[b] == nil {
+				out[b] = map[string]bool{}
+			}
+			out[b][r.Side] = true
+		}
+	}
+	return out, nil
+}
+
+// across says whether a and b are on opposite sides. Someone on both
+// sides is across from everyone on either (spec §5.9: they share with
+// neither).
+func across(a, b map[string]bool) bool {
+	return a["a"] && b["b"] || a["b"] && b["a"]
+}
+
+// Check reports the barrier, if any, that keeps actor from other: in block
+// mode always, in crossing_required mode unless an approved crossing
+// between them is in force. It returns nil when they may meet.
+//
+// shortcut: sides are worked out from the database on every call (a few
+// queries per person); add the LISTEN/NOTIFY-invalidated cache of spec
+// §18 if pickers or lists show it in profiles.
+func (s *Service) Check(ctx context.Context, actor, other string) (*Stop, error) {
+	return s.between(ctx, actor, other, true)
+}
+
+// between is Check; crossings counts approved crossings, or not, to find
+// the barrier a crossing would be for.
+func (s *Service) between(ctx context.Context, actor, other string, crossings bool) (*Stop, error) {
+	if actor == other {
+		return nil, nil
+	}
+	q := store.New(s.pool)
+	rows, err := q.EnabledBarrierSides(ctx)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	mine, err := s.sidesOf(ctx, rows, actor)
+	if err != nil || len(mine) == 0 {
+		return nil, err
+	}
+	theirs, err := s.sidesOf(ctx, rows, other)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, r := range rows {
+		b := r.BarrierID.String()
+		if seen[b] || !across(mine[b], theirs[b]) {
+			continue
+		}
+		seen[b] = true
+		if crossings && r.Mode == CrossingRequired {
+			ok, err := q.ActiveCrossing(ctx, store.ActiveCrossingParams{BarrierID: r.BarrierID, A: actor, B: other})
+			if err != nil {
+				return nil, fmt.Errorf("barriers: crossing: %w", err)
+			}
+			if ok {
+				continue
+			}
+		}
+		return &Stop{BarrierID: b, Name: r.Name, Mode: r.Mode}, nil
+	}
+	return nil, nil
+}
+
+// Stopped records an attempt a barrier stopped, for the barriers page and
+// the anomaly rule.
+//
+// It returns how many attempts of actor were stopped in the last day,
+// this one included, for the anomaly rule.
+func (s *Service) Stopped(ctx context.Context, stop *Stop, actor, other, purpose string) (int, error) {
+	var b, a, o pgtype.UUID
+	_ = b.Scan(stop.BarrierID)
+	_ = a.Scan(actor) // an unparsable id is stored as null
+	_ = o.Scan(other)
+	q := store.New(s.pool)
+	if err := q.InsertBarrierEvent(ctx, store.InsertBarrierEventParams{BarrierID: b, ActorID: a, OtherID: o, Purpose: purpose}); err != nil {
+		return 0, fmt.Errorf("barriers: record stop: %w", err)
+	}
+	n, err := q.CountBarrierEventsBy(ctx, store.CountBarrierEventsByParams{ActorID: a,
+		Since: pgtype.Timestamptz{Time: time.Now().Add(-24 * time.Hour), Valid: true}})
+	if err != nil {
+		return 0, fmt.Errorf("barriers: count stops: %w", err)
+	}
+	return int(n), nil
+}
+
+// Conflict is a person whom joining groups would put on both sides of a
+// barrier (spec §5.9).
+type Conflict struct{ User, BarrierID, Barrier string }
+
+// Conflicts lists the people that adding to the group would put on both
+// sides of a barrier they are not already on both sides of.
+func (s *Service) Conflicts(ctx context.Context, group string, users []string) ([]Conflict, error) {
+	rows, err := store.New(s.pool).EnabledBarrierSides(ctx)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	above, err := s.groups.Above(ctx, group)
+	if err != nil {
+		return nil, err
+	}
+	joins := sides{}
+	names := map[string]string{}
+	for _, r := range rows {
+		b := r.BarrierID.String()
+		names[b] = r.Name
+		if slices.Contains(above, r.GroupID.String()) {
+			if joins[b] == nil {
+				joins[b] = map[string]bool{}
+			}
+			joins[b][r.Side] = true
+		}
+	}
+	if len(joins) == 0 {
+		return nil, nil
+	}
+	var out []Conflict
+	for _, user := range users {
+		now, err := s.sidesOf(ctx, rows, user)
+		if err != nil {
+			return nil, err
+		}
+		for _, b := range slices.Sorted(maps.Keys(joins)) {
+			before := now[b]
+			both := (before["a"] || joins[b]["a"]) && (before["b"] || joins[b]["b"])
+			if both && (!before["a"] || !before["b"]) {
+				out = append(out, Conflict{User: user, BarrierID: b, Barrier: names[b]})
+			}
+		}
+	}
+	return out, nil
+}
+
+// AlertAfter is how many stopped attempts by one person in a day alert
+// compliance (spec §17: more than 3).
+const AlertAfter = 3
+
+// Event is an attempt a barrier stopped.
+type Event struct {
+	ID                 int64
+	BarrierID, Barrier string
+	Actor, ActorName   string
+	Other, OtherName   string
+	Purpose            string
+	At                 time.Time
+}
+
+// Events lists the attempts stopped since since, newest first, of one
+// barrier or, with barrier empty, of all.
+func (s *Service) Events(ctx context.Context, barrier string, since time.Time) ([]Event, error) {
+	arg := store.BarrierEventsParams{Since: pgtype.Timestamptz{Time: since, Valid: true}}
+	if barrier != "" && arg.Barrier.Scan(barrier) != nil {
+		return []Event{}, nil
+	}
+	rows, err := store.New(s.pool).BarrierEvents(ctx, arg)
+	if err != nil {
+		return nil, fmt.Errorf("barriers: events: %w", err)
+	}
+	out := make([]Event, len(rows))
+	for i, r := range rows {
+		out[i] = Event{ID: r.ID, Barrier: r.BarrierName, ActorName: r.ActorName, OtherName: r.OtherName, Purpose: r.Purpose, At: r.CreatedAt.Time}
+		if r.BarrierID.Valid {
+			out[i].BarrierID = r.BarrierID.String()
+		}
+		if r.ActorID.Valid {
+			out[i].Actor = r.ActorID.String()
+		}
+		if r.OtherID.Valid {
+			out[i].Other = r.OtherID.String()
+		}
+	}
+	return out, nil
+}
+
+// Members are the people on each side of a barrier, and those on both.
+type Members struct{ SideA, SideB, Both []groups.Ref }
+
+// MembersOf lists who is on each side of b, by name: members of its groups,
+// of the groups below them and through their links.
+func (s *Service) MembersOf(ctx context.Context, b Barrier) (Members, error) {
+	side := func(refs []Ref) (map[string]groups.Ref, error) {
+		out := map[string]groups.Ref{}
+		for _, g := range refs {
+			members, err := s.groups.Members(ctx, g.ID)
+			if err != nil {
+				return nil, err
+			}
+			for _, m := range members {
+				out[m.User.ID] = m.User
+			}
+		}
+		return out, nil
+	}
+	a, err := side(b.SideA)
+	if err != nil {
+		return Members{}, err
+	}
+	bb, err := side(b.SideB)
+	if err != nil {
+		return Members{}, err
+	}
+	out := Members{SideA: []groups.Ref{}, SideB: []groups.Ref{}, Both: []groups.Ref{}}
+	for id, r := range a {
+		if _, ok := bb[id]; ok {
+			out.Both = append(out.Both, r)
+		}
+		out.SideA = append(out.SideA, r)
+	}
+	for _, r := range bb {
+		out.SideB = append(out.SideB, r)
+	}
+	byName := func(x, y groups.Ref) int { return strings.Compare(x.Name, y.Name) }
+	slices.SortFunc(out.SideA, byName)
+	slices.SortFunc(out.SideB, byName)
+	slices.SortFunc(out.Both, byName)
+	return out, nil
+}

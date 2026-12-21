@@ -16,6 +16,11 @@ Jupyter extensions) and `data-plus` (adds the Oracle Instant Client with SQL*Plu
 MariaDB and SQLite clients, and the Python `oracledb`, SQLAlchemy, psycopg and pyodbc
 packages).
 
+Every template ships Iglu's editor integrations (spec §12.20). Build them once per
+release with `make clients`, which needs Node.js, Python 3 with `build` and R, and puts
+`iglu.vsix`, the `jupyterlab_iglu` wheel and `igluaddin.tar.gz` in `bin/clients`. Copy
+that folder with the repository to the node, or point `CLIENTS` at it.
+
 On the node, as root, from a copy of the repository:
 
 ```sh
@@ -28,7 +33,7 @@ IGLU_URL=https://<network.iglu_internal_ip>:8788 AGENT=bin/iglu-agent CA=iglu-in
 `CA` comes from `iglu-admin internal-ca` on the Iglu host. Optional variables: `VMID`
 (default: the next free id), `STORAGE` (`local-lvm`), `BRIDGE` (`vmbr0`; the build
 downloads packages through it, with DHCP), `OSTEMPLATE`, `TEMPLATE_ID` (default: the
-flavour) and `OUT` (`/root/iglu-templates`). The version defaults to the year, month and
+flavour), `OUT` (`/root/iglu-templates`), `CLIENTS` (`bin/clients`) and `DATA_HELPER` (the `iglu-data` binary, default beside `AGENT`; `make build` puts both in `bin/`). The version defaults to the year, month and
 build number, such as `2026.12.1`; give a second argument to choose it.
 
 The script creates an unprivileged container, runs `deploy/template/provision.sh` in
@@ -39,12 +44,12 @@ enrolment key and the `iglu-admin template register` command to run on the Iglu 
 with the manifest folder. The key is printed once and not kept on the node.
 
 Downloads are pinned to a version and SHA-256 at the top of `provision.sh`: code-server,
-gitleaks, mise, uv and the Oracle Instant Client. Debian and Microsoft packages are
+gitleaks, mise, uv, ttyd, RStudio Server and the Oracle Instant Client. Debian and Microsoft packages are
 checked by apt against their repositories' signing keys. To move to a newer version,
 change the version and its hash together.
 
 Not yet in the image: the default runtimes for mise (they come with the runtime store),
-the Iglu editor integrations, the firm's code-quality hooks, the credential helper and
+the firm's code-quality hooks, the credential helper and
 the `iglu-data` helpers. Each arrives with its feature.
 
 ## Seeing the versions
@@ -78,13 +83,45 @@ blocked, the card warns that it will be saved and stopped at the end of
 stopped. `GET /api/igloos` carries both as `template_update` and
 `template_blocked_until`.
 
+## Patch now
+
+A running igloo's card has **Patch now**. The igloo shows "Installing security updates"
+while its agent runs the Debian security upgrade through the egress proxy or the
+firm's apt mirror, then is running again, and the owner gets a notice naming the
+packages that changed (or why the upgrade failed). It patches that igloo only; the
+template's next build carries the updates for new igloos.
+
+## Move to new template
+
+A running, stopped or saved igloo whose template has a newer current version shows
+**Move to new version**. Its owner names the new igloo (the old name with `-2` is suggested), and
+Iglu makes it from the newer version with the same description, settings and
+repository list, checked against what the owner may have now. When the new igloo is
+first configured, Iglu copies `/home/dev/work` from the old igloo into it, as a tar
+stream through both agents and Iglu (neither igloo reaches the other), instead of
+cloning the repositories again. The new igloo's card shows the progress. Tools
+installed by hand and files outside the work folder are not copied.
+
+The work folder may hold at most `igloos.migrate_max_gb` (default 20, seeded from
+`MIGRATE_MAX_GB`); a larger one is refused before anything is made. Once the copy is
+done the owner gets a notice and the new card offers to delete the old igloo, with the
+usual typed-name confirmation; Iglu never deletes it on its own. If the copy fails,
+the new igloo is running and empty, the old one is untouched, and the owner is told
+why.
+
+Only the owner can move an igloo. A stopped or saved one moves too, including one
+whose template version is blocked past its grace period and so cannot start: Iglu
+starts its container only for the copy (it shows "Starting"), with nothing opened to
+anyone, and stops it again after. A stopped igloo's folder is measured when the copy
+starts, so one over the cap gives a new, empty igloo and a notice saying why.
+
 ## Current, deprecated and blocked
 
 | Status | New igloos | Igloos already on it |
 |---|---|---|
 | `current` | allowed | nothing changes |
 | `deprecated` | allowed, with a warning | nothing changes |
-| `blocked` | refused | the owner is warned, and after `igloos.blocked_template_grace_days` (default 14) the igloo is saved and stopped and cannot start until it moves to a newer version |
+| `blocked` | refused | the owner is warned, and after `igloos.blocked_template_grace_days` (default 14) the igloo is saved and stopped and cannot start; it can still move to a newer version |
 
 Set it with `PUT /api/admin/templates/{template}/versions/{version}/status` and a body
 such as `{"status": "deprecated"}`. It needs `catalog.templates.manage` and a sign-in

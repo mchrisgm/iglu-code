@@ -40,9 +40,14 @@ SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY
 
 -- name: InsertIgloo :one
 -- A new igloo waits in the provision queue.
-INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json)
-VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json, coalesce(sqlc.narg(repo_refs_json)::jsonb, '[]'))
+INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id)
+VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json, coalesce(sqlc.narg(repo_refs_json)::jsonb, '[]'),
+        sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'), sqlc.narg(billing_group_id))
 RETURNING id;
+
+-- name: ClearIglooMovedFrom :exec
+-- The work folder was not copied, so there is no old igloo to offer to delete.
+UPDATE igloos SET moved_from = NULL WHERE id = @id;
 
 -- name: ClaimQueuedIgloo :one
 -- Takes the igloo that has waited longest off the provision queue. SKIP
@@ -80,8 +85,9 @@ UPDATE igloos SET status = @status, status_detail = @detail, status_at = now()
 WHERE id = @id AND status = @expected_status;
 
 -- name: UpsertTemplate :exec
-INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at)
-VALUES (@id, @version, @name, @description, @flavour, @status, @vmid, coalesce(sqlc.narg(built_at)::timestamptz, now()))
+INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at, apps)
+VALUES (@id, @version, @name, @description, @flavour, @status, @vmid, coalesce(sqlc.narg(built_at)::timestamptz, now()),
+    coalesce(sqlc.narg(apps)::text[], '{vscode}'))
 ON CONFLICT (id, version) DO NOTHING;
 
 -- name: EnrolCandidate :one
@@ -109,7 +115,7 @@ WHERE id = (
     WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
     ORDER BY status_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id, owner_id, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json;
+RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from, runtimes_json;
 
 -- name: SetIglooSettingsHash :exec
 -- Records the hash of the configuration the agent last applied, which the
@@ -137,9 +143,9 @@ WHERE i.status = 'starting' AND i.agent_token_hash IS NULL AND i.ip IS NOT NULL 
 -- name: RegisterTemplate :exec
 -- Registers a built template version with its enrolment key (spec §12.7).
 INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version,
-    package_manifest_json, sbom_ref, sbom_json)
+    package_manifest_json, sbom_ref, sbom_json, apps)
 VALUES (@id, @version, @name, @description, @flavour, @vmid, @build_id, @enrol_key_hash, @agent_version,
-    @package_manifest_json, @sbom_ref, @sbom_json);
+    @package_manifest_json, @sbom_ref, @sbom_json, @apps::text[]);
 
 -- name: SetTemplateEnrolKey :exec
 -- Gives the mock template a build id and enrolment key (spec §30).
@@ -150,7 +156,9 @@ WHERE id = @id AND version = @version;
 -- Running igloos, for the reconcile loop (spec §12.5).
 SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent_control_sealed, i.settings_json, i.settings_hash,
        i.created_at, i.status_at, i.last_active_at, u.status AS owner_status, i.policy_versions_json,
-       (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at
+       i.name, i.template_id, i.template_version, i.apps_json,
+       (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at,
+       (i.network_cut_at IS NOT NULL)::boolean AS network_cut
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
@@ -239,15 +247,16 @@ SELECT pg_advisory_xact_lock(hashtextextended('igloos.create:' || @owner_id::tex
 
 -- name: CountIgloosOf :one
 -- How many igloos a person has (pull request igloos count separately), and
--- how many of them are running or on their way to running.
-SELECT count(*) FILTER (WHERE kind = 'normal') AS total,
-       count(*) FILTER (WHERE status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')) AS running
+-- how many of them are running, on their way to running, or waiting to.
+-- A quarantined igloo still counts, unless an admin excluded it (§15.2).
+SELECT count(*) FILTER (WHERE kind = 'normal' AND NOT COALESCE((quarantine_json->>'quota_excluded')::boolean, false)) AS total,
+       count(*) FILTER (WHERE status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') OR wait_action IS NOT NULL) AS running
 FROM igloos WHERE owner_id = @owner_id;
 
 -- name: LatestTemplates :many
 -- The version new igloos get of each template (spec §12.7): the newest one
 -- that is not blocked, or the newest when every version is blocked.
-SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json
+SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json, apps
 FROM templates ORDER BY id, status = 'blocked', built_at DESC, version DESC;
 
 -- name: PresetsOf :many
@@ -348,3 +357,68 @@ WITH gone AS (DELETE FROM git_credential_issues WHERE git_credential_issues.iglo
 recent AS (SELECT count(*) AS n FROM git_credential_issues WHERE igloo_id = @igloo_id AND issued_at > now() - interval '1 hour'),
 taken AS (INSERT INTO git_credential_issues (igloo_id) SELECT @igloo_id::uuid FROM recent WHERE recent.n < @per_hour::bigint RETURNING 1)
 SELECT (SELECT count(*) FROM taken) = 1 AS taken;
+
+-- name: CutIglooNetwork :one
+-- Marks an igloo's network cut (spec §15), so the reconciler keeps the cut
+-- firewall; returns whether it was already cut.
+UPDATE igloos SET network_cut_at = COALESCE(network_cut_at, now()) WHERE id = @id
+RETURNING (network_cut_at < now())::boolean AS was_cut;
+
+-- name: RestoreIglooNetwork :execrows
+-- Ends a network cut; the reconciler puts the baseline back.
+UPDATE igloos SET network_cut_at = NULL WHERE id = @id AND network_cut_at IS NOT NULL;
+
+-- name: QuarantineIgloo :one
+-- Ends a quarantine's steps (spec §15.2): legal hold on, the record of what
+-- was done, and the status last. Only from a status that is not moving.
+UPDATE igloos SET status = 'quarantined', status_at = now(), status_detail = 'Under review by IT', legal_hold = true, quarantine_json = @quarantine_json
+WHERE id = @id AND status = @expected_status
+RETURNING *;
+
+-- name: ReleaseIgloo :execrows
+-- Releases a quarantined igloo to saved (spec §15.2: never straight back to
+-- running). Its legal hold stays until it is removed.
+UPDATE igloos SET status = 'saved', status_at = now(), status_detail = '', quarantine_json = '{}', network_cut_at = NULL
+WHERE id = @id AND status = 'quarantined';
+
+-- name: SetQuarantineJSON :execrows
+UPDATE igloos SET quarantine_json = @quarantine_json WHERE id = @id AND status = 'quarantined';
+
+-- name: SetLegalHold :execrows
+UPDATE igloos SET legal_hold = @legal_hold WHERE id = @id AND legal_hold <> @legal_hold;
+
+-- name: Quarantined :many
+-- Quarantined igloos, newest first, for the admin list.
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.legal_hold, i.quarantine_json, i.status_at
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.status = 'quarantined' ORDER BY i.status_at DESC;
+
+-- name: RotateAgentTokens :execrows
+UPDATE igloos SET agent_token_hash = @token_hash, agent_control_sealed = @control_sealed
+WHERE id = @id AND agent_control_sealed = @was;
+
+-- name: RevokeAgentToken :exec
+UPDATE igloos SET agent_token_hash = @token_hash WHERE id = @id AND agent_token_hash IS NOT NULL;
+
+-- name: IglooEventsAll :many
+-- Every event of one igloo, oldest first, for a forensic bundle.
+SELECT id, ts, kind, data_json FROM igloo_events WHERE igloo_id = @igloo_id ORDER BY id;
+
+-- name: IglooOfAgent :one
+-- The igloo whose agent calls from @ip with the token whose hash is
+-- @token_hash (spec §12.3: the agent's bearer token on every call to Iglu).
+SELECT id FROM igloos WHERE ip = @ip AND agent_token_hash = @token_hash;
+
+-- name: SetIglooRuntimes :exec
+-- The language versions an igloo was given, after a forced switch.
+UPDATE igloos SET runtimes_json = @runtimes_json WHERE id = @id;
+
+-- name: IglooApps :one
+-- The apps an igloo's template ships and what its agent last applied
+-- (spec §12.15).
+SELECT coalesce(t.apps, '{vscode}')::text[] AS template_apps, i.apps_json, i.owner_id
+FROM igloos i LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+WHERE i.id = @id;
+
+-- name: SetIglooApps :exec
+UPDATE igloos SET apps_json = @apps_json WHERE id = @id;

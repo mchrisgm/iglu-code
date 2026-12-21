@@ -1,0 +1,356 @@
+package api
+
+import (
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+)
+
+// twoGroups makes the Research and Trading groups of the demo barrier.
+func twoGroups(t *testing.T, pool *pgxpool.Pool) (research, trading string) {
+	t.Helper()
+	for name, id := range map[string]*string{"Research": &research, "Trading Desk": &trading} {
+		if err := pool.QueryRow(t.Context(), `INSERT INTO groups (name) VALUES ($1) RETURNING id::text`, name).Scan(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return research, trading
+}
+
+func TestComplianceKeepsInformationBarriers(t *testing.T) {
+	s, pool := authServer(t)
+	quinn := signIn(t, s, "microsoft", "quinn") // compliance
+	carol := signIn(t, s, "microsoft", "carol") // admin: holds no barrier permission
+	research, trading := twoGroups(t, pool)
+	quinnID := userID(t, pool, "Quinn Quist")
+	const path = "/api/admin/barriers"
+	draft := `{"name":"Research and Trading","mode":"crossing_required","owner":"` + quinnID + `","enabled":true,"side_a":["` + research + `"],"side_b":["` + trading + `"]}`
+
+	expect := func(what, method, p, body string, who *http.Cookie, status int, code string) {
+		t.Helper()
+		rec := send(s, method, p, body, who)
+		if rec.Code != status || (code != "" && decode[Error](t, rec).Error != code) {
+			t.Errorf("%s: %s %s = %d %s, want %d %s", what, method, p, rec.Code, rec.Body, status, code)
+		}
+	}
+	expect("an admin without barriers.manage", http.MethodGet, path, "", carol, http.StatusForbidden, "forbidden")
+	expect("a group on both sides", http.MethodPost, path, `{"name":"X","mode":"block","owner":"`+quinnID+`","enabled":true,"side_a":["`+research+`"],"side_b":["`+research+`"]}`, quinn, http.StatusUnprocessableEntity, "invalid")
+	expect("an empty side", http.MethodPost, path, `{"name":"X","mode":"block","owner":"`+quinnID+`","enabled":true,"side_a":["`+research+`"],"side_b":[]}`, quinn, http.StatusUnprocessableEntity, "invalid")
+
+	rec := send(s, http.MethodPost, path, draft, quinn)
+	b := decode[Barrier](t, rec)
+	if rec.Code != http.StatusCreated || b.Version != 1 || len(b.SideA) != 1 || b.SideA[0].Name != "Research" || b.SideB[0].Name != "Trading Desk" ||
+		b.Owner == nil || b.Owner.Name != "Quinn Quist" {
+		t.Fatalf("POST = %d %s", rec.Code, rec.Body)
+	}
+	expect("the same name", http.MethodPost, path, draft, quinn, http.StatusConflict, "name_taken")
+
+	one := path + "/" + b.Id.String()
+	change := `{"name":"Research and Trading","mode":"block","owner":"` + quinnID + `","enabled":false,"side_a":["` + research + `"],"side_b":["` + trading + `"],"version":1}`
+	rec = send(s, http.MethodPatch, one, change, quinn)
+	if got := decode[Barrier](t, rec); rec.Code != http.StatusOK || got.Version != 2 || got.Mode != BarrierModeBlock || got.Enabled {
+		t.Fatalf("PATCH = %d %s", rec.Code, rec.Body)
+	}
+	expect("a stale version", http.MethodPatch, one, change, quinn, http.StatusConflict, "stale")
+	if list := decode[ListBarriers200JSONResponse](t, send(s, http.MethodGet, path, "", quinn)); len(list.Barriers) != 1 {
+		t.Errorf("list = %+v", list)
+	}
+
+	// A group on a side cannot be deleted from under the barrier.
+	expect("deleting a group a barrier names", http.MethodDelete, "/api/admin/groups/"+trading, "", carol, http.StatusConflict, "in_barrier")
+
+	var actions string
+	if err := pool.QueryRow(t.Context(), `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE target_type = 'barrier'`).Scan(&actions); err != nil || actions != "barrier.create,barrier.change" {
+		t.Errorf("audit = %q, %v", actions, err)
+	}
+}
+
+func TestABarrierHidesPeopleAndIgloosAcrossIt(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	erin := signIn(t, s, "microsoft", "erin")   // auditor: reads igloos and roles
+	quinn := signIn(t, s, "microsoft", "quinn") // compliance: barriers.exempt
+	signIn(t, s, "microsoft", "pete")
+	research, trading := twoGroups(t, pool)
+	erinID, peteID, quinnID := userID(t, pool, "Erin Evans"), userID(t, pool, "Pete Park"), userID(t, pool, "Quinn Quist")
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $4), ($1, $5)`, research, erinID, trading, peteID, quinnID); err != nil {
+		t.Fatal(err)
+	}
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	var igloo string
+	if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status) VALUES ($1, 'desk', 'saved') RETURNING id::text`, peteID).Scan(&igloo); err != nil {
+		t.Fatal(err)
+	}
+	find := func(who *http.Cookie) int {
+		t.Helper()
+		return len(decode[struct{ People []Person }](t, call(s, http.MethodGet, "/api/admin/role-assignments/people?q=pete", who)).People)
+	}
+	if rec := call(s, http.MethodGet, "/api/igloos/"+igloo, erin); rec.Code != http.StatusOK || find(erin) != 1 {
+		t.Fatalf("before any barrier: igloo %d, found %d", rec.Code, find(erin))
+	}
+
+	barrier := decode[Barrier](t, send(s, http.MethodPost, "/api/admin/barriers", `{"name":"Research and Trading","mode":"crossing_required","owner":"`+quinnID+
+		`","enabled":true,"side_a":["`+research+`"],"side_b":["`+trading+`"]}`, quinn))
+	if rec := call(s, http.MethodGet, "/api/igloos/"+igloo, erin); rec.Code != http.StatusNotFound {
+		t.Errorf("an auditor across the barrier sees the igloo: %d", rec.Code)
+	}
+	if n := find(erin); n != 0 {
+		t.Errorf("an auditor across the barrier finds Pete: %d", n)
+	}
+	if n := find(quinn); n != 1 {
+		t.Errorf("compliance is exempt yet does not find Pete: %d", n)
+	}
+	var stops int
+	var actions string
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM barrier_events WHERE actor_id = $1 AND other_id = $2 AND purpose = 'inspect'`, erinID, peteID).Scan(&stops); err != nil || stops != 1 {
+		t.Errorf("stopped attempts = %d, %v", stops, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT string_agg(action, ',') FROM audit_events WHERE action = 'barrier.blocked' AND outcome = 'denied'`).Scan(&actions); err != nil || actions != "barrier.blocked" {
+		t.Errorf("audit = %q, %v", actions, err)
+	}
+
+	// An approved crossing in force lets them meet.
+	if _, err := pool.Exec(ctx, `INSERT INTO barrier_crossings (barrier_id, user_id, counterpart_json, reason, status, days, expires_at)
+		VALUES ($1, $2, jsonb_build_object('type', 'user', 'id', $3::text), 'Joint review', 'approved', 7, now() + interval '7 days')`, barrier.Id, erinID, peteID); err != nil {
+		t.Fatal(err)
+	}
+	rec := call(s, http.MethodGet, "/api/igloos/"+igloo, erin)
+	if got := decode[Igloo](t, rec); rec.Code != http.StatusOK || find(erin) != 1 || got.Crossing == nil || got.Crossing.Barrier.Name != "Research and Trading" {
+		t.Errorf("with a crossing: igloo %d %s, found %d", rec.Code, rec.Body, find(erin))
+	}
+}
+
+func TestJoiningBothSidesOfABarrierIsRefusedUnlessComplianceOverrides(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	carol := signIn(t, s, "microsoft", "carol") // admin: manages members
+	lucy := signIn(t, s, "microsoft", "lucy")   // admin, given compliance below
+	quinn := signIn(t, s, "microsoft", "quinn")
+	signIn(t, s, "microsoft", "kim")
+	research, trading := twoGroups(t, pool)
+	kimID, quinnID := userID(t, pool, "Kim Khan"), userID(t, pool, "Quinn Quist")
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, research, kimID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO role_assignments (role_id, principal_type, principal_id)
+		SELECT r.id, 'user', u.id::text FROM roles r, users u WHERE r.name = 'compliance' AND u.display_name = 'Lucy Lopez'`); err != nil {
+		t.Fatal(err)
+	}
+	send(s, http.MethodPost, "/api/admin/barriers", `{"name":"Research and Trading","mode":"block","owner":"`+quinnID+
+		`","enabled":true,"side_a":["`+research+`"],"side_b":["`+trading+`"]}`, quinn)
+
+	members := "/api/admin/groups/" + trading + "/members"
+	rec := send(s, http.MethodPost, members, `{"users":["`+kimID+`"]}`, carol)
+	if got := decode[Error](t, rec); rec.Code != http.StatusConflict || got.Error != "barrier_conflict" || !strings.Contains(got.Message, "Research and Trading") {
+		t.Fatalf("joining the other side = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, members, `{"users":["`+kimID+`"],"barrier_override_reason":"Moving to the trading desk"}`, carol); rec.Code != http.StatusForbidden {
+		t.Errorf("an override without barriers.manage = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, members, `{"users":["`+kimID+`"],"barrier_override_reason":"short"}`, lucy); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("a short reason = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, members, `{"users":["`+kimID+`"],"barrier_override_reason":"Moving to the trading desk"}`, lucy); rec.Code != http.StatusNoContent {
+		t.Fatalf("compliance overriding = %d %s", rec.Code, rec.Body)
+	}
+	var stops, overrides int
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM barrier_events WHERE purpose = 'membership'),
+		(SELECT count(*) FROM audit_events WHERE action = 'barrier.override')`).Scan(&stops, &overrides); err != nil || stops != 1 || overrides != 1 {
+		t.Errorf("stops %d, overrides %d, %v", stops, overrides, err)
+	}
+	// Kim is now on both sides, so adding Kim again is no new conflict.
+	if rec := send(s, http.MethodPost, members, `{"users":["`+kimID+`"]}`, carol); rec.Code != http.StatusNoContent {
+		t.Errorf("a person already on both sides = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestAWallCrossingIsAskedForApprovedAndEnds(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	bob := signIn(t, s, "microsoft", "bob")
+	pete := signIn(t, s, "microsoft", "pete")
+	quinn := signIn(t, s, "microsoft", "quinn") // compliance: approves crossings
+	carol := signIn(t, s, "microsoft", "carol") // admin: may not approve them
+	research, trading := twoGroups(t, pool)
+	bobID, peteID, quinnID := userID(t, pool, "Bob Brown"), userID(t, pool, "Pete Park"), userID(t, pool, "Quinn Quist")
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $4)`, research, bobID, trading, peteID); err != nil {
+		t.Fatal(err)
+	}
+	mine := "/api/me/barrier-crossings"
+	ask := `{"counterpart":"PETE@firm.example","reason":"Joint review of the model","days":7}`
+	if rec := send(s, http.MethodPost, mine, ask, bob); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "not_needed" {
+		t.Errorf("no barrier yet = %d %s", rec.Code, rec.Body)
+	}
+	barrier := decode[Barrier](t, send(s, http.MethodPost, "/api/admin/barriers", `{"name":"Research and Trading","mode":"crossing_required","owner":"`+quinnID+
+		`","enabled":true,"side_a":["`+research+`"],"side_b":["`+trading+`"]}`, quinn))
+	if rec := send(s, http.MethodPost, mine, `{"counterpart":"nobody@firm.example","reason":"Joint review of the model","days":7}`, bob); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("an unknown person = %d", rec.Code)
+	}
+	if rec := send(s, http.MethodPost, mine, `{"counterpart":"pete@firm.example","reason":"Joint review","days":31}`, bob); rec.Code != http.StatusBadRequest && rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("31 days = %d", rec.Code)
+	}
+	rec := send(s, http.MethodPost, mine, ask, bob)
+	c := decode[BarrierCrossing](t, rec)
+	if rec.Code != http.StatusCreated || c.Status != BarrierCrossingStatusPending || c.Barrier.Id != barrier.Id || c.Counterpart.Name != "Pete Park" {
+		t.Fatalf("asking = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, mine, ask, bob); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "duplicate" {
+		t.Errorf("asking twice = %d %s", rec.Code, rec.Body)
+	}
+	if stop, err := s.barriers.Check(ctx, bobID, peteID); err != nil || stop == nil {
+		t.Fatalf("a waiting crossing already opens the barrier: %v %v", stop, err)
+	}
+	decide := "/api/admin/barrier-crossings/" + c.Id.String() + "/"
+	if rec := send(s, http.MethodPost, decide+"approve", `{}`, carol); rec.Code != http.StatusForbidden {
+		t.Errorf("an admin approving = %d", rec.Code)
+	}
+	rec = send(s, http.MethodPost, decide+"approve", `{"note":"Two weeks at most"}`, quinn)
+	if got := decode[BarrierCrossing](t, rec); rec.Code != http.StatusOK || got.Status != BarrierCrossingStatusApproved || got.ExpiresAt == nil || got.DecidedBy == nil || got.DecidedBy.Name != "Quinn Quist" {
+		t.Fatalf("approving = %d %s", rec.Code, rec.Body)
+	}
+	if stop, err := s.barriers.Check(ctx, peteID, bobID); err != nil || stop != nil {
+		t.Errorf("the crossing does not open the barrier both ways: %v %v", stop, err)
+	}
+	if rec := send(s, http.MethodPost, decide+"reject", `{}`, quinn); rec.Code != http.StatusConflict {
+		t.Errorf("deciding twice = %d", rec.Code)
+	}
+	if got := decode[ListMyBarrierCrossings200JSONResponse](t, call(s, http.MethodGet, mine, pete)); len(got.Crossings) != 1 {
+		t.Errorf("Pete's crossings = %+v", got)
+	}
+	rec = call(s, http.MethodGet, "/api/admin/barrier-crossings/export", quinn)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Joint review of the model") || !strings.Contains(rec.Body.String(), ",approved,") {
+		t.Errorf("export = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, decide+"revoke", `{"note":"Review done"}`, quinn); rec.Code != http.StatusOK || decode[BarrierCrossing](t, rec).Status != BarrierCrossingStatusRevoked {
+		t.Errorf("revoking = %d", rec.Code)
+	}
+	if stop, err := s.barriers.Check(ctx, bobID, peteID); err != nil || stop == nil {
+		t.Errorf("a revoked crossing still opens the barrier: %v", err)
+	}
+	var actions string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE target_type = 'barrier_crossing'`).Scan(&actions); err != nil ||
+		actions != "barrier.crossing_request,barrier.crossing_approve,barrier.crossing_revoke" {
+		t.Errorf("audit = %q, %v", actions, err)
+	}
+}
+
+func TestBarrierStopsAreListedAlertedAndBothSidesReported(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	erin := signIn(t, s, "microsoft", "erin")
+	quinn := signIn(t, s, "microsoft", "quinn")
+	signIn(t, s, "microsoft", "pete")
+	signIn(t, s, "microsoft", "kim")
+	research, trading := twoGroups(t, pool)
+	erinID, peteID, kimID, quinnID := userID(t, pool, "Erin Evans"), userID(t, pool, "Pete Park"), userID(t, pool, "Kim Khan"), userID(t, pool, "Quinn Quist")
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $4), ($1, $5), ($3, $5)`, research, erinID, trading, peteID, kimID); err != nil {
+		t.Fatal(err)
+	}
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	var igloo string
+	if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status) VALUES ($1, 'desk', 'saved') RETURNING id::text`, peteID).Scan(&igloo); err != nil {
+		t.Fatal(err)
+	}
+	notices := func(kind string) (n int) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE kind = $1 AND user_id = $2`, kind, quinnID).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	// Kim is in both groups when the barrier comes into force: compliance hears of it.
+	b := decode[Barrier](t, send(s, http.MethodPost, "/api/admin/barriers", `{"name":"Research and Trading","mode":"crossing_required","owner":"`+quinnID+
+		`","enabled":true,"side_a":["`+research+`"],"side_b":["`+trading+`"]}`, quinn))
+	if n := notices("barrier.report"); n != 1 {
+		t.Errorf("both-sides reports = %d, want 1", n)
+	}
+	m := decode[GetBarrierMembers200JSONResponse](t, call(s, http.MethodGet, "/api/admin/barriers/"+b.Id.String()+"/members", quinn))
+	if len(m.Both) != 1 || m.Both[0].Name != "Kim Khan" || len(m.SideA) != 2 || len(m.SideB) != 2 {
+		t.Errorf("members = %+v", m)
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/barriers/"+b.Id.String()+"/members", erin); rec.Code != http.StatusForbidden {
+		t.Errorf("an auditor reads the members: %d", rec.Code)
+	}
+
+	// Three stopped attempts in a day are quiet; the fourth alerts compliance.
+	for i := 1; i <= 4; i++ {
+		call(s, http.MethodGet, "/api/igloos/"+igloo, erin)
+		if want := map[bool]int{true: 1, false: 0}[i == 4]; notices("alert.barrier_attempts") != want {
+			t.Errorf("after %d attempts: alerts = %d, want %d", i, notices("alert.barrier_attempts"), want)
+		}
+	}
+	events := decode[ListBarrierEvents200JSONResponse](t, call(s, http.MethodGet, "/api/admin/barrier-events?barrier="+b.Id.String(), quinn)).Events
+	if len(events) != 4 || events[0].Actor.Name != "Erin Evans" || events[0].Other.Name != "Pete Park" || events[0].Purpose != BarrierEventPurposeInspect ||
+		events[0].Barrier.Name != b.Name {
+		t.Errorf("events = %+v", events)
+	}
+}
+
+func TestComplianceReviewsActiveCrossings(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	frank := signIn(t, s, "microsoft", "frank") // policy_admin: reviews.manage
+	quinn := signIn(t, s, "microsoft", "quinn")
+	lucy := signIn(t, s, "microsoft", "lucy") // given compliance below; she is in the crossing
+	signIn(t, s, "microsoft", "erin")
+	research, trading := twoGroups(t, pool)
+	erinID, lucyID, quinnID := userID(t, pool, "Erin Evans"), userID(t, pool, "Lucy Lopez"), userID(t, pool, "Quinn Quist")
+	if _, err := pool.Exec(ctx, `INSERT INTO role_assignments (role_id, principal_type, principal_id)
+		SELECT r.id, 'user', $1 FROM roles r WHERE r.name = 'compliance'`, lucyID); err != nil {
+		t.Fatal(err)
+	}
+	b := decode[Barrier](t, send(s, http.MethodPost, "/api/admin/barriers", `{"name":"Research and Trading","mode":"crossing_required","owner":"`+quinnID+
+		`","enabled":true,"side_a":["`+research+`"],"side_b":["`+trading+`"]}`, quinn))
+	var crossing string
+	if err := pool.QueryRow(ctx, `INSERT INTO barrier_crossings (barrier_id, user_id, counterpart_json, reason, status, days, expires_at)
+		VALUES ($1, $2, jsonb_build_object('type', 'user', 'id', $3::text), 'Joint review', 'approved', 7, now() + interval '7 days') RETURNING id::text`,
+		b.Id, erinID, lucyID).Scan(&crossing); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
+	due := time.Now().AddDate(0, 0, 14).UTC().Format(time.RFC3339)
+	rec := send(s, http.MethodPost, "/api/admin/access-reviews", fmt.Sprintf(`{"name":"Everything","reviewer_rule":"group_owners","cadence":"one_off",
+		"start_at":%q,"due_at":%q,"auto_action_on_no_response":"keep"}`, start, due), frank)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	review := decode[AccessReview](t, rec)
+
+	crossingItem := func(items []AccessReviewItem) *AccessReviewItem {
+		for i := range items {
+			if items[i].SubjectType == AccessReviewItemSubjectTypeBarrierCrossing {
+				return &items[i]
+			}
+		}
+		return nil
+	}
+	item := crossingItem(decode[ListMyReviews200JSONResponse](t, call(s, http.MethodGet, "/api/reviews/mine", quinn)).Items)
+	if item == nil || item.SubjectId != crossing || deref(item.CrossingDetail) != "Lucy Lopez, across Research and Trading" || deref(item.UserName) != "Erin Evans" {
+		t.Fatalf("compliance's crossing item = %+v", item)
+	}
+	if crossingItem(decode[ListMyReviews200JSONResponse](t, call(s, http.MethodGet, "/api/reviews/mine", lucy)).Items) != nil {
+		t.Error("the other person in the crossing is given it to review")
+	}
+	path := "/api/reviews/items/" + item.Id.String() + "/decide"
+	if rec := send(s, http.MethodPost, path, `{"decision":"keep"}`, lucy); rec.Code != http.StatusForbidden {
+		t.Errorf("the other person deciding = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, path, `{"decision":"remove","reason":"The review is over"}`, quinn); rec.Code != http.StatusOK {
+		t.Fatalf("remove = %d %s", rec.Code, rec.Body)
+	}
+	if err := s.reviews.Close(ctx, review.Id.String()); err != nil {
+		t.Fatal(err)
+	}
+	var status string
+	if err := pool.QueryRow(ctx, `SELECT status FROM barrier_crossings WHERE id = $1`, crossing).Scan(&status); err != nil || status != "revoked" {
+		t.Errorf("crossing after the review = %q, %v", status, err)
+	}
+}

@@ -16,15 +16,26 @@ delivery are not part of Iglu.
 | `grant.expiring` | The person | A day before a temporary grant from an access request ends |
 | `secret.expiring` | The secret's owner | 7 days and again 1 day before one of their [personal secrets](secrets.md#personal-secrets) expires (warning); a new expiry date counts down again |
 | `igloo.settings_tightened` | The igloo's owner | The reconcile loop lowered an igloo's settings because the owner's entitlements shrank (warning) |
+| `igloo.admission` | The igloo's owner | A create, start or resume waited longer than `capacity.queue_timeout_minutes` for capacity and was given up, with why (warning) |
+| `igloo.finish_asked` | The igloo's owner | An owner of the igloo's team asks them to finish their work, with a note (info) |
 | `igloo.workspace_logs` | The igloo's owner | An administrator opens a session on the logs inside their igloo, with who, which service and the reason (warning, critical so it cannot be muted). Not sent for a security investigation |
+| `igloo.emergency_stop` | Each owner of an igloo an emergency stop reaches | An emergency stop is saving and stopping, stopping, or cutting off their igloos (warning, critical so it cannot be muted). Names no reason |
+| `alert.group_quota` | The group's owners | A group has used 90% or more of one of its pooled limits for the last hour; once a day for each limit (warning) |
+| `alert.barrier_attempts` | `barriers.manage` holders other than the person stopped | Someone was stopped by information barriers a fourth time in a day (warning) |
+| `barrier.report` | `barriers.manage` holders and the barrier's owner | A barrier comes into force while people are on both sides, naming them (warning) |
+| `barrier.crossing_pending` | `barriers.cross_approve` holders other than the person crossing | Someone asks to cross an information barrier, with whom, for how long and why (info) |
+| `barrier.crossing_decided` | The person who asked | Their crossing is approved (info), rejected or revoked (warning), with the note |
 | `role.activated` | Everyone holding the `admin` role (`roles.manage`), apart from the person who activated | Someone activates an eligible role |
 | `alert.audit_chain` | Everyone whose role gives `audit.read` or `alerts.read` for the whole organisation | The nightly check finds the audit chain broken |
 | `change_request.pending` | Everyone whose role gives `changes.approve` for the whole organisation, apart from the author | A change waits for approval, or an admin made an emergency change (warning) |
 | `change_request.decided` | The change's author | Their change is approved, rejected (warning), goes stale (warning) or expires (warning) |
 | `access_review.due` | Everyone with undecided items in an open access review: their own reviewer, or for items left to a permission, everyone holding it for the whole organisation | 7, 3 and 1 day before the review's due date (one reminder for each that is still ahead when the review starts) |
 | `alert.change_approval` | Everyone whose role gives `changes.approve` for the whole organisation; for too few approvers, everyone whose role gives `roles.assign` | Once a day while an emergency change has waited more than a day for review, and once a day while fewer than two people can approve after bootstrap mode |
+| `alert.drive_unavailable` | The source's owners | Once per outage, when a network drive's mount on a node has not answered for 10 minutes (spec §8.5) |
 | `alert.break_glass` | Everyone whose role gives `roles.manage` | The [break-glass account](break-glass.md) is switched on, or someone signs in with it |
 | `igloo.update_available` | The igloo's owner | A [current template version](templates.md#what-owners-see) built after the igloo's exists; once per version, from the reconcile loop (info) |
+| `igloo.patched` | The igloo's owner | "Patch now" finished: the packages that changed (info), or why the upgrade failed (warning) |
+| `igloo.moved` | The igloo's owner | "Move to new template" copied the work folder into the new igloo (info, with how much), or the copy failed and the work is still in the old igloo (warning) |
 | `alert.template_vulnerable` | Everyone whose role gives `catalog.templates.manage` for the whole organisation | A [vulnerability scan](templates.md#vulnerability-scans) deprecates a template version (warning) |
 
 Roles count only while they are in effect: an eligible role reaches its holder only

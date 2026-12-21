@@ -2,10 +2,15 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { ApiError, getJSON, sendJSON, type Entitlement, type SettingCategory, type SettingDefinition } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Checkbox, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { estimateText, type CapacityEstimate } from './capacityView'
+import { teamLine } from './quotaView'
 import { RequestAccess } from './Access'
+import { Languages } from './Languages'
+import { NewIglooData, type Picks } from './NewIglooData'
 import { busy, statusLabel, type Igloo } from './iglooView'
-import { changedSettings, choiceWord, progress, sections, suggestName, summary, type Drawn } from './newIglooView'
+import { changedSettings, choiceWord, progress, sections, suggestName, summary, withShippedApps, type Drawn } from './newIglooView'
 import './new-igloo.css'
+import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
 import { severityText } from './templateView'
 
 type Choices = components['schemas']['IglooChoices']
@@ -25,6 +30,7 @@ const watchEvery = 2000
 const maxRepos = 10
 
 const plural = new Intl.PluralRules('en')
+const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format
 const countOf = (n: number, max: number, word: string) => `${word}: ${n} of ${max}`
 
 type Props = {
@@ -147,8 +153,15 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
   const { choices, ents, defaults, requestable } = loaded
   const formId = useId()
   const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
+  const usable = choices.templates.filter((t) => t.allowed && t.status !== 'blocked')
+  const [template, setTemplate] = useState(usable[0]?.id ?? '')
+  const shipped = choices.templates.find((t) => t.id === (editing?.template_id ?? template))?.apps
   // The policy grants secret patterns; the dialog offers the catalogue entries they match (spec §12.10).
-  const pickable = useMemo(() => ({ ...entValues, 'secrets.secret_names': choices.secrets.map((s) => s.id) }), [choices, entValues])
+  // Apps are those the policy allows that the template ships (spec §12.15).
+  const pickable = useMemo(
+    () => ({ ...withShippedApps(entValues, shipped), 'secrets.secret_names': choices.secrets.map((s) => s.id) }),
+    [choices, entValues, shipped],
+  )
   const drawn = useMemo(() => sections(choices.categories, choices.fields, pickable), [choices, pickable])
   // Fields whose values are catalogue ids, shown by name and description.
   const namedBy: Record<string, Named> = useMemo(
@@ -160,20 +173,23 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
     [choices],
   )
   const keys = useMemo(() => drawn.flatMap((s) => s.groups.flatMap((g) => g.fields.map((f) => f.def.key))), [drawn])
-  const usable = choices.templates.filter((t) => t.allowed && t.status !== 'blocked')
 
   const [from, setFrom] = useState<'clone' | 'blank'>('clone')
   const [name, setName] = useState(() => suggestName('', taken))
   const [named, setNamed] = useState(false) // the person typed a name: stop suggesting one
   const [description, setDescription] = useState('')
-  const [template, setTemplate] = useState(usable[0]?.id ?? '')
   const [rows, setRows] = useState<Row[]>([{ id: 0, provider: 'github', repo: '' }])
   const [settings, setSettings] = useState<Settings>(defaults)
+  // The Languages picker (spec §12.22): each language's default picked first.
+  const [langs, setLangs] = useState<Record<string, string>>(() =>
+    Object.fromEntries(choices.languages.map((l) => [l.lang, l.default ?? ''])),
+  )
   const [violations, setViolations] = useState<Violation[]>([])
   const [problem, setProblem] = useState<{ name?: string; other?: string }>({})
   const [sending, setSending] = useState(false)
   const [asking, setAsking] = useState<SettingDefinition>()
   const [asked, setAsked] = useState('')
+  const [dataPicks, setDataPicks] = useState<Picks>({})
   const repos = useRepos()
   const attempt = useRef<{ body: string; key: string }>(undefined)
 
@@ -183,7 +199,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
       onDirty()
       set(v)
     }
-  const chosen = () => Object.fromEntries(keys.map((k) => [k, settings[k]]))
+  const chosen = () => withShippedApps(Object.fromEntries(keys.map((k) => [k, settings[k]])), shipped)
 
   // Check the settings a moment after the last change (spec §6: debounced, 300 ms).
   useEffect(() => {
@@ -195,6 +211,20 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
     }, checkAfter)
     return () => clearTimeout(timer)
   }, [settings])
+
+  // Whether an igloo this size would start now or wait for capacity (spec §12.9), checked as the settings are.
+  const [estimate, setEstimate] = useState('')
+  const [cores, memory, disk] = ['igloos.cores', 'igloos.memory_mb', 'igloos.disk_gb'].map((k) => Number(settings[k]) || 0)
+  useEffect(() => {
+    if (editing) return
+    const timer = setTimeout(() => {
+      getJSON<CapacityEstimate>(`/api/capacity/estimate?cores=${cores}&memory_mb=${memory}&disk_gb=${disk}`).then(
+        (e) => setEstimate(estimateText(e)),
+        () => setEstimate(''), // create admits or queues it either way
+      )
+    }, checkAfter)
+    return () => clearTimeout(timer)
+  }, [editing, cores, memory, disk])
 
   const cloning = from === 'clone'
   const picked = rows.filter((r) => r.repo)
@@ -229,6 +259,8 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
       template_id: template,
       repos: cloning ? picked.map(({ id: _, ...clone }) => clone) : undefined,
       settings: chosen(),
+      runtimes: chosenRuntimes(langs),
+      data: Object.entries(dataPicks).map(([source, mode]) => ({ source, mode })),
     })
     // The same request keeps its key, so a retry after a lost answer makes one igloo.
     if (attempt.current?.body !== body) attempt.current = { body, key: crypto.randomUUID() }
@@ -239,6 +271,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
       const { status, code, detail, details } = err instanceof ApiError ? err : new ApiError(0)
       if (code === 'settings_not_allowed' && Array.isArray(details.violations)) return setViolations(details.violations as Violation[])
       if (code === 'name_taken' || code === 'bad_name') return setProblem({ name: detail })
+      if (code === 'data_not_allowed' && Array.isArray(details.sources)) return setProblem({ other: dataRefusal(detail, details.sources as DataRefusal[]) })
       setProblem({ other: (status && detail) || 'Unable to create the igloo. Check your connection and try again.' })
     })
   }
@@ -250,10 +283,12 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
   )
   const sectionList = [
     ...(editing
-      ? []
+      ? [{ id: 'languages', name: 'Languages' }]
       : [
           { id: 'start', name: 'Start from' },
           { id: 'basics', name: 'Basics' },
+          ...(choices.languages.length ? [{ id: 'languages', name: 'Languages' }] : []),
+          { id: 'data', name: 'Data' },
         ]),
     ...drawn.map((d) => ({ id: d.id, name: d.name })),
   ]
@@ -349,7 +384,57 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
               </fieldset>
               {cloning && <Repositories repos={repos} rows={rows} onRows={changed(setRows)} />}
             </Part>
+            {choices.languages.length > 0 && (
+              <Part id={anchor('languages')} title="Languages">
+                <fieldset className="new-igloo__group" data-tour="new-igloo-languages">
+                  <legend className="visually-hidden">Languages</legend>
+                  <p className="page__hint">Installed when the igloo first starts. Your firm’s defaults are picked; choose None to leave one out.</p>
+                  {violationOf('runtimes') && (
+                    <p className="notice notice--error" role="alert">
+                      {violationOf('runtimes')?.message}
+                    </p>
+                  )}
+                  <div className="new-igloo__languages">
+                    {choices.languages.map((l) => (
+                      <Select
+                        key={l.lang}
+                        label={langName(l.lang)}
+                        value={langs[l.lang] ?? ''}
+                        onChange={(e) => changed(setLangs)({ ...langs, [l.lang]: e.target.value })}
+                        data-tour={`new-igloo-language-${l.lang}`}
+                      >
+                        <option value="">None</option>
+                        {l.versions.map((v) => (
+                          <option key={v.version} value={v.version}>
+                            {pickerLabel(v, day)}
+                            {v.version === l.default ? ' · default' : ''}
+                          </option>
+                        ))}
+                      </Select>
+                    ))}
+                  </div>
+                </fieldset>
+              </Part>
+            )}
+            <Part id={anchor('data')} title="Data">
+              <div data-tour="new-igloo-data">
+                <NewIglooData
+                  template={template}
+                  settings={settings}
+                  fixable={keys}
+                  picks={dataPicks}
+                  onPicks={changed(setDataPicks)}
+                  onFix={(key, value) => changed(setSettings)({ ...settings, [key]: value })}
+                  onAsked={(source) => setAsked(`Request for ${source} sent. You’ll get a notice when it’s decided; then attach it from the igloo’s page.`)}
+                />
+              </div>
+            </Part>
           </>
+        )}
+        {editing && (
+          <Part id={anchor('languages')} title="Languages">
+            <Languages igloo={editing} onUpgraded={(igloo) => onSaved({ igloo, restart: [] })} />
+          </Part>
         )}
         {drawn.map((section) => (
           <Part key={section.id} id={anchor(section.id)} title={section.name}>
@@ -380,6 +465,17 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
         ) : (
           <p className="new-igloo__counts">
             {countOf(choices.counts.igloos, choices.counts.max_igloos, 'Igloos')} · {countOf(choices.counts.running, choices.counts.max_running, 'Running')}
+          </p>
+        )}
+        {!editing && choices.team && (
+          <p className="new-igloo__counts" data-tour="new-igloo-team">
+            {teamLine(choices.team)}
+            {choices.team.cores_used >= choices.team.cores_limit && '. A new igloo waits until the team has room.'}
+          </p>
+        )}
+        {!editing && estimate && (
+          <p className="new-igloo__counts" role="status" data-tour="new-igloo-capacity">
+            {estimate}
           </p>
         )}
         <Lines title="This igloo will be able to…" lines={s.will} />
@@ -455,6 +551,12 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
     </div>
   )
 }
+
+type DataRefusal = { source: string; code: string; unmet?: string[] }
+
+/** Create's refusal of data, source by source, with what each still needs. */
+const dataRefusal = (detail: string, sources: DataRefusal[]) =>
+  [detail, ...sources.map((s) => `${s.source}: ${s.unmet?.length ? s.unmet.join(' ') : s.code === 'not_entitled' ? 'not open to you.' : 'not allowed.'}`)].join(' ')
 
 /** What an edit changes, and when it takes effect (spec §5.4: the dialog says which changes need a restart). */
 function RestartNote({ igloo, edits }: { igloo: Igloo; edits: { changed: string[]; restart: string[] } }) {

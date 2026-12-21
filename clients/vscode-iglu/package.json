@@ -1,0 +1,243 @@
+{
+  "name": "iglu",
+  "displayName": "Iglu",
+  "description": "Your igloo's status, data sources, sites and jobs, inside the editor.",
+  "version": "0.1.0",
+  "publisher": "iglu",
+  "license": "Apache-2.0",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mchrisgm/iglu-code"
+  },
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./out/src/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "iglu",
+          "title": "Iglu",
+          "icon": "media/iglu.svg"
+        }
+      ]
+    },
+    "views": {
+      "iglu": [
+        {
+          "id": "iglu.igloo",
+          "name": "Igloo"
+        },
+        {
+          "id": "iglu.data",
+          "name": "Data"
+        },
+        {
+          "id": "iglu.hosting",
+          "name": "Hosting"
+        },
+        {
+          "id": "iglu.jobs",
+          "name": "Jobs"
+        },
+        {
+          "id": "iglu.learn",
+          "name": "Learn"
+        },
+        {
+          "id": "iglu.help",
+          "name": "Help"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "iglu.igloo",
+        "contents": "Iglu can\u2019t be reached from this editor yet. It appears here once the igloo has started.\n[Try again](command:iglu.refresh)"
+      }
+    ],
+    "commands": [
+      {
+        "command": "iglu.finish",
+        "title": "Finish\u2026",
+        "category": "Iglu"
+      },
+      {
+        "command": "iglu.openIgloo",
+        "title": "Open the igloo in Iglu",
+        "category": "Iglu"
+      },
+      {
+        "command": "iglu.settings",
+        "title": "Settings",
+        "category": "Iglu"
+      },
+      {
+        "command": "iglu.savePoints",
+        "title": "Save points",
+        "category": "Iglu"
+      },
+      {
+        "command": "iglu.keepWorking",
+        "title": "Keep working",
+        "category": "Iglu"
+      },
+      {
+        "command": "iglu.insertSnippet",
+        "title": "Insert data snippet",
+        "category": "Iglu"
+      },
+      {
+        "command": "iglu.copySnippet",
+        "title": "Copy snippet",
+        "category": "Iglu"
+      },
+      {
+        "command": "iglu.copyEnvVars",
+        "title": "Copy environment variable names",
+        "category": "Iglu"
+      },
+      {
+        "command": "iglu.openSite",
+        "title": "Open site",
+        "category": "Iglu"
+      },
+      {
+        "command": "iglu.shortcuts",
+        "title": "Keyboard shortcuts",
+        "category": "Iglu"
+      },
+      {
+        "command": "iglu.refresh",
+        "title": "Refresh",
+        "category": "Iglu",
+        "icon": "$(refresh)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "iglu.refresh",
+          "when": "view == iglu.igloo",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "iglu.copySnippet",
+          "when": "viewItem == iglu.source",
+          "group": "inline"
+        },
+        {
+          "command": "iglu.copyEnvVars",
+          "when": "viewItem == iglu.source"
+        },
+        {
+          "command": "iglu.openSite",
+          "when": "viewItem == iglu.site",
+          "group": "inline"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "iglu.copySnippet",
+          "when": "false"
+        },
+        {
+          "command": "iglu.copyEnvVars",
+          "when": "false"
+        },
+        {
+          "command": "iglu.openSite",
+          "when": "false"
+        }
+      ]
+    },
+    "configurationDefaults": {
+      "ruff.configuration": "/etc/iglu/code-quality/ruff.toml",
+      "prettier.configPath": "/etc/iglu/code-quality/prettierrc.json",
+      "[python]": {
+        "editor.defaultFormatter": "charliermarsh.ruff"
+      },
+      "[javascript]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+      },
+      "[typescript]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+      },
+      "[javascriptreact]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+      },
+      "[typescriptreact]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+      },
+      "[json]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+      },
+      "[css]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+      },
+      "[markdown]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+      },
+      "[yaml]": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode"
+      }
+    },
+    "walkthroughs": [
+      {
+        "id": "iglu.start",
+        "title": "Get started in your igloo",
+        "description": "The terminal and files, saving your work with git, and getting help.",
+        "steps": [
+          {
+            "id": "terminal",
+            "title": "The terminal and your files",
+            "description": "Your work lives in /home/dev/work and is kept when the igloo stops.\n[Open a terminal](command:workbench.action.terminal.new)",
+            "media": {
+              "markdown": "walkthroughs/terminal.md"
+            }
+          },
+          {
+            "id": "git",
+            "title": "Commit and push through Iglu",
+            "description": "Iglu signs you in to your repositories, so git never asks for a password.\n[Open Source Control](command:workbench.view.scm)",
+            "media": {
+              "markdown": "walkthroughs/git.md"
+            }
+          },
+          {
+            "id": "help",
+            "title": "Ask for help",
+            "description": "The Iglu view has your igloo's status and links back to Iglu.\n[Show the Iglu view](command:workbench.view.extension.iglu)",
+            "media": {
+              "markdown": "walkthroughs/help.md"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "test": "tsc -p . && node --test out/test/*.test.js",
+    "package": "tsc -p . && vsce package --no-dependencies -o iglu.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/vscode": "1.100.0",
+    "@vscode/vsce": "4.1.1",
+    "typescript": "5.9.3"
+  },
+  "overrides": {
+    "minimatch": "11.0.19"
+  }
+}

@@ -110,6 +110,12 @@
   color: var(--color-danger-subtle-text);
 }
 
+/* Planned work, such as a freeze, rather than something broken. */
+.banner--info {
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-subtle-text);
+}
+
 /* A page that is one form lays its sections out as the page does. */
 .page__form {
   display: grid;
@@ -950,6 +956,46 @@
   color: var(--color-text-secondary);
 }
 
+/* Admin → Runtimes (spec §12.22): reuses the template rows, plus the upstream check. */
+.runtimes__updates {
+  margin-bottom: var(--space-6);
+}
+
+.runtimes__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.runtimes__problems {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+}
+
+/* Within the 90-day end-of-life warning. */
+.runtimes__eol--soon {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.runtimes__url {
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-text-secondary);
+}
+
+.runtimes__usage + .runtimes__usage {
+  margin-top: var(--space-4);
+}
+
+.runtimes__usage h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
 /* A versioned object's tabs, with its Export as YAML at the end of the row (spec §13.4). */
 .object-tabs {
   display: flex;
@@ -969,4 +1015,133 @@
   flex-wrap: wrap;
   gap: var(--space-2);
   padding-bottom: var(--space-1);
+}
+
+/* Configuration export & import (§13.4): two parts side by side when there is room. */
+.transfer {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: var(--space-5);
+  margin-bottom: var(--space-5);
+}
+
+.transfer__part,
+.transfer__review {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.transfer__part {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+}
+
+.transfer__part h3 {
+  margin: 0;
+}
+
+.transfer__backups {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.transfer__backups li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.transfer__file {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.transfer__mappings {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.transfer__mappings > legend {
+  padding: 0 var(--space-1);
+  font-weight: var(--weight-semibold);
+}
+
+.transfer__mapping {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* A barrier's two sides side by side, stacked on a phone. */
+.barrier__sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-4);
+}
+
+/* A group's pooled quotas (spec §5.8): one row per limit, a bar where a limit is set. */
+.quota-bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quota-bars > li {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.quota-bars__label {
+  color: var(--color-text-secondary);
+}
+
+.quota-bars__value {
+  font-variant-numeric: tabular-nums;
+}
+
+.quota-bars__bar {
+  display: block;
+  block-size: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-subtle);
+  overflow: hidden;
+}
+
+.quota-bars__fill {
+  display: block;
+  block-size: 100%;
+  background: var(--color-chart-1);
+}
+
+.quota-bars__fill--high {
+  background: var(--color-danger-solid);
+}
+
+.quota-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.quota-form {
+  display: grid;
+  gap: var(--space-3);
 }

@@ -278,6 +278,14 @@ func TestAnIdleIglooIsWarnedThenSavedAndStopped(t *testing.T) {
 	}
 
 	f.exec(t, `UPDATE igloos SET last_active_at = now() - interval '31 minutes' WHERE id = $1`, id)
+	// A shared site set to keep the igloo awake holds the idle stop off (spec §24.5).
+	f.exec(t, `INSERT INTO sites (igloo_id, owner_id, name, type, port, exposure, keep_awake)
+		SELECT id, owner_id, 'myriskapp', 'live_port', 8501, 'iglu_users', true FROM igloos WHERE id = $1`, id)
+	pass()
+	if status, _ := f.statusOf(t, id); status != "running" {
+		t.Fatalf("kept awake by a shared site: %s", status)
+	}
+	f.exec(t, `UPDATE sites SET exposure = 'private' WHERE igloo_id = $1`, id)
 	pass()
 	if status, reason := f.statusOf(t, id); status != "saved" {
 		t.Fatalf("idle for 31 minutes: %s (%s)", status, reason)

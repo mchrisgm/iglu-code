@@ -7,6 +7,7 @@ type UnsavedRepo = components['schemas']['UnsavedRepo']
 type Settings = Record<string, unknown>
 
 const labels: Record<IglooStatus, string> = {
+  waiting: 'Waiting',
   queued: 'Queued',
   creating: 'Creating',
   starting: 'Starting',
@@ -39,16 +40,19 @@ const settled: IglooStatus[] = ['running', 'stopped', 'saved', 'archived', 'quar
 /** Whether the igloo is on its way somewhere, so its card should be refreshed. */
 export const busy = (s: IglooStatus) => !settled.includes(s)
 
-/** Which card buttons apply: the server refuses the rest anyway. */
-export const actions = (s: IglooStatus) => ({
+/** Which card buttons apply: the server refuses the rest anyway. A start or resume waiting for team capacity is not offered again. */
+export const actions = (s: IglooStatus, waiting = false) => ({
   edit: s === 'running' || s === 'stopped' || s === 'saved',
-  start: s === 'stopped' || s === 'saved',
+  start: !waiting && (s === 'stopped' || s === 'saved'),
   open: s === 'running',
   stop: s === 'running',
   finish: s === 'running',
   savePoints: s === 'running' || s === 'stopped' || s === 'saved',
-  remove: !busy(s),
+  remove: !busy(s) && s !== 'quarantined',
 })
+
+/** What the owner reads while security looks at their igloo (spec §15.2). */
+export const underReview = 'This igloo is under review by IT. You can’t open, start, delete or share it until IT releases it.'
 
 /** A saved igloo resumes where Finish work left it (spec §12.8). */
 export const startLabel = (s: IglooStatus) => (s === 'saved' ? 'Resume' : 'Start')
@@ -117,7 +121,48 @@ export const deletable = (k: SavePoint['kind']) => k === 'save' || k === 'auto'
 /** The warning on an igloo whose template version is blocked (spec §12.7). */
 export function blockedText(until: string, now: Date): string {
   const end = new Date(until)
-  if (end <= now) return 'Its template version is blocked, so it stays stopped. Make a new igloo from a newer template.'
+  if (end <= now) return 'Its template version is blocked, so it stays stopped. Move it to a newer version.'
   const day = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }).format(end)
-  return `Its template version is blocked. It will be saved and stopped on ${day}. Make a new igloo from a newer template before then.`
+  return `Its template version is blocked. It will be saved and stopped on ${day}. Move it to a newer version before then.`
+}
+
+/** A name for the igloo a move makes: the old name with the first free -2, -3… (spec §12.7). */
+export function moveName(name: string, taken: string[]): string {
+  for (let n = 2; ; n++) {
+    const suffix = `-${n}`
+    const next = name.slice(0, 64 - suffix.length).replace(/-+$/, '') + suffix
+    if (!taken.includes(next)) return next
+  }
+}
+
+const appNames: Record<string, string> = { vscode: 'VS Code', jupyterlab: 'JupyterLab', rstudio: 'RStudio', terminal: 'Terminal', desktop: 'Desktop' }
+
+/** A workspace app as people know it (spec §12.15). */
+export const appName = (app: string) => appNames[app] ?? app
+
+/** The dialogs an editor's deep link may open on an igloo's card (spec §12.20). */
+export type EditorAction = 'finish' | 'settings' | 'save-points'
+
+/** The igloo and dialog a deep link from an editor asks for, if it names one Iglu knows. */
+export function editorAction(params: URLSearchParams): { igloo: string; action: EditorAction } | undefined {
+  const igloo = params.get('igloo')
+  const action = params.get('action')
+  if (!igloo || params.get('source') !== 'editor') return undefined
+  return action === 'finish' || action === 'settings' || action === 'save-points' ? { igloo, action } : undefined
+}
+
+/** Whether the card can open the dialog now, as its buttons would. */
+export const editorActionOpen = (action: EditorAction, can: ReturnType<typeof actions>) =>
+  action === 'finish' ? can.finish : action === 'settings' ? can.edit : can.savePoints
+
+const actionNames: Record<EditorAction, string> = { finish: 'finish work on', settings: 'change the settings of', 'save-points': 'see the save points of' }
+
+/** Why the deep link's dialog did not open. */
+export const editorActionRefused = (action: EditorAction, name: string, status: IglooStatus) =>
+  `You can’t ${actionNames[action]} ${name} while it is ${statusLabel(status).toLowerCase()}.`
+
+/** "Position 2 in the queue. It gives up at 14:30 if no room frees up." (spec §12.9). */
+export function waitText(position: number, until: string): string {
+  const at = new Date(until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  return `${position > 0 ? `Position ${position} in the queue. ` : ''}It gives up at ${at} if no room frees up.`
 }

@@ -162,6 +162,13 @@ func (s *Service) Mode(ctx context.Context) (Mode, error) {
 	if s.RequireFourEyes != nil && !s.RequireFourEyes() {
 		return Off, nil
 	}
+	return s.FourEyesMode(ctx)
+}
+
+// FourEyesMode is Mode for a change that always needs a second person
+// (config.import, spec §13.4), whatever admins.require_four_eyes says:
+// FourEyes, or Bootstrap while fewer than two people can approve.
+func (s *Service) FourEyesMode(ctx context.Context) (Mode, error) {
 	q := store.New(s.db)
 	ended, err := q.BootstrapEnded(ctx)
 	if err != nil {
@@ -579,10 +586,57 @@ func (s *Service) Stamp(ctx context.Context, r Request) error {
 			q.StampCeilings(ctx, store.StampCeilingsParams{ChangeRequestID: id, Keys: ceilings})); err != nil {
 			return fmt.Errorf("changes: stamp: %w", err)
 		}
+	case r.Kind == "config_import":
+		imp, err := importOf(r)
+		if err != nil {
+			return err
+		}
+		if err := q.ApplyConfigImport(ctx, store.ApplyConfigImportParams{ChangeRequestID: id, MappingJson: r.Body, ID: imp}); err != nil {
+			return fmt.Errorf("changes: stamp: %w", err)
+		}
+	case r.Kind == "group_quota" && r.TargetID != "":
+		if err := q.StampGroupQuota(ctx, store.StampGroupQuotaParams{ChangeRequestID: id, GroupID: r.TargetID}); err != nil {
+			return fmt.Errorf("changes: stamp: %w", err)
+		}
 	case r.Kind == "role_assignment" && r.Method == "POST" && r.TargetID != "":
 		if err := q.StampRoleAssignment(ctx, store.StampRoleAssignmentParams{ChangeRequestID: id, ID: r.TargetID}); err != nil {
 			return fmt.Errorf("changes: stamp: %w", err)
 		}
+	}
+	return nil
+}
+
+// importOf is the configuration import a request applies, from its body.
+func importOf(r Request) (pgtype.UUID, error) {
+	var in struct {
+		ImportID string `json:"import_id"`
+	}
+	var id pgtype.UUID
+	if err := json.Unmarshal(r.Body, &in); err != nil {
+		return id, fmt.Errorf("changes: import: %w", err)
+	}
+	if err := id.Scan(in.ImportID); err != nil {
+		return id, fmt.Errorf("changes: import: %w", err)
+	}
+	return id, nil
+}
+
+// StampProposed marks what a request proposes as waiting for it: so far a
+// configuration import (spec §13.4).
+func (s *Service) StampProposed(ctx context.Context, r Request) error {
+	if r.Kind != "config_import" {
+		return nil
+	}
+	imp, err := importOf(r)
+	if err != nil {
+		return err
+	}
+	var id pgtype.UUID
+	if err := id.Scan(r.ID); err != nil {
+		return fmt.Errorf("changes: stamp: %w", err)
+	}
+	if err := store.New(s.db).ProposeConfigImport(ctx, store.ProposeConfigImportParams{ChangeRequestID: id, MappingJson: r.Body, ID: imp}); err != nil {
+		return fmt.Errorf("changes: stamp: %w", err)
 	}
 	return nil
 }

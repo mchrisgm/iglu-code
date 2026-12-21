@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"io"
 	"net/netip"
 	"reflect"
 	"slices"
@@ -12,12 +13,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // dialled records how Iglu reached the agent.
@@ -26,6 +29,13 @@ type dialled struct {
 	pin, control  string
 	down          bool
 	statusAnswers int
+	editor        []agentapi.EditorInfo
+	editorHash    string
+	hooks         []agentapi.HooksRequest
+	hooksHash     string
+	hookBlocks    map[string]int
+	secretEvents  []agentapi.SecretEvent
+	keptWorking   *time.Time
 	applied       []agentapi.Config
 	synced        int
 	cloned        []agentapi.CloneRequest
@@ -33,7 +43,72 @@ type dialled struct {
 	repos         []agentapi.RepoStatus
 	drift         []string
 	secrets       []agentapi.Secrets
+	data          []agentapi.Data
+	patched       int
+	patch         agentapi.Patched
+	patchErr      error
+	runtimesErr   error
+	repoPins      agentapi.Pins
+	workSize      int64
+	workErr       error
+	restored      []agentapi.Restored
+	runtimes      []agentapi.RuntimesRequest
+	pins          map[string]string
+	rotations     []agentapi.Credentials
+	apps          []agentapi.AppsRequest
+	appsDown      string // an app that will not start
+	sites         []agentapi.SitesRequest
 }
+
+func (d *dialled) ApplySites(ctx context.Context, req agentapi.SitesRequest) (agentapi.SitesApplied, error) {
+	d.sites = append(d.sites, req)
+	return agentapi.Fake{}.ApplySites(ctx, req)
+}
+
+func (d *dialled) SnapshotFolder(ctx context.Context, req agentapi.SnapshotRequest) (io.ReadCloser, error) {
+	return agentapi.Fake{}.SnapshotFolder(ctx, req)
+}
+
+func (d *dialled) ListeningPorts(ctx context.Context) (agentapi.Ports, error) {
+	return agentapi.Fake{}.ListeningPorts(ctx)
+}
+
+func (d *dialled) Files(context.Context, string) (agentapi.Listing, error) {
+	return agentapi.Listing{}, nil
+}
+
+func (d *dialled) File(context.Context, string) (agentapi.FileContent, error) {
+	return agentapi.FileContent{}, nil
+}
+
+func (d *dialled) Rotate(_ context.Context, creds agentapi.Credentials) error {
+	if d.down {
+		return errors.New("connection refused")
+	}
+	d.rotations = append(d.rotations, creds)
+	return nil
+}
+
+func (d *dialled) ApplyApps(ctx context.Context, req agentapi.AppsRequest) (agentapi.AppsApplied, error) {
+	d.apps = append(d.apps, req)
+	out, err := agentapi.Fake{}.ApplyApps(ctx, req)
+	for i := range out.Apps {
+		if out.Apps[i].App == d.appsDown {
+			out.Apps[i] = agentapi.AppState{App: d.appsDown, Error: "exited with status 1"}
+		}
+	}
+	return out, err
+}
+
+func (d *dialled) ApplyRuntimes(ctx context.Context, req agentapi.RuntimesRequest) (agentapi.RuntimesApplied, error) {
+	d.runtimes = append(d.runtimes, req)
+	if d.runtimesErr != nil {
+		return agentapi.RuntimesApplied{}, d.runtimesErr
+	}
+	return agentapi.Fake{}.ApplyRuntimes(ctx, req)
+}
+
+func (d *dialled) Pins(context.Context) (agentapi.Pins, error) { return d.repoPins, nil }
 
 func (d *dialled) Sync(context.Context) error {
 	if d.down {
@@ -53,6 +128,11 @@ func (d *dialled) ApplySecrets(_ context.Context, s agentapi.Secrets) error {
 	return nil
 }
 
+func (d *dialled) ApplyData(_ context.Context, x agentapi.Data) error {
+	d.data = append(d.data, x)
+	return nil
+}
+
 func (d *dialled) dial(addr netip.AddrPort, pin, control string) Agent {
 	d.addr, d.pin, d.control = addr, pin, control
 	return d
@@ -65,7 +145,19 @@ func (d *dialled) Status(context.Context) (agentapi.Status, error) {
 	d.statusAnswers++
 	drift := d.drift
 	d.drift = nil
-	return agentapi.Status{Version: "2026.12.1", Repos: d.repos, PackageDrift: drift}, nil
+	return agentapi.Status{Version: "2026.12.1", Repos: d.repos, PackageDrift: drift, EditorHash: d.editorHash, KeptWorkingAt: d.keptWorking, HooksHash: d.hooksHash, HookBlocks: d.hookBlocks, SecretEvents: d.secretEvents}, nil
+}
+
+func (d *dialled) SetEditor(_ context.Context, info agentapi.EditorInfo) error {
+	d.editor = append(d.editor, info)
+	d.editorHash = agentapi.EditorHash(info)
+	return nil
+}
+
+func (d *dialled) ApplyHooks(_ context.Context, req agentapi.HooksRequest) error {
+	d.hooks = append(d.hooks, req)
+	d.hooksHash = agentapi.HooksHash(req)
+	return nil
 }
 
 // enrolled builds an igloo, enrols it and returns its credentials and a
@@ -115,11 +207,58 @@ func TestAnEnrolledIglooIsConfiguredSnapshottedAndRunning(t *testing.T) {
 	for _, e := range f.events(t, id, "provision.step") {
 		steps = append(steps, e["step"])
 	}
-	if !slices.Equal(steps[len(steps)-4:], []any{"agent", "settings", "secrets", "snapshot"}) {
+	if !slices.Equal(steps[len(steps)-5:], []any{"agent", "settings", "apps", "secrets", "snapshot"}) {
 		t.Errorf("steps %v", steps)
 	}
 	if took, err := p.Next(ctx); err != nil || took {
 		t.Errorf("a running igloo was taken again: %v %v", took, err)
+	}
+}
+
+func TestTheChosenLanguagesAreInstalledBeforeTheBaseSnapshot(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	d := &dialled{}
+	id, _, p := f.enrolled(t, d)
+	sum := strings.Repeat("a", 64)
+	for _, r := range [][2]string{{"python", "3.12.8"}, {"node", "22.12.0"}} {
+		if err := store.New(f.pool).UpsertRuntime(ctx, store.UpsertRuntimeParams{Lang: r[0], Version: r[1], ArtifactRef: sum, Sha256: sum}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Python is published; Node was blocked after it was chosen.
+	if _, err := f.pool.Exec(ctx, `UPDATE runtimes SET published_at = now(), status = CASE lang WHEN 'node' THEN 'blocked' ELSE 'current' END`); err != nil {
+		t.Fatal(err)
+	}
+	chosen := `{"python":{"version":"3.12.8","source":"policy"},"node":{"version":"22.12.0","source":"user"}}`
+	if _, err := f.pool.Exec(ctx, "UPDATE igloos SET runtimes_json = $2 WHERE id = $1", id, chosen); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := p.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if status, reason := f.statusOf(t, id); status != "running" {
+		t.Fatalf("status %s (%s)", status, reason)
+	}
+	want := agentapi.RuntimesRequest{Runtimes: []agentapi.Runtime{{Lang: "python", Version: "3.12.8", SHA256: sum}}, Defaults: map[string]string{"python": "3.12.8"}}
+	if len(d.runtimes) != 1 || !reflect.DeepEqual(d.runtimes[0], want) {
+		t.Errorf("the agent was asked for %+v", d.runtimes)
+	}
+	var recorded []string
+	rows, err := f.pool.Query(ctx, "SELECT lang || '@' || version || ' ' || source FROM igloo_runtimes WHERE igloo_id = $1", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recorded, err = pgx.CollectRows(rows, pgx.RowTo[string]); err != nil || !slices.Equal(recorded, []string{"python@3.12.8 policy"}) {
+		t.Errorf("recorded %v, %v", recorded, err)
+	}
+	var steps []any
+	for _, e := range f.events(t, id, "provision.step") {
+		steps = append(steps, e["step"])
+	}
+	if !slices.Equal(steps[len(steps)-3:], []any{"secrets", "runtimes", "snapshot"}) {
+		t.Errorf("steps %v", steps)
 	}
 }
 

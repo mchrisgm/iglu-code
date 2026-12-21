@@ -44,13 +44,16 @@ var blocked = page(`{{define "title"}}Not available{{end}}{{define "body"}}<h1>N
 <p>{{.Why}}</p>{{end}}`)
 
 var mockPage = page(`{{define "title"}}{{.Name}}{{end}}{{define "body"}}<h1 data-tour="workspace-mock">{{.Name}}</h1>
-<p>This is mock mode, so no editor runs here. A real igloo shows its code-server at this address.</p>
+<p>This is mock mode, so no app runs here. A real igloo shows its {{.App}} at this address.</p>
 <p>You asked for <code>{{.Path}}</code>.</p>{{end}}`)
 
 // Mock stands in for code-server in mock mode (spec §30): a page naming the
 // igloo and the path asked for.
-func Mock(ig store.Igloo) http.Handler {
+func Mock(ig store.Igloo, app string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		render(w, http.StatusOK, mockPage, map[string]string{"Name": ig.Name, "Path": r.URL.Path})
+		render(w, http.StatusOK, mockPage, map[string]string{"Name": ig.Name, "App": appNames[app], "Path": r.URL.Path})
 	})
 }
+
+// appNames are the apps as people know them.
+var appNames = map[string]string{"vscode": "code-server", "jupyterlab": "JupyterLab", "rstudio": "RStudio", "terminal": "terminal"}

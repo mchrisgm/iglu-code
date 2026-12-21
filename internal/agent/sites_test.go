@@ -1,0 +1,222 @@
+package agent
+
+import (
+	"archive/tar"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+)
+
+const (
+	siteA = "0b6f8c1e-2d3a-4b5c-8d9e-0f1a2b3c4d5e"
+	siteB = "1c7a9d2f-3e4b-4c6d-9e0f-1a2b3c4d5e6f"
+)
+
+func testSites(t *testing.T, from string) (*Sites, *systemd) {
+	t.Helper()
+	sd := &systemd{running: map[string]bool{}}
+	st := &Sites{Root: t.TempDir(), Systemctl: sd.run, From: netip.MustParseAddr(from),
+		Listen: func(int) (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") },
+		Dial: func(ctx context.Context, port int) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "tcp", fmt.Sprintf("127.0.0.1:%d", port))
+		}}
+	t.Cleanup(func() { _, _ = st.apply(context.Background(), agentapi.SitesRequest{}) })
+	return st, sd
+}
+
+func (st *Sites) addr(id string) string {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.running[id].ln.Addr().String()
+}
+
+func get(t *testing.T, url string) (int, string) {
+	t.Helper()
+	res, err := http.Get(url) //nolint:gosec,noctx // a test server
+	if err != nil {
+		return 0, err.Error()
+	}
+	defer func() { _ = res.Body.Close() }()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(b)
+}
+
+func TestTheRelayReachesAnAppOnLocalhostForIgluOnly(t *testing.T) {
+	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("streamlit")) }))
+	defer app.Close()
+	port := app.Listener.Addr().(*net.TCPAddr).Port
+	st, _ := testSites(t, "127.0.0.1")
+	got, err := st.apply(t.Context(), agentapi.SitesRequest{Sites: []agentapi.SiteSpec{
+		{ID: siteA, Type: "live_port", Port: port, Relay: 40000},
+		{ID: siteB, Type: "live_port", Port: 1, Relay: 40001},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Sites) != 2 || !got.Sites[0].Up || got.Sites[1].Up || got.Sites[1].Error == "" {
+		t.Errorf("health = %+v", got.Sites)
+	}
+	if code, body := get(t, "http://"+st.addr(siteA)+"/"); code != 200 || body != "streamlit" {
+		t.Errorf("through the relay: %d %s", code, body)
+	}
+	other, _ := testSites(t, "10.0.0.9")
+	if _, err := other.apply(t.Context(), agentapi.SitesRequest{Sites: []agentapi.SiteSpec{{ID: siteA, Type: "live_port", Port: port, Relay: 40000}}}); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := get(t, "http://"+other.addr(siteA)+"/"); code != 0 {
+		t.Errorf("a caller that is not Iglu got %d", code)
+	}
+	// A site no longer asked for stops listening.
+	addr := st.addr(siteA)
+	if _, err := st.apply(t.Context(), agentapi.SitesRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := get(t, "http://"+addr+"/"); code != 0 {
+		t.Errorf("an ended site still answers: %d", code)
+	}
+}
+
+func TestAStaticFolderServesFilesNotSecrets(t *testing.T) {
+	dir := t.TempDir()
+	for name, body := range map[string]string{"index.html": "<h1>home</h1>", "app.css": "body{}", ".env": "TOKEN=x", "docs/index.html": "docs", ".git/config": "x"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	outside := filepath.Join(t.TempDir(), "secret.txt")
+	if err := os.WriteFile(outside, []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "leak.txt")); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := testSites(t, "127.0.0.1")
+	if _, err := st.apply(t.Context(), agentapi.SitesRequest{Sites: []agentapi.SiteSpec{{ID: siteA, Type: "static_live", Folder: dir, Static: 41000}}}); err != nil {
+		t.Fatal(err)
+	}
+	base := "http://" + st.addr(siteA)
+	for path, want := range map[string]string{"/": "<h1>home</h1>", "/app.css": "body{}", "/docs/": "docs", "/reports/q3": "<h1>home</h1>"} {
+		if code, body := get(t, base+path); code != 200 || body != want {
+			t.Errorf("%s: %d %q", path, code, body)
+		}
+	}
+	for _, path := range []string{"/.env", "/.git/config", "/leak.txt", "/missing.js", "/../" + filepath.Base(outside)} {
+		if code, body := get(t, base+path); code != 404 {
+			t.Errorf("%s: %d %q, want 404", path, code, body)
+		}
+	}
+	res, err := http.Get(base + "/app.css") //nolint:noctx // a test server
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/css") {
+		t.Errorf("content type %q", ct)
+	}
+}
+
+func TestAManagedProcessIsAUnitAsDev(t *testing.T) {
+	st, sd := testSites(t, "127.0.0.1")
+	spec := agentapi.SiteSpec{ID: siteA, Type: "live_port", Port: 8501, Relay: 40000, Process: &agentapi.SiteProcess{
+		Argv: []string{"streamlit", "run", "app.py", "--title", `50% "fx"`}, Workdir: "/home/dev/work/fx", Env: map[string]string{"MODE": "$prod"}}}
+	if _, err := st.apply(t.Context(), agentapi.SitesRequest{Sites: []agentapi.SiteSpec{spec}}); err != nil {
+		t.Fatal(err)
+	}
+	unit := "iglu-site-" + siteA + ".service"
+	raw, err := os.ReadFile(filepath.Join(st.Root, unitDir, unit)) //nolint:gosec // the test's own temp folder
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"User=dev", `WorkingDirectory="/home/dev/work/fx"`, `Environment="MODE=$$prod"`,
+		`ExecStart="streamlit" "run" "app.py" "--title" "50%% \"fx\""`, "Restart=on-failure"} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("unit lacks %s:\n%s", want, raw)
+		}
+	}
+	if !sd.running[unit] {
+		t.Errorf("not started: %v", sd.calls)
+	}
+	if _, err := st.apply(t.Context(), agentapi.SitesRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(st.Root, unitDir, unit)); !os.IsNotExist(err) || sd.running[unit] {
+		t.Errorf("an ended site's unit is left: %v %v", err, sd.calls)
+	}
+}
+
+func TestTheAgentRefusesSitesItWillNotServe(t *testing.T) {
+	for name, s := range map[string]agentapi.SiteSpec{
+		"not an id":          {ID: "../x", Type: "live_port", Port: 8501, Relay: 40000},
+		"relay out of range": {ID: siteA, Type: "live_port", Port: 8501, Relay: 8080},
+		"folder outside":     {ID: siteA, Type: "static_live", Folder: "/etc", Static: 41000},
+		"folder escaping":    {ID: siteA, Type: "static_live", Folder: "/home/dev/work/../.ssh", Static: 41000},
+		"snapshot":           {ID: siteA, Type: "static_snapshot"},
+		"line in argv":       {ID: siteA, Type: "live_port", Port: 8501, Relay: 40000, Process: &agentapi.SiteProcess{Argv: []string{"a\nExecStartPre=/bin/sh"}}},
+		"bad env name":       {ID: siteA, Type: "live_port", Port: 8501, Relay: 40000, Process: &agentapi.SiteProcess{Argv: []string{"a"}, Env: map[string]string{"A=B": "c"}}},
+	} {
+		if err := checkSites(agentapi.SitesRequest{Sites: []agentapi.SiteSpec{s}}); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	two := agentapi.SitesRequest{Sites: []agentapi.SiteSpec{{ID: siteA, Type: "live_port", Port: 1, Relay: 40000}, {ID: siteB, Type: "live_port", Port: 2, Relay: 40000}}}
+	if err := checkSites(two); err == nil {
+		t.Error("two sites on one relay port")
+	}
+}
+
+func TestASnapshotCopiesFilesNotDotfilesOrLinks(t *testing.T) {
+	work := t.TempDir()
+	site := filepath.Join(work, "site")
+	putFile(t, filepath.Join(site, "index.html"), "<h1>docs</h1>", 0o644)
+	putFile(t, filepath.Join(site, "css", "a.css"), "body{}", 0o644)
+	putFile(t, filepath.Join(site, ".env"), "TOKEN=x", 0o600)
+	putFile(t, filepath.Join(site, ".git", "config"), "x", 0o644)
+	putFile(t, filepath.Join(work, "secret.txt"), "secret", 0o600)
+	if err := os.Symlink(filepath.Join(work, "secret.txt"), filepath.Join(site, "leak.txt")); err != nil {
+		t.Fatal(err)
+	}
+	c := serveWork(t, work)
+	stream, err := c.SnapshotFolder(t.Context(), agentapi.SnapshotRequest{Folder: site, MaxBytes: 1 << 20, MaxFiles: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = stream.Close() }()
+	got := map[string]string{}
+	tr := tar.NewReader(stream)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(tr)
+		got[h.Name] = string(b)
+	}
+	if len(got) != 2 || got["index.html"] != "<h1>docs</h1>" || got["css/a.css"] != "body{}" {
+		t.Errorf("snapshot = %v", got)
+	}
+	var refused *agentapi.Refused
+	if _, err := c.SnapshotFolder(t.Context(), agentapi.SnapshotRequest{Folder: site, MaxBytes: 1 << 20, MaxFiles: 1}); !errors.As(err, &refused) || refused.Status != 413 {
+		t.Errorf("over the file limit: %v", err)
+	}
+	if _, err := c.SnapshotFolder(t.Context(), agentapi.SnapshotRequest{Folder: "/etc", MaxBytes: 1, MaxFiles: 1}); !errors.As(err, &refused) || refused.Status != 400 {
+		t.Errorf("outside the work folder: %v", err)
+	}
+}

@@ -1,12 +1,17 @@
 package igloos
 
 import (
+	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -15,10 +20,13 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -37,17 +45,108 @@ type Entitlements interface {
 // entitlements say (spec §12.5).
 // shortcut: settings re-clamping, the agent configuration, the baseline
 // firewall, resources waiting for a restart, lifetime, suspended owners,
-// blocked templates and autosave intervals only. Drive mounts (§8.5, P1),
-// idle stop (row 18), budgets, PR cleanup and the rest join the loop with
-// their own features.
+// blocked templates, autosave intervals, data delivery and drive health
+// only. Idle stop (row 18), budgets, PR cleanup and the rest join the loop
+// with their own features.
 type Reconciler struct {
 	svc     *Service
 	network network.Config
 	ents    Entitlements
+	// rollouts is the active patch rollouts, read once per pass.
+	rollouts rolloutPlan
+	// notes says what is new about template versions, read once per pass.
+	notes   func(template, version string) TemplateNote
 	notices *notify.Service
 	// Workers is how many igloos are reconciled at once (spec: 8).
 	Workers int
 	wake    chan struct{}
+	// Data re-checks attached data sources and says what they may reach
+	// (spec §8.6); igloos get only the baseline firewall when it is nil.
+	Data *datasources.Delivery
+	// Flush ends the established flows a removed data rule no longer
+	// allows, through iglu-hostd on the igloo's node (§8.6). Nil when no
+	// node helper is configured: open flows then last until they close.
+	Flush func(ctx context.Context, node string, f hostapi.Flows) error
+	// services is the data addresses igloos reach this pass.
+	services services
+	// Hosts reaches each node's iglu-hostd for drive health (§8.5); nil
+	// when none is configured.
+	Hosts hostapi.Hosts
+	// drives is the nodes' drive mounts read this pass; staleSince and
+	// unusedSince are, by node and path, since when a mount has not answered
+	// or not been bound by a running igloo.
+	drives                  *nodeDrives
+	staleSince, unusedSince map[string]time.Time
+	// Activity records data traffic (§8.7); nil leaves it uncounted.
+	Activity *datasources.Activity
+	// flows is the gateway counters last read; flowsPrimed says counting
+	// has begun. dataTargets is, by igloo, the attached source each direct
+	// address and port belongs to, as this pass delivered them.
+	// shortcut: in memory, so a restarted server starts counting afresh.
+	flows       map[flowKey]hostapi.FlowCount
+	flowsPrimed bool
+	dataTargets sync.Map
+	// dataSent is, by igloo, the hash of the data files its agent last took.
+	// shortcut: in memory, so a restarted server sends each igloo its files once more.
+	dataSent sync.Map
+}
+
+// ServicesIPSet is the cluster IPSet of data source addresses the igloo
+// gateway forwards to (spec §7.2, §8.6).
+const ServicesIPSet = "iglu_services"
+
+// servicesComment marks the entries Iglu keeps; others are left alone.
+const servicesComment = "iglu:data"
+
+// services gathers the addresses attached data reaches, across a pass.
+type services struct {
+	mu         sync.Mutex
+	at         map[netip.Addr]bool
+	incomplete bool // an igloo failed, so its addresses may be missing
+}
+
+func (s *services) add(to []netip.AddrPort) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, a := range to {
+		s.at[a.Addr()] = true
+	}
+}
+
+func (s *services) failed() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.incomplete = true
+}
+
+// syncServices makes Iglu's entries in iglu_services the addresses attached
+// data reaches now. After a pass where an igloo failed it only adds, so a
+// failure elsewhere never cuts an igloo off.
+func (r *Reconciler) syncServices(ctx context.Context) error {
+	have, err := r.svc.pve.IPSet(ctx, ServicesIPSet)
+	if err != nil {
+		return err
+	}
+	listed := map[string]bool{}
+	for _, e := range have {
+		listed[e.CIDR] = true
+		a, err := netip.ParseAddr(e.CIDR)
+		if e.Comment != servicesComment || r.services.incomplete || (err == nil && r.services.at[a]) {
+			continue
+		}
+		if err := r.svc.pve.DeleteFromIPSet(ctx, ServicesIPSet, e.CIDR); err != nil {
+			return err
+		}
+	}
+	for a := range r.services.at {
+		if listed[a.String()] {
+			continue
+		}
+		if err := r.svc.pve.AddToIPSet(ctx, ServicesIPSet, proxmox.IPSetEntry{CIDR: a.String(), Comment: servicesComment}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // NewReconciler returns a Reconciler with eight workers.
@@ -82,12 +181,21 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if r.rollouts, err = r.svc.rolloutPlan(ctx); err != nil {
+			return err
+		}
+		if r.notes, err = r.svc.TemplateNotes(ctx); err != nil {
+			return err
+		}
+		r.services = services{at: map[netip.Addr]bool{}}
+		r.readMounts(ctx, targets)
 		work := make(chan store.ReconcileTargetsRow)
 		var wg sync.WaitGroup
 		for range max(r.Workers, 1) {
 			wg.Go(func() {
 				for t := range work {
 					if err := r.one(ctx, t); err != nil {
+						r.services.failed()
 						slog.Error("an igloo could not be reconciled", "event", "reconcile.failed", "igloo_id", t.ID.String(), "error", err.Error())
 					}
 				}
@@ -98,7 +206,23 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		}
 		close(work)
 		wg.Wait()
+		r.driveUpkeep(ctx, r.svc.Now())
+		r.countFlows(ctx, targets, r.svc.Now())
+		if r.Data != nil {
+			if err := r.syncServices(ctx); err != nil {
+				slog.ErrorContext(ctx, "the iglu_services IPSet could not be updated", "event", "reconcile.ipset_failed", "error", err.Error())
+			}
+		}
 		r.updateNotices(ctx)
+		if err := store.New(r.svc.pool).PruneSecretScanEvents(ctx); err != nil {
+			return err
+		}
+		if err := r.svc.advanceRollouts(ctx); err != nil {
+			slog.ErrorContext(ctx, "patch rollouts could not be advanced", "event", "runtime.rollout_advance_failed", "error", err.Error())
+		}
+		if err := r.svc.blockedRuntimeNotices(ctx, r.notices); err != nil {
+			slog.ErrorContext(ctx, "notices of blocked language versions could not be sent", "event", "igloo.runtime_blocked_notice_failed", "error", err.Error())
+		}
 		return nil
 	})
 }
@@ -164,7 +288,8 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 		if err == nil {
 			_, err = r.svc.Autosave(ctx, t.ID.String())
 		}
-		return err // the rest waits for the next pass, once it is running again
+		r.services.failed() // its data addresses are not gathered this pass
+		return err          // the rest waits for the next pass, once it is running again
 	}
 	ents, err := r.ents.For(ctx, t.OwnerID.String())
 	if err != nil {
@@ -177,6 +302,9 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err != nil {
 		return err
 	}
+	if err := r.svc.patch(ctx, r.rollouts, t.ID, ents, settings); err != nil {
+		return err
+	}
 	cfg, err := r.agentConfig(ctx, t, settings)
 	if err != nil {
 		return err
@@ -184,32 +312,199 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err := r.secrets(ctx, t, settings); err != nil {
 		return err
 	}
-	if cfg.PackagesLocked {
-		if err := r.packageDrift(ctx, t); err != nil {
-			return err
-		}
-	}
-	changed, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), network.Baseline(r.network, t.ID))
+	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
 	if err != nil {
-		return fmt.Errorf("firewall: %w", err)
+		return err
 	}
-	if changed {
-		if err := r.fixed(ctx, t, "firewall", map[string]any{"rules": "the baseline firewall was restored"}); err != nil {
+	// One status a pass: what it reports drifted is reported once.
+	st, err := agent.Status(ctx)
+	if err != nil {
+		return fmt.Errorf("agent: %w", err)
+	}
+	// Apps added or removed in Edit settings change live, with no restart (spec §12.15).
+	if err := r.svc.applyApps(ctx, t.ID, agent, settings, false, st); err != nil {
+		return err
+	}
+	if err := r.svc.applySites(ctx, t.ID, agent); err != nil {
+		return err
+	}
+	if err := r.editor(ctx, t, agent, settings, st); err != nil {
+		return err
+	}
+	if err := r.hooks(ctx, agent, ents, st); err != nil {
+		return err
+	}
+	if err := r.recordBlocks(ctx, t, st.HookBlocks); err != nil {
+		return err
+	}
+	if err := r.recordSecretEvents(ctx, t, st.SecretEvents); err != nil {
+		return err
+	}
+	if cfg.PackagesLocked && len(st.PackageDrift) > 0 {
+		if err := r.fixed(ctx, t, "package_config", map[string]any{"paths": st.PackageDrift}); err != nil {
 			return err
 		}
 	}
-	return r.restartNeeded(ctx, t, settings)
+	have, err := r.svc.pve.Config(ctx, t.Node, int(t.Vmid.Int32))
+	if err != nil {
+		return err
+	}
+	drives := r.driveStates(t, have)
+	files, err := r.firewall(ctx, t, settings, drives)
+	if err != nil {
+		return err
+	}
+	if err := r.holdDrives(ctx, t, drives); err != nil {
+		return err
+	}
+	if err := r.dataFiles(ctx, t, agent, files); err != nil {
+		return err
+	}
+	return r.restartNeeded(ctx, t, settings, have)
+}
+
+// firewall keeps the igloo's rules to the baseline, its site ports and what
+// its attached data sources may reach, records data attachments whose
+// status changed, and ends the flows of rules it removed. A cut igloo gets
+// the cut firewall alone (spec §15, §24.1). It returns the attached sources
+// for the igloo's connection files, nil when data sources are off.
+func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, settings []byte, drives map[string]datasources.DriveState) ([]agentapi.DataSource, error) {
+	want, restored := network.Cut(r.network, t.ID), "the network cut was restored"
+	if !t.NetworkCut {
+		restored = "the baseline firewall was restored"
+		var err error
+		if want, err = r.svc.firewall(ctx, r.network, t.ID); err != nil {
+			return nil, err
+		}
+	}
+	var files []agentapi.DataSource
+	if r.Data != nil {
+		var stored map[string]json.RawMessage
+		if err := json.Unmarshal(settings, &stored); err != nil {
+			return nil, err
+		}
+		reach, changed, err := r.Data.Deliver(ctx, t.ID.String(), t.OwnerID.String(), t.TemplateID, stored, drives)
+		if err != nil {
+			return nil, fmt.Errorf("data: %w", err)
+		}
+		files = []agentapi.DataSource{}
+		targets := map[netip.AddrPort]string{}
+		for _, x := range reach {
+			for _, a := range x.To {
+				targets[a] = x.Slug
+			}
+			if !t.NetworkCut {
+				want = append(want, network.Data(t.ID, x.Slug, x.To)...)
+			}
+			r.services.add(x.To)
+			files = append(files, x.File)
+		}
+		r.dataTargets.Store(t.ID.String(), targets)
+		for _, c := range changed {
+			if err := r.dataChanged(ctx, t, c); err != nil {
+				return nil, err
+			}
+		}
+	}
+	done, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), want)
+	r.flush(ctx, t, done.Dropped)
+	if err != nil {
+		return nil, fmt.Errorf("firewall: %w", err)
+	}
+	if slices.ContainsFunc(slices.Concat(done.Added, done.Dropped), func(x proxmox.Rule) bool { return !network.IsData(x) }) {
+		return files, r.fixed(ctx, t, "firewall", map[string]any{"rules": restored})
+	}
+	return files, nil
+}
+
+// dataFiles sends the agent the attached sources when they changed since it
+// last took them, so the igloo's connection files and ~/data/README.md
+// follow attach and detach within a pass (spec §8.6).
+func (r *Reconciler) dataFiles(ctx context.Context, t store.ReconcileTargetsRow, agent Agent, files []agentapi.DataSource) error {
+	if files == nil {
+		return nil
+	}
+	raw, _ := json.Marshal(files) // strings and ints always marshal
+	sum := sha256.Sum256(raw)
+	hash := hex.EncodeToString(sum[:])
+	if last, ok := r.dataSent.Load(t.ID.String()); ok && last == hash {
+		return nil
+	}
+	if err := agent.ApplyData(ctx, agentapi.Data{Sources: files}); err != nil {
+		return fmt.Errorf("agent: data files: %w", err)
+	}
+	r.dataSent.Store(t.ID.String(), hash)
+	return nil
+}
+
+// hoursEnding tells the owner, once a day, that a source's hours window
+// ends within datasources.HoursWarning (spec §8.4).
+func (r *Reconciler) hoursEnding(ctx context.Context, t store.ReconcileTargetsRow, c datasources.Changed) {
+	if r.notices == nil {
+		return
+	}
+	name := cmp.Or(c.Name, c.Source)
+	n := notify.Notice{Kind: notify.DataAttachmentChanged, Severity: "info", Link: "/?igloo=" + t.ID.String(),
+		Title: name + " closes in 15 minutes in " + t.Name,
+		Body:  "Its hours window ends soon. Save what you are doing with it; it opens again with its next window."}
+	key := "igloo:" + t.ID.String() + "/data:" + c.Source + "/closes:" + c.Closes
+	if _, err := r.notices.SendOnce(ctx, key, []string{t.OwnerID.String()}, n); err != nil {
+		slog.ErrorContext(ctx, "a data notice could not be sent", "event", "igloo.data_notice_failed", "igloo_id", t.ID.String(), "error", err.Error())
+	}
+}
+
+// flush ends the flows of removed data rules; a failure is logged, as the
+// rule itself is already gone.
+func (r *Reconciler) flush(ctx context.Context, t store.ReconcileTargetsRow, dropped []proxmox.Rule) {
+	if r.Flush == nil || t.Ip == nil {
+		return
+	}
+	for _, x := range dropped {
+		if !network.IsData(x) {
+			continue
+		}
+		port, _ := strconv.Atoi(x.Dport)
+		if err := r.Flush(ctx, t.Node, hostapi.Flows{Igloo: t.Ip.String(), Target: x.Dest, Protocol: x.Proto, Port: port}); err != nil {
+			slog.ErrorContext(ctx, "flows to a removed data source could not be ended", "event", "igloo.data_flush_failed", "igloo_id", t.ID.String(),
+				"target", x.Dest, "error", err.Error())
+		}
+	}
+}
+
+// dataChanged records an attachment the loop took off or put back, and
+// tells the owner when their data stops or starts working (spec §8.1, §8.4).
+func (r *Reconciler) dataChanged(ctx context.Context, t store.ReconcileTargetsRow, c datasources.Changed) error {
+	if c.Closes != "" {
+		r.hoursEnding(ctx, t, c)
+		return nil
+	}
+	if err := r.fixed(ctx, t, "data", map[string]any{"source": c.Source, "from": c.From, "to": c.To, "reason": c.Reason}); err != nil {
+		return err
+	}
+	if r.notices == nil || (c.From != "attached" && c.To != "attached") {
+		return nil
+	}
+	name := c.Name
+	if name == "" {
+		name = c.Source
+	}
+	n := notify.Notice{Kind: notify.DataAttachmentChanged, Severity: "warning", Link: "/?igloo=" + t.ID.String(),
+		Title: name + " is no longer reachable from " + t.Name, Body: c.Reason}
+	if c.To == "attached" {
+		n.Severity, n.Title, n.Body = "info", name+" works again in "+t.Name, "Its connection is back in place."
+	}
+	key := "igloo:" + t.ID.String() + "/data:" + c.Source + "/" + c.To + ":" + r.svc.Now().UTC().Format(time.RFC3339)
+	if _, err := r.notices.SendOnce(ctx, key, []string{t.OwnerID.String()}, n); err != nil {
+		slog.ErrorContext(ctx, "a data notice could not be sent", "event", "igloo.data_notice_failed", "igloo_id", t.ID.String(), "error", err.Error())
+	}
+	return nil
 }
 
 // restartNeeded tells the owner, once for each new set of limits, that the
 // igloo's cores, memory or docker change at its next restart; a running
 // container is left as it is until then (spec §12.5).
-func (r *Reconciler) restartNeeded(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) error {
+func (r *Reconciler) restartNeeded(ctx context.Context, t store.ReconcileTargetsRow, settings []byte, have map[string]string) error {
 	size, err := readSizes(settings)
-	if err != nil {
-		return err
-	}
-	have, err := r.svc.pve.Config(ctx, t.Node, int(t.Vmid.Int32))
 	if err != nil {
 		return err
 	}
@@ -249,6 +544,16 @@ func (r *Reconciler) rules(ctx context.Context, t store.ReconcileTargetsRow) (bo
 	idle, idleMinutes, err := idleEnd(t.SettingsJson, t.LastActiveAt.Time, t.StatusAt.Time)
 	if err != nil {
 		return false, err
+	}
+	if idleMinutes > 0 {
+		// A shared site set to keep its igloo awake skips the idle stop (spec §24.5).
+		kept, err := store.New(r.svc.pool).IglooKeptAwake(ctx, t.ID)
+		if err != nil {
+			return false, err
+		}
+		if kept {
+			idleMinutes = 0
+		}
 	}
 	blocked := t.TemplateBlockedAt.Valid
 	grace := r.svc.graceEnd(t.TemplateBlockedAt.Time)
@@ -424,24 +729,6 @@ func (r *Reconciler) secrets(ctx context.Context, t store.ReconcileTargetsRow, s
 		return err
 	}
 	return r.fixed(ctx, t, "secrets", map[string]any{"before": had, "after": ids})
-}
-
-// packageDrift records the locked package files the agent found changed
-// and put back since the last pass (spec §9.3: the agent rechecks every
-// five minutes).
-func (r *Reconciler) packageDrift(ctx context.Context, t store.ReconcileTargetsRow) error {
-	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
-	if err != nil {
-		return err
-	}
-	st, err := agent.Status(ctx)
-	if err != nil {
-		return fmt.Errorf("agent: %w", err)
-	}
-	if len(st.PackageDrift) == 0 {
-		return nil
-	}
-	return r.fixed(ctx, t, "package_config", map[string]any{"paths": st.PackageDrift})
 }
 
 // fixed records one correction as an igloo event and in the audit log.

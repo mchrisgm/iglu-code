@@ -12,6 +12,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
@@ -19,6 +20,15 @@ import (
 // guard checks it before the handler runs, and refuses an admin operation
 // that is not listed here, so a new admin route is closed until someone
 // decides who may use it (spec §4.1: routes never check roles by name).
+// alsoAllowed names a second permission that admits an operation, where the
+// spec opens it to roles that do not share one: quarantine is for security,
+// helpdesk or admin (§15.2), and helpdesk holds igloos.control.
+var alsoAllowed = map[string]roles.Permission{
+	"QuarantineIgloo":      "igloos.control",
+	"QuarantineUserIgloos": "igloos.control",
+	"ListQuarantined":      "igloos.control",
+}
+
 var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: operation names such as ExportCatalogSecret, not credentials
 	"ListAuditEvents":   "audit.read",
 	"ExportAuditEvents": "audit.export",
@@ -47,6 +57,9 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"SendIglooMessage":    "igloos.control",
 	"StreamWorkspaceLogs": "ops.logs.read_workspace",
 	"StreamIglooStats":    "ops.live.view",
+	"GetCapacity":         "ops.live.view",
+	"CancelQueuedIgloo":   "ops.queue.manage",
+	"PromoteQueuedIgloo":  "ops.queue.manage",
 	"GetIglooProcesses":   "ops.logs.read_workspace",
 	"ListPlatformLogs":    "ops.logs.read",
 	"ListEgressLogs":      "ops.logs.read",
@@ -68,43 +81,78 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetSystemSettings":   "system.read",
 	"ChangeSettings":      "settings.manage",
 
-	"ListGroups":         "groups.read",
-	"GetGroup":           "groups.read",
-	"ListGroupMembers":   "groups.read",
-	"CreateGroup":        "groups.manage",
-	"ChangeGroup":        "groups.manage",
-	"DeleteGroup":        "groups.manage",
-	"AddGroupMembers":    "groups.members.manage",
-	"ImportGroupMembers": "groups.members.manage",
-	"RemoveGroupMember":  "groups.members.manage",
-	"SetGroupOwners":     "groups.manage",
-	"AddGroupLink":       "groups.manage",
-	"RemoveGroupLink":    "groups.manage",
+	"ListGroups":            "groups.read",
+	"GetGroup":              "groups.read",
+	"ListGroupMembers":      "groups.read",
+	"CreateGroup":           "groups.manage",
+	"ChangeGroup":           "groups.manage",
+	"DeleteGroup":           "groups.manage",
+	"AddGroupMembers":       "groups.members.manage",
+	"ImportGroupMembers":    "groups.members.manage",
+	"RemoveGroupMember":     "groups.members.manage",
+	"SetGroupOwners":        "groups.manage",
+	"GetGroupQuotas":        "groups.read",
+	"PutGroupQuotas":        "groups.manage",
+	"ListGroupQuotas":       "groups.read",
+	"ListGroupIgloos":       "groups.read",
+	"GetGroupQuotaHistory":  "groups.read",
+	"AskToFinishGroupIgloo": "groups.manage",
+	"SaveStopGroupIgloo":    "groups.manage",
+	"AddGroupLink":          "groups.manage",
+	"RemoveGroupLink":       "groups.manage",
 
 	// A policy is the same wherever it is attached, so reading one needs
 	// policies.read anywhere and writing one needs policies.propose for the
 	// whole organisation; attaching is checked against the group.
-	"ListPolicies":              "policies.read",
-	"GetPolicy":                 "policies.read",
-	"CreatePolicy":              "policies.propose",
-	"ChangePolicy":              "policies.propose",
-	"DeletePolicy":              "policies.propose",
-	"ListGroupPolicies":         "policies.read",
-	"GetGroupEffectiveSettings": "policies.read",
-	"AttachGroupPolicy":         "policies.propose",
-	"DetachGroupPolicy":         "policies.propose",
-	"GetSettingUsage":           "policies.read",
-	"ListOverrides":             "policies.read",
-	"GetOverride":               "policies.read",
-	"PutOverride":               "policies.propose",
-	"SetStatusOverride":         "status.manage",
-	"ListStatusOverrides":       "status.manage",
-	"ListStatusIncidents":       "status.manage",
-	"CreateStatusIncident":      "status.manage",
-	"ChangeStatusIncident":      "status.manage",
-	"ClearStatusOverride":       "status.manage",
-	"DeleteOverride":            "policies.propose",
-	"SetGroupValue":             "policies.propose",
+	"ListPolicies":                "policies.read",
+	"GetPolicy":                   "policies.read",
+	"CreatePolicy":                "policies.propose",
+	"ChangePolicy":                "policies.propose",
+	"DeletePolicy":                "policies.propose",
+	"ListGroupPolicies":           "policies.read",
+	"GetGroupEffectiveSettings":   "policies.read",
+	"AttachGroupPolicy":           "policies.propose",
+	"DetachGroupPolicy":           "policies.propose",
+	"GetSettingUsage":             "policies.read",
+	"ListOverrides":               "policies.read",
+	"GetOverride":                 "policies.read",
+	"PutOverride":                 "policies.propose",
+	"SetStatusOverride":           "status.manage",
+	"ListStatusOverrides":         "status.manage",
+	"ListStatusIncidents":         "status.manage",
+	"ListAdminFreezes":            "ops.freeze",
+	"CreateFreeze":                "ops.freeze",
+	"LiftFreeze":                  "ops.freeze",
+	"ListEmergencyStops":          "ops.emergency_stop",
+	"PreviewEmergencyStop":        "ops.emergency_stop",
+	"CreateEmergencyStop":         "ops.emergency_stop",
+	"GetEmergencyStop":            "ops.emergency_stop",
+	"RestoreEmergencyStopNetwork": "ops.emergency_stop",
+	"ListQuarantined":             "igloos.quarantine",
+	"QuarantineIgloo":             "igloos.quarantine",
+	"QuarantineUserIgloos":        "igloos.quarantine",
+	"ReleaseIgloo":                "igloos.quarantine",
+	"ExportForensicBundle":        "forensics.export",
+	"ListIglooFiles":              "forensics.export",
+	"ReadIglooFile":               "forensics.export",
+	"DestroyIgloo":                "igloos.quarantine",
+	"SetQuotaExclusion":           "igloos.quarantine",
+	"SetLegalHold":                "igloos.legal_hold",
+	"RemoveLegalHold":             "igloos.legal_hold",
+	"CreateStatusIncident":        "status.manage",
+	"ChangeStatusIncident":        "status.manage",
+	"ClearStatusOverride":         "status.manage",
+	"DeleteOverride":              "policies.propose",
+	"SetGroupValue":               "policies.propose",
+	"ListAdminSites":              "hosting.read_all",
+	"NarrowSite":                  "hosting.revoke_any",
+	"AdminRevokeSite":             "hosting.revoke_any",
+	"SuspendSite":                 "hosting.revoke_any",
+	"UnsuspendSite":               "hosting.revoke_any",
+	"InspectSite":                 "hosting.inspect",
+	"ListSiteNames":               "hosting.names.manage",
+	"ReserveSiteName":             "hosting.names.manage",
+	"ReleaseSiteName":             "hosting.names.manage",
 
 	// Whoever reads policies reads the changes proposed to them; everyone
 	// else with an admin screen sees and withdraws their own. Approving is
@@ -122,58 +170,98 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetObjectVersion":      "policies.read",
 	"RollBackObjectVersion": "policies.read",
 
-	"ListAccessReviews":      "reviews.manage",
-	"CreateAccessReview":     "reviews.manage",
-	"GetAccessReview":        "reviews.manage",
-	"GetAccessReviewReport":  "reviews.manage",
-	"ExportConfig":           "config.export",
-	"ExportSettingsCategory": "config.export",
-	"ExportPolicy":           "config.export",
-	"ExportGroup":            "config.export",
-	"ExportRole":             "config.export",
-	"ExportRoleAssignments":  "config.export",
-	"ExportEgressSet":        "config.export",
-	"ExportPackageRegistry":  "config.export",
-	"ExportPackageProfile":   "config.export",
-	"ExportCABundle":         "config.export",
-	"ExportCatalogSecret":    "config.export",
-	"ExportTemplate":         "config.export",
-	"ExportAccessReview":     "config.export",
+	"ListAccessReviews":        "reviews.manage",
+	"CreateAccessReview":       "reviews.manage",
+	"GetAccessReview":          "reviews.manage",
+	"GetAccessReviewReport":    "reviews.manage",
+	"ExportConfig":             "config.export",
+	"ValidateConfigImport":     "config.import",
+	"ImportConfig":             "config.import",
+	"GetConfigBackups":         "config.export",
+	"ExportSettingsCategory":   "config.export",
+	"ExportPolicy":             "config.export",
+	"ExportGroup":              "config.export",
+	"ExportRole":               "config.export",
+	"ExportRoleAssignments":    "config.export",
+	"ExportEgressSet":          "config.export",
+	"ExportDataSource":         "config.export",
+	"ExportPackageRegistry":    "config.export",
+	"ExportPackageProfile":     "config.export",
+	"ExportCABundle":           "config.export",
+	"ExportCodeQualityProfile": "config.export",
+	"ExportCatalogSecret":      "config.export",
+	"ExportTemplate":           "config.export",
+	"ExportAccessReview":       "config.export",
 
 	// Policy editors choose egress sets, which hold only domain names.
-	"ListEgressSets":  "policies.read",
-	"GetEgressSet":    "policies.read",
-	"CreateEgressSet": "catalog.egress.manage",
-	"ChangeEgressSet": "catalog.egress.manage",
-	"DeleteEgressSet": "catalog.egress.manage",
+	"ListBarrierCrossings":   "barriers.cross_approve",
+	"ExportBarrierCrossings": "barriers.cross_approve",
+	"DecideBarrierCrossing":  "barriers.cross_approve",
+	"CreateBarrierCrossing":  "barriers.manage",
+	"ListBarriers":           "barriers.manage",
+	"GetBarrier":             "barriers.manage",
+	"GetBarrierMembers":      "barriers.manage",
+	"ListBarrierEvents":      "barriers.manage",
+	"CreateBarrier":          "barriers.manage",
+	"ChangeBarrier":          "barriers.manage",
+	"ListEgressSets":         "policies.read",
+	"GetEgressSet":           "policies.read",
+	"CreateEgressSet":        "catalog.egress.manage",
+	"ChangeEgressSet":        "catalog.egress.manage",
+	"DeleteEgressSet":        "catalog.egress.manage",
 
 	// Policy editors choose templates; a version's row holds no key.
 	"ListTemplates":     "policies.read",
 	"SetTemplateStatus": "catalog.templates.manage",
 
+	// Policy editors choose runtime versions; a row holds checksums, not artifacts.
+	"ListRuntimes":         "policies.read",
+	"SetRuntimeStatus":     "settings.manage",
+	"ImportRuntime":        "settings.manage",
+	"CheckRuntimeUpdates":  "settings.manage",
+	"GetRuntimeReport":     "igloos.read_all",
+	"GetCodeQualityReport": "igloos.read_all",
+	"ListRuntimeRollouts":  "policies.read",
+	"PauseRuntimeRollout":  "settings.manage",
+	"ResumeRuntimeRollout": "settings.manage",
+
 	// Registries hold addresses and Key Vault secret names, never secrets.
-	"ListPackageRegistries":  "policies.read",
-	"GetPackageRegistry":     "policies.read",
-	"CreatePackageRegistry":  "catalog.registries.manage",
-	"ChangePackageRegistry":  "catalog.registries.manage",
-	"DeletePackageRegistry":  "catalog.registries.manage",
-	"TestPackageRegistry":    "catalog.registries.manage",
-	"ListCABundles":          "policies.read",
-	"GetCABundle":            "policies.read",
-	"CreateCABundle":         "catalog.registries.manage",
-	"ChangeCABundle":         "catalog.registries.manage",
-	"DeleteCABundle":         "catalog.registries.manage",
-	"ListCatalogSecrets":     "policies.read",
-	"GetCatalogSecret":       "policies.read",
-	"CreateCatalogSecret":    "catalog.secrets.manage",
-	"ChangeCatalogSecret":    "catalog.secrets.manage",
-	"DeleteCatalogSecret":    "catalog.secrets.manage",
-	"ListPackageProfiles":    "policies.read",
-	"GetPackageProfile":      "policies.read",
-	"GetPackageProfileFiles": "policies.read",
-	"CreatePackageProfile":   "catalog.registries.manage",
-	"ChangePackageProfile":   "catalog.registries.manage",
-	"DeletePackageProfile":   "catalog.registries.manage",
+	"ListPackageRegistries": "policies.read",
+	"GetPackageRegistry":    "policies.read",
+	"CreatePackageRegistry": "catalog.registries.manage",
+	"ChangePackageRegistry": "catalog.registries.manage",
+	"DeletePackageRegistry": "catalog.registries.manage",
+	"TestPackageRegistry":   "catalog.registries.manage",
+	"TestDataSource":        "catalog.data.manage",
+	"ListCABundles":         "policies.read",
+	"GetCABundle":           "policies.read",
+	"CreateCABundle":        "catalog.registries.manage",
+	"ChangeCABundle":        "catalog.registries.manage",
+	"DeleteCABundle":        "catalog.registries.manage",
+	"ListCatalogSecrets":    "policies.read",
+	"GetCatalogSecret":      "policies.read",
+	"CreateCatalogSecret":   "catalog.secrets.manage",
+	"ChangeCatalogSecret":   "catalog.secrets.manage",
+	"DeleteCatalogSecret":   "catalog.secrets.manage",
+
+	// Data sources hold addresses and Key Vault secret names, never secrets;
+	// policy editors name them in data access rules (spec §8.3).
+	"ListDataSources":          "policies.read",
+	"GetDataSource":            "policies.read",
+	"CreateDataSource":         "catalog.data.manage",
+	"ChangeDataSource":         "catalog.data.manage",
+	"DeleteDataSource":         "catalog.data.manage",
+	"GetDataAccessReport":      "data.report.read",
+	"ListPackageProfiles":      "policies.read",
+	"GetPackageProfile":        "policies.read",
+	"GetPackageProfileFiles":   "policies.read",
+	"CreatePackageProfile":     "catalog.registries.manage",
+	"ChangePackageProfile":     "catalog.registries.manage",
+	"DeletePackageProfile":     "catalog.registries.manage",
+	"ListCodeQualityProfiles":  "policies.read",
+	"GetCodeQualityProfile":    "policies.read",
+	"CreateCodeQualityProfile": "settings.manage",
+	"ChangeCodeQualityProfile": "settings.manage",
 }
 
 // reachLists are the lists that show each caller what their role reaches,
@@ -185,13 +273,17 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListPolicies": true, "GetPolicy": true, "ListEgressSets": true, "GetEgressSet": true,
 	"ListPackageRegistries": true, "GetPackageRegistry": true, "ListCABundles": true, "GetCABundle": true,
 	"ListCatalogSecrets": true, "GetCatalogSecret": true,
-	"ListTemplates":       true,
+	"ListDataSources": true, "GetDataSource": true,
+	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true, "ListRuntimeRollouts": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
+	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "GetCodeQualityReport": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,
+	// Capacity lists only the people the role reaches; queue actions check the igloo's owner.
+	"GetCapacity": true, "CancelQueuedIgloo": true, "PromoteQueuedIgloo": true,
 	"ExportConfig":           true,
-	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
+	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportDataSource": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the
@@ -199,6 +291,9 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 var ownerOperations = map[string]bool{
 	"ListGroups": false, "GetGroup": false, "ListGroupMembers": false,
 	"AddGroupMembers": true, "ImportGroupMembers": true, "RemoveGroupMember": true,
+	// Owners manage their team's quotas (spec §5.8), through change approval.
+	"GetGroupQuotas": false, "PutGroupQuotas": true,
+	"ListGroupIgloos": false, "GetGroupQuotaHistory": false, "AskToFinishGroupIgloo": true, "SaveStopGroupIgloo": true,
 }
 
 // owns says whether owning groups opens the operation on the group (empty
@@ -251,6 +346,18 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 			return false
 		}
 	}
+	// An operation on an igloo ({igloo}) is about its owner's part.
+	if target := r.PathValue("igloo"); target != "" && s.igloos != nil {
+		ig, err := s.igloos.Get(ctx, target)
+		if err == nil {
+			on, err = s.roles.ResourceOf(ctx, ig.OwnerID.String())
+		}
+		if err != nil && !errors.Is(err, igloos.ErrNotFound) {
+			slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())
+			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
+			return false
+		}
+	}
 	// The same for a group ({group}): its cost centre and itself. A group
 	// that does not exist is nowhere, so only a role for the whole
 	// organisation gets as far as being told so.
@@ -273,6 +380,11 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		}
 	}
 	decision := held.Authorize(permission, on)
+	if also, ok := alsoAllowed[operation]; ok && !decision.Allowed {
+		if d := held.Authorize(also, on); d.Allowed {
+			decision = d
+		}
+	}
 	if _, centres, groups := held.Reach(permission); reachLists[operation] && len(centres)+len(groups) > 0 {
 		decision.Allowed = true
 	}
@@ -292,9 +404,10 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// is sent to sign in again. A session with no sign-in time counts as
 	// older than any window (time.Since of the zero time is the maximum).
 	// Check access is a question asked with POST, test connection a request
-	// Iglu makes, and an export a read with a selection; none changes anything.
-	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "TestPackageRegistry" &&
-		operation != "ExportConfig"
+	// Iglu makes (of a registry or a data source), an export a read with a
+	// selection, and an import's validation a dry run; none changes anything.
+	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "TestPackageRegistry" && operation != "TestDataSource" &&
+		operation != "ExportConfig" && operation != "ValidateConfigImport"
 	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)
 		return false
@@ -677,7 +790,14 @@ func (s *Server) FindPeopleForRoles(ctx context.Context, request FindPeopleForRo
 	if err != nil {
 		return nil, err
 	}
+	session, _ := currentSession(ctx)
 	for _, p := range people {
+		// People across an information barrier are hidden (spec §5.9).
+		if stop, err := s.barrierBetween(ctx, session, p.ID); err != nil {
+			return nil, err
+		} else if stop != nil {
+			continue
+		}
 		person := Person{Name: p.Name, Login: p.Login}
 		if err := person.Id.UnmarshalText([]byte(p.ID)); err != nil {
 			return nil, err

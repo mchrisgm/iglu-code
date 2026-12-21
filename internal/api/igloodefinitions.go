@@ -1,0 +1,165 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+)
+
+// Saved igloo definitions (spec §13.4): igloo configurations imported but
+// not built, until their owner provisions them.
+
+func iglooDefinition(d igloos.Definition) IglooDefinition {
+	settings := make(map[string]any, len(d.Settings))
+	for key, raw := range d.Settings {
+		var v any
+		_ = json.Unmarshal(raw, &v) // stored as JSON
+		settings[key] = v
+	}
+	data := make([]IglooDataChoice, len(d.Data))
+	for i, c := range d.Data {
+		data[i] = IglooDataChoice{Source: c.Source, Mode: IglooDataChoiceMode(c.Mode)}
+	}
+	return IglooDefinition{Id: mustUUID(d.ID), Name: d.Name, Description: d.Description, TemplateId: d.Template, Settings: settings, Data: data,
+		CreatedAt: d.CreatedAt}
+}
+
+// definitionData is what an igloo file attaches, as a definition keeps it.
+func definitionData(f *configio.IglooFile) []igloos.DataChoice {
+	var out []igloos.DataChoice
+	for _, d := range f.Data {
+		out = append(out, igloos.DataChoice{Source: d.Source, Mode: d.Mode})
+	}
+	return out
+}
+
+func definitionEvent(action string, d igloos.Definition) audit.Event {
+	return audit.Event{Action: action, TargetType: "igloo_definition", TargetID: d.ID, Outcome: audit.Success,
+		Details: map[string]any{"name": d.Name, "owner": d.Owner, "template_id": d.Template}}
+}
+
+// ListIglooDefinitions answers with the caller's saved definitions.
+func (s *Server) ListIglooDefinitions(ctx context.Context, _ ListIglooDefinitionsRequestObject) (ListIglooDefinitionsResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ListIglooDefinitions401JSONResponse{unauthenticated}, nil
+	}
+	out := ListIglooDefinitions200JSONResponse{Definitions: []IglooDefinition{}}
+	if s.igloos == nil {
+		return out, nil
+	}
+	list, err := s.igloos.Definitions(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range list {
+		out.Definitions = append(out.Definitions, iglooDefinition(d))
+	}
+	return out, nil
+}
+
+// DeleteIglooDefinition deletes one of the caller's saved definitions.
+func (s *Server) DeleteIglooDefinition(ctx context.Context, request DeleteIglooDefinitionRequestObject) (DeleteIglooDefinitionResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return DeleteIglooDefinition401JSONResponse{unauthenticated}, nil
+	}
+	if s.igloos == nil {
+		return DeleteIglooDefinition404JSONResponse{Error: "not_found", Message: "There is no such saved definition."}, nil
+	}
+	d, err := s.igloos.Definition(ctx, session.UserID, request.Id.String())
+	if err == nil {
+		err = s.igloos.DeleteDefinition(ctx, session.UserID, d.ID)
+	}
+	if no := (*igloos.Refusal)(nil); errors.As(err, &no) {
+		return DeleteIglooDefinition404JSONResponse{Error: no.Code, Message: no.Message}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, definitionEvent("igloo_definition.delete", d))
+	return DeleteIglooDefinition204Response{}, nil
+}
+
+// ProvisionIglooDefinition makes an igloo from a saved definition by sending
+// it through the create route as the caller, so every check of that route
+// applies now; the definition goes once the igloo is queued.
+func (s *Server) ProvisionIglooDefinition(ctx context.Context, request ProvisionIglooDefinitionRequestObject) (ProvisionIglooDefinitionResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ProvisionIglooDefinition401JSONResponse(unauthenticated), nil
+	}
+	if s.igloos == nil {
+		return ProvisionIglooDefinition404JSONResponse{Error: "not_found", Message: "There is no such saved definition."}, nil
+	}
+	d, err := s.igloos.Definition(ctx, session.UserID, request.Id.String())
+	if no := (*igloos.Refusal)(nil); errors.As(err, &no) {
+		return ProvisionIglooDefinition404JSONResponse{Error: no.Code, Message: no.Message}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	def := iglooDefinition(d)
+	ig := NewIgloo{Name: d.Name, Description: &d.Description, TemplateId: d.Template, Settings: def.Settings}
+	if len(def.Data) > 0 {
+		ig.Data = &def.Data
+	}
+	body, err := json.Marshal(ig)
+	if err != nil {
+		return nil, err
+	}
+	rec := s.run(ctx, replay{session: session}, http.MethodPost, "/api/igloos", body)
+	if rec.status == http.StatusAccepted {
+		if err := s.igloos.DeleteDefinition(ctx, session.UserID, d.ID); err != nil {
+			return nil, err
+		}
+		s.record(ctx, definitionEvent("igloo_definition.provision", d))
+	}
+	return passOn{rec}, nil
+}
+
+// VisitProvisionIglooDefinitionResponse passes on the create route's answer.
+func (a passOn) VisitProvisionIglooDefinitionResponse(w http.ResponseWriter) error {
+	a.rec.copyTo(w)
+	return nil
+}
+
+// ImportIglooSettings keeps an igloo settings file as one of the caller's
+// saved definitions, whoever the file names as owner.
+func (s *Server) ImportIglooSettings(ctx context.Context, request ImportIglooSettingsRequestObject) (ImportIglooSettingsResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ImportIglooSettings401JSONResponse(unauthenticated), nil
+	}
+	raw, err := io.ReadAll(request.Body)
+	if err != nil {
+		return nil, err
+	}
+	f, err := configio.ReadIglooSettings(raw)
+	if err != nil {
+		return ImportIglooSettings400JSONResponse{ErrorJSONResponse{Error: "invalid_file", Message: "This is not an igloo settings file Iglu can read: " + err.Error()}}, nil
+	}
+	if s.igloos == nil {
+		return ImportIglooSettings400JSONResponse{ErrorJSONResponse{Error: "no_cluster", Message: "Iglu has no cluster to make igloos on."}}, nil
+	}
+	settings, err := f.SavedSettings()
+	if err != nil {
+		return nil, err
+	}
+	d, err := s.igloos.SaveDefinition(ctx, session.UserID, igloos.Definition{Owner: session.UserID, Name: f.Name, Description: f.Description,
+		Template: f.Template, Settings: settings, Data: definitionData(f)})
+	if no := (*igloos.Refusal)(nil); errors.As(err, &no) {
+		return ImportIglooSettings400JSONResponse{ErrorJSONResponse{Error: no.Code, Message: no.Message}}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, definitionEvent("igloo_definition.save", d))
+	return ImportIglooSettings201JSONResponse(iglooDefinition(d)), nil
+}

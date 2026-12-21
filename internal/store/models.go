@@ -88,6 +88,48 @@ type AuditEvent struct {
 	Hash            []byte
 }
 
+type Barrier struct {
+	ID          pgtype.UUID
+	Name        string
+	Description string
+	Mode        string
+	OwnerID     pgtype.UUID
+	Enabled     bool
+	Version     int32
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
+type BarrierCrossing struct {
+	ID              pgtype.UUID
+	BarrierID       pgtype.UUID
+	UserID          pgtype.UUID
+	CounterpartJson []byte
+	Reason          string
+	Status          string
+	Days            int32
+	CreatedAt       pgtype.Timestamptz
+	ApprovedBy      pgtype.UUID
+	DecidedAt       pgtype.Timestamptz
+	DecisionNote    string
+	ExpiresAt       pgtype.Timestamptz
+}
+
+type BarrierEvent struct {
+	ID        int64
+	BarrierID pgtype.UUID
+	ActorID   pgtype.UUID
+	OtherID   pgtype.UUID
+	Purpose   string
+	CreatedAt pgtype.Timestamptz
+}
+
+type BarrierSide struct {
+	BarrierID pgtype.UUID
+	Side      string
+	GroupID   pgtype.UUID
+}
+
 type BreakGlass struct {
 	OnlyRow       bool
 	UserID        pgtype.UUID
@@ -105,6 +147,31 @@ type CaBundle struct {
 	Version   int32
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
+}
+
+type CapacityNode struct {
+	Node          string
+	Online        bool
+	Cores         int32
+	MemoryMb      int64
+	StorageGb     int64
+	StorageUsedGb int64
+	SampledAt     pgtype.Timestamptz
+}
+
+type CapacitySample struct {
+	At                pgtype.Timestamptz
+	Hourly            bool
+	Cores             int32
+	CoresCommitted    int32
+	CoresUsed         float32
+	MemoryMb          int64
+	MemoryCommittedMb int64
+	MemoryUsedMb      int64
+	DiskGb            int64
+	DiskCommittedGb   int64
+	DiskUsedGb        int64
+	RunningIgloos     int32
 }
 
 type ChangeApprovalState struct {
@@ -140,6 +207,26 @@ type ChangeRequest struct {
 	ReviewComment   string
 }
 
+type CodeQualityBlock struct {
+	IglooID pgtype.UUID
+	OwnerID pgtype.UUID
+	Day     pgtype.Date
+	Blocks  int32
+}
+
+type CodeQualityProfile struct {
+	ID          string
+	Name        string
+	Description string
+	Hooks       []string
+	MaxFileKb   int32
+	RuffToml    string
+	Prettierrc  string
+	Version     int32
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
 type ConfigExport struct {
 	ID            pgtype.UUID
 	SelectionJson []byte
@@ -150,12 +237,126 @@ type ConfigExport struct {
 	Path          string
 }
 
+type ConfigImport struct {
+	ID              pgtype.UUID
+	Bundle          []byte
+	ManifestJson    []byte
+	DiffJson        []byte
+	MappingJson     []byte
+	ChangeRequestID pgtype.UUID
+	Status          string
+	CreatedBy       pgtype.UUID
+	CreatedAt       pgtype.Timestamptz
+}
+
 type ConfigSigningKey struct {
 	ID               string
 	PublicKey        []byte
 	PrivateKeySealed []byte
 	CreatedAt        pgtype.Timestamptz
 	RetiredAt        pgtype.Timestamptz
+}
+
+type DataAccessGrant struct {
+	ID         pgtype.UUID
+	UserID     pgtype.UUID
+	SourceID   pgtype.UUID
+	Mode       string
+	AuthMode   string
+	Subpaths   []string
+	ApprovedBy []pgtype.UUID
+	ApprovedAt pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	RequestID  pgtype.UUID
+	RuleRef    []byte
+	RevokedAt  pgtype.Timestamptz
+	RevokedBy  pgtype.UUID
+}
+
+type DataAccessRequest struct {
+	ID               pgtype.UUID
+	UserID           pgtype.UUID
+	SourceID         pgtype.UUID
+	Mode             string
+	AuthMode         string
+	Subpaths         []string
+	Justification    string
+	Days             int32
+	IglooIds         []pgtype.UUID
+	Approval         string
+	ManagerID        pgtype.UUID
+	RuleRef          []byte
+	Status           string
+	OwnerDecidedBy   pgtype.UUID
+	ManagerDecidedBy pgtype.UUID
+	DecidedAt        pgtype.Timestamptz
+	Note             string
+	CreatedAt        pgtype.Timestamptz
+}
+
+type DataAttachment struct {
+	IglooID      pgtype.UUID
+	SourceID     pgtype.UUID
+	Mode         string
+	AuthMode     string
+	GrantID      pgtype.UUID
+	RuleRef      []byte
+	Status       string
+	StatusReason string
+	AttachedAt   pgtype.Timestamptz
+}
+
+type DataCredential struct {
+	UserID    pgtype.UUID
+	SourceID  pgtype.UUID
+	Username  string
+	SecretEnc []byte
+	UpdatedAt pgtype.Timestamptz
+}
+
+type DataCredentialIssue struct {
+	ID       int64
+	IglooID  pgtype.UUID
+	SourceID pgtype.UUID
+	UserID   pgtype.UUID
+	AuthMode string
+	Purpose  string
+	IssuedAt pgtype.Timestamptz
+}
+
+type DataSource struct {
+	ID                    pgtype.UUID
+	Slug                  string
+	Name                  string
+	Description           string
+	Type                  string
+	OwnerUserIds          []pgtype.UUID
+	StewardGroupID        pgtype.UUID
+	Environment           string
+	Classification        string
+	ConfigJson            []byte
+	AuthModesAllowed      []string
+	SecretRefsJson        []byte
+	Discoverable          bool
+	BarrierSide           string
+	Tags                  []string
+	DocsUrl               string
+	ReviewDueAt           pgtype.Timestamptz
+	OwnerCanGrantDirectly bool
+	Enabled               bool
+	Version               int32
+	CreatedAt             pgtype.Timestamptz
+	UpdatedAt             pgtype.Timestamptz
+}
+
+type DataUsage struct {
+	IglooID     pgtype.UUID
+	UserID      pgtype.UUID
+	SourceID    pgtype.UUID
+	Hour        pgtype.Timestamptz
+	Connections int64
+	BytesUp     int64
+	BytesDown   int64
 }
 
 type EgressSet struct {
@@ -248,6 +449,31 @@ type GroupPolicy struct {
 	PolicyID pgtype.UUID
 }
 
+type GroupQuota struct {
+	GroupID         pgtype.UUID
+	RunningCores    pgtype.Int4
+	RunningMemoryGb pgtype.Int4
+	RunningIgloos   pgtype.Int4
+	TotalDiskGb     pgtype.Int4
+	Gpus            pgtype.Int4
+	TeamTemplates   pgtype.Int4
+	Sites           pgtype.Int4
+	Version         int32
+	UpdatedBy       pgtype.UUID
+	ChangeRequestID pgtype.UUID
+	UpdatedAt       pgtype.Timestamptz
+}
+
+type GroupQuotaSample struct {
+	GroupID         pgtype.UUID
+	At              pgtype.Timestamptz
+	RunningCores    int32
+	RunningMemoryMb int32
+	RunningIgloos   int32
+	TotalDiskGb     int32
+	Gpus            int32
+}
+
 type IdempotencyKey struct {
 	UserID    pgtype.UUID
 	Key       string
@@ -307,6 +533,28 @@ type Igloo struct {
 	ShortID              pgtype.Text
 	DeliveredSecrets     []string
 	PolicyVersionsJson   []byte
+	WaitAction           pgtype.Text
+	WaitSavePoint        pgtype.Text
+	WaitGroupID          pgtype.UUID
+	WaitReason           string
+	WaitSince            pgtype.Timestamptz
+	WaitUntil            pgtype.Timestamptz
+	WaitPriority         int16
+	NetworkCutAt         pgtype.Timestamptz
+	MovedFrom            pgtype.UUID
+	RuntimesJson         []byte
+}
+
+type IglooDefinition struct {
+	ID           pgtype.UUID
+	OwnerID      pgtype.UUID
+	Name         string
+	Description  string
+	TemplateID   string
+	SettingsJson []byte
+	CreatedBy    pgtype.UUID
+	CreatedAt    pgtype.Timestamptz
+	DataJson     []byte
 }
 
 type IglooEvent struct {
@@ -333,6 +581,14 @@ type IglooPreset struct {
 	TemplateID string
 	Settings   []byte
 	UpdatedAt  pgtype.Timestamptz
+}
+
+type IglooRuntime struct {
+	IglooID     pgtype.UUID
+	Lang        string
+	Version     string
+	Source      string
+	InstalledAt pgtype.Timestamptz
 }
 
 type InternalCa struct {
@@ -380,6 +636,40 @@ type ObjectVersion struct {
 	ChangeRequestID pgtype.UUID
 	AppliedBy       pgtype.UUID
 	AppliedAt       pgtype.Timestamptz
+}
+
+type OpsFreeze struct {
+	ID        pgtype.UUID
+	Scope     string
+	Targets   []string
+	Message   string
+	Eta       pgtype.Timestamptz
+	StartsAt  pgtype.Timestamptz
+	Reason    string
+	StopID    pgtype.UUID
+	CreatedBy pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	LiftedAt  pgtype.Timestamptz
+	LiftedBy  pgtype.UUID
+}
+
+type OpsStop struct {
+	ID         pgtype.UUID
+	Scope      string
+	Targets    []string
+	Mode       string
+	Reason     string
+	CreatedBy  pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+	FinishedAt pgtype.Timestamptz
+}
+
+type OpsStopItem struct {
+	StopID     pgtype.UUID
+	IglooID    pgtype.UUID
+	Status     string
+	Error      string
+	FinishedAt pgtype.Timestamptz
 }
 
 type PackageProfile struct {
@@ -482,6 +772,50 @@ type RoleParent struct {
 	ParentRoleID pgtype.UUID
 }
 
+type Runtime struct {
+	Lang            string
+	Version         string
+	Status          string
+	ArtifactRef     string
+	Sha256          string
+	SignatureOk     bool
+	EolDate         pgtype.Date
+	Notes           string
+	PublishedAt     pgtype.Timestamptz
+	PublishedBy     pgtype.UUID
+	ChangeRequestID pgtype.UUID
+	BlockedAt       pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+	ScanJson        []byte
+	ScannedAt       pgtype.Timestamptz
+}
+
+type RuntimeRollout struct {
+	Lang         string
+	Version      string
+	Stage        int32
+	StartedAt    pgtype.Timestamptz
+	StageAt      pgtype.Timestamptz
+	PausedReason string
+	CompletedAt  pgtype.Timestamptz
+}
+
+type RuntimeRolloutIgloo struct {
+	Lang        string
+	Version     string
+	IglooID     pgtype.UUID
+	FromVersion string
+	Ok          bool
+	Error       string
+	At          pgtype.Timestamptz
+}
+
+type SecretScanEvent struct {
+	IglooID pgtype.UUID
+	EventID string
+	SeenAt  pgtype.Timestamptz
+}
+
 type SecretsCatalog struct {
 	ID                 string
 	Name               string
@@ -527,6 +861,100 @@ type SettingCeiling struct {
 	UpdatedBy       pgtype.UUID
 	UpdatedAt       pgtype.Timestamptz
 	ChangeRequestID pgtype.UUID
+}
+
+type Site struct {
+	ID             pgtype.UUID
+	IglooID        pgtype.UUID
+	OwnerID        pgtype.UUID
+	Name           string
+	Type           string
+	Port           pgtype.Int4
+	Folder         pgtype.Text
+	RelayPort      pgtype.Int4
+	StaticPort     pgtype.Int4
+	ProcessJson    []byte
+	Exposure       string
+	AudienceJson   []byte
+	ExpiresAt      pgtype.Timestamptz
+	KeepAwake      bool
+	WakeOnRequest  bool
+	HealthPath     string
+	PassIdentity   bool
+	AllowEmbed     bool
+	CspSources     []byte
+	State          string
+	StateReason    string
+	HealthFailures int32
+	LiveVersion    pgtype.Int4
+	WarnedAt       pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	EndedAt        pgtype.Timestamptz
+}
+
+type SiteBlob struct {
+	SiteID pgtype.UUID
+	Sha256 []byte
+	Size   int64
+	Sealed []byte
+}
+
+type SiteName struct {
+	Name       string
+	Kind       string
+	SiteID     pgtype.UUID
+	OwnerGroup pgtype.UUID
+	Reason     string
+	CreatedBy  pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+	Until      pgtype.Timestamptz
+}
+
+type SiteRequestHour struct {
+	SiteID   pgtype.UUID
+	Hour     pgtype.Timestamptz
+	Requests int64
+	Errors   int64
+}
+
+type SiteSession struct {
+	Hash        []byte
+	SiteID      pgtype.UUID
+	UserID      pgtype.UUID
+	SessionHash []byte
+	Inspect     bool
+	ExpiresAt   pgtype.Timestamptz
+}
+
+type SiteTicket struct {
+	Hash        []byte
+	SiteID      pgtype.UUID
+	UserID      pgtype.UUID
+	SessionHash []byte
+	AgentHash   []byte
+	Inspect     pgtype.Text
+	Next        string
+	ExpiresAt   pgtype.Timestamptz
+}
+
+type SiteVersion struct {
+	SiteID    pgtype.UUID
+	Number    int32
+	Files     int32
+	Bytes     int64
+	Manifest  []byte
+	CreatedBy pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+type SiteViewer struct {
+	SiteID    pgtype.UUID
+	UserID    pgtype.UUID
+	FirstSeen pgtype.Timestamptz
+	LastSeen  pgtype.Timestamptz
+	Requests  int64
+	Unsummed  int64
 }
 
 type StatusDay struct {
@@ -591,6 +1019,7 @@ type Template struct {
 	EnrolKeyHash        []byte
 	BlockedAt           pgtype.Timestamptz
 	SbomJson            []byte
+	Apps                []string
 }
 
 type User struct {
@@ -632,6 +1061,7 @@ type WorkspaceSession struct {
 	SessionHash []byte
 	IglooID     pgtype.UUID
 	ExpiresAt   pgtype.Timestamptz
+	App         string
 }
 
 type WorkspaceTicket struct {
@@ -641,4 +1071,5 @@ type WorkspaceTicket struct {
 	IglooID     pgtype.UUID
 	AgentHash   []byte
 	ExpiresAt   pgtype.Timestamptz
+	App         string
 }

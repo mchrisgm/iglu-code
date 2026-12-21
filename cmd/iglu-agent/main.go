@@ -94,8 +94,15 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 
 	srv := &agent.Server{
-		Iglu: igluIP, ControlHash: control, Version: version, Started: time.Now(),
-		Root: "/", Now: time.Now, Sync: syscall.Sync, Git: agent.DefaultGit(), Journal: agent.DefaultJournal,
+		Iglu: igluIP, ControlHash: control, Dir: *state, Version: version, Started: time.Now(),
+		Root: "/", Now: time.Now, Sync: syscall.Sync, Git: agent.DefaultGit(), Journal: agent.DefaultJournal, Patch: agent.DefaultPatcher(), Work: agent.DefaultWork(),
+		Apps:        agent.DefaultApps(),
+		CodeQuality: agentapi.CodeQualityDir,
+		HooksSpool:  agentapi.HooksSpool,
+		Sites:       agent.DefaultSites(igluIP),
+		// The internal CA is in the template's system trust store (spec §12.3).
+		Broker:   agent.DefaultBroker(*iglu, *state, &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
+		Runtimes: agent.DefaultRuntimes(*iglu, *state, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 		Files: agent.DefaultFiles(func(unit string) error {
 			return exec.CommandContext(ctx, "systemctl", "restart", unit).Run() //nolint:gosec // units come from agent.Files, never from Iglu
 		}),
@@ -126,18 +133,46 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			}
 		}
 	}()
+	srv.Sites.Restore(ctx)
+	sock := serveSocket(srv)
 	go func() {
 		<-ctx.Done()
 		shut, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		_ = hs.Shutdown(shut)
 		_ = gs.Shutdown(shut)
+		if sock != nil {
+			_ = sock.Shutdown(shut)
+		}
 	}()
 	slog.Info("the agent is serving", "addr", hs.Addr, "version", version)
 	if err := hs.ListenAndServeTLS("", ""); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
 	return nil
+}
+
+// serveSocket serves the local socket for the editor extensions, group dev
+// (spec §12.20). Without it the agent still serves Iglu.
+func serveSocket(srv *agent.Server) *http.Server {
+	g, err := user.LookupGroup("dev")
+	if err != nil {
+		slog.Error("the editor socket is not served: there is no dev group", "error", err.Error())
+		return nil
+	}
+	gid, _ := strconv.Atoi(g.Gid)
+	l, err := agent.ListenSocket(agentapi.SocketPath, gid)
+	if err != nil {
+		slog.Error("the editor socket is not served", "error", err.Error())
+		return nil
+	}
+	hs := &http.Server{Handler: srv.Socket(), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		if err := hs.Serve(l); !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("the editor socket stopped", "error", err.Error())
+		}
+	}()
+	return hs
 }
 
 // enrol keeps trying until Iglu answers: the network may come up after the

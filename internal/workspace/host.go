@@ -11,6 +11,7 @@ import (
 	"net/http/httputil"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,15 +19,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// codeServerPort is where code-server listens in every igloo (D-123).
-const codeServerPort = 8080
-
 // ServeHTTP serves a workspace request that Route accepted.
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	short, rest, ok := s.Route(r)
+	short, app, rest, ok := s.Route(r)
 	if !ok {
 		s.page(w, http.StatusNotFound, notFound, nil)
 		return
@@ -41,10 +41,10 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.Set("Strict-Transport-Security", "max-age=31536000")
 	}
 	if rest == authPath {
-		s.exchange(w, r, short)
+		s.exchange(w, r, short, app)
 		return
 	}
-	ig, key, ok := s.visitor(r, short)
+	ig, key, ok := s.visitor(r, short, app)
 	if !ok {
 		s.page(w, http.StatusNotFound, notFound, nil)
 		return
@@ -53,11 +53,15 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.page(w, http.StatusServiceUnavailable, notRunning, s.about(ig))
 		return
 	}
-	if isUpgrade(r) && r.Header.Get("Origin") != s.origin(short) {
+	if !slices.Contains(AppsOf(ig), app) {
+		s.page(w, http.StatusNotFound, notFound, nil)
+		return
+	}
+	if isUpgrade(r) && r.Header.Get("Origin") != s.origin(site(short, app)) {
 		http.Error(w, "This connection must come from the workspace's own page.", http.StatusForbidden)
 		return
 	}
-	if why := s.refusal(r.Context(), ig, rest, r.URL.Query()); why != "" {
+	if why := s.refusal(r.Context(), ig, app, rest, r.URL.Query()); why != "" {
 		s.page(w, http.StatusForbidden, blocked, map[string]string{"Why": why})
 		return
 	}
@@ -73,12 +77,12 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.touch(r.Context(), ig)
 	}
 	r.URL.Path, r.URL.RawPath = rest, ""
-	s.Upstream(ig).ServeHTTP(w, r)
+	s.Upstream(ig, app).ServeHTTP(w, r)
 }
 
 // exchange burns a ticket from Open and gives the browser the workspace
 // cookie for it (spec §20, step 3).
-func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short string) {
+func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app string) {
 	ctx := r.Context()
 	q := store.New(s.pool)
 	now := s.Now()
@@ -92,7 +96,7 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short string)
 		return
 	}
 	ig, err := q.IglooByID(ctx, t.IglooID)
-	if err != nil || ig.ShortID.String != short || subtle.ConstantTimeCompare(t.AgentHash, hashOf(r.UserAgent())) != 1 {
+	if err != nil || ig.ShortID.String != short || t.App != app || subtle.ConstantTimeCompare(t.AgentHash, hashOf(r.UserAgent())) != 1 {
 		s.page(w, http.StatusNotFound, notFound, nil)
 		return
 	}
@@ -102,29 +106,56 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short string)
 	}
 	token, sum, err := secret()
 	if err == nil {
-		err = q.DeleteExpiredWorkspaceSessions(ctx, at(now))
+		err = s.endExpired(ctx, now)
 	}
 	if err == nil {
 		err = q.InsertWorkspaceSession(ctx, store.InsertWorkspaceSessionParams{
-			Hash: sum, UserID: t.UserID, SessionHash: t.SessionHash, IglooID: t.IglooID, ExpiresAt: at(now.Add(sessionLife)),
+			Hash: sum, UserID: t.UserID, SessionHash: t.SessionHash, IglooID: t.IglooID, ExpiresAt: at(now.Add(sessionLife)), App: app,
 		})
 	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	s.record(ctx, audit.Event{Actor: audit.Actor{UserID: t.UserID.String(), UserAgent: r.UserAgent()}, Action: "igloo.app.session_start", TargetType: "igloo",
+		TargetID: ig.ID.String(), Outcome: audit.Success, Details: map[string]any{"app": app, "until": now.Add(sessionLife)}})
+	at := site(short, app)
 	http.SetCookie(w, &http.Cookie{
-		Name: s.cookieName(short), Value: token, Path: "/", MaxAge: int(sessionLife.Seconds()),
+		Name: s.cookieName(at), Value: token, Path: "/", MaxAge: int(sessionLife.Seconds()),
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
-	http.Redirect(w, r, s.prefix(short)+"/", http.StatusSeeOther)
+	next := "/"
+	// Only a port preview's proxy path, never an address elsewhere.
+	if n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(r.URL.Query().Get("next"), "/proxy/"), "/")); err == nil && n >= 1 && n <= 65535 &&
+		r.URL.Query().Get("next") == previewPath(n) && app == "vscode" {
+		next = previewPath(n)
+	}
+	http.Redirect(w, r, s.prefix(at)+next, http.StatusSeeOther)
+}
+
+// endExpired deletes workspace sessions past their end and audits each
+// app session that ended (spec §12.15).
+// shortcut: they are swept at the next exchange, so the audit time can trail the session's end; "until" says when it ended.
+func (s *Service) endExpired(ctx context.Context, now time.Time) error {
+	ended, err := store.New(s.pool).DeleteExpiredWorkspaceSessions(ctx, at(now))
+	for _, e := range ended {
+		s.record(ctx, audit.Event{Actor: audit.Actor{UserID: e.UserID.String()}, Action: "igloo.app.session_end", TargetType: "igloo",
+			TargetID: e.IglooID.String(), Outcome: audit.Success, Details: map[string]any{"app": e.App, "until": e.ExpiresAt.Time, "reason": "expired"}})
+	}
+	return err
+}
+
+func (s *Service) record(ctx context.Context, e audit.Event) {
+	if s.Record != nil {
+		s.Record(ctx, e)
+	}
 }
 
 // visitor returns the igloo a workspace cookie lets its holder into: their
 // own, through a workspace session whose main session still lasts, checked
 // again every recheck interval.
-func (s *Service) visitor(r *http.Request, short string) (store.Igloo, []byte, bool) {
-	c, err := r.Cookie(s.cookieName(short))
+func (s *Service) visitor(r *http.Request, short, app string) (store.Igloo, []byte, bool) {
+	c, err := r.Cookie(s.cookieName(site(short, app)))
 	if err != nil {
 		return store.Igloo{}, nil, false
 	}
@@ -150,7 +181,7 @@ func (s *Service) visitor(r *http.Request, short string) (store.Igloo, []byte, b
 		s.mu.Unlock()
 	}
 	ig, err := store.New(s.pool).IglooByShortID(ctx, pgtype.Text{String: short, Valid: true})
-	if err != nil || ig.ID != v.iglooID || ig.OwnerID != v.userID {
+	if err != nil || ig.ID != v.iglooID || ig.OwnerID != v.userID || v.app != app {
 		return store.Igloo{}, nil, false
 	}
 	return ig, []byte(key), true
@@ -181,7 +212,7 @@ func (s *Service) check(ctx context.Context, key []byte) (*visit, error) {
 	if err != nil || session.UserID != row.UserID.String() {
 		return nil, pgx.ErrNoRows
 	}
-	return &visit{userID: row.UserID, iglooID: row.IglooID, checked: s.Now()}, nil
+	return &visit{userID: row.UserID, iglooID: row.IglooID, app: row.App, checked: s.Now()}, nil
 }
 
 func isUpgrade(r *http.Request) bool {
@@ -200,10 +231,10 @@ func lists(values []string, token string) bool {
 	return false
 }
 
-// CodeServer proxies to the igloo's code-server, HTTP and WebSocket, without
-// the browser's cookies or credentials (spec §20).
-func CodeServer(ig store.Igloo) http.Handler {
-	return proxyTo(&url.URL{Scheme: "http", Host: netip.AddrPortFrom(*ig.Ip, codeServerPort).String()}, ig)
+// Proxy proxies to the igloo's app on its port, HTTP and WebSocket, without
+// the browser's cookies or credentials (spec §20, §12.15).
+func Proxy(ig store.Igloo, app string) http.Handler {
+	return proxyTo(&url.URL{Scheme: "http", Host: netip.AddrPortFrom(*ig.Ip, uint16(agentapi.AppPorts[app])).String()}, ig) //nolint:gosec // fixed ports below 8090
 }
 
 func proxyTo(target *url.URL, ig store.Igloo) http.Handler {

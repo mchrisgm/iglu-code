@@ -4,6 +4,7 @@
 package agent
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -20,6 +21,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -31,10 +33,13 @@ type Server struct {
 	// Iglu is the only address calls are accepted from.
 	Iglu netip.Addr
 	// ControlHash is the hash of the control token Iglu was given at
-	// enrolment.
+	// enrolment, until POST /rotate replaces it.
 	ControlHash []byte
-	Version     string
-	Started     time.Time
+	// Dir is the agent's state directory, where /rotate keeps the new
+	// token and control hash.
+	Dir     string
+	Version string
+	Started time.Time
 	// Root is the file system whose usage /status reports.
 	Root string
 	Now  func() time.Time
@@ -46,6 +51,25 @@ type Server struct {
 	Git Git
 	// Journal reads the journal for GET /logs/stream.
 	Journal Journal
+	// Patch is how the security upgrade runs.
+	Patch Patcher
+	// Work is the folder "Move to new template" carries across.
+	Work Work
+	// Runtimes installs language versions from the runtime store.
+	Runtimes Runtimes
+	// Apps runs the workspace apps.
+	Apps Apps
+	// Broker relays a data credential request to Iglu with the agent's
+	// token, returning Iglu's status and body (spec §8.6).
+	Broker func(ctx context.Context, r agentapi.DataCredentialRequest) (status int, body []byte, err error)
+	// Sites serves hosted sites (spec §24).
+	Sites *Sites
+	// CodeQuality is where the firm's code-quality checks are written
+	// (agentapi.CodeQualityDir outside tests).
+	CodeQuality string
+	// HooksSpool is where the dispatcher notes blocked commits
+	// (agentapi.HooksSpool outside tests).
+	HooksSpool string
 	// ProcRoot and CgroupRoot are where /proc and the container's cgroup
 	// are mounted ("/proc" and "/sys/fs/cgroup" when empty; tests set them).
 	ProcRoot, CgroupRoot string
@@ -53,7 +77,10 @@ type Server struct {
 	// GET /ps measures over (tests).
 	StatsEvery, PsWindow time.Duration
 
-	locks lockState
+	locks  lockState
+	editor editorState
+	// control guards ControlHash, which /rotate replaces while calls run.
+	control sync.RWMutex
 }
 
 // Handler returns the agent's routes behind the address, token and
@@ -68,13 +95,31 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("POST /apply-config", s.applyConfig)
 	mux.HandleFunc("POST /apply-secrets", s.applySecrets)
+	mux.HandleFunc("POST /apply-data", s.applyData)
 	mux.HandleFunc("POST /clone", s.clone)
+	mux.HandleFunc("GET /pins", s.pins)
 	mux.HandleFunc("GET /disk-usage", s.diskUsage)
 	mux.HandleFunc("GET /logs/stream", s.logStream)
+	mux.HandleFunc("POST /patch", s.patch)
+	mux.HandleFunc("POST /runtimes/apply", s.applyRuntimes)
+	mux.HandleFunc("POST /apps/apply", s.applyApps)
+	mux.HandleFunc("POST /editor", s.setEditor)
+	mux.HandleFunc("POST /hooks/apply", s.applyHooks)
+	mux.HandleFunc("GET /work-archive", s.archive)
+	mux.HandleFunc("POST /work-archive", s.restore)
 	mux.HandleFunc("GET /stats/stream", s.statsStream)
 	mux.HandleFunc("GET /ps", s.ps)
+	mux.HandleFunc("POST /rotate", s.rotate)
+	mux.HandleFunc("GET /files", s.files)
+	mux.HandleFunc("GET /file", s.file)
+	mux.HandleFunc("GET /ports", s.listeningPorts)
+	mux.HandleFunc("POST /sites/apply", s.applySites)
+	mux.HandleFunc("POST /sites/snapshot", s.snapshot)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if reason := agentapi.Authorize(r, s.Iglu, s.ControlHash, s.Now()); reason != "" {
+		s.control.RLock()
+		hash := s.ControlHash
+		s.control.RUnlock()
+		if reason := agentapi.Authorize(r, s.Iglu, hash, s.Now()); reason != "" {
 			slog.Warn("a call to the agent was refused", "from", r.RemoteAddr, "path", r.URL.Path, "reason", reason)
 			http.Error(w, "refused", http.StatusUnauthorized)
 			return
@@ -88,6 +133,9 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	if s.Git.Run != nil {
 		st.Repos = s.Git.status(r.Context())
 	}
+	st.Apps = s.Apps.lastStates(r.Context())
+	st.KeptWorkingAt, st.EditorHash, st.HooksHash, st.HookBlocks = s.keptWorking(), s.editorHash(), s.hooksHash(), s.hookBlocks()
+	st.SecretEvents = s.secretEvents()
 	var fs syscall.Statfs_t
 	if err := syscall.Statfs(s.Root, &fs); err == nil {
 		bsize := uint64(fs.Bsize) //nolint:gosec // block sizes are positive
@@ -147,7 +195,7 @@ func writeFile(name string, data []byte) error { return writeMode(name, data, 0o
 // sees half of it.
 func writeMode(name string, data []byte, mode os.FileMode) error {
 	tmp := name + ".tmp"
-	if err := os.WriteFile(tmp, data, mode); err != nil {
+	if err := os.WriteFile(tmp, data, mode); err != nil { //nolint:gosec // G703: names are fixed paths, or a fixed folder and a slug agentapi checked
 		return err
 	}
 	if err := os.Chmod(tmp, mode); err != nil { // WriteFile's mode passes through the umask

@@ -7,13 +7,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/netip"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -25,10 +29,38 @@ type Agent interface {
 	Sync(ctx context.Context) error
 	Clone(ctx context.Context, req agentapi.CloneRequest) (agentapi.Cloned, error)
 	ApplySecrets(ctx context.Context, s agentapi.Secrets) error
+	// ApplyData writes the attached data sources' connection files (spec §8.6).
+	ApplyData(ctx context.Context, d agentapi.Data) error
 	DiskUsage(ctx context.Context) (agentapi.DiskUsage, error)
 	LogStream(ctx context.Context, unit string, since time.Time, follow bool, fn func(agentapi.LogLine) error) error
+	// Patch runs the security upgrade (spec §12.7).
+	Patch(ctx context.Context) (agentapi.Patched, error)
+	// WorkArchive and RestoreWork carry the work folder for "Move to new
+	// template" (spec §12.7).
+	WorkArchive(ctx context.Context) (io.ReadCloser, int64, error)
+	RestoreWork(ctx context.Context, tar io.Reader) (agentapi.Restored, error)
+	// ApplyRuntimes installs language versions from the runtime store
+	// (spec §12.22).
+	ApplyRuntimes(ctx context.Context, req agentapi.RuntimesRequest) (agentapi.RuntimesApplied, error)
+	// ApplyApps runs the igloo's workspace apps (spec §12.15).
+	ApplyApps(ctx context.Context, req agentapi.AppsRequest) (agentapi.AppsApplied, error)
+	// SetEditor tells the editor extensions about the igloo (spec §12.20).
+	SetEditor(ctx context.Context, info agentapi.EditorInfo) error
+	// ApplyHooks writes the firm's code-quality checks (spec §12.21).
+	ApplyHooks(ctx context.Context, req agentapi.HooksRequest) error
+	// Pins reads every repository's pins again (spec §12.22).
+	Pins(ctx context.Context) (agentapi.Pins, error)
 	StatsStream(ctx context.Context, fn func(agentapi.StatsSample) error) error
 	Processes(ctx context.Context) (agentapi.Processes, error)
+	// Rotate gives the agent a new agent token and control token (§12.3).
+	Rotate(ctx context.Context, creds agentapi.Credentials) error
+	// Files and File read the dev user's home for the viewer (§15.2).
+	Files(ctx context.Context, path string) (agentapi.Listing, error)
+	File(ctx context.Context, path string) (agentapi.FileContent, error)
+	// ListeningPorts and ApplySites serve hosted sites (spec §24.1, §24.2).
+	ListeningPorts(ctx context.Context) (agentapi.Ports, error)
+	ApplySites(ctx context.Context, req agentapi.SitesRequest) (agentapi.SitesApplied, error)
+	SnapshotFolder(ctx context.Context, req agentapi.SnapshotRequest) (io.ReadCloser, error)
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the
@@ -44,7 +76,7 @@ func DialAgent(addr netip.AddrPort, pin, control string) Agent {
 // checks the agent answers through its pinned certificate, records the
 // agent's version, takes the base snapshot and marks the igloo running.
 // The chosen repositories are cloned after the snapshot, in status cloning.
-// shortcut: only the agent configuration and repos are pushed; registries,
+// shortcut: only the agent configuration, language versions and repos are pushed; registries,
 // secrets, data, sites, settings sync and repo setup steps come with their
 // own features (§9, §12.10, §8.6, §24, §26, §11.1), each adding a step here.
 func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) error {
@@ -70,11 +102,31 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 	if err != nil {
 		return err
 	}
+	err = b.do(ctx, "apps", "Starting the workspace apps", func() error {
+		return svc.applyApps(ctx, row.ID, agent, row.SettingsJson, true, agentapi.Status{})
+	})
+	if err != nil {
+		return err
+	}
 	err = b.do(ctx, "secrets", "Delivering secrets", func() error {
 		return svc.applySecrets(ctx, row.ID, row.OwnerID, agent, row.SettingsJson)
 	})
 	if err != nil {
 		return err
+	}
+
+	// Before the base snapshot, so Reset keeps the languages.
+	var chosen map[string]runtimes.Choice
+	if err := json.Unmarshal(row.RuntimesJson, &chosen); err != nil {
+		return fmt.Errorf("the igloo's language versions cannot be read: %w", err)
+	}
+	if len(chosen) > 0 {
+		err = b.do(ctx, "runtimes", "Installing languages", func() error {
+			return svc.applyRuntimes(ctx, row.ID, agent, chosen)
+		})
+		if err != nil {
+			return err
+		}
 	}
 
 	vmid := int(row.Vmid.Int32)
@@ -92,7 +144,17 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 	if err := json.Unmarshal(row.RepoRefsJson, &refs); err != nil {
 		return fmt.Errorf("the igloo's repositories cannot be read: %w", err)
 	}
-	if len(refs) > 0 {
+	if row.MovedFrom.Valid {
+		// The repositories come with the work folder, so none is cloned.
+		err = b.do(ctx, "move", "Copying your work folder", func() error {
+			return svc.moveWork(ctx, row.ID, row.OwnerID, row.Name, row.MovedFrom, agent, func(detail string) error {
+				return store.New(svc.pool).SetIglooDetail(ctx, store.SetIglooDetailParams{ID: row.ID, Status: b.status, Detail: detail})
+			})
+		})
+		if err != nil {
+			return err
+		}
+	} else if len(refs) > 0 {
 		if err := b.move(ctx, "cloning"); err != nil {
 			return err
 		}
@@ -109,6 +171,44 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 		}
 	}
 	return b.move(ctx, "running")
+}
+
+// applyRuntimes installs the chosen versions, each the default of its
+// language, and records them (spec §12.22). A version blocked or withdrawn
+// since it was chosen is left out, and logged.
+func (s *Service) applyRuntimes(ctx context.Context, id pgtype.UUID, agent Agent, chosen map[string]runtimes.Choice) error {
+	q := store.New(s.pool)
+	all, err := q.InstallableRuntimes(ctx)
+	if err != nil {
+		return err
+	}
+	req := agentapi.RuntimesRequest{Runtimes: []agentapi.Runtime{}, Defaults: map[string]string{}}
+	for lang, c := range chosen {
+		i := slices.IndexFunc(all, func(r store.InstallableRuntimesRow) bool { return r.Lang == lang && r.Version == c.Version })
+		if i < 0 {
+			slog.WarnContext(ctx, "a chosen language version is no longer offered", "event", "runtime.skipped", "igloo_id", id.String(), "lang", lang, "version", c.Version)
+			continue
+		}
+		req.Runtimes = append(req.Runtimes, agentapi.Runtime{Lang: lang, Version: c.Version, SHA256: all[i].Sha256})
+		req.Defaults[lang] = c.Version
+	}
+	if len(req.Runtimes) == 0 {
+		return nil
+	}
+	got, err := agent.ApplyRuntimes(ctx, req)
+	if err != nil {
+		return err
+	}
+	if len(got.NoKernel) > 0 {
+		slog.WarnContext(ctx, "some language versions have no Jupyter kernel", "event", "runtime.no_kernel", "igloo_id", id.String(), "runtimes", got.NoKernel)
+	}
+	for _, r := range req.Runtimes {
+		err := q.RecordIglooRuntime(ctx, store.RecordIglooRuntimeParams{IglooID: id, Lang: r.Lang, Version: r.Version, Source: chosen[r.Lang].Source})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // applyConfig pushes the configuration the igloo's settings call for to its

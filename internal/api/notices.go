@@ -15,6 +15,9 @@ func (s *Server) tell(ctx context.Context, users []string, n notify.Notice) {
 	if s.notify == nil || len(users) == 0 {
 		return
 	}
+	if rp, ok := ctx.Value(replayKey{}).(replay); ok && rp.trial {
+		return // a change being tried, then undone: nobody is told
+	}
 	if _, err := s.notify.Send(ctx, users, n); err != nil {
 		slog.ErrorContext(ctx, "notice not sent", "event", "notify.failed", "kind", n.Kind, "error", err.Error())
 	}

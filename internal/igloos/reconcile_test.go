@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"net/netip"
 	"reflect"
 	"slices"
 	"strings"
@@ -14,10 +15,14 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/metrics/metricstest"
+	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 )
 
@@ -311,7 +316,7 @@ func TestPersonalSecretsReachTheirIgloosAndFollowChanges(t *testing.T) {
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	want := []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "md"}, {Name: "MY_PEM", Value: "pem", File: true}, {Name: "MY_TOKEN", Value: "mine"}}
+	want := []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "md"}, {Name: "MY_PEM", Value: "pem", File: true, Personal: true}, {Name: "MY_TOKEN", Value: "mine", Personal: true}}
 	if len(d.secrets) != 1 || !slices.Equal(d.secrets[0].Secrets, want) {
 		t.Fatalf("delivered %+v", d.secrets)
 	}
@@ -328,7 +333,7 @@ func TestPersonalSecretsReachTheirIgloosAndFollowChanges(t *testing.T) {
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.secrets) != 2 || !slices.Contains(d.secrets[1].Secrets, agentapi.Secret{Name: "MY_TOKEN", Value: "mine-2"}) {
+	if len(d.secrets) != 2 || !slices.Contains(d.secrets[1].Secrets, agentapi.Secret{Name: "MY_TOKEN", Value: "mine-2", Personal: true}) {
 		t.Fatalf("after the rotation %+v", d.secrets)
 	}
 
@@ -385,5 +390,120 @@ func TestReconcileTellsTheOwnerOnceOfANewerTemplate(t *testing.T) {
 	}
 	if count() != 1 {
 		t.Errorf("%d update notices, want 1", count())
+	}
+}
+
+// dataRules lets the owner read the "warehouse" source without asking, or
+// nothing once it is false.
+type dataRules struct{ on *bool }
+
+func (d dataRules) For(context.Context, string) (map[string]entitlements.Field, error) {
+	if !*d.on {
+		return nil, nil
+	}
+	return map[string]entitlements.Field{"data.data_access": {Steps: []entitlements.Step{{Layer: entitlements.LayerGrant, Policy: "Data",
+		Value: json.RawMessage(`[{"source": "slug:warehouse", "mode": "read", "auth_mode": "user_password"},
+			{"source": "slug:prices", "mode": "read", "auth_mode": "anonymous"}]`)}}}}, nil
+}
+
+func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, agent, r := f.running(t, generous)
+	vmid := f.vmidOf(t, id)
+	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
+	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
+	src, err := catalog.Create(ctx, "warehouse", datasources.Draft{Name: "Warehouse", Type: "postgres", Environment: "uat", Classification: "internal",
+		Owners: []string{f.owner}, Config: datasources.Config{Host: "10.20.1.5", Database: "w"}, AuthModes: []string{"user_password"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := access.Attach(ctx, id.String(), src, datasources.Use{Mode: "read", AuthMode: "user_password"}); err != nil {
+		t.Fatal(err)
+	}
+	prices, err := catalog.Create(ctx, "prices", datasources.Draft{Name: "Prices", Type: "http_api", Environment: "uat", Classification: "internal",
+		Owners: []string{f.owner}, Config: datasources.Config{BaseURLs: []string{"https://prices.firm.example/v1", "https://ticks.firm.example:8443/"}, AuthStyle: "none"},
+		AuthModes: []string{"anonymous"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := access.Attach(ctx, id.String(), prices, datasources.Use{Mode: "read", AuthMode: "anonymous"}); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	r.Data = &datasources.Delivery{Allowed: allowed,
+		Checker: &datasources.Checker{Catalog: catalog, Access: access, Fields: dataRules{&on}, Decode: func(string, any) error { return nil }}}
+	var flushed []hostapi.Flows
+	r.Flush = func(_ context.Context, _ string, fl hostapi.Flows) error { flushed = append(flushed, fl); return nil }
+	dataRule := func() *proxmox.Rule {
+		rules, _ := f.fake.FirewallRules(ctx, "pve-mock", vmid)
+		for _, x := range rules {
+			if network.IsData(x) {
+				return &x
+			}
+		}
+		return nil
+	}
+
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if x := dataRule(); x == nil || x.Dest != "10.20.1.5" || x.Dport != "5432" || x.Type != "out" {
+		t.Fatalf("the data rule %+v", x)
+	}
+	// An HTTPS API goes through the egress proxy, not the firewall.
+	if hosts, err := r.Data.Checker.Proxied(ctx, id.String()); err != nil || !slices.Equal(hosts, []string{"prices.firm.example", "ticks.firm.example:8443"}) {
+		t.Errorf("proxied %v %v", hosts, err)
+	}
+	if got := f.fixes(t, id); slices.Contains(got, "firewall") || slices.Contains(got, "data") {
+		t.Errorf("opening attached data is not drift: %v", got)
+	}
+	// The agent writes the connection files, once while nothing changes.
+	if len(agent.data) != 1 || len(agent.data[0].Sources) != 2 {
+		t.Fatalf("data sent %+v", agent.data)
+	}
+	ws := agent.data[0].Sources
+	if w := ws[slices.IndexFunc(ws, func(x agentapi.DataSource) bool { return x.Slug == "warehouse" })]; w.Host != "10.20.1.5" || w.Port != 5432 || w.Mode != "read" || w.AuthMode != "user_password" || w.Settings["sslmode"] != "verify-full" {
+		t.Errorf("warehouse file %+v", w)
+	}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(agent.data) != 1 {
+		t.Errorf("unchanged data sent again: %d", len(agent.data))
+	}
+	// The gateway forwards to the address; an entry added by hand stays.
+	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 1 || set[0] != (proxmox.IPSetEntry{CIDR: "10.20.1.5", Comment: "iglu:data"}) {
+		t.Errorf("iglu_services %+v", set)
+	}
+	if err := f.fake.AddToIPSet(ctx, ServicesIPSet, proxmox.IPSetEntry{CIDR: "10.30.0.0/24", Comment: "by hand"}); err != nil {
+		t.Fatal(err)
+	}
+
+	on = false // the rule behind the attachment is gone
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if x := dataRule(); x != nil {
+		t.Errorf("the rule stayed: %+v", x)
+	}
+	if hosts, err := r.Data.Checker.Proxied(ctx, id.String()); err != nil || len(hosts) != 0 {
+		t.Errorf("proxied after %v %v", hosts, err)
+	}
+	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 1 || set[0].CIDR != "10.30.0.0/24" {
+		t.Errorf("iglu_services after %+v", set)
+	}
+	if n := len(agent.data); n != 2 || len(agent.data[1].Sources) != 0 {
+		t.Errorf("the files were not removed: %+v", agent.data)
+	}
+	if len(flushed) != 1 || flushed[0].Target != "10.20.1.5" || flushed[0].Port != 5432 || flushed[0].Protocol != "tcp" {
+		t.Errorf("flows ended %+v", flushed)
+	}
+	if got := f.fixes(t, id); !slices.Contains(got, "data") {
+		t.Errorf("fixes %v", got)
+	}
+	at, err := access.Attachments(ctx, id.String())
+	if err != nil || len(at) != 2 || at[0].Status != "expired" || at[1].Status != "expired" {
+		t.Errorf("attachment %+v %v", at, err)
 	}
 }

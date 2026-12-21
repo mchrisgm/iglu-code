@@ -94,7 +94,11 @@ SELECT sqlc.embed(i), c.name AS campaign_name, c.due_at, c.status AS campaign_st
        u.last_login_at,
        (SELECT max(gi.last_active_at) FROM igloos gi WHERE gi.owner_id = i.user_id)::timestamptz AS last_igloo_activity_at,
        coalesce((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'version', p.version) ORDER BY p.name)
-                 FROM group_policies gp JOIN policies p ON p.id = gp.policy_id WHERE gp.group_id = i.group_id), '[]')::jsonb AS group_policies
+                 FROM group_policies gp JOIN policies p ON p.id = gp.policy_id WHERE gp.group_id = i.group_id), '[]')::jsonb AS group_policies,
+       coalesce((SELECT coalesce(cu.display_name, 'someone') || ', across ' || b.name
+                 FROM barrier_crossings bc JOIN barriers b ON b.id = bc.barrier_id
+                 LEFT JOIN users cu ON cu.id::text = bc.counterpart_json->>'id'
+                 WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id), '')::text AS crossing_detail
 FROM access_review_items i
 JOIN access_review_campaigns c ON c.id = i.campaign_id
 LEFT JOIN groups g ON g.id = i.group_id
@@ -105,6 +109,9 @@ WHERE (sqlc.narg(campaign)::uuid IS NULL OR i.campaign_id = sqlc.narg(campaign):
   AND (sqlc.narg(item)::uuid IS NULL OR i.id = sqlc.narg(item)::uuid)
   AND (sqlc.narg(reviewer)::uuid IS NULL OR (c.status = 'open'
        AND i.user_id IS DISTINCT FROM sqlc.narg(reviewer)::uuid
+       -- Neither person in a crossing reviews it.
+       AND NOT EXISTS (SELECT 1 FROM barrier_crossings bc WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id
+                       AND bc.counterpart_json->>'id' = sqlc.narg(reviewer)::uuid::text)
        AND (i.reviewer_id = sqlc.narg(reviewer)::uuid OR i.reviewer_id IS NULL AND i.reviewer_pool = ANY (@pools::text[]))))
 ORDER BY c.due_at, g.name NULLS LAST, u.display_name, i.subject_type, i.id;
 
@@ -146,3 +153,14 @@ UPDATE grants SET expires_at = greatest(now(), created_at + interval '1 millisec
 
 -- name: IsGroupOwner :one
 SELECT EXISTS (SELECT 1 FROM group_owners WHERE group_id = @group_id AND user_id = @user_id);
+
+-- name: ReviewCrossings :many
+-- The wall crossings in force, for a campaign over everything (spec §13.3).
+SELECT id, user_id FROM barrier_crossings WHERE status = 'approved' AND expires_at > now() ORDER BY created_at;
+
+-- name: CrossingCounterpart :one
+SELECT coalesce(counterpart_json->>'id', '')::text FROM barrier_crossings WHERE id::text = @id::text;
+
+-- name: RevokeReviewedCrossing :execrows
+UPDATE barrier_crossings SET status = 'revoked', decided_at = now(), decision_note = 'Removed in an access review.'
+WHERE id::text = @id::text AND status = 'approved';

@@ -53,6 +53,8 @@ type fakeEntra struct {
 	tokenErr      string     // the OAuth error the token endpoint answers; default invalid_grant
 	adoForm       url.Values // the last refresh asking for Azure DevOps
 	adoFail       bool       // Azure DevOps refreshes answer consent_required
+	resForm       url.Values // the last refresh asking for a data source's resource
+	resFail       bool       // resource refreshes answer consent_required
 	down          atomic.Bool
 }
 
@@ -97,6 +99,16 @@ func newFake(t *testing.T) *fakeEntra {
 				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "ado-at", "refresh_token": "rt-ado", "token_type": "Bearer", "expires_in": 3600})
+			return
+		}
+		if strings.HasSuffix(r.PostForm.Get("scope"), "/.default offline_access") {
+			f.resForm = r.PostForm
+			if f.resFail {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"invalid_grant","suberror":"consent_required","error_description":"AADSTS65001: The user or administrator has not consented."}`))
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "res-at", "refresh_token": "rt-res", "token_type": "Bearer", "expires_in": 3600})
 			return
 		}
 		if r.PostForm.Get("grant_type") == "refresh_token" {
@@ -560,5 +572,23 @@ func TestReadyFetchesTheSigningKeys(t *testing.T) {
 	f.down.Store(true)
 	if err := p.Ready(t.Context()); err == nil {
 		t.Error("Ready with Microsoft down = nil")
+	}
+}
+
+func TestResourceTokenRedeemsTheRefreshTokenForTheSourcesScope(t *testing.T) {
+	f := newFake(t)
+	got, err := f.provider().ResourceToken(context.Background(), "rt-alice", "https://database.windows.net/.default")
+	if err != nil || got.AccessToken != "res-at" || got.RefreshToken != "rt-res" || time.Until(got.AccessExpiry) < 50*time.Minute {
+		t.Fatalf("ResourceToken = %+v, %v; want the resource's token and the newest refresh token", got, err)
+	}
+	for key, want := range map[string]string{"grant_type": "refresh_token", "refresh_token": "rt-alice", "scope": "https://database.windows.net/.default offline_access", "client_id": clientID, "client_secret": "s3cret"} {
+		if f.resForm.Get(key) != want {
+			t.Errorf("resource request %s = %q, want %q", key, f.resForm.Get(key), want)
+		}
+	}
+	// No consent: an error that keeps only Microsoft's error number.
+	f.resFail = true
+	if _, err := f.provider().ResourceToken(context.Background(), "rt-alice", "https://database.windows.net/.default"); err == nil || !strings.Contains(err.Error(), "AADSTS65001") || strings.Contains(err.Error(), "consented") {
+		t.Fatalf("ResourceToken without consent = %v; want an error naming AADSTS65001 only", err)
 	}
 }

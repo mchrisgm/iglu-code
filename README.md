@@ -75,10 +75,16 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_BASE_URL` | none (required, except in mock mode) | The address people open Iglu at, such as `https://iglu.firm.example`: scheme and host only. It must be HTTPS. Sign-in providers send people back to addresses under it. |
 | `IGLU_ENTRA_CLIENT_SECRET` | none | The client secret of Iglu's Microsoft Entra app registration. See [Sign in with Microsoft](docs/admin/sign-in-microsoft.md). |
 | `IGLU_GITHUB_CLIENT_SECRET` | none | The client secret of the firm's GitHub App. See [Sign in with GitHub](docs/admin/sign-in-github.md). Your GitHub organisation should require two-factor authentication and SAML single sign-on. |
+| `IGLU_HOSTD_NODES` | none | Each Proxmox node's `iglu-hostd`: `node=management IP` pairs separated by commas, such as `pve1=10.0.10.11,pve2=10.0.10.12`. Needed for network drives and for ending open data connections. See [iglu-hostd](docs/admin/iglu-hostd.md#connecting-iglu). |
+| `IGLU_HOSTD_CA`, `IGLU_HOSTD_CERT`, `IGLU_HOSTD_KEY` | none | Paths to `ca.crt`, `iglu.crt` and `iglu.key` from `scripts/install-hostd.sh`; required with `IGLU_HOSTD_NODES`. |
+| `IGLU_DATA_AWS_ACCESS_KEY_ID`, `IGLU_DATA_AWS_SECRET_ACCESS_KEY` | none | Iglu's own AWS (or S3-compatible) key, used to assume the role of an `s3` data source that names `role_arn` and no service account. See [Data sources](docs/admin/data-sources.md#credentials-for-igloos). |
 | `IGLU_PVE_TOKEN_SECRET` | none | The secret of the Proxmox API token named in `cluster.pve_token_id`. Needed once `cluster.pve_url` is set. See [Proxmox](docs/admin/proxmox.md). |
+| `IGLU_FORENSIC_EXPORT_PATH` | none (mock mode: a folder in the temporary directory) | Where forensic bundles of quarantined igloos are written on the Iglu host. Put it on an encrypted volume. Unset, exports are refused. See [Operations](docs/admin/operations.md#quarantine). |
 | `IGLU_SUBNET`, `PVE_BRIDGE`, `IGLU_GATEWAY_IP`, `INTERNAL_LISTENER_IP`, `IGLU_DNS` | see [Igloo network](docs/admin/network.md) | Seed the `network.*` igloo network settings at the first start. |
 | `PVE_URL`, `PVE_TOKEN_ID`, `PVE_VERIFY_TLS`, `PVE_CA_BUNDLE`, `PVE_STORAGE`, `PVE_POOL`, `PVE_VMID_RANGE` | see [Proxmox](docs/admin/proxmox.md) | Seed the `cluster.pve_*` settings at the first start. |
+| `RUNTIME_STORE_DIR` | empty | Seeds `runtimes.store_dir` at the first start: the folder, on encrypted storage, where imported language and tool versions are kept. See [Languages and runtimes](docs/admin/runtimes.md). |
 | `VULN_BLOCK_SEVERITY` | `critical` | Seeds `templates.vuln_block_severity` at the first start: the severity at which a fixable finding in a template scan deprecates the version. See [Template versions](docs/admin/templates.md). |
+| `MIGRATE_MAX_GB` | `20` | Seeds `igloos.migrate_max_gb` at the first start: the largest work folder, in GB, that "Move to new template" copies to the new igloo. See [Template versions](docs/admin/templates.md#move-to-new-template). |
 | `ROLE_MAP` | none | Gives built-in roles to Microsoft Entra groups at the first start: comma-separated `role=group object ID` entries, such as `admin=0f1e2d3c-…`. Read once; after that roles are managed in Iglu. See [Roles and admins](docs/admin/roles.md). In mock mode it defaults to the demo cast's roles. |
 | `ADMIN_UPN_PATTERN` | none | Seeds the admin account rule (`admins.admin_upn_pattern`) at the first start: a regular expression that a Microsoft sign-in name must match for its roles to count, such as `^adm-.*@firm\.com$`. See [Roles and admins](docs/admin/roles.md). |
 | `ADMIN_SESSION_HOURS` | `4` | Seeds `admins.admin_session_hours` at the first start: how long a session that holds a role lasts. See [Roles and admins](docs/admin/roles.md). |
@@ -95,6 +101,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `AUDIT_ARCHIVE_DIR` | none | An absolute path to an existing folder for audit archive files. Unset, old audit events are kept forever. Back this folder up: it is the only copy of purged events. See [Audit log](docs/admin/audit.md). |
 | `IGLU_WORKSPACE_DOMAIN` | none (required, except in mock mode and with `IGLU_ALLOW_INSECURE_DEV`) | The domain igloos' workspaces are served under, such as `ws.iglu.firm.example`: each igloo opens at `https://<short id>.ws.iglu.firm.example/`. It needs a wildcard DNS record (`*.ws.iglu.firm.example`) pointing at Iglu's reverse proxy and a wildcard TLS certificate for it. Keep it off the main address's cookie scope: not a parent of `IGLU_BASE_URL`'s host. See [Workspaces](docs/admin/workspaces.md). |
 | `IGLU_ALLOW_PATH_WORKSPACES` | off | `1` serves workspaces at `/w/<short id>/` on Iglu's own address instead. Only with `IGLU_MOCK=1` or `IGLU_ALLOW_INSECURE_DEV=1`: a workspace on the main origin runs its JavaScript next to Iglu's, so it could call Iglu's API as you. Never with real users or data. |
+| `IGLU_SHORT_NAME_ADDR` | none | Where Iglu listens on plain HTTP for bare site names, such as `:80` on the internal interface. It only redirects `http://myriskapp/` to `https://myriskapp.<web zone>/`. Unset, short names are not served. See [Hosted sites](docs/admin/hosting.md#short-names). |
 | `IGLU_ALLOW_INSECURE_DEV` | off | `1` accepts a plain-HTTP `IGLU_BASE_URL`. For local development only, never with real users or data. |
 | `IGLU_MOCK` | off | `1` simulates every external system (identity provider, Proxmox, source control and the rest). For demos and tests only, never with real users or data. |
 | `IGLU_TEST_DATABASE_URL` | the compose database | Tests only. A Postgres server on which the tests may create and drop databases. |
@@ -105,7 +112,8 @@ it, run `make generate`; a test fails if the code and that file disagree.
 `iglu-admin breakglass setup|enable|disable` ([Break-glass account](docs/admin/break-glass.md)),
 `iglu-admin rotate-keys` ([Encryption keys](docs/admin/encryption-keys.md)),
 `iglu-admin verify-audit-archive FILE...` ([Audit log](docs/admin/audit.md)),
-`iglu-admin status post` ([Status page](docs/admin/status-page.md#a-copy-that-outlives-iglu)), and
+`iglu-admin status post` ([Status page](docs/admin/status-page.md#a-copy-that-outlives-iglu)),
+`iglu-admin emergency-stop` ([Operations](docs/admin/operations.md#from-the-host)), and
 `iglu-admin template register` and `iglu-admin internal-ca`
 ([Proxmox](docs/admin/proxmox.md#templates-and-enrolment)).
 
@@ -294,6 +302,12 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `defaults.dialog` | Pre-selected dialog values | advisory |
 <!-- control-table:end -->
 
+Secret scanning is one of the advisory ones: the hooks in the igloo catch a secret before it
+is committed or pushed, but `git commit --no-verify` skips them. Turn on
+[GitHub push protection](https://docs.github.com/en/code-security/secret-scanning/push-protection-for-repositories-and-organizations)
+and Azure DevOps secret scanning (GitHub Advanced Security for Azure DevOps) as the hard
+control. See [Secret scanning](docs/admin/secret-scanning.md).
+
 ## Network limits
 
 Igloos reach the outside only through Iglu's egress proxy, and an igloo gateway that
@@ -309,6 +323,10 @@ and the check that proves an igloo cannot reach an internal address it was not g
   `network.igloo_dns`, which should answer public names and only the internal names of
   data sources, and the proxy refuses any name that resolves to an internal address.
   Nothing reads the queries themselves, so data could leave in DNS lookups.
+- **Hosted sites are for the firm's network only.** The web zone (`hosting.web_zone`)
+  must exist only in internal DNS and must never be published or forwarded by an
+  internet-facing proxy. `scripts/verify-network.sh edge <address>`, run from outside,
+  checks that no site answers. See [Hosted sites](docs/admin/hosting.md).
 - **SSH to git hosts is blocked.** Igloos clone and push over HTTPS only.
 - **An allowed domain can still carry data out.** Anything an igloo may reach, such as
   a code host or a package registry, can be used to send data the firm did not mean to

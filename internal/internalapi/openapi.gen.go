@@ -9,11 +9,135 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
 	"github.com/oapi-codegen/runtime"
 )
+
+// Defines values for DataAuthMode.
+const (
+	Anonymous    DataAuthMode = "anonymous"
+	EntraToken   DataAuthMode = "entra_token"
+	Service      DataAuthMode = "service"
+	UserPassword DataAuthMode = "user_password"
+)
+
+// Valid indicates whether the value is a known member of the DataAuthMode enum.
+func (e DataAuthMode) Valid() bool {
+	switch e {
+	case Anonymous:
+		return true
+	case EntraToken:
+		return true
+	case Service:
+		return true
+	case UserPassword:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DataCredentialIssueMode.
+const (
+	Read      DataCredentialIssueMode = "read"
+	ReadWrite DataCredentialIssueMode = "read_write"
+)
+
+// Valid indicates whether the value is a known member of the DataCredentialIssueMode enum.
+func (e DataCredentialIssueMode) Valid() bool {
+	switch e {
+	case Read:
+		return true
+	case ReadWrite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DataSourceType.
+const (
+	Adls        DataSourceType = "adls"
+	AzureBlob   DataSourceType = "azure_blob"
+	Databricks  DataSourceType = "databricks"
+	HttpApi     DataSourceType = "http_api"
+	Mssql       DataSourceType = "mssql"
+	Mysql       DataSourceType = "mysql"
+	Nfs         DataSourceType = "nfs"
+	OdbcGeneric DataSourceType = "odbc_generic"
+	Oracle      DataSourceType = "oracle"
+	Postgres    DataSourceType = "postgres"
+	S3          DataSourceType = "s3"
+	Smb         DataSourceType = "smb"
+	Snowflake   DataSourceType = "snowflake"
+)
+
+// Valid indicates whether the value is a known member of the DataSourceType enum.
+func (e DataSourceType) Valid() bool {
+	switch e {
+	case Adls:
+		return true
+	case AzureBlob:
+		return true
+	case Databricks:
+		return true
+	case HttpApi:
+		return true
+	case Mssql:
+		return true
+	case Mysql:
+		return true
+	case Nfs:
+		return true
+	case OdbcGeneric:
+		return true
+	case Oracle:
+		return true
+	case Postgres:
+		return true
+	case S3:
+		return true
+	case Smb:
+		return true
+	case Snowflake:
+		return true
+	default:
+		return false
+	}
+}
+
+// DataAuthMode How a source's connections authenticate (spec §8.2). Kerberos is not offered.
+type DataAuthMode string
+
+// DataCredentialIssue What the data broker gives an igloo for one source (spec §8.6).
+type DataCredentialIssue struct {
+	AccessKeyId *string `json:"access_key_id,omitempty"`
+
+	// AuthMode How a source's connections authenticate (spec §8.2). Kerberos is not offered.
+	AuthMode DataAuthMode `json:"auth_mode"`
+
+	// ExpiresAt When the helper must ask again; it keeps the value in tmpfs until then or until the igloo stops.
+	ExpiresAt       time.Time               `json:"expires_at"`
+	Mode            DataCredentialIssueMode `json:"mode"`
+	Password        *string                 `json:"password,omitempty"`
+	SecretAccessKey *string                 `json:"secret_access_key,omitempty"`
+	SessionToken    *string                 `json:"session_token,omitempty"`
+	Source          string                  `json:"source"`
+
+	// Token An access token (entra_token) or an API token.
+	Token    *string        `json:"token,omitempty"`
+	Type     DataSourceType `json:"type"`
+	Username *string        `json:"username,omitempty"`
+}
+
+// DataCredentialIssueMode defines model for DataCredentialIssue.Mode.
+type DataCredentialIssueMode string
+
+// DataSourceType defines model for DataSourceType.
+type DataSourceType string
 
 // EnrolRequest defines model for EnrolRequest.
 type EnrolRequest struct {
@@ -59,11 +183,23 @@ type GitCredentialRequest struct {
 	Protocol string `json:"protocol"`
 }
 
+// IssueDataCredentialJSONBody defines body for IssueDataCredential for application/json ContentType.
+type IssueDataCredentialJSONBody struct {
+	// Purpose What the helper needs it for, such as connect, env or aws-credentials.
+	Purpose string `json:"purpose"`
+
+	// Source The source's slug.
+	Source string `json:"source"`
+}
+
 // GitCredentialParams defines parameters for GitCredential.
 type GitCredentialParams struct {
 	// Authorization Bearer and the igloo's agent token.
 	Authorization string `json:"Authorization"`
 }
+
+// IssueDataCredentialJSONRequestBody defines body for IssueDataCredential for application/json ContentType.
+type IssueDataCredentialJSONRequestBody IssueDataCredentialJSONBody
 
 // EnrolIglooJSONRequestBody defines body for EnrolIgloo for application/json ContentType.
 type EnrolIglooJSONRequestBody = EnrolRequest
@@ -73,12 +209,18 @@ type GitCredentialJSONRequestBody = GitCredentialRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// IssueDataCredential The data broker hands an igloo the credential of an attached source.
+	// (POST /internal/data-credential)
+	IssueDataCredential(w http.ResponseWriter, r *http.Request)
 	// EnrolIgloo A new igloo's agent enrols and gets its token.
 	// (POST /internal/enrol)
 	EnrolIgloo(w http.ResponseWriter, r *http.Request)
 	// GitCredential An igloo's git credential helper asks for a short-lived token.
 	// (POST /internal/git-credential)
 	GitCredential(w http.ResponseWriter, r *http.Request, params GitCredentialParams)
+	// GetRuntimeArtifact An igloo's agent downloads a runtime artifact from the runtime store.
+	// (GET /internal/runtimes/{sha256})
+	GetRuntimeArtifact(w http.ResponseWriter, r *http.Request, sha256 string)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -89,6 +231,20 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// IssueDataCredential operation middleware
+func (siw *ServerInterfaceWrapper) IssueDataCredential(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.IssueDataCredential(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // EnrolIgloo operation middleware
 func (siw *ServerInterfaceWrapper) EnrolIgloo(w http.ResponseWriter, r *http.Request) {
@@ -140,6 +296,32 @@ func (siw *ServerInterfaceWrapper) GitCredential(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GitCredential(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRuntimeArtifact operation middleware
+func (siw *ServerInterfaceWrapper) GetRuntimeArtifact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "sha256" -------------
+	var sha256 string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "sha256", r.PathValue("sha256"), &sha256, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "sha256", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRuntimeArtifact(w, r, sha256)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -271,11 +453,77 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/enrol", wrapper.EnrolIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/git-credential", wrapper.GitCredential)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/data-credential", wrapper.IssueDataCredential)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/internal/runtimes/{sha256}", wrapper.GetRuntimeArtifact)
 
 	return m
 }
 
 type ErrorJSONResponse Error
+
+type IssueDataCredentialRequestObject struct {
+	Body *IssueDataCredentialJSONRequestBody
+}
+
+type IssueDataCredentialResponseObject interface {
+	VisitIssueDataCredentialResponse(w http.ResponseWriter) error
+}
+
+type IssueDataCredential200JSONResponse DataCredentialIssue
+
+func (response IssueDataCredential200JSONResponse) VisitIssueDataCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssueDataCredential400JSONResponse struct{ ErrorJSONResponse }
+
+func (response IssueDataCredential400JSONResponse) VisitIssueDataCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssueDataCredential403JSONResponse Error
+
+func (response IssueDataCredential403JSONResponse) VisitIssueDataCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type IssueDataCredential429JSONResponse Error
+
+func (response IssueDataCredential429JSONResponse) VisitIssueDataCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type EnrolIglooRequestObject struct {
 	Body *EnrolIglooJSONRequestBody
@@ -426,14 +674,104 @@ func (response GitCredential429JSONResponse) VisitGitCredentialResponse(w http.R
 	return err
 }
 
+type GetRuntimeArtifactRequestObject struct {
+	Sha256 string `json:"sha256"`
+}
+
+type GetRuntimeArtifactResponseObject interface {
+	VisitGetRuntimeArtifactResponse(w http.ResponseWriter) error
+}
+
+type GetRuntimeArtifact200ApplicationoctetStreamResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetRuntimeArtifact200ApplicationoctetStreamResponse) VisitGetRuntimeArtifactResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetRuntimeArtifact400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetRuntimeArtifact400JSONResponse) VisitGetRuntimeArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRuntimeArtifact403JSONResponse Error
+
+func (response GetRuntimeArtifact403JSONResponse) VisitGetRuntimeArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRuntimeArtifact404JSONResponse Error
+
+func (response GetRuntimeArtifact404JSONResponse) VisitGetRuntimeArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRuntimeArtifact429JSONResponse Error
+
+func (response GetRuntimeArtifact429JSONResponse) VisitGetRuntimeArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// IssueDataCredential The data broker hands an igloo the credential of an attached source.
+	// (POST /internal/data-credential)
+	IssueDataCredential(ctx context.Context, request IssueDataCredentialRequestObject) (IssueDataCredentialResponseObject, error)
 	// EnrolIgloo A new igloo's agent enrols and gets its token.
 	// (POST /internal/enrol)
 	EnrolIgloo(ctx context.Context, request EnrolIglooRequestObject) (EnrolIglooResponseObject, error)
 	// GitCredential An igloo's git credential helper asks for a short-lived token.
 	// (POST /internal/git-credential)
 	GitCredential(ctx context.Context, request GitCredentialRequestObject) (GitCredentialResponseObject, error)
+	// GetRuntimeArtifact An igloo's agent downloads a runtime artifact from the runtime store.
+	// (GET /internal/runtimes/{sha256})
+	GetRuntimeArtifact(ctx context.Context, request GetRuntimeArtifactRequestObject) (GetRuntimeArtifactResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -476,6 +814,37 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// IssueDataCredential operation middleware
+func (sh *strictHandler) IssueDataCredential(w http.ResponseWriter, r *http.Request) {
+	var request IssueDataCredentialRequestObject
+
+	var body IssueDataCredentialJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.IssueDataCredential(ctx, request.(IssueDataCredentialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "IssueDataCredential")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(IssueDataCredentialResponseObject); ok {
+		if err := validResponse.VisitIssueDataCredentialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // EnrolIgloo operation middleware
@@ -535,6 +904,32 @@ func (sh *strictHandler) GitCredential(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GitCredentialResponseObject); ok {
 		if err := validResponse.VisitGitCredentialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRuntimeArtifact operation middleware
+func (sh *strictHandler) GetRuntimeArtifact(w http.ResponseWriter, r *http.Request, sha256 string) {
+	var request GetRuntimeArtifactRequestObject
+
+	request.Sha256 = sha256
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRuntimeArtifact(ctx, request.(GetRuntimeArtifactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRuntimeArtifact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRuntimeArtifactResponseObject); ok {
+		if err := validResponse.VisitGetRuntimeArtifactResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

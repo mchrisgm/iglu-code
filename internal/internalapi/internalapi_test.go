@@ -217,3 +217,52 @@ func TestAnIglooGetsAGitCredentialOverTheInternalListener(t *testing.T) {
 		t.Errorf("answer %+v", got)
 	}
 }
+
+func TestAnEnrolledAgentDownloadsPublishedRuntimes(t *testing.T) {
+	svc, mac, _ := startingIgloo(t)
+	s, h := New(svc)
+	raw, _ := json.Marshal(agentapi.EnrolRequest{MAC: mac, EnrolKey: enrolKey, TemplateBuildID: "b1", CertSHA256: strings.Repeat("ab", 32)})
+	var creds agentapi.Credentials
+	if err := json.Unmarshal(enrol(h, "10.77.0.3", string(raw)).Body.Bytes(), &creds); err != nil {
+		t.Fatal(err)
+	}
+	published := strings.Repeat("1", 64)
+	file := t.TempDir() + "/" + published
+	if err := os.WriteFile(file, []byte("python build"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s.Artifact = func(_ context.Context, sha string) (string, error) {
+		if sha == published {
+			return file, nil
+		}
+		return "", nil
+	}
+	get := func(from, token, sha string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/internal/runtimes/"+sha, nil)
+		req.RemoteAddr = from + ":40000"
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := get("10.77.0.3", creds.Token, published); rec.Code != http.StatusOK || rec.Body.String() != "python build" ||
+		rec.Header().Get("Content-Type") != "application/octet-stream" {
+		t.Errorf("download: %d %q", rec.Code, rec.Body)
+	}
+	for _, c := range []struct {
+		what, from, token, sha string
+		want                   int
+	}{
+		{"no token", "10.77.0.3", "", published, http.StatusForbidden},
+		{"the control token", "10.77.0.3", creds.Control, published, http.StatusForbidden},
+		{"another address", "10.77.0.4", creds.Token, published, http.StatusForbidden},
+		{"not published", "10.77.0.3", creds.Token, strings.Repeat("2", 64), http.StatusNotFound},
+		{"not a checksum", "10.77.0.3", creds.Token, "..%2fetc", http.StatusNotFound},
+	} {
+		if rec := get(c.from, c.token, c.sha); rec.Code != c.want {
+			t.Errorf("%s: %d %s, want %d", c.what, rec.Code, rec.Body, c.want)
+		}
+	}
+}

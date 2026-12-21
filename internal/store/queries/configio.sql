@@ -24,6 +24,12 @@ SELECT id, owner_id, name, description, workspace_kind, template_id, settings_js
 WHERE sqlc.narg(owner_id)::uuid IS NULL OR owner_id = sqlc.narg(owner_id)
 ORDER BY owner_id, name, id;
 
+-- name: IglooDataConfigurations :many
+-- The data sources attached to each igloo, everyone's or one person's.
+SELECT a.igloo_id, s.slug, a.mode FROM data_attachments a JOIN data_sources s ON s.id = a.source_id
+WHERE sqlc.narg(owner_id)::uuid IS NULL OR a.igloo_id IN (SELECT id FROM igloos WHERE owner_id = sqlc.narg(owner_id))
+ORDER BY a.igloo_id, s.slug;
+
 -- name: PresetConfigurations :many
 -- Everyone's new-igloo presets, or one person's.
 SELECT id, user_id, name, template_id, settings FROM igloo_presets
@@ -33,3 +39,54 @@ ORDER BY user_id, name;
 -- name: InsertConfigExport :exec
 INSERT INTO config_exports (selection_json, scope_json, sha256, created_by, path)
 VALUES (@selection_json, @scope_json, @sha256, sqlc.narg(created_by), @path);
+
+-- name: SigningKeyKnown :one
+-- Whether a bundle's key is one of Iglu's own, in use or retired.
+SELECT EXISTS (SELECT 1 FROM config_signing_keys WHERE id = $1);
+
+-- name: KnownExternalGroups :many
+-- Entra groups and GitHub teams Iglu has seen: held by someone who signed
+-- in, already linked to a group, or already given a role.
+SELECT provider, group_id AS ref FROM external_groups
+UNION
+SELECT provider, group_ref FROM group_external_links
+UNION
+SELECT 'microsoft', principal_id FROM role_assignments WHERE principal_type = 'entra_group';
+
+-- name: InsertConfigImport :one
+INSERT INTO config_imports (bundle, manifest_json, diff_json, created_by)
+VALUES (@bundle, @manifest_json, @diff_json, sqlc.narg(created_by))
+RETURNING id;
+
+-- name: ConfigImport :one
+SELECT id, bundle, status FROM config_imports WHERE id = $1;
+
+-- name: ProposeConfigImport :exec
+-- The import waits as a change request; a rejected or withdrawn one reads
+-- its request's status.
+UPDATE config_imports SET status = 'proposed', change_request_id = @change_request_id, mapping_json = @mapping_json
+WHERE id = @id AND status <> 'applied';
+
+-- name: ApplyConfigImport :exec
+UPDATE config_imports SET status = 'applied', change_request_id = @change_request_id, mapping_json = @mapping_json
+WHERE id = @id;
+
+-- name: SaveIglooDefinition :one
+INSERT INTO igloo_definitions (owner_id, name, description, template_id, settings_json, data_json, created_by)
+VALUES (@owner_id, @name, @description, @template_id, @settings_json, @data_json, sqlc.narg(created_by))
+ON CONFLICT (owner_id, name) DO UPDATE SET description = excluded.description, template_id = excluded.template_id,
+    settings_json = excluded.settings_json, data_json = excluded.data_json, created_by = excluded.created_by, created_at = now()
+RETURNING *;
+
+-- name: IglooDefinitionsOf :many
+SELECT * FROM igloo_definitions WHERE owner_id = @owner_id ORDER BY name;
+
+-- name: IglooDefinition :one
+SELECT * FROM igloo_definitions WHERE id = @id AND owner_id = @owner_id;
+
+-- name: DeleteIglooDefinition :execrows
+DELETE FROM igloo_definitions WHERE id = @id AND owner_id = @owner_id;
+
+-- name: ConfigBackups :many
+-- The scheduled backups made, newest first.
+SELECT id, sha256, path, created_at FROM config_exports WHERE path <> '' ORDER BY created_at DESC LIMIT 200;

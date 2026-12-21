@@ -56,6 +56,10 @@ type exchangeKey struct{}
 
 type sessionKey struct{}
 
+// uploads are the operations whose body is a file rather than JSON, with its
+// media type. Like JSON, neither is a type a cross-site form can send.
+var uploads = map[string]string{"ValidateConfigImport": "application/zip", "ImportIglooSettings": "application/yaml"}
+
 // guard runs for every route in api/openapi.yaml before its handler. It keeps
 // API answers out of caches, enforces the rules for requests that change
 // something (spec §4), and loads the session.
@@ -71,8 +75,12 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 				return nil, nil
 			}
 			if r.ContentLength != 0 {
-				if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != "application/json" {
-					WriteError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Send the request body as application/json.", nil)
+				want := "application/json"
+				if t, ok := uploads[operation]; ok {
+					want = t
+				}
+				if mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); mediaType != want {
+					WriteError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Send the request body as "+want+".", nil)
 					return nil, nil
 				}
 			}
@@ -302,7 +310,7 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	// No Max-Age: the cookie goes when the browser closes, and the server
 	// ends the session at its lifetime or idle timeout either way.
 	setCookie(ctx, sessionCookie, token, 0)
-	return redirect("/")
+	return redirect(returnTo(ctx))
 }
 
 // Logout ends the current session, if there is one, and clears the cookie.
@@ -368,7 +376,31 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 			}
 		}
 	}
+	if s.dataAccess != nil {
+		if me.DataRequests, err = s.openDataRequests(ctx, session.UserID); err != nil {
+			return nil, err
+		}
+	}
 	return GetMe200JSONResponse(me), nil
+}
+
+// openDataRequests counts the open data requests person decides, and their own.
+func (s *Server) openDataRequests(ctx context.Context, person string) (*int, error) {
+	decide, err := s.dataAccess.ToDecide(ctx, person)
+	if err != nil {
+		return nil, err
+	}
+	mine, err := s.dataAccess.Mine(ctx, person)
+	if err != nil {
+		return nil, err
+	}
+	n := len(decide)
+	for _, r := range mine {
+		if r.Status == "pending" {
+			n++
+		}
+	}
+	return &n, nil
 }
 
 // ListMockPeople feeds the mock sign-in picker (spec §30). Outside mock mode

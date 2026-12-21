@@ -97,6 +97,15 @@ func (a exportAnswer) VisitExportEgressSetResponse(w http.ResponseWriter) error 
 	return a.answer.write(w)
 }
 
+// ExportDataSource exports a data source as YAML.
+func (s *Server) ExportDataSource(ctx context.Context, r ExportDataSourceRequestObject) (ExportDataSourceResponseObject, error) {
+	return s.exportObject(ctx, "data_sources", r.Slug, configio.ObjectOptions{Format: formatOf(r.Params.Format)})
+}
+
+func (a exportAnswer) VisitExportDataSourceResponse(w http.ResponseWriter) error {
+	return a.answer.write(w)
+}
+
 // ExportPackageRegistry exports a package registry as YAML.
 func (s *Server) ExportPackageRegistry(ctx context.Context, r ExportPackageRegistryRequestObject) (ExportPackageRegistryResponseObject, error) {
 	return s.exportObject(ctx, "package_registries", r.Slug, configio.ObjectOptions{Format: formatOf(r.Params.Format)})
@@ -112,6 +121,15 @@ func (s *Server) ExportPackageProfile(ctx context.Context, r ExportPackageProfil
 }
 
 func (a exportAnswer) VisitExportPackageProfileResponse(w http.ResponseWriter) error {
+	return a.answer.write(w)
+}
+
+// ExportCodeQualityProfile exports a code-quality profile as YAML.
+func (s *Server) ExportCodeQualityProfile(ctx context.Context, r ExportCodeQualityProfileRequestObject) (ExportCodeQualityProfileResponseObject, error) {
+	return s.exportObject(ctx, "code_quality_profiles", r.Slug, configio.ObjectOptions{Format: formatOf(r.Params.Format)})
+}
+
+func (a exportAnswer) VisitExportCodeQualityProfileResponse(w http.ResponseWriter) error {
 	return a.answer.write(w)
 }
 

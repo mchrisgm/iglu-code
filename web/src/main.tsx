@@ -10,6 +10,7 @@ import { CheckAccess } from './pages/CheckAccess'
 import { DesignSystem } from './pages/DesignSystem'
 import { GiveRolePage } from './pages/GiveRole'
 import { GroupPage, Groups } from './pages/Groups'
+import { GroupQuotasPage } from './pages/GroupQuotas'
 import { MockSignIn } from './pages/MockSignIn'
 import { BreakGlass } from './pages/BreakGlass'
 import { NotFound } from './pages/NotFound'
@@ -17,26 +18,38 @@ import { Notifications } from './pages/Notifications'
 import { Decide } from './pages/Decide'
 import { Reviews } from './pages/Reviews'
 import { AccessReviewPage, AccessReviews } from './pages/AccessReviews'
+import { BarrierPage, Barriers } from './pages/Barriers'
 import { Profile } from './pages/Profile'
 import { RoleEditorPage } from './pages/RoleEditor'
 import { RolePage, Roles } from './pages/Roles'
 import { Policies, PolicyPage } from './pages/Policies'
 import { ChangeRequestPage, ChangeRequests } from './pages/ChangeRequests'
 import { HistoryPage } from './pages/History'
+import { DataSourcePage, DataSources } from './pages/DataSources'
+import { DataAccessReport } from './pages/DataAccessReport'
 import { EgressSetPage, EgressSets } from './pages/EgressSets'
 import { CABundlePage, CABundles } from './pages/CABundles'
 import { SecretPage, Secrets } from './pages/Secrets'
 import { StatusAdmin } from './pages/StatusAdmin'
+import { Operations } from './pages/Operations'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
+import { CodeQualityProfilePage, CodeQualityProfiles } from './pages/CodeQualityProfiles'
+import { RuntimeReport } from './pages/RuntimeReport'
+import { CodeQualityReport } from './pages/CodeQualityReport'
+import { Runtimes } from './pages/Runtimes'
 import { Templates } from './pages/Templates'
 import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistries'
 import { OverridePage, Overrides } from './pages/Overrides'
 import { Audit } from './pages/Audit'
 import { Live } from './pages/Live'
+import { Capacity } from './pages/Capacity'
 import { SystemStatus } from './pages/SystemStatus'
 import { Settings } from './pages/Settings'
 import { Dashboard } from './pages/Dashboard'
 import { IglooPage } from './pages/IglooPage'
+import { AdminHosting } from './pages/AdminHosting'
+import { SiteNotFound } from './pages/SiteNotFound'
+import { SitePage } from './pages/SitePage'
 import { Shell } from './pages/Shell'
 import { SignIn } from './pages/SignIn'
 import { Users } from './pages/Users'
@@ -49,9 +62,11 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/mock/sign-in" element={<MockSignIn />} />
         <Route path="/break-glass" element={<BreakGlass />} />
         <Route path="/design-system" element={<DesignSystem />} />
+        <Route path="/sites/not-found" element={<SiteNotFound />} />
         <Route element={<Shell />}>
           <Route index element={<Dashboard />} />
           <Route path="igloos/:id" element={<IglooPage />} />
+          <Route path="sites/:id" element={<SitePage />} />
           <Route path="profile" element={<Profile />} />
           <Route path="requests" element={<Decide />} />
           <Route path="reviews" element={<Reviews />} />
@@ -68,13 +83,22 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/groups" element={<Groups />} />
           <Route path="admin/groups/:id" element={<GroupPage />} />
           <Route path="admin/groups/:id/history" element={<HistoryPage kind="group" />} />
+          <Route path="admin/groups/:id/quotas" element={<GroupQuotasPage />} />
+          <Route path="admin/groups/:id/quotas/changes" element={<HistoryPage kind="group_quota" />} />
           <Route path="admin/policies" element={<Policies />} />
           <Route path="admin/policies/:id" element={<PolicyPage />} />
           <Route path="admin/policies/:id/history" element={<HistoryPage kind="policy" />} />
           <Route path="admin/changes" element={<ChangeRequests />} />
           <Route path="admin/access-reviews" element={<AccessReviews />} />
           <Route path="admin/access-reviews/:id" element={<AccessReviewPage />} />
+          <Route path="admin/barriers" element={<Barriers />} />
+          <Route path="admin/barriers/:id" element={<BarrierPage />} />
+          <Route path="admin/barriers/:id/history" element={<HistoryPage kind="barrier" />} />
           <Route path="admin/changes/:id" element={<ChangeRequestPage />} />
+          <Route path="admin/data-sources" element={<DataSources />} />
+          <Route path="admin/data-sources/report" element={<DataAccessReport />} />
+          <Route path="admin/data-sources/:slug" element={<DataSourcePage />} />
+          <Route path="admin/data-sources/:slug/history" element={<HistoryPage kind="data_source" />} />
           <Route path="admin/egress-sets" element={<EgressSets />} />
           <Route path="admin/egress-sets/:id" element={<EgressSetPage />} />
           <Route path="admin/egress-sets/:id/history" element={<HistoryPage kind="egress_set" />} />
@@ -83,6 +107,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/package-registries/:id/history" element={<HistoryPage kind="package_registry" />} />
           <Route path="admin/ca-bundles" element={<CABundles />} />
           <Route path="admin/status" element={<StatusAdmin />} />
+          <Route path="admin/operations" element={<Operations />} />
           <Route path="admin/ca-bundles/:id" element={<CABundlePage />} />
           <Route path="admin/secrets" element={<Secrets />} />
           <Route path="admin/secrets/:id" element={<SecretPage />} />
@@ -91,12 +116,20 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/package-profiles/:id" element={<PackageProfilePage />} />
           <Route path="admin/package-profiles/:id/history" element={<HistoryPage kind="package_profile" />} />
           <Route path="admin/templates" element={<Templates />} />
+          <Route path="admin/runtimes" element={<Runtimes />} />
+          <Route path="admin/code-quality" element={<CodeQualityProfiles />} />
+          <Route path="admin/code-quality/report" element={<CodeQualityReport />} />
+          <Route path="admin/code-quality/:id" element={<CodeQualityProfilePage />} />
+          <Route path="admin/code-quality/:id/history" element={<HistoryPage kind="code_quality_profile" />} />
+          <Route path="admin/runtimes/report" element={<RuntimeReport />} />
           <Route path="admin/overrides" element={<Overrides />} />
           <Route path="admin/overrides/:user" element={<OverridePage />} />
           <Route path="admin/overrides/:user/history" element={<HistoryPage kind="override" />} />
           <Route path="admin/audit" element={<Audit />} />
           <Route path="admin/system" element={<SystemStatus />} />
           <Route path="admin/live" element={<Live />} />
+          <Route path="admin/capacity" element={<Capacity />} />
+          <Route path="admin/hosting" element={<AdminHosting />} />
           <Route path="admin/settings" element={<Settings />} />
           <Route path="admin/settings/:category" element={<Settings />} />
           <Route path="admin/settings/history/:key" element={<HistoryPage kind="setting" />} />

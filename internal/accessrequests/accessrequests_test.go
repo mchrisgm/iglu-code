@@ -185,6 +185,15 @@ func TestOwnersDecideFirstThenHelpdesk(t *testing.T) {
 	if _, err := s.Decide(ctx, r.ID, owner(anna), true, ""); code(t, err) != "own_request" {
 		t.Errorf("Anna decided her own request: %v", err)
 	}
+	// An owner across an information barrier never gets the request (§5.9).
+	walled := owner(olga)
+	walled.Across = func(context.Context, string) (bool, error) { return true, nil }
+	if got := queue(walled); len(got) != 0 {
+		t.Errorf("routed across a barrier: %+v", got)
+	}
+	if _, err := s.Decide(ctx, r.ID, walled, true, ""); err == nil || !strings.Contains(err.Error(), "barrier") {
+		t.Errorf("decided across a barrier: %v", err)
+	}
 	got, err := s.Decide(ctx, r.ID, owner(olga), true, "For the backtest")
 	if err != nil {
 		t.Fatal(err)

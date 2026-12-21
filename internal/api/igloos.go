@@ -6,15 +6,21 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/runtimes"
+	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
 
 // ListIglooOrphans lists containers tagged iglu that no igloo owns (spec §12.1).
@@ -54,7 +60,24 @@ func (s *Server) ListIgloos(ctx context.Context, _ ListIgloosRequestObject) (Lis
 	for _, ig := range got {
 		out.Igloos = append(out.Igloos, noted(igloo(ig), note))
 	}
-	return out, nil
+	return out, s.placeInQueue(ctx, out.Igloos)
+}
+
+// placeInQueue fills in each waiting igloo's position in the admission queue.
+func (s *Server) placeInQueue(ctx context.Context, igs []Igloo) error {
+	if !slices.ContainsFunc(igs, func(i Igloo) bool { return i.Waiting != nil }) {
+		return nil
+	}
+	at, err := s.igloos.Positions(ctx)
+	if err != nil {
+		return err
+	}
+	for i := range igs {
+		if igs[i].Waiting != nil {
+			igs[i].Waiting.Position = at[igs[i].Id.String()]
+		}
+	}
+	return nil
 }
 
 // GetIgloo returns one igloo to its owner, or to whoever may see every
@@ -75,7 +98,23 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 	if err != nil {
 		return nil, err
 	}
-	return GetIgloo200JSONResponse(noted(igloo(ig), note)), nil
+	out := noted(igloo(ig), note)
+	one := []Igloo{out}
+	if err := s.placeInQueue(ctx, one); err != nil {
+		return nil, err
+	}
+	out = one[0]
+	if s.barriers != nil && ig.OwnerID.String() != session.UserID {
+		c, err := s.barriers.Between(ctx, session.UserID, ig.OwnerID.String())
+		if err != nil {
+			return nil, err
+		}
+		if c != nil {
+			row := crossingRow(*c)
+			out.Crossing = &row
+		}
+	}
+	return GetIgloo200JSONResponse(out), nil
 }
 
 // noted adds what the Dashboard says about the igloo's template version.
@@ -95,6 +134,11 @@ func (s *Server) StartIgloo(ctx context.Context, request StartIglooRequestObject
 	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "start", s.startIgloo)
 }
 
+// CancelIglooWait takes an igloo out of the admission queue (spec §5.8).
+func (s *Server) CancelIglooWait(ctx context.Context, request CancelIglooWaitRequestObject) (CancelIglooWaitResponseObject, error) {
+	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "cancel_wait", s.igloos.CancelWait)
+}
+
 // StopIgloo stops a running igloo (spec §12.6).
 func (s *Server) StopIgloo(ctx context.Context, request StopIglooRequestObject) (StopIglooResponseObject, error) {
 	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "stop", s.stopIgloo)
@@ -105,6 +149,86 @@ func (s *Server) StopIgloo(ctx context.Context, request StopIglooRequestObject) 
 func (s *Server) RestartIgloo(ctx context.Context, request RestartIglooRequestObject) (RestartIglooResponseObject, error) {
 	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "restart", s.igloos.Restart)
 }
+
+// PatchIgloo installs a running igloo's security updates (spec §12.7).
+func (s *Server) PatchIgloo(ctx context.Context, request PatchIglooRequestObject) (PatchIglooResponseObject, error) {
+	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "patch", func(ctx context.Context, id string, by audit.Event) (igloos.Igloo, error) {
+		return s.igloos.Patch(ctx, id, by)
+	})
+}
+
+// MoveIgloo makes a new igloo from the newer version of an igloo's
+// template, which copies the old one's work folder once it is configured
+// (spec §12.7 "Move to new template"). Only the owner may.
+func (s *Server) MoveIgloo(ctx context.Context, request MoveIglooRequestObject) (MoveIglooResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return refusedAnswer(refused{status: http.StatusUnauthorized, body: Error(unauthenticated)})
+	}
+	if s.igloos == nil {
+		return refusedAnswer(noIgloo)
+	}
+	if request.Body == nil || request.Body.Name == "" || len(request.Body.Name) > 64 {
+		return refusedAnswer(refused{status: http.StatusBadRequest, body: Error{Error: "bad_request", Message: "Send the new igloo's name."}})
+	}
+	id, name := request.Id.String(), request.Body.Name
+	return s.once(ctx, session.UserID, request.Params.IdempotencyKey, "move", id, func() (int, []byte, error) {
+		a, err := s.moveIgloo(ctx, session, id, name)
+		return a.status, a.body, err
+	})
+}
+
+func (s *Server) moveIgloo(ctx context.Context, session identity.Session, id, name string) (answer, error) {
+	if _, see, _, err := s.iglooFor(ctx, session, id, "igloos.control"); err != nil || !see {
+		if err != nil {
+			return answer{}, err
+		}
+		return refusedAnswer(noIgloo)
+	}
+	old, err := s.igloos.MoveCheck(ctx, id, session.UserID)
+	var busy *igloos.Busy
+	var no *igloos.Refusal
+	switch {
+	case errors.Is(err, igloos.ErrNotFound):
+		return refusedAnswer(noIgloo)
+	case errors.As(err, &busy):
+		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "busy",
+			Message: "The igloo is " + busy.Status + ", so it cannot move now. An igloo moves while running, stopped or saved."}})
+	case errors.As(err, &no):
+		status := http.StatusConflict
+		if no.Code == "owner_only" {
+			status = http.StatusForbidden
+		}
+		return refusedAnswer(refused{status: status, body: Error{Error: no.Code, Message: no.Message}})
+	case err != nil:
+		return answer{}, err
+	}
+	n := igloos.NewIgloo{Owner: session.UserID, Name: name, Description: old.Description, Template: old.TemplateID, MovedFrom: id}
+	// Both columns are written by Iglu as JSON of these shapes.
+	_ = json.Unmarshal(old.RepoRefsJson, &n.Repos)
+	settings := map[string]any{}
+	_ = json.Unmarshal(old.SettingsJson, &settings)
+	// The new igloo keeps the old one's language versions, checked again.
+	// shortcut: one no longer allowed refuses the move; fall back to the nearest allowed version with the blocked-version switch (STATUS 20g).
+	var chosen map[string]runtimes.Choice
+	_ = json.Unmarshal(old.RuntimesJson, &chosen)
+	versions := map[string]string{}
+	for lang, c := range chosen {
+		versions[lang] = c.Version
+	}
+	// Data attachments are re-attached, not copied (spec §12.7), each checked again.
+	attached, err := s.dataAccess.Attachments(ctx, id)
+	if err != nil {
+		return answer{}, err
+	}
+	data := make([]IglooDataChoice, len(attached))
+	for i, at := range attached {
+		data[i] = IglooDataChoice{Source: at.Source, Mode: IglooDataChoiceMode(at.Mode)}
+	}
+	return s.createIgloo(ctx, n, settings, versions, data)
+}
+
+func (a answer) VisitMoveIglooResponse(w http.ResponseWriter) error { return a.write(w) }
 
 // RefreshIglooSecrets fetches a running igloo's secrets again, so a value
 // rotated in the vault takes effect (spec §12.10).
@@ -317,7 +441,7 @@ func (s *Server) rollback(name string, confirmed bool, restore func(context.Cont
 		}
 		if ig, err := s.igloos.Get(ctx, id); err != nil {
 			return ig, err
-		} else if ig.Status == "saved" { // restoring a saved igloo resumes it
+		} else if ig.Status == "saved" && !ig.WaitAction.Valid { // restoring a saved igloo resumes it
 			if err := s.roomToRun(ctx, ig); err != nil {
 				return ig, err
 			}
@@ -352,7 +476,7 @@ func (s *Server) startIgloo(ctx context.Context, id string, by audit.Event) (igl
 	if err != nil {
 		return ig, err
 	}
-	if ig.Status == "stopped" || ig.Status == "saved" {
+	if (ig.Status == "stopped" || ig.Status == "saved") && !ig.WaitAction.Valid { // a waiting start was counted already
 		if err := s.roomToRun(ctx, ig); err != nil {
 			return ig, err
 		}
@@ -513,6 +637,17 @@ func (s *Server) iglooFor(ctx context.Context, session identity.Session, id, per
 	}
 	may = held.Authorize(roles.Permission(permission), on).Allowed
 	see = may || held.Authorize("igloos.control", on).Allowed || held.Authorize("igloos.read_all", on).Allowed
+	if see {
+		// Admin inspection across an information barrier needs a crossing
+		// (spec §5.9); the igloo is then not there for them.
+		stop, err := s.barrierStop(ctx, session, ig.OwnerID.String(), barriers.Inspect)
+		if err != nil {
+			return ig, false, false, err
+		}
+		if stop != nil {
+			return ig, false, false, nil
+		}
+	}
 	return ig, see, may, nil
 }
 
@@ -522,13 +657,21 @@ func igloo(ig igloos.Igloo) Igloo {
 	_ = json.Unmarshal(ig.RepoRefsJson, &repos)
 	_ = json.Unmarshal(ig.SettingsJson, &settings)
 	_ = json.Unmarshal(ig.PolicyVersionsJson, &policies)
-	return Igloo{
+	out := Igloo{
 		Repos: repos, Settings: settings, PolicyVersions: policies,
 		Id: ig.ID.Bytes, OwnerId: ig.OwnerID.Bytes, Name: ig.Name, Description: ig.Description,
 		Status: IglooStatus(ig.Status), StatusDetail: ig.StatusDetail, Error: ig.Error,
 		TemplateId: ig.TemplateID, TemplateVersion: ig.TemplateVersion,
-		CreatedAt: ig.CreatedAt.Time, StatusAt: ig.StatusAt.Time,
+		CreatedAt: ig.CreatedAt.Time, StatusAt: ig.StatusAt.Time, Apps: iglooApps(ig),
 	}
+	if ig.WaitAction.Valid && ig.Status != "deleting" { // a cancelled create is gone
+		out.Waiting = &IglooWait{Action: IglooWaitAction(ig.WaitAction.String), Reason: ig.WaitReason, Since: ig.WaitSince.Time, Until: ig.WaitUntil.Time}
+	}
+	// Until its first configure is over the copy has not happened.
+	if ig.MovedFrom.Valid && !slices.Contains([]string{"queued", "creating", "starting", "configuring", "error"}, ig.Status) {
+		out.MovedFrom = (*openapi_types.UUID)(&ig.MovedFrom.Bytes)
+	}
+	return out
 }
 
 // answer is a response written as stored bytes, so an action repeated with
@@ -555,6 +698,7 @@ func (a answer) write(w http.ResponseWriter) error {
 	return err
 }
 
+func (a answer) VisitCancelIglooWaitResponse(w http.ResponseWriter) error     { return a.write(w) }
 func (a answer) VisitStartIglooResponse(w http.ResponseWriter) error          { return a.write(w) }
 func (a answer) VisitCloneIntoIglooResponse(w http.ResponseWriter) error      { return a.write(w) }
 func (a answer) VisitStopIglooResponse(w http.ResponseWriter) error           { return a.write(w) }
@@ -566,3 +710,27 @@ func (a answer) VisitDeleteSavePointResponse(w http.ResponseWriter) error     { 
 func (a answer) VisitRestoreIglooResponse(w http.ResponseWriter) error        { return a.write(w) }
 func (a answer) VisitResetIglooResponse(w http.ResponseWriter) error          { return a.write(w) }
 func (a answer) VisitDeleteIglooResponse(w http.ResponseWriter) error         { return a.write(w) }
+func (a answer) VisitPatchIglooResponse(w http.ResponseWriter) error          { return a.write(w) }
+
+// iglooApps are the apps the igloo runs with their last reported health
+// (spec §12.15).
+func iglooApps(ig igloos.Igloo) []IglooApp {
+	var rec struct {
+		States []agentapi.AppState `json:"states"`
+	}
+	_ = json.Unmarshal(ig.AppsJson, &rec) // '[]' before the first push
+	out := []IglooApp{}
+	for _, app := range workspace.AppsOf(ig) {
+		a := IglooApp{App: IglooAppApp(app), State: IglooAppStateNotReported}
+		for _, st := range rec.States {
+			if st.App == app {
+				a.State = map[bool]IglooAppState{true: IglooAppStateRunning, false: IglooAppStateDown}[st.Active]
+				if st.Error != "" {
+					a.Error = &st.Error
+				}
+			}
+		}
+		out = append(out, a)
+	}
+	return out
+}

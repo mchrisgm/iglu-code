@@ -10,9 +10,11 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/api"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 )
 
@@ -24,6 +26,20 @@ const RatePerMinute = 60
 type Server struct {
 	igloos *igloos.Service
 	routes []string
+	// Artifact is the runtime store path of an artifact igloos may install,
+	// by SHA-256, or "" (spec §12.22); nil serves none.
+	Artifact func(ctx context.Context, sha256 string) (string, error)
+}
+
+type bearerKey struct{}
+
+// withBearer keeps the request's bearer token for the handlers, which see
+// only the parameters api/openapi.yaml declares.
+func withBearer(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), bearerKey{}, token)))
+	})
 }
 
 // New returns the internal listener's handler, with the main API's request
@@ -44,7 +60,7 @@ func New(svc *igloos.Service) (*Server, http.Handler) {
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		api.WriteError(w, http.StatusNotFound, "not_found", "There is nothing at this address.", nil)
 	})
-	return s, api.Internal(mux, RatePerMinute)
+	return s, api.Internal(withBearer(mux), RatePerMinute)
 }
 
 type recorder struct {
@@ -101,4 +117,88 @@ func (s *Server) GitCredential(ctx context.Context, req GitCredentialRequestObje
 		return nil, err
 	}
 	return GitCredential200JSONResponse{Username: got.Username, Password: got.Password, ExpiresAt: got.Expires}, nil
+}
+
+// GetRuntimeArtifact implements StrictServerInterface: an enrolled agent
+// downloads a runtime artifact from the store (spec §12.22).
+func (s *Server) GetRuntimeArtifact(ctx context.Context, req GetRuntimeArtifactRequestObject) (GetRuntimeArtifactResponseObject, error) {
+	token, _ := ctx.Value(bearerKey{}).(string)
+	if s.igloos == nil || s.Artifact == nil {
+		return GetRuntimeArtifact403JSONResponse{Error: "refused", Message: "Refused."}, nil
+	}
+	igloo, err := s.igloos.AgentAt(ctx, api.ClientIP(ctx), token)
+	if err != nil {
+		return nil, err
+	}
+	if igloo == "" {
+		slog.WarnContext(ctx, "runtime download refused", "event", "runtime.download_refused", "source", api.ClientIP(ctx).String())
+		return GetRuntimeArtifact403JSONResponse{Error: "refused", Message: "Refused."}, nil
+	}
+	path, err := s.Artifact(ctx, req.Sha256)
+	if err != nil {
+		return nil, err
+	}
+	notFound := GetRuntimeArtifact404JSONResponse{Error: "not_found", Message: "No runtime igloos may install has this checksum."}
+	if path == "" {
+		return notFound, nil
+	}
+	f, err := os.Open(path) //nolint:gosec // a SHA-256 named file in the runtime store folder
+	if errors.Is(err, os.ErrNotExist) {
+		slog.ErrorContext(ctx, "a published runtime is missing from the store", "event", "runtime.missing", "sha256", req.Sha256)
+		return notFound, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	slog.InfoContext(ctx, "runtime downloaded", "event", "runtime.download", "igloo_id", igloo, "sha256", req.Sha256)
+	return GetRuntimeArtifact200ApplicationoctetStreamResponse{Body: f, ContentLength: info.Size()}, nil
+}
+
+// IssueDataCredential implements StrictServerInterface: the data broker
+// (spec §8.6), for the agent on behalf of the igloo's iglu-data helpers.
+func (s *Server) IssueDataCredential(ctx context.Context, req IssueDataCredentialRequestObject) (IssueDataCredentialResponseObject, error) {
+	token, _ := ctx.Value(bearerKey{}).(string)
+	refused := IssueDataCredential403JSONResponse{Error: "refused", Message: "Refused."}
+	if s.igloos == nil || req.Body == nil {
+		return refused, nil
+	}
+	igloo, err := s.igloos.AgentAt(ctx, api.ClientIP(ctx), token)
+	if err != nil {
+		return nil, err
+	}
+	if igloo == "" {
+		slog.WarnContext(ctx, "data credential refused to an unknown caller", "event", "data.credential_refused", "source", api.ClientIP(ctx).String())
+		return refused, nil
+	}
+	got, err := s.igloos.DataCredential(ctx, igloo, req.Body.Source, req.Body.Purpose)
+	var p *datasources.Problem
+	if errors.As(err, &p) {
+		switch p.Code {
+		case "rate_limited":
+			return IssueDataCredential429JSONResponse{Error: p.Code, Message: p.Message}, nil
+		case "invalid":
+			return IssueDataCredential400JSONResponse{ErrorJSONResponse{Error: p.Code, Message: p.Message}}, nil
+		}
+		return IssueDataCredential403JSONResponse{Error: p.Code, Message: p.Message}, nil
+	}
+	if errors.Is(err, igloos.ErrNotFound) {
+		return refused, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	opt := func(v string) *string {
+		if v == "" {
+			return nil
+		}
+		return &v
+	}
+	return IssueDataCredential200JSONResponse{Source: got.Source, Type: DataSourceType(got.Type), Mode: DataCredentialIssueMode(got.Mode),
+		AuthMode: DataAuthMode(got.AuthMode), Username: opt(got.Username), Password: opt(got.Password), Token: opt(got.Token),
+		AccessKeyId: opt(got.AccessKeyID), SecretAccessKey: opt(got.SecretKey), SessionToken: opt(got.SessionToken), ExpiresAt: got.Expires}, nil
 }

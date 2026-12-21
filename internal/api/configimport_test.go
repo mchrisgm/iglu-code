@@ -1,0 +1,519 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/roles"
+)
+
+func upload(s *Server, target string, body []byte, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, target, bytes.NewReader(body))
+	req.Host = "iglu.firm.example"
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Content-Type", "application/zip")
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	s.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestAnAdminValidatesABundleBeforeImporting(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // admin: config.import
+	erin := signIn(t, s, "microsoft", "erin")   // auditor: config.export only
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"settings":["all"],"kinds":["policies","groups","roles"]}`, erin).Body.Bytes()
+	const path = "/api/admin/import/validate"
+
+	if rec := upload(s, path, bundle, erin); rec.Code != http.StatusForbidden {
+		t.Fatalf("someone without config.import = %d", rec.Code)
+	}
+	rec := upload(s, path, bundle, carol)
+	var v ImportValidation
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &v) != nil {
+		t.Fatalf("validate = %d %s", rec.Code, rec.Body)
+	}
+	if v.Id == nil || v.Signature.Status != "trusted" || len(v.Problems) != 0 || len(v.Objects) == 0 || v.Manifest.Counts == nil {
+		t.Fatalf("validation = %s", rec.Body)
+	}
+	for _, o := range v.Objects {
+		if o.Action != "unchanged" {
+			t.Errorf("%s: %s", o.Path, o.Action)
+		}
+	}
+	if rec := upload(s, path, []byte("not a bundle"), carol); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "not a zip") {
+		t.Fatalf("not a bundle = %d %s", rec.Code, rec.Body)
+	}
+	var audited int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'config.import_validate'`).Scan(&audited); err != nil || audited != 2 {
+		t.Fatalf("audited %d, %v", audited, err)
+	}
+	if rec := upload(s, path, bytes.Repeat([]byte{0}, maxBundleBytes+1), carol); rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("a bundle over the limit = %d", rec.Code)
+	}
+}
+
+func TestAnImportIsOneChangeRequestThatPutsTheBundleBack(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	lucy := signIn(t, s, "microsoft", "lucy") // a second approver: four-eyes
+	ctx := t.Context()
+	var carolID string
+	if err := pool.QueryRow(ctx, `SELECT id::text FROM users WHERE display_name = 'Carol Clark'`).Scan(&carolID); err != nil {
+		t.Fatal(err)
+	}
+	trading, err := s.policies.Create(ctx, policies.Draft{Name: "Trading", Kind: policies.Grant, Fields: map[string]json.RawMessage{"igloos.max_igloos": json.RawMessage(`3`)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	desk, err := s.groups.Create(ctx, groups.Draft{Name: "Desk", Owners: []string{carolID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.policies.Attach(ctx, desk.ID, trading.ID); err != nil {
+		t.Fatal(err)
+	}
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"kinds":["policies","groups"]}`, carol).Body.Bytes()
+
+	// Since the export: the group went, the policy changed.
+	if err := s.groups.Delete(ctx, desk.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.policies.Change(ctx, trading.ID, trading.Version, policies.Draft{Name: "Trading", Kind: policies.Grant,
+		Fields: map[string]json.RawMessage{"igloos.max_igloos": json.RawMessage(`9`)}}); err != nil {
+		t.Fatal(err)
+	}
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	got := map[string]ImportValidationObjectsAction{}
+	for _, o := range v.Objects {
+		got[o.Path] = o.Action
+	}
+	if got["groups/desk"] != "create" || got["policies/trading"] != "update" {
+		t.Fatalf("diff = %v", got)
+	}
+
+	body := `{"import_id":"` + v.Id.String() + `","strategy":"overwrite"}`
+	rec := propose(s, http.MethodPost, "/api/admin/import", body, "Restore the desk", carol)
+	cr := decode[proposed](t, rec).ChangeRequest
+	if rec.Code != http.StatusAccepted || cr.Kind != "config_import" {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	var status string
+	if err := pool.QueryRow(ctx, `SELECT status FROM config_imports WHERE id = $1 AND change_request_id = $2`, v.Id, cr.Id).Scan(&status); err != nil || status != "proposed" {
+		t.Fatalf("status = %q, %v", status, err)
+	}
+	if rec := propose(s, http.MethodPost, "/api/admin/import", body, "Again", carol); rec.Code != http.StatusConflict {
+		t.Fatalf("proposing it twice = %d %s", rec.Code, rec.Body)
+	}
+	if gs, _ := s.groups.List(ctx); slices.ContainsFunc(gs, func(g groups.Group) bool { return g.Name == "Desk" }) {
+		t.Fatal("the group came back before approval")
+	}
+
+	if rec := send(s, http.MethodPost, "/api/admin/change-requests/"+cr.Id.String()+"/approve", `{}`, lucy); rec.Code != http.StatusOK {
+		t.Fatalf("approve = %d %s", rec.Code, rec.Body)
+	}
+	gs, err := s.groups.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(gs, func(g groups.Group) bool { return g.Name == "Desk" })
+	if i < 0 {
+		t.Fatal("the group did not come back")
+	}
+	if attached, err := s.policies.OfGroup(ctx, gs[i].ID); err != nil || len(attached) != 1 || attached[0].ID != trading.ID {
+		t.Fatalf("its policies = %+v, %v", attached, err)
+	}
+	if p, err := s.policies.Get(ctx, trading.ID); err != nil || string(p.Fields["igloos.max_igloos"]) != "3" {
+		t.Fatalf("the policy = %+v, %v", p.Fields, err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT status FROM config_imports WHERE id = $1`, v.Id).Scan(&status); err != nil || status != "applied" {
+		t.Fatalf("status after approval = %q, %v", status, err)
+	}
+	var versions int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM object_versions WHERE object_type = 'policy' AND object_id = $1`, trading.ID).Scan(&versions); err != nil || versions == 0 {
+		t.Fatalf("policy versions = %d, %v", versions, err)
+	}
+	if rec := propose(s, http.MethodPost, "/api/admin/import", body, "Once more", carol); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "applied" {
+		t.Fatalf("an applied import again = %d %s", rec.Code, rec.Body)
+	}
+
+	// Keeping both imports the bundle's policy beside Iglu's under a new
+	// name; Iglu's keeps its own value.
+	now, err := s.policies.Get(ctx, trading.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.policies.Change(ctx, trading.ID, now.Version, policies.Draft{Name: "Trading", Kind: policies.Grant,
+		Fields: map[string]json.RawMessage{"igloos.max_igloos": json.RawMessage(`5`)}}); err != nil {
+		t.Fatal(err)
+	}
+	v = decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	rec = propose(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"keep_both"}`, "Side by side", carol)
+	cr = decode[proposed](t, rec).ChangeRequest
+	if rec := send(s, http.MethodPost, "/api/admin/change-requests/"+cr.Id.String()+"/approve", `{}`, lucy); rec.Code != http.StatusOK {
+		t.Fatalf("approve keep both = %d %s", rec.Code, rec.Body)
+	}
+	if names := policyNames(t, s, carol); !slices.Contains(names, "Trading") || !slices.Contains(names, "Trading (imported)") {
+		t.Fatalf("policies = %q", names)
+	}
+	if p, err := s.policies.Get(ctx, trading.ID); err != nil || string(p.Fields["igloos.max_igloos"]) != "5" {
+		t.Fatalf("Iglu's own policy = %+v, %v", p.Fields, err)
+	}
+}
+
+func TestAnImportMapsPeopleAndMirrorsTheBundle(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	signIn(t, s, "microsoft", "nina")
+	signIn(t, s, "microsoft", "pete")
+	ctx := t.Context()
+	idOf := func(name string) string {
+		t.Helper()
+		var id string
+		if err := pool.QueryRow(ctx, `SELECT id::text FROM users WHERE display_name = $1`, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	viewer := roleNamed(t, s, carol, "viewer")
+	rec := send(s, http.MethodPost, "/api/admin/roles", `{"name":"desk_lead","permissions":["groups.read"],"parents":["`+viewer.Id.String()+`"]}`, carol)
+	role := decode[Role](t, rec)
+	if rec.Code != http.StatusCreated && rec.Code != http.StatusOK {
+		t.Fatalf("role = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/role-assignments", `{"role_id":"`+role.Id.String()+`","principal_type":"user","principal_id":"`+idOf("Nina Nash")+`","scope":{"type":"global"}}`, carol); rec.Code/100 != 2 {
+		t.Fatalf("assignment = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/groups", `{"name":"Ops","owners":["`+idOf("Carol Clark")+`"]}`, carol); rec.Code/100 != 2 {
+		t.Fatalf("group = %d %s", rec.Code, rec.Body)
+	}
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"kinds":["roles","role_assignments","groups"]}`, carol).Body.Bytes()
+
+	// Since the export: the role and the group went, another group came,
+	// and Nina signs in under another name, so the bundle's UPN is unknown.
+	if _, err := pool.Exec(ctx, `DELETE FROM role_assignments WHERE role_id = $1`, role.Id); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.roles.Delete(ctx, role.Id.String()); err != nil {
+		t.Fatal(err)
+	}
+	gs, _ := s.groups.List(ctx)
+	for _, g := range gs {
+		if g.Name == "Ops" {
+			if err := s.groups.Delete(ctx, g.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := s.groups.Create(ctx, groups.Draft{Name: "Stray", Owners: []string{idOf("Carol Clark")}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE identities SET login = 'nina.nash@firm.example' WHERE login = 'nina@firm.example'`); err != nil {
+		t.Fatal(err)
+	}
+
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	got := map[string]ImportValidationObjectsAction{}
+	for _, o := range v.Objects {
+		got[o.Path] = o.Action
+	}
+	if got["roles/desk-lead"] != "create" || got["role-assignments/desk-lead"] != "create" || got["groups/ops"] != "create" || got["groups/stray"] != "delete" {
+		t.Fatalf("diff = %v", got)
+	}
+	if len(v.Mappings) != 1 || v.Mappings[0].Ref != "nina@firm.example" {
+		t.Fatalf("mappings = %+v", v.Mappings)
+	}
+	id := v.Id.String()
+	if rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+id+`","strategy":"skip"}`, carol); rec.Code != http.StatusUnprocessableEntity ||
+		!strings.Contains(rec.Body.String(), "nina@firm.example") {
+		t.Fatalf("no mapping = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+id+`","strategy":"skip","mappings":[{"type":"user","ref":"nina@firm.example","replacement":"nobody@firm.example"}]}`, carol); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("a replacement nobody is = %d %s", rec.Code, rec.Body)
+	}
+	rec = send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+id+`","strategy":"skip","mirror":true,"mappings":[{"type":"user","ref":"nina@firm.example","replacement":"pete@firm.example"}]}`, carol)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	lead := roleNamed(t, s, carol, "desk_lead")
+	if len(lead.Parents) != 1 || lead.Parents[0].Id != viewer.Id {
+		t.Fatalf("the role's parents = %+v", lead.Parents)
+	}
+	all, err := s.roles.Assignments(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(all, func(a roles.Assignment) bool {
+		return a.RoleID == lead.Id.String() && a.PrincipalID == idOf("Pete Park")
+	}) {
+		t.Fatalf("Pete holds the role in Nina's place: %+v", all)
+	}
+	names := map[string]bool{}
+	gs, _ = s.groups.List(ctx)
+	for _, g := range gs {
+		names[g.Name] = true
+	}
+	if !names["Ops"] || names["Stray"] {
+		t.Fatalf("groups = %v", names)
+	}
+}
+
+func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	ctx := t.Context()
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	if _, err := pool.Exec(ctx, `INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES
+		('base', '1', 'Base', 'base', 'deprecated', 9000), ('base', '2', 'Base', 'base', 'current', 9001)`); err != nil {
+		t.Fatal(err)
+	}
+	carolID := userID(t, pool, "Carol Clark")
+	pemText, _ := json.Marshal(testCAPEM(t))
+	for _, c := range []struct{ path, body string }{
+		{"/api/admin/ca-bundles", `{"id":"firm-root","name":"Firm root","pem":` + string(pemText) + `}`},
+		{"/api/admin/package-registries", `{"id":"nexus-pypi","name":"Nexus PyPI","ecosystem":"pip","url":"https://nexus.firm.example/simple/","ca_bundle":"firm-root"}`},
+		{"/api/admin/package-profiles", `{"id":"data-science","name":"Data science","entries":{"pip":["nexus-pypi"]}}`},
+		{"/api/admin/egress-sets", `{"id":"github","name":"GitHub","domains":["github.com"],"owner":"` + carolID + `","review_due":"2027-06-01"}`},
+		{"/api/admin/code-quality-profiles", `{"id":"analysts","name":"Analysts","hooks":["nbstripout"],"max_file_kb":2048}`},
+		{"/api/admin/secrets", `{"id":"db-pass","name":"Database password","keyvault_secret_name":"db-pass","env_var":"DB_PASS"}`},
+		{"/api/admin/access-reviews", `{"name":"Desk Q1","reviewer_rule":"named_users","reviewer_ids":["` + carolID + `"],"cadence":"one_off",
+			"start_at":"2027-01-01T00:00:00Z","due_at":"2027-01-15T00:00:00Z","auto_action_on_no_response":"keep"}`},
+	} {
+		if rec := send(s, http.MethodPost, c.path, c.body, carol); rec.Code/100 != 2 {
+			t.Fatalf("%s = %d %s", c.path, rec.Code, rec.Body)
+		}
+	}
+	bundle := send(s, http.MethodPost, "/api/admin/export",
+		`{"kinds":["ca_bundles","package_registries","package_profiles","egress_sets","secrets","code_quality_profiles","templates","access_reviews"]}`, carol).Body.Bytes()
+
+	// Since the export: the profile, registry and bundle went, the egress set
+	// changed and another came, version 2 was blocked and the review dropped.
+	if err := s.profiles.Delete(ctx, "data-science"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.registries.Delete(ctx, "nexus-pypi"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.caBundles.Delete(ctx, "firm-root"); err != nil {
+		t.Fatal(err)
+	}
+	changeGitHub := func(domain string) {
+		t.Helper()
+		set, err := s.egressSets.Get(ctx, "github")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rec := send(s, http.MethodPut, "/api/admin/egress-sets/github", `{"name":"GitHub","domains":["`+domain+`"],"owner":"`+carolID+`","review_due":"2027-06-01","version":`+strconv.Itoa(set.Version)+`}`, carol); rec.Code != http.StatusOK {
+			t.Fatalf("change the set = %d %s", rec.Code, rec.Body)
+		}
+	}
+	changeGitHub("gitlab.com")
+	if rec := send(s, http.MethodPatch, "/api/admin/code-quality-profiles/analysts", `{"name":"Analysts","hooks":["ruff-check"],"version":1}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("change the code-quality profile = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/egress-sets", `{"id":"stray","name":"Stray","domains":["stray.example"],"owner":"`+carolID+`","review_due":"2027-06-01"}`, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("stray = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE templates SET status = 'blocked' WHERE version = '2'; DELETE FROM access_review_items; DELETE FROM access_review_campaigns`); err != nil {
+		t.Fatal(err)
+	}
+
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	got := map[string]ImportValidationObjectsAction{}
+	for _, o := range v.Objects {
+		got[o.Path] = o.Action
+	}
+	want := map[string]ImportValidationObjectsAction{"ca-bundles/firm-root": "create", "package-registries/nexus-pypi": "create",
+		"package-profiles/data-science": "create", "egress-sets/github": "update", "egress-sets/stray": "delete", "secrets/db-pass": "unchanged",
+		"code-quality-profiles/analysts": "update", "code-quality-profiles/firm": "unchanged", "templates/base": "update", "access-reviews/desk-q1": "create"}
+	for path, action := range want {
+		if got[path] != action {
+			t.Fatalf("diff = %v, want %v", got, want)
+		}
+	}
+	if len(v.Problems) != 0 {
+		t.Fatalf("problems = %v", v.Problems)
+	}
+	rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite","mirror":true}`, carol)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	if r, err := s.registries.Get(ctx, "nexus-pypi"); err != nil || r.CABundle != "firm-root" {
+		t.Fatalf("the registry = %+v %v", r, err)
+	}
+	if p, err := s.profiles.Get(ctx, "data-science"); err != nil || p.Entries["pip"][0] != "nexus-pypi" {
+		t.Fatalf("the profile = %+v %v", p, err)
+	}
+	if p, err := s.codeQuality.Get(ctx, "analysts"); err != nil || !slices.Equal(p.Hooks, []string{"nbstripout"}) || p.MaxFileKB != 2048 {
+		t.Fatalf("the code-quality profile = %+v %v", p, err)
+	}
+	if set, err := s.egressSets.Get(ctx, "github"); err != nil || !slices.Equal(set.Domains, []string{"github.com"}) {
+		t.Fatalf("the set = %+v %v", set, err)
+	}
+	if _, err := s.egressSets.Get(ctx, "stray"); err == nil {
+		t.Fatal("mirror mode keeps a set the bundle lacks")
+	}
+	var status string
+	var reviews int
+	if err := pool.QueryRow(ctx, `SELECT (SELECT status FROM templates WHERE version = '2'), (SELECT count(*) FROM access_review_campaigns WHERE name = 'Desk Q1')`).Scan(&status, &reviews); err != nil {
+		t.Fatal(err)
+	}
+	if status != "current" || reviews != 1 {
+		t.Fatalf("template status %s, reviews %d", status, reviews)
+	}
+	var kept int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM object_versions WHERE object_type IN ('ca_bundle', 'package_registry', 'package_profile', 'egress_set', 'template_version')
+		AND change_request_id IS NOT NULL`).Scan(&kept); err != nil || kept < 5 {
+		t.Fatalf("versions kept by the import = %d %v", kept, err)
+	}
+
+	// Keep both: the bundle's set comes in beside the one Iglu has now.
+	changeGitHub("gitlab.com")
+	v = decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	if rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"keep_both","objects":["egress-sets/github"]}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("keep both = %d %s", rec.Code, rec.Body)
+	}
+	copied, err := s.egressSets.Get(ctx, "github-imported")
+	if err != nil || copied.Name != "GitHub (imported)" || !slices.Equal(copied.Domains, []string{"github.com"}) {
+		t.Fatalf("the copy = %+v %v", copied, err)
+	}
+	if set, _ := s.egressSets.Get(ctx, "github"); !slices.Equal(set.Domains, []string{"gitlab.com"}) {
+		t.Fatalf("Iglu's own set = %+v", set)
+	}
+}
+
+func TestAnImportSavesIglooDefinitionsAndPresets(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	dave := signIn(t, s, "microsoft", "dave")
+	ctx := t.Context()
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	daveID := userID(t, pool, "Dave Diaz")
+	if _, err := pool.Exec(ctx, `INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{`INSERT INTO igloos (owner_id, name, template_id, settings_json) VALUES ($1, 'daves-lab', 'base', '{"igloos.cores": 2}')`,
+		`INSERT INTO igloo_presets (user_id, name, template_id, settings) VALUES ($1, 'Small', 'base', '{"igloos.cores": 1}')`} {
+		if _, err := pool.Exec(ctx, q, daveID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"kinds":["igloos"]}`, carol).Body.Bytes()
+	if _, err := pool.Exec(ctx, `DELETE FROM igloo_presets; DELETE FROM igloos`); err != nil {
+		t.Fatal(err)
+	}
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	got := map[string]ImportValidationObjectsAction{}
+	for _, o := range v.Objects {
+		got[o.Path] = o.Action
+	}
+	if got["igloos/dave-firm-example/daves-lab"] != "create" || got["presets/dave-firm-example/small"] != "create" {
+		t.Fatalf("diff = %v", got)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"skip"}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	var igloosNow int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM igloos`).Scan(&igloosNow); err != nil || igloosNow != 0 {
+		t.Fatalf("an import built %d igloos (%v)", igloosNow, err)
+	}
+	list := decode[ListIglooDefinitions200JSONResponse](t, call(s, http.MethodGet, "/api/me/igloo-definitions", dave))
+	if len(list.Definitions) != 1 || list.Definitions[0].Name != "daves-lab" || list.Definitions[0].Settings["igloos.cores"] != float64(2) {
+		t.Fatalf("Dave's definitions = %+v", list)
+	}
+	presets := decode[ListIglooPresets200JSONResponse](t, call(s, http.MethodGet, "/api/me/igloo-presets", dave))
+	if len(presets.Presets) != 1 || presets.Presets[0].Name != "Small" {
+		t.Fatalf("Dave's presets = %+v", presets)
+	}
+}
+
+func TestAnImportPutsBackDataSourcesAndWhatIgloosAttach(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	dave := signIn(t, s, "microsoft", "dave")
+	ctx := t.Context()
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	carolID, daveID := userID(t, pool, "Carol Clark"), userID(t, pool, "Dave Diaz")
+	var everyone string
+	if err := pool.QueryRow(ctx, `SELECT id FROM groups WHERE name = 'Everyone'`).Scan(&everyone); err != nil {
+		t.Fatal(err)
+	}
+	source := func(description string) string {
+		return `{"name":"Trades UAT","description":"` + description + `","type":"postgres","environment":"uat","classification":"confidential",
+			"owners":["` + carolID + `"],"steward":"` + everyone + `","config":{"host":"trades-uat.db.firm.example","database":"trades"},
+			"auth_modes":["service"],"secrets":{"read":"trades-uat-ro"},"tags":["trades"],"review_due":"2027-06-01T00:00:00Z"`
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/data-sources", source("Trade history")+`,"slug":"trades-uat"}`, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("source = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000);
+		INSERT INTO igloos (owner_id, name, template_id, settings_json) VALUES ('`+daveID+`', 'daves-lab', 'base', '{}');
+		INSERT INTO data_attachments (igloo_id, source_id, mode, auth_mode) SELECT i.id, d.id, 'read', 'service' FROM igloos i, data_sources d`); err != nil {
+		t.Fatal(err)
+	}
+
+	one := send(s, http.MethodGet, "/api/admin/data-sources/trades-uat/export", "", carol)
+	for _, want := range []string{"slug: trades-uat", "- carol@", "steward: everyone", "host: trades-uat.db.firm.example", "read: trades-uat-ro", "review_due: \"2027-06-01\""} {
+		if one.Code != http.StatusOK || !strings.Contains(one.Body.String(), want) {
+			t.Fatalf("Export as YAML = %d, lacks %q:\n%s", one.Code, want, one.Body)
+		}
+	}
+	if rec := send(s, http.MethodGet, "/api/admin/data-sources/trades-uat/export", "", dave); rec.Code != http.StatusForbidden {
+		t.Fatalf("Export as YAML without config.export = %d", rec.Code)
+	}
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"kinds":["data_sources","igloos"]}`, carol).Body.Bytes()
+
+	// Since the export: the source was described again and the igloo went.
+	src, err := s.dataSources.Get(ctx, "trades-uat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPut, "/api/admin/data-sources/trades-uat", source("Old")+`,"version":`+strconv.Itoa(src.Version)+`}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("change the source = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM igloos`); err != nil {
+		t.Fatal(err)
+	}
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	got := map[string]ImportValidationObjectsAction{}
+	for _, o := range v.Objects {
+		got[o.Path] = o.Action
+	}
+	if got["data-sources/trades-uat"] != "update" || got["igloos/dave-firm-example/daves-lab"] != "create" || len(v.Problems) != 0 {
+		t.Fatalf("diff = %v, problems %v", got, v.Problems)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite"}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	if src, err = s.dataSources.Get(ctx, "trades-uat"); err != nil || src.Description != "Trade history" || src.Steward != everyone || src.Config.Host != "trades-uat.db.firm.example" {
+		t.Fatalf("the source = %+v %v", src, err)
+	}
+	list := decode[ListIglooDefinitions200JSONResponse](t, call(s, http.MethodGet, "/api/me/igloo-definitions", dave))
+	if len(list.Definitions) != 1 || len(list.Definitions[0].Data) != 1 || list.Definitions[0].Data[0] != (IglooDataChoice{Source: "trades-uat", Mode: "read"}) {
+		t.Fatalf("Dave's definitions = %+v", list)
+	}
+
+	// Keep both: the bundle's source comes in beside Iglu's under a new slug.
+	if rec := send(s, http.MethodPut, "/api/admin/data-sources/trades-uat", source("Old")+`,"version":`+strconv.Itoa(src.Version)+`}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("change the source = %d %s", rec.Code, rec.Body)
+	}
+	v = decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	if rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"keep_both","objects":["data-sources/trades-uat"]}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("keep both = %d %s", rec.Code, rec.Body)
+	}
+	if copied, err := s.dataSources.Get(ctx, "trades-uat-imported"); err != nil || copied.Name != "Trades UAT (imported)" {
+		t.Fatalf("the copy = %+v %v", copied, err)
+	}
+}

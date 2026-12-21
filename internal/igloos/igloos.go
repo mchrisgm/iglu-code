@@ -19,6 +19,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/notify"
@@ -53,8 +54,14 @@ type Service struct {
 	// Enrolled, if set, is called after an igloo enrols, so its first
 	// configure starts at once.
 	Enrolled func()
+	// EndSites, if set, ends an igloo's hosted sites before it is deleted,
+	// so their names go on cooldown (spec §24.6).
+	EndSites func(ctx context.Context, igloo pgtype.UUID) error
 	// Dial reaches an igloo's agent (DialAgent outside tests and mock mode).
 	Dial Dialer
+	// BaseURL is Iglu's own address, for the deep links editors open
+	// (spec §12.20).
+	BaseURL string
 	// Internal is Iglu's address on the igloo network, where igloos reach the
 	// egress proxy; unset, agents are given no proxy.
 	Internal netip.Addr
@@ -70,13 +77,22 @@ type Service struct {
 	// Secrets, if set, reads the catalogue secrets igloos get (spec §12.10);
 	// unset, igloos get none.
 	Secrets *secrets.Delivery
+	// Data, if set, is the data broker igloos' helpers call (spec §8.6).
+	Data *datasources.Broker
+	// Drives, if set, mounts igloos' network drives on their node before
+	// each start and releases their own mounts after each stop (spec §8.5).
+	Drives *datasources.Drives
 	// Personal, if set with Secrets, reads owners' personal secrets.
 	Personal *secrets.Personal
 	// Notices, if set, tells owners about igloos that are ready or broke,
 	// and clones that failed.
 	Notices interface {
 		Send(ctx context.Context, users []string, n notify.Notice) (int, error)
+		SendOnce(ctx context.Context, key string, users []string, n notify.Notice) (bool, error)
 	}
+	// Frozen, if set, returns the message of a freeze in force that covers an
+	// owner's igloo made from a template, or "" (spec §15.1).
+	Frozen func(ctx context.Context, owner pgtype.UUID, template string) (string, error)
 	// agentWait is how long Iglu waits for an agent that has just started to
 	// answer, asking every retry.
 	agentWait, retry time.Duration

@@ -1,0 +1,151 @@
+package datasources
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
+)
+
+// Fields gives a person's merged policy fields.
+type Fields interface {
+	For(ctx context.Context, userID string) (map[string]entitlements.Field, error)
+}
+
+// Checker works out, now, what a person's rules and grants let them attach,
+// for the API and for the reconcile loop alike.
+type Checker struct {
+	Catalog *Catalog
+	Access  *Access
+	Fields  Fields
+	Decode  func(key string, into any) error
+	Now     func() time.Time // time.Now when nil
+}
+
+// View is what a person's rules give them over the catalogue (§8.3).
+type View struct {
+	Sources []Source
+	Options map[string][]Option
+	Grants  map[string]Grant // in force and still usable, by slug
+}
+
+// Check is a View with one igloo's settings as conditions.
+type Check struct {
+	View
+	Igloo   Igloo
+	Owner   string
+	IglooID string // empty for an igloo still being made
+}
+
+// View works out userID's data options and grants now.
+func (c *Checker) View(ctx context.Context, userID string) (View, error) {
+	var v View
+	fields, err := c.Fields.For(ctx, userID)
+	if err != nil {
+		return v, err
+	}
+	rules, err := RulesOf(fields["data.data_access"])
+	if err != nil {
+		return v, err
+	}
+	limits, err := LimitsOf(fields["data.data_access_restrict"])
+	if err != nil {
+		return v, err
+	}
+	if v.Sources, err = c.Catalog.List(ctx); err != nil {
+		return v, err
+	}
+	v.Options = Options(v.Sources, rules, limits, GuardrailsFrom(c.Decode))
+	grants, err := c.Access.Grants(ctx, userID)
+	if err != nil {
+		return v, err
+	}
+	v.Grants = map[string]Grant{}
+	for _, src := range v.Sources {
+		for _, g := range grants {
+			if g.Source == src.Slug && src.Enabled && Usable(g, src, v.Options[src.Slug]) {
+				v.Grants[src.Slug] = g
+			}
+		}
+	}
+	return v, nil
+}
+
+// zone is IGLU_DISPLAY_TZ, which hours windows are read in; UTC when it is
+// unset or unknown.
+func (c *Checker) zone() *time.Location {
+	var name string
+	if c.Decode("system.display_tz", &name) != nil {
+		return time.UTC
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return time.UTC
+	}
+	return loc
+}
+
+// For is owner's View with the igloo's template and settings as conditions.
+func (c *Checker) For(ctx context.Context, owner, iglooID, template string, settings map[string]json.RawMessage) (Check, error) {
+	v, err := c.View(ctx, owner)
+	if err != nil {
+		return Check{}, err
+	}
+	now := time.Now
+	if c.Now != nil {
+		now = c.Now
+	}
+	ig := Igloo{Template: template, Now: now().In(c.zone())}
+	_ = json.Unmarshal(settings["network.network_mode"], &ig.NetworkMode)
+	_ = json.Unmarshal(settings["features.file_download"], &ig.FileDownload)
+	var cmdAudit string
+	_ = json.Unmarshal(settings["audit.command_audit"], &cmdAudit)
+	ig.CommandAudit = cmdAudit == "commands"
+	// shortcut: no hosted sites (row 24) or tutorials (§29.3) yet, so their
+	// conditions see none; read them here when those rows land.
+	return Check{View: v, Igloo: ig, Owner: owner, IglooID: iglooID}, nil
+}
+
+// Choose checks one source for the igloo, counting the owner's other igloos
+// that have it for max_attached_igloos.
+func (c *Checker) Choose(ctx context.Context, ch Check, slug, mode string) (Source, Use, *Refusal, error) {
+	i := slices.IndexFunc(ch.Sources, func(x Source) bool { return x.Slug == slug && x.Enabled })
+	if i < 0 {
+		return Source{}, Use{}, &Refusal{Code: "not_found"}, nil
+	}
+	src := ch.Sources[i]
+	ig := ch.Igloo
+	igloo := ch.IglooID
+	if igloo == "" {
+		igloo = "00000000-0000-0000-0000-000000000000"
+	}
+	var err error
+	if ig.Attached, err = c.Access.AttachedElsewhere(ctx, src, ch.Owner, igloo); err != nil {
+		return src, Use{}, nil, err
+	}
+	var grants []Grant
+	if g, ok := ch.Grants[slug]; ok {
+		grants = append(grants, g)
+	}
+	use, no := Choose(src, mode, ch.Options[slug], grants, GuardrailsFrom(c.Decode), ig)
+	return src, use, no, nil
+}
+
+// StatusOf is an attachment's status as Choose last answered: attached, or
+// blocked, outside its hours, or expired, with the reason shown.
+func StatusOf(no *Refusal) (status, reason string) {
+	switch {
+	case no == nil:
+		return "attached", ""
+	case no.Code == "blocked" && !slices.ContainsFunc(no.Unmet, func(r string) bool { return !strings.HasPrefix(r, "Only during ") }):
+		return "outside_hours", strings.Join(no.Unmet, ". ") + "."
+	case no.Code == "blocked":
+		return "blocked", strings.Join(no.Unmet, ". ") + "."
+	case no.Code == "not_found":
+		return "expired", "This source is disabled or no longer in the catalogue."
+	}
+	return "expired", "Your access to this source has ended. Ask for it again."
+}

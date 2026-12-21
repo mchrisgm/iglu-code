@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -22,8 +23,11 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
@@ -34,6 +38,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
@@ -82,13 +87,19 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Roles:           roles.New(pool),
 		Settings:        settings.New(pool),
 		Groups:          groups.New(pool),
+		Quotas:          quotas.New(pool),
 		Policies:        policies.New(pool),
 		EgressSets:      egress.NewSets(pool),
+		Barriers:        barriers.New(pool, groups.New(pool)),
 		Registries:      packages.NewRegistries(pool),
+		DataSources:     datasources.NewCatalog(pool, func() []netip.Prefix { return nil }),
+		DataAccess:      datasources.NewAccess(pool),
+		DataCredentials: datasources.NewCredentials(pool, keys),
 		CABundles:       packages.NewCABundles(pool),
 		SecretsCatalog:  secrets.NewCatalog(pool),
 		PersonalSecrets: secrets.NewPersonal(pool, keys),
 		Profiles:        packages.NewProfiles(pool),
+		CodeQuality:     codequality.NewProfiles(pool),
 		Overrides:       overrides.New(pool),
 		AccessRequests:  accessrequests.New(pool),
 		AccessReviews:   accessreviews.New(pool),
@@ -96,6 +107,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 			Versions: changes.New(pool), Groups: groups.New(pool), Roles: roles.New(pool), Pool: pool, Version: "test", Now: time.Now,
 			EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
 			CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: accessreviews.New(pool),
+			DataSources:  datasources.NewCatalog(pool, func() []netip.Prefix { return nil }),
 			Entitlements: entitlements.NewService(pool, settings.New(pool))},
 		Entitlements: entitlements.NewService(pool, settings.New(pool)),
 		Audit:        audit.New(pool, keys),

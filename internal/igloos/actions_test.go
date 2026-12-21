@@ -1,6 +1,7 @@
 package igloos
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"strings"
@@ -52,6 +53,10 @@ func TestStopAndStartMoveTheIglooAndItsContainer(t *testing.T) {
 	}
 
 	answered := d.statusAnswers
+	var hashBefore []byte
+	if err := f.pool.QueryRow(ctx, "SELECT agent_token_hash FROM igloos WHERE id = $1", id).Scan(&hashBefore); err != nil {
+		t.Fatal(err)
+	}
 	if ig, err := f.Start(ctx, id.String(), by); err != nil || ig.Status != "starting" {
 		t.Fatalf("Start = %s, %v", ig.Status, err)
 	}
@@ -61,6 +66,15 @@ func TestStopAndStartMoveTheIglooAndItsContainer(t *testing.T) {
 	}
 	if c, _ := f.fake.Container(f.vmidOf(t, id)); c.Status != "running" || d.statusAnswers != answered+1 {
 		t.Errorf("container %s, agent asked %d times", c.Status, d.statusAnswers-answered)
+	}
+	// Every start gives the agent new tokens (spec §12.3), and later calls
+	// present the new control token.
+	var hashAfter []byte
+	if err := f.pool.QueryRow(ctx, "SELECT agent_token_hash FROM igloos WHERE id = $1", id).Scan(&hashAfter); err != nil {
+		t.Fatal(err)
+	}
+	if len(d.rotations) != 1 || d.control != d.rotations[0].Control || !bytes.Equal(hashAfter, keyHash(d.rotations[0].Token)) || bytes.Equal(hashAfter, hashBefore) {
+		t.Errorf("rotations %d, control in use is the new one: %v", len(d.rotations), len(d.rotations) == 1 && d.control == d.rotations[0].Control)
 	}
 
 	if n := f.audits(t, "igloo.stop", audit.Success); n != 1 {

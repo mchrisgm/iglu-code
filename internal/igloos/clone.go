@@ -92,7 +92,13 @@ func (s *Service) cloneInto(ctx context.Context, id, owner pgtype.UUID, agent Ag
 		got, err = agent.Clone(ctx, req)
 	}
 	if err == nil {
-		return event(ctx, q, id, "clone.done", map[string]any{"provider": ref.Provider, "repo": ref.Repo, "branch": ref.Branch, "dir": got.Dir})
+		if err := event(ctx, q, id, "clone.done", map[string]any{"provider": ref.Provider, "repo": ref.Repo, "branch": ref.Branch, "dir": got.Dir}); err != nil {
+			return err
+		}
+		if len(got.Pins) == 0 {
+			return nil
+		}
+		return s.honourPins(ctx, id, owner, agent, got.Dir, got.Pins)
 	}
 	reason := err.Error()
 	if err := event(ctx, q, id, "clone.failed", map[string]any{"provider": ref.Provider, "repo": ref.Repo, "error": reason}); err != nil {

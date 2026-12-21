@@ -42,10 +42,26 @@ export function handleChangeApproval(ask: () => Promise<ChangeReason | undefined
   }
 }
 
-const fetched = (path: string, init?: RequestInit) =>
-  fetch(path, init).catch(() => {
+let source: string | undefined
+
+/**
+ * Tags the changes sent until the undo with where the action came from, such
+ * as an editor's deep link (spec §12.20): the server adds it to their audit
+ * events. Returns the undo.
+ */
+export function tagSource(from: string): () => void {
+  source = from
+  return () => {
+    source = undefined
+  }
+}
+
+const fetched = (path: string, init?: RequestInit) => {
+  const tagged = source && init?.method && init.method !== 'GET' ? { ...init, headers: { ...(init.headers as Record<string, string> | undefined), 'Iglu-Source': source } } : init
+  return fetch(path, tagged).catch(() => {
     throw new ApiError(0)
   })
+}
 
 async function call(path: string, init?: RequestInit): Promise<Response> {
   let res = await fetched(path, init)
@@ -124,16 +140,27 @@ export type EnvironmentSetting = components['schemas']['EnvironmentSetting']
 export type Policy = components['schemas']['Policy']
 export type EgressSet = components['schemas']['EgressSet']
 export type PackageProfile = components['schemas']['PackageProfile']
+export type CodeQualityProfile = components['schemas']['CodeQualityProfile']
+export type CodeQualityHook = components['schemas']['CodeQualityHook']
+export type CodeQualityBlockCount = components['schemas']['CodeQualityBlockCount']
 export type PackageFile = components['schemas']['PackageFile']
 export type PackageRegistry = components['schemas']['PackageRegistry']
 export type CABundle = components['schemas']['CABundle']
 export type PersonalSecret = components['schemas']['PersonalSecret']
+export type DataCredential = components['schemas']['DataCredential']
+export type DataCredentialSource = components['schemas']['DataCredentialSource']
 export type CatalogSecret = components['schemas']['CatalogSecret']
 export type RegistryTest = components['schemas']['RegistryTest']
 export type CACertificate = components['schemas']['CACertificate']
 export type TemplateVersion = components['schemas']['TemplateVersion']
 export type TemplateStatus = components['schemas']['TemplateStatus']
 export type SeverityCounts = components['schemas']['SeverityCounts']
+export type RuntimeVersion = components['schemas']['RuntimeVersion']
+export type RuntimeStatus = components['schemas']['RuntimeStatus']
+export type AvailableRuntime = components['schemas']['AvailableRuntime']
+export type RuntimeRollout = components['schemas']['RuntimeRollout']
+export type RuntimeGroupUse = components['schemas']['RuntimeGroupUse']
+export type RuntimeIglooAtRisk = components['schemas']['RuntimeIglooAtRisk']
 export type PackageEcosystem = components['schemas']['PackageEcosystem']
 export type PackageRegistryAuth = components['schemas']['PackageRegistryAuth']
 export type SettingGroupValue = components['schemas']['SettingGroupValue']
@@ -152,3 +179,23 @@ export const openStream = (path: string, body: unknown, signal: AbortSignal): Pr
 
 /** Opens a GET whose answer the caller reads as a stream. */
 export const readStream = (path: string, signal: AbortSignal): Promise<Response> => call(path, { signal })
+
+export type ExportSelection = components['schemas']['ExportSelection']
+export type ImportValidation = components['schemas']['ImportValidation']
+export type ImportRequest = components['schemas']['ImportRequest']
+export type ImportResult = components['schemas']['ImportResult']
+export type ConfigBackups = components['schemas']['ConfigBackups']
+export type IglooDefinition = components['schemas']['IglooDefinition']
+
+/** Sends a file (a zip, or YAML) as the body of a POST and returns the JSON answer. The server checks its Origin. */
+export const sendFile = async <T>(path: string, file: Blob, type: string): Promise<T> => (await call(path, { method: 'POST', headers: { 'Content-Type': type }, body: file })).json()
+
+/** Sends a JSON POST whose answer is a file, and returns the file with the name the server gave it. */
+export async function downloadJSON(path: string, body: unknown): Promise<{ blob: Blob; name: string }> {
+  const res = await call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'download'
+  return { blob: await res.blob(), name }
+}
+export type Barrier = components['schemas']['Barrier']
+export type BarrierCrossing = components['schemas']['BarrierCrossing']
+export type BarrierEvent = components['schemas']['BarrierEvent']
