@@ -127,6 +127,11 @@
   color: var(--color-accent-subtle-text);
 }
 
+.badge--success {
+  background: var(--color-success-subtle);
+  color: var(--color-success-subtle-text);
+}
+
 .badge--danger {
   background: var(--color-danger-subtle);
   color: var(--color-danger-subtle-text);

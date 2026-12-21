@@ -4,7 +4,8 @@ import { briefValue, directoryBadge, importBadge, inviteBodyOf, inviteDraftOf, i
 
 describe('pending users', () => {
   it('says what the directory found', () => {
-    expect(directoryBadge({ lookup: 'found', display_name: 'Jane Doe', department: 'Risk' })).toEqual({ tone: 'info', text: 'Found in directory: Jane Doe, Risk' })
+    expect(directoryBadge({ lookup: 'found', display_name: 'Jane Doe', department: 'Risk' })).toEqual({ tone: 'success', text: 'Found in directory: Jane Doe, Risk' })
+    expect(directoryBadge({ lookup: 'not_found', display_name: '', department: '' }).tone).toBe('running')
     expect(directoryBadge({ lookup: 'not_found', display_name: '', department: '' }).text).toBe('Not found yet')
     expect(directoryBadge({ lookup: '', display_name: '', department: '' }).text).toBe('Not found yet')
     expect(directoryBadge({ lookup: 'failed', display_name: '', department: '' }).tone).toBe('danger')

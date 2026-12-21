@@ -6,18 +6,18 @@ export function dayText(date: string): string {
   return new Date(`${date}T00:00:00Z`).toLocaleDateString(undefined, { dateStyle: 'medium', timeZone: 'UTC' })
 }
 
-/** What the directory said about an invitation, as a badge (spec §4.2). */
 /** The badge on an invitation open 60 days or more (spec §4.2). */
 export const flaggedText = 'Not signed in after 60 days'
 
-export function directoryBadge(p: Pick<PendingUser, 'lookup' | 'display_name' | 'department'>): { tone: 'info' | 'neutral' | 'danger'; text: string } {
+/** What the directory said about an invitation, as a badge (spec §4.2). */
+export function directoryBadge(p: Pick<PendingUser, 'lookup' | 'display_name' | 'department'>): { tone: 'success' | 'running' | 'danger'; text: string } {
   switch (p.lookup) {
     case 'found':
-      return { tone: 'info', text: `Found in directory: ${[p.display_name, p.department].filter(Boolean).join(', ')}` }
+      return { tone: 'success', text: `Found in directory: ${[p.display_name, p.department].filter(Boolean).join(', ')}` }
     case 'failed':
       return { tone: 'danger', text: 'Lookup failed, tried again daily' }
     default:
-      return { tone: 'neutral', text: 'Not found yet' }
+      return { tone: 'running', text: 'Not found yet' }
   }
 }
 
