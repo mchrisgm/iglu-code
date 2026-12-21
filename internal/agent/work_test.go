@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -164,6 +165,35 @@ func TestWorkArchiveReadsNothingThroughASwappedFolder(t *testing.T) {
 }
 
 // A work folder that is itself a link out of the home is refused (#335).
+// dev can swap a file for a pipe between the walk seeing it and the copy
+// opening it: the archive must end with an error, not wait for a writer.
+func TestWorkArchiveDoesNotWaitOnAFileSwappedForAPipe(t *testing.T) {
+	work := t.TempDir()
+	putFile(t, filepath.Join(work, "seen"), "x", 0o644)
+	if err := syscall.Mkfifo(filepath.Join(work, "pipe"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	seen, err := root.Lstat("seen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- addToTar(tar.NewWriter(io.Discard), root, "pipe", seen) }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a pipe was archived as a file")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the archive waits on a pipe")
+	}
+}
+
 func TestWorkArchiveOfALinkedWorkFolderIsRefused(t *testing.T) {
 	work, outside := filepath.Join(t.TempDir(), "work"), t.TempDir()
 	putFile(t, filepath.Join(outside, "token"), "root's", 0o600)

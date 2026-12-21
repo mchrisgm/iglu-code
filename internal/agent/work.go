@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -147,7 +148,8 @@ func addToTar(tw *tar.Writer, root *os.Root, name string, info fs.FileInfo) erro
 			return err
 		}
 	case mode.IsRegular():
-		if f, err = root.Open(name); err != nil {
+		// dev can swap it for a pipe after the walk saw a file: do not wait on one
+		if f, err = regular(root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)); err != nil {
 			return err
 		}
 		defer func() { _ = f.Close() }()
