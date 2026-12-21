@@ -72,6 +72,10 @@ func TestPooledQuotasAreSetAndCountTheGroupsBelow(t *testing.T) {
 		strings.Contains(version, "usage") || !strings.Contains(version, `"running_cores": 200`) {
 		t.Errorf("kept version = %s, %v", version, err)
 	}
+	var stamped bool
+	if err := pool.QueryRow(ctx, `SELECT change_request_id IS NOT NULL FROM group_quotas WHERE group_id = $1`, tech).Scan(&stamped); err != nil || !stamped {
+		t.Errorf("the quotas name their change request: %v, %v", stamped, err)
+	}
 	var actions string
 	if err := pool.QueryRow(ctx, `SELECT string_agg(action, ',') FROM audit_events WHERE action = 'group.quotas_change'`).Scan(&actions); err != nil || actions != "group.quotas_change,group.quotas_change" {
 		t.Errorf("audit = %q, %v", actions, err)
