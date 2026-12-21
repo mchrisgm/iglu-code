@@ -9874,6 +9874,11 @@ export interface components {
             taken_at: string;
             /** Format: int64 */
             size_bytes: number;
+            /**
+             * @description What a Proxmox Backup Server verify job last found; absent when none has looked.
+             * @enum {string}
+             */
+            verification?: "ok" | "failed";
         };
         SavePoint: {
             name: string;

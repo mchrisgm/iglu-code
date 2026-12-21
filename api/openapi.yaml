@@ -16831,6 +16831,10 @@ components:
           description: The backup's volume id on the backup storage, which a restore names.
         taken_at: {type: string, format: date-time}
         size_bytes: {type: integer, format: int64}
+        verification:
+          type: string
+          description: What a Proxmox Backup Server verify job last found; absent when none has looked.
+          enum: [ok, failed]
     SavePoint:
       type: object
       required: [name, note, kind]

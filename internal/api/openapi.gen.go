@@ -1692,6 +1692,24 @@ func (e IglooAppState) Valid() bool {
 	}
 }
 
+// Defines values for IglooBackupVerification.
+const (
+	IglooBackupVerificationFailed IglooBackupVerification = "failed"
+	IglooBackupVerificationOk     IglooBackupVerification = "ok"
+)
+
+// Valid indicates whether the value is a known member of the IglooBackupVerification enum.
+func (e IglooBackupVerification) Valid() bool {
+	switch e {
+	case IglooBackupVerificationFailed:
+		return true
+	case IglooBackupVerificationOk:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for IglooDataAttachmentMode.
 const (
 	IglooDataAttachmentModeRead      IglooDataAttachmentMode = "read"
@@ -7809,9 +7827,15 @@ type IglooBackup struct {
 	SizeBytes int64     `json:"size_bytes"`
 	TakenAt   time.Time `json:"taken_at"`
 
+	// Verification What a Proxmox Backup Server verify job last found; absent when none has looked.
+	Verification *IglooBackupVerification `json:"verification,omitempty"`
+
 	// Volid The backup's volume id on the backup storage, which a restore names.
 	Volid string `json:"volid"`
 }
+
+// IglooBackupVerification What a Proxmox Backup Server verify job last found; absent when none has looked.
+type IglooBackupVerification string
 
 // IglooChoices defines model for IglooChoices.
 type IglooChoices struct {

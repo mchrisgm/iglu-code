@@ -138,6 +138,11 @@ export const savePointRows = (points: SavePoint[]) => [...points].reverse()
 export const backupTitle = (at: Date) =>
   `Backup ${at.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(',', '')}`
 
+/** What the last verify job found of a backup, if one has looked. */
+export function verifyText(v?: 'ok' | 'failed'): string {
+  return v === 'ok' ? 'Verified' : v === 'failed' ? 'Verification failed' : ''
+}
+
 /** What the owner's backup policy means for this igloo. */
 export function backupScheduleText(schedule: 'off' | 'daily' | 'weekly'): string {
   if (schedule === 'daily') return 'Backed up every night, kept as your policy says.'

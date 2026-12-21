@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actions, badgeOf, backupScheduleText, backupTitle, blockedText, busy, editorAction, editorActionOpen, editorActionRefused, deletable, lifetimeText, moveName, practiceText, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText, restoredName, waitText, type Igloo } from './iglooView'
+import { actions, badgeOf, backupScheduleText, verifyText, backupTitle, blockedText, busy, editorAction, editorActionOpen, editorActionRefused, deletable, lifetimeText, moveName, practiceText, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText, restoredName, waitText, type Igloo } from './iglooView'
 
 describe('status', () => {
   it('words every status and marks running warm, error red', () => {
@@ -151,5 +151,11 @@ describe('backups', () => {
     expect(backupScheduleText('daily')).toContain('every night')
     expect(restoredName('alpha')).toBe('alpha-restored')
     expect(restoredName('a'.repeat(64))).toHaveLength(64)
+  })
+})
+
+describe('verifyText', () => {
+  it('says what a verify job found, and nothing before one has looked', () => {
+    expect([verifyText('ok'), verifyText('failed'), verifyText(undefined)]).toEqual(['Verified', 'Verification failed', ''])
   })
 })

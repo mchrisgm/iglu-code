@@ -439,3 +439,13 @@ func TestDeleteBackupNamesTheVolumeAndTakesATaskOrNone(t *testing.T) {
 		}
 	}
 }
+
+func TestBackupsCarryWhatAVerifyJobFound(t *testing.T) {
+	c := newTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"data":[{"volid":"pbs:backup/ct/1/a","vmid":1,"ctime":2,"verification":{"state":"failed","upid":"UPID:x"}},{"volid":"pbs:backup/ct/1/b","vmid":1,"ctime":1}]}`)
+	})
+	got, err := c.Backups(context.Background(), "pve1", "pbs", 1)
+	if err != nil || len(got) != 2 || got[0].Verification != "failed" || got[1].Verification != "" {
+		t.Errorf("backups = %+v, %v", got, err)
+	}
+}

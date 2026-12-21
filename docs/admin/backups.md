@@ -77,3 +77,12 @@ the delete is refused (409 `in_use`), since that backup is all the new igloo has
 `make demo` sets `backup.storage` to `pbs-mock` and gives the Dev-Standard policy daily
 backups and Analyst-Notebook weekly ones. The fake cluster makes one backup, dated the
 night before, for each igloo a job names.
+
+## Verify the backups
+
+A backup that cannot be read back is no backup. On the Proxmox Backup Server, add a
+**verify job** for the datastore (the datastore, then **Verify Jobs → Add**) on a weekly
+schedule (spec §15.3). Iglu does not create it: its API token reaches Proxmox VE, not the
+backup server. What the job finds comes back with the backup list: each backup on an
+igloo's **Save points** tab says **Verified** or **Verification failed**, and says
+nothing until a job has looked. Other kinds of storage cannot verify.

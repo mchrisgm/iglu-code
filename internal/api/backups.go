@@ -32,6 +32,9 @@ func (s *Server) ListIglooBackups(ctx context.Context, request ListIglooBackupsR
 	out := ListIglooBackups200JSONResponse{Backups: make([]IglooBackup, len(list)), Schedule: ListIglooBackups200JSONResponseBodySchedule("off")}
 	for i, b := range list {
 		out.Backups[i] = IglooBackup{Volid: b.Volid, TakenAt: b.Time, SizeBytes: b.Size}
+		if b.Verification == "ok" || b.Verification == "failed" {
+			out.Backups[i].Verification = new(IglooBackupVerification(b.Verification))
+		}
 	}
 	var storage string
 	if err := s.settings.Decode("backup.storage", &storage); err != nil {

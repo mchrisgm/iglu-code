@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError, deleteJSON, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Dialog, ErrorState, Icon, Skeleton, TextField } from '../components'
-import { backupScheduleText, backupTitle, deletable, restoredName, savePointKind, savePointRows, unsavedText, type Igloo } from './iglooView'
+import { backupScheduleText, verifyText, backupTitle, deletable, restoredName, savePointKind, savePointRows, unsavedText, type Igloo } from './iglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
@@ -245,6 +245,7 @@ export function SavePoints({ igloo, onClose, onChanged, onCreated }: { igloo: Ig
                         <span className="rows__title">{backupTitle(new Date(b.taken_at))}</span>
                         <span className="rows__meta">
                           <span>{Number((b.size_bytes / 2 ** 30).toFixed(1))} GB</span>
+                          {b.verification && <span>{verifyText(b.verification)}</span>}
                         </span>
                       </div>
                       <div className="save-point__actions">
