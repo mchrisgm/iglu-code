@@ -17,7 +17,9 @@ import (
 
 // recoverable are the statuses an igloo on a failed node is recovered from:
 // the last ones Iglu knew, or error once recovery of a stuck action gave up.
-var recoverable = []string{"running", "stopped", "saved", "error"}
+// A quarantined one comes back only on shared storage, and stays stopped and
+// quarantined.
+var recoverable = []string{"running", "stopped", "saved", "error", "quarantined"}
 
 // ErrNodeOnline refuses recovery from a node that still answers.
 var ErrNodeOnline = &Refusal{"node_online", "Its node is online. Drain the node to move the igloo instead."}
@@ -42,7 +44,8 @@ func (s *Service) RecoverIgloo(ctx context.Context, id string, by audit.Event) (
 		if err != nil {
 			return err
 		}
-		if s.autoRecover([]store.CapacityNode{dead}) {
+		// Proxmox HA never holds a quarantined igloo, so that one is by hand.
+		if ig.Status != "quarantined" && s.autoRecover([]store.CapacityNode{dead}) {
 			return ErrHARecovers
 		}
 		if to, err = s.placeAway(ctx, ig); err != nil {
@@ -67,6 +70,9 @@ func (s *Service) RecoverIgloo(ctx context.Context, id string, by audit.Event) (
 		}
 		if shared {
 			return nil
+		}
+		if ig.Status == "quarantined" {
+			return &Refusal{"kept", "It is quarantined and its disk was on " + from + "'s own storage. Restoring a backup would replace the evidence, so it waits for the node."}
 		}
 		on := ig
 		on.Node = to.node // the backup storage is read through a live node
@@ -104,6 +110,14 @@ func (s *Service) RecoverIgloo(ctx context.Context, id string, by audit.Event) (
 			return s.startWork(ctx, ig)
 		}
 		return nil
+	}
+	work := a.work
+	a.work = func(ctx context.Context, ig Igloo, was string) error {
+		if err := work(ctx, ig, was); was != "quarantined" {
+			return err
+		} else {
+			return intact(was, err) // a failed recovery must not end the quarantine
+		}
 	}
 	return s.act(ctx, id, by, a)
 }

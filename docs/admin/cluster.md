@@ -43,8 +43,11 @@ is recorded as `cluster.node.drain`.
 - The row shows how many igloos are left, when running ones start moving, and, if the
   next one cannot go anywhere (no other node has room or the labels it needs), why.
   The page refreshes every 5 seconds while a node drains.
-- Once nothing is left to move the node is in **Maintenance**. Igloos in error or
-  quarantine stay where they are: their containers are not running.
+- A quarantined igloo whose container is still running holds the drain, and the row says
+  so: security presses **Stop container** on it in Operations → Quarantine. A stopped one
+  moves like any other and stays quarantined, with its network cut and save points.
+- Once nothing is left to move the node is in **Maintenance**. Igloos in error stay where
+  they are: their containers are not running.
 
 **Return to service** (also step-up, recorded as `cluster.node.return`) makes a draining
 or maintenance node active again. Igloos already moved stay where they are.
@@ -84,6 +87,10 @@ An igloo recovered from a backup is started. One that was not running (stopped, 
 in error) is recovered that way only while there is capacity for it; until then it is
 refused, and **Recover all** tries it again. A freeze, a suspended owner or a blocked
 template refuses a recovery that would start the igloo, as it refuses a start.
+
+A quarantined igloo is recovered from shared storage only, is not started, and stays
+quarantined. On the node's own storage it waits for the node, so no backup replaces the
+evidence.
 
 - **Shared storage:** the disk is as it was when the node failed. A running igloo starts
   again; a stopped or saved one stays so.

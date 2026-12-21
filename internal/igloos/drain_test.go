@@ -118,3 +118,49 @@ func TestAMoveWaitsUntilTheNewNodeCanMountTheDrives(t *testing.T) {
 		t.Errorf("after the share answered: %s on %q (%s)", ig.Status, ig.Node, ig.Error)
 	}
 }
+
+// A quarantined igloo on a draining node holds the drain while it runs, and
+// moves, still quarantined, once security has stopped it (spec §15.3).
+func TestADrainHoldsOnARunningQuarantinedIglooAndMovesAStoppedOne(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20100, 20199)
+	f.Internal = testNetwork.Internal
+	id := f.built(t, &dialled{})
+	f.fake.ShareStorage()
+	f.fake.AddNode("pve2", 32, 128)
+	f.Settings = settingsMap{"cluster.pve_storage": "local-zfs"}
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	if _, err := f.Quarantine(ctx, id.String(), "Beaconing", false, by); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen, storage_ids, shared_storage_ids, state, drain_at)
+		VALUES ('pve-mock', true, 4, 16384, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}', 'draining', now()),
+		       ('pve2', true, 32, 131072, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}', 'active', NULL)`)
+	drain := func() (state, note string) {
+		t.Helper()
+		if err := f.DrainNodes(ctx); err != nil {
+			t.Fatal(err)
+		}
+		f.actions.Wait()
+		if err := f.pool.QueryRow(ctx, `SELECT state, drain_note FROM capacity_nodes WHERE node = 'pve-mock'`).Scan(&state, &note); err != nil {
+			t.Fatal(err)
+		}
+		return state, note
+	}
+	if state, note := drain(); state != "draining" || !strings.Contains(note, "quarantined and still running") || len(f.fake.Migrated) != 0 {
+		t.Fatalf("with it running: %s, %q, moves %v", state, note, f.fake.Migrated)
+	}
+
+	ig, err := f.Quarantine(ctx, id.String(), "Node maintenance", true, by)
+	if err != nil || !strings.HasSuffix(QuarantineOf(ig).Snapshots[len(QuarantineOf(ig).Snapshots)-1], "-stopped") {
+		t.Fatalf("stopping it = %+v %v", QuarantineOf(ig), err)
+	}
+	drain()
+	ig, _ = f.Get(ctx, id.String())
+	if ig.Status != "quarantined" || ig.Node != "pve2" || !ig.NetworkCutAt.Valid {
+		t.Fatalf("after the move: %s (%s) on %q, cut %v", ig.Status, ig.Error, ig.Node, ig.NetworkCutAt.Valid)
+	}
+	if state, _ := drain(); state != "maintenance" {
+		t.Errorf("the emptied node is %s", state)
+	}
+}

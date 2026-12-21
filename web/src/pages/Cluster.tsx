@@ -280,7 +280,7 @@ function Recover({ node, onClose, onDone }: { node: ClusterNode; onClose: () => 
         )}
         <p>
           Each igloo is taken over by another node and started there. On shared storage it comes back with its disk as it was when the node failed; on the node’s
-          own storage, from its newest backup. Anything not on disk, or since that backup, is lost, and owners see it.
+          own storage, from its newest backup. Anything not on disk, or since that backup, is lost, and owners see it. A quarantined igloo comes back only from shared storage, and stays stopped and quarantined.
         </p>
         <Checkbox
           label={`${node.name} is powered off`}

@@ -1,6 +1,7 @@
 package igloos
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -18,8 +19,12 @@ import (
 // a node is draining and their igloo restarting elsewhere (spec §15.3).
 const DrainNotice = 10 * time.Minute
 
-// drainable are the statuses a drain moves an igloo from.
-var drainable = []string{"running", "stopped", "saved"}
+// drainable are the statuses a drain moves an igloo from. A quarantined one
+// moves only once its container has stopped, and stays quarantined.
+var drainable = []string{"running", "stopped", "saved", "quarantined"}
+
+// errRunningQuarantine holds a drain on a quarantined igloo left running.
+var errRunningQuarantine = &Refusal{"kept", "It is quarantined and still running. Stop it in Operations → Quarantine, and the drain moves it."}
 
 // MoveOff moves an igloo off its node to the node placement picks among the
 // others (spec §15.3 drain). A running igloo stops, moves and starts again,
@@ -31,6 +36,15 @@ func (s *Service) MoveOff(ctx context.Context, id string, by audit.Event) (Igloo
 	return s.act(ctx, id, by, &action{
 		name: "move_off", from: drainable, to: "moving", detail: "Moving to another node",
 		check: func(ctx context.Context, ig Igloo) (err error) {
+			if ig.Status == "quarantined" {
+				// Moving it would mean stopping it: that is security's call.
+				if running, err := s.containerRuns(ctx, ig); err != nil || running {
+					return cmp.Or(err, error(errRunningQuarantine))
+				}
+				// It cannot start before a release, so no drive is mounted for it.
+				to, err = s.placeAway(ctx, ig)
+				return err
+			}
 			to, err = s.placeWithDrives(ctx, ig)
 			return err
 		},
@@ -41,6 +55,9 @@ func (s *Service) MoveOff(ctx context.Context, id string, by audit.Event) (Igloo
 				}
 			}
 			if err := s.move(ctx, &ig, to.node); err != nil {
+				if was == "quarantined" {
+					return intact(was, err) // a failed move must not end the quarantine
+				}
 				return err
 			}
 			if was == "running" {
@@ -120,8 +137,25 @@ func (s *Service) DrainNodes(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		left, busy, next := 0, false, ""
+		left, busy, next, held := 0, false, "", ""
 		for _, ig := range igs {
+			if ig.Status == "quarantined" {
+				one, err := s.Get(ctx, ig.ID.String())
+				if err != nil {
+					return err
+				}
+				if !one.Vmid.Valid {
+					continue
+				}
+				running, err := s.containerRuns(ctx, one)
+				if err != nil {
+					return err
+				}
+				if running {
+					left, held = left+1, ig.Name+": "+errRunningQuarantine.Message
+					continue
+				}
+			}
 			switch {
 			case slices.Contains(transitional, ig.Status):
 				left, busy = left+1, true
@@ -140,10 +174,15 @@ func (s *Service) DrainNodes(ctx context.Context) error {
 			continue
 		}
 		if busy || next == "" {
+			if held != "" {
+				if err := q.SetDrainNote(ctx, store.SetDrainNoteParams{Node: nd.Node, Note: clip(held, 500)}); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		by := audit.Event{Details: map[string]any{"drain": nd.Node}}
-		note := ""
+		note := held
 		if _, err := s.MoveOff(ctx, next, by); err != nil {
 			note = err.Error()
 			slog.Warn("a draining node could not move an igloo", "event", "cluster.drain_blocked", "node", nd.Node, "igloo_id", next, "error", note)
