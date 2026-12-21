@@ -5,6 +5,7 @@ import (
 	"io"
 	"maps"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -150,5 +151,56 @@ func TestCheckForUpdatesReadsTheUpstreamIndexes(t *testing.T) {
 	found, problems, err = s.CheckForUpdates(ctx, src, now)
 	if err != nil || len(problems) != 2 || problems[0].Lang != "python" || problems[1].Lang != "rust" || len(found) != 10 {
 		t.Errorf("found %d, problems %+v, %v", len(found), problems, err)
+	}
+}
+
+func TestAMirrorStandsInForItsUpstreamHost(t *testing.T) {
+	src := Source{Mirrors: []Mirror{{Upstream: "nodejs.org", URL: "https://art.example.com/artifactory/node-dist/"}, {Upstream: "bad.example", URL: "http://art.example.com"}}}
+	for in, want := range map[string]string{
+		"https://nodejs.org/dist/index.json":       "https://art.example.com/artifactory/node-dist/dist/index.json",
+		"https://NodeJS.org/dist/v1/a%2Bb.tgz?x=1": "https://art.example.com/artifactory/node-dist/dist/v1/a%2Bb.tgz?x=1",
+		"https://go.dev/dl/?mode=json":             "https://go.dev/dl/?mode=json",
+		"https://bad.example/x":                    "refused",
+	} {
+		u, _ := url.Parse(in)
+		got, err := src.route(u)
+		if err != nil {
+			if want != "refused" {
+				t.Errorf("%s: %v", in, err)
+			}
+			continue
+		}
+		if got.String() != want {
+			t.Errorf("%s routes to %s, want %s", in, got, want)
+		}
+	}
+
+	// A check for updates reads Node.js through the mirror, with nodejs.org off the host list.
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	ix := indexes{}
+	for k, v := range upstream {
+		ix[strings.Replace(k, "https://nodejs.org/", "https://art.example.com/artifactory/node-dist/", 1)] = v
+	}
+	s := New(pool)
+	s.Client = &http.Client{Transport: ix}
+	src = Source{Hosts: []string{"art.example.com", "raw.githubusercontent.com", "peps.python.org", "go.dev", "api.adoptium.net", "static.rust-lang.org", "github.com",
+		"builds.dotnet.microsoft.com", "cdn.posit.co"}, Mirrors: src.Mirrors[:1]}
+	found, problems, err := s.CheckForUpdates(ctx, src, time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC))
+	node := 0
+	for _, a := range found {
+		if a.Lang == "node" {
+			node++
+		}
+	}
+	if err != nil || len(problems) != 0 || node != 3 {
+		t.Errorf("node offers %d, problems %+v, %v", node, problems, err)
 	}
 }

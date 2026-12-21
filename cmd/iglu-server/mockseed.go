@@ -59,7 +59,8 @@ var mockPolicies = []struct {
 			{"source": "slug:reference-db", "mode": "read", "auth_mode": "service"},
 			{"source": "slug:risk-azure-sql", "mode": "read", "auth_mode": "entra_token"},
 			{"source": "slug:research-bucket", "mode": "read", "auth_mode": "service"},
-			{"source": "slug:market-data-api", "mode": "read", "auth_mode": "service"}}}},
+			{"source": "slug:market-data-api", "mode": "read", "auth_mode": "service"}},
+		"workspace.apps": []string{"vscode", "terminal"}}},
 	{"AI-Pilot", "The AI assistant pilot.", policies.Grant, map[string]any{"ai.ai_providers": []string{"firm-gateway"}}},
 	{"Jobs-Scheduled", "Scheduled jobs.", policies.Grant, map[string]any{"jobs.jobs": "scheduled", "jobs.max_schedules": 5}},
 	{"Hosting-Firm", "Sites visible across the firm.", policies.Grant, map[string]any{"hosting.enabled": true, "hosting.max_exposure": "firm"}},
@@ -73,7 +74,8 @@ var mockPolicies = []struct {
 		"data.data_access": []map[string]any{
 			{"source": "slug:research-drive", "mode": "read", "auth_mode": "service", "auto_attach": true},
 			{"source": "slug:trades-uat", "mode": "read", "auth_mode": "service"},
-			{"source": "slug:trades-prod", "mode": "read", "auth_mode": "user_password", "requires_approval": "owner", "max_grant_days": 30}}}},
+			{"source": "slug:trades-prod", "mode": "read", "auth_mode": "user_password", "requires_approval": "owner", "max_grant_days": 30}},
+		"workspace.apps": []string{"jupyterlab", "rstudio", "vscode"}, "workspace.default_app": "jupyterlab"}},
 	{"Contractor-Basic", "A small igloo for contractors.", policies.Grant, map[string]any{
 		"igloos.max_igloos": 1, "igloos.max_running_igloos": 1, "igloos.cores": 2, "igloos.memory_mb": 4096, "igloos.disk_gb": 20,
 		"igloos.allowed_templates": []string{"base"}, "features.terminal": true, "source.providers": []string{"github"}}},

@@ -94,6 +94,9 @@ func TestCreateRefusesWhatCannotBeBuilt(t *testing.T) {
 			f.templates(t, store.UpsertTemplateParams{ID: "base", Version: "1", Name: "Base", Flavour: "base", Status: "current", Vmid: 9001})
 			n.Template, n.Repos = "base", []RepoRef{{Provider: "github", Repo: "firm/secret"}}
 		}, "no_repo"},
+		{"app the template lacks", func(n *NewIgloo) {
+			n.Template, n.Settings = "base", map[string]json.RawMessage{"workspace.apps": json.RawMessage(`["vscode","rstudio"]`)}
+		}, "app_not_shipped"},
 	} {
 		n := ok
 		c.edit(&n)

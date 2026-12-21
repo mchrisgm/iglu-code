@@ -29,6 +29,12 @@ type RuntimesRequest struct {
 	// Remove are versions to take out (a blocked one after its grace
 	// period); their SHA-256 is not needed.
 	Remove []Runtime `json:"remove,omitempty"`
+	// Selected are the R and .NET versions repositories use, which mise
+	// cannot switch: Iglu's own wrappers for R, Rscript and dotnet run the
+	// selected version in that folder. Pinned is set when it is a fallback
+	// from a version policy does not allow. Each folder named here has its
+	// selections replaced (spec §12.22).
+	Selected []Override `json:"selected,omitempty"`
 }
 
 // Override makes the repository in Dir (a folder in the work folder) use

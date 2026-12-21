@@ -65,7 +65,8 @@ func (s *Service) SavePreset(ctx context.Context, owner string, p Preset) (Prese
 		return Preset{}, err
 	}
 	var saved store.IglooPreset
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	// Inside a change request's transaction when there is one (an import).
+	err = pgx.BeginFunc(ctx, store.Route(s.pool), func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if err := q.LockPresetsOf(ctx, owner); err != nil {
 			return err

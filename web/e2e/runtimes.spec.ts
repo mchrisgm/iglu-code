@@ -24,6 +24,11 @@ test('an admin reads the runtime catalogue, checks upstream and imports R with i
   await expect(versionRow(page, 'Node.js', '20.18.1')).toContainText('Ended')
   await expect(versions(page, 'ruff')).toBeVisible()
 
+  // The mock seeds Python 3.12.8 a quarter of the way through its patch rollout.
+  const rollout = page.getByRole('list', { name: 'Patch rollouts' }).getByRole('listitem').filter({ hasText: 'Python 3.12.8' })
+  await expect(rollout).toContainText(/Rolling out|Paused/)
+  await expect(rollout).toContainText(/25% of igloos on its line|All igloos on its line/)
+
   await page.getByRole('button', { name: 'Check for updates' }).click()
   const upstream = page.getByRole('list', { name: 'New versions upstream' })
   await expect(upstream).toContainText('Node.js 24.24.0')
@@ -56,13 +61,26 @@ test('an admin reads the runtime catalogue, checks upstream and imports R with i
   }
   await expect(r).toContainText('Supported')
   await expect(r).toContainText('No known vulnerabilities')
+
+  // An admin pauses the Python rollout and resumes it.
+  const pause = rollout.getByRole('button', { name: 'Pause the rollout of Python 3.12.8' })
+  if ((await pause.count()) === 0) await rollout.getByRole('button', { name: 'Resume the rollout of Python 3.12.8' }).click()
+  await pause.click()
+  await expect(rollout).toContainText('Paused by an admin.')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await rollout.scrollIntoViewIfNeeded()
+  await shot(page, 'runtime-rollout-paused', project)
+  await rollout.getByRole('button', { name: 'Resume the rollout of Python 3.12.8' }).click()
+  await expect(rollout).toContainText('Rolling out')
 })
 
 test('an auditor reads runtimes but cannot change or import them', async ({ page }) => {
   await signInAs(page, 'Microsoft', 'Erin Evans')
   await page.goto('/admin/runtimes')
   await expect(versionRow(page, 'Python', '3.12.8')).toContainText('Current')
-  await expect(page.getByRole('button', { name: /^(Block|Deprecate|Make|Publish|Check for updates)/ })).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Patch rollouts' })).toContainText('Python 3.12.8')
+  await expect(page.getByRole('button', { name: /^(Block|Deprecate|Make|Publish|Check for updates|Pause|Resume)/ })).toHaveCount(0)
 })
 
 test('the runtime report shows what needs attention', async ({ page }, testInfo) => {

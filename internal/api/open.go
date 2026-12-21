@@ -22,8 +22,14 @@ func (s *Server) OpenIgloo(ctx context.Context, request OpenIglooRequestObject) 
 	if x, ok := ctx.Value(exchangeKey{}).(exchange); ok {
 		agent = x.r.UserAgent()
 	}
-	to, err := s.workspace.Open(ctx, session, request.Id.String(), agent)
+	app := ""
+	if request.Params.App != nil {
+		app = string(*request.Params.App)
+	}
+	to, err := s.workspace.Open(ctx, session, request.Id.String(), agent, app)
 	switch {
+	case errors.Is(err, workspace.ErrNoApp):
+		return OpenIgloo409JSONResponse(Error{Error: "no_app", Message: "This igloo does not run that app. Add it in Edit settings."}), nil
 	case errors.Is(err, workspace.ErrNotFound):
 		return OpenIgloo404JSONResponse(noIgloo.body), nil
 	case errors.Is(err, workspace.ErrNoOrigin):
@@ -31,7 +37,7 @@ func (s *Server) OpenIgloo(ctx context.Context, request OpenIglooRequestObject) 
 	case err != nil:
 		return nil, err
 	}
-	s.record(ctx, audit.Event{Action: "igloo.open", TargetType: "igloo", TargetID: request.Id.String(), Outcome: audit.Success})
+	s.record(ctx, audit.Event{Action: "igloo.open", TargetType: "igloo", TargetID: request.Id.String(), Outcome: audit.Success, Details: map[string]any{"app": app}})
 	return OpenIgloo303Response{Headers: OpenIgloo303ResponseHeaders{Location: &to}}, nil
 }
 

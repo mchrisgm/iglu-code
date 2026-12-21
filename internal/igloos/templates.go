@@ -18,7 +18,7 @@ type TemplateVersion = store.TemplateVersionsRow
 // TemplateVersions lists every version of every template, newest build first
 // within a template (spec §12.7).
 func (s *Service) TemplateVersions(ctx context.Context) ([]TemplateVersion, error) {
-	rows, err := store.New(s.pool).TemplateVersions(ctx)
+	rows, err := store.New(store.Route(s.pool)).TemplateVersions(ctx) // inside a change request's transaction too
 	if err != nil {
 		return nil, fmt.Errorf("igloos: template versions: %w", err)
 	}
@@ -32,7 +32,7 @@ func (s *Service) SetTemplateStatus(ctx context.Context, id, version, status str
 	if !slices.Contains([]string{"current", "deprecated", "blocked"}, status) {
 		return "", &Refusal{Code: "invalid", Message: "A template version is current, deprecated or blocked."}
 	}
-	was, err = store.New(s.pool).SetTemplateStatus(ctx, store.SetTemplateStatusParams{ID: id, Version: version, Status: status})
+	was, err = store.New(store.Route(s.pool)).SetTemplateStatus(ctx, store.SetTemplateStatusParams{ID: id, Version: version, Status: status})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", &Refusal{Code: "not_found", Message: "There is no version " + version + " of template " + id + "."}
 	}

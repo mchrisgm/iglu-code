@@ -844,6 +844,14 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	checks["workers"] = monitor.Check
 	workspaces := workspace.New(pool, sessions, cfg.workspace)
+	workspaces.Record = func(ctx context.Context, e audit.Event) {
+		if ip := api.ClientIP(ctx); ip.IsValid() {
+			e.Actor.IP = ip.String()
+		}
+		if err := auditLog.Write(ctx, e); err != nil {
+			slog.ErrorContext(ctx, "a workspace app session was not audited", "event", "workspace.audit_failed", "error", err.Error())
+		}
+	}
 	workspaces.Hosting = func(ctx context.Context, userID string) bool {
 		held, err := ents.For(ctx, userID)
 		if err != nil {
@@ -860,6 +868,26 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 	}
+	exporter := &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
+		Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
+		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
+		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: reviews, Entitlements: ents}
+	// The nightly configuration backup (spec §13.4), when a folder is set.
+	go monitor.Every(ctx, "config-backup", 15*time.Minute, nil, func(ctx context.Context) error {
+		var dir string
+		keep := 90
+		if err := config.Decode("configio.backup_path", &dir); err != nil {
+			return err
+		}
+		if err := config.Decode("configio.backup_retention_days", &keep); err != nil {
+			return err
+		}
+		path, err := exporter.BackUpDaily(ctx, dir, keep)
+		if path != "" {
+			slog.Info("configuration backed up", "event", "config.backup", "path", path)
+		}
+		return err
+	})
 	statusStore := status.NewStore(pool)
 	statusNow := statusPage(pve, monitor, checks, statusStore, cfg.baseURL)
 	// Each minute counts towards the page's 90 days of history (spec §19.6).
@@ -910,19 +938,16 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Changes:         changeRequests,
 		AccessRequests:  requests,
 		AccessReviews:   reviews,
-		Export: &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
-			Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
-			EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
-			CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: reviews, Entitlements: ents},
-		Audit:        auditLog,
-		Igloos:       iglooRecords,
-		Source:       repos,
-		Notify:       notices,
-		PlatformLogs: platformLogs,
-		EgressLogs:   egressLogs,
-		Entitlements: ents,
-		StepUpWindow: func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
-		Providers:    providers,
+		Export:          exporter,
+		Audit:           auditLog,
+		Igloos:          iglooRecords,
+		Source:          repos,
+		Notify:          notices,
+		PlatformLogs:    platformLogs,
+		EgressLogs:      egressLogs,
+		Entitlements:    ents,
+		StepUpWindow:    func() time.Duration { return durationSetting(config, "identity.step_up_window", 10*time.Minute) },
+		Providers:       providers,
 		AllowedProviders: func() []identity.Provider {
 			var allowed []identity.Provider
 			if err := config.Decode("identity.login_providers", &allowed); err != nil {
@@ -940,7 +965,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// middleware: request ID, access log, recovery, rate limit (spec §20).
 	edge := api.Edge(workspaces, workspaceRatePerMinute, func() []netip.Prefix { return trustedProxies(config) })
 	return serve(ctx, ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, _, ok := workspaces.Route(r); ok {
+		if _, _, _, ok := workspaces.Route(r); ok {
 			edge.ServeHTTP(w, r)
 			return
 		}

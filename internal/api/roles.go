@@ -127,6 +127,9 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetAccessReview":        "reviews.manage",
 	"GetAccessReviewReport":  "reviews.manage",
 	"ExportConfig":           "config.export",
+	"ValidateConfigImport":   "config.import",
+	"ImportConfig":           "config.import",
+	"GetConfigBackups":       "config.export",
 	"ExportSettingsCategory": "config.export",
 	"ExportPolicy":           "config.export",
 	"ExportGroup":            "config.export",
@@ -152,11 +155,14 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"SetTemplateStatus": "catalog.templates.manage",
 
 	// Policy editors choose runtime versions; a row holds checksums, not artifacts.
-	"ListRuntimes":        "policies.read",
-	"SetRuntimeStatus":    "settings.manage",
-	"ImportRuntime":       "settings.manage",
-	"CheckRuntimeUpdates": "settings.manage",
-	"GetRuntimeReport":    "igloos.read_all",
+	"ListRuntimes":         "policies.read",
+	"SetRuntimeStatus":     "settings.manage",
+	"ImportRuntime":        "settings.manage",
+	"CheckRuntimeUpdates":  "settings.manage",
+	"GetRuntimeReport":     "igloos.read_all",
+	"ListRuntimeRollouts":  "policies.read",
+	"PauseRuntimeRollout":  "settings.manage",
+	"ResumeRuntimeRollout": "settings.manage",
 
 	// Registries hold addresses and Key Vault secret names, never secrets.
 	"ListPackageRegistries": "policies.read",
@@ -202,7 +208,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListPackageRegistries": true, "GetPackageRegistry": true, "ListCABundles": true, "GetCABundle": true,
 	"ListCatalogSecrets": true, "GetCatalogSecret": true,
 	"ListDataSources": true, "GetDataSource": true,
-	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true,
+	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true, "ListRuntimeRollouts": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
@@ -309,9 +315,10 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// is sent to sign in again. A session with no sign-in time counts as
 	// older than any window (time.Since of the zero time is the maximum).
 	// Check access is a question asked with POST, test connection a request
-	// Iglu makes (of a registry or a data source), and an export a read with a selection; none changes anything.
+	// Iglu makes (of a registry or a data source), an export a read with a
+	// selection, and an import's validation a dry run; none changes anything.
 	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "TestPackageRegistry" && operation != "TestDataSource" &&
-		operation != "ExportConfig"
+		operation != "ExportConfig" && operation != "ValidateConfigImport"
 	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)
 		return false

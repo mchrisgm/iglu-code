@@ -1,4 +1,4 @@
-import type { AvailableRuntime, RuntimeGroupUse, RuntimeStatus, RuntimeVersion } from '../api/client'
+import type { AvailableRuntime, RuntimeGroupUse, RuntimeRollout, RuntimeStatus, RuntimeVersion } from '../api/client'
 
 const names: Record<string, string> = { python: 'Python', node: 'Node.js', java: 'Java (Temurin)', go: 'Go', r: 'R', dotnet: '.NET', rust: 'Rust' }
 
@@ -98,3 +98,26 @@ export function pickerLabel(v: { version: string; status: RuntimeStatus; eol_dat
 
 /** The versions to send with Create: languages set to None are left out. */
 export const chosenRuntimes = (picked: Record<string, string>) => Object.fromEntries(Object.entries(picked).filter(([, v]) => v))
+
+/** A version's release line, its first two parts: 3.12 for 3.12.8 (as the server's runtimes.Line). */
+export const lineOf = (version: string) => version.split(/[.+_-]/).slice(0, 2).join('.')
+
+/** The button for a minor or major upgrade (spec §12.22): "Upgrade Python 3.12 → 3.13". */
+export const upgradeLabel = (lang: string, from: string, to: string) => `Upgrade ${langName(lang)} ${lineOf(from)} → ${lineOf(to)}`
+
+/** The warning a deprecated or blocked version carries, with its end of life when known. */
+export function versionWarning(status: RuntimeStatus, eol: string | undefined, format: (d: Date) => string): string | undefined {
+  if (status === 'blocked') return 'Blocked: it is switched to an allowed version at a start after the grace period'
+  if (status !== 'deprecated') return undefined
+  return eol ? `Deprecated, end of life ${format(new Date(`${eol}T00:00:00`))}` : 'Deprecated'
+}
+
+/** How far a patch rollout reaches (spec §12.22). */
+export const stageLabel = (stage: RuntimeRollout['stage']) => (stage === 100 ? 'All igloos on its line' : `${stage}% of igloos on its line`)
+
+/** Where a rollout stands: running, paused or taken over by a newer patch. */
+export function rolloutState(r: Pick<RuntimeRollout, 'paused_reason' | 'completed_at'>): { label: string; tone: 'info' | 'danger' | 'neutral' } {
+  if (r.completed_at) return { label: 'Complete', tone: 'neutral' }
+  if (r.paused_reason) return { label: 'Paused', tone: 'danger' }
+  return { label: 'Rolling out', tone: 'info' }
+}

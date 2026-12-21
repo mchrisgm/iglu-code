@@ -136,6 +136,7 @@ export type SeverityCounts = components['schemas']['SeverityCounts']
 export type RuntimeVersion = components['schemas']['RuntimeVersion']
 export type RuntimeStatus = components['schemas']['RuntimeStatus']
 export type AvailableRuntime = components['schemas']['AvailableRuntime']
+export type RuntimeRollout = components['schemas']['RuntimeRollout']
 export type RuntimeGroupUse = components['schemas']['RuntimeGroupUse']
 export type RuntimeIglooAtRisk = components['schemas']['RuntimeIglooAtRisk']
 export type PackageEcosystem = components['schemas']['PackageEcosystem']
@@ -156,3 +157,20 @@ export const openStream = (path: string, body: unknown, signal: AbortSignal): Pr
 
 /** Opens a GET whose answer the caller reads as a stream. */
 export const readStream = (path: string, signal: AbortSignal): Promise<Response> => call(path, { signal })
+
+export type ExportSelection = components['schemas']['ExportSelection']
+export type ImportValidation = components['schemas']['ImportValidation']
+export type ImportRequest = components['schemas']['ImportRequest']
+export type ImportResult = components['schemas']['ImportResult']
+export type ConfigBackups = components['schemas']['ConfigBackups']
+export type IglooDefinition = components['schemas']['IglooDefinition']
+
+/** Sends a file (a zip, or YAML) as the body of a POST and returns the JSON answer. The server checks its Origin. */
+export const sendFile = async <T>(path: string, file: Blob, type: string): Promise<T> => (await call(path, { method: 'POST', headers: { 'Content-Type': type }, body: file })).json()
+
+/** Sends a JSON POST whose answer is a file, and returns the file with the name the server gave it. */
+export async function downloadJSON(path: string, body: unknown): Promise<{ blob: Blob; name: string }> {
+  const res = await call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'download'
+  return { blob: await res.blob(), name }
+}

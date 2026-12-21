@@ -214,6 +214,10 @@ func RegisterTemplate(ctx context.Context, pool *pgxpool.Pool, t Template, enrol
 	}
 	manifest := []byte("{}")
 	var sbomRef string
+	apps := []string{"vscode"} // what every build before manifests listed apps shipped
+	if t.Manifest != nil && t.Manifest.Apps != nil {
+		apps = t.Manifest.Apps
+	}
 	if t.SBOM != nil && t.Manifest == nil {
 		return errors.New("an SBOM needs the manifest of the same build")
 	}
@@ -238,7 +242,7 @@ func RegisterTemplate(ctx context.Context, pool *pgxpool.Pool, t Template, enrol
 	return store.New(pool).RegisterTemplate(ctx, store.RegisterTemplateParams{
 		ID: t.ID, Version: t.Version, Name: t.Name, Description: t.Description, Flavour: t.Flavour,
 		Vmid: int32(t.VMID), BuildID: t.BuildID, EnrolKeyHash: keyHash(enrolKey), AgentVersion: t.AgentVersion, //nolint:gosec // checked by the table's range
-		PackageManifestJson: manifest, SbomRef: sbomRef, SbomJson: t.SBOM,
+		PackageManifestJson: manifest, SbomRef: sbomRef, SbomJson: t.SBOM, Apps: apps,
 	})
 }
 

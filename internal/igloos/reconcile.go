@@ -44,7 +44,9 @@ type Reconciler struct {
 	svc     *Service
 	network network.Config
 	ents    Entitlements
-	notices *notify.Service
+	// rollouts is the active patch rollouts, read once per pass.
+	rollouts rolloutPlan
+	notices  *notify.Service
 	// Workers is how many igloos are reconciled at once (spec: 8).
 	Workers int
 	wake    chan struct{}
@@ -82,6 +84,9 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		if r.rollouts, err = r.svc.rolloutPlan(ctx); err != nil {
+			return err
+		}
 		work := make(chan store.ReconcileTargetsRow)
 		var wg sync.WaitGroup
 		for range max(r.Workers, 1) {
@@ -99,6 +104,9 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		close(work)
 		wg.Wait()
 		r.updateNotices(ctx)
+		if err := r.svc.advanceRollouts(ctx); err != nil {
+			slog.ErrorContext(ctx, "patch rollouts could not be advanced", "event", "runtime.rollout_advance_failed", "error", err.Error())
+		}
 		if err := r.svc.blockedRuntimeNotices(ctx, r.notices); err != nil {
 			slog.ErrorContext(ctx, "notices of blocked language versions could not be sent", "event", "igloo.runtime_blocked_notice_failed", "error", err.Error())
 		}
@@ -180,6 +188,9 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err != nil {
 		return err
 	}
+	if err := r.svc.patch(ctx, r.rollouts, t.ID, ents, settings); err != nil {
+		return err
+	}
 	cfg, err := r.agentConfig(ctx, t, settings)
 	if err != nil {
 		return err
@@ -187,8 +198,21 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err := r.secrets(ctx, t, settings); err != nil {
 		return err
 	}
-	if cfg.PackagesLocked {
-		if err := r.packageDrift(ctx, t); err != nil {
+	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
+	if err != nil {
+		return err
+	}
+	// One status a pass: what it reports drifted is reported once.
+	st, err := agent.Status(ctx)
+	if err != nil {
+		return fmt.Errorf("agent: %w", err)
+	}
+	// Apps added or removed in Edit settings change live, with no restart (spec §12.15).
+	if err := r.svc.applyApps(ctx, t.ID, agent, settings, false, st); err != nil {
+		return err
+	}
+	if cfg.PackagesLocked && len(st.PackageDrift) > 0 {
+		if err := r.fixed(ctx, t, "package_config", map[string]any{"paths": st.PackageDrift}); err != nil {
 			return err
 		}
 	}
@@ -427,24 +451,6 @@ func (r *Reconciler) secrets(ctx context.Context, t store.ReconcileTargetsRow, s
 		return err
 	}
 	return r.fixed(ctx, t, "secrets", map[string]any{"before": had, "after": ids})
-}
-
-// packageDrift records the locked package files the agent found changed
-// and put back since the last pass (spec §9.3: the agent rechecks every
-// five minutes).
-func (r *Reconciler) packageDrift(ctx context.Context, t store.ReconcileTargetsRow) error {
-	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
-	if err != nil {
-		return err
-	}
-	st, err := agent.Status(ctx)
-	if err != nil {
-		return fmt.Errorf("agent: %w", err)
-	}
-	if len(st.PackageDrift) == 0 {
-		return nil
-	}
-	return r.fixed(ctx, t, "package_config", map[string]any{"paths": st.PackageDrift})
 }
 
 // fixed records one correction as an igloo event and in the audit log.

@@ -143,6 +143,18 @@ type ConfigExport struct {
 	Path          string
 }
 
+type ConfigImport struct {
+	ID              pgtype.UUID
+	Bundle          []byte
+	ManifestJson    []byte
+	DiffJson        []byte
+	MappingJson     []byte
+	ChangeRequestID pgtype.UUID
+	Status          string
+	CreatedBy       pgtype.UUID
+	CreatedAt       pgtype.Timestamptz
+}
+
 type ConfigSigningKey struct {
 	ID               string
 	PublicKey        []byte
@@ -373,6 +385,17 @@ type Igloo struct {
 	RuntimesJson         []byte
 }
 
+type IglooDefinition struct {
+	ID           pgtype.UUID
+	OwnerID      pgtype.UUID
+	Name         string
+	Description  string
+	TemplateID   string
+	SettingsJson []byte
+	CreatedBy    pgtype.UUID
+	CreatedAt    pgtype.Timestamptz
+}
+
 type IglooEvent struct {
 	ID       int64
 	IglooID  pgtype.UUID
@@ -572,6 +595,26 @@ type Runtime struct {
 	ScannedAt       pgtype.Timestamptz
 }
 
+type RuntimeRollout struct {
+	Lang         string
+	Version      string
+	Stage        int32
+	StartedAt    pgtype.Timestamptz
+	StageAt      pgtype.Timestamptz
+	PausedReason string
+	CompletedAt  pgtype.Timestamptz
+}
+
+type RuntimeRolloutIgloo struct {
+	Lang        string
+	Version     string
+	IglooID     pgtype.UUID
+	FromVersion string
+	Ok          bool
+	Error       string
+	At          pgtype.Timestamptz
+}
+
 type SecretsCatalog struct {
 	ID                 string
 	Name               string
@@ -681,6 +724,7 @@ type Template struct {
 	EnrolKeyHash        []byte
 	BlockedAt           pgtype.Timestamptz
 	SbomJson            []byte
+	Apps                []string
 }
 
 type User struct {
@@ -722,6 +766,7 @@ type WorkspaceSession struct {
 	SessionHash []byte
 	IglooID     pgtype.UUID
 	ExpiresAt   pgtype.Timestamptz
+	App         string
 }
 
 type WorkspaceTicket struct {
@@ -731,4 +776,5 @@ type WorkspaceTicket struct {
 	IglooID     pgtype.UUID
 	AgentHash   []byte
 	ExpiresAt   pgtype.Timestamptz
+	App         string
 }

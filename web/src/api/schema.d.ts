@@ -336,7 +336,9 @@ export interface paths {
          *     queued at once and answered with 202; provisioning, enrolment and the
          *     first clones follow in the background. 409 `name_taken` when the
          *     person already has an igloo of that name, `igloo_limit` or
-         *     `running_limit` at their count limits, `template_blocked`. The
+         *     `running_limit` at their count limits, `template_blocked`, and
+         *     `app_not_shipped` when `workspace.apps` names an app the template
+         *     does not ship (spec §12.15). The
          *     chosen `runtimes` must be among the choices' `languages`; the first
          *     configure installs them.
          *     Repeating a request with the same `Idempotency-Key` returns the
@@ -563,6 +565,12 @@ export interface paths {
          *     cookie. Anyone else, or an igloo that is not running, gets 404. 409
          *     `no_workspace_origin` when Iglu has neither a workspace domain nor
          *     path workspaces. Audited as `igloo.open`.
+         *
+         *     `app` opens one of the igloo's workspace apps (spec §12.15) on its
+         *     own host, `https://<short id>--<app>.<IGLU_WORKSPACE_DOMAIN>/`
+         *     (`jupyter`, `rstudio` or `terminal`; code-server keeps the igloo's
+         *     own host), with its own ticket and cookie. Without it, the igloo's
+         *     default app opens. 409 `no_app` when the igloo does not run it.
          */
         get: operations["openIgloo"];
         put?: never;
@@ -664,6 +672,32 @@ export interface paths {
         get: operations["getIglooDiskUsage"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/import-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save an igloo settings file as a saved definition.
+         * @description Takes a file from `GET /api/igloos/{id}/export-settings` (YAML, or
+         *     JSON, which YAML reads too) and keeps it as one of the signed-in
+         *     person's saved definitions (spec §13.4), whoever the file names as
+         *     owner. A definition of the same name is replaced. Nothing is built:
+         *     the person provisions it later, when it is checked against their
+         *     entitlements. Redacted values are left out. 400 `invalid_file` when
+         *     the file cannot be read or has fields Iglu does not know.
+         */
+        post: operations["importIglooSettings"];
         delete?: never;
         options?: never;
         head?: never;
@@ -877,6 +911,62 @@ export interface paths {
          *     any other status is 409. Who may, and `Idempotency-Key`, as for start.
          */
         post: operations["patchIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The languages an igloo uses by default, and the upgrades it may take.
+         * @description For the igloo's Edit settings (spec §12.22): each language's default
+         *     version with its catalogue status and end of life (a deprecated one
+         *     shows a warning), how the igloo got it (`policy`, `repo` or `user`),
+         *     and the minor and major upgrades its `runtimes.allowed` offers: the
+         *     newest published version of each newer release line, newest first.
+         *     Patches are not listed; they roll out on their own. Who may, as for
+         *     unsaved work.
+         */
+        get: operations["getIglooLanguages"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/languages/{lang}/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upgrade a running igloo's default version of a language.
+         * @description "Upgrade Python 3.12 → 3.13" (spec §12.22). `version` must be one of
+         *     the language's `upgrades`, else 409 `not_offered`; a language the
+         *     igloo does not use is 409 `no_language`. Refused with 409
+         *     `unsaved_work`, `details.repos` listing them, while repositories
+         *     hold work on no remote, unless `upgrade_anyway`. Otherwise 202 with
+         *     the igloo in `saving`: Iglu takes an autosave of the live disk to go
+         *     back to, the agent installs the version beside the old one (which
+         *     stays installed) and makes it the default for new shells and
+         *     kernels, and the igloo is `running` again. Audited as
+         *     `igloo.runtime.upgrade` with the versions and the save point. Who
+         *     may, and `Idempotency-Key`, as for start.
+         */
+        post: operations["upgradeIglooLanguage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1899,6 +1989,95 @@ export interface paths {
          *     kept in `config_exports` and audited.
          */
         post: operations["exportConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a validated configuration bundle.
+         * @description Needs `config.import` (spec §13.4). Names a bundle kept by
+         *     `validateConfigImport` and says which objects to apply, the conflict
+         *     strategy for objects that exist (`skip`, `overwrite`, or `keep_both`,
+         *     which imports the bundle's object beside Iglu's under a new name, and
+         *     the bundle's references to it with it), whether mirror mode deletes
+         *     what the bundle lacks, a replacement for every mapping the dry run
+         *     listed, and values for redacted settings. A bundle that is not
+         *     `trusted` needs `accept_untrusted`. The import is always one change
+         *     request for a second person, also with `REQUIRE_FOUR_EYES=false`;
+         *     only bootstrap mode and emergency changes apply it at once. On
+         *     approval it runs again against Iglu as it is then, through the same
+         *     routes an admin would use, in one transaction. 409 `applied` for a
+         *     bundle already imported; 422 `invalid` for problems, a missing
+         *     mapping or confirmation, or a step Iglu refuses, naming the file.
+         */
+        post: operations["importConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/config-backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The nightly configuration backups.
+         * @description Needs `config.export` (spec §13.4). Where the nightly signed bundle
+         *     goes (`configio.backup_path`, empty when there are none), how long
+         *     backups are kept, and the backups made, newest first, each saying
+         *     whether its file is still there.
+         */
+        get: operations["getConfigBackups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/import/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check a configuration bundle before importing it.
+         * @description Needs `config.import`, which is global-only (spec §13.4). A dry run
+         *     that changes no configuration: it reads the uploaded bundle (a zip of
+         *     at most 64 MB), checks its signature (`trusted` for one of Iglu's own
+         *     keys, `foreign` for another, `unsigned` when there is none or it does
+         *     not match; the last two warn and need an extra confirmation to
+         *     import), its schema version, every file and the references between
+         *     objects. People, Entra groups and GitHub teams Iglu cannot find are
+         *     listed under `mappings`, for the admin to replace. Each object gets an
+         *     action against Iglu's configuration now: `create`, `update`,
+         *     `unchanged`, or `delete` for objects the bundle lacks, which only
+         *     mirror mode applies (never for a scoped or personal bundle, settings,
+         *     templates, access reviews, igloos or presets). `problems` stop the import. A bundle that can be
+         *     read is kept in `config_imports`; `id` names it for the import. The
+         *     validation is audited.
+         */
+        post: operations["validateConfigImport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3614,6 +3793,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/igloo-definitions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in person's saved igloo definitions, by name.
+         * @description Igloo configurations imported from a bundle or a settings file (spec
+         *     §13.4). None is built until its owner provisions it.
+         */
+        get: operations["listIglooDefinitions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/igloo-definitions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete one of the signed-in person's saved definitions.
+         * @description 404 `not_found` when the person has no definition with that id.
+         */
+        delete: operations["deleteIglooDefinition"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/igloo-definitions/{id}/provision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make an igloo from a saved definition.
+         * @description Sends the definition through `POST /api/igloos` as the signed-in
+         *     person, so it is checked against their entitlements now and answered
+         *     as that route answers (422 `settings_not_allowed`, 409 `name_taken`,
+         *     `igloo_limit`, `template_blocked` …). Once the igloo is queued the
+         *     definition is deleted. 404 `not_found` when the person has no
+         *     definition with that id.
+         */
+        post: operations["provisionIglooDefinition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/access-requests": {
         parameters: {
             query?: never;
@@ -3884,6 +4129,76 @@ export interface paths {
         get: operations["getRuntimeReport"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/runtimes/rollouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List staged patch rollouts.
+         * @description Needs `policies.read` for any part of the organisation. Publishing a
+         *     newer patch of a release line that has a published older patch
+         *     rolls it out to the running igloos on that line whose owner has
+         *     `runtimes.auto_patch` (spec §12.22): 5%, then 25%, then all of them,
+         *     each stage after `runtimes.rollout_stage_hours`, pausing once more
+         *     than 2% of the igloos it reached failed. A newer patch of the same
+         *     line completes the older rollout. Newest first.
+         */
+        get: operations["listRuntimeRollouts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/runtimes/rollouts/{lang}/{version}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause a patch rollout.
+         * @description Needs `settings.manage`. Igloos it has not reached keep their patch
+         *     until it is resumed. Audited as `runtime.rollout.pause`. 409
+         *     `not_running` if it is paused or complete already.
+         */
+        post: operations["pauseRuntimeRollout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/runtimes/rollouts/{lang}/{version}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a paused patch rollout.
+         * @description Needs `settings.manage`. The igloos that failed are tried again and
+         *     the current stage's wait starts over. Audited as
+         *     `runtime.rollout.resume`. 409 `not_paused` if it is not paused.
+         */
+        post: operations["resumeRuntimeRollout"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4576,7 +4891,7 @@ export interface components {
             /** Format: date-time */
             at: string;
             /** @enum {string} */
-            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error";
+            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade";
             /** @description Who asked, for an action or a settings edit. */
             by?: string;
             /** @description The action that a done or failed event ends. */
@@ -4886,8 +5201,51 @@ export interface components {
             /** Format: date */
             eol_date?: string;
         };
+        IglooLanguage: {
+            lang: string;
+            version: string;
+            /** @enum {string} */
+            source: "policy" | "repo" | "user";
+            status: components["schemas"]["RuntimeStatus"];
+            /** Format: date */
+            eol_date?: string;
+            upgrades: string[];
+        };
         /** @enum {string} */
         RuntimeStatus: "current" | "supported" | "deprecated" | "blocked";
+        /** @description A staged patch rollout (spec §12.22). */
+        RuntimeRollout: {
+            lang: string;
+            version: string;
+            /**
+             * @description The share of the line's igloos it reaches now, in percent.
+             * @enum {integer}
+             */
+            stage: 5 | 25 | 100;
+            /** Format: date-time */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description When the current stage started (or was resumed).
+             */
+            stage_at: string;
+            /**
+             * Format: date-time
+             * @description When it moves to the next stage, if it is running and not at 100%.
+             */
+            next_stage_at?: string;
+            /** @description Why it is paused; empty while it runs. */
+            paused_reason: string;
+            /**
+             * Format: date-time
+             * @description When a newer patch of the same line took over.
+             */
+            completed_at?: string;
+            /** @description Igloos moved to this patch. */
+            updated: number;
+            /** @description Igloos where installing it failed. */
+            failed: number;
+        };
         /** @description One language or tool version in the runtime catalogue (spec §12.22). */
         RuntimeVersion: {
             /** @description The language or tool, such as python, node or ruff. */
@@ -5036,6 +5394,21 @@ export interface components {
             fixable: components["schemas"]["SeverityCounts"];
             top: components["schemas"]["TemplateCVE"][];
         };
+        /** @description An igloo configuration in the "saved definition" state (spec §13.4). */
+        IglooDefinition: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            /** @description Empty when the definition names no template. */
+            template_id: string;
+            /** @description Igloo setting key → value, as imported. */
+            settings: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            created_at: string;
+        };
         IglooPreset: {
             /** Format: uuid */
             id: string;
@@ -5141,6 +5514,8 @@ export interface components {
             description: string;
             /** @enum {string} */
             status: "current" | "deprecated" | "blocked";
+            /** @description The workspace apps the version ships (spec §12.15); an igloo made from it may run only these. */
+            apps: ("vscode" | "jupyterlab" | "rstudio" | "terminal" | "desktop")[];
             /** @description In the person's `igloos.allowed_templates`; a blocked template is never offered. */
             allowed: boolean;
             flavour: string;
@@ -5193,7 +5568,22 @@ export interface components {
              */
             taken_at?: string;
         };
+        IglooApp: {
+            /** @enum {string} */
+            app: "vscode" | "jupyterlab" | "rstudio" | "terminal";
+            /** @enum {string} */
+            state: "running" | "down" | "not_reported";
+            /** @description Why it is down, in the agent's words. */
+            error?: string;
+        };
         Igloo: {
+            /**
+             * @description The workspace apps the igloo runs, its default first (spec
+             *     §12.15), as its agent was last asked: code-server before the
+             *     first push. `state` is what systemd last reported in the igloo:
+             *     `not_reported` until the agent answers.
+             */
+            apps: components["schemas"]["IglooApp"][];
             /**
              * @description The policy versions that shaped its owner's entitlements at the
              *     igloo's last reconcile (spec §13.2), sorted by name. Empty until a
@@ -5259,6 +5649,113 @@ export interface components {
             }[];
             /** @description True when every external system is simulated (spec §30). */
             mock: boolean;
+        };
+        ConfigBackups: {
+            /** @description Where nightly backups go; empty when there are none. */
+            path: string;
+            retention_days: number;
+            backups: {
+                /** Format: uuid */
+                id: string;
+                sha256: string;
+                path: string;
+                /** Format: date-time */
+                created_at: string;
+                /** @description Whether the file is still there. */
+                present: boolean;
+            }[];
+        };
+        /** @description What to apply of a validated bundle (spec §13.4). */
+        ImportRequest: {
+            /** Format: uuid */
+            import_id: string;
+            /** @description The files to apply, by path without extension. Left out, every object to create or update, and with mirror mode every one to delete. */
+            objects?: string[];
+            /**
+             * @description For objects Iglu has already.
+             * @enum {string}
+             */
+            strategy: "skip" | "overwrite" | "keep_both";
+            /** @description Delete the objects the bundle lacks. Off unless asked for. */
+            mirror?: boolean;
+            mappings?: {
+                /** @enum {string} */
+                type: "user" | "microsoft" | "github";
+                ref: string;
+                /** @description A person's UPN or a group's id to use instead; empty leaves the reference out. */
+                replacement: string;
+            }[];
+            /** @description Values for redacted settings, by key. A redacted setting left out keeps its value here. */
+            values?: {
+                [key: string]: unknown;
+            };
+            /** @description The extra confirmation a foreign-signed or unsigned bundle needs. */
+            accept_untrusted?: boolean;
+        };
+        ImportResult: {
+            /** Format: uuid */
+            id: string;
+            applied: {
+                path: string;
+                /** @enum {string} */
+                action: "create" | "update" | "delete" | "keep_both" | "skip";
+            }[];
+        };
+        /** @description What a dry run of a configuration import found (spec §13.4). */
+        ImportValidation: {
+            /**
+             * Format: uuid
+             * @description The kept bundle, for the import; absent when it could not be read.
+             */
+            id?: string;
+            signature: {
+                /** @enum {string} */
+                status: "trusted" | "foreign" | "unsigned";
+                key_id?: string;
+            };
+            manifest: components["schemas"]["BundleManifest"];
+            /** @description What stops the import. */
+            problems: string[];
+            warnings: string[];
+            objects: {
+                path: string;
+                kind: string;
+                name: string;
+                /** @enum {string} */
+                action: "create" | "update" | "unchanged" | "delete";
+            }[];
+            /** @description People (`user`), Entra groups (`microsoft`) and GitHub teams (`github`) this Iglu cannot find. */
+            mappings: {
+                /** @enum {string} */
+                type: "user" | "microsoft" | "github";
+                ref: string;
+                used_by: string[];
+            }[];
+            /** @description Sensitive settings the bundle could not carry, to fill in on import. */
+            redacted: string[];
+        };
+        /** @description A bundle's manifest, as it was signed. */
+        BundleManifest: {
+            iglu_version?: string;
+            schema_version?: number;
+            /** Format: date-time */
+            exported_at?: string;
+            exporter?: {
+                name?: string;
+                upn?: string;
+            };
+            format?: string;
+            counts?: {
+                [key: string]: number;
+            };
+            selection?: {
+                settings?: string[];
+                kinds?: string[];
+                policy_versions?: string;
+                group_members?: boolean;
+                scoped?: boolean;
+                owner?: string;
+            };
         };
         /** @description What a configuration bundle holds (spec §13.4). */
         ExportSelection: {
@@ -6965,6 +7462,8 @@ export interface components {
         };
     };
     parameters: {
+        RolloutLang: string;
+        RolloutVersion: string;
         /** @description A component's id, such as `egress` or `node-2`. */
         StatusComponentId: string;
         /**
@@ -7744,7 +8243,9 @@ export interface operations {
     };
     openIgloo: {
         parameters: {
-            query?: never;
+            query?: {
+                app?: "vscode" | "jupyterlab" | "rstudio" | "terminal";
+            };
             header?: never;
             path: {
                 id: components["parameters"]["IglooId"];
@@ -7868,6 +8369,32 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    importIglooSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/yaml": string;
+            };
+        };
+        responses: {
+            /** @description The saved definition. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooDefinition"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
         };
     };
     exportIglooSettings: {
@@ -8149,6 +8676,76 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getIglooLanguages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo's languages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        languages: components["schemas"]["IglooLanguage"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    upgradeIglooLanguage: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+                lang: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: string;
+                    /** @description Upgrade although repositories hold unpushed work. */
+                    upgrade_anyway?: boolean;
+                };
+            };
+        };
         responses: {
             /** @description The igloo as it is now. */
             202: {
@@ -9531,6 +10128,85 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    importConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            /** @description What was applied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getConfigBackups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The backups. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfigBackups"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    validateConfigImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": string;
+            };
+        };
+        responses: {
+            /** @description What the dry run found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportValidation"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            413: components["responses"]["Error"];
         };
     };
     exportSettingsCategory: {
@@ -12796,6 +13472,79 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    listIglooDefinitions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The definitions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        definitions: components["schemas"]["IglooDefinition"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    deleteIglooDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    provisionIglooDefinition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo, queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     listAccessRequestsToDecide: {
         parameters: {
             query?: never;
@@ -13148,6 +13897,90 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listRuntimeRollouts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rollouts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rollouts: components["schemas"]["RuntimeRollout"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    pauseRuntimeRollout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lang: components["parameters"]["RolloutLang"];
+                version: components["parameters"]["RolloutVersion"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The rollout as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeRollout"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    resumeRuntimeRollout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                lang: components["parameters"]["RolloutLang"];
+                version: components["parameters"]["RolloutVersion"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rollout as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeRollout"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     checkRuntimeUpdates: {
