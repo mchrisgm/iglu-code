@@ -474,8 +474,8 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 10d | Group owners' view: running igloos by idle time, ask to finish, save & stop (D-237) | §5.8 | done |
 | 10e | Quotas tab with usage bars and 30-day history, Team quotas settings, the dialog's team line, the waiting card with Cancel, Live console group filter (already there) | §5.8 | done |
 | 10f | Usage samples and 30-day history API, `iglu_group_quota_used_ratio`, the 90% rule, mock quotas (D-238) | §5.8 | done |
-| 11 | Capacity and admission control | §12.9 | |
-| 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | |
+| 11 | Capacity and admission control | §12.9 | in review (#296, D-240 to D-244) |
+| 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | in progress (approval thread, branch `feat/p1-15.3-placement`, migrations 00116+, D-245+) |
 | 13 | Template versioning, patching and vulnerability scanning | §12.7 | done (#271, D-400; 13h is P2) |
 | 13a | Every version listed with its igloos; marking a version current, deprecated or blocked | §12.7 | done (#181) |
 | 13b | Vulnerability scan import (Trivy), `VULN_BLOCK_SEVERITY` deprecating a version, the admin alert (D-401) | §12.7 | done (#184) |
