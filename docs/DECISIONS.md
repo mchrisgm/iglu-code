@@ -4561,7 +4561,8 @@ Slice 9b.
 - **Added with their features:** read-only shares and live collaboration (§12.14,
   §12.19), hosted-site audiences (§24), project collaborators and transfers (§10.1,
   §25.2), team templates (§12.16), data sources with `barrier_side` (§8.1) and
-  global search (§29.2) call the same check when those rows land. Group membership
+  global search (§29.2) call the same check when those rows land. *Amended by D-193:
+  what the hosted-site check covers, and where it stops.* Group membership
   conflicts are slice 9c.
 - **Not cached yet.** Sides are read on each check; the LISTEN/NOTIFY cache of §18
   comes when profiles ask for it (`shortcut:` in `check.go`).
@@ -5873,7 +5874,8 @@ Slice 8h.
 ## D-325: the emergency stop (§15.1)
 
 - **A stop is a row in `ops_stops` with one `ops_stop_items` row per igloo** that has a
-  container in scope (not queued, creating, deleting or archived). Items move from
+  container in scope (not queued, creating, deleting or archived; *amended by D-193: a
+  build asks about the stop's freeze and does not start*). Items move from
   `pending` to `done`, `failed` (with the error) or `skipped` (nothing to do, such as a
   stop mode on an igloo that is not running). The counts are the live progress; the
   page asks `GET /api/admin/emergency-stop/{id}` every two seconds.
@@ -5882,6 +5884,7 @@ Slice 8h.
 - **Ten at a time**: a pool of `ops.StopBatch` = 10 workers, each igloo bounded by ten
   minutes. An igloo busy with another action is waited for, every two seconds, then
   stopped. A stop a restart interrupted is resumed at startup after recovery.
+  *Amended by D-193: another server takes a stalled stop over after 15 minutes.*
 - **Modes** use the igloo's own actions, so status, events and audit stay as for any
   action. `save_and_stop` is `Park` with the reason "emergency stop": a graceful
   shutdown, then the autosave of the stopped disk (the same save as the spec's "autosave
@@ -7162,7 +7165,8 @@ Slice 9g.
   broker, sites, tunnels, SSH, shares, data credentials and jobs do not exist yet: their
   rows will check the igloo's status when they land (each owner row's follow-up). A step
   that fails is kept in `problems` and the quarantine holds anyway: stopping half way
-  would leave the igloo open.
+  would leave the igloo open. *Amended by D-193: quarantining again runs the failed
+  cut, revocation and wipe.*
 - **Release** restores to saved, never running: a running igloo is stopped first. It
   keeps the forensic save points (legal hold stays until removed). The new agent token
   is issued by the next start, as every start does (D-327), before anything else talks
@@ -9858,4 +9862,56 @@ real. D-180 to D-186 record what the fixes decided.
   again, as D-182 says); nothing warns when the Proxmox token lacks `VM.Backup`; a
   backup that finishes between the listing and a delete; a failed Destroy is finished
   with Delete; a node's first traffic read after an upgrade.
+
+## D-193: A move's stream, the agent's old control token, builds under a freeze, quarantine steps tried again, and the barrier checks that were left (§4.1, §5.9, §12.3, §15.1, §15.2, §31)
+
+- A move's copy is stopped once the stream passes `igloos.migrate_max_gb` plus 2 GB for
+  the tar's own headers. Only the size announced before the copy was checked, and a
+  folder can grow meanwhile. The agent unpacks at most 2,000,000 entries in one restore.
+- The agent keeps the control hash it had before a rotation (`control.prev.sha256`) and
+  accepts that token until the new one is used (amends D-327). With D-192, a lost answer
+  to `/rotate` or a failed commit no longer needs a rebuild: Iglu asks with the new
+  token, and if that fails too the next start rotates again with the old one. Igloos
+  get this with the new agent. An old token therefore lives until the first call with
+  the new one, which a start makes within seconds.
+- Disk usage and version pins read `~/work` through an `os.Root` on the home, as the
+  work archive does (D-180). A work folder linked out of the home gave the names and
+  sizes of a root-only folder. Folders nested more than 256 deep are not counted, and
+  the answer says it is incomplete.
+- A build asks about freezes when a worker claims it and again once the igloo is
+  `starting`, just before the container starts (amends D-325, which left queued and
+  creating igloos out of an emergency stop and never asked). A build caught by any
+  freeze, a maintenance freeze too, ends in `error` with the freeze's message; it is not
+  held in the queue, since §15.1 says a freeze blocks starts. Not done: a stop scoped
+  to a tag freezes only the owners it listed, so an owner whose only igloo is still
+  being built is not covered (#356).
+- Quarantining a quarantined igloo runs again the steps that failed and left it open:
+  the network cut, the token revocation and the secrets wipe (amends D-326). A failed
+  save point or stop is not tried again. The Quarantine list has **Try again** for it.
+- The forensic bundle's manifest says its connection log is partial: it holds one
+  server's newest proxy decisions for all igloos, and gives the time of the oldest.
+  Not done: keeping the log in the database (#356).
+- Every server looks each minute for an emergency stop that is not finished and on
+  which no igloo has ended for 15 minutes, and takes it over (amends D-325, where only
+  a starting server resumed one).
+- **Barriers, the parts D-179 left.** An approver who has come to stand across a barrier
+  from a download's requester no longer sees it: the list, the count, the details, the
+  preview and the files all apply the check. A site's owner cannot find or newly name
+  a person across a barrier; someone named before stays listed and is refused when
+  they open it, because removing them on save would have made the site private, and a
+  named group is checked member by member at viewing (corrects D-228). An approver
+  cannot approve a change that brings them into a group with a role: a Microsoft group
+  link, a nesting, an added member or a member import (§4.1; GitHub links give no
+  roles). Merging two people already counted groups held through linked teams.
+- **The barrier exemption outside the API's own check** (site views, download approvals,
+  approver routing, naming a viewer): a person is exempt when a standing or currently
+  activated role gives `barriers.exempt`. An eligible role that is not switched on does
+  not count, here or in the API. One difference stays: these checks judge the person,
+  not the session, so someone with a standing exemption who signs in with GitHub may
+  open a site or decide a download across a barrier, while the API's check, which goes
+  by the session's roles, stops them elsewhere. §4.1 keeps a GitHub session off admin
+  routes; neither of these is one. Making them go by the session is on the follow-up
+  issue.
+- Not done: a waiting request too big for its team's pool still holds back the team's
+  later starts until it times out, since §5.8 says an over-quota request waits (#356).
 
