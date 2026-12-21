@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -99,14 +100,15 @@ var (
 
 // Catalog reads and changes the data source catalogue.
 type Catalog struct {
-	pool *store.DB
+	pool   *store.DB
+	groups *groups.Service
 	// Allowed returns DATA_ALLOWED_CIDRS as it is now.
 	Allowed func() []netip.Prefix
 }
 
 // NewCatalog returns a Catalog on pool.
 func NewCatalog(pool *pgxpool.Pool, allowed func() []netip.Prefix) *Catalog {
-	return &Catalog{pool: store.Route(pool), Allowed: allowed}
+	return &Catalog{pool: store.Route(pool), groups: groups.New(pool), Allowed: allowed}
 }
 
 // List returns every source by name.
@@ -285,8 +287,19 @@ func (c *Catalog) check(ctx context.Context, d Draft) (store.InsertDataSourcePar
 	if d.Discoverable != nil {
 		p.Discoverable = *d.Discoverable
 	}
-	if len(p.BarrierSide) > 100 {
-		return p, invalid("barrier_side", "Keep the barrier side to 100 characters.")
+	// The barrier side names a group, which a barrier then holds it to (§5.9).
+	if p.BarrierSide != "" {
+		var id pgtype.UUID
+		var found []string
+		if id.Scan(p.BarrierSide) == nil {
+			if found, err = c.groups.Above(ctx, id.String()); err != nil {
+				return p, fmt.Errorf("datasources: barrier side: %w", err)
+			}
+		}
+		if len(found) == 0 {
+			return p, invalid("barrier_side", "Choose the barrier side from Iglu's groups.")
+		}
+		p.BarrierSide = id.String()
 	}
 	p.Tags = []string{}
 	for _, t := range d.Tags {

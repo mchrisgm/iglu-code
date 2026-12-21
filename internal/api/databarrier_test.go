@@ -52,6 +52,9 @@ func TestABarrierKeepsTheOtherSideFromASidedDataSource(t *testing.T) {
 			"classification":"internal","owner_can_grant":true,"owners":[%q],"barrier_side":%q,
 			"config":{"host":"db.firm.example","database":"x"},"auth_modes":["user_password"]}`, slug, slug, carolID, side), frank, http.StatusCreated, "")
 	}
+	expect("a side that is not a group", http.MethodPost, "/api/admin/data-sources", fmt.Sprintf(`{"slug":"text","name":"text","type":"postgres",
+		"environment":"uat","classification":"internal","owners":[%q],"barrier_side":"Research",
+		"config":{"host":"db.firm.example","database":"x"},"auth_modes":["user_password"]}`, carolID), frank, http.StatusUnprocessableEntity, "invalid")
 	listed := func(path string, who *http.Cookie) []string {
 		t.Helper()
 		var out []string
