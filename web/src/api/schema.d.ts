@@ -3640,6 +3640,7 @@ export interface paths {
         /**
          * Revoke an open invitation.
          * @description Nobody can claim it afterwards. 409 `stale` when it is no longer open.
+         *     403 `forbidden` as for changing it.
          */
         delete: operations["revokePendingUser"];
         options?: never;
@@ -3647,7 +3648,9 @@ export interface paths {
         /**
          * Change an open invitation.
          * @description As creating one; the email stays. 409 `stale` when the invitation
-         *     changed, was claimed or closed since `version`.
+         *     changed, was claimed or closed since `version`. 403 `forbidden` for
+         *     a role that covers only some groups when the invitation holds a role
+         *     or a group outside them.
          */
         patch: operations["changePendingUser"];
         trace?: never;

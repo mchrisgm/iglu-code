@@ -430,3 +430,48 @@ func TestInvitingIntoAGroupThatHoldsARoleNeedsRolesAssign(t *testing.T) {
 		t.Errorf("invite into a plain group = %d, want 201", code)
 	}
 }
+
+// Changing or revoking replaces or ends the whole invitation, so a helper for
+// some groups may not when it also holds a group or a role beyond them.
+func TestAScopedHelperCannotUndoWhatTheyDoNotReach(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	dave := signIn(t, s, "microsoft", "dave")
+	const path = "/api/admin/pending-users"
+	group := func(name string) string {
+		rec := send(s, http.MethodPost, "/api/admin/groups", fmt.Sprintf(`{"name":%q,"owners":[%q]}`, name, userID(t, pool, "Carol Clark")), carol)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("POST group = %d %s", rec.Code, rec.Body)
+		}
+		return decode[Group](t, rec).Id.String()
+	}
+	analysts, trading := group("Analysts"), group("Trading")
+	scoped := `{"role_id":"` + roleNamed(t, s, carol, "helpdesk").Id.String() + `","principal_type":"user","principal_id":"` + userID(t, pool, "Dave Diaz") +
+		`","scope":{"type":"groups","group_ids":["` + analysts + `"]}}`
+	if rec := send(s, http.MethodPost, "/api/admin/role-assignments", scoped, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("POST assignment = %d %s", rec.Code, rec.Body)
+	}
+	for _, c := range []struct{ name, body string }{
+		{"another group", fmt.Sprintf(`{"email":"sam@firm.example","groups":[{"group_id":%q},{"group_id":%q}]}`, analysts, trading)},
+		{"a role", fmt.Sprintf(`{"email":"tess@firm.example","groups":[{"group_id":%q}],"roles":[{"role_id":%q,"scope":{"type":"global"}}]}`,
+			analysts, roleNamed(t, s, carol, "viewer").Id.String())},
+	} {
+		rec := send(s, http.MethodPost, path, c.body, carol)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("%s: invite = %d %s", c.name, rec.Code, rec.Body)
+		}
+		p := decode[PendingUser](t, rec)
+		one := path + "/" + p.Id.String()
+		change := fmt.Sprintf(`{"email":%q,"groups":[{"group_id":%q}],"version":%d}`, p.Email, analysts, p.Version)
+		if rec := send(s, http.MethodPatch, one, change, dave); rec.Code != http.StatusForbidden {
+			t.Errorf("%s: change = %d %s", c.name, rec.Code, rec.Body)
+		}
+		if rec := send(s, http.MethodDelete, one, "", dave); rec.Code != http.StatusForbidden {
+			t.Errorf("%s: revoke = %d %s", c.name, rec.Code, rec.Body)
+		}
+		got := decode[PendingUser](t, call(s, http.MethodGet, one, carol))
+		if got.Status != PendingUserStatusPending || got.Version != p.Version || len(got.Groups) != len(p.Groups) || len(got.Roles) != len(p.Roles) {
+			t.Errorf("%s: afterwards %+v, was %+v", c.name, got, p)
+		}
+	}
+}

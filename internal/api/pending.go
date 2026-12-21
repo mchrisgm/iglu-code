@@ -266,6 +266,21 @@ func (s *Server) seenPending(ctx context.Context, id string) (pending.Person, ro
 	return p, held, nil
 }
 
+// beyond refuses to change or revoke an invitation that holds a role, or a
+// group outside the caller's reach: both act on the whole of it, whoever
+// made it (spec §4.1).
+func (s *Server) beyond(ctx context.Context, held roles.Permissions, p pending.Person) (*pending.Problem, error) {
+	session, _ := currentSession(ctx)
+	reach, err := s.preprovisionReach(ctx, session.UserID, held)
+	if err != nil || reach.everywhere {
+		return nil, err
+	}
+	if len(p.Roles) > 0 || slices.ContainsFunc(p.Groups, func(m pending.Membership) bool { return !reach.groups[m.GroupID] }) {
+		return &pending.Problem{Code: "forbidden", Message: "This invitation also gives a role or a group outside yours. Ask an admin for the whole organisation."}, nil
+	}
+	return nil, nil
+}
+
 // GetPendingUser returns one invitation.
 func (s *Server) GetPendingUser(ctx context.Context, request GetPendingUserRequestObject) (GetPendingUserResponseObject, error) {
 	p, _, err := s.seenPending(ctx, request.Pending.String())
@@ -341,6 +356,12 @@ func (s *Server) ChangePendingUser(ctx context.Context, request ChangePendingUse
 	if err != nil {
 		return nil, err
 	}
+	if refusal, err := s.beyond(ctx, held, was); err != nil {
+		return nil, err
+	} else if refusal != nil {
+		r, _ := pendingRefusal(refusal)
+		return r, nil
+	}
 	raw, _ := json.Marshal(request.Body) // generated from the same schema
 	var b PendingUserDraft
 	_ = json.Unmarshal(raw, &b)
@@ -366,7 +387,13 @@ func (s *Server) ChangePendingUser(ctx context.Context, request ChangePendingUse
 
 // RevokePendingUser closes an open invitation (spec §4.2).
 func (s *Server) RevokePendingUser(ctx context.Context, request RevokePendingUserRequestObject) (RevokePendingUserResponseObject, error) {
-	p, _, err := s.seenPending(ctx, request.Pending.String())
+	p, held, err := s.seenPending(ctx, request.Pending.String())
+	if err == nil {
+		var refusal *pending.Problem
+		if refusal, err = s.beyond(ctx, held, p); refusal != nil {
+			err = refusal
+		}
+	}
 	if err == nil {
 		err = s.pending.Revoke(ctx, p.ID)
 	}

@@ -9,7 +9,8 @@ first page they see already reflects their access.
 - `users.preprovision` (in `admin` and `helpdesk`) for the whole organisation: any
   group, and roles.
 - The same permission for part of the organisation: only the groups it reaches, and at
-  least one of them. No roles.
+  least one of them. No roles. An invitation that also holds a role, or a group outside
+  that part, can be seen but not changed or revoked.
 - A group owner, for their own group only: **Groups → the group → Invite by email**
   (`POST /api/groups/{id}/pending-members`). If the person already has an invitation,
   the group is added to it.
