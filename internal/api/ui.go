@@ -55,6 +55,9 @@ func (s *Server) serveUIFile(w http.ResponseWriter, r *http.Request, name, cache
 		return false
 	}
 	w.Header().Set("Cache-Control", cache)
+	if path.Ext(name) == ".webmanifest" { // not in Go's own type table
+		w.Header().Set("Content-Type", "application/manifest+json")
+	}
 	http.ServeContent(w, r, name, info.ModTime(), content)
 	return true
 }
