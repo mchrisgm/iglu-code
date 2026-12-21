@@ -87,6 +87,26 @@ Whatever was only in memory, or written after the backup, is lost. Recover all w
 igloo at a time and stops if the node comes back. Recovery needs iglu-hostd on the
 nodes (`IGLU_HOSTD_NODES`).
 
+### Automatic recovery
+
+With **Recover igloos automatically** (`ha.auto_recover`) on and the igloo storage shared,
+Iglu makes each igloo a Proxmox HA resource (`ct:<vmid>`, comment `iglu`). When a node
+fails, Proxmox fences it and restarts its running igloos on other nodes, usually within a
+few minutes; Iglu notices where they went and the timeline says "moved by Proxmox".
+Manual Recover is refused for these igloos. Igloos on a node's own storage still need
+manual Recover.
+
+Before turning it on:
+
+1. Set up Proxmox HA: a cluster of three or more nodes and working fencing (the hardware
+   watchdog). See the Proxmox VE "High Availability" chapter.
+2. Give the API token the HA privileges: run `IGLU_HA=1 scripts/create-pve-token.sh` with
+   your usual arguments. This adds `Sys.Audit` and `Sys.Console` on `/`, not propagated,
+   which lets the token put any guest under HA.
+
+Turning the setting off removes Iglu's own HA resources; resources you added yourself are
+never touched. Proxmox decides when to restart, so there is no delay setting.
+
 ## Placement
 
 Every new igloo, start and resume picks a node (spec §15.3), in the same step that

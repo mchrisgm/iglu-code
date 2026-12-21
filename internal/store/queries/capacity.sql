@@ -212,3 +212,18 @@ SELECT node, last_seen FROM capacity_nodes WHERE recover_at IS NOT NULL ORDER BY
 
 -- name: EndRecovery :exec
 UPDATE capacity_nodes SET recover_at = NULL, drain_note = '' WHERE node = @node;
+
+-- name: HAIgloos :many
+-- Igloos with a container on the cluster, for Proxmox HA (spec §15.3,
+-- D-252): the same set a backup job may name.
+SELECT id, vmid::int AS vmid, node, status
+FROM igloos
+WHERE vmid IS NOT NULL AND node <> ''
+  AND status IN ('starting', 'configuring', 'cloning', 'running', 'stopping', 'stopped', 'saving', 'saved', 'restoring', 'moving')
+ORDER BY vmid;
+
+-- name: FollowIglooNode :execrows
+-- Records a node Proxmox moved an igloo to on its own, such as an HA
+-- recovery, unless Iglu changed the igloo meanwhile.
+UPDATE igloos SET node = @node
+WHERE id = @id AND node = @was AND status = @status;

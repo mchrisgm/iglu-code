@@ -2890,6 +2890,22 @@ Backup window. When igloo backups run, written HH:MM-HH:MM in the server's time 
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `ha.auto_recover`
+
+Recover igloos automatically. Igloos on shared storage become Proxmox HA resources, so when a node fails Proxmox fences it and restarts its igloos on other nodes. Needs Proxmox HA set up and the API token's Sys.Console privilege. Igloos on a node's own storage still need an admin's Recover.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Node failure |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `backup.schedule`
 
 Igloo backups. How often a person's igloos are backed up: never, weekly or daily.

@@ -8177,7 +8177,40 @@ Slice 9g.
 - **Recover all** sets `recover_at` on the node and a 15-second worker recovers one igloo
   at a time (placement is not held between moves, as in D-248), skipping refused ones and
   noting why on the node. It ends when none is left or the node is seen again.
-- **Automatic recovery** (`ha.auto_recover`) waits on Chris's choice of method; until
-  then recovery is manual.
+- **Automatic recovery** (`ha.auto_recover`) goes through Proxmox HA: see D-252.
 - **Mock mode:** the fake iglu-hostd's adoption moves the container in the Proxmox fake.
 
+## D-252: Automatic recovery through Proxmox HA (§15.3)
+
+- **Method (Chris chose, 2026-12-21):** with `ha.auto_recover` on, Iglu makes igloos
+  Proxmox HA resources and leaves the restart to Proxmox, because only its HA stack fences
+  a failed node (watchdog) before starting its guests elsewhere. Manual Recover (D-251)
+  stays for everything else.
+- **Shared storage only:** a resource is added only when the igloo storage is shared, as
+  the spec says; on a node's own storage another node cannot start the disk, so those
+  igloos still need manual Recover. Manual Recover refuses (`ha_recovers`) an igloo that
+  HA covers.
+- **Which resources:** a 30-second worker adds `ct:<vmid>` for each igloo with a container
+  in a settled status (running as `started`; stopped and saved as `stopped`), with comment
+  `iglu`, `max_restart` 1 and `max_relocate` 1. It never changes a resource's state
+  afterwards, and only removes resources with its own comment: when the setting is off,
+  or the igloo no longer has a container. An admin's own resources are left alone.
+  Deleting a container already passes `purge=1`, which drops its resource.
+- **HA tasks finish early.** For an HA guest Proxmox turns start, stop and migrate into
+  `hastart`, `hastop` and `hamigrate` tasks that only queue the request for ha-manager
+  (verified in pve-container `PVE/API2/LXC.pm`). The client's `Wait` then also waits until
+  the guest is running, stopped, or listed on another node, so drain, start and stop keep
+  working as before.
+- **Following Proxmox:** the same worker compares each settled igloo's node with
+  `/cluster/resources` and records a node Proxmox moved it to (event "moved"), only if
+  the igloo did not change meanwhile. Iglu's own start steps do not run for an igloo HA
+  restarted; its agent reconnects and its firewall file is cluster-wide (shortcut
+  comment in `followMoves`).
+- **`ha.recover_after_minutes` is not added.** Proxmox HA decides the timing: it fences a
+  node it lost after its watchdog expires (about two minutes) and restarts the guests at
+  once, with no delay setting in the HA resource or group API. A setting Iglu could not
+  honour would mislead, so the gap is flagged to Chris and listed in STATUS.
+- **Token:** listing HA resources needs `Sys.Audit` on `/`, changing them `Sys.Console` on
+  `/` (apidoc). `scripts/create-pve-token.sh` grants both, not propagated, only with
+  `IGLU_HA=1`, since it lets the token put any guest under HA. While the setting is off, a
+  token that cannot read HA resources is not an error.

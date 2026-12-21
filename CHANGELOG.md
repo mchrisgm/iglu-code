@@ -11,6 +11,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Node failure (§15.3): igloos on an offline node show "Host unavailable". Admins recover
+  them on other nodes, one or all, after confirming the node is powered off; with
+  `ha.auto_recover` on, igloos on shared storage are Proxmox HA resources and Proxmox
+  restarts them itself.
 - N+1 headroom (§15.3): with `capacity.n_plus_one` on, admission keeps enough cores and
   memory free for the busiest node's running igloos to restart elsewhere.
 - Draining a node (§15.3): admins drain a Proxmox node with a reason; its igloos move to

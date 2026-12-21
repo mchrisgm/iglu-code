@@ -87,6 +87,13 @@ type API interface {
 	Restore(ctx context.Context, req RestoreRequest) (string, error)
 	// Migrate moves a container to another node; it returns the task.
 	Migrate(ctx context.Context, req MigrateRequest) (string, error)
+
+	// HAResources lists the containers under the Proxmox HA manager.
+	HAResources(ctx context.Context) ([]HAResource, error)
+	// AddHAResource puts a container under the HA manager, requested
+	// started or stopped.
+	AddHAResource(ctx context.Context, vmid int, state string) error
+	DeleteHAResource(ctx context.Context, vmid int) error
 }
 
 // Timeframes are the RRDData timeframes Iglu asks for (spec §19.3).
@@ -478,7 +485,7 @@ func (c *Client) Wait(ctx context.Context, upid string) error {
 		}
 		if st.Status == "stopped" {
 			if st.ExitStatus == "OK" {
-				return nil
+				return c.settle(ctx, upid)
 			}
 			return &Error{Kind: TaskFailed, Op: "task " + upid, Message: st.ExitStatus}
 		}
@@ -488,6 +495,49 @@ func (c *Client) Wait(ctx context.Context, upid string) error {
 		case <-time.After(c.poll):
 		}
 	}
+}
+
+// settle waits, after an HA request's task, until the HA manager has done
+// what it was asked: Proxmox hands a start, stop or migration of an
+// HA-managed guest to ha-manager and ends the task (hastart, hastop,
+// hamigrate) once the request is queued, while callers expect it done.
+// Verified in pve-container PVE/API2/LXC.pm (spec §15.3, D-252).
+func (c *Client) settle(ctx context.Context, upid string) error {
+	parts := strings.Split(upid, ":")
+	kind, from := parts[5], parts[1]
+	vmid, err := strconv.Atoi(parts[6])
+	want := map[string]string{"hastart": "running", "hastop": "stopped"}[kind]
+	if err != nil || (want == "" && kind != "hamigrate") {
+		return nil
+	}
+	for {
+		done, err := c.settled(ctx, from, vmid, want)
+		if err != nil || done {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return &Error{Kind: Unavailable, Op: "task " + upid, Message: "the HA manager has not finished " + kind, Err: ctx.Err()}
+		case <-time.After(c.poll):
+		}
+	}
+}
+
+// settled tells whether the guest is in state want on node, or, with no
+// state, has left node (a migration requested from it).
+func (c *Client) settled(ctx context.Context, node string, vmid int, want string) (bool, error) {
+	if want != "" {
+		var st struct{ Status string }
+		err := c.call(ctx, http.MethodGet, lxc(node, vmid)+"/status/current", nil, &st)
+		return st.Status == want, err
+	}
+	guests, err := c.Resources(ctx, "vm")
+	for _, g := range guests {
+		if g.VMID == vmid {
+			return g.Node != node, err
+		}
+	}
+	return false, err
 }
 
 // FirewallOptions implements API.

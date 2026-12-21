@@ -404,6 +404,75 @@ func (q *Queries) FoldCapacitySamples(ctx context.Context, before pgtype.Timesta
 	return err
 }
 
+const followIglooNode = `-- name: FollowIglooNode :execrows
+UPDATE igloos SET node = $1
+WHERE id = $2 AND node = $3 AND status = $4
+`
+
+type FollowIglooNodeParams struct {
+	Node   string
+	ID     pgtype.UUID
+	Was    string
+	Status string
+}
+
+// Records a node Proxmox moved an igloo to on its own, such as an HA
+// recovery, unless Iglu changed the igloo meanwhile.
+func (q *Queries) FollowIglooNode(ctx context.Context, arg FollowIglooNodeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, followIglooNode,
+		arg.Node,
+		arg.ID,
+		arg.Was,
+		arg.Status,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const hAIgloos = `-- name: HAIgloos :many
+SELECT id, vmid::int AS vmid, node, status
+FROM igloos
+WHERE vmid IS NOT NULL AND node <> ''
+  AND status IN ('starting', 'configuring', 'cloning', 'running', 'stopping', 'stopped', 'saving', 'saved', 'restoring', 'moving')
+ORDER BY vmid
+`
+
+type HAIgloosRow struct {
+	ID     pgtype.UUID
+	Vmid   int32
+	Node   string
+	Status string
+}
+
+// Igloos with a container on the cluster, for Proxmox HA (spec §15.3,
+// D-252): the same set a backup job may name.
+func (q *Queries) HAIgloos(ctx context.Context) ([]HAIgloosRow, error) {
+	rows, err := q.db.Query(ctx, hAIgloos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HAIgloosRow
+	for rows.Next() {
+		var i HAIgloosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Vmid,
+			&i.Node,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const idleRunningIgloos = `-- name: IdleRunningIgloos :many
 SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.settings_json,
        greatest(i.last_active_at, i.status_at)::timestamptz AS active_at

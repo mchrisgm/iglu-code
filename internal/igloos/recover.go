@@ -42,6 +42,9 @@ func (s *Service) RecoverIgloo(ctx context.Context, id string, by audit.Event) (
 		if err != nil {
 			return err
 		}
+		if s.autoRecover([]store.CapacityNode{dead}) {
+			return ErrHARecovers
+		}
 		if to, err = s.placeAway(ctx, ig); err != nil {
 			return err
 		}

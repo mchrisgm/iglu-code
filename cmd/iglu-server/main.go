@@ -845,6 +845,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go monitor.Every(ctx, "drain", 15*time.Second, nil, iglooRecords.DrainNodes)
 				// Failed nodes an admin confirmed off have their igloos recovered (spec §15.3).
 				go monitor.Every(ctx, "recover", 15*time.Second, nil, iglooRecords.RecoverNodes)
+				// Igloos become Proxmox HA resources while ha.auto_recover is on (spec §15.3).
+				go monitor.Every(ctx, "ha", 30*time.Second, nil, iglooRecords.SyncHA)
 				// The cluster's size and what igloos take of it, every minute (spec §12.9).
 				sampled := storage
 				if cfg.mock && sampled == "" {

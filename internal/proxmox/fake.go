@@ -35,6 +35,8 @@ type Fake struct {
 	// Migrated lists the containers moved by Migrate, as "vmid:from>to".
 	Migrated []string
 	ipsets   map[string][]IPSetEntry
+	// ha holds the HA resources, by container.
+	ha map[int]HAResource
 }
 
 // FakeContainer is what the Fake knows of one container.
@@ -460,6 +462,7 @@ func (f *Fake) Delete(_ context.Context, node string, vmid int) (string, error) 
 		return "", &Error{Kind: Failed, Op: "DELETE", Status: http.StatusInternalServerError, Message: fmt.Sprintf("CT %d is running - destroy failed", vmid)}
 	}
 	delete(f.containers, vmid)
+	delete(f.ha, vmid) // purge=1 also drops its HA resource
 	return f.startTask("vzdestroy", vmid, ""), nil
 }
 
