@@ -109,6 +109,11 @@ func TestIglooTimelinePagesAndIsForWhoeverMaySeeTheIgloo(t *testing.T) {
 		rest.Events[1].Kind != Created || rest.Events[1].Id != nil || rest.NextBefore != nil {
 		t.Errorf("the rest = %+v", rest)
 	}
+	// A last page filled by the "created" entry, which has no ID, is the end.
+	full := decode[IglooTimeline](t, call(s, http.MethodGet, path+"?limit=3", alice))
+	if len(full.Events) != 3 || full.NextBefore != nil {
+		t.Errorf("a full last page = %d events, next %v", len(full.Events), full.NextBefore)
+	}
 }
 
 // Every kind the timeline shows is one the API describes.
