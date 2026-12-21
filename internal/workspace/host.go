@@ -217,15 +217,17 @@ func (s *Service) check(ctx context.Context, key []byte) (*visit, error) {
 }
 
 // stillOpen says whether an open WebSocket may stay: its cookie still lets
-// the browser in, and its igloo still runs, with its network, as its owner's
-// (spec §15.2).
+// the browser in, and its igloo is still its owner's and neither quarantined
+// nor cut off (spec §15.2). Not "running": an autosave, a clone or patching
+// holds a running igloo in another status, and a stopped one ends its own
+// connections.
 func (s *Service) stillOpen(ctx context.Context, key []byte) bool {
 	v, err := s.check(ctx, key)
 	if err != nil {
 		return false
 	}
 	ig, err := store.New(s.pool).IglooByID(ctx, v.iglooID)
-	return err == nil && ig.Status == "running" && ig.OwnerID == v.userID && !ig.NetworkCutAt.Valid
+	return err == nil && ig.Status != "quarantined" && ig.OwnerID == v.userID && !ig.NetworkCutAt.Valid
 }
 
 func isUpgrade(r *http.Request) bool {

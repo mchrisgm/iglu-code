@@ -370,6 +370,19 @@ func TestQuarantineOrANetworkCutClosesTheWorkspace(t *testing.T) {
 				t.Fatalf("while running the connection ended: %v", err)
 			}
 
+			// An autosave, a clone or patching holds a running igloo in another
+			// status for a while: the shell stays.
+			if _, err := f.pool.Exec(context.Background(), `UPDATE igloos SET status = 'saving' WHERE id = $1`, id); err != nil {
+				t.Fatal(err)
+			}
+			_ = conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+			if _, err := rd.ReadByte(); !errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Fatalf("during an autosave the connection ended: %v", err)
+			}
+			if _, err := f.pool.Exec(context.Background(), `UPDATE igloos SET status = 'running' WHERE id = $1`, id); err != nil {
+				t.Fatal(err)
+			}
+
 			if _, err := f.pool.Exec(context.Background(), `UPDATE igloos SET `+halt+` WHERE id = $1`, id); err != nil {
 				t.Fatal(err)
 			}

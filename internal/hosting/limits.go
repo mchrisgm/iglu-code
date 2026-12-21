@@ -97,7 +97,7 @@ func (s *Service) limits(ctx context.Context, q *store.Queries, ig store.Igloo) 
 			return Limits{}, err
 		}
 		if capped != "" && narrower(capped, l.MaxExposure) != l.MaxExposure {
-			l.MaxExposure, l.ExposureWhy = capped, "Capped at "+exposureNames[capped]+" by the data access rules for "+source+"."
+			l.MaxExposure, l.ExposureWhy = capped, "Capped at "+exposureNames[capped]+" because "+source+" is attached."
 		}
 	}
 	l.Audience = narrowerAudience(l.Audience, deref(mine.Audience, "same_group"))

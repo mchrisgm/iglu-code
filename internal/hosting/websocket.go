@@ -95,7 +95,9 @@ func (e *Edge) recheckConns(ctx context.Context) {
 }
 
 // serving says whether a site's open sockets may stay: it is not stopped and
-// its igloo runs with its network (spec §15.2). Unknown is no.
+// its igloo is neither quarantined nor cut off (spec §15.2). Not "running":
+// an autosave or patching holds a running igloo in another status, and a
+// stopped one ends its own connections. Unknown is no.
 func (e *Edge) serving(ctx context.Context, id pgtype.UUID) bool {
 	q := store.New(e.Sites.pool)
 	site, err := q.SiteByID(ctx, id)
@@ -103,7 +105,7 @@ func (e *Edge) serving(ctx context.Context, id pgtype.UUID) bool {
 		return false
 	}
 	ig, err := q.IglooByID(ctx, site.IglooID)
-	return err == nil && ig.Status == "running" && !ig.NetworkCutAt.Valid
+	return err == nil && ig.Status != "quarantined" && !ig.NetworkCutAt.Valid
 }
 
 func jsonList(raw []byte, into *[]string) error { return json.Unmarshal(raw, into) }

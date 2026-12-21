@@ -269,10 +269,18 @@ func TestHaltingAnIglooClosesItsSitesWebSockets(t *testing.T) {
 			t.Fatalf("upgrade before %s: %v %v", halt, res, err)
 		}
 		_ = res.Body.Close()
+		// An autosave holds a running igloo in another status for a while:
+		// the socket stays.
+		if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = 'saving'`); err != nil {
+			t.Fatal(err)
+		}
 		e.recheckConns(ctx)
 		_ = conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
 		if _, err := rd.ReadByte(); !errors.Is(err, os.ErrDeadlineExceeded) {
 			t.Fatalf("before %s the connection ended: %v", halt, err)
+		}
+		if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = 'running'`); err != nil {
+			t.Fatal(err)
 		}
 
 		if _, err := f.pool.Exec(ctx, halt); err != nil {
