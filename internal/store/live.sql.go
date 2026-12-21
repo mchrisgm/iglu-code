@@ -11,6 +11,104 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const liveIglooData = `-- name: LiveIglooData :many
+SELECT d.slug, d.name, (d.environment = 'prod')::bool AS prod, a.mode,
+       coalesce((SELECT sum(u.connections) FROM data_usage u
+                 WHERE u.igloo_id = a.igloo_id AND u.source_id = a.source_id AND u.hour >= $1), 0)::bigint AS connections
+FROM data_attachments a JOIN data_sources d ON d.id = a.source_id
+WHERE a.igloo_id = $2
+ORDER BY d.name
+`
+
+type LiveIglooDataParams struct {
+	Since   pgtype.Timestamptz
+	IglooID pgtype.UUID
+}
+
+type LiveIglooDataRow struct {
+	Slug        string
+	Name        string
+	Prod        bool
+	Mode        string
+	Connections int64
+}
+
+func (q *Queries) LiveIglooData(ctx context.Context, arg LiveIglooDataParams) ([]LiveIglooDataRow, error) {
+	rows, err := q.db.Query(ctx, liveIglooData, arg.Since, arg.IglooID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveIglooDataRow
+	for rows.Next() {
+		var i LiveIglooDataRow
+		if err := rows.Scan(
+			&i.Slug,
+			&i.Name,
+			&i.Prod,
+			&i.Mode,
+			&i.Connections,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const liveIglooSites = `-- name: LiveIglooSites :many
+SELECT s.id, s.name, s.exposure, s.state,
+       coalesce(sum(h.requests), 0)::bigint AS requests, coalesce(sum(h.errors), 0)::bigint AS errors
+FROM sites s LEFT JOIN site_request_hours h ON h.site_id = s.id AND h.hour >= $1
+WHERE s.igloo_id = $2 AND s.ended_at IS NULL
+GROUP BY s.id
+ORDER BY s.name
+`
+
+type LiveIglooSitesParams struct {
+	Since   pgtype.Timestamptz
+	IglooID pgtype.UUID
+}
+
+type LiveIglooSitesRow struct {
+	ID       pgtype.UUID
+	Name     string
+	Exposure string
+	State    string
+	Requests int64
+	Errors   int64
+}
+
+func (q *Queries) LiveIglooSites(ctx context.Context, arg LiveIglooSitesParams) ([]LiveIglooSitesRow, error) {
+	rows, err := q.db.Query(ctx, liveIglooSites, arg.Since, arg.IglooID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveIglooSitesRow
+	for rows.Next() {
+		var i LiveIglooSitesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Exposure,
+			&i.State,
+			&i.Requests,
+			&i.Errors,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const liveIgloos = `-- name: LiveIgloos :many
 SELECT i.id, i.name, i.status, i.workspace_kind, i.template_id, i.template_version, i.node,
        coalesce(host(i.ip), '')::text AS ip, coalesce(i.vmid, 0)::int AS vmid,

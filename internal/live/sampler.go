@@ -43,7 +43,9 @@ type Sources struct {
 	SiteAddress func(name string) string
 	// Sessions are the open workspace sessions by igloo id; nil means none.
 	Sessions func() map[string][]Session
-	Now      func() time.Time
+	// Detail reads an igloo's attachments and sites with this hour's counts.
+	Detail func(ctx context.Context, igloo pgtype.UUID, since time.Time) (Detail, error)
+	Now    func() time.Time
 }
 
 // Reach is whose igloos a console may see: everyone, or the people in some
@@ -270,6 +272,22 @@ func (s *Sampler) For(ctx context.Context, reach Reach) (Snapshot, error) {
 // and the owners inside a reach.
 func (src Sources) WithDatabase(q *store.Queries) Sources {
 	src.Igloos = q.LiveIgloos
+	src.Detail = func(ctx context.Context, igloo pgtype.UUID, since time.Time) (Detail, error) {
+		at := pgtype.Timestamptz{Time: since, Valid: true}
+		data, err := q.LiveIglooData(ctx, store.LiveIglooDataParams{Since: at, IglooID: igloo})
+		if err != nil {
+			return Detail{}, err
+		}
+		sites, err := q.LiveIglooSites(ctx, store.LiveIglooSitesParams{Since: at, IglooID: igloo})
+		d := Detail{Data: make([]DataUse, len(data)), Sites: make([]SiteUse, len(sites))}
+		for i, r := range data {
+			d.Data[i] = DataUse{DataSource: DataSource{Slug: r.Slug, Name: r.Name, Prod: r.Prod}, Mode: r.Mode, Connections: r.Connections}
+		}
+		for i, r := range sites {
+			d.Sites[i] = SiteUse{Site: Site{ID: r.ID.String(), Name: r.Name, Exposure: r.Exposure, State: r.State}, SiteID: r.ID, Requests: r.Requests, Errors: r.Errors}
+		}
+		return d, err
+	}
 	src.LoginsSince = func(ctx context.Context, since time.Time) (int, error) {
 		n, err := q.LoginsSince(ctx, pgtype.Timestamptz{Time: since, Valid: true})
 		return int(n), err
@@ -289,4 +307,36 @@ func (src Sources) WithDatabase(q *store.Queries) Sources {
 		return out, err
 	}
 	return src
+}
+
+// Detail is what the drawer shows of an igloo's data attachments and sites
+// beyond the snapshot: this hour's connections, requests and errors.
+type Detail struct {
+	Data  []DataUse
+	Sites []SiteUse
+}
+
+// DataUse is an attached data source and the connections counted this hour.
+type DataUse struct {
+	DataSource
+	Mode        string
+	Connections int64
+}
+
+// SiteUse is a live site and its requests and errors this hour.
+type SiteUse struct {
+	Site
+	SiteID           pgtype.UUID
+	Requests, Errors int64
+}
+
+// Detail reads one igloo's drawer detail, with this hour's counts.
+func (s *Sampler) Detail(ctx context.Context, igloo pgtype.UUID) (Detail, error) {
+	d, err := s.src.Detail(ctx, igloo, s.src.Now().UTC().Truncate(time.Hour))
+	for i := range d.Sites {
+		if s.src.SiteAddress != nil {
+			d.Sites[i].Address = s.src.SiteAddress(d.Sites[i].Name)
+		}
+	}
+	return d, err
 }

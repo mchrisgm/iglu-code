@@ -3175,6 +3175,33 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /api/admin/igloos/{id}/live:
+    get:
+      operationId: getIglooLiveDetail
+      summary: The live console drawer's data attachments and hosted sites.
+      description: |
+        Spec §19.5. Needs `ops.live.view` for the owner's part of the
+        organisation. Each attached data source carries the connections
+        the broker counted this hour; each live site its address, requests
+        and errors this hour. The last 20 requests the edge saw (paths
+        only, never query strings) come with `ops.logs.read`, as for the
+        Edge log source.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The igloo's data and sites.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveIglooDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/{id}/workspace-logs:
     post:
       operationId: streamWorkspaceLogs
@@ -13791,6 +13818,64 @@ components:
         setupFailed:
           type: boolean
           description: Its latest repository clone failed.
+    LiveIglooDetail:
+      type: object
+      required: [data, sites]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveIglooData"
+        sites:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveIglooSite"
+    LiveIglooData:
+      type: object
+      required: [slug, name, prod, mode, connections]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        prod:
+          type: boolean
+        mode:
+          type: string
+          description: read or write.
+        connections:
+          type: integer
+          format: int64
+          description: Connections counted this hour.
+    LiveIglooSite:
+      type: object
+      required: [id, name, exposure, state, address, requests, errors]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        exposure:
+          type: string
+          enum: [private, iglu_users, firm]
+        state:
+          type: string
+        address:
+          type: string
+        requests:
+          type: integer
+          format: int64
+          description: Requests this hour.
+        errors:
+          type: integer
+          format: int64
+          description: Answers of 500 or more this hour.
+        recent:
+          type: array
+          description: The last 20 requests, newest first; only with ops.logs.read.
+          items:
+            $ref: "#/components/schemas/SiteRequest"
     LiveSite:
       type: object
       description: A site's chip in the live console (spec §19.5).

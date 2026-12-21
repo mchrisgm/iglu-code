@@ -48,3 +48,19 @@ WHERE @everywhere::bool OR u.cost_centre = ANY(@cost_centres::text[])
 -- Successful sign-ins since a time, for the live console's header.
 SELECT count(*)::int FROM audit_events
 WHERE action IN ('auth.login', 'auth.break_glass') AND outcome = 'success' AND ts >= @since::timestamptz;
+
+-- name: LiveIglooData :many
+SELECT d.slug, d.name, (d.environment = 'prod')::bool AS prod, a.mode,
+       coalesce((SELECT sum(u.connections) FROM data_usage u
+                 WHERE u.igloo_id = a.igloo_id AND u.source_id = a.source_id AND u.hour >= @since), 0)::bigint AS connections
+FROM data_attachments a JOIN data_sources d ON d.id = a.source_id
+WHERE a.igloo_id = @igloo_id
+ORDER BY d.name;
+
+-- name: LiveIglooSites :many
+SELECT s.id, s.name, s.exposure, s.state,
+       coalesce(sum(h.requests), 0)::bigint AS requests, coalesce(sum(h.errors), 0)::bigint AS errors
+FROM sites s LEFT JOIN site_request_hours h ON h.site_id = s.id AND h.hour >= @since
+WHERE s.igloo_id = @igloo_id AND s.ended_at IS NULL
+GROUP BY s.id
+ORDER BY s.name;
