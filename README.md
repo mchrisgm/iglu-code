@@ -351,7 +351,7 @@ Igloo disks need a storage with snapshots and clones, because save points are sn
 | Storage | Holds | Moving an igloo (drain) | When a node fails |
 |---|---|---|---|
 | Ceph RBD (recommended) | Igloo disks and templates | Only the configuration moves; a restart of seconds | Recover, or Proxmox HA, restarts it elsewhere with its disk |
-| NFS | Templates' backups and igloo backups, not igloo disks (no snapshots) | Not affected | Backups stay readable from the other nodes |
+| NFS | Igloo backups, not igloo disks (no snapshots) | Not affected | Backups stay readable from the other nodes |
 | Local ZFS | Igloo disks and templates, on each node | Offline copy of the whole disk; with Proxmox storage replication (`pvesr`), only what changed since the last run | The disk is gone with the node, so Recover restores the newest backup |
 
 Replication is set up in Proxmox, per container (Datacenter → Replication); Iglu neither
