@@ -1,3 +1,4 @@
+import { UserFirstDayPage } from './pages/FirstDay'
 import '@fontsource-variable/ibm-plex-sans'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -85,6 +86,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/users" element={<Users />} />
           <Route path="admin/users/pending" element={<PendingUsers />} />
           <Route path="admin/users/pending/:id" element={<PendingUserPage />} />
+          <Route path="admin/users/:id/first-day" element={<UserFirstDayPage />} />
           <Route path="admin/groups" element={<Groups />} />
           <Route path="admin/groups/:id" element={<GroupPage />} />
           <Route path="admin/groups/:id/history" element={<HistoryPage kind="group" />} />

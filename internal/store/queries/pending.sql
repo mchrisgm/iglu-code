@@ -183,3 +183,27 @@ UPDATE pending_users SET lapsed_at = @now, updated_at = @now WHERE id = @id;
 -- An access review removed an invitation into a group.
 DELETE FROM pending_memberships m USING pending_users p
 WHERE p.id = m.pending_user_id AND p.status = 'pending' AND m.pending_user_id = @pending_user_id AND m.group_id = @group_id;
+
+-- name: GroupOnboardingOf :many
+-- The onboarding settings of these groups, by name (spec §4.2).
+SELECT id, name, coalesce(default_persona, '')::text AS default_persona, welcome_message, onboarding_tutorials, tour_mandatory
+FROM groups WHERE id = ANY(@group_ids::uuid[]) ORDER BY lower(name), id;
+
+-- name: PendingGroupIDs :many
+SELECT group_id FROM pending_memberships WHERE pending_user_id = @id;
+
+-- name: UserFirstDay :one
+-- A person's persona, the groups they are in, and the note on the
+-- invitation they claimed, if any.
+SELECT coalesce(u.persona, '')::text AS persona,
+    coalesce((SELECT array_agg(g) FROM member_groups_of(u.id) AS g), '{}')::uuid[] AS group_ids,
+    coalesce((SELECT p.welcome_note FROM pending_users p WHERE p.claimed_user_id = u.id ORDER BY p.claimed_at DESC LIMIT 1), '')::text AS welcome_note
+FROM users u WHERE u.id = @id;
+
+-- name: SetPersonaFromInvitation :exec
+-- At the claim: the invitation's persona, else the first default persona
+-- among its groups by name (spec §4.2).
+UPDATE users u SET persona = coalesce(p.persona, (
+    SELECT g.default_persona FROM pending_memberships m JOIN groups g ON g.id = m.group_id
+    WHERE m.pending_user_id = p.id AND g.default_persona IS NOT NULL ORDER BY lower(g.name), g.id LIMIT 1))
+FROM pending_users p WHERE p.id = @id AND u.id = p.claimed_user_id AND u.persona IS NULL;

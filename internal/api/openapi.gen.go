@@ -1314,6 +1314,30 @@ func (e ExportSelectionPolicyVersions) Valid() bool {
 	}
 }
 
+// Defines values for FirstDayPersona.
+const (
+	FirstDayPersonaAnalyst   FirstDayPersona = "analyst"
+	FirstDayPersonaDeveloper FirstDayPersona = "developer"
+	FirstDayPersonaEmpty     FirstDayPersona = ""
+	FirstDayPersonaOther     FirstDayPersona = "other"
+)
+
+// Valid indicates whether the value is a known member of the FirstDayPersona enum.
+func (e FirstDayPersona) Valid() bool {
+	switch e {
+	case FirstDayPersonaAnalyst:
+		return true
+	case FirstDayPersonaDeveloper:
+		return true
+	case FirstDayPersonaEmpty:
+		return true
+	case FirstDayPersonaOther:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for FreezeScope.
 const (
 	FreezeScopeAll       FreezeScope = "all"
@@ -1380,6 +1404,30 @@ func (e GroupImportRowStatus) Valid() bool {
 	case GroupImportRowStatusNotFound:
 		return true
 	case GroupImportRowStatusOk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GroupOnboardingDefaultPersona.
+const (
+	GroupOnboardingDefaultPersonaAnalyst   GroupOnboardingDefaultPersona = "analyst"
+	GroupOnboardingDefaultPersonaDeveloper GroupOnboardingDefaultPersona = "developer"
+	GroupOnboardingDefaultPersonaEmpty     GroupOnboardingDefaultPersona = ""
+	GroupOnboardingDefaultPersonaOther     GroupOnboardingDefaultPersona = "other"
+)
+
+// Valid indicates whether the value is a known member of the GroupOnboardingDefaultPersona enum.
+func (e GroupOnboardingDefaultPersona) Valid() bool {
+	switch e {
+	case GroupOnboardingDefaultPersonaAnalyst:
+		return true
+	case GroupOnboardingDefaultPersonaDeveloper:
+		return true
+	case GroupOnboardingDefaultPersonaEmpty:
+		return true
+	case GroupOnboardingDefaultPersonaOther:
 		return true
 	default:
 		return false
@@ -5343,6 +5391,48 @@ type ExportSelectionKinds string
 // ExportSelectionPolicyVersions Each policy's current version only, or its whole history.
 type ExportSelectionPolicyVersions string
 
+// FirstDay What a person sees on their first day (spec §4.2, §29.1).
+type FirstDay struct {
+	Entitlements Entitlements `json:"entitlements"`
+
+	// Persona Empty when they will be asked.
+	Persona FirstDayPersona `json:"persona"`
+
+	// PersonaFrom Where the persona comes from, `invitation`, `user` or a group's name; empty when they will be asked.
+	PersonaFrom string `json:"persona_from"`
+
+	// TourMandatory Whether one of their groups makes the guided tour mandatory.
+	TourMandatory bool `json:"tour_mandatory"`
+
+	// Tutorials The ordered first-day path, each with whether it is included and
+	// why. Built by the learning centre (§29.3); until it lands, the
+	// group-pinned tutorials alone, in group order.
+	Tutorials []FirstDayStep `json:"tutorials"`
+
+	// Welcome The welcome messages of their groups, by group name.
+	Welcome []FirstDayWelcome `json:"welcome"`
+
+	// WelcomeNote The personal note on their invitation.
+	WelcomeNote string `json:"welcome_note"`
+}
+
+// FirstDayPersona Empty when they will be asked.
+type FirstDayPersona string
+
+// FirstDayStep defines model for FirstDayStep.
+type FirstDayStep struct {
+	Id       string `json:"id"`
+	Included bool   `json:"included"`
+	Reason   string `json:"reason"`
+}
+
+// FirstDayWelcome defines model for FirstDayWelcome.
+type FirstDayWelcome struct {
+	GroupId   openapi_types.UUID `json:"group_id"`
+	GroupName string             `json:"group_name"`
+	Message   string             `json:"message"`
+}
+
 // FolderUsage defines model for FolderUsage.
 type FolderUsage struct {
 	Bytes int64  `json:"bytes"`
@@ -5461,7 +5551,10 @@ type Group struct {
 	Description string             `json:"description"`
 	Id          openapi_types.UUID `json:"id"`
 	Name        string             `json:"name"`
-	Owners      []NamedRef         `json:"owners"`
+
+	// Onboarding How the group shapes its new members' first day (spec §4.2, §29.1).
+	Onboarding GroupOnboarding `json:"onboarding"`
+	Owners     []NamedRef      `json:"owners"`
 
 	// Parents The groups this one is nested under.
 	Parents []NamedRef `json:"parents"`
@@ -5475,6 +5568,9 @@ type GroupChange struct {
 	CostCentre  *string `json:"cost_centre,omitempty"`
 	Description *string `json:"description,omitempty"`
 	Name        *string `json:"name,omitempty"`
+
+	// Onboarding How the group shapes its new members' first day (spec §4.2, §29.1).
+	Onboarding *GroupOnboarding `json:"onboarding,omitempty"`
 
 	// Owners Replaces the owners.
 	Owners *[]openapi_types.UUID `json:"owners,omitempty"`
@@ -5505,7 +5601,10 @@ type GroupDetail struct {
 	Id          openapi_types.UUID `json:"id"`
 	Links       []GroupLink        `json:"links"`
 	Name        string             `json:"name"`
-	Owners      []NamedRef         `json:"owners"`
+
+	// Onboarding How the group shapes its new members' first day (spec §4.2, §29.1).
+	Onboarding GroupOnboarding `json:"onboarding"`
+	Owners     []NamedRef      `json:"owners"`
 
 	// Parents The groups this one is nested under.
 	Parents []NamedRef `json:"parents"`
@@ -5521,6 +5620,9 @@ type GroupDraft struct {
 
 	// Name 1 to 80 characters, unique whatever the case.
 	Name string `json:"name"`
+
+	// Onboarding How the group shapes its new members' first day (spec §4.2, §29.1).
+	Onboarding *GroupOnboarding `json:"onboarding,omitempty"`
 
 	// Owners The people who own the group; at least one.
 	Owners []openapi_types.UUID `json:"owners"`
@@ -5588,6 +5690,24 @@ type GroupMember struct {
 	// Via The group's links this person comes through.
 	Via []GroupLink `json:"via"`
 }
+
+// GroupOnboarding How the group shapes its new members' first day (spec §4.2, §29.1).
+type GroupOnboarding struct {
+	// DefaultPersona Used when an invitation sets no persona; empty asks the person.
+	DefaultPersona GroupOnboardingDefaultPersona `json:"default_persona"`
+
+	// TourMandatory Whether members must take the guided tour.
+	TourMandatory bool `json:"tour_mandatory"`
+
+	// Tutorials Ids of tutorials pinned for members, in order.
+	Tutorials []string `json:"tutorials"`
+
+	// WelcomeMessage Shown on members' welcome screen.
+	WelcomeMessage string `json:"welcome_message"`
+}
+
+// GroupOnboardingDefaultPersona Used when an invitation sets no persona; empty asks the person.
+type GroupOnboardingDefaultPersona string
 
 // GroupQuota defines model for GroupQuota.
 type GroupQuota struct {
@@ -10932,6 +11052,9 @@ type ServerInterface interface {
 	// ChangePendingUser Change an open invitation.
 	// (PATCH /api/admin/pending-users/{pending})
 	ChangePendingUser(w http.ResponseWriter, r *http.Request, pending PendingID, params ChangePendingUserParams)
+	// PreviewPendingFirstDay Preview an invited person's first day.
+	// (GET /api/admin/pending-users/{pending}/first-day)
+	PreviewPendingFirstDay(w http.ResponseWriter, r *http.Request, pending PendingID)
 	// LookUpPendingUser Look an open invitation's email up in the directory again.
 	// (POST /api/admin/pending-users/{pending}/lookup)
 	LookUpPendingUser(w http.ResponseWriter, r *http.Request, pending PendingID)
@@ -11127,6 +11250,9 @@ type ServerInterface interface {
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
+	// PreviewUserFirstDay Preview what a person's first day shows them.
+	// (GET /api/admin/users/{user}/first-day)
+	PreviewUserFirstDay(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
 	// MergeUser Merge a person into someone else.
 	// (POST /api/admin/users/{user}/merge)
 	MergeUser(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
@@ -11334,6 +11460,9 @@ type ServerInterface interface {
 	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
 	// (GET /api/me/export)
 	ExportMyConfiguration(w http.ResponseWriter, r *http.Request, params ExportMyConfigurationParams)
+	// GetMyFirstDay What the signed-in person's first day shows them.
+	// (GET /api/me/first-day)
+	GetMyFirstDay(w http.ResponseWriter, r *http.Request)
 	// RefreshMyGroups Ask the provider now which groups the signed-in person holds.
 	// (POST /api/me/groups/refresh)
 	RefreshMyGroups(w http.ResponseWriter, r *http.Request)
@@ -17325,6 +17454,32 @@ func (siw *ServerInterfaceWrapper) ChangePendingUser(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// PreviewPendingFirstDay operation middleware
+func (siw *ServerInterfaceWrapper) PreviewPendingFirstDay(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pending" -------------
+	var pending PendingID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pending", r.PathValue("pending"), &pending, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pending", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewPendingFirstDay(w, r, pending)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // LookUpPendingUser operation middleware
 func (siw *ServerInterfaceWrapper) LookUpPendingUser(w http.ResponseWriter, r *http.Request) {
 
@@ -19511,6 +19666,32 @@ func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// PreviewUserFirstDay operation middleware
+func (siw *ServerInterfaceWrapper) PreviewUserFirstDay(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewUserFirstDay(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MergeUser operation middleware
 func (siw *ServerInterfaceWrapper) MergeUser(w http.ResponseWriter, r *http.Request) {
 
@@ -21679,6 +21860,20 @@ func (siw *ServerInterfaceWrapper) ExportMyConfiguration(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyFirstDay operation middleware
+func (siw *ServerInterfaceWrapper) GetMyFirstDay(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyFirstDay(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RefreshMyGroups operation middleware
 func (siw *ServerInterfaceWrapper) RefreshMyGroups(w http.ResponseWriter, r *http.Request) {
 
@@ -22991,6 +23186,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/move", wrapper.MoveIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/clone", wrapper.CloneIntoIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/first-day", wrapper.GetMyFirstDay)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/export", wrapper.ExportMyConfiguration)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/link/{provider}", wrapper.StartLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/identities/{id}", wrapper.UnlinkIdentity)
@@ -23057,6 +23253,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/pending-users/{pending}", wrapper.GetPendingUser)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/pending-users/{pending}", wrapper.ChangePendingUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/pending-users/{pending}/lookup", wrapper.LookUpPendingUser)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/pending-users/{pending}/first-day", wrapper.PreviewPendingFirstDay)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users", wrapper.ListUsers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups", wrapper.ListGroups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups", wrapper.CreateGroup)
@@ -23144,6 +23341,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.DeletePolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.GetPolicy)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.ChangePolicy)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/first-day", wrapper.PreviewUserFirstDay)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/suspend", wrapper.SuspendUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/reinstate", wrapper.ReinstateUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/merge", wrapper.MergeUser)
@@ -34940,6 +35138,70 @@ func (response ChangePendingUser422JSONResponse) VisitChangePendingUserResponse(
 	return err
 }
 
+type PreviewPendingFirstDayRequestObject struct {
+	Pending PendingID `json:"pending"`
+}
+
+type PreviewPendingFirstDayResponseObject interface {
+	VisitPreviewPendingFirstDayResponse(w http.ResponseWriter) error
+}
+
+type PreviewPendingFirstDay200JSONResponse FirstDay
+
+func (response PreviewPendingFirstDay200JSONResponse) VisitPreviewPendingFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPendingFirstDay401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PreviewPendingFirstDay401JSONResponse) VisitPreviewPendingFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPendingFirstDay403JSONResponse Error
+
+func (response PreviewPendingFirstDay403JSONResponse) VisitPreviewPendingFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPendingFirstDay404JSONResponse Error
+
+func (response PreviewPendingFirstDay404JSONResponse) VisitPreviewPendingFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type LookUpPendingUserRequestObject struct {
 	Pending PendingID `json:"pending"`
 }
@@ -39829,6 +40091,70 @@ func (response ListUsers422JSONResponse) VisitListUsersResponse(w http.ResponseW
 	return err
 }
 
+type PreviewUserFirstDayRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+}
+
+type PreviewUserFirstDayResponseObject interface {
+	VisitPreviewUserFirstDayResponse(w http.ResponseWriter) error
+}
+
+type PreviewUserFirstDay200JSONResponse FirstDay
+
+func (response PreviewUserFirstDay200JSONResponse) VisitPreviewUserFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewUserFirstDay401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PreviewUserFirstDay401JSONResponse) VisitPreviewUserFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewUserFirstDay403JSONResponse Error
+
+func (response PreviewUserFirstDay403JSONResponse) VisitPreviewUserFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewUserFirstDay404JSONResponse Error
+
+func (response PreviewUserFirstDay404JSONResponse) VisitPreviewUserFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MergeUserRequestObject struct {
 	User openapi_types.UUID `json:"user"`
 	Body *MergeUserJSONRequestBody
@@ -44700,6 +45026,41 @@ func (response ExportMyConfiguration401JSONResponse) VisitExportMyConfigurationR
 	return err
 }
 
+type GetMyFirstDayRequestObject struct {
+}
+
+type GetMyFirstDayResponseObject interface {
+	VisitGetMyFirstDayResponse(w http.ResponseWriter) error
+}
+
+type GetMyFirstDay200JSONResponse FirstDay
+
+func (response GetMyFirstDay200JSONResponse) VisitGetMyFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyFirstDay401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetMyFirstDay401JSONResponse) VisitGetMyFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RefreshMyGroupsRequestObject struct {
 }
 
@@ -47690,6 +48051,9 @@ type StrictServerInterface interface {
 	// ChangePendingUser Change an open invitation.
 	// (PATCH /api/admin/pending-users/{pending})
 	ChangePendingUser(ctx context.Context, request ChangePendingUserRequestObject) (ChangePendingUserResponseObject, error)
+	// PreviewPendingFirstDay Preview an invited person's first day.
+	// (GET /api/admin/pending-users/{pending}/first-day)
+	PreviewPendingFirstDay(ctx context.Context, request PreviewPendingFirstDayRequestObject) (PreviewPendingFirstDayResponseObject, error)
 	// LookUpPendingUser Look an open invitation's email up in the directory again.
 	// (POST /api/admin/pending-users/{pending}/lookup)
 	LookUpPendingUser(ctx context.Context, request LookUpPendingUserRequestObject) (LookUpPendingUserResponseObject, error)
@@ -47885,6 +48249,9 @@ type StrictServerInterface interface {
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
+	// PreviewUserFirstDay Preview what a person's first day shows them.
+	// (GET /api/admin/users/{user}/first-day)
+	PreviewUserFirstDay(ctx context.Context, request PreviewUserFirstDayRequestObject) (PreviewUserFirstDayResponseObject, error)
 	// MergeUser Merge a person into someone else.
 	// (POST /api/admin/users/{user}/merge)
 	MergeUser(ctx context.Context, request MergeUserRequestObject) (MergeUserResponseObject, error)
@@ -48092,6 +48459,9 @@ type StrictServerInterface interface {
 	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
 	// (GET /api/me/export)
 	ExportMyConfiguration(ctx context.Context, request ExportMyConfigurationRequestObject) (ExportMyConfigurationResponseObject, error)
+	// GetMyFirstDay What the signed-in person's first day shows them.
+	// (GET /api/me/first-day)
+	GetMyFirstDay(ctx context.Context, request GetMyFirstDayRequestObject) (GetMyFirstDayResponseObject, error)
 	// RefreshMyGroups Ask the provider now which groups the signed-in person holds.
 	// (POST /api/me/groups/refresh)
 	RefreshMyGroups(ctx context.Context, request RefreshMyGroupsRequestObject) (RefreshMyGroupsResponseObject, error)
@@ -52443,6 +52813,32 @@ func (sh *strictHandler) ChangePendingUser(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// PreviewPendingFirstDay operation middleware
+func (sh *strictHandler) PreviewPendingFirstDay(w http.ResponseWriter, r *http.Request, pending PendingID) {
+	var request PreviewPendingFirstDayRequestObject
+
+	request.Pending = pending
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewPendingFirstDay(ctx, request.(PreviewPendingFirstDayRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewPendingFirstDay")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewPendingFirstDayResponseObject); ok {
+		if err := validResponse.VisitPreviewPendingFirstDayResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // LookUpPendingUser operation middleware
 func (sh *strictHandler) LookUpPendingUser(w http.ResponseWriter, r *http.Request, pending PendingID) {
 	var request LookUpPendingUserRequestObject
@@ -54247,6 +54643,32 @@ func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request, param
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListUsersResponseObject); ok {
 		if err := validResponse.VisitListUsersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewUserFirstDay operation middleware
+func (sh *strictHandler) PreviewUserFirstDay(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+	var request PreviewUserFirstDayRequestObject
+
+	request.User = user
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewUserFirstDay(ctx, request.(PreviewUserFirstDayRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewUserFirstDay")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewUserFirstDayResponseObject); ok {
+		if err := validResponse.VisitPreviewUserFirstDayResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -56189,6 +56611,30 @@ func (sh *strictHandler) ExportMyConfiguration(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportMyConfigurationResponseObject); ok {
 		if err := validResponse.VisitExportMyConfigurationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyFirstDay operation middleware
+func (sh *strictHandler) GetMyFirstDay(w http.ResponseWriter, r *http.Request) {
+	var request GetMyFirstDayRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMyFirstDay(ctx, request.(GetMyFirstDayRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyFirstDay")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyFirstDayResponseObject); ok {
+		if err := validResponse.VisitGetMyFirstDayResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -1669,6 +1669,24 @@ paths:
           $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
+  /api/me/first-day:
+    get:
+      operationId: getMyFirstDay
+      summary: What the signed-in person's first day shows them.
+      description: |
+        Their persona (from their invitation, or their groups' default),
+        their groups' welcome messages and invitation note, entitlements,
+        and tutorial path (spec §4.2, §29.1). The welcome screen reads it.
+      tags: [me]
+      responses:
+        "200":
+          description: Their first day.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirstDay"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/me/export:
     get:
       operationId: exportMyConfiguration
@@ -4051,6 +4069,30 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users/{pending}/first-day:
+    get:
+      operationId: previewPendingFirstDay
+      summary: Preview an invited person's first day.
+      description: |
+        As reading the invitation. What they will see on their first sign-in:
+        persona, welcome messages and note, entitlements from the invited
+        groups, and the tutorial path (spec §4.2).
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+      responses:
+        "200":
+          description: Their first day.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirstDay"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/admin/users:
     get:
@@ -7137,6 +7179,35 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/first-day:
+    get:
+      operationId: previewUserFirstDay
+      summary: Preview what a person's first day shows them.
+      description: |
+        Needs `users.read`. The same preview as an invitation's, for anyone
+        already in Iglu: their persona, welcome messages, entitlements and
+        tutorial path (spec §4.2).
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Their first day.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirstDay"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/admin/users/{user}/suspend:
     post:
@@ -13461,6 +13532,60 @@ components:
           readOnly: true
         scope:
           $ref: "#/components/schemas/AssignmentScope"
+    FirstDay:
+      type: object
+      description: What a person sees on their first day (spec §4.2, §29.1).
+      required: [persona, persona_from, welcome, welcome_note, tour_mandatory, entitlements, tutorials]
+      properties:
+        persona:
+          type: string
+          enum: ["", developer, analyst, other]
+          description: Empty when they will be asked.
+        persona_from:
+          type: string
+          description: Where the persona comes from, `invitation`, `user` or a group's name; empty when they will be asked.
+        welcome:
+          type: array
+          description: The welcome messages of their groups, by group name.
+          items:
+            $ref: "#/components/schemas/FirstDayWelcome"
+        welcome_note:
+          type: string
+          description: The personal note on their invitation.
+        tour_mandatory:
+          type: boolean
+          description: Whether one of their groups makes the guided tour mandatory.
+        entitlements:
+          $ref: "#/components/schemas/Entitlements"
+        tutorials:
+          type: array
+          description: |
+            The ordered first-day path, each with whether it is included and
+            why. Built by the learning centre (§29.3); until it lands, the
+            group-pinned tutorials alone, in group order.
+          items:
+            $ref: "#/components/schemas/FirstDayStep"
+    FirstDayWelcome:
+      type: object
+      required: [group_id, group_name, message]
+      properties:
+        group_id:
+          type: string
+          format: uuid
+        group_name:
+          type: string
+        message:
+          type: string
+    FirstDayStep:
+      type: object
+      required: [id, included, reason]
+      properties:
+        id:
+          type: string
+        included:
+          type: boolean
+        reason:
+          type: string
     PendingUser:
       type: object
       required: [id, email, github_login, display_name, department, persona, welcome_note, note, invited_by_name, status, match_method, lookup, flagged, version, created_at, groups, roles]
@@ -14987,7 +15112,7 @@ components:
     Group:
       type: object
       description: One of Iglu's own groups (spec §5.1).
-      required: [id, name, description, builtin, cost_centre, version, owners, parents, children]
+      required: [id, name, description, builtin, cost_centre, version, owners, parents, children, onboarding]
       properties:
         id:
           type: string
@@ -15019,6 +15144,32 @@ components:
           description: The groups nested under this one.
           items:
             $ref: "#/components/schemas/NamedRef"
+        onboarding:
+          $ref: "#/components/schemas/GroupOnboarding"
+    GroupOnboarding:
+      type: object
+      description: How the group shapes its new members' first day (spec §4.2, §29.1).
+      required: [default_persona, welcome_message, tutorials, tour_mandatory]
+      properties:
+        default_persona:
+          type: string
+          enum: ["", developer, analyst, other]
+          description: Used when an invitation sets no persona; empty asks the person.
+        welcome_message:
+          type: string
+          maxLength: 1000
+          description: Shown on members' welcome screen.
+        tutorials:
+          type: array
+          maxItems: 20
+          description: Ids of tutorials pinned for members, in order.
+          items:
+            type: string
+            pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+            maxLength: 64
+        tour_mandatory:
+          type: boolean
+          description: Whether members must take the guided tour.
     GroupDraft:
       type: object
       required: [name, owners]
@@ -15044,6 +15195,8 @@ components:
           items:
             type: string
             format: uuid
+        onboarding:
+          $ref: "#/components/schemas/GroupOnboarding"
     GroupChange:
       type: object
       required: [version]
@@ -15071,6 +15224,8 @@ components:
           items:
             type: string
             format: uuid
+        onboarding:
+          $ref: "#/components/schemas/GroupOnboarding"
     GroupImport:
       type: object
       required: [rows, added]

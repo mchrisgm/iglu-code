@@ -419,13 +419,17 @@ type Grant struct {
 }
 
 type Group struct {
-	ID          pgtype.UUID
-	Name        string
-	Description string
-	IsBuiltin   bool
-	CostCentre  string
-	Version     int32
-	CreatedAt   pgtype.Timestamptz
+	ID                  pgtype.UUID
+	Name                string
+	Description         string
+	IsBuiltin           bool
+	CostCentre          string
+	Version             int32
+	CreatedAt           pgtype.Timestamptz
+	DefaultPersona      pgtype.Text
+	WelcomeMessage      string
+	OnboardingTutorials []string
+	TourMandatory       bool
 }
 
 type GroupExternalLink struct {
@@ -1084,6 +1088,7 @@ type User struct {
 	ManagerUserID   pgtype.UUID
 	SuspendedAt     pgtype.Timestamptz
 	MergedInto      pgtype.UUID
+	Persona         pgtype.Text
 }
 
 type UserDataKey struct {

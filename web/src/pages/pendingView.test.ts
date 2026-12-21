@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { directoryBadge, inviteBodyOf, inviteDraftOf, inviteMessage } from './pendingView'
+import { briefValue, directoryBadge, inviteBodyOf, inviteDraftOf, inviteMessage, tutorialsOf } from './pendingView'
 
 describe('pending users', () => {
   it('says what the directory found', () => {
@@ -31,5 +31,21 @@ describe('pending users', () => {
       groups: [{ group_id: 'g1' }],
       roles: [{ role_id: 'r1', scope: { type: 'global' } }],
     })
+  })
+})
+
+describe('tutorialsOf', () => {
+  it('trims, lowercases and drops blanks and repeats', () => {
+    expect(tutorialsOf(' Jupyter-Basics, ,data-tour,jupyter-basics')).toEqual(['jupyter-basics', 'data-tour'])
+  })
+})
+
+describe('briefValue', () => {
+  it('says values in a few words', () => {
+    expect(briefValue(true)).toBe('On')
+    expect(briefValue([])).toBe('None')
+    expect(briefValue(['a', 'b'])).toBe('a, b')
+    expect(briefValue(4)).toBe('4')
+    expect(briefValue('')).toBe('Not set')
   })
 })

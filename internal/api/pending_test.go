@@ -350,3 +350,52 @@ func TestInvitationsAreImportedFromCSV(t *testing.T) {
 		t.Errorf("Sam = %+v", sam)
 	}
 }
+
+// Spec §4.2: a group's onboarding settings shape the first day, the
+// invitation's persona wins over the group's default, and the preview shows
+// what the person will see.
+func TestTheFirstDayFollowsTheGroupsOnboarding(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	rec := send(s, http.MethodPost, "/api/admin/groups", fmt.Sprintf(`{"name":"Quant Research","owners":[%q],
+		"onboarding":{"default_persona":"analyst","welcome_message":"Welcome to Quant Research.","tutorials":["jupyter-basics","jupyter-basics"],"tour_mandatory":true}}`,
+		userID(t, pool, "Carol Clark")), carol)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	g := decode[Group](t, rec)
+	if o := g.Onboarding; o.DefaultPersona != "analyst" || len(o.Tutorials) != 1 || !o.TourMandatory {
+		t.Fatalf("onboarding = %+v", o)
+	}
+	if rec := send(s, http.MethodPatch, "/api/admin/groups/"+g.Id.String(), `{"version":1,"onboarding":{"default_persona":"","welcome_message":"","tutorials":["Bad Id"],"tour_mandatory":false}}`, carol); rec.Code != http.StatusUnprocessableEntity && rec.Code != http.StatusBadRequest {
+		t.Errorf("a bad tutorial id = %d %s", rec.Code, rec.Body)
+	}
+	in := fmt.Sprintf(`"groups":[{"group_id":%q}]`, g.Id)
+	sam := send(s, http.MethodPost, "/api/admin/pending-users", `{"email":"sam@firm.example","welcome_note":"Hi Sam.",`+in+`}`, carol)
+	wes := send(s, http.MethodPost, "/api/admin/pending-users", `{"email":"wes@firm.example","persona":"developer",`+in+`}`, carol)
+	if sam.Code != http.StatusCreated || wes.Code != http.StatusCreated {
+		t.Fatalf("invites = %d %s, %d %s", sam.Code, sam.Body, wes.Code, wes.Body)
+	}
+	preview := decode[FirstDay](t, call(s, http.MethodGet, "/api/admin/pending-users/"+decode[PendingUser](t, sam).Id.String()+"/first-day", carol))
+	if preview.Persona != "analyst" || preview.PersonaFrom != "Quant Research" || preview.WelcomeNote != "Hi Sam." || len(preview.Welcome) != 1 ||
+		!preview.TourMandatory || len(preview.Tutorials) != 1 || preview.Tutorials[0].Id != "jupyter-basics" || len(preview.Entitlements.Fields) == 0 {
+		t.Errorf("Sam's preview = %+v", preview)
+	}
+	if p := decode[FirstDay](t, call(s, http.MethodGet, "/api/admin/pending-users/"+decode[PendingUser](t, wes).Id.String()+"/first-day", carol)); p.Persona != "developer" || p.PersonaFrom != "invitation" {
+		t.Errorf("Wes's preview = %s from %q", p.Persona, p.PersonaFrom)
+	}
+
+	// The persona sticks at the claim; the welcome screen reads the same day.
+	session := signIn(t, s, "microsoft", "sam")
+	mine := decode[FirstDay](t, call(s, http.MethodGet, "/api/me/first-day", session))
+	if mine.Persona != "analyst" || mine.PersonaFrom != "user" || mine.WelcomeNote != "Hi Sam." || len(mine.Welcome) != 1 {
+		t.Errorf("Sam's first day = %+v", mine)
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/users/"+userID(t, pool, "Sam Singh")+"/first-day", carol); rec.Code != http.StatusOK {
+		t.Errorf("user preview = %d %s", rec.Code, rec.Body)
+	}
+	dave := signIn(t, s, "microsoft", "dave")
+	if rec := call(s, http.MethodGet, "/api/admin/users/"+userID(t, pool, "Sam Singh")+"/first-day", dave); rec.Code != http.StatusForbidden {
+		t.Errorf("someone without users.read previews = %d", rec.Code)
+	}
+}

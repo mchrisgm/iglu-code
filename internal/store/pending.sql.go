@@ -181,6 +181,48 @@ func (q *Queries) ExpirePending(ctx context.Context, arg ExpirePendingParams) ([
 	return items, nil
 }
 
+const groupOnboardingOf = `-- name: GroupOnboardingOf :many
+SELECT id, name, coalesce(default_persona, '')::text AS default_persona, welcome_message, onboarding_tutorials, tour_mandatory
+FROM groups WHERE id = ANY($1::uuid[]) ORDER BY lower(name), id
+`
+
+type GroupOnboardingOfRow struct {
+	ID                  pgtype.UUID
+	Name                string
+	DefaultPersona      string
+	WelcomeMessage      string
+	OnboardingTutorials []string
+	TourMandatory       bool
+}
+
+// The onboarding settings of these groups, by name (spec §4.2).
+func (q *Queries) GroupOnboardingOf(ctx context.Context, groupIds []pgtype.UUID) ([]GroupOnboardingOfRow, error) {
+	rows, err := q.db.Query(ctx, groupOnboardingOf, groupIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GroupOnboardingOfRow
+	for rows.Next() {
+		var i GroupOnboardingOfRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.DefaultPersona,
+			&i.WelcomeMessage,
+			&i.OnboardingTutorials,
+			&i.TourMandatory,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const identityUser = `-- name: IdentityUser :one
 SELECT (SELECT user_id FROM identities WHERE provider = $1 AND subject = $2)::uuid AS user_id
 `
@@ -346,6 +388,30 @@ func (q *Queries) PendingDueToApply(ctx context.Context, today pgtype.Date) ([]p
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pendingGroupIDs = `-- name: PendingGroupIDs :many
+SELECT group_id FROM pending_memberships WHERE pending_user_id = $1
+`
+
+func (q *Queries) PendingGroupIDs(ctx context.Context, id pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, pendingGroupIDs, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var group_id pgtype.UUID
+		if err := rows.Scan(&group_id); err != nil {
+			return nil, err
+		}
+		items = append(items, group_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -720,6 +786,20 @@ func (q *Queries) RevokePendingUser(ctx context.Context, id pgtype.UUID) (pgtype
 	return id_2, err
 }
 
+const setPersonaFromInvitation = `-- name: SetPersonaFromInvitation :exec
+UPDATE users u SET persona = coalesce(p.persona, (
+    SELECT g.default_persona FROM pending_memberships m JOIN groups g ON g.id = m.group_id
+    WHERE m.pending_user_id = p.id AND g.default_persona IS NOT NULL ORDER BY lower(g.name), g.id LIMIT 1))
+FROM pending_users p WHERE p.id = $1 AND u.id = p.claimed_user_id AND u.persona IS NULL
+`
+
+// At the claim: the invitation's persona, else the first default persona
+// among its groups by name (spec §4.2).
+func (q *Queries) SetPersonaFromInvitation(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, setPersonaFromInvitation, id)
+	return err
+}
+
 const startsOn = `-- name: StartsOn :one
 SELECT active_from, welcome_note FROM pending_users
 WHERE claimed_user_id = $1 AND status = 'claimed' AND applied_at IS NULL
@@ -772,6 +852,28 @@ func (q *Queries) UpdatePendingUser(ctx context.Context, arg UpdatePendingUserPa
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const userFirstDay = `-- name: UserFirstDay :one
+SELECT coalesce(u.persona, '')::text AS persona,
+    coalesce((SELECT array_agg(g) FROM member_groups_of(u.id) AS g), '{}')::uuid[] AS group_ids,
+    coalesce((SELECT p.welcome_note FROM pending_users p WHERE p.claimed_user_id = u.id ORDER BY p.claimed_at DESC LIMIT 1), '')::text AS welcome_note
+FROM users u WHERE u.id = $1
+`
+
+type UserFirstDayRow struct {
+	Persona     string
+	GroupIds    []pgtype.UUID
+	WelcomeNote string
+}
+
+// A person's persona, the groups they are in, and the note on the
+// invitation they claimed, if any.
+func (q *Queries) UserFirstDay(ctx context.Context, id pgtype.UUID) (UserFirstDayRow, error) {
+	row := q.db.QueryRow(ctx, userFirstDay, id)
+	var i UserFirstDayRow
+	err := row.Scan(&i.Persona, &i.GroupIds, &i.WelcomeNote)
+	return i, err
 }
 
 const userWithEmail = `-- name: UserWithEmail :one

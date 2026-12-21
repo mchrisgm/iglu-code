@@ -311,9 +311,9 @@ func (q *Queries) PolicySourcesOf(ctx context.Context, person pgtype.UUID) ([]Po
 	return items, nil
 }
 
-const policySourcesOfGroup = `-- name: PolicySourcesOfGroup :many
+const policySourcesOfGroups = `-- name: PolicySourcesOfGroups :many
 WITH RECURSIVE reach (group_id, depth) AS (
-    SELECT $1::uuid, 0
+    SELECT unnest($1::uuid[]), 0
     UNION
     SELECT p.parent_group_id, r.depth + 1
     FROM reach r JOIN group_parents p ON p.group_id = r.group_id
@@ -336,7 +336,7 @@ JOIN groups g ON g.id = near.group_id
 ORDER BY p.id, near.depth, g.name
 `
 
-type PolicySourcesOfGroupRow struct {
+type PolicySourcesOfGroupsRow struct {
 	PolicyID  pgtype.UUID
 	Policy    string
 	Kind      string
@@ -347,18 +347,19 @@ type PolicySourcesOfGroupRow struct {
 	Depth     int32
 }
 
-// The policies a member of one group gets through it (spec §5.7, a group's
-// Effective settings): the group's own, every group above it, and Everyone,
-// each policy once from the nearest, as in PolicySourcesOf.
-func (q *Queries) PolicySourcesOfGroup(ctx context.Context, groupID pgtype.UUID) ([]PolicySourcesOfGroupRow, error) {
-	rows, err := q.db.Query(ctx, policySourcesOfGroup, groupID)
+// The policies a member of these groups gets through them (spec §5.7, a
+// group's Effective settings; §4.2, an invited person's): the groups' own,
+// every group above them, and Everyone, each policy once from the nearest,
+// as in PolicySourcesOf.
+func (q *Queries) PolicySourcesOfGroups(ctx context.Context, groupIds []pgtype.UUID) ([]PolicySourcesOfGroupsRow, error) {
+	rows, err := q.db.Query(ctx, policySourcesOfGroups, groupIds)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []PolicySourcesOfGroupRow
+	var items []PolicySourcesOfGroupsRow
 	for rows.Next() {
-		var i PolicySourcesOfGroupRow
+		var i PolicySourcesOfGroupsRow
 		if err := rows.Scan(
 			&i.PolicyID,
 			&i.Policy,

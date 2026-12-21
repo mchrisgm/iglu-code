@@ -1,9 +1,10 @@
+import { FirstDayPreview } from './FirstDay'
 import { useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Group, type Me, type PendingUser, type Role } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { ImportInvitations } from './PendingImport'
-import { dayText, directoryBadge, flaggedText, inviteBodyOf, inviteDraftOf, inviteMessage, statusText, type InviteDraft } from './pendingView'
+import { dayText, directoryBadge, flaggedText, inviteBodyOf, personaText, inviteDraftOf, inviteMessage, statusText, type InviteDraft } from './pendingView'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
@@ -143,6 +144,7 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
   const navigate = useNavigate()
   const [draft, setDraft] = useState<InviteDraft | undefined>(() => (invite ? undefined : inviteDraftOf()))
   const [busy, setBusy] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
   const [error, setError] = useState<ApiError>()
   const [askSignIn, setAskSignIn] = useState(false)
   const failed = (e: unknown) => {
@@ -242,9 +244,9 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
           />
           <Select label="What they will mostly do" value={draft.persona} onChange={(e) => edit({ persona: e.target.value })} help="Skips that question on their first sign-in." error={fieldError('persona')}>
             <option value="">Let them choose</option>
-            <option value="developer">Develop software</option>
-            <option value="analyst">Analyse data</option>
-            <option value="other">Something else</option>
+            <option value="developer">{personaText.developer}</option>
+            <option value="analyst">{personaText.analyst}</option>
+            <option value="other">{personaText.other}</option>
           </Select>
           <fieldset className="checks" data-tour="pending-groups">
             <legend>Groups</legend>
@@ -309,6 +311,17 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
                 </>
               )}
             </dl>
+            <section aria-labelledby="first-day-heading" data-tour="pending-first-day">
+              <div className="page__section-header">
+                <h2 id="first-day-heading">First day</h2>
+                {!previewing && (
+                  <Button onClick={() => setPreviewing(true)} data-tour="pending-preview">
+                    Preview first day
+                  </Button>
+                )}
+              </div>
+              {previewing ? <FirstDayPreview path={`/api/admin/pending-users/${invite.id}/first-day`} /> : <p className="page__hint">See exactly what they will see: welcome, tutorial path and what they may use.</p>}
+            </section>
             {open && (
               <>
                 <section aria-labelledby="message-heading">

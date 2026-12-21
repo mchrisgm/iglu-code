@@ -113,3 +113,36 @@ test('an admin imports invitations from a CSV file after checking them', async (
   await expect(page.getByText('Invited 2 people.')).toBeVisible()
   await expect(page.getByRole('list', { name: 'Invitations' })).toContainText(`csv-b-${stamp}@firm.example`)
 })
+
+test('an admin previews an invited person’s first day and sets a group’s', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  // Sam is in the seed: invited into Analysts 64 days ago.
+  await page.goto('/admin/users/pending')
+  const sam = page.getByRole('list', { name: 'Invitations' }).getByRole('listitem').filter({ hasText: 'sam@firm.example' })
+  await expect(sam).toContainText('Not signed in after 60 days')
+  await sam.getByRole('link', { name: 'sam@firm.example' }).click()
+  await page.getByRole('button', { name: 'Preview first day' }).click()
+  const preview = page.locator('[data-tour="first-day-preview"]')
+  await expect(preview).toContainText('Analyse data, from their invitation')
+  await expect(preview).toContainText('Required by one of their groups')
+  await expect(page.getByText('Welcome to Analysts. We work in JupyterLab')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Tutorial path' })).toBeVisible()
+  await expect(page.getByText('Pinned by Analysts').first()).toBeVisible()
+  await check(page)
+  await shot(page, 'pending-first-day', project)
+
+  await page.goto('/admin/groups')
+  await page.getByRole('link', { name: 'Analysts' }).first().click()
+  const firstDay = page.locator('[data-tour="group-onboarding"]')
+  await expect(firstDay).toContainText('handling-firm-data, first-igloo')
+  await page.getByRole('button', { name: 'Edit first day' }).click()
+  await expect(page.getByRole('dialog', { name: 'First day in Analysts' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Persona' })).toHaveValue('analyst')
+  await check(page)
+  await shot(page, 'group-first-day', project)
+  // One project saves: both at once would race on the group's version.
+  await page.getByRole('button', { name: project === 'desktop' ? 'Save' : 'Cancel' }).click()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(firstDay).toContainText('Required')
+})

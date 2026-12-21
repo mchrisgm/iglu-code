@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -33,10 +34,22 @@ type Group struct {
 	// Builtin groups ship with Iglu and cannot be changed or deleted.
 	Builtin bool
 	// Version goes up with every change.
-	Version  int
-	Owners   []Ref
-	Parents  []Ref
-	Children []Ref
+	Version    int
+	Owners     []Ref
+	Parents    []Ref
+	Children   []Ref
+	Onboarding Onboarding
+}
+
+// Onboarding is how a group shapes its new members' first day (spec §4.2,
+// §29.1).
+type Onboarding struct {
+	// DefaultPersona is developer, analyst or other; empty asks the person.
+	DefaultPersona string
+	WelcomeMessage string
+	// Tutorials are the ids of tutorials pinned for members.
+	Tutorials     []string
+	TourMandatory bool
 }
 
 // Ref names a group or a person.
@@ -47,6 +60,7 @@ type Ref struct{ ID, Name string }
 type Draft struct {
 	Name, Description, CostCentre string
 	Owners, Parents               []string
+	Onboarding                    Onboarding
 }
 
 // Problem is a refusal the caller can show: a code for programs and a
@@ -106,6 +120,8 @@ func load(ctx context.Context, q *store.Queries) (map[string]*Group, error) {
 			ID: r.ID.String(), Name: r.Name, Description: r.Description, CostCentre: r.CostCentre,
 			Builtin: r.IsBuiltin, Version: int(r.Version),
 			Owners: []Ref{}, Parents: []Ref{}, Children: []Ref{},
+			Onboarding: Onboarding{DefaultPersona: r.DefaultPersona.String, WelcomeMessage: r.WelcomeMessage,
+				Tutorials: r.OnboardingTutorials, TourMandatory: r.TourMandatory},
 		}
 	}
 	owners, err := q.ListGroupOwners(ctx)
@@ -233,6 +249,9 @@ func (s *Service) save(ctx context.Context, id string, version int, d Draft) (Gr
 	case utf8.RuneCountInString(costCentre) > 64 || strings.ContainsFunc(costCentre, unicode.IsControl):
 		return Group{}, &Problem{"invalid", "A cost centre is at most 64 characters on one line."}
 	}
+	if err := onboarding(&d.Onboarding); err != nil {
+		return Group{}, err
+	}
 	taken := &Problem{"name_taken", fmt.Sprintf("There is already a group named %q.", name)}
 	for _, g := range all {
 		if g.ID != id && strings.EqualFold(g.Name, name) {
@@ -270,10 +289,16 @@ func (s *Service) save(ctx context.Context, id string, version int, d Draft) (Gr
 
 	var key pgtype.UUID
 	if id == "" {
-		key, err = q.CreateGroup(ctx, store.CreateGroupParams{Name: name, Description: description, CostCentre: costCentre})
+		o := d.Onboarding
+		key, err = q.CreateGroup(ctx, store.CreateGroupParams{Name: name, Description: description, CostCentre: costCentre,
+			DefaultPersona: pgtype.Text{String: o.DefaultPersona, Valid: o.DefaultPersona != ""}, WelcomeMessage: o.WelcomeMessage,
+			OnboardingTutorials: o.Tutorials, TourMandatory: o.TourMandatory})
 	} else {
 		_ = key.Scan(id) // a stored id
-		err = q.UpdateGroup(ctx, store.UpdateGroupParams{ID: key, Name: name, Description: description, CostCentre: costCentre})
+		o := d.Onboarding
+		err = q.UpdateGroup(ctx, store.UpdateGroupParams{ID: key, Name: name, Description: description, CostCentre: costCentre,
+			DefaultPersona: pgtype.Text{String: o.DefaultPersona, Valid: o.DefaultPersona != ""}, WelcomeMessage: o.WelcomeMessage,
+			OnboardingTutorials: o.Tutorials, TourMandatory: o.TourMandatory})
 	}
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" { // the database folds case its own way
@@ -307,6 +332,38 @@ func (s *Service) save(ctx context.Context, id string, version int, d Draft) (Gr
 		return Group{}, fmt.Errorf("groups: %w", err)
 	}
 	return *all[key.String()], nil
+}
+
+// tutorialID is the form of a tutorial's id in the learning catalogue.
+var tutorialID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// onboarding checks o and tidies it in place.
+// shortcut: pinned tutorials are checked by form, not against the learning
+// catalogue; unknown ids show as skipped once the path is built (issue #307).
+func onboarding(o *Onboarding) error {
+	o.WelcomeMessage = strings.TrimSpace(o.WelcomeMessage)
+	switch o.DefaultPersona {
+	case "", "developer", "analyst", "other":
+	default:
+		return &Problem{"invalid", "The default persona is developer, analyst or other."}
+	}
+	if utf8.RuneCountInString(o.WelcomeMessage) > 1000 {
+		return &Problem{"invalid", "A welcome message is at most 1000 characters."}
+	}
+	tutorials := []string{}
+	for _, t := range o.Tutorials {
+		if len(t) > 64 || !tutorialID.MatchString(t) {
+			return &Problem{"invalid", fmt.Sprintf("%q is not a tutorial id.", t)}
+		}
+		if !slices.Contains(tutorials, t) {
+			tutorials = append(tutorials, t)
+		}
+	}
+	if len(tutorials) > 20 {
+		return &Problem{"invalid", "Pin at most 20 tutorials."}
+	}
+	o.Tutorials = tutorials
+	return nil
 }
 
 var (

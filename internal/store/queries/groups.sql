@@ -8,7 +8,7 @@ WHERE groups.is_builtin
 RETURNING id;
 
 -- name: ListGroups :many
-SELECT id, name, description, is_builtin, cost_centre, version FROM groups;
+SELECT id, name, description, is_builtin, cost_centre, version, default_persona, welcome_message, onboarding_tutorials, tour_mandatory FROM groups;
 
 -- name: ListGroupParents :many
 SELECT group_id, parent_group_id FROM group_parents;
@@ -21,10 +21,13 @@ FROM group_owners o JOIN users u ON u.id = o.user_id;
 SELECT count(*) FROM users WHERE id = ANY(@ids::uuid[]);
 
 -- name: CreateGroup :one
-INSERT INTO groups (name, description, cost_centre) VALUES ($1, $2, $3) RETURNING id;
+INSERT INTO groups (name, description, cost_centre, default_persona, welcome_message, onboarding_tutorials, tour_mandatory)
+VALUES (@name, @description, @cost_centre, sqlc.narg(default_persona), @welcome_message, @onboarding_tutorials::text[], @tour_mandatory) RETURNING id;
 
 -- name: UpdateGroup :exec
-UPDATE groups SET name = $2, description = $3, cost_centre = $4, version = version + 1 WHERE id = $1;
+UPDATE groups SET name = @name, description = @description, cost_centre = @cost_centre, default_persona = sqlc.narg(default_persona),
+    welcome_message = @welcome_message, onboarding_tutorials = @onboarding_tutorials::text[], tour_mandatory = @tour_mandatory, version = version + 1
+WHERE id = @id;
 
 -- name: CountRolesGivenToGroup :one
 SELECT count(*) FROM role_assignments WHERE principal_type = 'iglu_group' AND principal_id = sqlc.arg(id)::uuid::text;

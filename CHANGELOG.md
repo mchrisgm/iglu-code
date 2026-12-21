@@ -14,7 +14,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Setting people up by email before their first sign-in: invitations with groups,
   roles, persona, start and end dates, looked up in the firm's directory (spec §4.2).
   Iglu retries lookups daily, flags invitations open 60 days, expires them after
-  `identity.pending_expiry_days`, and lists them in access reviews.
+  `identity.pending_expiry_days`, and lists them in access reviews. Groups set their
+  members' first day (persona, welcome message, pinned tutorials, required tour), with a
+  preview for invitations and people.
 - AI assistant control (§12.11). Admin → AI providers keeps the catalogue of AI
   assistants the firm allows (domains, editor extensions, gateway or direct, data terms),
   with change approval, history and config export. Policies say who may use each; the

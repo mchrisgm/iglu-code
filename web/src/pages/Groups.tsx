@@ -1,3 +1,4 @@
+import { GroupOnboarding } from './GroupOnboarding'
 import { Fragment, useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router'
 import { getJSON, type Group, type GroupDetail, type GroupMember, type Me, type NamedRef, type PendingMember } from '../api/client'
@@ -224,6 +225,7 @@ function GroupView({ id }: { id: string }) {
           </ul>
         )}
       </section>
+      <GroupOnboarding group={group} onChanged={loaded.retry} />
       <GroupPolicies group={group} />
       {inviting && (
         <InviteByEmail

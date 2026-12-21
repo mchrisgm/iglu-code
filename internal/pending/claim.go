@@ -129,6 +129,10 @@ func (s *Service) claim(ctx context.Context, tx pgx.Tx, id, userID, method strin
 	if err != nil {
 		return Person{}, false, fmt.Errorf("pending: claim: %w", err)
 	}
+	// The persona is theirs from the start, so the welcome flow skips asking.
+	if err := q.SetPersonaFromInvitation(ctx, rid); err != nil {
+		return Person{}, false, fmt.Errorf("pending: claim: %w", err)
+	}
 	if row.Applied {
 		if err := apply(ctx, q, rid); err != nil {
 			return Person{}, false, err

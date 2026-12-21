@@ -8122,3 +8122,18 @@ Slice 9g.
   reviewed like a membership; `subject_id` is `<invitation>:<group>`. Removing it drops
   that group from the invitation; if the person signed in meanwhile the removal fails
   with a note, and their real membership is reviewed next time.
+
+## D-464: First-day onboarding lives on groups and one `FirstDay` answer (§4.2, §29.1)
+
+- Groups gain `default_persona`, `welcome_message`, `onboarding_tutorials` (up to 20
+  tutorial ids, checked by form) and `tour_mandatory`, set with the group itself
+  (`groups.manage`) and carried in config export and import. A bundle without them
+  leaves a group's as they are.
+- `users.persona` is set once at the claim: the invitation's persona, else the first
+  default among its groups by name. The welcome flow (row 29) asks only when it is empty.
+- `GET /api/me/first-day`, `GET /api/admin/pending-users/{id}/first-day` and
+  `GET /api/admin/users/{id}/first-day` return the same `FirstDay`: persona and where it
+  came from, the groups' welcome messages and the personal note, whether the tour is
+  required, entitlements (an invitation's computed from its groups alone), and the
+  tutorial path. The path holds only pinned tutorials until the learning centre orders
+  required and entitled ones around them (issue #307), as is `learning.practice_before_start`.

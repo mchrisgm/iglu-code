@@ -281,6 +281,12 @@ func seedMockInvitations(ctx context.Context, pool *pgxpool.Pool, groupIDs map[s
 	if err != nil {
 		return err
 	}
+	// Analysts' first day (spec §4.2): what the preview and welcome screen show.
+	if _, err := pool.Exec(ctx, `UPDATE groups SET default_persona = 'analyst', welcome_message = $2,
+		onboarding_tutorials = '{handling-firm-data,first-igloo}', tour_mandatory = true WHERE id = $1`,
+		groupIDs["Analysts"], "Welcome to Analysts. We work in JupyterLab against the trades UAT database."); err != nil {
+		return err
+	}
 	invites := pending.New(pool)
 	sam, err := invites.Create(ctx, jane, pending.Draft{Email: "sam@firm.example", Persona: "analyst",
 		WelcomeNote: "Welcome to Analysts, Sam. Your team works in JupyterLab against the trades UAT database.",

@@ -1173,6 +1173,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/first-day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the signed-in person's first day shows them.
+         * @description Their persona (from their invitation, or their groups' default),
+         *     their groups' welcome messages and invitation note, entitlements,
+         *     and tutorial path (spec §4.2, §29.1). The welcome screen reads it.
+         */
+        get: operations["getMyFirstDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/export": {
         parameters: {
             query?: never;
@@ -2684,6 +2706,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/pending-users/{pending}/first-day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview an invited person's first day.
+         * @description As reading the invitation. What they will see on their first sign-in:
+         *     persona, welcome messages and note, entitlements from the invited
+         *     groups, and the tutorial path (spec §4.2).
+         */
+        get: operations["previewPendingFirstDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -4084,6 +4128,28 @@ export interface paths {
          *     `builtin_policy` for a built-in one.
          */
         delete: operations["deletePolicy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/first-day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview what a person's first day shows them.
+         * @description Needs `users.read`. The same preview as an invitation's, for anyone
+         *     already in Iglu: their persona, welcome messages, entitlements and
+         *     tutorial path (spec §4.2).
+         */
+        get: operations["previewUserFirstDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7882,6 +7948,40 @@ export interface components {
             readonly role_name?: string;
             scope: components["schemas"]["AssignmentScope"];
         };
+        /** @description What a person sees on their first day (spec §4.2, §29.1). */
+        FirstDay: {
+            /**
+             * @description Empty when they will be asked.
+             * @enum {string}
+             */
+            persona: "" | "developer" | "analyst" | "other";
+            /** @description Where the persona comes from, `invitation`, `user` or a group's name; empty when they will be asked. */
+            persona_from: string;
+            /** @description The welcome messages of their groups, by group name. */
+            welcome: components["schemas"]["FirstDayWelcome"][];
+            /** @description The personal note on their invitation. */
+            welcome_note: string;
+            /** @description Whether one of their groups makes the guided tour mandatory. */
+            tour_mandatory: boolean;
+            entitlements: components["schemas"]["Entitlements"];
+            /**
+             * @description The ordered first-day path, each with whether it is included and
+             *     why. Built by the learning centre (§29.3); until it lands, the
+             *     group-pinned tutorials alone, in group order.
+             */
+            tutorials: components["schemas"]["FirstDayStep"][];
+        };
+        FirstDayWelcome: {
+            /** Format: uuid */
+            group_id: string;
+            group_name: string;
+            message: string;
+        };
+        FirstDayStep: {
+            id: string;
+            included: boolean;
+            reason: string;
+        };
         PendingUser: {
             /** Format: uuid */
             id: string;
@@ -8866,6 +8966,21 @@ export interface components {
             parents: components["schemas"]["NamedRef"][];
             /** @description The groups nested under this one. */
             children: components["schemas"]["NamedRef"][];
+            onboarding: components["schemas"]["GroupOnboarding"];
+        };
+        /** @description How the group shapes its new members' first day (spec §4.2, §29.1). */
+        GroupOnboarding: {
+            /**
+             * @description Used when an invitation sets no persona; empty asks the person.
+             * @enum {string}
+             */
+            default_persona: "" | "developer" | "analyst" | "other";
+            /** @description Shown on members' welcome screen. */
+            welcome_message: string;
+            /** @description Ids of tutorials pinned for members, in order. */
+            tutorials: string[];
+            /** @description Whether members must take the guided tour. */
+            tour_mandatory: boolean;
         };
         GroupDraft: {
             /** @description 1 to 80 characters, unique whatever the case. */
@@ -8876,6 +8991,7 @@ export interface components {
             owners: string[];
             /** @description The groups to nest it under. */
             parents?: string[];
+            onboarding?: components["schemas"]["GroupOnboarding"];
         };
         GroupChange: {
             /** @description The group's version when it was read. */
@@ -8887,6 +9003,7 @@ export interface components {
             owners?: string[];
             /** @description Replaces the groups it is nested under. */
             parents?: string[];
+            onboarding?: components["schemas"]["GroupOnboarding"];
         };
         GroupImport: {
             /** @description How many people were added or given the new end; 0 for a preview. */
@@ -11767,6 +11884,27 @@ export interface operations {
             401: components["responses"]["Error"];
         };
     };
+    getMyFirstDay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their first day. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstDay"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
     exportMyConfiguration: {
         parameters: {
             query?: {
@@ -13832,6 +13970,31 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    previewPendingFirstDay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pending: components["parameters"]["PendingID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their first day. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstDay"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listUsers: {
@@ -16924,6 +17087,31 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    previewUserFirstDay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their first day. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstDay"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     suspendUser: {

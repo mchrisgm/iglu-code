@@ -376,7 +376,8 @@ func (im *importer) groups(objects []configio.Object) error {
 				return err
 			}
 			if _, err := im.call(o.Path, "ChangeGroup", http.MethodPatch, "/api/admin/groups/"+id, ChangeGroupJSONRequestBody{
-				Version: g.Version, Name: &f.Name, Description: &f.Description, CostCentre: &f.CostCentre, Owners: uuidsOf(owners)}); err != nil {
+				Version: g.Version, Name: &f.Name, Description: &f.Description, CostCentre: &f.CostCentre, Owners: uuidsOf(owners),
+				Onboarding: onboardingOf(f.Onboarding)}); err != nil {
 				return err
 			}
 		default:
@@ -385,7 +386,7 @@ func (im *importer) groups(objects []configio.Object) error {
 				name = im.copyName("groups", f.Slug, f.Name, " (imported)")
 			}
 			rec, err := im.call(o.Path, "CreateGroup", http.MethodPost, "/api/admin/groups", GroupDraft{Name: name, Description: &f.Description,
-				CostCentre: &f.CostCentre, Owners: *uuidsOf(owners)})
+				CostCentre: &f.CostCentre, Owners: *uuidsOf(owners), Onboarding: onboardingOf(f.Onboarding)})
 			if err != nil {
 				return err
 			}
@@ -417,6 +418,16 @@ func (im *importer) groups(objects []configio.Object) error {
 		}
 	}
 	return nil
+}
+
+// onboardingOf is a bundle group's onboarding as the API takes it; none
+// (an older bundle, or an empty one) leaves the group's as it is.
+func onboardingOf(o *configio.GroupOnboarding) *GroupOnboarding {
+	if o == nil {
+		return nil
+	}
+	return &GroupOnboarding{DefaultPersona: GroupOnboardingDefaultPersona(o.DefaultPersona), WelcomeMessage: o.WelcomeMessage,
+		Tutorials: append([]string{}, o.Tutorials...), TourMandatory: o.TourMandatory}
 }
 
 func (im *importer) groupParents(path, id string, f *configio.GroupFile) error {

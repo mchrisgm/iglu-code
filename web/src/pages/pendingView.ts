@@ -85,3 +85,23 @@ export function inviteBodyOf(d: InviteDraft) {
     roles: d.roles.map((role_id) => ({ role_id, scope: { type: 'global' as const } })),
   }
 }
+
+/** What each persona means, in the words the welcome flow asks with (spec §29.1). */
+export const personaText: Record<'developer' | 'analyst' | 'other', string> = {
+  developer: 'Develop software',
+  analyst: 'Analyse data',
+  other: 'Something else',
+}
+
+/** Tutorial ids typed as a comma-separated list, trimmed, without blanks or repeats. */
+export function tutorialsOf(text: string): string[] {
+  return [...new Set(text.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean))]
+}
+
+/** An entitlement's value in a few words, for the first-day preview. */
+export function briefValue(value: unknown): string {
+  if (typeof value === 'boolean') return value ? 'On' : 'Off'
+  if (Array.isArray(value)) return value.length === 0 ? 'None' : value.map((v) => (typeof v === 'object' ? JSON.stringify(v) : String(v))).join(', ')
+  if (value === null || value === undefined || value === '') return 'Not set'
+  return typeof value === 'object' ? JSON.stringify(value) : String(value)
+}

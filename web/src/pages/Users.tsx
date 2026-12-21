@@ -164,6 +164,9 @@ export function Users() {
                   </div>
                   {u.suspended_by === 'provider' && <p className="rows__meta">They come back when they can sign in with that provider again.</p>}
                 </div>
+                <Link to={`/admin/users/${u.id}/first-day`} className="btn btn--ghost" aria-label={`Preview ${u.name}'s first day`}>
+                  First day
+                </Link>
                 {u.status === 'active' && (u.can_suspend || u.can_merge) && (
                   <div className="page__actions">
                     {u.can_suspend && (

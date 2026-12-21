@@ -87,3 +87,11 @@ one takes that group off the invitation.
 When an invitation's end date passes, its groups lapse with it. If nothing else gives
 the person access (no other group, linked group, role or temporary grant), Iglu
 suspends them once (`pending_user.lapse`). An admin can lift it like any suspension.
+
+## The first day
+
+A group's **First day** settings set its members' persona (when the invitation sets
+none), a welcome message, tutorials pinned for them, and whether the guided tour is
+required. **Preview first day** on an invitation, or **First day** beside a person in
+Admin → Users, shows exactly what they see: persona, welcome screen, tutorial path and
+what they may use.
