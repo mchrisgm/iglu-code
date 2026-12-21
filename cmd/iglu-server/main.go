@@ -815,9 +815,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err != nil {
 			return err
 		}
-		usage := &egress.Usage{}
+		usage, connections := &egress.Usage{}, &egress.Connections{}
+		logDecision := egress.DecisionLog(api.NewLogger(egressLogs), egressLogRate)
 		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents, dataCheck.Proxied), Denied: egress.AuditDenied(auditLog), Usage: usage,
-			Decided:  egress.DecisionLog(api.NewLogger(egressLogs), egressLogRate),
+			Decided: func(ig egress.Igloo, host string, port int, reason string) {
+				logDecision(ig, host, port, reason)
+				connections.Decided(ig, host, port, reason)
+			},
 			MaxConns: cfg.egressMaxConns, BytesPerSecond: cfg.egressBytesPerSecond}
 		dataActivity := datasources.NewActivity(pool, dataCheck)
 		writeUsage := egress.WriteUsage(store.New(pool))
@@ -827,6 +831,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			}
 			return dataActivity.FromProxy(ctx, rows) // what went to proxied data sources (§8.7)
 		})
+		go monitor.Every(ctx, "egress-connections", time.Minute, nil, connections.Write(store.New(pool)))
 		go func() {
 			monitor.Every(ctx, "egress-usage", time.Minute, nil, flushUsage)
 			// shortcut: the last minute's counts on the way out, best effort: nothing waits for it, so the pool may close first and lose them.

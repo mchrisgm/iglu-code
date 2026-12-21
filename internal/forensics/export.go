@@ -23,7 +23,6 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
-	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -36,8 +35,6 @@ type Exporter struct {
 	Audit  *audit.Log
 	Keys   *configio.Keys
 	Igloos *igloos.Service
-	// EgressLog is the egress proxy's recent decisions; nil leaves them out.
-	EgressLog *platformlog.Ring
 	// Dir is where bundles go (IGLU_FORENSIC_EXPORT_PATH); empty refuses.
 	Dir     string
 	Version string
@@ -135,7 +132,8 @@ type file struct {
 
 // evidence gathers the files: the igloo and its settings, its save points
 // (the forensic snapshot references), its events (the settings history),
-// its audit events (egress denials among them) and its allowed egress.
+// its audit events (egress denials among them), its allowed egress and its
+// connection log.
 func (e *Exporter) evidence(ctx context.Context, ig igloos.Igloo) ([]file, []Missing, error) {
 	var files []file
 	var missing []Missing
@@ -206,27 +204,23 @@ func (e *Exporter) evidence(ctx context.Context, ig igloos.Igloo) ([]file, []Mis
 	if err := add("egress.json", uses); err != nil {
 		return nil, nil, err
 	}
-	if e.EgressLog == nil {
-		return files, append(missing, Missing{What: "connection log", Why: "the egress proxy is not running in this Iglu"}), nil
+	decisions, err := q.EgressDecisionsOf(ctx, ig.ID)
+	if err != nil {
+		return nil, nil, err
 	}
-	// shortcut: only the decisions still in the proxy's in-memory ring (one
-	// server's newest, all igloos), which the manifest says; keep them in the
-	// database if investigations need more.
-	conns := []platformlog.Line{}
-	lines, _, _ := e.EgressLog.Since(-1, 1<<20)
-	since := "it has none yet"
-	if len(lines) > 0 {
-		since = "the oldest is from " + lines[0].TS.UTC().Format("2006-01-02 15:04 UTC")
+	type decision struct {
+		Host   string    `json:"host"`
+		Port   int32     `json:"port"`
+		Reason string    `json:"refused_because,omitempty"`
+		Minute time.Time `json:"minute"`
+		Count  int64     `json:"count"`
 	}
-	missing = append(missing, Missing{What: "connection log", Why: "connections.json is partial: it holds only the newest proxy decisions this one server keeps in memory for all igloos (" +
-		since + "), and none from other servers; egress.json has the allowed connections per minute"})
-	for _, l := range lines {
-		var who struct {
-			Igloo string `json:"igloo_id"`
-		}
-		if json.Unmarshal(l.Raw, &who) == nil && who.Igloo == ig.ID.String() {
-			conns = append(conns, l)
-		}
+	conns := make([]decision, len(decisions))
+	for i, r := range decisions {
+		conns[i] = decision{r.Host, r.Port, r.Reason, r.Minute.Time, r.Count}
+	}
+	if len(conns) == 0 {
+		missing = append(missing, Missing{What: "connection log", Why: "the egress proxy recorded no decision for this igloo, or retention removed them"})
 	}
 	return files, missing, add("connections.json", conns)
 }

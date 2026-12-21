@@ -197,6 +197,9 @@ func (s *Service) Run(ctx context.Context) (Report, error) {
 				return q.PurgeEgressUsage(ctx, store.PurgeEgressUsageParams{Before: b, MaxRows: m})
 			},
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
+				return q.PurgeEgressDecisions(ctx, store.PurgeEgressDecisionsParams{Before: b, MaxRows: m})
+			},
+			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
 				return q.PurgeDataUsage(ctx, store.PurgeDataUsageParams{Before: b, MaxRows: m})
 			},
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {

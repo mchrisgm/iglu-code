@@ -139,9 +139,11 @@ Ed25519 signature, base64, by the key that signs configuration bundles), and
 `igloo.json` (settings and quarantine record), `save-points.json` (the forensic
 snapshot references), `events.json` (its history, settings edits included),
 `audit.json` (its audit events, egress denials among them), `egress.json` (allowed
-egress per host and minute) and `connections.json` (the proxy's recent decisions for
-it). `connections.json` is partial: it holds only what the exporting server still has in
-memory, and the manifest says so with the time of the oldest line. The manifest's `not_included` names what the spec lists that this Iglu cannot add
+egress per host and minute) and `connections.json` (the egress proxy's decisions for
+it: host, port, why it was refused if it was, and a count for each minute). The proxy
+writes them to the database once a minute, so the last minute may be missing, and
+`privacy.retention_usage_months` removes old ones. Past 500 destinations in a minute,
+an igloo's further ones are counted together with an empty host. The manifest's `not_included` names what the spec lists that this Iglu cannot add
 yet: command events, alerts and job logs. To check a bundle, verify `manifest.sig`
 against `public_key` and compare each file's SHA-256 with the manifest.
 

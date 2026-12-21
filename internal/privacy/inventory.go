@@ -50,6 +50,7 @@ var Tables = map[string]Table{
 	"download_approvers":       {"user ids", "Who may decide a download request", "Iglu, from the requester's policies", "privacy.retention_downloads_days"},
 	"download_decisions":       {"approver id, comment", "Download decisions", "Approvers", "privacy.retention_downloads_days; deleted with the approver"},
 	"download_requests":        {"requester id, justification, file names and hashes, masked findings", "Download requests", "The person", "privacy.retention_downloads_days once the files are gone"},
+	"egress_decisions":         {"user id, igloo id, host and port, allowed or refused, per-minute counts", "The connection log for security investigations", "The egress proxy", "privacy.retention_usage_months"},
 	"egress_sets":              {actorOnly + " (owner)", "Egress allow lists", "Admins", withObject},
 	"egress_usage":             {"user id, igloo id, host, per-minute counts", "Metering and AI usage", "The egress proxy", "privacy.retention_usage_months"},
 	"git_credential_issues":    {"linked to an igloo, so its owner", "Git credentials issued", "Iglu", withIgloo},

@@ -464,6 +464,16 @@ type DownloadRequest struct {
 	Staged          bool
 }
 
+type EgressDecision struct {
+	IglooID pgtype.UUID
+	UserID  pgtype.UUID
+	Host    string
+	Port    int32
+	Reason  string
+	Minute  pgtype.Timestamptz
+	Count   int64
+}
+
 type EgressSet struct {
 	ID          string
 	Name        string

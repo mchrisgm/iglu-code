@@ -406,6 +406,9 @@ SELECT json_build_object(
   'usage', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'egress_connections', x.connections, 'egress_bytes_up', x.up, 'egress_bytes_down', x.down) ORDER BY x.day), '[]')
       FROM (SELECT date_trunc('day', e.minute)::date AS day, sum(e.connections) AS connections, sum(e.bytes_up) AS up, sum(e.bytes_down) AS down
             FROM egress_usage e WHERE e.user_id = $1 GROUP BY 1) x),
+  'connection_log', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'host', x.host, 'port', x.port, 'refused_because', x.reason, 'connections', x.count) ORDER BY x.day, x.host, x.port, x.reason), '[]')
+      FROM (SELECT date_trunc('day', ed.minute)::date AS day, ed.host, ed.port, ed.reason, sum(ed.count) AS count
+            FROM egress_decisions ed WHERE ed.user_id = $1 GROUP BY 1, 2, 3, 4) x),
   'data_usage', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'source', x.source, 'connections', x.connections, 'bytes_up', x.up, 'bytes_down', x.down) ORDER BY x.day, x.source), '[]')
       FROM (SELECT date_trunc('day', du.hour)::date AS day, s.name AS source, sum(du.connections) AS connections, sum(du.bytes_up) AS up, sum(du.bytes_down) AS down
             FROM data_usage du JOIN data_sources s ON s.id = du.source_id WHERE du.user_id = $1 GROUP BY 1, 2) x),
@@ -487,6 +490,27 @@ type PurgeDownloadRequestsParams struct {
 // the igloo or its owner's igloos are on legal hold.
 func (q *Queries) PurgeDownloadRequests(ctx context.Context, arg PurgeDownloadRequestsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, purgeDownloadRequests, arg.Before, arg.MaxRows)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const purgeEgressDecisions = `-- name: PurgeEgressDecisions :execrows
+DELETE FROM egress_decisions WHERE (igloo_id, host, port, reason, minute) IN (
+    SELECT e.igloo_id, e.host, e.port, e.reason, e.minute FROM egress_decisions e
+    WHERE e.minute < $1
+      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = e.igloo_id OR h.owner_id = e.user_id))
+    LIMIT $2)
+`
+
+type PurgeEgressDecisionsParams struct {
+	Before  pgtype.Timestamptz
+	MaxRows int32
+}
+
+func (q *Queries) PurgeEgressDecisions(ctx context.Context, arg PurgeEgressDecisionsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeEgressDecisions, arg.Before, arg.MaxRows)
 	if err != nil {
 		return 0, err
 	}

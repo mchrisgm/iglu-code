@@ -385,7 +385,7 @@ func New(cfg Config) *Server {
 	})
 	s.mux.HandleFunc("/", s.fallback)
 	if cfg.Igloos != nil && cfg.Export != nil {
-		s.forensics = &forensics.Exporter{Pool: cfg.Export.Pool, Audit: cfg.Audit, Keys: cfg.Export.Keys, Igloos: cfg.Igloos, EgressLog: cfg.EgressLogs, Dir: cfg.ForensicDir, Version: version(), Now: time.Now}
+		s.forensics = &forensics.Exporter{Pool: cfg.Export.Pool, Audit: cfg.Audit, Keys: cfg.Export.Keys, Igloos: cfg.Igloos, Dir: cfg.ForensicDir, Version: version(), Now: time.Now}
 	}
 	s.handler = s.chain(s.mux)
 	if s.dataAccess != nil {
