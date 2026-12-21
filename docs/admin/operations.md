@@ -31,6 +31,9 @@ An emergency stop reaches every igloo with a container in its scope. It needs
    - **Stop at once** stops each running igloo immediately. Unsaved work is lost.
    - **Cut the network** blocks all traffic but Iglu's own access to the agent. Igloos
      keep running, so they can be investigated.
+
+   An igloo in error whose container still runs (a failed action can leave it up) is
+   shut down or stopped too. It stays in error, and no save point is taken.
 3. Give a **reason** and press **Review the stop**. Iglu says how many igloos and people
    the stop reaches and what to type: `STOP ALL`, the tag, the one target's name, or
    `STOP 3 GROUPS` (and so on) for several.
@@ -46,7 +49,7 @@ After a stop:
   reached) until you lift it under Freezes.
 - **Each owner is told** with a notice they cannot mute. It does not include your reason.
 - **The audit log** has one `ops.emergency_stop` event, and each igloo's own record
-  (`igloo.park`, `igloo.hard_stop` or `igloo.network_cut`) names the stop.
+  (`igloo.park`, `igloo.hard_stop`, `igloo.stop` or `igloo.network_cut`) names the stop.
 - **A network cut lasts** until you press **Restore network** on the stop, with a reason
   (`ops.emergency_stop_restore`). The reconciler puts each igloo's normal firewall back
   within a minute.

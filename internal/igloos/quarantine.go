@@ -12,6 +12,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -76,7 +77,13 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 	} else {
 		q.TokenRevoked = true
 	}
-	running := ig.Status == "running"
+	running, known := ig.Status == "running", true
+	if ig.Status == "error" && ig.Vmid.Valid && ig.Node != "" {
+		if running, err = s.containerRuns(ctx, ig); err != nil {
+			known = false
+			problem("container state", err)
+		}
+	}
 	if running {
 		if agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed); err != nil {
 			problem("secrets", err)
@@ -88,7 +95,7 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 				problem("secrets", err)
 			}
 		}
-	} else {
+	} else if known {
 		q.SecretsCleared = true // tmpfs is empty while the container is stopped
 	}
 	if ig.Vmid.Valid && ig.Node != "" {
@@ -182,16 +189,23 @@ func (s *Service) Release(ctx context.Context, id, reason string, by audit.Event
 
 // stopIfRunning shuts the container down when Proxmox says it runs.
 func (s *Service) stopIfRunning(ctx context.Context, ig Igloo) error {
-	guests, err := s.pve.Resources(ctx, "vm")
-	if err != nil {
+	running, err := s.containerRuns(ctx, ig)
+	if err != nil || !running {
 		return err
 	}
-	for _, g := range guests {
-		if g.VMID == int(ig.Vmid.Int32) && g.Status == "running" {
-			return s.stopWork(ctx, ig)
-		}
+	return s.stopWork(ctx, ig)
+}
+
+// containerRuns asks Proxmox whether the igloo's container runs, for an
+// igloo whose status does not say (one in error).
+func (s *Service) containerRuns(ctx context.Context, ig Igloo) (bool, error) {
+	guests, err := s.pve.Resources(ctx, "vm")
+	if err != nil {
+		return false, err
 	}
-	return nil
+	return slices.ContainsFunc(guests, func(g proxmox.Resource) bool {
+		return g.VMID == int(ig.Vmid.Int32) && g.Status == "running"
+	}), nil
 }
 
 // Destroy deletes a quarantined igloo once its legal hold is removed (spec
