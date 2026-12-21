@@ -5,10 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // hooks sends the igloo's code-quality checks when the agent's copy differs
@@ -48,4 +52,27 @@ func (r *Reconciler) hooksRequest(ctx context.Context, ents map[string]entitleme
 	}
 	return agentapi.HooksRequest{Mode: s.Mode, PreCommitConfig: codequality.PreCommitConfig(p), RuffTOML: p.RuffTOML,
 		Prettierrc: p.Prettierrc, Fixes: codequality.Fixes(p)}, nil
+}
+
+// maxDayBlocks bounds one igloo's count for a day: the spool is written by
+// the dev user, so the agent's numbers are not trusted beyond reason.
+const maxDayBlocks = 10000
+
+// recordBlocks keeps the agent's per-day counts of commits the firm's
+// checks stopped (spec §12.21 weekly report). Days outside the agent's
+// window, by Iglu's clock, are dropped.
+func (r *Reconciler) recordBlocks(ctx context.Context, t store.ReconcileTargetsRow, blocks map[string]int) error {
+	today := time.Now().UTC().Truncate(24 * time.Hour)
+	q := store.New(r.svc.pool)
+	for day, n := range blocks {
+		d, err := time.Parse(time.DateOnly, day)
+		if err != nil || d.After(today.AddDate(0, 0, 1)) || d.Before(today.AddDate(0, 0, -agentapi.HookBlockDays)) {
+			continue
+		}
+		if err := q.RecordCodeQualityBlocks(ctx, store.RecordCodeQualityBlocksParams{IglooID: t.ID, OwnerID: t.OwnerID,
+			Day: pgtype.Date{Time: d, Valid: true}, Blocks: int32(min(max(n, 0), maxDayBlocks))}); err != nil { //nolint:gosec // clamped above
+			return err
+		}
+	}
+	return nil
 }

@@ -4329,6 +4329,38 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/code-quality/report:
+    get:
+      operationId: getCodeQualityReport
+      summary: Report commits the firm's code-quality checks blocked, by group and week.
+      description: |
+        Needs `igloos.read_all` for any part of the organisation, and covers
+        the owners that role reaches (spec §12.21): commits stopped in
+        enforce mode in the last 12 weeks, per week (starting Monday, UTC)
+        and group of the igloo's owner (a block counts in each group the
+        owner belongs to now). Counts only, never code or file names.
+      tags: [admin]
+      responses:
+        "200":
+          description: The report, newest week first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [since, rows]
+                properties:
+                  since:
+                    type: string
+                    format: date
+                    description: The first day counted.
+                  rows:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CodeQualityBlockCount"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/code-quality-profiles:
     get:
       operationId: listCodeQualityProfiles
@@ -10990,6 +11022,21 @@ components:
           type: string
           maxLength: 65536
           description: A JSON object; `{}` when left out.
+    CodeQualityBlockCount:
+      type: object
+      required: [group_id, group_name, week, blocks]
+      properties:
+        group_id:
+          type: string
+          format: uuid
+        group_name:
+          type: string
+        week:
+          type: string
+          format: date
+          description: The Monday the week starts on.
+        blocks:
+          type: integer
     CodeQualityHook:
       type: object
       required: [id, name, fix]

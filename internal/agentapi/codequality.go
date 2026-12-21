@@ -14,6 +14,13 @@ import (
 // the firm's rules and the igloo's user cannot change them.
 const CodeQualityDir = "/etc/iglu/code-quality"
 
+// HooksSpool is the dev-writable folder where the commit hook dispatcher
+// notes each blocked commit, one UTC timestamp a line in "blocks".
+const HooksSpool = "/var/spool/iglu-hooks"
+
+// HookBlockDays is how many days of block counts the agent reports.
+const HookBlockDays = 8
+
 // CodeQualityModes (spec §12.21): off runs nothing, warn reports, enforce
 // stops the commit.
 var CodeQualityModes = []string{"off", "warn", "enforce"}

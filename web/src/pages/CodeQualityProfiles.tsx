@@ -36,6 +36,13 @@ export function CodeQualityProfiles() {
         )}
       </div>
       <p className="page__hint">A profile says which checks run when someone commits in an igloo, with the firm’s ruff and prettier settings. Policies choose the profile and whether it warns or blocks.</p>
+      {me.permissions.includes('igloos.read_all') && (
+        <p className="page__actions">
+          <Link to="/admin/code-quality/report" className="btn btn--secondary" data-tour="code-quality-report-link">
+            Blocked commits
+          </Link>
+        </p>
+      )}
       {loaded.status === 'loading' && <Skeleton label="Loading code-quality profiles" lines={6} />}
       {loaded.status === 'error' &&
         (loaded.error.status === 403 ? (

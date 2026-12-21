@@ -7,7 +7,69 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const codeQualityBlocksByGroup = `-- name: CodeQualityBlocksByGroup :many
+SELECT g.id AS group_id, g.name AS group_name, date_trunc('week', b.day)::date AS week, sum(b.blocks)::bigint AS blocks
+FROM code_quality_blocks b
+JOIN users u ON u.id = b.owner_id
+CROSS JOIN LATERAL member_groups_of(u.id) AS mg(group_id)
+JOIN groups g ON g.id = mg.group_id
+WHERE b.day >= $1::date AND b.blocks > 0
+  AND ($2::bool OR u.cost_centre = ANY($3::text[])
+       OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS m WHERE m = ANY($4::uuid[])))
+GROUP BY g.id, g.name, week
+ORDER BY week DESC, g.name, g.id
+`
+
+type CodeQualityBlocksByGroupParams struct {
+	Since       pgtype.Date
+	Everywhere  bool
+	CostCentres []string
+	Groups      []pgtype.UUID
+}
+
+type CodeQualityBlocksByGroupRow struct {
+	GroupID   pgtype.UUID
+	GroupName string
+	Week      pgtype.Date
+	Blocks    int64
+}
+
+// Blocked commits per week (Monday) and group of their owners since a day,
+// for the owners a role reaches (as RuntimeUseByGroup). A block counts in
+// every group its owner is in now.
+func (q *Queries) CodeQualityBlocksByGroup(ctx context.Context, arg CodeQualityBlocksByGroupParams) ([]CodeQualityBlocksByGroupRow, error) {
+	rows, err := q.db.Query(ctx, codeQualityBlocksByGroup,
+		arg.Since,
+		arg.Everywhere,
+		arg.CostCentres,
+		arg.Groups,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CodeQualityBlocksByGroupRow
+	for rows.Next() {
+		var i CodeQualityBlocksByGroupRow
+		if err := rows.Scan(
+			&i.GroupID,
+			&i.GroupName,
+			&i.Week,
+			&i.Blocks,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const codeQualityProfile = `-- name: CodeQualityProfile :one
 SELECT id, name, description, hooks, max_file_kb, ruff_toml, prettierrc, version, created_at, updated_at FROM code_quality_profiles WHERE id = $1
@@ -95,6 +157,31 @@ func (q *Queries) InsertCodeQualityProfile(ctx context.Context, arg InsertCodeQu
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const recordCodeQualityBlocks = `-- name: RecordCodeQualityBlocks :exec
+INSERT INTO code_quality_blocks (igloo_id, owner_id, day, blocks)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (igloo_id, day) DO UPDATE SET blocks = GREATEST(code_quality_blocks.blocks, EXCLUDED.blocks)
+`
+
+type RecordCodeQualityBlocksParams struct {
+	IglooID pgtype.UUID
+	OwnerID pgtype.UUID
+	Day     pgtype.Date
+	Blocks  int32
+}
+
+// One igloo's count for a day, as its agent reports it. The agent's file
+// only grows, so a lower count (a restored disk) never lowers the record.
+func (q *Queries) RecordCodeQualityBlocks(ctx context.Context, arg RecordCodeQualityBlocksParams) error {
+	_, err := q.db.Exec(ctx, recordCodeQualityBlocks,
+		arg.IglooID,
+		arg.OwnerID,
+		arg.Day,
+		arg.Blocks,
+	)
+	return err
 }
 
 const updateCodeQualityProfile = `-- name: UpdateCodeQualityProfile :one

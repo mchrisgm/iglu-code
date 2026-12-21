@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -93,6 +94,9 @@ func (p *Profiles) Get(ctx context.Context, id string) (Profile, error) {
 func (p *Profiles) Create(ctx context.Context, id string, d Draft) (Profile, error) {
 	if !slug.MatchString(id) {
 		return Profile{}, invalid("id", "The id must be 2 to 64 lower-case letters, digits and dashes, such as data-science.")
+	}
+	if id == "new" || id == "report" { // the admin pages' own addresses
+		return Profile{}, invalid("id", "The id "+id+" is taken by the admin pages. Choose another.")
 	}
 	params, err := check(d)
 	if err != nil {
@@ -186,4 +190,24 @@ func writeError(err error, id, name string) error {
 func profileOf(r store.CodeQualityProfile) Profile {
 	return Profile{ID: r.ID, Name: r.Name, Description: r.Description, Hooks: r.Hooks, MaxFileKB: int(r.MaxFileKb),
 		RuffTOML: r.RuffToml, Prettierrc: r.Prettierrc, Version: int(r.Version), UpdatedAt: r.UpdatedAt.Time}
+}
+
+// Blocks counts blocked commits per week and group since a day, for the
+// owners in reach: everyone, some cost centres or some groups (by id).
+func (p *Profiles) Blocks(ctx context.Context, since time.Time, everywhere bool, costCentres, groups []string) ([]store.CodeQualityBlocksByGroupRow, error) {
+	ids := make([]pgtype.UUID, len(groups))
+	for i, g := range groups {
+		if err := ids[i].Scan(g); err != nil {
+			return nil, fmt.Errorf("codequality: report: group %q: %w", g, err)
+		}
+	}
+	if costCentres == nil {
+		costCentres = []string{}
+	}
+	rows, err := store.New(p.pool).CodeQualityBlocksByGroup(ctx, store.CodeQualityBlocksByGroupParams{
+		Since: pgtype.Date{Time: since, Valid: true}, Everywhere: everywhere, CostCentres: costCentres, Groups: ids})
+	if err != nil {
+		return nil, fmt.Errorf("codequality: report: %w", err)
+	}
+	return rows, nil
 }

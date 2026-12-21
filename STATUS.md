@@ -523,13 +523,13 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 22d | JupyterLab extension `clients/jupyterlab-iglu`: sidebar, Insert data snippet, `%iglu` magic, idle notification | §12.20 | done (D-440). Same gaps as 22c |
 | 22e | RStudio addin `igluaddin`: Insert data snippet, Finish | §12.20 | done (D-441). `R CMD check` OK; its checks skip in CI, which has no R |
 | 22f | Templates install the extensions; pushed with agent updates | §12.20, §15.4 | done (D-442): `make clients`, build-template.sh and provision.sh install all three; the agent adds the addin to each R. Gap: pushing to running igloos waits on the P2 agent rollout (§15.4); not yet built on a real Proxmox node |
-| 23 | Firm code-quality hooks | §12.21 | in progress (D-443) |
+| 23 | Firm code-quality hooks | §12.21 | PR open (D-443 to D-448) |
 | 23a | Code-quality profiles: store, firm default, governed admin API, generated local-hook config | §12.21, §13.1 | built on the row branch (D-443) |
 | 23b | Admin page: Settings → Languages, tools & code quality → Code quality profiles | §12.21 | built on the row branch (D-443): Admin → Code quality, with history |
 | 23c | Agent `POST /hooks/apply` and the root-owned commit hook dispatcher: firm profile first (warn or enforce), then the repo's own config | §12.21, §12.12 | done (D-444) |
 | 23d | Templates ship pre-commit, ruff, prettier, nbstripout, pre-commit-hooks, jupyterlab-code-formatter; editor formatters read the firm configs | §12.21 | done (D-445) |
 | 23e | CI templates `ci/github-actions.yml` and `ci/azure-pipelines.yml` | §12.21 | done (D-446) |
-| 23f | Weekly per-group report of enforce-mode blocks (counts only); mock seed; config export | §12.21, §13.4, §30 | |
+| 23f | Weekly per-group report of enforce-mode blocks (counts only); mock seed; config export | §12.21, §13.4, §30 | done (D-447, D-448) |
 | 24 | LAN hosting with web names (not the CLI) | §24 | |
 | 25 | Metrics and per-igloo graphs | §19.1–19.4 | done (D-300) |
 | 25a | `GET /metrics` behind `METRICS_TOKEN` or `METRICS_ALLOW_CIDRS`; igloos by status and template, agent versions, queue length, worker last run | §19.2 | done (#182) |

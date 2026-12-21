@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
+
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
@@ -116,4 +119,32 @@ func (r refused) VisitCreateCodeQualityProfileResponse(w http.ResponseWriter) er
 }
 func (r refused) VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error {
 	return r.write(w)
+}
+
+// reportWeeks is how far back the blocked-commit report goes.
+const reportWeeks = 12
+
+// GetCodeQualityReport counts blocked commits by group and week, for the
+// owners the caller's igloos.read_all reaches (spec §12.21).
+func (s *Server) GetCodeQualityReport(ctx context.Context, _ GetCodeQualityReportRequestObject) (GetCodeQualityReportResponseObject, error) {
+	me, _ := currentSession(ctx)
+	held, err := s.roles.Effective(ctx, me.UserID, me.Admin())
+	if err != nil {
+		return nil, err
+	}
+	everywhere, costCentres, scopes := held.Reach("igloos.read_all")
+	groupIDs, err := s.roles.GroupsIn(ctx, scopes)
+	if err != nil {
+		return nil, err
+	}
+	since := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -7*reportWeeks)
+	rows, err := s.codeQuality.Blocks(ctx, since, everywhere, costCentres, groupIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := GetCodeQualityReport200JSONResponse{Since: openapi_types.Date{Time: since}, Rows: make([]CodeQualityBlockCount, len(rows))}
+	for i, r := range rows {
+		out.Rows[i] = CodeQualityBlockCount{GroupId: r.GroupID.Bytes, GroupName: r.GroupName, Week: openapi_types.Date{Time: r.Week.Time}, Blocks: int(r.Blocks)}
+	}
+	return out, nil
 }

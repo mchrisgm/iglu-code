@@ -57,6 +57,9 @@ type Server struct {
 	// CodeQuality is where the firm's code-quality checks are written
 	// (agentapi.CodeQualityDir outside tests).
 	CodeQuality string
+	// HooksSpool is where the dispatcher notes blocked commits
+	// (agentapi.HooksSpool outside tests).
+	HooksSpool string
 	// ProcRoot and CgroupRoot are where /proc and the container's cgroup
 	// are mounted ("/proc" and "/sys/fs/cgroup" when empty; tests set them).
 	ProcRoot, CgroupRoot string
@@ -109,7 +112,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 		st.Repos = s.Git.status(r.Context())
 	}
 	st.Apps = s.Apps.lastStates(r.Context())
-	st.KeptWorkingAt, st.EditorHash, st.HooksHash = s.keptWorking(), s.editorHash(), s.hooksHash()
+	st.KeptWorkingAt, st.EditorHash, st.HooksHash, st.HookBlocks = s.keptWorking(), s.editorHash(), s.hooksHash(), s.hookBlocks()
 	var fs syscall.Statfs_t
 	if err := syscall.Statfs(s.Root, &fs); err == nil {
 		bsize := uint64(fs.Bsize) //nolint:gosec // block sizes are positive

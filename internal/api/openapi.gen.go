@@ -2914,6 +2914,16 @@ type CloneRequest struct {
 	Shallow *bool `json:"shallow,omitempty"`
 }
 
+// CodeQualityBlockCount defines model for CodeQualityBlockCount.
+type CodeQualityBlockCount struct {
+	Blocks    int                `json:"blocks"`
+	GroupId   openapi_types.UUID `json:"group_id"`
+	GroupName string             `json:"group_name"`
+
+	// Week The Monday the week starts on.
+	Week openapi_types.Date `json:"week"`
+}
+
 // CodeQualityHook defines model for CodeQualityHook.
 type CodeQualityHook struct {
 	// Fix What fixes its findings, as the commit message says.
@@ -7042,6 +7052,9 @@ type ServerInterface interface {
 	// ExportCodeQualityProfile Export a code-quality profile as YAML.
 	// (GET /api/admin/code-quality-profiles/{slug}/export)
 	ExportCodeQualityProfile(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportCodeQualityProfileParams)
+	// GetCodeQualityReport Report commits the firm's code-quality checks blocked, by group and week.
+	// (GET /api/admin/code-quality/report)
+	GetCodeQualityReport(w http.ResponseWriter, r *http.Request)
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(w http.ResponseWriter, r *http.Request)
@@ -8846,6 +8859,20 @@ func (siw *ServerInterfaceWrapper) ExportCodeQualityProfile(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportCodeQualityProfile(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCodeQualityReport operation middleware
+func (siw *ServerInterfaceWrapper) GetCodeQualityReport(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCodeQualityReport(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15907,6 +15934,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{profile}", wrapper.GetPackageProfile)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/package-profiles/{profile}", wrapper.ChangePackageProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{profile}/files", wrapper.GetPackageProfileFiles)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality/report", wrapper.GetCodeQualityReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles", wrapper.ListCodeQualityProfiles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/code-quality-profiles", wrapper.CreateCodeQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{profile}", wrapper.GetCodeQualityProfile)
@@ -18404,6 +18432,60 @@ func (response ExportCodeQualityProfile422JSONResponse) VisitExportCodeQualityPr
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCodeQualityReportRequestObject struct {
+}
+
+type GetCodeQualityReportResponseObject interface {
+	VisitGetCodeQualityReportResponse(w http.ResponseWriter) error
+}
+
+type GetCodeQualityReport200JSONResponse struct {
+	Rows []CodeQualityBlockCount `json:"rows"`
+
+	// Since The first day counted.
+	Since openapi_types.Date `json:"since"`
+}
+
+func (response GetCodeQualityReport200JSONResponse) VisitGetCodeQualityReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCodeQualityReport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetCodeQualityReport401JSONResponse) VisitGetCodeQualityReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCodeQualityReport403JSONResponse Error
+
+func (response GetCodeQualityReport403JSONResponse) VisitGetCodeQualityReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -32552,6 +32634,9 @@ type StrictServerInterface interface {
 	// ExportCodeQualityProfile Export a code-quality profile as YAML.
 	// (GET /api/admin/code-quality-profiles/{slug}/export)
 	ExportCodeQualityProfile(ctx context.Context, request ExportCodeQualityProfileRequestObject) (ExportCodeQualityProfileResponseObject, error)
+	// GetCodeQualityReport Report commits the firm's code-quality checks blocked, by group and week.
+	// (GET /api/admin/code-quality/report)
+	GetCodeQualityReport(ctx context.Context, request GetCodeQualityReportRequestObject) (GetCodeQualityReportResponseObject, error)
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(ctx context.Context, request GetConfigBackupsRequestObject) (GetConfigBackupsResponseObject, error)
@@ -34012,6 +34097,30 @@ func (sh *strictHandler) ExportCodeQualityProfile(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportCodeQualityProfileResponseObject); ok {
 		if err := validResponse.VisitExportCodeQualityProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCodeQualityReport operation middleware
+func (sh *strictHandler) GetCodeQualityReport(w http.ResponseWriter, r *http.Request) {
+	var request GetCodeQualityReportRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCodeQualityReport(ctx, request.(GetCodeQualityReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCodeQualityReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCodeQualityReportResponseObject); ok {
+		if err := validResponse.VisitGetCodeQualityReportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

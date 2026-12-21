@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"crypto/tls"
+	"maps"
 	"net/http/httptest"
 	"net/netip"
 	"os"
@@ -49,5 +50,26 @@ func TestTheFirmsChecksAreWrittenForTheDispatcher(t *testing.T) {
 	}
 	if err := c.ApplyHooks(ctx, agentapi.HooksRequest{Mode: "block"}); err == nil {
 		t.Error("a mode Iglu doesn't have was accepted")
+	}
+}
+
+func TestBlockedCommitsAreCountedByDay(t *testing.T) {
+	spool := t.TempDir()
+	now := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+	s := &Server{HooksSpool: spool, Now: func() time.Time { return now }}
+	if s.hookBlocks() != nil {
+		t.Error("blocks with no spool file")
+	}
+	lines := "2026-12-01T10:00:00Z\n" + // older than the report's window
+		"2026-12-14T10:00:00Z\n" + // the first day of the window
+		"2026-12-20T08:00:00Z\n2026-12-20T23:59:59Z\nnot a time\n\n" +
+		"2026-12-21T08:30:00Z\n"
+	if err := os.WriteFile(filepath.Join(spool, "blocks"), []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := s.hookBlocks()
+	want := map[string]int{"2026-12-14": 1, "2026-12-20": 2, "2026-12-21": 1}
+	if !maps.Equal(got, want) {
+		t.Errorf("blocks = %v, want %v", got, want)
 	}
 }

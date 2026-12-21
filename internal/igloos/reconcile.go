@@ -222,6 +222,9 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err := r.hooks(ctx, agent, ents, st); err != nil {
 		return err
 	}
+	if err := r.recordBlocks(ctx, t, st.HookBlocks); err != nil {
+		return err
+	}
 	if cfg.PackagesLocked && len(st.PackageDrift) > 0 {
 		if err := r.fixed(ctx, t, "package_config", map[string]any{"paths": st.PackageDrift}); err != nil {
 			return err

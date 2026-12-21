@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
@@ -52,7 +53,7 @@ var mockPolicies = []struct {
 		"source.providers":  []string{"github", "azure_devops"},
 		"runtimes.allowed":  map[string][]string{"python": {"3.12.*", "3.13.*"}, "node": {"22", "20"}, "ruff": {"0.8.*"}},
 		"runtimes.defaults": map[string]string{"python": "3.12", "node": "22", "ruff": "0.8"}, "secrets.personal": true,
-		"workspace.apps": []string{"vscode", "terminal"}}},
+		"workspace.apps": []string{"vscode", "terminal"}, "code_quality.mode": "enforce"}},
 	{"AI-Pilot", "The AI assistant pilot.", policies.Grant, map[string]any{"ai.ai_providers": []string{"firm-gateway"}}},
 	{"Jobs-Scheduled", "Scheduled jobs.", policies.Grant, map[string]any{"jobs.jobs": "scheduled", "jobs.max_schedules": 5}},
 	{"Hosting-Firm", "Sites visible across the firm.", policies.Grant, map[string]any{"hosting.enabled": true, "hosting.max_exposure": "firm"}},
@@ -63,7 +64,8 @@ var mockPolicies = []struct {
 		"features.file_download": "approval", "saving.save_points_max": 3, "source.providers": []string{"azure_devops"},
 		"runtimes.allowed": map[string][]string{"python": {"3.11.*", "3.12.*"}}, "runtimes.defaults": map[string]string{"python": "3.12"},
 		"secrets.secret_names": []string{"market-*"},
-		"workspace.apps":       []string{"jupyterlab", "rstudio", "vscode"}, "workspace.default_app": "jupyterlab"}},
+		"workspace.apps":       []string{"jupyterlab", "rstudio", "vscode"}, "workspace.default_app": "jupyterlab",
+		"code_quality.profile": "analysts", "code_quality.mode": "warn"}},
 	{"Contractor-Basic", "A small igloo for contractors.", policies.Grant, map[string]any{
 		"igloos.max_igloos": 1, "igloos.max_running_igloos": 1, "igloos.cores": 2, "igloos.memory_mb": 4096, "igloos.disk_gb": 20,
 		"igloos.allowed_templates": []string{"base"}, "features.terminal": true, "source.providers": []string{"github"}}},
@@ -98,6 +100,13 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			return nil
 		}
 	}
+	// Analysts' lighter code-quality profile (spec §30): notebooks stripped and
+	// a smaller large-file limit; developers keep the firm default, enforced.
+	if _, err := codequality.NewProfiles(pool).Create(ctx, "analysts", codequality.Draft{Name: "Analysts",
+		Description: "Notebooks without outputs, no secrets, no large files.", Hooks: []string{"nbstripout", "gitleaks", "check-added-large-files"},
+		MaxFileKB: 2048}); err != nil {
+		return fmt.Errorf("mock code-quality profile: %w", err)
+	}
 	policyIDs := map[string]string{}
 	for _, mp := range mockPolicies {
 		fields := map[string]json.RawMessage{}
@@ -124,6 +133,11 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 	alice, err := mockPerson(ctx, pool, "alice")
 	if err != nil {
 		return err
+	}
+	// A few weeks of commits the firm's checks stopped (spec §12.21 report).
+	if _, err := pool.Exec(ctx, `INSERT INTO code_quality_blocks (igloo_id, owner_id, day, blocks)
+		SELECT '00000000-0000-4000-8000-00000000c0de', $1, current_date - d, (d % 3) + 1 FROM generate_series(0, 20, 2) AS d`, alice); err != nil {
+		return fmt.Errorf("mock code-quality blocks: %w", err)
 	}
 	if _, err := secrets.NewPersonal(pool, keys).Create(ctx, alice, 10, secrets.PersonalDraft{
 		Name: "OPENAI_API_KEY", Value: "mock-personal-key", Description: "My own key for model experiments.", Delivery: "env"}); err != nil {

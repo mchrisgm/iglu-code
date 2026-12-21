@@ -16,3 +16,25 @@ UPDATE code_quality_profiles SET name = @name, description = @description, hooks
     version = version + 1, updated_at = now()
 WHERE id = @id AND version = @version
 RETURNING id;
+
+-- name: RecordCodeQualityBlocks :exec
+-- One igloo's count for a day, as its agent reports it. The agent's file
+-- only grows, so a lower count (a restored disk) never lowers the record.
+INSERT INTO code_quality_blocks (igloo_id, owner_id, day, blocks)
+VALUES (@igloo_id, @owner_id, @day, @blocks)
+ON CONFLICT (igloo_id, day) DO UPDATE SET blocks = GREATEST(code_quality_blocks.blocks, EXCLUDED.blocks);
+
+-- name: CodeQualityBlocksByGroup :many
+-- Blocked commits per week (Monday) and group of their owners since a day,
+-- for the owners a role reaches (as RuntimeUseByGroup). A block counts in
+-- every group its owner is in now.
+SELECT g.id AS group_id, g.name AS group_name, date_trunc('week', b.day)::date AS week, sum(b.blocks)::bigint AS blocks
+FROM code_quality_blocks b
+JOIN users u ON u.id = b.owner_id
+CROSS JOIN LATERAL member_groups_of(u.id) AS mg(group_id)
+JOIN groups g ON g.id = mg.group_id
+WHERE b.day >= @since::date AND b.blocks > 0
+  AND (@everywhere::bool OR u.cost_centre = ANY(@cost_centres::text[])
+       OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS m WHERE m = ANY(@groups::uuid[])))
+GROUP BY g.id, g.name, week
+ORDER BY week DESC, g.name, g.id;

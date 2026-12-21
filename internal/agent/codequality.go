@@ -1,13 +1,16 @@
 package agent
 
 import (
+	"bufio"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -65,4 +68,40 @@ func (s *Server) hooksHash() string {
 		return ""
 	}
 	return strings.TrimSpace(string(raw))
+}
+
+// hookBlocksTail is how much of the end of the spool is read: far more than
+// HookBlockDays of blocks, and a bound on a file the dev user can write.
+const hookBlocksTail = 64 << 10
+
+// hookBlocks counts the blocked commits noted in the spool by UTC day, for
+// the last HookBlockDays days (spec §12.21 weekly report). Lines that are
+// not timestamps are skipped: the dev user can write the file.
+func (s *Server) hookBlocks() map[string]int {
+	if s.HooksSpool == "" {
+		return nil
+	}
+	f, err := os.Open(filepath.Join(s.HooksSpool, "blocks")) //nolint:gosec // a fixed file in the spool
+	if err != nil {
+		return nil
+	}
+	defer f.Close() //nolint:errcheck // read only
+	if fi, err := f.Stat(); err == nil && fi.Size() > hookBlocksTail {
+		if _, err := f.Seek(-hookBlocksTail, io.SeekEnd); err != nil {
+			return nil
+		}
+	}
+	oldest := s.Now().UTC().AddDate(0, 0, -(agentapi.HookBlockDays - 1)).Format(time.DateOnly)
+	out := map[string]int{}
+	lines := bufio.NewScanner(f)
+	for lines.Scan() {
+		at, err := time.Parse(time.RFC3339, strings.TrimSpace(lines.Text()))
+		if day := at.UTC().Format(time.DateOnly); err == nil && day >= oldest {
+			out[day]++
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }

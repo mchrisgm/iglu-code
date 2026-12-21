@@ -56,3 +56,20 @@ test('an auditor reads profiles but cannot change them', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'What igloos run' })).toContainText('gitleaks git --pre-commit --staged')
 })
+
+test('an auditor sees blocked commits by group and week', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  // The mock seeds a few weeks of blocks for Alice; signing in puts her in Developers through its Entra link.
+  await signInAs(page, 'Microsoft', 'Alice Adams')
+  await page.context().clearCookies()
+  await signInAs(page, 'Microsoft', 'Erin Evans')
+  await page.goto('/admin/code-quality')
+  await page.getByRole('link', { name: 'Blocked commits' }).click()
+  await expect(page.getByRole('heading', { name: 'Blocked commits', level: 1 })).toBeVisible()
+  const developers = page.getByRole('list', { name: 'Blocked commits in Developers by week' })
+  await expect(developers.getByRole('listitem').first()).toContainText('Week of')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'code-quality-report', project)
+})

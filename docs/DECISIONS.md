@@ -6680,3 +6680,15 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - Mirror mode never deletes them (`kept`): profiles have no delete (D-443), and a policy
   may still name one.
 - "Export as YAML" on the profile page: `GET /api/admin/code-quality-profiles/{slug}/export`.
+
+## D-448: Blocked-commit counts and the weekly report (§12.21)
+
+- The agent reports `hook_blocks` in its status: per UTC day, the last 8 days, counted from
+  the last 64 KB of the spool (the dev user can write that file, so it is bounded and
+  non-timestamp lines are skipped). The server keeps them in `code_quality_blocks` per igloo
+  and day, dropping days outside the window by its own clock, clamping a day to 10,000 and
+  never lowering a stored count (a restored disk has a shorter file).
+- Rows carry the owner, not a foreign key to the igloo, so a deleted igloo's blocks stay in
+  the report. The report groups by the owner's groups at the time it is read (like the
+  runtime report) and is limited to the owners the caller's `igloos.read_all` reaches.
+- Profile ids `new` and `report` are refused: they are the admin pages' own addresses.

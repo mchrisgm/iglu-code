@@ -133,6 +133,13 @@ type ChangeRequest struct {
 	ReviewComment   string
 }
 
+type CodeQualityBlock struct {
+	IglooID pgtype.UUID
+	OwnerID pgtype.UUID
+	Day     pgtype.Date
+	Blocks  int32
+}
+
 type CodeQualityProfile struct {
 	ID          string
 	Name        string

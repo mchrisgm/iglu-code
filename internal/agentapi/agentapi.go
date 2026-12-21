@@ -77,6 +77,9 @@ type Status struct {
 	// HooksHash is the HooksHash of the code-quality checks the agent last
 	// wrote (spec §12.21); empty before any.
 	HooksHash string `json:"hooks_hash,omitempty"`
+	// HookBlocks counts the commits the firm's checks stopped in enforce
+	// mode, by UTC day (YYYY-MM-DD), for the last HookBlockDays days.
+	HookBlocks map[string]int `json:"hook_blocks,omitempty"`
 }
 
 // DiskUsage is GET /disk-usage (spec §19.3): how much of the disk the work

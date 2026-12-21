@@ -2730,6 +2730,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/code-quality/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report commits the firm's code-quality checks blocked, by group and week.
+         * @description Needs `igloos.read_all` for any part of the organisation, and covers
+         *     the owners that role reaches (spec §12.21): commits stopped in
+         *     enforce mode in the last 12 weeks, per week (starting Monday, UTC)
+         *     and group of the igloo's owner (a block counts in each group the
+         *     owner belongs to now). Counts only, never code or file names.
+         */
+        get: operations["getCodeQualityReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/code-quality-profiles": {
         parameters: {
             query?: never;
@@ -6499,6 +6523,17 @@ export interface components {
             ruff_toml?: string;
             /** @description A JSON object; `{}` when left out. */
             prettierrc?: string;
+        };
+        CodeQualityBlockCount: {
+            /** Format: uuid */
+            group_id: string;
+            group_name: string;
+            /**
+             * Format: date
+             * @description The Monday the week starts on.
+             */
+            week: string;
+            blocks: number;
         };
         CodeQualityHook: {
             id: string;
@@ -10835,6 +10870,35 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    getCodeQualityReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report, newest week first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: date
+                         * @description The first day counted.
+                         */
+                        since: string;
+                        rows: components["schemas"]["CodeQualityBlockCount"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     listCodeQualityProfiles: {

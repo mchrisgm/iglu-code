@@ -1,4 +1,4 @@
-import type { CodeQualityProfile } from '../api/client'
+import type { CodeQualityBlockCount, CodeQualityProfile } from '../api/client'
 
 /** A code-quality profile as the form holds it; the limit is text so a typo reaches the server to be refused by name. */
 export type CodeQualityDraft = { id: string; name: string; description: string; hooks: string[]; maxFileKB: string; ruffTOML: string; prettierrc: string }
@@ -43,4 +43,17 @@ export function keptDraft(kept: unknown): CodeQualityDraft | undefined {
   if (![k.id, k.name, k.description, k.maxFileKB, k.ruffTOML, k.prettierrc].every(text)) return undefined
   if (!Array.isArray(k.hooks) || !k.hooks.every(text)) return undefined
   return k as unknown as CodeQualityDraft
+}
+
+/** The report's rows by group, busiest group first, each with its weeks newest first and its total. */
+export function blocksByGroup(rows: CodeQualityBlockCount[]): { id: string; name: string; total: number; weeks: { week: string; blocks: number }[] }[] {
+  const groups = new Map<string, { id: string; name: string; total: number; weeks: { week: string; blocks: number }[] }>()
+  for (const r of rows) {
+    const g = groups.get(r.group_id) ?? { id: r.group_id, name: r.group_name, total: 0, weeks: [] }
+    g.total += r.blocks
+    g.weeks.push({ week: r.week, blocks: r.blocks })
+    groups.set(r.group_id, g)
+  }
+  for (const g of groups.values()) g.weeks.sort((a, b) => b.week.localeCompare(a.week))
+  return [...groups.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
 }

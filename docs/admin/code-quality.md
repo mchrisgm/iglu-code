@@ -96,3 +96,15 @@ Iglu's repository starters add them). They install the tool versions the igloo t
 pins, stage the pull request's changes as one commit would, and run the firm's checks the
 way the commit hook does in enforce mode, so secrets and large files are judged on the
 changes and not on the whole history. Branch protection can then require the check.
+
+## Blocked commits report
+
+Admin → Code quality → **Blocked commits** (`GET /api/admin/code-quality/report`, needs
+`igloos.read_all`) counts the commits the firm's checks stopped in enforce mode over the last
+12 weeks, per week and per group of the person committing. Iglu only receives counts: the
+dispatcher notes a timestamp in the igloo's `/var/spool/iglu-hooks/blocks`, and the agent
+reports the count per day. Warn-mode failures are not counted, and `--no-verify` commits
+never reach the hook.
+
+In mock mode, Developers enforce the firm default, Analysts get an `analysts` profile in warn
+mode, and Alice has a few weeks of blocked commits to show in the report.
