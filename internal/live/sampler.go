@@ -2,6 +2,7 @@ package live
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -38,7 +39,11 @@ type Sources struct {
 	Workers func() []Worker
 	// EgressDenies is the egress proxy's running count of refusals.
 	EgressDenies func() float64
-	Now          func() time.Time
+	// SiteAddress is a site's address by name; nil leaves addresses empty.
+	SiteAddress func(name string) string
+	// Sessions are the open workspace sessions by igloo id; nil means none.
+	Sessions func() map[string][]Session
+	Now      func() time.Time
 }
 
 // Reach is whose igloos a console may see: everyone, or the people in some
@@ -105,6 +110,10 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 		s.slowAt = now
 	}
 
+	var sessions map[string][]Session
+	if s.src.Sessions != nil {
+		sessions = s.src.Sessions()
+	}
 	byVMID := make(map[int]proxmox.Resource, len(guests))
 	for _, g := range guests {
 		byVMID[g.VMID] = g
@@ -117,6 +126,20 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 			ID: r.ID.String(), Name: r.Name, Status: r.Status, Kind: r.WorkspaceKind, Owner: r.OwnerName, OwnerID: r.OwnerID.String(),
 			Template: r.TemplateID, Version: r.TemplateVersion, Node: r.Node, IP: r.Ip,
 			Quarantined: r.Quarantined, LegalHold: r.LegalHold, Groups: make([]Group, len(r.GroupIds)),
+			GPUs: int(r.Gpus), UpdateAvailable: r.UpdateAvailable, TemplateBlocked: r.TemplateBlocked, SetupFailed: r.SetupFailed,
+			Apps: []string{}, DataSources: []DataSource{}, Sites: []Site{}, Sessions: sessions[r.ID.String()],
+		}
+		// The query builds these arrays itself, so they always parse.
+		_ = json.Unmarshal(r.AppsJson, &ig.Apps)
+		_ = json.Unmarshal(r.DataSources, &ig.DataSources)
+		_ = json.Unmarshal(r.Sites, &ig.Sites)
+		if ig.Sessions == nil {
+			ig.Sessions = []Session{}
+		}
+		for i := range ig.Sites {
+			if s.src.SiteAddress != nil {
+				ig.Sites[i].Address = s.src.SiteAddress(ig.Sites[i].Name)
+			}
 		}
 		for i, id := range r.GroupIds {
 			ig.Groups[i] = Group{ID: id.String(), Name: r.GroupNames[i]}

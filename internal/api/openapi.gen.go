@@ -1905,6 +1905,42 @@ func (e ImportValidationSignatureStatus) Valid() bool {
 	}
 }
 
+// Defines values for LiveSessionKind.
+const (
+	Browser LiveSessionKind = "browser"
+)
+
+// Valid indicates whether the value is a known member of the LiveSessionKind enum.
+func (e LiveSessionKind) Valid() bool {
+	switch e {
+	case Browser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LiveSiteExposure.
+const (
+	LiveSiteExposureFirm      LiveSiteExposure = "firm"
+	LiveSiteExposureIgluUsers LiveSiteExposure = "iglu_users"
+	LiveSiteExposurePrivate   LiveSiteExposure = "private"
+)
+
+// Valid indicates whether the value is a known member of the LiveSiteExposure enum.
+func (e LiveSiteExposure) Valid() bool {
+	switch e {
+	case LiveSiteExposureFirm:
+		return true
+	case LiveSiteExposureIgluUsers:
+		return true
+	case LiveSiteExposurePrivate:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LiveWorkerState.
 const (
 	LiveWorkerStateFailing LiveWorkerState = "failing"
@@ -7398,11 +7434,24 @@ type LiveHistory struct {
 
 // LiveIgloo One row of the console's igloos table. Usage is null while the container is not running.
 type LiveIgloo struct {
+	// Apps The workspace apps it runs (spec §12.15).
+	Apps []string `json:"apps"`
+
 	// Cpu Share of the igloo's cores in use, 0 to 1.
 	Cpu *float64 `json:"cpu"`
 
+	// DataSources The data sources attached to it (spec §8); PROD ones show red.
+	DataSources []struct {
+		Name string `json:"name"`
+		Prod bool   `json:"prod"`
+		Slug string `json:"slug"`
+	} `json:"dataSources"`
+
 	// Disk Share of the disk in use, 0 to 1.
 	Disk *float64 `json:"disk"`
+
+	// Gpus How many GPUs it has.
+	Gpus int `json:"gpus"`
 
 	// Groups The owner's groups, primary first (direct memberships by when they began, then groups held through Entra or GitHub by name). Built-in groups are left out.
 	Groups []struct {
@@ -7429,8 +7478,24 @@ type LiveIgloo struct {
 	Owner       string             `json:"owner"`
 	OwnerId     openapi_types.UUID `json:"ownerId"`
 	Quarantined bool               `json:"quarantined"`
-	Status      string             `json:"status"`
-	Template    string             `json:"template"`
+
+	// Sessions The people using it now. Only browser sessions exist until the SSH
+	// gateway, CLI tunnels, desktops and collaboration are built.
+	Sessions []LiveSession `json:"sessions"`
+
+	// SetupFailed Its latest repository clone failed.
+	SetupFailed bool `json:"setupFailed"`
+
+	// Sites The sites it hosts that have not ended (spec §24).
+	Sites    []LiveSite `json:"sites"`
+	Status   string     `json:"status"`
+	Template string     `json:"template"`
+
+	// TemplateBlocked Its template version is blocked (spec §12.8).
+	TemplateBlocked bool `json:"templateBlocked"`
+
+	// UpdateAvailable A newer current version of its template exists (spec §12.7).
+	UpdateAvailable bool `json:"updateAvailable"`
 
 	// Uptime Seconds since the container started.
 	Uptime  int64  `json:"uptime"`
@@ -7455,6 +7520,30 @@ type LiveNode struct {
 	// Status Proxmox's node status, such as online or offline.
 	Status string `json:"status"`
 }
+
+// LiveSession Someone using an igloo now.
+type LiveSession struct {
+	App    string             `json:"app"`
+	Kind   LiveSessionKind    `json:"kind"`
+	Since  time.Time          `json:"since"`
+	User   string             `json:"user"`
+	UserId openapi_types.UUID `json:"userId"`
+}
+
+// LiveSessionKind defines model for LiveSession.Kind.
+type LiveSessionKind string
+
+// LiveSite A site's chip in the live console (spec §19.5).
+type LiveSite struct {
+	Address  string             `json:"address"`
+	Exposure LiveSiteExposure   `json:"exposure"`
+	Id       openapi_types.UUID `json:"id"`
+	Name     string             `json:"name"`
+	State    string             `json:"state"`
+}
+
+// LiveSiteExposure defines model for LiveSite.Exposure.
+type LiveSiteExposure string
 
 // LiveSnapshot defines model for LiveSnapshot.
 type LiveSnapshot struct {

@@ -43,6 +43,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/github"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
+	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/internalapi"
@@ -465,7 +466,7 @@ func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api
 // liveSampler reads what the live operations console shows (spec §19.5):
 // containers from Proxmox, igloos and sign-ins from the database, workers
 // and egress denials from this process's memory.
-func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor) *live.Sampler {
+func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor, siteAddress func(string) string) *live.Sampler {
 	return live.NewSampler(live.Sources{
 		Resources: pve.Resources,
 		Workers: func() []live.Worker {
@@ -477,6 +478,7 @@ func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor) 
 			return out
 		},
 		EgressDenies: func() float64 { return metrics.Sum(metrics.EgressRequests, "decision", "deny") },
+		SiteAddress:  siteAddress,
 	}.WithDatabase(store.New(pool)))
 }
 
@@ -692,6 +694,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	var iglooRecords *igloos.Service
 	var dataBroker *datasources.Broker // the igloos' data broker, once they are set up
 	var liveConsole *live.Sampler
+	// sites is made further down; the console asks for addresses only once
+	// the HTTP server, started after it, has a console open.
+	var sites *hosting.Service
 	dataCatalog, dataAccess := datasources.NewCatalog(pool, dataNetworks(config)), datasources.NewAccess(pool)
 	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode}
 	// One instance: credentials kept for a session live in its memory, for the broker.
@@ -730,7 +735,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
 		iglooRecords.BaseURL = cfg.baseURL
-		liveConsole = liveSampler(pool, pve, monitor)
+		liveConsole = liveSampler(pool, pve, monitor, func(name string) string { return sites.Address(name) })
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
@@ -1065,7 +1070,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return string(held["hosting.enabled"].Value) == "true"
 	}
-	sites := newSites(pool, cfg.keys, config, ents, auditLog, notices)
+	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices)
 	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor)
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime

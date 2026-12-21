@@ -13672,7 +13672,7 @@ components:
       type: object
       additionalProperties: false
       description: One row of the console's igloos table. Usage is null while the container is not running.
-      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, quarantined, legalHold]
+      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, apps, gpus, dataSources, sites, sessions, quarantined, legalHold, updateAvailable, templateBlocked, setupFailed]
       properties:
         id:
           type: string
@@ -13745,10 +13745,87 @@ components:
           format: double
           nullable: true
           description: Share of the disk in use, 0 to 1.
+        apps:
+          type: array
+          description: The workspace apps it runs (spec §12.15).
+          items:
+            type: string
+        gpus:
+          type: integer
+          description: How many GPUs it has.
+        dataSources:
+          type: array
+          description: The data sources attached to it (spec §8); PROD ones show red.
+          items:
+            type: object
+            required: [slug, name, prod]
+            properties:
+              slug:
+                type: string
+              name:
+                type: string
+              prod:
+                type: boolean
+        sites:
+          type: array
+          description: The sites it hosts that have not ended (spec §24).
+          items:
+            $ref: "#/components/schemas/LiveSite"
+        sessions:
+          type: array
+          description: |
+            The people using it now. Only browser sessions exist until the SSH
+            gateway, CLI tunnels, desktops and collaboration are built.
+          items:
+            $ref: "#/components/schemas/LiveSession"
         quarantined:
           type: boolean
         legalHold:
           type: boolean
+        updateAvailable:
+          type: boolean
+          description: A newer current version of its template exists (spec §12.7).
+        templateBlocked:
+          type: boolean
+          description: Its template version is blocked (spec §12.8).
+        setupFailed:
+          type: boolean
+          description: Its latest repository clone failed.
+    LiveSite:
+      type: object
+      description: A site's chip in the live console (spec §19.5).
+      required: [id, name, exposure, state, address]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        exposure:
+          type: string
+          enum: [private, iglu_users, firm]
+        state:
+          type: string
+        address:
+          type: string
+    LiveSession:
+      type: object
+      description: Someone using an igloo now.
+      required: [kind, userId, user, app, since]
+      properties:
+        kind:
+          type: string
+          enum: [browser]
+        userId:
+          type: string
+          format: uuid
+        user:
+          type: string
+        app:
+          type: string
+        since:
+          type: string
+          format: date-time
     GraphPoint:
       type: object
       additionalProperties: false

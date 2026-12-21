@@ -14,6 +14,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
@@ -310,4 +311,82 @@ func TestOwnersWatchOnlyTheirOwnIgloos(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'live.open'`).Scan(&opened); err != nil || opened != 0 {
 		t.Errorf("watching one's own igloos was audited: %d, %v", opened, err)
 	}
+}
+
+func TestTheLiveSnapshotCarriesAppsDataSitesAndTemplateFlags(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	jane := signIn(t, s, "microsoft", "jane") // helpdesk: ops.live.view everywhere
+	signIn(t, s, "microsoft", "bob")
+	signIn(t, s, "microsoft", "nina")
+
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO templates (id, version, name, flavour, status, vmid, built_at) VALUES
+			('base', '1', 'Base', 'base', 'deprecated', 9000, now() - interval '2 days'),
+			('base', '2', 'Base', 'base', 'current', 9001, now()),
+			('old', '1', 'Old', 'base', 'blocked', 9002, now());
+		INSERT INTO igloos (owner_id, name, status, template_id, template_version, apps_json, gpu_json)
+			SELECT id, 'bobs', 'stopped', 'base', '1', '["vscode","jupyter"]'::jsonb, '{"count":2}'::jsonb FROM users WHERE display_name = 'Bob Brown'
+			UNION ALL SELECT id, 'ninas', 'stopped', 'old', '1', '[]'::jsonb, '{}'::jsonb FROM users WHERE display_name = 'Nina Nash';
+		INSERT INTO data_sources (slug, name, type, owner_user_ids, environment, classification, auth_modes_allowed, discoverable) VALUES
+			('trades', 'Trades', 'postgres', '{}', 'prod', 'internal', '{service}', true),
+			('lab', 'Lab', 'postgres', '{}', 'dev', 'internal', '{service}', true);
+		INSERT INTO data_attachments (igloo_id, source_id, mode, auth_mode)
+			SELECT i.id, d.id, 'read', 'service' FROM igloos i, data_sources d WHERE i.name = 'bobs';
+		INSERT INTO sites (igloo_id, owner_id, name, type, port, exposure, keep_awake)
+			SELECT id, owner_id, 'riskapp', 'live_port', 8501, 'firm', false FROM igloos WHERE name = 'bobs';
+		INSERT INTO igloo_events (igloo_id, kind, data_json)
+			SELECT id, 'clone.failed', '{}' FROM igloos WHERE name = 'ninas'`); err != nil {
+		t.Fatal(err)
+	}
+	s.live = live.NewSampler(live.Sources{
+		Resources: proxmox.NewFake(9000).Resources, Workers: func() []live.Worker { return nil },
+		SiteAddress: func(name string) string { return "https://" + name + ".iglu.test" },
+		Sessions: func() map[string][]live.Session {
+			return map[string][]live.Session{iglooID(t, pool, "bobs"): {{Kind: "browser", UserID: userID(t, pool, "Bob Brown"), User: "Bob Brown", App: "vscode", Since: time.Now()}}}
+		},
+	}.WithDatabase(store.New(pool)))
+
+	rec := call(s, http.MethodGet, "/api/admin/live/snapshot", jane)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET = %d %s", rec.Code, rec.Body)
+	}
+	dec := json.NewDecoder(bytes.NewReader(rec.Body.Bytes()))
+	dec.DisallowUnknownFields()
+	var snap LiveSnapshot
+	if err := dec.Decode(&snap); err != nil {
+		t.Fatalf("not a LiveSnapshot: %v\n%s", err, rec.Body)
+	}
+	by := map[string]LiveIgloo{}
+	for _, ig := range snap.Igloos {
+		by[ig.Name] = ig
+	}
+	bob, nina := by["bobs"], by["ninas"]
+	if strings.Join(bob.Apps, ",") != "vscode,jupyter" || bob.Gpus != 2 {
+		t.Errorf("bob apps %v gpus %d", bob.Apps, bob.Gpus)
+	}
+	if len(bob.DataSources) != 2 || bob.DataSources[0].Name != "Lab" || bob.DataSources[0].Prod || !bob.DataSources[1].Prod {
+		t.Errorf("bob data sources = %+v, want Lab then Trades (prod)", bob.DataSources)
+	}
+	if len(bob.Sites) != 1 || bob.Sites[0].Exposure != LiveSiteExposureFirm || bob.Sites[0].Address != "https://riskapp.iglu.test" {
+		t.Errorf("bob sites = %+v", bob.Sites)
+	}
+	if len(bob.Sessions) != 1 || bob.Sessions[0].App != "vscode" {
+		t.Errorf("bob sessions = %+v", bob.Sessions)
+	}
+	if !bob.UpdateAvailable || bob.TemplateBlocked || bob.SetupFailed {
+		t.Errorf("bob flags update %v blocked %v setup %v", bob.UpdateAvailable, bob.TemplateBlocked, bob.SetupFailed)
+	}
+	if nina.UpdateAvailable || !nina.TemplateBlocked || !nina.SetupFailed || len(nina.Apps) != 0 || len(nina.Sessions) != 0 {
+		t.Errorf("nina = %+v", nina)
+	}
+}
+
+func iglooID(t *testing.T, pool *pgxpool.Pool, name string) string {
+	t.Helper()
+	var id string
+	if err := pool.QueryRow(context.Background(), `SELECT id::text FROM igloos WHERE name = $1`, name).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
 }

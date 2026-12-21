@@ -4,6 +4,7 @@ import { applyDelta, columns, csvField, durationText, eventText, filterIgloos, g
 const igloo = (over: Partial<LiveIgloo>): LiveIgloo => ({
   id: 'a', name: 'alpha', status: 'running', kind: 'lxc', owner: 'Alice Adams', ownerId: 'u1', groups: [], template: 'python', version: '1',
   node: 'pve1', ip: '10.0.0.2', uptime: 60, idle: 0, cpu: 0.1, memory: 100, memoryMax: 400, netIn: null, netOut: null, disk: 0.2,
+  apps: [], gpus: 0, dataSources: [], sites: [], sessions: [], updateAvailable: false, templateBlocked: false, setupFailed: false,
   quarantined: false, legalHold: false, ...over,
 })
 

@@ -7935,8 +7935,52 @@ export interface components {
              * @description Share of the disk in use, 0 to 1.
              */
             disk: number | null;
+            /** @description The workspace apps it runs (spec §12.15). */
+            apps: string[];
+            /** @description How many GPUs it has. */
+            gpus: number;
+            /** @description The data sources attached to it (spec §8); PROD ones show red. */
+            dataSources: {
+                slug: string;
+                name: string;
+                prod: boolean;
+            }[];
+            /** @description The sites it hosts that have not ended (spec §24). */
+            sites: components["schemas"]["LiveSite"][];
+            /**
+             * @description The people using it now. Only browser sessions exist until the SSH
+             *     gateway, CLI tunnels, desktops and collaboration are built.
+             */
+            sessions: components["schemas"]["LiveSession"][];
             quarantined: boolean;
             legalHold: boolean;
+            /** @description A newer current version of its template exists (spec §12.7). */
+            updateAvailable: boolean;
+            /** @description Its template version is blocked (spec §12.8). */
+            templateBlocked: boolean;
+            /** @description Its latest repository clone failed. */
+            setupFailed: boolean;
+        };
+        /** @description A site's chip in the live console (spec §19.5). */
+        LiveSite: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            exposure: "private" | "iglu_users" | "firm";
+            state: string;
+            address: string;
+        };
+        /** @description Someone using an igloo now. */
+        LiveSession: {
+            /** @enum {string} */
+            kind: "browser";
+            /** Format: uuid */
+            userId: string;
+            user: string;
+            app: string;
+            /** Format: date-time */
+            since: string;
         };
         /** @description One sample, averaged over its period. Null where nothing was recorded. */
         GraphPoint: {
