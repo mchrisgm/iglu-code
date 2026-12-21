@@ -353,6 +353,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/capacity/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether a new igloo of this size would start now.
+         * @description The setup dialog asks this as the sliders move (spec §12.9): it runs
+         *     the admission check (your team's pooled quotas and the cluster's
+         *     capacity) without making anything, and says why a new igloo would
+         *     wait. Any signed-in person may ask, for themselves.
+         */
+        get: operations["getCapacityEstimate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/choices": {
         parameters: {
             query?: never;
@@ -2455,6 +2478,31 @@ export interface paths {
          *     409 `builtin_group` for a built-in group.
          */
         patch: operations["changeGroup"];
+        trace?: never;
+    };
+    "/api/admin/capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The capacity page's data.
+         * @description Gauges for CPU, memory, disk and running igloos, their history over
+         *     `range`, the admission queue, top consumers per person and per group,
+         *     running igloos idle for over an hour, and forecast warnings (spec
+         *     §12.9). Needs `ops.live.view`. A role scoped to part of the
+         *     organisation sees the cluster's totals, and only the people it
+         *     reaches in the lists; groups are listed only with an unscoped role.
+         */
+        get: operations["getCapacity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/admin/capacity/queue/{id}/cancel": {
@@ -6909,6 +6957,127 @@ export interface components {
             at: string;
             usage: components["schemas"]["QuotaUsage"];
         };
+        CapacityEstimate: {
+            /** @description Whether a new igloo of this size would start now. */
+            admits: boolean;
+            /** @description Why it would wait, as its owner would read it. Absent when it admits. */
+            reason?: string;
+            /** @description How many requests wait for capacity now. */
+            waiting: number;
+        };
+        CapacityGauge: {
+            /**
+             * Format: int64
+             * @description The cluster's own size; 0 until the sampler has read it.
+             */
+            size: number;
+            /**
+             * Format: int64
+             * @description What admission allows (the size times the overcommit ratio, or the disk ceiling).
+             */
+            limit: number;
+            /**
+             * Format: int64
+             * @description What igloos have been given.
+             */
+            committed: number;
+            /**
+             * Format: double
+             * @description What is in use, as last sampled.
+             */
+            used: number;
+        };
+        CapacityPoint: {
+            /** Format: date-time */
+            at: string;
+            cores: number;
+            cores_committed: number;
+            cores_used: number;
+            /** Format: int64 */
+            memory_mb: number;
+            /** Format: int64 */
+            memory_committed_mb: number;
+            /** Format: int64 */
+            memory_used_mb: number;
+            /** Format: int64 */
+            disk_gb: number;
+            /** Format: int64 */
+            disk_committed_gb: number;
+            /** Format: int64 */
+            disk_used_gb: number;
+            running_igloos: number;
+        };
+        CapacityQueueItem: {
+            igloo: components["schemas"]["NamedRef"];
+            owner: components["schemas"]["NamedRef"];
+            /** @enum {string} */
+            action: "create" | "start" | "resume";
+            reason: string;
+            /** Format: date-time */
+            since: string;
+            /** Format: date-time */
+            until: string;
+            position: number;
+            /** @enum {string} */
+            priority: "normal" | "priority_group" | "promoted";
+            /** @description The group whose pooled quota it waits for; absent when it waits for the cluster. */
+            group?: string;
+            cores: number;
+            memory_mb: number;
+            /** @description Whether you may cancel or promote it (ops.queue.manage for its owner). */
+            can_manage: boolean;
+        };
+        CapacityConsumer: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            cores: number;
+            /** Format: int64 */
+            memory_mb: number;
+            igloos: number;
+        };
+        CapacityIdleIgloo: {
+            igloo: components["schemas"]["NamedRef"];
+            owner: components["schemas"]["NamedRef"];
+            cores: number;
+            memory_mb: number;
+            idle_minutes: number;
+        };
+        CapacityReport: {
+            /**
+             * Format: date-time
+             * @description When the sampler last read the cluster; absent if it never has.
+             */
+            sampled_at?: string;
+            cores: components["schemas"]["CapacityGauge"];
+            memory_mb: components["schemas"]["CapacityGauge"];
+            disk_gb: components["schemas"]["CapacityGauge"];
+            running: number;
+            /** @description capacity.max_running_igloos_global; 0 is no cap. */
+            max_running: number;
+            limits: {
+                /** Format: double */
+                cpu_overcommit: number;
+                /** Format: double */
+                mem_overcommit: number;
+                disk_ceiling_pct: number;
+            };
+            /** @enum {string} */
+            range: "24h" | "7d" | "30d";
+            /** @description The highest of each value in each stretch of the range, oldest first. */
+            history: components["schemas"]["CapacityPoint"][];
+            queue: components["schemas"]["CapacityQueueItem"][];
+            top_people: components["schemas"]["CapacityConsumer"][];
+            top_groups: components["schemas"]["CapacityConsumer"][];
+            /** @description Running igloos nobody has used for over an hour, longest idle first. */
+            idle: components["schemas"]["CapacityIdleIgloo"][];
+            /** @description Resources whose committed share, on its 7-day trend, reaches the limit within 14 days. */
+            forecasts: {
+                /** @enum {string} */
+                resource: "cpu" | "memory" | "disk";
+                days: number;
+            }[];
+        };
         /** @description A group or a person, by id and name. */
         NamedRef: {
             /** Format: uuid */
@@ -8032,6 +8201,31 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getCapacityEstimate: {
+        parameters: {
+            query: {
+                cores: number;
+                memory_mb: number;
+                disk_gb: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The estimate. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapacityEstimate"];
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     getIglooChoices: {
@@ -10843,6 +11037,30 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getCapacity: {
+        parameters: {
+            query?: {
+                range?: "24h" | "7d" | "30d";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The capacity data. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapacityReport"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     cancelQueuedIgloo: {

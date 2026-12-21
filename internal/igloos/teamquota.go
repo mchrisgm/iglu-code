@@ -357,3 +357,28 @@ func (s *Service) Promote(ctx context.Context, id string, by audit.Event) (Igloo
 	})
 	return ig, err
 }
+
+// Estimate says whether a new igloo of this size would be admitted now, and
+// if not, why (spec §12.9, the setup dialog's GET /api/capacity/estimate).
+// It runs the admission check and rolls it back, so it changes nothing.
+func (s *Service) Estimate(ctx context.Context, owner, group string, cores, memoryMB, diskGB int) (string, error) {
+	var o, g pgtype.UUID
+	if err := o.Scan(owner); err != nil {
+		return "", err
+	}
+	if group != "" {
+		if err := g.Scan(group); err != nil {
+			return "", err
+		}
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // only read, and its locks let go
+	w, err := s.admit(ctx, store.New(tx), pgtype.UUID{}, o, g, need{cores: cores, memoryMB: memoryMB, igloos: 1, diskGB: diskGB})
+	if w == nil || err != nil {
+		return "", err
+	}
+	return w.reason, nil
+}

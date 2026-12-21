@@ -11,6 +11,62 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const admissionQueue = `-- name: AdmissionQueue :many
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.wait_action, i.wait_reason, i.wait_since, i.wait_until,
+       i.wait_priority, coalesce(g.name, '') AS group_name, i.settings_json
+FROM igloos i JOIN users u ON u.id = i.owner_id LEFT JOIN groups g ON g.id = i.wait_group_id
+WHERE i.wait_action IS NOT NULL
+ORDER BY i.wait_priority DESC, i.wait_since, i.id
+`
+
+type AdmissionQueueRow struct {
+	ID           pgtype.UUID
+	Name         string
+	OwnerID      pgtype.UUID
+	OwnerName    string
+	WaitAction   pgtype.Text
+	WaitReason   string
+	WaitSince    pgtype.Timestamptz
+	WaitUntil    pgtype.Timestamptz
+	WaitPriority int16
+	GroupName    string
+	SettingsJson []byte
+}
+
+// Everything waiting for admission, in the queue's order (spec §12.9), for
+// the capacity page.
+func (q *Queries) AdmissionQueue(ctx context.Context) ([]AdmissionQueueRow, error) {
+	rows, err := q.db.Query(ctx, admissionQueue)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AdmissionQueueRow
+	for rows.Next() {
+		var i AdmissionQueueRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.OwnerID,
+			&i.OwnerName,
+			&i.WaitAction,
+			&i.WaitReason,
+			&i.WaitSince,
+			&i.WaitUntil,
+			&i.WaitPriority,
+			&i.GroupName,
+			&i.SettingsJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const capacityHistory = `-- name: CapacityHistory :many
 SELECT date_bin(make_interval(secs => $1::int), at, timestamptz 'epoch')::timestamptz AS at,
        max(cores)::int AS cores, max(cores_committed)::int AS cores_committed, max(cores_used)::real AS cores_used,
@@ -191,6 +247,57 @@ func (q *Queries) FoldCapacitySamples(ctx context.Context, before pgtype.Timesta
 	return err
 }
 
+const idleRunningIgloos = `-- name: IdleRunningIgloos :many
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.settings_json,
+       greatest(i.last_active_at, i.status_at)::timestamptz AS active_at
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.status = 'running' AND greatest(i.last_active_at, i.status_at) < $1
+ORDER BY active_at, i.id LIMIT $2
+`
+
+type IdleRunningIgloosParams struct {
+	Before pgtype.Timestamptz
+	Top    int32
+}
+
+type IdleRunningIgloosRow struct {
+	ID           pgtype.UUID
+	Name         string
+	OwnerID      pgtype.UUID
+	OwnerName    string
+	SettingsJson []byte
+	ActiveAt     pgtype.Timestamptz
+}
+
+// Running igloos nobody has used since @before, longest idle first:
+// candidates to stop.
+func (q *Queries) IdleRunningIgloos(ctx context.Context, arg IdleRunningIgloosParams) ([]IdleRunningIgloosRow, error) {
+	rows, err := q.db.Query(ctx, idleRunningIgloos, arg.Before, arg.Top)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IdleRunningIgloosRow
+	for rows.Next() {
+		var i IdleRunningIgloosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.OwnerID,
+			&i.OwnerName,
+			&i.SettingsJson,
+			&i.ActiveAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertCapacitySample = `-- name: InsertCapacitySample :exec
 INSERT INTO capacity_samples (at, cores, cores_committed, cores_used, memory_mb, memory_committed_mb, memory_used_mb,
     disk_gb, disk_committed_gb, disk_used_gb, running_igloos)
@@ -230,6 +337,30 @@ func (q *Queries) InsertCapacitySample(ctx context.Context, arg InsertCapacitySa
 	return err
 }
 
+const latestCapacitySample = `-- name: LatestCapacitySample :one
+SELECT at, hourly, cores, cores_committed, cores_used, memory_mb, memory_committed_mb, memory_used_mb, disk_gb, disk_committed_gb, disk_used_gb, running_igloos FROM capacity_samples ORDER BY at DESC LIMIT 1
+`
+
+func (q *Queries) LatestCapacitySample(ctx context.Context) (CapacitySample, error) {
+	row := q.db.QueryRow(ctx, latestCapacitySample)
+	var i CapacitySample
+	err := row.Scan(
+		&i.At,
+		&i.Hourly,
+		&i.Cores,
+		&i.CoresCommitted,
+		&i.CoresUsed,
+		&i.MemoryMb,
+		&i.MemoryCommittedMb,
+		&i.MemoryUsedMb,
+		&i.DiskGb,
+		&i.DiskCommittedGb,
+		&i.DiskUsedGb,
+		&i.RunningIgloos,
+	)
+	return i, err
+}
+
 const lockCapacityNodes = `-- name: LockCapacityNodes :many
 SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at FROM capacity_nodes WHERE online ORDER BY node FOR UPDATE
 `
@@ -252,6 +383,96 @@ func (q *Queries) LockCapacityNodes(ctx context.Context) ([]CapacityNode, error)
 			&i.StorageGb,
 			&i.StorageUsedGb,
 			&i.SampledAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const topConsumersByGroup = `-- name: TopConsumersByGroup :many
+SELECT g.id, g.name,
+       coalesce(sum((i.settings_json->>'igloos.cores')::int), 0)::int AS cores,
+       coalesce(sum((i.settings_json->>'igloos.memory_mb')::bigint), 0)::bigint AS memory_mb,
+       count(*)::int AS igloos
+FROM igloos i JOIN groups g ON g.id = i.billing_group_id
+WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')
+GROUP BY g.id, g.name ORDER BY 3 DESC, 2 LIMIT $1
+`
+
+type TopConsumersByGroupRow struct {
+	ID       pgtype.UUID
+	Name     string
+	Cores    int32
+	MemoryMb int64
+	Igloos   int32
+}
+
+// Which billing groups run the most cores now.
+func (q *Queries) TopConsumersByGroup(ctx context.Context, top int32) ([]TopConsumersByGroupRow, error) {
+	rows, err := q.db.Query(ctx, topConsumersByGroup, top)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TopConsumersByGroupRow
+	for rows.Next() {
+		var i TopConsumersByGroupRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Cores,
+			&i.MemoryMb,
+			&i.Igloos,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const topConsumersByPerson = `-- name: TopConsumersByPerson :many
+SELECT i.owner_id AS id, u.display_name AS name,
+       coalesce(sum((i.settings_json->>'igloos.cores')::int), 0)::int AS cores,
+       coalesce(sum((i.settings_json->>'igloos.memory_mb')::bigint), 0)::bigint AS memory_mb,
+       count(*)::int AS igloos
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')
+GROUP BY i.owner_id, u.display_name ORDER BY 3 DESC, 2 LIMIT $1
+`
+
+type TopConsumersByPersonRow struct {
+	ID       pgtype.UUID
+	Name     string
+	Cores    int32
+	MemoryMb int64
+	Igloos   int32
+}
+
+// Who runs the most cores now, with their memory and igloo count.
+func (q *Queries) TopConsumersByPerson(ctx context.Context, top int32) ([]TopConsumersByPersonRow, error) {
+	rows, err := q.db.Query(ctx, topConsumersByPerson, top)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TopConsumersByPersonRow
+	for rows.Next() {
+		var i TopConsumersByPersonRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Cores,
+			&i.MemoryMb,
+			&i.Igloos,
 		); err != nil {
 			return nil, err
 		}

@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
@@ -60,5 +62,25 @@ func TestTheSamplerRecordsNodesAndCommitmentAndFoldsOldMinutes(t *testing.T) {
 	}
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM capacity_samples WHERE at < $1`, old.Add(time.Hour)).Scan(&hours); err != nil || hours != 0 {
 		t.Errorf("samples older than 90 days = %d (%v)", hours, err)
+	}
+}
+
+func TestAForecastWarnsWhenTheTrendReachesTheLimitWithinTwoWeeks(t *testing.T) {
+	now := time.Date(2026, 6, 8, 0, 0, 0, 0, time.UTC)
+	l := Limits{CPUOvercommit: 1, MemOvercommit: 1, DiskCeilingPct: 100}
+	var points []Point
+	// Cores go from 30% to 65% of the limit over a week, one point a day, so the
+	// limit is 7 days away. Memory stays flat and disk falls.
+	for d := 0; d <= 7; d++ {
+		at := now.Add(time.Duration(d-7) * 24 * time.Hour)
+		points = append(points, Point{At: pgtype.Timestamptz{Time: at, Valid: true}, Cores: 100, CoresCommitted: int32(30 + 5*d),
+			MemoryMb: 100, MemoryCommittedMb: 50, DiskGb: 100, DiskCommittedGb: int64(60 - d)})
+	}
+	got := forecast(points, l, now)
+	if len(got) != 1 || got[0].Resource != "cpu" || got[0].Days != 7 {
+		t.Errorf("forecasts = %+v, want cpu in 7 days", got)
+	}
+	if got := forecast(points[:3], l, now); got != nil {
+		t.Errorf("three points make a trend: %+v", got)
 	}
 }

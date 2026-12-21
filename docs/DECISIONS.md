@@ -7098,3 +7098,27 @@ Slice 9g.
   tells the owner who did it. Neither goes through change approval: both are
   operations on one request, not configuration.
 
+## D-243: The capacity API, the estimate and the metrics (§12.9, §19.2)
+
+- **`GET /api/admin/capacity`** needs `ops.live.view`, the permission that already
+  shows the live state of igloos. A role scoped to part of the organisation sees the
+  cluster's totals and history (they name nobody) and, in the queue, top consumers
+  and idle igloos, only the people it reaches. Top groups need an unscoped role,
+  since a group's total mixes people from anywhere. `can_manage` on a queue row says
+  whether `ops.queue.manage` reaches its owner.
+- **History buckets:** 24 h in 15-minute points, 7 d in 2-hour points, 30 d in 6-hour
+  points, each the highest value in its stretch, so a short peak is not averaged away.
+- **Idle-but-running** means no use for over an hour, the 20 longest idle. Top
+  consumers are the 10 with the most running cores.
+- **Forecast:** a least-squares line through the last 7 days of each resource's
+  committed share of its limit; a warning when the line reaches the limit within
+  14 days, with at least 6 points so a new install does not warn on noise.
+- **`GET /api/capacity/estimate`** runs the real admission check (team quotas and the
+  cluster) inside a transaction that is rolled back, so it answers exactly what a
+  create would do now and changes nothing. It is open to any signed-in person for
+  themselves and says only their own wait reason and how many requests wait.
+- **Metrics:** `iglu_capacity_committed_ratio{resource}` (cpu, memory, disk, and
+  igloos when a global cap is set) and `iglu_host_usage_ratio{resource}` are read at
+  scrape from the sampled nodes and the live commitment, so the shipped Grafana panels
+  and `IgluDiskCeiling` now have data.
+

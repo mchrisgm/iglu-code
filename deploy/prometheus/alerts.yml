@@ -63,7 +63,6 @@ groups:
           description: Admin, System status shows the worker's last successful run; the server log has its errors.
 
       - alert: IgluDiskCeiling
-        # iglu_host_usage_ratio arrives with capacity and admission control (STATUS.md row 11).
         expr: iglu_host_usage_ratio{resource="disk"} > 0.85
         for: 15m
         labels:

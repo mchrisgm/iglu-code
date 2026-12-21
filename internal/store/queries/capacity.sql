@@ -76,3 +76,44 @@ SELECT date_bin(make_interval(secs => @bucket_seconds::int), at, timestamptz 'ep
        max(running_igloos)::int AS running_igloos
 FROM capacity_samples WHERE at >= @since
 GROUP BY 1 ORDER BY 1;
+
+-- name: LatestCapacitySample :one
+SELECT * FROM capacity_samples ORDER BY at DESC LIMIT 1;
+
+-- name: AdmissionQueue :many
+-- Everything waiting for admission, in the queue's order (spec §12.9), for
+-- the capacity page.
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.wait_action, i.wait_reason, i.wait_since, i.wait_until,
+       i.wait_priority, coalesce(g.name, '') AS group_name, i.settings_json
+FROM igloos i JOIN users u ON u.id = i.owner_id LEFT JOIN groups g ON g.id = i.wait_group_id
+WHERE i.wait_action IS NOT NULL
+ORDER BY i.wait_priority DESC, i.wait_since, i.id;
+
+-- name: TopConsumersByPerson :many
+-- Who runs the most cores now, with their memory and igloo count.
+SELECT i.owner_id AS id, u.display_name AS name,
+       coalesce(sum((i.settings_json->>'igloos.cores')::int), 0)::int AS cores,
+       coalesce(sum((i.settings_json->>'igloos.memory_mb')::bigint), 0)::bigint AS memory_mb,
+       count(*)::int AS igloos
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')
+GROUP BY i.owner_id, u.display_name ORDER BY 3 DESC, 2 LIMIT @top;
+
+-- name: TopConsumersByGroup :many
+-- Which billing groups run the most cores now.
+SELECT g.id, g.name,
+       coalesce(sum((i.settings_json->>'igloos.cores')::int), 0)::int AS cores,
+       coalesce(sum((i.settings_json->>'igloos.memory_mb')::bigint), 0)::bigint AS memory_mb,
+       count(*)::int AS igloos
+FROM igloos i JOIN groups g ON g.id = i.billing_group_id
+WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')
+GROUP BY g.id, g.name ORDER BY 3 DESC, 2 LIMIT @top;
+
+-- name: IdleRunningIgloos :many
+-- Running igloos nobody has used since @before, longest idle first:
+-- candidates to stop.
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.settings_json,
+       greatest(i.last_active_at, i.status_at)::timestamptz AS active_at
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.status = 'running' AND greatest(i.last_active_at, i.status_at) < @before
+ORDER BY active_at, i.id LIMIT @top;
