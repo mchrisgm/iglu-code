@@ -55,6 +55,9 @@ type Service struct {
 	Enrolled func()
 	// Dial reaches an igloo's agent (DialAgent outside tests and mock mode).
 	Dial Dialer
+	// BaseURL is Iglu's own address, for the deep links editors open
+	// (spec §12.20).
+	BaseURL string
 	// Internal is Iglu's address on the igloo network, where igloos reach the
 	// egress proxy; unset, agents are given no proxy.
 	Internal netip.Addr

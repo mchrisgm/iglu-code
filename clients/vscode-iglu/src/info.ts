@@ -1,0 +1,32 @@
+/** What the igloo's agent serves on its socket (GET /v1/igloo, spec §12.20; Go: agentapi.EditorInfo). */
+export type EditorInfo = {
+  igloo_id: string
+  name: string
+  template: string
+  template_version: string
+  template_update?: string
+  apps: string[]
+  cores: number
+  memory_mb: number
+  disk_gb: number
+  idle_stop_at?: string
+  links: { igloo: string; finish: string; settings: string; save_points: string }
+  sources: Source[]
+  ports: { port: number; process: string }[]
+  sites: { name: string; state: string; url: string }[]
+  jobs: { name: string; next_run?: string; last_result: string }[]
+  tutorials: { id: string; title: string; required: boolean; done: boolean }[]
+}
+
+export type Source = {
+  name: string
+  kind: string
+  environment: string
+  mode: string
+  status: string
+  env_vars: string[]
+  snippets: Record<string, string>
+}
+
+/** The agent's socket (Go: agentapi.SocketPath). */
+export const socketPath = '/run/iglu/agent.sock'

@@ -10,6 +10,7 @@
 #   IGLU_URL    the internal listener, https://<network.iglu_internal_ip>:8788
 #   AGENT       the iglu-agent binary (make build puts it in bin/)
 #   CA          the internal CA certificate (iglu-admin internal-ca > iglu-internal-ca.pem)
+#   CLIENTS     the editor integrations, built by make clients (default: bin/clients)
 #
 # and optionally VMID (default: the next free id), STORAGE (local-lvm),
 # BRIDGE (vmbr0; the build needs the internet through it, with DHCP),
@@ -37,6 +38,12 @@ grep -q "BEGIN CERTIFICATE" "$CA" || die "$CA is not a PEM certificate"
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 PROVISION=$HERE/deploy/template/provision.sh
 [ -r "$PROVISION" ] || die "cannot read $PROVISION"
+# Every template ships Iglu's editor integrations (spec §12.20).
+CLIENTS=${CLIENTS:-$HERE/bin/clients}
+VSIX=$CLIENTS/iglu.vsix
+ADDIN=$CLIENTS/igluaddin.tar.gz
+WHEEL=$(find "$CLIENTS" -maxdepth 1 -name 'jupyterlab_iglu-*-py3-none-any.whl' 2>/dev/null | sort -V | tail -n 1)
+{ [ -r "$VSIX" ] && [ -r "$ADDIN" ] && [ -n "$WHEEL" ]; } || die "no editor integrations in $CLIENTS; run make clients first"
 TEMPLATE_ID=${TEMPLATE_ID:-$FLAVOUR}
 case $TEMPLATE_ID in [a-z0-9]*) ;; *) die "TEMPLATE_ID must start with a lower-case letter or digit" ;; esac
 case $TEMPLATE_ID in *[!a-z0-9-]*) die "TEMPLATE_ID may hold lower-case letters, digits and hyphens" ;; esac
@@ -84,7 +91,7 @@ done
 printf 'FLAVOUR=%s\nIGLU_URL=%s\nBUILD_ID=%s\n' "$FLAVOUR" "$IGLU_URL" "$BUILD_ID" >"$WORK/build.env"
 printf '%s\n' "$KEY" >"$WORK/enrol.key"
 pct exec "$VMID" -- install -d -m 0700 /root/iglu-build
-for f in "$WORK/build.env" "$WORK/enrol.key" "$PROVISION" "$AGENT" "$CA"; do
+for f in "$WORK/build.env" "$WORK/enrol.key" "$PROVISION" "$AGENT" "$CA" "$VSIX" "$ADDIN" "$WHEEL"; do
 	name=$(basename "$f")
 	[ "$f" = "$CA" ] && name=iglu-internal-ca.pem
 	[ "$f" = "$AGENT" ] && name=iglu-agent
