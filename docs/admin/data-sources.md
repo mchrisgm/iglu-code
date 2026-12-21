@@ -177,7 +177,7 @@ the source, mode, auth mode and purpose, never the value.
 | Auth mode | What the igloo gets |
 |---|---|
 | `service` | The Key Vault secret: a JSON object with `username` and `password` (or `token`, or `access_key_id` and `secret_access_key`), or a plain value, which is the password (the token for `http_api`). |
-| `service` on `s3` with `role_arn` | Temporary credentials from STS `AssumeRole`, one hour, with the session named after the owner's sign-in name. Iglu calls STS with the source's service account if it names one, else with `IGLU_DATA_AWS_ACCESS_KEY_ID` and `IGLU_DATA_AWS_SECRET_ACCESS_KEY`. The role's trust policy must allow that key. |
+| `service` on `s3` with `role_arn` | Temporary credentials from STS `AssumeRole`, one hour, with the session named after the owner's sign-in name. Iglu calls STS with the source's service account if it names one, else with `IGLU_DATA_AWS_ACCESS_KEY_ID` and `IGLU_DATA_AWS_SECRET_ACCESS_KEY`. The role's trust policy must allow that key. In read mode Iglu adds a session policy that only lists the bucket and reads objects under `prefix`, so the store must honour session policies (AWS and MinIO do). Make the read service account read-only too. |
 | `user_password` | The person's own sign-in from Profile → Data credentials. |
 | `entra_token` | A Microsoft access token for the source's resource that acts as the person, valid up to an hour. Azure SQL, Azure storage and Databricks use their standard scopes; Snowflake and APIs use `token_scope`. Iglu's app registration needs delegated permission (and consent) for each resource. |
 | `anonymous` | Nothing. |

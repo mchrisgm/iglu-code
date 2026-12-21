@@ -124,7 +124,7 @@ func (f fakeTokens) ResourceToken(_ context.Context, _, scope string) (string, t
 
 type fakeRoles struct{ caller, session *string }
 
-func (f fakeRoles) AssumeRole(_ context.Context, _ datasources.Source, caller datasources.AWSKeys, session string) (datasources.Temporary, error) {
+func (f fakeRoles) AssumeRole(_ context.Context, _ datasources.Source, caller datasources.AWSKeys, session, _ string) (datasources.Temporary, error) {
 	*f.caller, *f.session = caller.AccessKeyID, session
 	return datasources.Temporary{AccessKeyID: "ASIA1", SecretAccessKey: "temp", SessionToken: "tok", Expires: time.Now().Add(time.Hour)}, nil
 }

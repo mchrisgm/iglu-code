@@ -31,7 +31,7 @@ type Temporary struct {
 // RoleAssumer gets temporary credentials for a role. STS is the real one;
 // mock mode uses a fake (spec §30).
 type RoleAssumer interface {
-	AssumeRole(ctx context.Context, src Source, caller AWSKeys, sessionName string) (Temporary, error)
+	AssumeRole(ctx context.Context, src Source, caller AWSKeys, sessionName, mode string) (Temporary, error)
 }
 
 // STS calls the AWS STS AssumeRole Query API (Version 2011-06-15), signed
@@ -53,8 +53,10 @@ func (s STS) now() time.Time {
 	return time.Now()
 }
 
-// AssumeRole implements RoleAssumer.
-func (s STS) AssumeRole(ctx context.Context, src Source, caller AWSKeys, sessionName string) (Temporary, error) {
+// AssumeRole implements RoleAssumer. Unless mode is read_write, the session
+// gets a policy that only reads: a session policy can narrow the role's
+// rights, never add to them.
+func (s STS) AssumeRole(ctx context.Context, src Source, caller AWSKeys, sessionName, mode string) (Temporary, error) {
 	region := src.Config.Region
 	endpoint := src.Config.Endpoint
 	switch {
@@ -65,8 +67,12 @@ func (s STS) AssumeRole(ctx context.Context, src Source, caller AWSKeys, session
 		endpoint = "https://sts." + region + ".amazonaws.com"
 	}
 	region = signingRegion(region)
-	body := url.Values{"Action": {"AssumeRole"}, "Version": {"2011-06-15"}, "RoleArn": {src.Config.RoleARN},
-		"RoleSessionName": {SessionName(sessionName)}, "DurationSeconds": {fmt.Sprint(stsSeconds)}}.Encode()
+	form := url.Values{"Action": {"AssumeRole"}, "Version": {"2011-06-15"}, "RoleArn": {src.Config.RoleARN},
+		"RoleSessionName": {SessionName(sessionName)}, "DurationSeconds": {fmt.Sprint(stsSeconds)}}
+	if mode != "read_write" {
+		form.Set("Policy", readPolicy(src.Config.Bucket, src.Config.Prefix))
+	}
+	body := form.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(endpoint, "/")+"/", strings.NewReader(body))
 	if err != nil {
 		return Temporary{}, err
@@ -98,6 +104,19 @@ func (s STS) AssumeRole(ctx context.Context, src Source, caller AWSKeys, session
 	}
 	c := got.Credentials
 	return Temporary{AccessKeyID: c.AccessKeyID, SecretAccessKey: c.SecretAccessKey, SessionToken: c.SessionToken, Expires: c.Expiration}, nil
+}
+
+// readPolicy lets a session list the bucket and read the objects under
+// prefix. Listing is not held to the prefix: Test connection's HEAD bucket
+// names none. Bucket and prefix hold no quotes or wildcards (config.go).
+func readPolicy(bucket, prefix string) string {
+	objects := "arn:aws:s3:::" + bucket + "/*"
+	if p := strings.Trim(prefix, "/"); p != "" {
+		objects = "arn:aws:s3:::" + bucket + "/" + p + "/*"
+	}
+	return `{"Version":"2012-10-17","Statement":[` +
+		`{"Effect":"Allow","Action":["s3:ListBucket","s3:GetBucketLocation"],"Resource":["arn:aws:s3:::` + bucket + `"]},` +
+		`{"Effect":"Allow","Action":["s3:GetObject","s3:GetObjectVersion"],"Resource":["` + objects + `"]}]}`
 }
 
 var notInSessionName = regexp.MustCompile(`[^\w+=,.@-]`)
