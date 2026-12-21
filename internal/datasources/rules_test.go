@@ -169,3 +169,14 @@ func TestGuardrailsDefaultToTheSafeSide(t *testing.T) {
 		t.Errorf("read %+v", g)
 	}
 }
+
+func TestALimitOnClassRestrictedCapsARestrictedSource(t *testing.T) {
+	hr := src("hr-prod", "uat", "restricted")
+	rules := []Rule{{Source: "slug:hr-prod", Mode: "read_write", From: Origin{Policy: "HR"}}}
+	limits := []Limit{{Source: "class:restricted", MaxMode: "read", ForceApproval: "owner_and_manager",
+		Conditions: Conditions{MaxFileDownload: "off"}, From: Origin{Policy: "Firm"}}}
+	opts := Options([]Source{hr}, rules, limits, Guardrails{})["hr-prod"]
+	if len(opts) != 1 || opts[0].Mode != "read" || opts[0].RequiresApproval != "owner_and_manager" || len(opts[0].All) != 2 {
+		t.Errorf("options %+v", opts)
+	}
+}
