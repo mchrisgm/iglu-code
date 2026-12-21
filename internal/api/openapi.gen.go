@@ -2881,6 +2881,52 @@ type CloneRequest struct {
 	Shallow *bool `json:"shallow,omitempty"`
 }
 
+// CodeQualityHook defines model for CodeQualityHook.
+type CodeQualityHook struct {
+	// Fix What fixes its findings, as the commit message says.
+	Fix  string `json:"fix"`
+	Id   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// CodeQualityProfile The firm's ruff and prettier configs and the checks igloos run on commit (spec §12.21).
+type CodeQualityProfile struct {
+	Description string `json:"description"`
+
+	// Hooks Check ids from the catalogue; they run in catalogue order.
+	Hooks []string `json:"hooks"`
+	Id    string   `json:"id"`
+
+	// MaxFileKb The large-file guard's limit in KB.
+	MaxFileKb int    `json:"max_file_kb"`
+	Name      string `json:"name"`
+
+	// PreCommitConfig The .pre-commit-config.yaml Iglu writes for it, every check a local system hook.
+	PreCommitConfig string `json:"pre_commit_config"`
+
+	// Prettierrc A JSON object.
+	Prettierrc string    `json:"prettierrc"`
+	RuffToml   string    `json:"ruff_toml"`
+	UpdatedAt  time.Time `json:"updated_at"`
+	Version    int       `json:"version"`
+}
+
+// CodeQualityProfileDraft defines model for CodeQualityProfileDraft.
+type CodeQualityProfileDraft struct {
+	Description *string  `json:"description,omitempty"`
+	Hooks       []string `json:"hooks"`
+
+	// MaxFileKb 1 to 1048576; 5120 (5 MB) when left out.
+	MaxFileKb *int `json:"max_file_kb,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Prettierrc A JSON object; `{}` when left out.
+	Prettierrc *string `json:"prettierrc,omitempty"`
+	RuffToml   *string `json:"ruff_toml,omitempty"`
+}
+
 // ConfigBackups defines model for ConfigBackups.
 type ConfigBackups struct {
 	Backups []struct {
@@ -5241,6 +5287,76 @@ type ReviewChangeRequestJSONBody struct {
 	Comment *string `json:"comment,omitempty"`
 }
 
+// CreateCodeQualityProfileJSONBody defines body for CreateCodeQualityProfile for application/json ContentType.
+type CreateCodeQualityProfileJSONBody struct {
+	Description *string  `json:"description,omitempty"`
+	Hooks       []string `json:"hooks"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes; policies name the profile by it.
+	Id string `json:"id"`
+
+	// MaxFileKb 1 to 1048576; 5120 (5 MB) when left out.
+	MaxFileKb *int `json:"max_file_kb,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Prettierrc A JSON object; `{}` when left out.
+	Prettierrc *string `json:"prettierrc,omitempty"`
+	RuffToml   *string `json:"ruff_toml,omitempty"`
+}
+
+// CreateCodeQualityProfileParams defines parameters for CreateCodeQualityProfile.
+type CreateCodeQualityProfileParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeCodeQualityProfileJSONBody defines body for ChangeCodeQualityProfile for application/json ContentType.
+type ChangeCodeQualityProfileJSONBody struct {
+	Description *string  `json:"description,omitempty"`
+	Hooks       []string `json:"hooks"`
+
+	// MaxFileKb 1 to 1048576; 5120 (5 MB) when left out.
+	MaxFileKb *int `json:"max_file_kb,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Prettierrc A JSON object; `{}` when left out.
+	Prettierrc *string `json:"prettierrc,omitempty"`
+	RuffToml   *string `json:"ruff_toml,omitempty"`
+
+	// Version The version when it was read.
+	Version int `json:"version"`
+}
+
+// ChangeCodeQualityProfileParams defines parameters for ChangeCodeQualityProfile.
+type ChangeCodeQualityProfileParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
 // CreateEgressSetJSONBody defines body for CreateEgressSet for application/json ContentType.
 type CreateEgressSetJSONBody struct {
 	Description *string  `json:"description,omitempty"`
@@ -6625,6 +6741,12 @@ type ReviewChangeRequestJSONRequestBody ReviewChangeRequestJSONBody
 // CheckAccessJSONRequestBody defines body for CheckAccess for application/json ContentType.
 type CheckAccessJSONRequestBody = AccessQuestion
 
+// CreateCodeQualityProfileJSONRequestBody defines body for CreateCodeQualityProfile for application/json ContentType.
+type CreateCodeQualityProfileJSONRequestBody CreateCodeQualityProfileJSONBody
+
+// ChangeCodeQualityProfileJSONRequestBody defines body for ChangeCodeQualityProfile for application/json ContentType.
+type ChangeCodeQualityProfileJSONRequestBody ChangeCodeQualityProfileJSONBody
+
 // CreateEgressSetJSONRequestBody defines body for CreateEgressSet for application/json ContentType.
 type CreateEgressSetJSONRequestBody CreateEgressSetJSONBody
 
@@ -6864,6 +6986,18 @@ type ServerInterface interface {
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(w http.ResponseWriter, r *http.Request)
+	// ListCodeQualityProfiles List code-quality profiles.
+	// (GET /api/admin/code-quality-profiles)
+	ListCodeQualityProfiles(w http.ResponseWriter, r *http.Request)
+	// CreateCodeQualityProfile Create a code-quality profile.
+	// (POST /api/admin/code-quality-profiles)
+	CreateCodeQualityProfile(w http.ResponseWriter, r *http.Request, params CreateCodeQualityProfileParams)
+	// GetCodeQualityProfile One code-quality profile, with the pre-commit config Iglu writes for it.
+	// (GET /api/admin/code-quality-profiles/{profile})
+	GetCodeQualityProfile(w http.ResponseWriter, r *http.Request, profile string)
+	// ChangeCodeQualityProfile Replace a code-quality profile.
+	// (PATCH /api/admin/code-quality-profiles/{profile})
+	ChangeCodeQualityProfile(w http.ResponseWriter, r *http.Request, profile string, params ChangeCodeQualityProfileParams)
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(w http.ResponseWriter, r *http.Request)
@@ -8457,6 +8591,175 @@ func (siw *ServerInterfaceWrapper) CheckAccess(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CheckAccess(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCodeQualityProfiles operation middleware
+func (siw *ServerInterfaceWrapper) ListCodeQualityProfiles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCodeQualityProfiles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateCodeQualityProfile operation middleware
+func (siw *ServerInterfaceWrapper) CreateCodeQualityProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateCodeQualityProfileParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateCodeQualityProfile(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCodeQualityProfile operation middleware
+func (siw *ServerInterfaceWrapper) GetCodeQualityProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profile" -------------
+	var profile string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profile", r.PathValue("profile"), &profile, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profile", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCodeQualityProfile(w, r, profile)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeCodeQualityProfile operation middleware
+func (siw *ServerInterfaceWrapper) ChangeCodeQualityProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profile" -------------
+	var profile string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profile", r.PathValue("profile"), &profile, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profile", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeCodeQualityProfileParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeCodeQualityProfile(w, r, profile, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15517,6 +15820,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{profile}", wrapper.GetPackageProfile)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/package-profiles/{profile}", wrapper.ChangePackageProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{profile}/files", wrapper.GetPackageProfileFiles)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles", wrapper.ListCodeQualityProfiles)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/code-quality-profiles", wrapper.CreateCodeQualityProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{profile}", wrapper.GetCodeQualityProfile)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/code-quality-profiles/{profile}", wrapper.ChangeCodeQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles", wrapper.ListCABundles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/ca-bundles", wrapper.CreateCABundle)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/ca-bundles/{bundle}", wrapper.DeleteCABundle)
@@ -17570,6 +17877,323 @@ func (response CheckAccess404JSONResponse) VisitCheckAccessResponse(w http.Respo
 type CheckAccess422JSONResponse Error
 
 func (response CheckAccess422JSONResponse) VisitCheckAccessResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCodeQualityProfilesRequestObject struct {
+}
+
+type ListCodeQualityProfilesResponseObject interface {
+	VisitListCodeQualityProfilesResponse(w http.ResponseWriter) error
+}
+
+type ListCodeQualityProfiles200JSONResponse struct {
+	Hooks    []CodeQualityHook    `json:"hooks"`
+	Profiles []CodeQualityProfile `json:"profiles"`
+}
+
+func (response ListCodeQualityProfiles200JSONResponse) VisitListCodeQualityProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCodeQualityProfiles401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListCodeQualityProfiles401JSONResponse) VisitListCodeQualityProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCodeQualityProfiles403JSONResponse Error
+
+func (response ListCodeQualityProfiles403JSONResponse) VisitListCodeQualityProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCodeQualityProfileRequestObject struct {
+	Params CreateCodeQualityProfileParams
+	Body   *CreateCodeQualityProfileJSONRequestBody
+}
+
+type CreateCodeQualityProfileResponseObject interface {
+	VisitCreateCodeQualityProfileResponse(w http.ResponseWriter) error
+}
+
+type CreateCodeQualityProfile201JSONResponse CodeQualityProfile
+
+func (response CreateCodeQualityProfile201JSONResponse) VisitCreateCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCodeQualityProfile202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateCodeQualityProfile202JSONResponse) VisitCreateCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCodeQualityProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateCodeQualityProfile401JSONResponse) VisitCreateCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCodeQualityProfile403JSONResponse Error
+
+func (response CreateCodeQualityProfile403JSONResponse) VisitCreateCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCodeQualityProfile409JSONResponse Error
+
+func (response CreateCodeQualityProfile409JSONResponse) VisitCreateCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCodeQualityProfile422JSONResponse Error
+
+func (response CreateCodeQualityProfile422JSONResponse) VisitCreateCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCodeQualityProfileRequestObject struct {
+	Profile string `json:"profile"`
+}
+
+type GetCodeQualityProfileResponseObject interface {
+	VisitGetCodeQualityProfileResponse(w http.ResponseWriter) error
+}
+
+type GetCodeQualityProfile200JSONResponse CodeQualityProfile
+
+func (response GetCodeQualityProfile200JSONResponse) VisitGetCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCodeQualityProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetCodeQualityProfile401JSONResponse) VisitGetCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCodeQualityProfile403JSONResponse Error
+
+func (response GetCodeQualityProfile403JSONResponse) VisitGetCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCodeQualityProfile404JSONResponse Error
+
+func (response GetCodeQualityProfile404JSONResponse) VisitGetCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCodeQualityProfileRequestObject struct {
+	Profile string `json:"profile"`
+	Params  ChangeCodeQualityProfileParams
+	Body    *ChangeCodeQualityProfileJSONRequestBody
+}
+
+type ChangeCodeQualityProfileResponseObject interface {
+	VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error
+}
+
+type ChangeCodeQualityProfile200JSONResponse CodeQualityProfile
+
+func (response ChangeCodeQualityProfile200JSONResponse) VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCodeQualityProfile202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeCodeQualityProfile202JSONResponse) VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCodeQualityProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeCodeQualityProfile401JSONResponse) VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCodeQualityProfile403JSONResponse Error
+
+func (response ChangeCodeQualityProfile403JSONResponse) VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCodeQualityProfile404JSONResponse Error
+
+func (response ChangeCodeQualityProfile404JSONResponse) VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCodeQualityProfile409JSONResponse Error
+
+func (response ChangeCodeQualityProfile409JSONResponse) VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCodeQualityProfile422JSONResponse Error
+
+func (response ChangeCodeQualityProfile422JSONResponse) VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -31710,6 +32334,18 @@ type StrictServerInterface interface {
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(ctx context.Context, request CheckAccessRequestObject) (CheckAccessResponseObject, error)
+	// ListCodeQualityProfiles List code-quality profiles.
+	// (GET /api/admin/code-quality-profiles)
+	ListCodeQualityProfiles(ctx context.Context, request ListCodeQualityProfilesRequestObject) (ListCodeQualityProfilesResponseObject, error)
+	// CreateCodeQualityProfile Create a code-quality profile.
+	// (POST /api/admin/code-quality-profiles)
+	CreateCodeQualityProfile(ctx context.Context, request CreateCodeQualityProfileRequestObject) (CreateCodeQualityProfileResponseObject, error)
+	// GetCodeQualityProfile One code-quality profile, with the pre-commit config Iglu writes for it.
+	// (GET /api/admin/code-quality-profiles/{profile})
+	GetCodeQualityProfile(ctx context.Context, request GetCodeQualityProfileRequestObject) (GetCodeQualityProfileResponseObject, error)
+	// ChangeCodeQualityProfile Replace a code-quality profile.
+	// (PATCH /api/admin/code-quality-profiles/{profile})
+	ChangeCodeQualityProfile(ctx context.Context, request ChangeCodeQualityProfileRequestObject) (ChangeCodeQualityProfileResponseObject, error)
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(ctx context.Context, request GetConfigBackupsRequestObject) (GetConfigBackupsResponseObject, error)
@@ -33026,6 +33662,123 @@ func (sh *strictHandler) CheckAccess(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CheckAccessResponseObject); ok {
 		if err := validResponse.VisitCheckAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCodeQualityProfiles operation middleware
+func (sh *strictHandler) ListCodeQualityProfiles(w http.ResponseWriter, r *http.Request) {
+	var request ListCodeQualityProfilesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCodeQualityProfiles(ctx, request.(ListCodeQualityProfilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCodeQualityProfiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCodeQualityProfilesResponseObject); ok {
+		if err := validResponse.VisitListCodeQualityProfilesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateCodeQualityProfile operation middleware
+func (sh *strictHandler) CreateCodeQualityProfile(w http.ResponseWriter, r *http.Request, params CreateCodeQualityProfileParams) {
+	var request CreateCodeQualityProfileRequestObject
+
+	request.Params = params
+
+	var body CreateCodeQualityProfileJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateCodeQualityProfile(ctx, request.(CreateCodeQualityProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateCodeQualityProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateCodeQualityProfileResponseObject); ok {
+		if err := validResponse.VisitCreateCodeQualityProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCodeQualityProfile operation middleware
+func (sh *strictHandler) GetCodeQualityProfile(w http.ResponseWriter, r *http.Request, profile string) {
+	var request GetCodeQualityProfileRequestObject
+
+	request.Profile = profile
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCodeQualityProfile(ctx, request.(GetCodeQualityProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCodeQualityProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCodeQualityProfileResponseObject); ok {
+		if err := validResponse.VisitGetCodeQualityProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeCodeQualityProfile operation middleware
+func (sh *strictHandler) ChangeCodeQualityProfile(w http.ResponseWriter, r *http.Request, profile string, params ChangeCodeQualityProfileParams) {
+	var request ChangeCodeQualityProfileRequestObject
+
+	request.Profile = profile
+	request.Params = params
+
+	var body ChangeCodeQualityProfileJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeCodeQualityProfile(ctx, request.(ChangeCodeQualityProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeCodeQualityProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeCodeQualityProfileResponseObject); ok {
+		if err := validResponse.VisitChangeCodeQualityProfileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

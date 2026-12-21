@@ -4307,6 +4307,151 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/code-quality-profiles:
+    get:
+      operationId: listCodeQualityProfiles
+      summary: List code-quality profiles.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can choose one (spec §12.21). By name; `firm` is the firm
+        default, which policies naming no profile get. `hooks` lists the
+        checks a profile may name, in the order they run.
+      tags: [admin]
+      responses:
+        "200":
+          description: The profiles and the checks they can name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profiles, hooks]
+                properties:
+                  profiles:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CodeQualityProfile"
+                  hooks:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CodeQualityHook"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createCodeQualityProfile
+      summary: Create a code-quality profile.
+      description: |
+        Needs `settings.manage` and a sign-in from the last few minutes, and
+        goes through change approval. 422 `invalid` names the field in
+        `details.field`; 409 `id_taken` or `name_taken`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/CodeQualityProfileDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes; policies name the profile by it.
+      responses:
+        "201":
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CodeQualityProfile"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/code-quality-profiles/{profile}:
+    get:
+      operationId: getCodeQualityProfile
+      summary: One code-quality profile, with the pre-commit config Iglu writes for it.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: profile
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CodeQualityProfile"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: changeCodeQualityProfile
+      summary: Replace a code-quality profile.
+      description: |
+        Needs `settings.manage` and a sign-in from the last few minutes, and
+        goes through change approval. 409 `stale` when it changed since
+        `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: profile
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/CodeQualityProfileDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read.
+      responses:
+        "200":
+          description: The profile after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CodeQualityProfile"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/ca-bundles:
     get:
       operationId: listCABundles
@@ -10767,6 +10912,73 @@ components:
         updated_at:
           type: string
           format: date-time
+    CodeQualityProfile:
+      type: object
+      description: The firm's ruff and prettier configs and the checks igloos run on commit (spec §12.21).
+      required: [id, name, description, hooks, max_file_kb, ruff_toml, prettierrc, pre_commit_config, version, updated_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        hooks:
+          type: array
+          description: Check ids from the catalogue; they run in catalogue order.
+          items:
+            type: string
+        max_file_kb:
+          type: integer
+          description: The large-file guard's limit in KB.
+        ruff_toml:
+          type: string
+        prettierrc:
+          type: string
+          description: A JSON object.
+        pre_commit_config:
+          type: string
+          description: The .pre-commit-config.yaml Iglu writes for it, every check a local system hook.
+        version:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    CodeQualityProfileDraft:
+      type: object
+      required: [name, hooks]
+      properties:
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        description:
+          type: string
+          maxLength: 500
+        hooks:
+          type: array
+          items:
+            type: string
+        max_file_kb:
+          type: integer
+          description: 1 to 1048576; 5120 (5 MB) when left out.
+        ruff_toml:
+          type: string
+          maxLength: 65536
+        prettierrc:
+          type: string
+          maxLength: 65536
+          description: A JSON object; `{}` when left out.
+    CodeQualityHook:
+      type: object
+      required: [id, name, fix]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        fix:
+          type: string
+          description: What fixes its findings, as the commit message says.
     PackageProfileDraft:
       type: object
       required: [name, entries]

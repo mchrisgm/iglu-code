@@ -162,9 +162,11 @@ var governedOperations = map[string]governedOp{
 		}
 		return nil
 	}},
-	"CreatePackageProfile": {kind: "package_profile"},
-	"ChangePackageProfile": {kind: "package_profile", target: 4, view: own},
-	"DeletePackageProfile": {kind: "package_profile", target: 4, view: own},
+	"CreateCodeQualityProfile": {kind: "code_quality_profile"},
+	"ChangeCodeQualityProfile": {kind: "code_quality_profile", target: 4, view: own},
+	"CreatePackageProfile":     {kind: "package_profile"},
+	"ChangePackageProfile":     {kind: "package_profile", target: 4, view: own},
+	"DeletePackageProfile":     {kind: "package_profile", target: 4, view: own},
 }
 
 // ungoverned names the admin operations that change something without a

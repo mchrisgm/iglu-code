@@ -6577,3 +6577,33 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   (`agent.addin_missing`), not reported: R works without it.
 - **Pushing new versions to running igloos** needs the staged agent rollout (§15.4),
   which is P2. Until then new versions come with template rebuilds.
+
+## D-443: Code-quality profiles name checks, not hook YAML (§12.21)
+
+- **A profile names checks from Iglu's catalogue** (`internal/codequality`), and Iglu
+  writes the `.pre-commit-config.yaml`. The spec's `code_quality_profiles` row has a
+  `hooks_yaml` column; free YAML would let a profile name a remote hook repository or
+  another language, which the spec rules out ("every hook is `repo: local` with
+  `language: system`"). Generating the YAML enforces that by construction. The table
+  keeps `hooks` (check ids) and `max_file_kb` instead, and the API shows the generated
+  YAML as `pre_commit_config`.
+- **The catalogue** is the spec's list: ruff check and ruff format, prettier,
+  nbstripout, gitleaks, the end-of-file and trailing-whitespace fixers, YAML, JSON and
+  TOML syntax, merge-conflict markers and the large-file guard. The fixers and syntax
+  checks are the `pre-commit-hooks` package's console scripts (checked:
+  `end-of-file-fixer`, `trailing-whitespace-fixer`, `check-yaml`, `check-json`,
+  `check-toml`, `check-merge-conflict`, `check-added-large-files --maxkb`). Checks run
+  read-only where the tool allows it (`ruff format --check`, `prettier --check`), so
+  warn mode reports without rewriting code. The fixers and nbstripout change files
+  by nature.
+- **Verified** with pre-commit 4.7.0, ruff 0.17.8, nbstripout 0.9.2 and gitleaks
+  8.30.1 (`gitleaks git --pre-commit --staged --redact --no-banner`): the generated
+  config ran from a path outside the repository (`pre-commit run --config`), and each
+  check failed on a bad file and passed on a clean one.
+- **The firm default** (`firm`) is seeded by the migration and is what an empty
+  `code_quality.profile` means. Profiles have no delete: the spec's API lists
+  GET, POST and PATCH only.
+- **Governed** (`code_quality_profile`, §13.1) with `settings.manage`; lists and reads
+  need `policies.read`, like registry profiles. `ruff.toml` is checked for size and text
+  only, since the module has no TOML parser and ruff reports a broken file in the
+  igloo (a `shortcut:` in `check`).

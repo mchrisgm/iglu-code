@@ -2709,6 +2709,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/code-quality-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List code-quality profiles.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can choose one (spec §12.21). By name; `firm` is the firm
+         *     default, which policies naming no profile get. `hooks` lists the
+         *     checks a profile may name, in the order they run.
+         */
+        get: operations["listCodeQualityProfiles"];
+        put?: never;
+        /**
+         * Create a code-quality profile.
+         * @description Needs `settings.manage` and a sign-in from the last few minutes, and
+         *     goes through change approval. 422 `invalid` names the field in
+         *     `details.field`; 409 `id_taken` or `name_taken`.
+         */
+        post: operations["createCodeQualityProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/code-quality-profiles/{profile}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One code-quality profile, with the pre-commit config Iglu writes for it.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getCodeQualityProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Replace a code-quality profile.
+         * @description Needs `settings.manage` and a sign-in from the last few minutes, and
+         *     goes through change approval. 409 `stale` when it changed since
+         *     `version` was read; 422 `invalid` as for create.
+         */
+        patch: operations["changeCodeQualityProfile"];
+        trace?: never;
+    };
     "/api/admin/ca-bundles": {
         parameters: {
             query?: never;
@@ -6394,6 +6449,41 @@ export interface components {
             version: number;
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @description The firm's ruff and prettier configs and the checks igloos run on commit (spec §12.21). */
+        CodeQualityProfile: {
+            id: string;
+            name: string;
+            description: string;
+            /** @description Check ids from the catalogue; they run in catalogue order. */
+            hooks: string[];
+            /** @description The large-file guard's limit in KB. */
+            max_file_kb: number;
+            ruff_toml: string;
+            /** @description A JSON object. */
+            prettierrc: string;
+            /** @description The .pre-commit-config.yaml Iglu writes for it, every check a local system hook. */
+            pre_commit_config: string;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CodeQualityProfileDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            hooks: string[];
+            /** @description 1 to 1048576; 5120 (5 MB) when left out. */
+            max_file_kb?: number;
+            ruff_toml?: string;
+            /** @description A JSON object; `{}` when left out. */
+            prettierrc?: string;
+        };
+        CodeQualityHook: {
+            id: string;
+            name: string;
+            /** @description What fixes its findings, as the commit message says. */
+            fix: string;
         };
         PackageProfileDraft: {
             /** @description 1 to 100 characters, unique whatever the case. */
@@ -10698,6 +10788,155 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listCodeQualityProfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profiles and the checks they can name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        profiles: components["schemas"]["CodeQualityProfile"][];
+                        hooks: components["schemas"]["CodeQualityHook"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createCodeQualityProfile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeQualityProfileDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; policies name the profile by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The profile. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeQualityProfile"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getCodeQualityProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeQualityProfile"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeCodeQualityProfile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeQualityProfileDraft"] & {
+                    /** @description The version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The profile after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeQualityProfile"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listCABundles: {
