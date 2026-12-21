@@ -57,7 +57,15 @@ func (s *Service) RecoverIgloo(ctx context.Context, id string, by audit.Event) (
 		storage, _, _ := s.placing()
 		from = ig.Node
 		a.details["node"], a.details["to"] = from, to.node
-		if storage != "" && slices.Contains(dead.SharedStorageIds, storage) {
+		shared := storage != "" && slices.Contains(dead.SharedStorageIds, storage)
+		// Recovery starts a running igloo, and any it restores from a backup,
+		// so a freeze or a suspension refuses it as it refuses a start.
+		if !shared || ig.Status == "running" {
+			if err := s.startable(ctx, ig); err != nil {
+				return err
+			}
+		}
+		if shared {
 			return nil
 		}
 		on := ig

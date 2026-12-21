@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
@@ -99,6 +101,11 @@ func TestALocalDiskWithoutABackupIsNotRecovered(t *testing.T) {
 		t.Fatalf("recovering a stopped igloo into a full cluster = %v", err)
 	}
 	f.exec(t, `DELETE FROM igloos WHERE id = $1`, other)
+	f.Frozen = func(context.Context, pgtype.UUID, string) (string, error) { return "stop all", nil }
+	if _, err := f.RecoverIgloo(ctx, id.String(), audit.Event{}); !errors.As(err, &refused) || refused.Code != "frozen" {
+		t.Fatalf("recovering from a backup under a freeze = %v", err)
+	}
+	f.Frozen = nil
 	ig, err := f.RecoverIgloo(ctx, id.String(), audit.Event{})
 	if err != nil || ig.Status != "moving" {
 		t.Fatalf("recover = %s, %v", ig.Status, err)

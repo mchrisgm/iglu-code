@@ -79,7 +79,8 @@ the cluster sees the failed node offline.
 
 An igloo recovered from a backup is started. One that was not running (stopped, saved or
 in error) is recovered that way only while there is capacity for it; until then it is
-refused, and **Recover all** tries it again.
+refused, and **Recover all** tries it again. A freeze, a suspended owner or a blocked
+template refuses a recovery that would start the igloo, as it refuses a start.
 
 - **Shared storage:** the disk is as it was when the node failed. A running igloo starts
   again; a stopped or saved one stays so.
