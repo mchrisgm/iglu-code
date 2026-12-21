@@ -89,6 +89,8 @@ type Config struct {
 	DataSources *datasources.Catalog
 	// DataAccess keeps data requests and grants (spec §8.3, §8.4).
 	DataAccess *datasources.Access
+	// DataCredentials keeps people's own data source credentials (spec §8.2).
+	DataCredentials *datasources.Credentials
 	// CABundles reads and changes the CA bundle catalogue (§9.1).
 	CABundles *packages.CABundles
 	// SecretsCatalog reads and changes the secrets catalogue (§12.10).
@@ -173,6 +175,7 @@ type Server struct {
 	dataSources    *datasources.Catalog
 	dataAccess     *datasources.Access
 	dataCheck      *datasources.Checker
+	dataCreds      *datasources.Credentials
 	caBundles      *packages.CABundles
 	secretsCatalog *secrets.Catalog
 	personal       *secrets.Personal
@@ -233,6 +236,7 @@ func New(cfg Config) *Server {
 		registries:     cfg.Registries,
 		dataSources:    cfg.DataSources,
 		dataAccess:     cfg.DataAccess,
+		dataCreds:      cfg.DataCredentials,
 		caBundles:      cfg.CABundles,
 		secretsCatalog: cfg.SecretsCatalog,
 		personal:       cfg.PersonalSecrets,

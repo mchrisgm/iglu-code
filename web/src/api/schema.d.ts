@@ -3622,6 +3622,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/data-credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The data sources that take personal credentials, with the person's own.
+         * @description Spec §8.2, Profile → Data credentials. Every enabled source that
+         *     allows `user_password` and that the person can see (a rule of theirs
+         *     reaches it, they hold a grant, or it is discoverable), with the user
+         *     name they stored, if any. Passwords are never returned.
+         */
+        get: operations["listMyDataCredentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/data-credentials/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The person's credential for one source, without its password.
+         * @description 404 `not_found` when they have none, or the source is not one they can see.
+         */
+        get: operations["getMyDataCredential"];
+        /**
+         * Store the person's own credential for a source.
+         * @description The password is sealed with Iglu's keyring and never shown again; it
+         *     leaves Iglu only through the data broker, into the igloo's tmpfs.
+         *     With `remember: false` nothing is stored: Iglu keeps it in memory
+         *     until this session ends. 403 `not_allowed` when the source does not
+         *     take personal credentials; 404 `not_found`; 422 `invalid` naming the
+         *     field.
+         */
+        put: operations["putMyDataCredential"];
+        post?: never;
+        /**
+         * Delete the person's credential for a source.
+         * @description Helpers in igloos stop getting it at once; values already cached there last until the igloo stops or 8 hours pass. 404 `not_found`.
+         */
+        delete: operations["deleteMyDataCredential"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/data-sources": {
         parameters: {
             query?: never;
@@ -5479,6 +5535,33 @@ export interface components {
          * @enum {string}
          */
         PersonalSecretDelivery: "env" | "file";
+        /** @description A person's own sign-in for a source (spec §8.2), never its password. */
+        DataCredential: {
+            /** @description The source's slug. */
+            source: string;
+            username: string;
+            /** @description False when it is kept for the current session only. */
+            remember: boolean;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        DataCredentialDraft: {
+            username: string;
+            password: string;
+            /**
+             * @description False keeps it in memory for this session only.
+             * @default true
+             */
+            remember: boolean;
+        };
+        DataCredentialSource: {
+            slug: string;
+            name: string;
+            type: components["schemas"]["DataSourceType"];
+            environment: string;
+            classification: string;
+            credential?: components["schemas"]["DataCredential"];
+        };
         PersonalSecretDraft: {
             /** @description Capital letters, digits and underscores, such as MY_API_KEY. Ignored when changing. */
             name: string;
@@ -13247,6 +13330,109 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listMyDataCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources, by slug. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sources: components["schemas"]["DataCredentialSource"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getMyDataCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The source's slug. */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The credential. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataCredential"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    putMyDataCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The source's slug. */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataCredentialDraft"];
+            };
+        };
+        responses: {
+            /** @description The credential, without its password. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataCredential"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteMyDataCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The source's slug. */
+                source: string;
             };
             cookie?: never;
         };

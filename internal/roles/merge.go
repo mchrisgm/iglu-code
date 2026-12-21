@@ -28,6 +28,7 @@ var mergedColumns = map[string]string{
 	"igloos.owner_id":                         "moved, renamed on a clash",
 	"igloo_presets.user_id":                   "moved, except names the user kept already has",
 	"personal_secrets.user_id":                "moved, except names the user kept already has",
+	"data_credentials.user_id":                "deleted: the password is sealed to its person; they set it again",
 	"role_activations.user_id":                "moved",
 	"group_members.user_id":                   "moved; a group both are in keeps the later end",
 	"group_owners.user_id":                    "moved",
@@ -90,6 +91,7 @@ var mergeMoves = []string{
 	"UPDATE igloo_definitions SET owner_id = $2 WHERE owner_id = $1",
 	"DELETE FROM personal_secrets p WHERE p.user_id = $1 AND EXISTS (SELECT 1 FROM personal_secrets k WHERE k.user_id = $2 AND k.name = p.name)",
 	"UPDATE personal_secrets SET user_id = $2 WHERE user_id = $1",
+	"DELETE FROM data_credentials WHERE user_id = $1",
 	"UPDATE role_assignments SET principal_id = $2::text WHERE principal_type = 'user' AND principal_id = $1::text",
 	// Data source owners are an array of user ids, so no foreign key lists them.
 	"UPDATE data_sources SET owner_user_ids = ARRAY(SELECT DISTINCT unnest(array_replace(owner_user_ids, $1::uuid, $2::uuid))) WHERE $1::uuid = ANY(owner_user_ids)",

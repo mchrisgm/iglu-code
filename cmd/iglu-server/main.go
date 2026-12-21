@@ -936,6 +936,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Registries:      packages.NewRegistries(pool),
 		DataSources:     dataCatalog,
 		DataAccess:      dataAccess,
+		DataCredentials: datasources.NewCredentials(pool, cfg.keys),
 		CABundles:       packages.NewCABundles(pool),
 		SecretsCatalog:  secrets.NewCatalog(pool),
 		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),

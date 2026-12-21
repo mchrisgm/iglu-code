@@ -212,6 +212,14 @@ type DataAttachment struct {
 	AttachedAt   pgtype.Timestamptz
 }
 
+type DataCredential struct {
+	UserID    pgtype.UUID
+	SourceID  pgtype.UUID
+	Username  string
+	SecretEnc []byte
+	UpdatedAt pgtype.Timestamptz
+}
+
 type DataSource struct {
 	ID                    pgtype.UUID
 	Slug                  string

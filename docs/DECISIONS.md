@@ -6046,6 +6046,22 @@ reporting and activity; 6j the admin pages.
   Drives (smb, nfs) appear in the README only; the host mounts them (6h).
   HTTPS sources need no `no_proxy` entry: their traffic goes through the
   proxy (6f2), and database drivers do not read the proxy variables.
+- **6g1, Profile → Data credentials.** `GET/PUT/DELETE
+  /api/me/data-credentials/{source}` as §26 lists them, plus `GET
+  /api/me/data-credentials`, which the Profile section needs: the enabled
+  sources that allow `user_password` and that the person can see (a rule, a
+  grant, or discoverable), each with the stored user name. A source the
+  person cannot see answers 404, so a restricted slug is not confirmed. The
+  password is sealed with the keyring bound to person and source
+  (`data_credentials.secret_enc:<user>:<source>`) and is never returned;
+  audit records the source and `remember`, never the user name.
+- **6g1, `remember: false`.** Nothing is written: the server keeps it in
+  memory with the session's key and drops it once that session no longer
+  exists or has expired (sign-out deletes the session row). Shortcut: one
+  server's memory, so behind several replicas only the server that took it
+  can hand it to the broker.
+- **6g1, deleting needs no visibility.** A person may delete their sign-in
+  for a source they can no longer see, since access may have ended.
 
 ## D-408: Patch now (§12.7)
 

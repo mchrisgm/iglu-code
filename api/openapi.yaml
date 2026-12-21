@@ -6183,6 +6183,115 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/me/data-credentials:
+    get:
+      operationId: listMyDataCredentials
+      summary: The data sources that take personal credentials, with the person's own.
+      description: |
+        Spec §8.2, Profile → Data credentials. Every enabled source that
+        allows `user_password` and that the person can see (a rule of theirs
+        reaches it, they hold a grant, or it is discoverable), with the user
+        name they stored, if any. Passwords are never returned.
+      tags: [me]
+      responses:
+        "200":
+          description: The sources, by slug.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources]
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DataCredentialSource"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/me/data-credentials/{source}:
+    get:
+      operationId: getMyDataCredential
+      summary: The person's credential for one source, without its password.
+      description: 404 `not_found` when they have none, or the source is not one they can see.
+      tags: [me]
+      parameters:
+        - name: source
+          in: path
+          required: true
+          description: The source's slug.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The credential.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataCredential"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: putMyDataCredential
+      summary: Store the person's own credential for a source.
+      description: |
+        The password is sealed with Iglu's keyring and never shown again; it
+        leaves Iglu only through the data broker, into the igloo's tmpfs.
+        With `remember: false` nothing is stored: Iglu keeps it in memory
+        until this session ends. 403 `not_allowed` when the source does not
+        take personal credentials; 404 `not_found`; 422 `invalid` naming the
+        field.
+      tags: [me]
+      parameters:
+        - name: source
+          in: path
+          required: true
+          description: The source's slug.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DataCredentialDraft"
+      responses:
+        "200":
+          description: The credential, without its password.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataCredential"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteMyDataCredential
+      summary: Delete the person's credential for a source.
+      description: Helpers in igloos stop getting it at once; values already cached there last until the igloo stops or 8 hours pass. 404 `not_found`.
+      tags: [me]
+      parameters:
+        - name: source
+          in: path
+          required: true
+          description: The source's slug.
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/data-sources:
     get:
       operationId: listMyDataSources
@@ -9278,6 +9387,55 @@ components:
       enum: [env, file]
       x-enum-varnames: [PersonalSecretEnv, PersonalSecretFile]
       description: An environment variable, or a file at /run/iglu/personal/<name>.
+    DataCredential:
+      type: object
+      description: A person's own sign-in for a source (spec §8.2), never its password.
+      required: [source, username, remember, updated_at]
+      properties:
+        source:
+          type: string
+          description: The source's slug.
+        username:
+          type: string
+        remember:
+          type: boolean
+          description: False when it is kept for the current session only.
+        updated_at:
+          type: string
+          format: date-time
+    DataCredentialDraft:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 256
+        password:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          writeOnly: true
+        remember:
+          type: boolean
+          default: true
+          description: False keeps it in memory for this session only.
+    DataCredentialSource:
+      type: object
+      required: [slug, name, type, environment, classification]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        type:
+          $ref: "#/components/schemas/DataSourceType"
+        environment:
+          type: string
+        classification:
+          type: string
+        credential:
+          $ref: "#/components/schemas/DataCredential"
     PersonalSecretDraft:
       type: object
       required: [name, delivery]

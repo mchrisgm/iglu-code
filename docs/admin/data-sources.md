@@ -113,6 +113,15 @@ rule says so). Asked from an igloo's page, it attaches there once approved. Owne
 and managers decide on the **Requests** page, where people also follow their
 own requests and can withdraw one still open.
 
+## Personal sign-ins
+
+A source that allows `user_password` uses each person's own account. People
+set it in **Profile → Data credentials**: Iglu seals the password with its
+keyring and never shows it again, to them or to admins. Unticking **Keep it
+for later sessions** keeps it in the server's memory only, until they sign
+out. The audit log records that a sign-in was stored or deleted, never the
+user name or password.
+
 ## How attached data reaches an igloo
 
 Every minute the reconcile loop checks each attachment again and opens the

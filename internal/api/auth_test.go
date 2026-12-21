@@ -89,6 +89,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Registries:      packages.NewRegistries(pool),
 		DataSources:     datasources.NewCatalog(pool, func() []netip.Prefix { return nil }),
 		DataAccess:      datasources.NewAccess(pool),
+		DataCredentials: datasources.NewCredentials(pool, keys),
 		CABundles:       packages.NewCABundles(pool),
 		SecretsCatalog:  secrets.NewCatalog(pool),
 		PersonalSecrets: secrets.NewPersonal(pool, keys),

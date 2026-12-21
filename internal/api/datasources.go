@@ -120,6 +120,7 @@ func dataSourceEvent(action string, d datasources.Source) audit.Event {
 var dataRefusals = map[string]int{
 	"not_found": http.StatusNotFound, "conflict": http.StatusConflict, "slug_taken": http.StatusConflict,
 	"name_taken": http.StatusConflict, "in_use": http.StatusConflict, "invalid": http.StatusUnprocessableEntity,
+	"not_allowed": http.StatusForbidden,
 }
 
 func dataRefusal(err error) (refused, bool) {

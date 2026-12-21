@@ -113,3 +113,25 @@ SELECT * FROM data_access_requests WHERE user_id = @user_id AND status = 'pendin
 -- name: SetDataAttachmentStatus :exec
 -- The reconcile loop's verdict on one attachment (spec §8.4).
 UPDATE data_attachments SET status = @status, status_reason = @status_reason WHERE igloo_id = @igloo_id AND source_id = @source_id;
+
+-- name: DataCredentialsOf :many
+-- A person's stored data credentials, without the secrets (spec §8.2).
+SELECT c.source_id, s.slug, c.username, c.updated_at FROM data_credentials c JOIN data_sources s ON s.id = c.source_id
+WHERE c.user_id = @user_id ORDER BY s.slug;
+
+-- name: DataCredential :one
+SELECT * FROM data_credentials WHERE user_id = @user_id AND source_id = @source_id;
+
+-- name: PutDataCredential :one
+INSERT INTO data_credentials (user_id, source_id, username, secret_enc, updated_at)
+VALUES (@user_id, @source_id, @username, @secret_enc, now())
+ON CONFLICT (user_id, source_id) DO UPDATE SET username = EXCLUDED.username, secret_enc = EXCLUDED.secret_enc, updated_at = now()
+RETURNING updated_at;
+
+-- name: DeleteDataCredential :execrows
+DELETE FROM data_credentials WHERE user_id = @user_id AND source_id = @source_id;
+
+-- name: SessionAlive :one
+-- Whether the session with this key has not ended, for credentials kept for
+-- one session only.
+SELECT EXISTS (SELECT 1 FROM sessions WHERE id_hash = @id_hash AND expires_at > now());

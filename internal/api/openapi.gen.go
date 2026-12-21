@@ -3657,6 +3657,38 @@ type DataConditionsMaxSiteExposure string
 // DataConditionsNetworkModes defines model for DataConditions.NetworkModes.
 type DataConditionsNetworkModes string
 
+// DataCredential A person's own sign-in for a source (spec §8.2), never its password.
+type DataCredential struct {
+	// Remember False when it is kept for the current session only.
+	Remember bool `json:"remember"`
+
+	// Source The source's slug.
+	Source    string    `json:"source"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Username  string    `json:"username"`
+}
+
+// DataCredentialDraft defines model for DataCredentialDraft.
+type DataCredentialDraft struct {
+	Password *string `json:"password,omitempty"`
+
+	// Remember False keeps it in memory for this session only.
+	Remember *bool  `json:"remember,omitempty"`
+	Username string `json:"username"`
+}
+
+// DataCredentialSource defines model for DataCredentialSource.
+type DataCredentialSource struct {
+	Classification string `json:"classification"`
+
+	// Credential A person's own sign-in for a source (spec §8.2), never its password.
+	Credential  *DataCredential `json:"credential,omitempty"`
+	Environment string          `json:"environment"`
+	Name        string          `json:"name"`
+	Slug        string          `json:"slug"`
+	Type        DataSourceType  `json:"type"`
+}
+
 // DataGrant defines model for DataGrant.
 type DataGrant struct {
 	ApprovedAt time.Time `json:"approved_at"`
@@ -8015,6 +8047,9 @@ type SnapshotIglooJSONRequestBody SnapshotIglooJSONBody
 // CreateAccessRequestJSONRequestBody defines body for CreateAccessRequest for application/json ContentType.
 type CreateAccessRequestJSONRequestBody CreateAccessRequestJSONBody
 
+// PutMyDataCredentialJSONRequestBody defines body for PutMyDataCredential for application/json ContentType.
+type PutMyDataCredentialJSONRequestBody = DataCredentialDraft
+
 // SaveIglooPresetJSONRequestBody defines body for SaveIglooPreset for application/json ContentType.
 type SaveIglooPresetJSONRequestBody = NewIglooPreset
 
@@ -8626,6 +8661,18 @@ type ServerInterface interface {
 	// WithdrawAccessRequest Withdraw one's own open request.
 	// (POST /api/me/access-requests/{id}/withdraw)
 	WithdrawAccessRequest(w http.ResponseWriter, r *http.Request, id AccessRequestId)
+	// ListMyDataCredentials The data sources that take personal credentials, with the person's own.
+	// (GET /api/me/data-credentials)
+	ListMyDataCredentials(w http.ResponseWriter, r *http.Request)
+	// DeleteMyDataCredential Delete the person's credential for a source.
+	// (DELETE /api/me/data-credentials/{source})
+	DeleteMyDataCredential(w http.ResponseWriter, r *http.Request, source string)
+	// GetMyDataCredential The person's credential for one source, without its password.
+	// (GET /api/me/data-credentials/{source})
+	GetMyDataCredential(w http.ResponseWriter, r *http.Request, source string)
+	// PutMyDataCredential Store the person's own credential for a source.
+	// (PUT /api/me/data-credentials/{source})
+	PutMyDataCredential(w http.ResponseWriter, r *http.Request, source string)
 	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
 	// (GET /api/me/export)
 	ExportMyConfiguration(w http.ResponseWriter, r *http.Request, params ExportMyConfigurationParams)
@@ -16240,6 +16287,98 @@ func (siw *ServerInterfaceWrapper) WithdrawAccessRequest(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// ListMyDataCredentials operation middleware
+func (siw *ServerInterfaceWrapper) ListMyDataCredentials(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyDataCredentials(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteMyDataCredential operation middleware
+func (siw *ServerInterfaceWrapper) DeleteMyDataCredential(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "source" -------------
+	var source string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteMyDataCredential(w, r, source)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMyDataCredential operation middleware
+func (siw *ServerInterfaceWrapper) GetMyDataCredential(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "source" -------------
+	var source string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyDataCredential(w, r, source)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutMyDataCredential operation middleware
+func (siw *ServerInterfaceWrapper) PutMyDataCredential(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "source" -------------
+	var source string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "source", r.PathValue("source"), &source, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "source", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutMyDataCredential(w, r, source)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ExportMyConfiguration operation middleware
 func (siw *ServerInterfaceWrapper) ExportMyConfiguration(w http.ResponseWriter, r *http.Request) {
 
@@ -17411,6 +17550,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/secrets", wrapper.CreatePersonalSecret)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/secrets/{id}", wrapper.DeletePersonalSecret)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/me/secrets/{id}", wrapper.ChangePersonalSecret)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/data-credentials", wrapper.ListMyDataCredentials)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/data-credentials/{source}", wrapper.DeleteMyDataCredential)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/data-credentials/{source}", wrapper.GetMyDataCredential)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/me/data-credentials/{source}", wrapper.PutMyDataCredential)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/data-sources", wrapper.ListMyDataSources)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/data-access-requests", wrapper.ListDataAccessRequests)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/data-access-requests", wrapper.CreateDataAccessRequest)
@@ -32665,6 +32808,230 @@ func (response WithdrawAccessRequest404JSONResponse) VisitWithdrawAccessRequestR
 	return err
 }
 
+type ListMyDataCredentialsRequestObject struct {
+}
+
+type ListMyDataCredentialsResponseObject interface {
+	VisitListMyDataCredentialsResponse(w http.ResponseWriter) error
+}
+
+type ListMyDataCredentials200JSONResponse struct {
+	Sources []DataCredentialSource `json:"sources"`
+}
+
+func (response ListMyDataCredentials200JSONResponse) VisitListMyDataCredentialsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyDataCredentials401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListMyDataCredentials401JSONResponse) VisitListMyDataCredentialsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyDataCredentialRequestObject struct {
+	Source string `json:"source"`
+}
+
+type DeleteMyDataCredentialResponseObject interface {
+	VisitDeleteMyDataCredentialResponse(w http.ResponseWriter) error
+}
+
+type DeleteMyDataCredential204Response struct {
+}
+
+func (response DeleteMyDataCredential204Response) VisitDeleteMyDataCredentialResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteMyDataCredential401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteMyDataCredential401JSONResponse) VisitDeleteMyDataCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteMyDataCredential404JSONResponse Error
+
+func (response DeleteMyDataCredential404JSONResponse) VisitDeleteMyDataCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyDataCredentialRequestObject struct {
+	Source string `json:"source"`
+}
+
+type GetMyDataCredentialResponseObject interface {
+	VisitGetMyDataCredentialResponse(w http.ResponseWriter) error
+}
+
+type GetMyDataCredential200JSONResponse DataCredential
+
+func (response GetMyDataCredential200JSONResponse) VisitGetMyDataCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyDataCredential401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetMyDataCredential401JSONResponse) VisitGetMyDataCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyDataCredential404JSONResponse Error
+
+func (response GetMyDataCredential404JSONResponse) VisitGetMyDataCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyDataCredentialRequestObject struct {
+	Source string `json:"source"`
+	Body   *PutMyDataCredentialJSONRequestBody
+}
+
+type PutMyDataCredentialResponseObject interface {
+	VisitPutMyDataCredentialResponse(w http.ResponseWriter) error
+}
+
+type PutMyDataCredential200JSONResponse DataCredential
+
+func (response PutMyDataCredential200JSONResponse) VisitPutMyDataCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyDataCredential400JSONResponse struct{ ErrorJSONResponse }
+
+func (response PutMyDataCredential400JSONResponse) VisitPutMyDataCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyDataCredential401JSONResponse Error
+
+func (response PutMyDataCredential401JSONResponse) VisitPutMyDataCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyDataCredential403JSONResponse Error
+
+func (response PutMyDataCredential403JSONResponse) VisitPutMyDataCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyDataCredential404JSONResponse Error
+
+func (response PutMyDataCredential404JSONResponse) VisitPutMyDataCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutMyDataCredential422JSONResponse Error
+
+func (response PutMyDataCredential422JSONResponse) VisitPutMyDataCredentialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportMyConfigurationRequestObject struct {
 	Params ExportMyConfigurationParams
 }
@@ -35254,6 +35621,18 @@ type StrictServerInterface interface {
 	// WithdrawAccessRequest Withdraw one's own open request.
 	// (POST /api/me/access-requests/{id}/withdraw)
 	WithdrawAccessRequest(ctx context.Context, request WithdrawAccessRequestRequestObject) (WithdrawAccessRequestResponseObject, error)
+	// ListMyDataCredentials The data sources that take personal credentials, with the person's own.
+	// (GET /api/me/data-credentials)
+	ListMyDataCredentials(ctx context.Context, request ListMyDataCredentialsRequestObject) (ListMyDataCredentialsResponseObject, error)
+	// DeleteMyDataCredential Delete the person's credential for a source.
+	// (DELETE /api/me/data-credentials/{source})
+	DeleteMyDataCredential(ctx context.Context, request DeleteMyDataCredentialRequestObject) (DeleteMyDataCredentialResponseObject, error)
+	// GetMyDataCredential The person's credential for one source, without its password.
+	// (GET /api/me/data-credentials/{source})
+	GetMyDataCredential(ctx context.Context, request GetMyDataCredentialRequestObject) (GetMyDataCredentialResponseObject, error)
+	// PutMyDataCredential Store the person's own credential for a source.
+	// (PUT /api/me/data-credentials/{source})
+	PutMyDataCredential(ctx context.Context, request PutMyDataCredentialRequestObject) (PutMyDataCredentialResponseObject, error)
 	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
 	// (GET /api/me/export)
 	ExportMyConfiguration(ctx context.Context, request ExportMyConfigurationRequestObject) (ExportMyConfigurationResponseObject, error)
@@ -40887,6 +41266,115 @@ func (sh *strictHandler) WithdrawAccessRequest(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(WithdrawAccessRequestResponseObject); ok {
 		if err := validResponse.VisitWithdrawAccessRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyDataCredentials operation middleware
+func (sh *strictHandler) ListMyDataCredentials(w http.ResponseWriter, r *http.Request) {
+	var request ListMyDataCredentialsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyDataCredentials(ctx, request.(ListMyDataCredentialsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyDataCredentials")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyDataCredentialsResponseObject); ok {
+		if err := validResponse.VisitListMyDataCredentialsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteMyDataCredential operation middleware
+func (sh *strictHandler) DeleteMyDataCredential(w http.ResponseWriter, r *http.Request, source string) {
+	var request DeleteMyDataCredentialRequestObject
+
+	request.Source = source
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteMyDataCredential(ctx, request.(DeleteMyDataCredentialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteMyDataCredential")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteMyDataCredentialResponseObject); ok {
+		if err := validResponse.VisitDeleteMyDataCredentialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyDataCredential operation middleware
+func (sh *strictHandler) GetMyDataCredential(w http.ResponseWriter, r *http.Request, source string) {
+	var request GetMyDataCredentialRequestObject
+
+	request.Source = source
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMyDataCredential(ctx, request.(GetMyDataCredentialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyDataCredential")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyDataCredentialResponseObject); ok {
+		if err := validResponse.VisitGetMyDataCredentialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutMyDataCredential operation middleware
+func (sh *strictHandler) PutMyDataCredential(w http.ResponseWriter, r *http.Request, source string) {
+	var request PutMyDataCredentialRequestObject
+
+	request.Source = source
+
+	var body PutMyDataCredentialJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutMyDataCredential(ctx, request.(PutMyDataCredentialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutMyDataCredential")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutMyDataCredentialResponseObject); ok {
+		if err := validResponse.VisitPutMyDataCredentialResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
