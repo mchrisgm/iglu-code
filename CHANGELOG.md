@@ -24,6 +24,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Global search (§29.2): Ctrl+K opens a search box that finds igloos, projects, repositories,
   sites, data sources, people, help, settings and admin objects, showing only what each person may see, and runs
   actions from the keyboard. A search page filters by kind, and results can be pinned.
+- Iglu installs as an app from Chrome or Edge (§29.4). It has a manifest and icons from the
+  igloo mark, a service worker that keeps only the app shell (never API answers or user
+  data), a "You're offline" page, a "New version available" toast with Reload, and it
+  clears its caches on sign-out.
 - The live console (§19.5) shows each igloo's apps, GPUs, browser sessions, data sources
   (PROD in red) and hosted sites as chips, with update-available, blocked-template and
   setup-failed flags and a "has a firm-wide site" filter. Its details panel adds sessions,

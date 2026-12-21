@@ -39,10 +39,7 @@ func DefaultGit() Git {
 		}
 		uid, _ := strconv.ParseUint(dev.Uid, 10, 32)
 		gid, _ := strconv.ParseUint(dev.Gid, 10, 32)
-		if err := os.MkdirAll(work, 0o750); err != nil {
-			return nil, err
-		}
-		if err := os.Chown(work, int(uid), int(gid)); err != nil {
+		if err := ownFolder(work, int(uid), int(gid)); err != nil {
 			return nil, err
 		}
 		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...) //nolint:gosec // argv is built by clone from a checked request

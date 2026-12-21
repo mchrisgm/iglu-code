@@ -23,6 +23,9 @@ import (
 func testFiles(t *testing.T) (Files, *[]string) {
 	t.Helper()
 	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, devHome), 0o750); err != nil { // every igloo has dev's home
+		t.Fatal(err)
+	}
 	var restarted []string
 	return Files{
 		CodeServerConfig: filepath.Join(dir, "etc/iglu/code-server.yaml"), CodeServerUnit: "code-server.service",

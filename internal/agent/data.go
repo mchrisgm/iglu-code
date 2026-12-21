@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -77,18 +77,27 @@ func (s *Server) applyData(w http.ResponseWriter, r *http.Request) {
 func writeData(root string, sources []agentapi.DataSource) error {
 	want := dataFiles(sources)
 	owned := []string{odbcINI, pgService, tnsNames, awsConfig, dataProfile, dataReadme}
-	for _, dir := range []string{mysqlConfDir, dataJSONDir} {
-		names, err := filepath.Glob(filepath.Join(root, dir, "*"))
-		if err != nil {
-			return err
+	names, err := filepath.Glob(filepath.Join(root, mysqlConfDir, "*"))
+	if err != nil {
+		return err
+	}
+	for _, n := range names {
+		if base := filepath.Base(n); strings.HasPrefix(base, "iglu-") && strings.HasSuffix(base, ".cnf") { // not the template's own MySQL settings
+			owned = append(owned, filepath.Join(mysqlConfDir, base))
 		}
-		for _, n := range names {
-			base := filepath.Base(n)
-			if dir == mysqlConfDir && (!strings.HasPrefix(base, "iglu-") || !strings.HasSuffix(base, ".cnf")) {
-				continue // the template's own MySQL settings
-			}
-			owned = append(owned, filepath.Join(dir, base))
-		}
+	}
+	home, err := openHome(root)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = home.Close() }()
+	jsonRel, _ := inHome(dataJSONDir)
+	names, err = fs.Glob(home.FS(), jsonRel+"/*")
+	if err != nil {
+		return err
+	}
+	for _, n := range names {
+		owned = append(owned, filepath.Join(dataJSONDir, filepath.Base(n)))
 	}
 	for p := range want {
 		owned = append(owned, p)
@@ -106,15 +115,20 @@ func writeData(root string, sources []agentapi.DataSource) error {
 	}
 	slices.Sort(owned)
 	for _, p := range slices.Compact(owned) {
-		name := filepath.Join(root, p)
 		content, ok := want[p]
-		if !ok {
-			if _, err := remove(name); err != nil {
-				return err
+		// Files in dev's home go through the home's os.Root (#320).
+		if rel, mine := inHome(p); mine {
+			if !ok {
+				_, err = removeIn(home, rel)
+			} else {
+				_, err = replaceIn(home, rel, []byte(content), 0o644)
 			}
-			continue
+		} else if !ok {
+			_, err = remove(filepath.Join(root, p))
+		} else {
+			_, err = replace(filepath.Join(root, p), []byte(content), 0o644)
 		}
-		if _, err := replace(name, []byte(content), 0o644); err != nil {
+		if err != nil {
 			return err
 		}
 	}
@@ -157,28 +171,6 @@ func cache(root string, sources []agentapi.DataSource) error {
 		return err
 	}
 	return os.Chown(dir, int(owner.Uid), int(owner.Gid))
-}
-
-// devDirs makes the folders under dev's home that the files go in as dev's,
-// so ~/data stays dev's own folder while the files Iglu writes are root's.
-func devDirs(root string, dirs ...string) error {
-	home := filepath.Join(root, "/home/dev")
-	info, err := os.Stat(home)
-	if err != nil {
-		return err
-	}
-	owner := info.Sys().(*syscall.Stat_t)
-	for _, d := range dirs {
-		dir := filepath.Join(home, d)
-		if err := os.Mkdir(dir, 0o755); err == nil { //nolint:gosec // dev's own folders, readable like the home
-			if err := os.Chown(dir, int(owner.Uid), int(owner.Gid)); err != nil {
-				return err
-			}
-		} else if !errors.Is(err, os.ErrExist) {
-			return err
-		}
-	}
-	return nil
 }
 
 // ensureDrivers adds the driver entry of each ODBC driver the sources use to

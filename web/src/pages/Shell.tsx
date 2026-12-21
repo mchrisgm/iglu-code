@@ -15,6 +15,7 @@ import { openOnce, setupWords, type SetupState } from './setupView'
 import { freezeText, type Freeze } from './operationsView'
 import { bannerText, dotLabel, states, type StatusPage } from './statusView'
 import './shell.css'
+import { forgetOffline } from '../pwa'
 import { useLoad } from './useLoad'
 
 /**
@@ -44,7 +45,7 @@ export function Shell() {
 
   const signOut = () =>
     post('/auth/logout').then(
-      () => navigate('/sign-in', { replace: true }),
+      () => forgetOffline().then(() => navigate('/sign-in', { replace: true })),
       () => setSignOutFailed(true),
     )
 

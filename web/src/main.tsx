@@ -1,4 +1,5 @@
 import { UserFirstDayPage } from './pages/FirstDay'
+import { UpdateToast } from './components'
 import '@fontsource-variable/ibm-plex-sans'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -190,6 +191,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
+      <UpdateToast />
     </BrowserRouter>
   </StrictMode>,
 )

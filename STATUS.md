@@ -679,7 +679,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 29h | Admin first-run setup wizard: eight steps, resumable, skippable but flagged, Iglu-checked where it can see (sign-ins, web zone DNS/TLS test, configuration, admins and approvers, template) and confirmed otherwise; "Setup: 6 of 8 done" card on admin pages; starter set as a signed import; demo data registration (D-265, mig 00126) | §29.3 | done |
 | 29i | In-workspace tutorials: VS Code walkthrough (terminal, git, iglu-data, sites, help) ticked by real actions; read-only `~/tutorials` notebooks and R Markdown written by the agent on each start; steps reported through the agent socket to `POST /internal/tutorial-events` (audited) and shown on Learn under "In your igloo" (D-266). Gap: Windows "Start here" shortcut is §12.18, P2 (#321) | §29.3 | done |
 | 29j | The `data-tour` check: every built-in tutorial's targets must be `data-tour` ids in the built web app (`internal/webui`, read from the embedded bundle; fails in CI when the app is not built) as well as in the source (`internal/learning`); closes the last gate of #1 (D-267) | §29.3, §33 | done |
-| 30 | The installable PWA | §29.4 | |
+| 30 | The installable PWA | §29.4 | in review (D-509): manifest with icons from the igloo mark, a service worker that keeps only the app shell (never API answers), the offline page, the new-version toast, caches cleared on sign-out |
 | 31 | P1 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | |
 
 Admin UI for each feature lands in that feature's row.
@@ -690,6 +690,9 @@ Admin UI for each feature lands in that feature's row.
   table here when P1 closes.
 
 ## Known gaps
+
+- Agent hardening ([#320](https://github.com/mchrisgm/iglu-code/issues/320)): fixed on
+  `fix/agent-home-writes` (D-268), waiting for its PR to merge before the P1 close.
 
 - Privacy (§21.1): subject access exports download directly until the download staging
   store (row 15, #300) merges ([#314](https://github.com/mchrisgm/iglu-code/issues/314)).
