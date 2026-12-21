@@ -172,6 +172,13 @@ LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
 ORDER BY i.id;
 
+-- name: IglooDataFilesHash :one
+SELECT data_files_hash FROM igloos WHERE id = @id;
+
+-- name: SetIglooDataFilesHash :exec
+-- The data files the igloo's agent last took; '' sends them again.
+UPDATE igloos SET data_files_hash = @data_files_hash WHERE id = @id;
+
 -- name: DriveAwaited :one
 -- Whether an igloo on the node may be about to bind a data source's drive,
 -- or binds it without having been judged this pass: its mount stays. Only

@@ -642,6 +642,7 @@ type Igloo struct {
 	ShortID              pgtype.Text
 	DeliveredSecrets     []string
 	ProjectID            pgtype.UUID
+	DataFilesHash        string
 	PolicyVersionsJson   []byte
 	WaitAction           pgtype.Text
 	WaitSavePoint        pgtype.Text
