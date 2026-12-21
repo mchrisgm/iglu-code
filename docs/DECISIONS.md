@@ -6965,3 +6965,71 @@ Slice 9g.
   The dashboard keeps polling while anything waits.
 - **The Live console's existing Group filter** covers "filter by group"; nothing new
   was needed there.
+
+
+## D-449: The firm's secret-scanning rules are a global setting (§12.12)
+
+- The spec asks for an admin-editable custom ruleset pushed with config. It is the global
+  setting `hygiene.secret_rules` (Security & monitoring, four-eyes like the rest of that
+  category): a list of rules, each with an id, a description, a Go regular expression
+  (validated as one; gitleaks uses Go's regexp) and optional keywords. A structured list
+  is validated field by field, where a raw TOML text box would not be.
+- Iglu turns it into a gitleaks config with `[extend] useDefault = true`, so the firm's
+  rules add to gitleaks' built-in ones. Strings are written as JSON strings, whose escapes
+  are valid TOML basic-string escapes. Verified with gitleaks 8.30.1: a generated config
+  with a firm rule finds both the firm rule and a built-in AWS key in staged changes, and
+  the JSON report (with `--redact`) carries the rule id, file and line, with the secret
+  replaced by REDACTED.
+
+## D-450: One dispatcher scans commits and pushes for secrets (§12.12)
+
+- The row 23 dispatcher is installed as both `pre-commit` and `pre-push` (a link) and
+  branches on its name. The secret scan runs first: `gitleaks git --pre-commit --staged`
+  for a commit; for a push, `--log-opts=<remote>..<local>`, or `<local> --not --remotes`
+  for a new branch. Verified with gitleaks 8.30.1: a range of clean commits passes, and a
+  new branch with a secret is found, the report naming the commit.
+- The mode (`hygiene.secret_scanning`) and the gitleaks config travel in the existing
+  `POST /hooks/apply` request and hash (`secret_mode`, `secret_rules`); the agent writes
+  `secret-mode` and `gitleaks.toml` beside the code-quality files. The code-quality
+  profile's gitleaks check uses the same config, so both scans apply the firm's rules.
+- A finding is written to the dev-writable spool `/var/spool/iglu-hooks/secrets` as one
+  JSON line with an id, time, hook, outcome, repository (the origin URL without
+  credentials), rule, file, line and commit, built by `jq` from the redacted report's
+  named fields only. gitleaks prints its findings with `--verbose --redact`, so the
+  person sees what and where, never the value.
+- If gitleaks cannot run (missing, a broken config), the hook says so and lets the commit
+  through: the scan is advisory, and a broken scanner should not stop all work.
+
+## D-451: Secret findings reach the audit log through the agent's status (§12.12)
+
+- The agent reads the hook spool's `secrets` file (last 64 KB, the last 200 findings of
+  the last 8 days) and reports it in `Status.secret_events`; the reconciler already pulls
+  status every pass, so no new agent-to-Iglu call or credential is needed.
+- The spool is written by the igloo's user, so Iglu treats each finding as untrusted:
+  every field is checked for shape and length (hook, outcome, an RFC 3339 time, rule,
+  file, line, commit), and a malformed one is dropped.
+- `secret_scan_events (igloo_id, event_id)` remembers which findings were recorded, so
+  a finding the agent repeats on each pass is audited once. Rows older than 30 days are
+  pruned in the reconcile pass (the agent reports only 8 days back).
+- Each new finding is an `igloo.secret_detected` audit event with the owner as actor,
+  `denied` for a block and `success` for a warning, carrying rule, file, line, repo,
+  commit and hook. The anomalies feed (§17, P2) reads these events for repeated blocks.
+- Mock mode: Dev-Standard blocks, Analyst-Notebook warns.
+
+## D-452: Personal secrets are flagged through a per-user gitleaks config on tmpfs (§12.10)
+
+- §12.10 asks the secret scan to flag a personal secret's value if it is committed. The
+  values must not reach the root-owned, world-readable firm config, so the agent writes
+  a second config in `/run/iglu/scan/gitleaks.toml` (tmpfs, folder 0700 and file 0600,
+  owned by `dev`, the same handling as `/run/iglu/personal`) whenever personal secrets
+  are delivered, and removes it when none are.
+- That config is `[extend] path = "/etc/iglu/code-quality/gitleaks.toml"` (the firm's
+  config, which itself extends gitleaks' defaults; checked with gitleaks 8.30.1, all three
+  rule sets fire) plus one rule per value, matched literally (`regexp.QuoteMeta`), id
+  `personal-secret-<name>`. The hooks use it when it is readable, so mode, spool and
+  audit work as for any finding, and the audit names the secret, never its value.
+- `agentapi.Secret.personal` tells the agent which secrets are the owner's; catalogue
+  secrets are not matched (§12.10 names personal secrets only).
+- Short values (under 8 characters) and short lines of file secrets (under 20, and PEM
+  armour lines) are skipped: matching them would block ordinary code. Marked as a
+  shortcut in the code.

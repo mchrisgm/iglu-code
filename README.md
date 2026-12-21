@@ -294,6 +294,12 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `defaults.dialog` | Pre-selected dialog values | advisory |
 <!-- control-table:end -->
 
+Secret scanning is one of the advisory ones: the hooks in the igloo catch a secret before it
+is committed or pushed, but `git commit --no-verify` skips them. Turn on
+[GitHub push protection](https://docs.github.com/en/code-security/secret-scanning/push-protection-for-repositories-and-organizations)
+and Azure DevOps secret scanning (GitHub Advanced Security for Azure DevOps) as the hard
+control. See [Secret scanning](docs/admin/secret-scanning.md).
+
 ## Network limits
 
 Igloos reach the outside only through Iglu's egress proxy, and an igloo gateway that
