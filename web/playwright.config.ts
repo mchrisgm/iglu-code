@@ -24,12 +24,13 @@ export default defineConfig({
   // each flow saves directly. four-eyes.spec.ts turns it on, so it runs alone
   // once every other test is done, and turns it off again.
   // privacy.spec.ts signs in as the only privacy officers, Rita and Quinn, whom
-  // profile.spec.ts signs out everywhere, so it runs once those are done.
+  // profile.spec.ts signs out everywhere, so it runs once those are done,
+  // alongside four-eyes (it changes nothing that change approval governs).
   projects: [
     { name: 'desktop', use: { viewport: { width: 1280, height: 800 } }, testIgnore: ['four-eyes.spec.ts', 'privacy.spec.ts'] },
     { name: 'phone-360', use: { viewport: { width: 360, height: 740 } }, testIgnore: ['four-eyes.spec.ts', 'privacy.spec.ts'] },
     { name: 'four-eyes', use: { viewport: { width: 1280, height: 800 } }, testMatch: 'four-eyes.spec.ts', dependencies: ['desktop', 'phone-360'] },
-    { name: 'privacy-desktop', use: { viewport: { width: 1280, height: 800 } }, testMatch: 'privacy.spec.ts', dependencies: ['four-eyes'] },
-    { name: 'privacy-phone-360', use: { viewport: { width: 360, height: 740 } }, testMatch: 'privacy.spec.ts', dependencies: ['four-eyes'] },
+    { name: 'privacy-desktop', use: { viewport: { width: 1280, height: 800 } }, testMatch: 'privacy.spec.ts', dependencies: ['desktop', 'phone-360'] },
+    { name: 'privacy-phone-360', use: { viewport: { width: 360, height: 740 } }, testMatch: 'privacy.spec.ts', dependencies: ['desktop', 'phone-360'] },
   ],
 })
