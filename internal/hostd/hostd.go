@@ -33,6 +33,8 @@ type Server struct {
 	Root string
 	// Run runs mount and umount (exec outside tests).
 	Run func(ctx context.Context, name string, args ...string) error
+	// Output runs pct config and returns what it printed (Output outside tests).
+	Output func(ctx context.Context, name string, args ...string) ([]byte, error)
 
 	mu sync.Mutex
 }
@@ -46,6 +48,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /mount_source", s.mountSource)
 	mux.HandleFunc("POST /unmount_source", s.unmountSource)
 	mux.HandleFunc("POST /conntrack_flush", s.conntrackFlush)
+	mux.HandleFunc("POST /bind_drives", s.bindDrives)
 	return mux
 }
 

@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -61,8 +62,10 @@ type resolved struct {
 // Deliver checks each of the igloo's attachments now, records any status
 // that changed, and returns what the attached ones may reach. A name that
 // does not resolve, or resolves outside DATA_ALLOWED_CIDRS, puts its source
-// in error rather than opening anything.
-func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string, settings map[string]json.RawMessage) ([]Reach, []Changed, error) {
+// in error rather than opening anything. Drives are the node's to reach
+// (§8.5), so they open no igloo rule; bound names the drives the container
+// has mount points for, and one it lacks says it arrives at the next start.
+func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string, settings map[string]json.RawMessage, bound map[string]bool) ([]Reach, []Changed, error) {
 	attached, err := d.Checker.Access.Attachments(ctx, iglooID)
 	if err != nil || len(attached) == 0 {
 		return nil, nil, err
@@ -88,6 +91,12 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 				status, reason = "error", "Its settings cannot be written to the igloo: "+r.File.Problem()
 			}
 		}
+		if status == "attached" && IsDrive(src.Type) && !bound[src.Slug] {
+			reason = DrivePending
+			if at.Status == "error" && strings.HasPrefix(at.StatusReason, DriveFailed) {
+				status, reason = at.Status, at.StatusReason
+			}
+		}
 		if status == "attached" {
 			reach = append(reach, r)
 		}
@@ -110,6 +119,7 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 // allowed networks.
 func (d *Delivery) reach(ctx context.Context, src Source, allowed []netip.Prefix) (Reach, error) {
 	r := Reach{Slug: src.Slug}
+	drive := IsDrive(src.Type)
 	for _, t := range src.Targets {
 		if t.Proxied {
 			r.Proxied = append(r.Proxied, t)
@@ -124,7 +134,9 @@ func (d *Delivery) reach(ctx context.Context, src Source, allowed []netip.Prefix
 			if !slices.ContainsFunc(allowed, func(p netip.Prefix) bool { return p.Contains(a) }) {
 				return Reach{}, fmt.Errorf("%s resolves to %s, outside the networks data sources may be in", t.Host, a)
 			}
-			r.To = append(r.To, netip.AddrPortFrom(a, uint16(t.Port))) //nolint:gosec // G115: ports are checked to 1-65535
+			if !drive {
+				r.To = append(r.To, netip.AddrPortFrom(a, uint16(t.Port))) //nolint:gosec // G115: ports are checked to 1-65535
+			}
 		}
 	}
 	return r, nil

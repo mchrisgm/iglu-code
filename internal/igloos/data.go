@@ -4,8 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
@@ -53,4 +56,30 @@ func (s *Service) DataCredential(ctx context.Context, iglooID, source, purpose s
 		return datasources.Issue{}, werr
 	}
 	return got, err
+}
+
+// prepareDrives mounts and binds the igloo's attached drives before Proxmox
+// starts its container, which is when mount points apply (spec §8.5).
+func (s *Service) prepareDrives(ctx context.Context, id, owner pgtype.UUID, template string, settings []byte, node string, vmid int) error {
+	if s.Drives == nil {
+		return nil
+	}
+	var stored map[string]json.RawMessage
+	if err := json.Unmarshal(settings, &stored); err != nil {
+		return err
+	}
+	err := s.Drives.Prepare(ctx, datasources.DriveTarget{IglooID: id.String(), Owner: owner.String(), Template: template, Settings: stored, Node: node, VMID: vmid})
+	if err != nil {
+		return fmt.Errorf("its drives could not be prepared: %w", err)
+	}
+	return nil
+}
+
+// releaseDrives unmounts the igloo's own drive mounts once it has stopped.
+// A failure is logged: the mounts are only reachable through the stopped
+// container, and the next start mounts again.
+func (s *Service) releaseDrives(ctx context.Context, ig Igloo) {
+	if err := s.Drives.Release(ctx, ig.Node, ig.ID.String()); err != nil {
+		slog.WarnContext(ctx, "an igloo's drives could not be unmounted", "event", "data.drive_release_failed", "igloo_id", ig.ID.String(), "error", err.Error())
+	}
 }

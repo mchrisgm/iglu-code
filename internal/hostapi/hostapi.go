@@ -71,6 +71,48 @@ type Drive struct {
 	Igloo string `json:"igloo,omitempty"`
 	// Mode is ro or rw.
 	Mode string `json:"mode"`
+	// Sub names a narrower path of the share (§8.1 subpaths) with its own
+	// mount: lower-case letters, digits and hyphens. Empty is the whole share.
+	Sub string `json:"sub,omitempty"`
+}
+
+// DriveMount is where drives appear inside an igloo (spec §8.5).
+const DriveMount = "/mnt/drives"
+
+// Bind is one drive bound into a container at DriveMount/<Name>.
+type Bind struct {
+	Drive
+	// Name is the folder under /mnt/drives: the source slug, then /<sub> for
+	// a subpath.
+	Name string `json:"name"`
+}
+
+// Binds is bind_drives: the drive mount points a container should have.
+// iglu-hostd adds the missing ones and removes the other mount points under
+// /mnt/drives; it leaves every other mount point alone. Proxmox applies them
+// at the container's next start.
+type Binds struct {
+	VMID  int    `json:"vmid"`
+	Binds []Bind `json:"binds"`
+}
+
+// Bound is the answer to bind_drives.
+type Bound struct {
+	Changed bool `json:"changed"`
+}
+
+var bindName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}(/[a-z0-9][a-z0-9-]{0,63})?$`)
+
+// Check says what cannot be used in b, if anything.
+func (b Bind) Check() error {
+	switch {
+	case !bindName.MatchString(b.Name):
+		return errors.New("the name must be the source, or source/subpath, in lower-case letters, digits and hyphens")
+	case strings.Split(b.Name, "/")[0] != b.Source:
+		return errors.New("the name must start with the drive's source")
+	}
+	_, err := b.Path()
+	return err
 }
 
 // MountRequest is mount_source.
@@ -119,12 +161,20 @@ func (d Drive) Path() (string, error) {
 		return "", errors.New("the source must be lower-case letters, digits and hyphens")
 	case d.Mode != "ro" && d.Mode != "rw":
 		return "", errors.New("the mode must be ro or rw")
+	case d.Sub != "" && !slug.MatchString(d.Sub):
+		return "", errors.New("the subpath name must be lower-case letters, digits and hyphens")
+	}
+	sub := ""
+	if d.Sub != "" {
+		sub = "+" + d.Sub // + is in no slug, so the path splits back
+	}
+	switch {
 	case d.Igloo == "":
-		return DrivesRoot + "/shared/" + d.Source + "/" + d.Mode, nil
+		return DrivesRoot + "/shared/" + d.Source + "/" + d.Mode + sub, nil
 	case !igloo.MatchString(d.Igloo):
 		return "", errors.New("the igloo must be its id")
 	}
-	return DrivesRoot + "/igloo-" + d.Igloo + "/" + d.Source, nil
+	return DrivesRoot + "/igloo-" + d.Igloo + "/" + d.Source + sub, nil
 }
 
 // Error is a refusal from iglu-hostd.
@@ -181,6 +231,13 @@ func (c *Client) Mount(ctx context.Context, m MountRequest) (string, error) {
 // Unmount unmounts a drive; one not mounted is fine.
 func (c *Client) Unmount(ctx context.Context, d Drive) error {
 	return c.call(ctx, "unmount_source", d, nil)
+}
+
+// Bind sets the drive mount points of a container and says whether any changed.
+func (c *Client) Bind(ctx context.Context, b Binds) (bool, error) {
+	var out Bound
+	err := c.call(ctx, "bind_drives", b, &out)
+	return out.Changed, err
 }
 
 // FlushFlows ends established flows from an igloo to a target; none to end

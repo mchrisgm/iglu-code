@@ -16,8 +16,9 @@ import (
 // or through a grant (spec §8.3, §8.4).
 type Use struct {
 	Mode, AuthMode string
-	Rule           *Origin // the rule, when the use stands on one
-	Grant          *Grant  // the grant, when the use stands on one
+	Subpaths       []string // the drive paths the rule or grant names; none is the whole share
+	Rule           *Origin  // the rule, when the use stands on one
+	Grant          *Grant   // the grant, when the use stands on one
 }
 
 // Refusal says why an igloo may not use a source: not_entitled, or blocked
@@ -40,7 +41,7 @@ func Choose(src Source, mode string, opts []Option, grants []Grant, g Guardrails
 		u := o.Unmet(ig)
 		if len(u) == 0 {
 			from := o.From
-			return Use{Mode: mode, AuthMode: o.AuthMode, Rule: &from}, nil
+			return Use{Mode: mode, AuthMode: o.AuthMode, Subpaths: o.Subpaths, Rule: &from}, nil
 		}
 		if unmet == nil {
 			unmet = u
@@ -52,7 +53,7 @@ func Choose(src Source, mode string, opts []Option, grants []Grant, g Guardrails
 		}
 		u := grantUnmet(src, gr, opts, g, ig)
 		if len(u) == 0 {
-			return Use{Mode: mode, AuthMode: gr.AuthMode, Grant: &grants[i]}, nil
+			return Use{Mode: mode, AuthMode: gr.AuthMode, Subpaths: gr.Subpaths, Grant: &grants[i]}, nil
 		}
 		if unmet == nil {
 			unmet = u

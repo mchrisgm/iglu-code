@@ -77,13 +77,13 @@ func TestDataIsAttachedToIgloosOnlyAsRulesAndGrantsAllow(t *testing.T) {
 		Resolve: func(_ context.Context, host string) ([]netip.Addr, error) {
 			return []netip.Addr{netip.MustParseAddr("10.20.1.5")}, nil
 		}}
-	reach, changed, err := deliver.Deliver(t.Context(), made.Id.String(), made.OwnerId.String(), "base", nil)
+	reach, changed, err := deliver.Deliver(t.Context(), made.Id.String(), made.OwnerId.String(), "base", nil, nil)
 	if err != nil || len(changed) != 0 || len(reach) != 1 || reach[0].Slug != "trades-uat" || len(reach[0].To) != 1 || reach[0].To[0].String() != "10.20.1.5:5432" {
 		t.Fatalf("delivery = %+v %+v %v", reach, changed, err)
 	}
 	allowed = nil
 	deliver.Resolve = nil // the first answer is still used
-	if reach, changed, err = deliver.Deliver(t.Context(), made.Id.String(), made.OwnerId.String(), "base", nil); err != nil || len(reach) != 0 ||
+	if reach, changed, err = deliver.Deliver(t.Context(), made.Id.String(), made.OwnerId.String(), "base", nil, nil); err != nil || len(reach) != 0 ||
 		len(changed) != 1 || changed[0].To != "error" || !strings.Contains(changed[0].Reason, "outside the networks") {
 		t.Fatalf("outside the allowed networks = %+v %+v %v", reach, changed, err)
 	}
@@ -92,7 +92,7 @@ func TestDataIsAttachedToIgloosOnlyAsRulesAndGrantsAllow(t *testing.T) {
 		t.Errorf("an undeliverable source %+v", got.Attachments[0])
 	}
 	allowed = []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")}
-	if reach, changed, err = deliver.Deliver(t.Context(), made.Id.String(), made.OwnerId.String(), "base", nil); err != nil || len(reach) != 1 ||
+	if reach, changed, err = deliver.Deliver(t.Context(), made.Id.String(), made.OwnerId.String(), "base", nil, nil); err != nil || len(reach) != 1 ||
 		len(changed) != 1 || changed[0].From != "error" || changed[0].To != "attached" {
 		t.Fatalf("back inside = %+v %+v %v", reach, changed, err)
 	}

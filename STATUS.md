@@ -445,6 +445,8 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 6g3 | Broker `entra_token` (refresh token redeemed per source scope, `token_scope` for Snowflake and APIs) and S3 STS `AssumeRole` sessions named after the owner | §8.2, §8.6 | done |
 | 6g4 | Helpers: agent socket relay `POST /v1/data-credential`, `iglu-data` CLI (`env`, `get`, `aws-credentials`, tmpfs cache), `iglu_data` Python module (pyodbc, psycopg, PyMySQL, SQLAlchemy, boto3, Snowflake, Databricks, pandas), shipped in templates | §8.6 | done |
 | 6g5 | Test connection signs in with the service credential (Postgres, S3, HTTP APIs; other types reported as skipped) | §8.1 | done |
+| 6h1 | Iglu's side of `iglu-hostd`: `IGLU_HOSTD_NODES` and the client certificate, an in-memory helper in mock mode, open flows ended when a data rule goes | §8.5, §8.6 | done |
+| 6h2 | Drives: mounted on the node before each start (shared for service accounts, per igloo for personal sign-ins, one per subpath), bound at `/mnt/drives/<slug>` by iglu-hostd `bind_drives`, the igloo's own unmounted at stop; drives open no igloo firewall rule | §8.5 | done |
 | 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |
 | 7a | A change can run inside a caller's transaction, so it can be tried and rolled back, and applied in one piece | §13.1 | merged (#180) |
 | 7b | Change requests: saving proposes, another person approves or rejects, the author withdraws; expiry after 7 days; conflicting requests go stale (D-202) | §13.1 | done (#270) |

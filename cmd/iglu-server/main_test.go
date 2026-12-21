@@ -392,3 +392,23 @@ func TestLoadConfigChecksTheKeyVaultAddress(t *testing.T) {
 		t.Errorf("plain http: %q", problems)
 	}
 }
+
+func TestLoadConfigReadsTheNodeHelpers(t *testing.T) {
+	env := map[string]string{"IGLU_DATABASE_URL": "postgres://iglu@db/iglu", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example", "IGLU_BASE_URL": "https://iglu.firm.example"}
+	if cfg, problems := loadConfig(func(k string) string { return env[k] }); len(problems) != 0 || cfg.hosts != nil {
+		t.Fatalf("without helpers: %q, hosts set %v", problems, cfg.hosts != nil)
+	}
+	env["IGLU_HOSTD_NODES"] = "pve1=10.0.10.11"
+	_, problems := loadConfig(func(k string) string { return env[k] })
+	if len(problems) != 1 || !strings.Contains(problems[0], "IGLU_HOSTD_CA") {
+		t.Errorf("nodes without certificates: %q", problems)
+	}
+	env["IGLU_HOSTD_NODES"] = "pve1=host.example"
+	if _, problems := loadConfig(func(k string) string { return env[k] }); len(problems) == 0 || !strings.Contains(problems[0], "IGLU_HOSTD_NODES") {
+		t.Errorf("a host name: %q", problems)
+	}
+	mock := map[string]string{"IGLU_DATABASE_URL": "postgres://iglu@db/iglu", "IGLU_MOCK": "1"}
+	if cfg, _ := loadConfig(func(k string) string { return mock[k] }); cfg.hosts == nil {
+		t.Error("mock mode has no node helpers")
+	}
+}

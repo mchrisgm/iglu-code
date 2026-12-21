@@ -173,7 +173,9 @@ outside the **data networks**, opens nothing: the Data section shows the
 attachment as an error with the reason. When access ends (detached, expired,
 a rule or condition gone, outside its hours, or the source disabled) the
 rule goes within a minute and the owner is told. Connections already open
-are ended through `iglu-hostd` once it is installed on the nodes.
+are ended through `iglu-hostd` on the igloo's node (see
+[iglu-hostd](iglu-hostd.md#connecting-iglu)); without it they last until they
+close.
 
 Sources reached over HTTPS (Snowflake, Databricks, Azure storage, HTTPS
 APIs) open no firewall rule: the igloo's egress proxy allows their hosts in
@@ -197,3 +199,29 @@ connection files, which never hold a password or token:
 
 The README marks PROD, confidential and restricted sources and shows how to
 connect. Shared drives are listed there and mounted at the next restart.
+
+## Network drives
+
+Igloos cannot mount SMB or NFS drives themselves, so the Proxmox node does it
+through [iglu-hostd](iglu-hostd.md), and Proxmox binds the mount into the
+igloo at `/mnt/drives/<slug>` (spec §8.5). Before each start Iglu:
+
+1. mounts each attached drive on the igloo's node: one shared mount per
+   source and mode (`/srv/iglu/drives/shared/<slug>/<ro|rw>`) for a service
+   account, or the igloo's own mount (`/srv/iglu/drives/igloo-<id>/<slug>`)
+   for a person's own sign-in, so the file server applies their rights;
+2. hands iglu-hostd the sign-in as a credentials file it drops as soon as the
+   mount has been tried, and records the issuance with the purpose `mount`;
+3. sets the container's drive mount points (`ro=1` for read, `backup=0`,
+   `replicate=0`) and removes the ones of drives no longer attached.
+
+A rule or grant that names subpaths gets one mount per subpath, at
+`/mnt/drives/<slug>/<subpath>`; with none, the source's allowed subpaths are
+mounted; with neither, the whole share. A drive that cannot be mounted (a
+missing personal sign-in, a refused password, an unreachable server) is left
+out, the igloo still starts, and its Data section says why until the next
+start. Proxmox applies mount points only at a start, so a drive attached while
+the igloo runs says it appears at the next start; one detached stays until
+then. The igloo's own mounts are unmounted when it stops. Drive traffic goes
+from the node, not the igloo, so drives open no igloo firewall rule: the nodes
+must reach the file servers on TCP 445 (SMB) or 2049 (NFS).

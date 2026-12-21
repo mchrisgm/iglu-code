@@ -6,9 +6,9 @@ for Iglu under `/srv/iglu/drives/`; Proxmox then bind-mounts them into igloos (s
 §8.5). It serves a fixed list of actions to Iglu alone, over mutual TLS, on the
 node's management address, and logs every action to journald.
 
-> Status: the daemon, its certificates, credentials, mounting and conntrack are
-> built. Suspending mounts for data hours windows and Iglu's side (which nodes to
-> call, health checks) arrive in later slices of P1.
+> Status: the daemon, its certificates, credentials, mounting, drive mount
+> points and conntrack are built, and Iglu uses them. Drive health checks and
+> suspending mounts for data hours windows arrive in later slices of P1.
 
 ## Certificates
 
@@ -52,6 +52,22 @@ the binary in `/usr/local/sbin/`, creates `/srv/iglu/drives/`, and starts the
 Allow TCP 8790 from the Iglu servers to each node's management address in the
 Proxmox cluster firewall, and from nowhere else.
 
+## Connecting Iglu
+
+Give the Iglu server the node addresses and its certificate:
+
+```sh
+IGLU_HOSTD_NODES=pve1=10.0.10.11,pve2=10.0.10.12
+IGLU_HOSTD_CA=/etc/iglu/hostd/ca.crt
+IGLU_HOSTD_CERT=/etc/iglu/hostd/iglu.crt
+IGLU_HOSTD_KEY=/etc/iglu/hostd/iglu.key
+```
+
+Names are the Proxmox node names; addresses are the management IPs the node
+certificates were made for. Iglu refuses to start if the certificates cannot
+be read. With no nodes listed, drives cannot be attached and open data
+connections are not ended when access goes. Mock mode uses an in-memory helper.
+
 ## Actions
 
 | Action | What it does |
@@ -61,6 +77,7 @@ Proxmox cluster firewall, and from nowhere else.
 | `drop_credential` | Removes a credentials file; one already gone is fine. |
 | `mount_source` | Mounts an SMB or NFS drive. Iglu names the source, mode (`ro` or `rw`), and for per-user mounts the igloo; iglu-hostd works out the path: `/srv/iglu/drives/shared/<source>/<mode>`, or `/srv/iglu/drives/igloo-<igloo>/<source>`. A drive already mounted there is left as it is. |
 | `unmount_source` | Unmounts a drive and removes its empty mount point; one not mounted is fine. |
+| `bind_drives` | Sets a container's drive mount points: `mpN: <drive path>,mp=/mnt/drives/<name>,ro=<1\|0>,backup=0,replicate=0` through `pct set`, one per drive Iglu names, at the first free `mpN`. Only mounted drives can be bound, and only mount points under `/mnt/drives/` are added or removed; every other mount point stays. Proxmox applies them at the container's next start. |
 | `conntrack_flush` | Ends the established flows from one igloo address to one target address, optionally only one TCP or UDP port, after Iglu removes the firewall rule that allowed them (§8.6). Nothing to end is fine. |
 
 SMB mounts use `vers=` (3.1.1 unless the source allows an older SMB 3), `seal` when

@@ -151,7 +151,11 @@ func (s *Service) wake(ctx context.Context, ig Igloo) error {
 	if n == 0 {
 		return fmt.Errorf("%s changed status, so its work folder was not read", ig.Name)
 	}
-	if err := s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) }); err != nil {
+	err = s.prepareDrives(ctx, ig.ID, ig.OwnerID, ig.TemplateID, ig.SettingsJson, ig.Node, int(ig.Vmid.Int32))
+	if err == nil {
+		err = s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) })
+	}
+	if err != nil {
 		return errors.Join(fmt.Errorf("%s did not start: %w", ig.Name, err), s.settle(ctx, ig, "starting"))
 	}
 	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)

@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -63,8 +64,8 @@ type Reconciler struct {
 	// (spec §8.6); igloos get only the baseline firewall when it is nil.
 	Data *datasources.Delivery
 	// Flush ends the established flows a removed data rule no longer
-	// allows, through iglu-hostd on the igloo's node (§8.6).
-	// shortcut: nil until iglu-hostd is wired in (row 6h); flows already open stay open until then.
+	// allows, through iglu-hostd on the igloo's node (§8.6). Nil when no
+	// node helper is configured: open flows then last until they close.
 	Flush func(ctx context.Context, node string, f hostapi.Flows) error
 	// services is the data addresses igloos reach this pass.
 	services services
@@ -309,21 +310,42 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 			return err
 		}
 	}
-	files, err := r.firewall(ctx, t, settings)
+	have, err := r.svc.pve.Config(ctx, t.Node, int(t.Vmid.Int32))
+	if err != nil {
+		return err
+	}
+	files, err := r.firewall(ctx, t, settings, drivesBound(have))
 	if err != nil {
 		return err
 	}
 	if err := r.dataFiles(ctx, t, agent, files); err != nil {
 		return err
 	}
-	return r.restartNeeded(ctx, t, settings)
+	return r.restartNeeded(ctx, t, settings, have)
+}
+
+// drivesBound names the sources the container has drive mount points for,
+// from its Proxmox configuration (mpN: <host path>,mp=/mnt/drives/<slug>...).
+func drivesBound(have map[string]string) map[string]bool {
+	bound := map[string]bool{}
+	for key, value := range have {
+		if !strings.HasPrefix(key, "mp") {
+			continue
+		}
+		for _, opt := range strings.Split(value, ",") {
+			if name, ok := strings.CutPrefix(opt, "mp="+hostapi.DriveMount+"/"); ok {
+				bound[strings.Split(name, "/")[0]] = true
+			}
+		}
+	}
+	return bound
 }
 
 // firewall keeps the igloo's rules to the baseline plus what its attached
 // data sources may reach, records data attachments whose status changed,
 // and ends the flows of rules it removed. It returns the attached sources
 // for the igloo's connection files, nil when data sources are off.
-func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) ([]agentapi.DataSource, error) {
+func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, settings []byte, bound map[string]bool) ([]agentapi.DataSource, error) {
 	want := network.Baseline(r.network, t.ID)
 	var files []agentapi.DataSource
 	if r.Data != nil {
@@ -331,7 +353,7 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 		if err := json.Unmarshal(settings, &stored); err != nil {
 			return nil, err
 		}
-		reach, changed, err := r.Data.Deliver(ctx, t.ID.String(), t.OwnerID.String(), t.TemplateID, stored)
+		reach, changed, err := r.Data.Deliver(ctx, t.ID.String(), t.OwnerID.String(), t.TemplateID, stored, bound)
 		if err != nil {
 			return nil, fmt.Errorf("data: %w", err)
 		}
@@ -424,12 +446,8 @@ func (r *Reconciler) dataChanged(ctx context.Context, t store.ReconcileTargetsRo
 // restartNeeded tells the owner, once for each new set of limits, that the
 // igloo's cores, memory or docker change at its next restart; a running
 // container is left as it is until then (spec §12.5).
-func (r *Reconciler) restartNeeded(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) error {
+func (r *Reconciler) restartNeeded(ctx context.Context, t store.ReconcileTargetsRow, settings []byte, have map[string]string) error {
 	size, err := readSizes(settings)
-	if err != nil {
-		return err
-	}
-	have, err := r.svc.pve.Config(ctx, t.Node, int(t.Vmid.Int32))
 	if err != nil {
 		return err
 	}

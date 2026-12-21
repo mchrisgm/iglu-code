@@ -38,6 +38,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/github"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/internalapi"
@@ -206,9 +207,42 @@ type config struct {
 	egressBytesPerSecond float64
 	// metrics says who may read /metrics (spec §19.2).
 	metrics api.MetricsAccess
+	// hosts finds each Proxmox node's iglu-hostd (spec §8.5); nil when none
+	// is configured.
+	hosts hostapi.Hosts
+	// hostFake is mock mode's in-memory helper, so its binds reach the
+	// mock Proxmox configuration.
+	hostFake *hostapi.Fake
 	// keyVaultURL is the Key Vault Iglu reads secrets from (spec §12.10);
 	// empty when none is configured.
 	keyVaultURL string
+}
+
+// hostdConfig reads where each node's iglu-hostd listens and the certificates
+// Iglu calls it with (spec §8.5). Mock mode uses an in-memory helper.
+func hostdConfig(cfg *config, getenv func(string) string) []string {
+	if cfg.mock {
+		cfg.hostFake = hostapi.NewFake()
+		cfg.hosts = cfg.hostFake.Hosts()
+		return nil
+	}
+	nodes, err := hostapi.ParseNodes(getenv("IGLU_HOSTD_NODES"))
+	if err != nil {
+		return []string{"IGLU_HOSTD_NODES: " + err.Error() + " (use node=management IP pairs such as pve1=10.0.10.11, separated by commas)"}
+	}
+	if len(nodes) == 0 {
+		return nil
+	}
+	ca, cert, key := getenv("IGLU_HOSTD_CA"), getenv("IGLU_HOSTD_CERT"), getenv("IGLU_HOSTD_KEY")
+	if ca == "" || cert == "" || key == "" {
+		return []string{"IGLU_HOSTD_CA, IGLU_HOSTD_CERT and IGLU_HOSTD_KEY must name ca.crt, iglu.crt and iglu.key from scripts/install-hostd.sh when IGLU_HOSTD_NODES is set"}
+	}
+	pool, pair, err := hostapi.LoadTLS(ca, cert, key)
+	if err != nil {
+		return []string{"iglu-hostd certificates: " + err.Error()}
+	}
+	cfg.hosts = hostapi.Dial(nodes, pool, pair)
+	return nil
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
@@ -321,6 +355,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		}
 		cfg.keyVaultURL = u
 	}
+	problems = append(problems, hostdConfig(&cfg, getenv)...)
 	cfg.metrics.Token = getenv("METRICS_TOKEN")
 	if t := cfg.metrics.Token; t != "" && len(t) < 32 {
 		problems = append(problems, "METRICS_TOKEN must be at least 32 characters (make one with: openssl rand -hex 32)")
@@ -653,6 +688,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			iglooRecords.Data.AWS = mockAWS
 		}
 		dataBroker = iglooRecords.Data
+		if cfg.hosts != nil {
+			iglooRecords.Drives = &datasources.Drives{Hosts: cfg.hosts, Broker: dataBroker}
+			if fake, ok := pve.(*proxmox.Fake); ok && cfg.hostFake != nil {
+				cfg.hostFake.OnBind = mockBinds(fake)
+			}
+		}
 		var pvePool, storage string
 		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
 			return err
@@ -723,6 +764,15 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		reconciler.Data = &datasources.Delivery{Checker: dataCheck, Allowed: dataNetworks(config)}
 		if cfg.mock {
 			reconciler.Data.Resolve = mockResolve
+		}
+		if cfg.hosts != nil {
+			reconciler.Flush = func(ctx context.Context, node string, f hostapi.Flows) error {
+				h, err := cfg.hosts.For(node)
+				if err != nil {
+					return err
+				}
+				return h.FlushFlows(ctx, f)
+			}
 		}
 		ents.Changed = reconciler.Wake
 		if cfg.mock {

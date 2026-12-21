@@ -6148,6 +6148,48 @@ reporting and activity; 6j the admin pages.
   (shortcut: SQL Server, MySQL, Oracle, SMB and Snowflake sign-ins come with
   their drivers, when a deployment asks). A skipped probe does not fail the
   test. Errors keep the server's words, never the secret.
+- **6h1, node helpers are listed, not discovered.** `IGLU_HOSTD_NODES`
+  (`pve1=10.0.10.11,...`) with `IGLU_HOSTD_CA`, `IGLU_HOSTD_CERT` and
+  `IGLU_HOSTD_KEY`. Proxmox's `/cluster/status` gives node IPs, but not
+  always (a single node outside a cluster leaves it out), and it may be the
+  cluster network rather than the management address the node certificate
+  names; the install script already takes the name and address per node, so
+  the same pair is configured once. A host name is refused for the same
+  reason. Half a configuration (nodes without certificates) stops startup.
+- **6h1, `hostapi.Host` is an interface** so mock mode can use an in-memory
+  helper (`hostapi.Fake`, checking requests as the helper does) next to
+  `proxmox.Fake`. With no nodes configured the reconcile loop still removes
+  rules and leaves open flows to close by themselves, as before.
+- **6h2, iglu-hostd binds drives (`bind_drives`).** §8.5's `mpN` bind mounts
+  can be set by `root@pam` only (D-120), so the helper, already root on the
+  node, runs `pct config` and `pct set` for them; it is a seventh action next
+  to §8.5's six. It only binds drives that are mounted under
+  `/srv/iglu/drives`, works the host path out itself, and adds or removes
+  only mount points whose `mp=` is under `/mnt/drives/`, so it cannot expose
+  another host folder or disturb an admin's own mount points. Options are the
+  spec's (`ro`, `backup=0`, `replicate=0`, checked against the pct.conf manual).
+- **6h2, drives are prepared before every start**, in provisioning, Start
+  and a move's copy start: a stop unmounts the igloo's own mounts and removes
+  their mount points, and Proxmox refuses to start a container whose bind
+  source is missing. Each start fetches the sign-in again (recorded with the
+  purpose `mount`), so a changed password or an ended grant takes effect then.
+  A drive that cannot be mounted is left out and the igloo starts; its
+  attachment shows `error` with the reason until the next start.
+- **6h2, subpaths.** One mount per subpath (rule or grant, else the
+  source's allowed subpaths, else the whole share), at
+  `shared/<slug>/<mode>+<sub>` or `igloo-<id>/<slug>+<sub>`, where `<sub>` is
+  the subpath in lower case with other characters as hyphens; `+` is in no
+  slug, so the path splits back. In the igloo it is `/mnt/drives/<slug>/<sub>`.
+  SMB remotes may hold spaces (`mount` takes the remote as its own argument).
+- **6h2, drives open no igloo firewall rule**: the node mounts them, so the
+  igloo never talks SMB or NFS itself. Their host names are still resolved
+  and checked against the data networks.
+- **6h2, what a running igloo does not lose yet.** A drive detached, expired
+  or outside its hours stays bound until the next stop (Proxmox applies mount
+  points at start). Cutting it live needs `suspend_mount`, which waits on
+  checking real CIFS and NFS behaviour (D-153) and comes with hours windows
+  in 6i (shortcut, marked in `Drives.Prepare`). Shared mounts nobody binds
+  are unmounted by the health pass in 6h3.
 
 ## D-408: Patch now (§12.7)
 
