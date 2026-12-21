@@ -100,7 +100,7 @@ func ListenSocket(path string, gid int) (net.Listener, error) {
 		_ = l.Close()
 		return nil, err
 	}
-	if err := os.Chmod(path, 0o660); err != nil {
+	if err := os.Chmod(path, 0o660); err != nil { //nolint:gosec // spec §12.20: the dev group reads the socket
 		_ = l.Close()
 		return nil, err
 	}

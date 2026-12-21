@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/netip"
@@ -33,18 +34,19 @@ func TestEditorsReadWhatIgluSentOnTheSocketAndKeepWorkingCounts(t *testing.T) {
 	hc := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", path)
 	}}}
-	call := func(method, p string) *http.Response {
+	call := func(method, p string) (int, []byte) {
 		req, _ := http.NewRequestWithContext(ctx, method, "http://iglu"+p, nil)
 		resp, err := hc.Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { _ = resp.Body.Close() })
-		return resp
+		defer func() { _ = resp.Body.Close() }()
+		body, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, body
 	}
 
-	if resp := call("GET", "/v1/igloo"); resp.StatusCode != http.StatusServiceUnavailable {
-		t.Errorf("before Iglu sent anything = %d", resp.StatusCode)
+	if code, _ := call("GET", "/v1/igloo"); code != http.StatusServiceUnavailable {
+		t.Errorf("before Iglu sent anything = %d", code)
 	}
 	stop := now.Add(25 * time.Minute)
 	sent := agentapi.EditorInfo{IglooID: "ig-1", Name: "risk-model", Apps: []string{"vscode"}, IdleStopAt: &stop,
@@ -57,21 +59,21 @@ func TestEditorsReadWhatIgluSentOnTheSocketAndKeepWorkingCounts(t *testing.T) {
 		t.Error("the hash differs from Iglu's")
 	}
 	var got agentapi.EditorInfo
-	if resp := call("GET", "/v1/igloo"); resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&got) != nil ||
+	if code, body := call("GET", "/v1/igloo"); code != http.StatusOK || json.Unmarshal(body, &got) != nil ||
 		got.Name != "risk-model" || got.Links.Finish != sent.Links.Finish || !got.IdleStopAt.Equal(stop) {
-		t.Errorf("igloo %d %+v", resp.StatusCode, got)
+		t.Errorf("igloo %d %+v", code, got)
 	}
 	// Nothing with side effects is offered here.
 	for _, p := range []string{"/editor", "/v1/finish", "/apps/apply", "/status"} {
-		if resp := call("POST", p); resp.StatusCode != http.StatusNotFound && resp.StatusCode != http.StatusMethodNotAllowed {
-			t.Errorf("POST %s on the socket = %d", p, resp.StatusCode)
+		if code, _ := call("POST", p); code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
+			t.Errorf("POST %s on the socket = %d", p, code)
 		}
 	}
 	if s.keptWorking() != nil {
 		t.Error("kept working before anyone pressed it")
 	}
-	if resp := call("POST", "/v1/keep-working"); resp.StatusCode != http.StatusNoContent {
-		t.Errorf("keep working = %d", resp.StatusCode)
+	if code, _ := call("POST", "/v1/keep-working"); code != http.StatusNoContent {
+		t.Errorf("keep working = %d", code)
 	}
 	if k := s.keptWorking(); k == nil || !k.Equal(now) {
 		t.Errorf("kept working at %v", k)
