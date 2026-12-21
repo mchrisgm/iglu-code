@@ -528,7 +528,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 23b | Admin page: Settings → Languages, tools & code quality → Code quality profiles | §12.21 | built on the row branch (D-443): Admin → Code quality, with history |
 | 23c | Agent `POST /hooks/apply` and the root-owned commit hook dispatcher: firm profile first (warn or enforce), then the repo's own config | §12.21, §12.12 | done (D-444) |
 | 23d | Templates ship pre-commit, ruff, prettier, nbstripout, pre-commit-hooks, jupyterlab-code-formatter; editor formatters read the firm configs | §12.21 | done (D-445) |
-| 23e | CI templates `ci/github-actions.yml` and `ci/azure-pipelines.yml` | §12.21 | |
+| 23e | CI templates `ci/github-actions.yml` and `ci/azure-pipelines.yml` | §12.21 | done (D-446) |
 | 23f | Weekly per-group report of enforce-mode blocks (counts only); mock seed; config export | §12.21, §13.4, §30 | |
 | 24 | LAN hosting with web names (not the CLI) | §24 | |
 | 25 | Metrics and per-igloo graphs | §19.1–19.4 | done (D-300) |

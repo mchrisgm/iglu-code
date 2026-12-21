@@ -6653,3 +6653,19 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - The tool versions are pinned per template build. Upgrades through the tool catalogue
   (§12.22) use the runtime store's tool entries (`runtimes.Tools`), installed by the agent.
 - Not run on a real Proxmox build from this container (no Proxmox here); shellcheck is clean.
+
+## D-446: CI templates run the commit hook's checks on the pull request's changes (§12.21)
+
+- The firm's files live in the repository under `.iglu/code-quality/`; CI has no Iglu
+  credentials, and the starters (row 18) will write them. The generated config names
+  `/etc/iglu/code-quality/...`, so CI copies the files there (hosted Ubuntu agents on both
+  GitHub and Azure DevOps have passwordless sudo) rather than Iglu keeping a second,
+  path-relative copy of every hook entry.
+- CI runs `git reset --soft <merge-base>` and then plain `pre-commit run`: the whole pull
+  request is staged as one commit, so `gitleaks --staged` and `check-added-large-files`
+  (which only looks at added, staged files) judge exactly what an igloo's commit hook would.
+  `--from-ref/--to-ref` would have skipped both. Verified locally with the generated firm
+  config: a pull request adding an unused import fails ruff check and ruff format; a clean
+  one passes.
+- Tools are installed at the template's pinned versions with the runners' own Python and
+  Node, so only `actions/checkout` (pinned by commit, as in Iglu's own CI) is used.

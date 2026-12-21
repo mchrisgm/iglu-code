@@ -81,3 +81,18 @@ Editors read the same firm files:
   `/etc/iglu/code-quality/ruff.toml` and `prettierrc.json`.
 - JupyterLab (Python flavours): `jupyterlab-code-formatter` formats cells with ruff (fixes,
   then format) and the firm `ruff.toml`.
+
+## Pull request checks
+
+Local hooks are advisory: `git commit --no-verify` skips them. The hard control is the same
+check on pull requests. The Iglu repository ships two templates:
+
+- `ci/github-actions.yml`: copy it to `.github/workflows/code-quality.yml`.
+- `ci/azure-pipelines.yml`: add it as a pipeline and set it as a build validation policy.
+
+Both read the firm's files from `.iglu/code-quality/` in the repository
+(`pre-commit-config.yaml`, `ruff.toml` and `prettierrc.json`, copied from the profile page;
+Iglu's repository starters add them). They install the tool versions the igloo template
+pins, stage the pull request's changes as one commit would, and run the firm's checks the
+way the commit hook does in enforce mode, so secrets and large files are judged on the
+changes and not on the whole history. Branch protection can then require the check.
