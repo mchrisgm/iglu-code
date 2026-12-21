@@ -22,8 +22,9 @@ disk or the node.
    largest of their groups.
 
 Every 10 minutes Iglu writes the backup jobs in Proxmox (Datacenter → Backup) that match:
-one job per schedule and hour of the window, named `iglu-daily-2`, `iglu-weekly-0` and so
-on, holding the igloos that belong there. It changes a job only when its contents change,
+one job per schedule, hour of the window and retention, named like `iglu-daily-2-7-4-3`
+(daily, hour 2, keeping 7 daily, 4 weekly and 3 monthly), holding the igloos that belong
+there. It changes a job only when its contents change,
 and deletes `iglu-*` jobs it no longer needs; it never touches other jobs. A new igloo
 joins a job within 10 minutes. The API token needs the backup storage and `Sys.Modify`
 on `/` (not propagated) to manage the jobs; `scripts/create-pve-token.sh` grants both when
@@ -34,8 +35,8 @@ Listing, restoring and removing backups need `VM.Backup` on the igloos and
 refuse: it lists no backups. A token made before the script granted it needs the script
 run again, with the same arguments.
 
-Jobs back up in `snapshot` mode, keep the retention as Proxmox prune settings (the
-largest across the job's igloos; one backup when none is set), and leave out
+Jobs back up in `snapshot` mode, keep the retention as Proxmox prune settings (each
+igloo keeps what its owner's policy says; one backup when none is set), and leave out
 `/var/lib/iglu` and `/run/iglu`, which hold the agent's credentials. Bind mounts, such as
 network drives, are never in a backup. Quarantined igloos are not backed up.
 

@@ -19,9 +19,9 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// Igloo backups (spec §15.3): one vzdump job per schedule class and hour of
-// the backup window, named iglu-<class>-<hour>, kept in step with who may
-// have backups by SyncBackupJobs.
+// Igloo backups (spec §15.3): one vzdump job per schedule class, hour of the
+// backup window and retention, named iglu-<class>-<hour>-<daily>-<weekly>-
+// <monthly>, kept in step with who may have backups by SyncBackupJobs.
 const backupJobPrefix = "iglu-"
 
 // backupExcludes are left out of every igloo backup: the agent's
@@ -37,8 +37,8 @@ type retention struct {
 	Monthly int `json:"keep_monthly"`
 }
 
-// prune is the job's prune-backups: the most any igloo in it may keep, and
-// at least the newest backup.
+// prune is the job's prune-backups: what its igloos keep, and at least the
+// newest backup.
 func (r retention) prune() string {
 	if r.Daily == 0 && r.Weekly == 0 && r.Monthly == 0 {
 		return "keep-last=1"
@@ -84,8 +84,8 @@ type backupJob struct {
 }
 
 // SyncBackupJobs makes the cluster's iglu-* backup jobs name exactly the
-// igloos whose owners' policy asks for backups, each with the most
-// retention any of them may have. With no backup storage set it removes
+// igloos whose owners' policy asks for backups, each in a job with its
+// owner's retention. With no backup storage set it removes
 // them all. It changes a job only when what it would ask for differs.
 func (s *Service) SyncBackupJobs(ctx context.Context) error {
 	storage, span := "", "01:00-05:00"
@@ -126,14 +126,14 @@ func (s *Service) SyncBackupJobs(ctx context.Context) error {
 				continue
 			}
 			slot := int(r.Vmid) % hours // spread over the window by container id
-			id := fmt.Sprintf("%s%s-%d", backupJobPrefix, p.schedule, slot)
+			// One job prunes every guest it holds alike, so retention is in its name.
+			id := fmt.Sprintf("%s%s-%d-%d-%d-%d", backupJobPrefix, p.schedule, slot, p.keep.Daily, p.keep.Weekly, p.keep.Monthly)
 			j := want[id]
 			if j == nil {
-				j = &backupJob{at: (start + 60*slot) % (24 * 60)}
+				j = &backupJob{at: (start + 60*slot) % (24 * 60), keep: p.keep}
 				want[id] = j
 			}
 			j.vmids = append(j.vmids, int(r.Vmid))
-			j.keep = retention{max(j.keep.Daily, p.keep.Daily), max(j.keep.Weekly, p.keep.Weekly), max(j.keep.Monthly, p.keep.Monthly)}
 		}
 	}
 	have, err := s.pve.BackupJobs(ctx)
