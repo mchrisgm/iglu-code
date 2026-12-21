@@ -917,6 +917,33 @@ Each attempt a barrier stopped (migration `00109`): `barrier_id`, `actor_id`,
 `other_id`, `purpose` and `created_at`, for the barriers page's last 30 days and the
 anomaly rule.
 
+## Operations
+
+### `ops_freezes`
+
+Freezes (migration `00203`, spec §15.1, D-324). `scope` is `all`, `groups` or `templates`,
+with group or template ids in `targets` (empty for all). `message` and `eta` are shown to
+everyone signed in; `reason` is for admins. `starts_at` may be in the future, for a
+scheduled freeze. `stop_id` names the emergency stop that left it on. Lifting sets
+`lifted_at` and `lifted_by`; rows are kept. Migration `00204` adds the scope `users`, for
+the freeze a stop by users or tag leaves on the people it reached.
+
+### `ops_stops` and `ops_stop_items`
+
+Emergency stops (migration `00204`, spec §15.1, D-325). A stop has a `scope` (`all`,
+`groups`, `templates`, `users` or `tag`), its `targets`, a `mode` (`save_and_stop`,
+`hard_stop` or `network_cut`), a reason, who made it (none from the host tool) and
+`finished_at` once every item has an outcome. Each item is one igloo, `pending` until it
+is `done`, `failed` (with `error`) or `skipped`.
+
+`igloos.network_cut_at` (same migration) is set while an igloo's network is cut; the
+reconciler then keeps the cut firewall in place of the baseline.
+
+`igloos.quarantine_json` holds a quarantine (spec §15.2): `reason`, `by`, `at`, `was`
+(the status before), `snapshots` (the forensic save points), `secrets_cleared`,
+`problems` and `quota_excluded`. Release clears it with `network_cut_at`; the
+`legal_hold` column stays until a second admin approves its removal.
+
 ## Internal
 
 ### `first_start_imports`

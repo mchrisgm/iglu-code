@@ -157,7 +157,8 @@ WHERE id = @id AND version = @version;
 SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent_control_sealed, i.settings_json, i.settings_hash,
        i.created_at, i.status_at, i.last_active_at, u.status AS owner_status, i.policy_versions_json,
        i.name, i.template_id, i.template_version, i.apps_json,
-       (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at
+       (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at,
+       (i.network_cut_at IS NOT NULL)::boolean AS network_cut
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
@@ -247,7 +248,8 @@ SELECT pg_advisory_xact_lock(hashtextextended('igloos.create:' || @owner_id::tex
 -- name: CountIgloosOf :one
 -- How many igloos a person has (pull request igloos count separately), and
 -- how many of them are running, on their way to running, or waiting to.
-SELECT count(*) FILTER (WHERE kind = 'normal') AS total,
+-- A quarantined igloo still counts, unless an admin excluded it (§15.2).
+SELECT count(*) FILTER (WHERE kind = 'normal' AND NOT COALESCE((quarantine_json->>'quota_excluded')::boolean, false)) AS total,
        count(*) FILTER (WHERE status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') OR wait_action IS NOT NULL) AS running
 FROM igloos WHERE owner_id = @owner_id;
 
@@ -336,6 +338,52 @@ UPDATE templates t SET vuln_summary_json = @summary, scanned_at = now(),
 FROM (SELECT status FROM templates WHERE id = @id AND version = @version FOR UPDATE) was
 WHERE t.id = @id AND t.version = @version
 RETURNING was.status AS was;
+
+-- name: CutIglooNetwork :one
+-- Marks an igloo's network cut (spec §15), so the reconciler keeps the cut
+-- firewall; returns whether it was already cut.
+UPDATE igloos SET network_cut_at = COALESCE(network_cut_at, now()) WHERE id = @id
+RETURNING (network_cut_at < now())::boolean AS was_cut;
+
+-- name: RestoreIglooNetwork :execrows
+-- Ends a network cut; the reconciler puts the baseline back.
+UPDATE igloos SET network_cut_at = NULL WHERE id = @id AND network_cut_at IS NOT NULL;
+
+-- name: QuarantineIgloo :one
+-- Ends a quarantine's steps (spec §15.2): legal hold on, the record of what
+-- was done, and the status last. Only from a status that is not moving.
+UPDATE igloos SET status = 'quarantined', status_at = now(), status_detail = 'Under review by IT', legal_hold = true, quarantine_json = @quarantine_json
+WHERE id = @id AND status = @expected_status
+RETURNING *;
+
+-- name: ReleaseIgloo :execrows
+-- Releases a quarantined igloo to saved (spec §15.2: never straight back to
+-- running). Its legal hold stays until it is removed.
+UPDATE igloos SET status = 'saved', status_at = now(), status_detail = '', quarantine_json = '{}', network_cut_at = NULL
+WHERE id = @id AND status = 'quarantined';
+
+-- name: SetQuarantineJSON :execrows
+UPDATE igloos SET quarantine_json = @quarantine_json WHERE id = @id AND status = 'quarantined';
+
+-- name: SetLegalHold :execrows
+UPDATE igloos SET legal_hold = @legal_hold WHERE id = @id AND legal_hold <> @legal_hold;
+
+-- name: Quarantined :many
+-- Quarantined igloos, newest first, for the admin list.
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.legal_hold, i.quarantine_json, i.status_at
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.status = 'quarantined' ORDER BY i.status_at DESC;
+
+-- name: RotateAgentTokens :execrows
+UPDATE igloos SET agent_token_hash = @token_hash, agent_control_sealed = @control_sealed
+WHERE id = @id AND agent_control_sealed = @was;
+
+-- name: RevokeAgentToken :exec
+UPDATE igloos SET agent_token_hash = @token_hash WHERE id = @id AND agent_token_hash IS NOT NULL;
+
+-- name: IglooEventsAll :many
+-- Every event of one igloo, oldest first, for a forensic bundle.
+SELECT id, ts, kind, data_json FROM igloo_events WHERE igloo_id = @igloo_id ORDER BY id;
 
 -- name: IglooOfAgent :one
 -- The igloo whose agent calls from @ip with the token whose hash is

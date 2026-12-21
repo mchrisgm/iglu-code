@@ -77,6 +77,9 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 	if err != nil {
 		return Igloo{}, err
 	}
+	if err := s.frozen(ctx, owner, n.Template); err != nil {
+		return Igloo{}, err
+	}
 	var apps []string
 	if raw, ok := n.Settings["workspace.apps"]; ok && json.Unmarshal(raw, &apps) == nil {
 		for _, a := range apps {

@@ -81,6 +81,10 @@ func (k *Keys) Current(ctx context.Context) (Key, error) {
 	return Key{ID: row.ID, Public: private.Public().(ed25519.PublicKey), private: private}, nil
 }
 
+// Sign signs data with the key (Ed25519). Forensic bundles share the key
+// that signs configuration bundles (D-328).
+func (k Key) Sign(data []byte) []byte { return ed25519.Sign(k.private, data) }
+
 func (k *Keys) create(ctx context.Context, q *store.Queries) error {
 	public, private, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {

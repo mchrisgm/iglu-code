@@ -5752,6 +5752,77 @@ Slice 8h.
 - **Sessions, data attachments, hosted sites and the remaining row actions** wait for
   the rows that build those features (26c3 in STATUS.md).
 
+## D-324: freezes (§15.1)
+
+- **Row 14 is built on one branch** in slices: 14a freezes, 14b the emergency stop,
+  14c `iglu-admin emergency-stop`, 14d quarantine, 14e agent tokens, 14f the forensic
+  bundle and file viewer. Jobs (§23) do not exist yet, so freezing jobs and freezing
+  running jobs on quarantine come with them.
+- **A freeze is a row in `ops_freezes`**, scope `all`, `groups` or `templates` with
+  their ids, a public one-line message, an optional ETA, a start (now or later, so it
+  can be scheduled) and a reason for the audit log. Several can be open at once, for
+  example a scheduled one and one an emergency stop left on. Lifting sets
+  `lifted_at`; nothing is deleted.
+- **What it blocks**: `igloos.Create` and `startable` (Start and Resume, which is a
+  Start from `saved`) refuse with 409 `frozen` and the message. A group freeze covers
+  members of the group and of groups below it, the same reach policies have. Running
+  igloos are left alone.
+- **Who sees it**: everyone signed in (`GET /api/freezes`, without targets or
+  reasons) as a banner, and the status page shows Workspaces as `maintenance` with
+  the message while any freeze is in force, unless something worse is already true.
+- **`ops.freeze` without a change request** (listed in `ungoverned`): it is an urgent
+  control that grants nothing. Step-up applies as for every admin change. Audited as
+  `ops.freeze` and `ops.freeze_lift`. The routes are §26's: `POST /api/admin/freeze`
+  creates, `GET` the same path lists, `POST /api/admin/freeze/{id}/lift` lifts.
+- **Waiting requests.** A create, start or resume waiting for team capacity (§5.8) is
+  checked against freezes again when its turn comes; a freeze in force then ends the wait
+  with its message, as it would have refused the request.
+
+## D-325: the emergency stop (§15.1)
+
+- **A stop is a row in `ops_stops` with one `ops_stop_items` row per igloo** that has a
+  container in scope (not queued, creating, deleting or archived). Items move from
+  `pending` to `done`, `failed` (with the error) or `skipped` (nothing to do, such as a
+  stop mode on an igloo that is not running). The counts are the live progress; the
+  page asks `GET /api/admin/emergency-stop/{id}` every two seconds.
+- **Scopes**: all, groups (members and members of groups below, as for freezes),
+  templates, users, or one Proxmox tag (`proxmox.Tagged` reads `/cluster/resources`).
+- **Ten at a time**: a pool of `ops.StopBatch` = 10 workers, each igloo bounded by ten
+  minutes. An igloo busy with another action is waited for, every two seconds, then
+  stopped. A stop a restart interrupted is resumed at startup after recovery.
+- **Modes** use the igloo's own actions, so status, events and audit stay as for any
+  action. `save_and_stop` is `Park` with the reason "emergency stop": a graceful
+  shutdown, then the autosave of the stopped disk (the same save as the spec's "autosave
+  then stop", taken when nothing writes to it), ending `saved`. `hard_stop` is the new
+  action `igloo.hard_stop`: Proxmox `POST …/status/stop` with `overrule-shutdown=1`
+  (verified against the Proxmox VE API viewer and the pve-devel patch adding the
+  parameter), ending `stopped`. `network_cut` sets `igloos.network_cut_at` and applies
+  `network.Cut`: policy DROP both ways with one rule, Iglu's address to the agent port
+  8081. The reconciler keeps the cut while the column is set; `POST
+  …/{id}/restore-network` (with a reason) clears it and the next pass puts the
+  baseline back. Quarantine will reuse the column.
+- **Confirmation**: `STOP ALL` for all, the tag, the one target's name, or
+  `STOP <n> GROUPS|TEMPLATES|USERS` for several, so the phrase is short but names what
+  is stopped. `POST /api/admin/emergency-stop/preview` gives the phrase and the counts
+  of igloos and people before anything happens.
+- **The freeze stays on**: the stop inserts a freeze with its id over the same scope; a
+  stop by users or tag freezes the people it reached (new freeze scope `users`). A
+  `users` freeze shows its banner only to those people and does not put the status
+  page into maintenance.
+- **Telling owners**: one notice of the new critical kind `igloo.emergency_stop` to each
+  owner reached, worded by mode. It names no reason: the reason is for the audit log.
+- **Audit**: one `ops.emergency_stop` event (scope, targets, mode, reason, count), and
+  each igloo's own action record carries `stop_id`, which makes them its children.
+- **`iglu-admin emergency-stop`** builds the same services from the database, the stored
+  `cluster.*` and `network.*` settings and `IGLU_PVE_TOKEN_SECRET`, and runs the stop in
+  the foreground. Its audit event has no actor and carries `via` and `host`, as
+  `break_glass.*` does. If the server restarts while the tool runs, both may work on the
+  same pending igloos; an item is finished only once, and stopping an igloo twice does
+  nothing the second time.
+- **Not yet**: hosted sites, tunnels and SSH gateway sessions (§24, §12.19) do not exist;
+  a stopped igloo ends them all, and a cut one cannot carry their traffic. When they
+  land they must also end them on a stop, as §15.1 and §24 say.
+
 ## D-400: template versions, slices and the status API (§12.7)
 
 Ids D-400 to D-499 and migrations 00300 to 00399 belong to the thread building P1
@@ -6527,6 +6598,104 @@ Slice 9g.
   checked against keys pinned in Iglu, so a mirror cannot substitute an artifact
   without failing verification, except R (no published checksum; the admin supplies one).
 
+
+## D-326: quarantine, release, destroy and legal hold (§15.2)
+
+- **Who may quarantine.** §15.2 names security, helpdesk or admin; the role table gives
+  `igloos.quarantine` to security and admin only. Both hold: quarantining one igloo, or
+  all of a person's, and reading the list also accept `igloos.control` (helpdesk).
+  Release, destroy and the quota exclusion stay `igloos.quarantine`, as §15.2 says
+  ("security or admin"). The `{igloo}` path value scopes the check like `{user}`.
+- **Order of effects, and what is not built yet.** The network cut (the emergency stop's
+  `network.Cut`: one rule in, from Iglu to the agent port) and the egress refusal
+  (`EgressIgloo` skips cut igloos) come first, then the secrets are emptied on tmpfs,
+  the `forensic-<ts>` save point is taken live and, when asked, a second one after a
+  stop. Legal hold and status `quarantined` are set together in one CAS. The credential
+  broker, sites, tunnels, SSH, shares, data credentials and jobs do not exist yet: their
+  rows will check the igloo's status when they land (each owner row's follow-up). A step
+  that fails is kept in `problems` and the quarantine holds anyway: stopping half way
+  would leave the igloo open.
+- **Release** restores to saved, never running: a running igloo is stopped first. It
+  keeps the forensic save points (legal hold stays until removed). The new agent token
+  is issued by the next start, as every start does (D-327), before anything else talks
+  to the agent; a saved igloo has no running agent to give it to sooner.
+- **Removing a legal hold always waits for a second admin.** The governed operation has
+  `always`: it is four-eyes even where change approval is off or in bootstrap, and it can
+  never be an emergency change (403), so destroy can't skip the second person.
+- **Quota.** A quarantined igloo counts toward its owner's `max_igloos` unless security
+  excludes it (`quarantine_json.quota_excluded`); it never counts as running.
+- **Owner view.** The card and the igloo page show "This igloo is under review by IT";
+  open, start, edit, save points and delete are hidden, and the server refuses them
+  because no action runs from `quarantined` except destroy.
+- **Where admins act.** Quarantine one igloo from its row in the live console's drawer;
+  the Operations page lists the quarantined igloos with release, hold, quota and destroy
+  controls, and quarantines all of one person's igloos.
+
+## D-327: agent token rotation and revocation (§12.3, D-122)
+
+- **Rotated on every start.** §12.3 rotates the tokens "on every resume". Every start
+  (start, resume, restart, restore) asks `/status`, then sends `POST /rotate` with a new
+  agent token and control token over the channel the old control token authenticates,
+  and dials again with the new one before the config and secrets go. Both tokens are
+  new: rotating only the agent token would leave the control token, the one that opens
+  the agent, valid for the igloo's whole life.
+- **Neither side is stranded.** Iglu writes the new hash and sealed control token in a
+  transaction (a CAS on the old sealed value, so `rotate-keys` cannot race it) and
+  commits only after the agent answers 204. The agent writes the token, then the
+  control hash, then swaps its in-memory hash under a lock: a crash before the swap
+  leaves the old pair on both sides. If the commit itself fails after the agent took
+  the new pair, Iglu cannot reach it again and says so: rebuild the igloo.
+- **Revoked on quarantine** by replacing the agent token's hash with the hash of a token
+  nobody holds. The control token stays, because a quarantined igloo keeps agent access
+  (§15.2 step 1) for the secrets wipe and the forensic work; the next start after a
+  release issues a fresh pair. Iglu's internal listener finds the calling igloo by
+  this hash (`IglooOfAgent`), so a revoked agent's calls to Iglu are refused.
+- **The mock agent** accepts any rotation (spec §30).
+
+## D-328: the forensic bundle (§15.2)
+
+- **`IGLU_FORENSIC_EXPORT_PATH`**, the spec's `FORENSIC_EXPORT_PATH` with the prefix every
+  Iglu variable carries. Unset outside mock mode, exports are refused with 409
+  `exports_off`; mock mode writes to a folder in the temporary directory so `make demo`
+  can export. The folder is made 0700 and each tar 0600, written under a temporary name
+  and renamed. The encrypted-volume check of §31 (`ENCRYPTED_PATHS` from the host check)
+  is not built yet; it lands with the host check and covers this path and the download
+  staging store together. Until then the README tells operators to use an encrypted
+  volume.
+- **Only for quarantined igloos.** The bundle is the investigation step of a quarantine;
+  anything else is a 409 `not_quarantined`. It needs `forensics.export` (security) for
+  the igloo's owner, not `igloos.control`: helpdesk may quarantine but not take evidence.
+- **One key.** The manifest is signed with the Ed25519 key that signs configuration
+  bundles (`configio`, in Key Vault when `configio.signing_key_ref` is set), and carries
+  its id and public key. A second key would add a rotation story for no gain.
+- **What goes in** (as JSON files): the igloo and its settings and quarantine record, its
+  save points (the forensic snapshot references), every `igloo_events` row (the settings
+  history), every audit event about it (egress denials among them), its `egress_usage`
+  rows, and the egress proxy's recent decisions about it from the in-memory ring
+  (`shortcut:` only what the ring still holds). Command events, alerts and job logs do
+  not exist yet and are named in `not_included` with the reason; each joins the bundle
+  with its feature. Command events will need the exporter to hold `command_auditor`.
+- **Synchronous.** The bundle is a few database reads and one Proxmox call, so the
+  answer waits for the file and returns its path, size and SHA-256, which also go in
+  the audit event.
+
+## D-329: security's read-only file viewer (§15.2)
+
+- **Through the agent, confined by `os.Root`.** The agent's `GET /files` and `GET /file`
+  open the dev user's home (the work folder's parent, so dotfiles such as shell history
+  are in reach) as an `os.Root`, which refuses `..`, absolute paths and symbolic links
+  that leave it. Links are listed as links and never followed; only regular files are
+  read.
+- **Shown, never handed over.** A file read returns its first 128 KiB as text when it is
+  UTF-8 without NUL bytes, otherwise only `binary: true`. There is no download: the
+  evidence leaves only as the forensic bundle, on the host. 128 KiB keeps the JSON (at
+  most six bytes per byte) inside the agent client's 1 MiB answer limit.
+- **Who and when.** `forensics.export` (security), quarantined igloos only. Each file
+  opened is audited (`igloo.file_view`, with the path); folder listings are not, as for
+  the share viewer's "per file opened".
+- `shortcut:` a quarantine that stopped the igloo has no viewer (409 `unreachable`); its
+  files are in the forensic save points. A host-side reader of the stopped disk
+  (iglu-hostd) would lift that.
 ## D-432: Which workspace apps an igloo runs (§12.15)
 
 - **Templates record their apps** in `templates.apps`, taken from the build manifest's

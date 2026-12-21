@@ -1,0 +1,119 @@
+# Operations: freezes and the emergency stop
+
+Admin → Operations holds the controls of spec §15.1. Everything on the page is audited,
+and every change needs a sign-in from the last few minutes.
+
+## Freezes
+
+A freeze stops igloos in its scope from being created, started or resumed. Running
+igloos carry on. Use it for maintenance. It needs `ops.freeze`.
+
+- **Scope**: everyone, chosen groups (their members and members of groups below), or
+  chosen templates.
+- **Message** (one line, at most 280 characters) is shown to everyone signed in as a
+  banner and on the status page, with the expected end if you give one.
+- **Start**: leave it empty to freeze now, or pick a time to schedule it.
+- **Reason** goes to the audit log (`ops.freeze`).
+
+Lift a freeze, or cancel a scheduled one, from the list (`ops.freeze_lift`). Someone who
+tries to start an igloo while frozen is refused with the message.
+
+## Emergency stop
+
+An emergency stop reaches every igloo with a container in its scope. It needs
+`ops.emergency_stop` (the `admin` and `security` roles have it).
+
+1. Choose the **scope**: every igloo, chosen groups, chosen templates, chosen people, or
+   a Proxmox tag on the containers.
+2. Choose the **mode**:
+   - **Save and stop** takes a save point and shuts each running igloo down; it ends
+     saved, and the owner can resume it once the freeze is lifted.
+   - **Stop at once** stops each running igloo immediately. Unsaved work is lost.
+   - **Cut the network** blocks all traffic but Iglu's own access to the agent. Igloos
+     keep running, so they can be investigated.
+3. Give a **reason** and press **Review the stop**. Iglu says how many igloos and people
+   the stop reaches and what to type: `STOP ALL`, the tag, the one target's name, or
+   `STOP 3 GROUPS` (and so on) for several.
+4. Type the phrase and press the mode's button.
+
+The stop works on ten igloos at a time. The page shows done, failed and remaining as it
+goes, and lists any igloo that failed with the error. An igloo busy with another action
+is waited for. If Iglu restarts during a stop, it carries on afterwards.
+
+After a stop:
+
+- **A freeze stays on** over the same scope (for people or a tag, over the people it
+  reached) until you lift it under Freezes.
+- **Each owner is told** with a notice they cannot mute. It does not include your reason.
+- **The audit log** has one `ops.emergency_stop` event, and each igloo's own record
+  (`igloo.park`, `igloo.hard_stop` or `igloo.network_cut`) names the stop.
+- **A network cut lasts** until you press **Restore network** on the stop, with a reason
+  (`ops.emergency_stop_restore`). The reconciler puts each igloo's normal firewall back
+  within a minute.
+
+### From the host
+
+When the web UI is down, run the stop on the Iglu host. It uses the database and
+Proxmox directly, and needs `IGLU_DATABASE_URL`, `IGLU_ENC_KEYS` and
+`IGLU_PVE_TOKEN_SECRET`, as the server does:
+
+```sh
+iglu-admin emergency-stop --scope all --mode hard_stop --reason "Ransomware on a laptop"
+```
+
+`--target` names a group, template or user id, or the tag; repeat it for several. The
+tool says what the stop reaches and asks for the same phrase as the page, on stdin;
+`--yes` skips that for scripts. It prints the progress every two seconds and exits 1 if
+any igloo failed. The stop, its freeze and its audit event (with `via: iglu-admin` and
+the host name, and no actor) are the same as from the page.
+
+The API is `POST /api/admin/emergency-stop/preview`, `POST /api/admin/emergency-stop`,
+`GET /api/admin/emergency-stop/{id}` and `POST /api/admin/emergency-stop/{id}/restore-network`.
+
+## Quarantine
+
+Quarantine takes an igloo out of use while security looks at it. Security, helpdesk
+(`igloos.control`) or an admin quarantines one igloo from its row in the live console
+(**Quarantine** in the drawer), or every igloo of one person from **Operations →
+Quarantine a person's igloos**. A reason is required. In order, Iglu:
+
+1. cuts its network to everything but Iglu's agent, and refuses its egress;
+2. empties its secrets from tmpfs;
+3. takes a `forensic-<time>` save point while it runs, and, if you ticked the box,
+   stops it and takes a second one;
+4. puts it on legal hold and marks it **Quarantined**.
+
+A step that fails is listed on the igloo's row and in the audit event; the quarantine
+holds anyway. The owner sees "This igloo is under review by IT" and can't open, start,
+delete or share it. It still counts toward their igloo limit unless you choose
+**Exclude from quota**.
+
+**Release** (security or admin, with a reason) makes the igloo saved, never running,
+issues it a new agent token and keeps the forensic save points. **Destroy** deletes it,
+and appears only once the legal hold is gone: **Remove legal hold** always waits for a
+second admin's approval, even when change approval is off, and can't be an emergency
+change.
+
+**Files** (`forensics.export`) opens a read-only viewer of the igloo's home folder,
+read through its agent. Folders list up to 2,000 entries; symbolic links are shown and
+never followed; a file shows its first 128 KB as text, or only that it is binary. Nothing
+can be downloaded or changed, and each file opened is audited as `igloo.file_view`. The
+igloo must be running: if the quarantine stopped it, its files are in the forensic save
+points.
+
+**Forensic bundle** (`forensics.export`, with a reason) writes a tar on the Iglu host in
+`IGLU_FORENSIC_EXPORT_PATH`, never to the browser. It holds `manifest.json` (the SHA-256
+of every file, the exporter, the reason and the signing key), `manifest.sig` (its
+Ed25519 signature, base64, by the key that signs configuration bundles), and
+`igloo.json` (settings and quarantine record), `save-points.json` (the forensic
+snapshot references), `events.json` (its history, settings edits included),
+`audit.json` (its audit events, egress denials among them), `egress.json` (allowed
+egress per host and minute) and `connections.json` (the proxy's recent decisions for
+it). The manifest's `not_included` names what the spec lists that this Iglu cannot add
+yet: command events, alerts and job logs. To check a bundle, verify `manifest.sig`
+against `public_key` and compare each file's SHA-256 with the manifest.
+
+The API is `GET /api/admin/igloos/{id}/files?path=`, `GET /api/admin/igloos/{id}/file?path=`, `POST /api/admin/igloos/{id}/forensic-export`, `GET /api/admin/quarantine`, `POST /api/admin/igloos/{id}/quarantine`,
+`POST /api/admin/users/{id}/quarantine`, `POST /api/admin/igloos/{id}/release`,
+`POST /api/admin/igloos/{id}/destroy`, `PUT /api/admin/igloos/{id}/quota-exclusion` and
+`PUT`/`DELETE /api/admin/igloos/{id}/legal-hold`.

@@ -239,16 +239,20 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 			return err
 		}
 	}
-	rules, err := r.svc.firewall(ctx, r.network, t.ID)
-	if err != nil {
-		return err
+	// A cut igloo gets the cut firewall and no site ports (spec §15, §24.1).
+	rules, restored := network.Cut(r.network, t.ID), "the network cut was restored"
+	if !t.NetworkCut {
+		restored = "the baseline firewall was restored"
+		if rules, err = r.svc.firewall(ctx, r.network, t.ID); err != nil {
+			return err
+		}
 	}
 	changed, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), rules)
 	if err != nil {
 		return fmt.Errorf("firewall: %w", err)
 	}
 	if changed {
-		if err := r.fixed(ctx, t, "firewall", map[string]any{"rules": "the baseline firewall was restored"}); err != nil {
+		if err := r.fixed(ctx, t, "firewall", map[string]any{"rules": restored}); err != nil {
 			return err
 		}
 	}

@@ -326,6 +326,55 @@ func (c *Client) DiskUsage(ctx context.Context) (DiskUsage, error) {
 	return d, c.do(ctx, http.MethodGet, "/disk-usage", nil, &d)
 }
 
+// FileEntry is one entry of a folder in GET /files.
+type FileEntry struct {
+	Name string `json:"name"`
+	// Kind is dir, file, link (not followed) or other.
+	Kind     string    `json:"kind"`
+	Size     int64     `json:"size"`
+	Modified time.Time `json:"modified"`
+}
+
+// Listing is GET /files (spec §15.2, the read-only viewer): one folder of
+// the dev user's home, at most MaxEntries entries, sorted by name.
+type Listing struct {
+	Path      string      `json:"path"`
+	Entries   []FileEntry `json:"entries"`
+	Truncated bool        `json:"truncated"`
+}
+
+// FileContent is GET /file: the start of one file as text, or Binary with
+// no content. The viewer shows files; it never hands them over whole.
+type FileContent struct {
+	Path      string    `json:"path"`
+	Size      int64     `json:"size"`
+	Modified  time.Time `json:"modified"`
+	Binary    bool      `json:"binary"`
+	Truncated bool      `json:"truncated"`
+	Text      string    `json:"text"`
+}
+
+// MaxEntries and MaxFileBytes bound one listing and one file read.
+const (
+	MaxEntries = 2000
+	// JSON escapes a byte to at most 6, which keeps a read within the
+	// client's 1 MiB answer limit.
+	MaxFileBytes = 128 << 10
+)
+
+// Files implements GET /files: a folder of the dev user's home, by its path
+// relative to the home ("." for the home itself).
+func (c *Client) Files(ctx context.Context, path string) (Listing, error) {
+	var l Listing
+	return l, c.do(ctx, http.MethodGet, "/files?path="+url.QueryEscape(path), nil, &l)
+}
+
+// File implements GET /file: the start of one file of the dev user's home.
+func (c *Client) File(ctx context.Context, path string) (FileContent, error) {
+	var f FileContent
+	return f, c.do(ctx, http.MethodGet, "/file?path="+url.QueryEscape(path), nil, &f)
+}
+
 // Heartbeat implements POST /heartbeat: the agent is up and answering.
 func (c *Client) Heartbeat(ctx context.Context) error {
 	return c.do(ctx, http.MethodPost, "/heartbeat", nil, nil)
@@ -340,6 +389,13 @@ func (c *Client) ApplyConfig(ctx context.Context, cfg Config) (Applied, error) {
 // ApplySecrets implements POST /apply-secrets.
 func (c *Client) ApplySecrets(ctx context.Context, s Secrets) error {
 	return c.do(ctx, http.MethodPost, "/apply-secrets", s, nil)
+}
+
+// Rotate implements POST /rotate: the agent keeps the new agent token and,
+// once it answers, accepts only the new control token. This client still
+// presents the old one; dial again with the new one.
+func (c *Client) Rotate(ctx context.Context, creds Credentials) error {
+	return c.do(ctx, http.MethodPost, "/rotate", creds, nil)
 }
 
 // Sync implements POST /sync: the agent flushes the igloo's disks.

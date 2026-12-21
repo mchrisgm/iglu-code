@@ -256,6 +256,11 @@ func (f *Fake) Shutdown(_ context.Context, node string, vmid int, _ time.Duratio
 	return f.setStatus("POST shutdown", "vzshutdown", node, vmid, "stopped")
 }
 
+// Stop implements API.
+func (f *Fake) Stop(_ context.Context, node string, vmid int) (string, error) {
+	return f.setStatus("POST stop", "vzstop", node, vmid, "stopped")
+}
+
 func (f *Fake) setStatus(op, kind, node string, vmid int, status string) (string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

@@ -11,6 +11,18 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Kill switch and quarantine (§15.1–15.2). Admins freeze creates, starts and resumes
+  for everyone or chosen groups, templates or people, with a banner and an expected end,
+  now or scheduled. The emergency stop saves and stops, hard-stops or cuts the network
+  of every igloo in a scope after a typed confirmation, with live progress, owner
+  notices and a freeze left on; `iglu-admin emergency-stop` does the same from the host.
+  Security, helpdesk or an admin quarantines an igloo or all of a person's: network cut
+  to the agent, secrets removed, agent token revoked, forensic save points, legal hold.
+  Owners see "under review by IT". Security reads its files in a read-only, audited
+  viewer, writes a signed forensic bundle on the host (`IGLU_FORENSIC_EXPORT_PATH`), and
+  releases it to saved; removing the legal hold always needs a second admin. Agent
+  tokens are now rotated on every start.
+
 - Hosted sites (§24): share an app or folder from an igloo at `https://<name>.<web zone>/`
   on the firm network, from the igloo page's Hosting tab. Owners pick who can open it, see
   its traffic, viewers, versions and process logs, preview a port first, and get a QR code.

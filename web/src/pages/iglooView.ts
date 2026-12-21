@@ -48,8 +48,11 @@ export const actions = (s: IglooStatus, waiting = false) => ({
   stop: s === 'running',
   finish: s === 'running',
   savePoints: s === 'running' || s === 'stopped' || s === 'saved',
-  remove: !busy(s),
+  remove: !busy(s) && s !== 'quarantined',
 })
+
+/** What the owner reads while security looks at their igloo (spec §15.2). */
+export const underReview = 'This igloo is under review by IT. You can’t open, start, delete or share it until IT releases it.'
 
 /** A saved igloo resumes where Finish work left it (spec §12.8). */
 export const startLabel = (s: IglooStatus) => (s === 'saved' ? 'Resume' : 'Start')

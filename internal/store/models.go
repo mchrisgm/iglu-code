@@ -400,6 +400,7 @@ type Igloo struct {
 	WaitReason           string
 	WaitSince            pgtype.Timestamptz
 	WaitUntil            pgtype.Timestamptz
+	NetworkCutAt         pgtype.Timestamptz
 	MovedFrom            pgtype.UUID
 	RuntimesJson         []byte
 }
@@ -494,6 +495,40 @@ type ObjectVersion struct {
 	ChangeRequestID pgtype.UUID
 	AppliedBy       pgtype.UUID
 	AppliedAt       pgtype.Timestamptz
+}
+
+type OpsFreeze struct {
+	ID        pgtype.UUID
+	Scope     string
+	Targets   []string
+	Message   string
+	Eta       pgtype.Timestamptz
+	StartsAt  pgtype.Timestamptz
+	Reason    string
+	StopID    pgtype.UUID
+	CreatedBy pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	LiftedAt  pgtype.Timestamptz
+	LiftedBy  pgtype.UUID
+}
+
+type OpsStop struct {
+	ID         pgtype.UUID
+	Scope      string
+	Targets    []string
+	Mode       string
+	Reason     string
+	CreatedBy  pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+	FinishedAt pgtype.Timestamptz
+}
+
+type OpsStopItem struct {
+	StopID     pgtype.UUID
+	IglooID    pgtype.UUID
+	Status     string
+	Error      string
+	FinishedAt pgtype.Timestamptz
 }
 
 type PackageProfile struct {
