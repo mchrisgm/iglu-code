@@ -9,14 +9,19 @@ disk or the node.
 
 1. In Proxmox, add a storage that holds backups (`content` includes `backup`), such as a
    Proxmox Backup Server datastore, reachable from every node.
-2. Admin → Settings → **Cluster, backup & DR** → Igloo backups:
+2. Use a Proxmox Backup Server storage with **client-side encryption** (spec §15.3): in
+   Datacenter → Storage, open the PBS storage and, under **Encryption**, create or upload
+   a key. Keep a copy of the key outside the cluster ([Encryption
+   keys](encryption-keys.md#the-backup-encryption-key)): without it the backups cannot be
+   read. Iglu does not check whether the storage is Proxmox Backup Server or encrypted.
+3. Admin → Settings → **Cluster, backup & DR** → Igloo backups:
 
    | Setting | Default | What it does |
    |---|---|---|
    | `backup.storage` | empty | The Proxmox storage backups go to. Empty turns igloo backups off and removes Iglu's backup jobs. |
    | `backup.window` | `01:00-05:00` | The hours, in the Proxmox nodes' time, in which backups run. Igloos are spread over its hours so they do not all start at once. |
 
-3. Give people a schedule through a policy (Admin → Policies): `backup.schedule` is
+4. Give people a schedule through a policy (Admin → Policies): `backup.schedule` is
    `off`, `weekly` (Sunday) or `daily`, the most frequent of a person's groups winning, and
    `backup.retention` says how many daily, weekly and monthly backups are kept, each the
    largest of their groups.
