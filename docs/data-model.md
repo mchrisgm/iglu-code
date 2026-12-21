@@ -850,7 +850,8 @@ group above it.
 | `running_cores`, `running_memory_gb`, `running_igloos` | `integer` | yes | Limits on running igloos; null means no limit. |
 | `total_disk_gb` | `integer` | yes | Disk of every igloo that is not archived or being deleted. |
 | `gpus` | `integer` | yes | GPUs of running igloos. |
-| `team_templates`, `sites` | `integer` | yes | Stored now; counted once team templates and hosted sites are. |
+| `team_templates` | `integer` | yes | Stored now; counted once team templates are. |
+| `sites` | `integer` | yes | Hosted sites not ended; a new one is refused past it. |
 | `version` | `integer` | no | Starts at 1; a change names the version it replaces. |
 | `updated_by` | `uuid` | yes | References `users`. |
 | `change_request_id` | `uuid` | yes | The change request that made the current values. |
@@ -858,14 +859,14 @@ group above it.
 
 ### `group_quota_samples`
 
-What each group with quotas used, every five minutes (migration `00113`, §5.8,
+What each group with quotas used, every five minutes (migrations `00113` and `00505`, §5.8,
 D-238), for the group page's 30-day history and the 90% rule. Kept 30 days.
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
 | `group_id` | `uuid` | no | References `groups`, deleted with it. With `at`, the primary key. |
 | `at` | `timestamptz` | no | The minute it was taken. |
-| `running_cores`, `running_memory_mb`, `running_igloos`, `total_disk_gb`, `gpus` | `integer` | no | Use counted over the group and every group below it. |
+| `running_cores`, `running_memory_mb`, `running_igloos`, `total_disk_gb`, `gpus`, `sites` | `integer` | no | Use counted over the group and every group below it. |
 
 ## Capacity
 

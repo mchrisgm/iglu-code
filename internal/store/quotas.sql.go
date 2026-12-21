@@ -93,7 +93,7 @@ func (q *Queries) GroupQuota(ctx context.Context, groupID pgtype.UUID) (GroupQuo
 const groupQuotaHistory = `-- name: GroupQuotaHistory :many
 SELECT date_trunc('hour', at)::timestamptz AS hour, max(running_cores)::int AS running_cores,
        max(running_memory_mb)::int AS running_memory_mb, max(running_igloos)::int AS running_igloos,
-       max(total_disk_gb)::int AS total_disk_gb, max(gpus)::int AS gpus
+       max(total_disk_gb)::int AS total_disk_gb, max(gpus)::int AS gpus, max(sites)::int AS sites
 FROM group_quota_samples WHERE group_id = $1 AND at >= $2
 GROUP BY 1 ORDER BY 1
 `
@@ -110,6 +110,7 @@ type GroupQuotaHistoryRow struct {
 	RunningIgloos   int32
 	TotalDiskGb     int32
 	Gpus            int32
+	Sites           int32
 }
 
 // A group's use, the highest in each hour, since @since (spec §5.8).
@@ -129,6 +130,7 @@ func (q *Queries) GroupQuotaHistory(ctx context.Context, arg GroupQuotaHistoryPa
 			&i.RunningIgloos,
 			&i.TotalDiskGb,
 			&i.Gpus,
+			&i.Sites,
 		); err != nil {
 			return nil, err
 		}
@@ -141,7 +143,7 @@ func (q *Queries) GroupQuotaHistory(ctx context.Context, arg GroupQuotaHistoryPa
 }
 
 const groupQuotaSamplesSince = `-- name: GroupQuotaSamplesSince :many
-SELECT group_id, at, running_cores, running_memory_mb, running_igloos, total_disk_gb, gpus FROM group_quota_samples WHERE at >= $1 ORDER BY group_id, at
+SELECT group_id, at, running_cores, running_memory_mb, running_igloos, total_disk_gb, gpus, sites FROM group_quota_samples WHERE at >= $1 ORDER BY group_id, at
 `
 
 // Samples of every group with quotas since @since, for the 90% rule.
@@ -162,6 +164,7 @@ func (q *Queries) GroupQuotaSamplesSince(ctx context.Context, since pgtype.Times
 			&i.RunningIgloos,
 			&i.TotalDiskGb,
 			&i.Gpus,
+			&i.Sites,
 		); err != nil {
 			return nil, err
 		}
@@ -190,7 +193,9 @@ SELECT coalesce(sum(cores) FILTER (WHERE running), 0)::int AS running_cores,
        coalesce(sum(memory_mb) FILTER (WHERE running), 0)::int AS running_memory_mb,
        (count(*) FILTER (WHERE running))::int AS running_igloos,
        coalesce(sum(disk_gb) FILTER (WHERE status NOT IN ('waiting', 'archived', 'deleting')), 0)::int AS total_disk_gb,
-       coalesce(sum(gpus) FILTER (WHERE running), 0)::int AS gpus
+       coalesce(sum(gpus) FILTER (WHERE running), 0)::int AS gpus,
+       (SELECT count(*) FROM sites s JOIN igloos i ON i.id = s.igloo_id
+        WHERE s.ended_at IS NULL AND i.billing_group_id IN (SELECT group_id FROM below))::int AS sites
 FROM counted
 `
 
@@ -200,12 +205,13 @@ type GroupQuotaUsageRow struct {
 	RunningIgloos   int32
 	TotalDiskGb     int32
 	Gpus            int32
+	Sites           int32
 }
 
 // What a group and every group below it use (spec §5.8): an igloo counts
 // against its billing group and every ancestor. Cores, memory, igloos and
-// GPUs count running igloos; disk counts every igloo that has a disk. Waiting
-// requests count once admitted.
+// GPUs count running igloos; disk counts every igloo that has a disk; sites
+// count the hosted sites not ended. Waiting requests count once admitted.
 // shortcut: disk is the size given to each igloo, not rootfs plus its
 // snapshots; add snapshot sizes once they are stored (D-234).
 func (q *Queries) GroupQuotaUsage(ctx context.Context, groupID pgtype.UUID) (GroupQuotaUsageRow, error) {
@@ -217,6 +223,7 @@ func (q *Queries) GroupQuotaUsage(ctx context.Context, groupID pgtype.UUID) (Gro
 		&i.RunningIgloos,
 		&i.TotalDiskGb,
 		&i.Gpus,
+		&i.Sites,
 	)
 	return i, err
 }
@@ -367,8 +374,8 @@ func (q *Queries) InsertGroupQuota(ctx context.Context, arg InsertGroupQuotaPara
 }
 
 const insertGroupQuotaSample = `-- name: InsertGroupQuotaSample :exec
-INSERT INTO group_quota_samples (group_id, at, running_cores, running_memory_mb, running_igloos, total_disk_gb, gpus)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO group_quota_samples (group_id, at, running_cores, running_memory_mb, running_igloos, total_disk_gb, gpus, sites)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (group_id, at) DO NOTHING
 `
 
@@ -380,6 +387,7 @@ type InsertGroupQuotaSampleParams struct {
 	RunningIgloos   int32
 	TotalDiskGb     int32
 	Gpus            int32
+	Sites           int32
 }
 
 func (q *Queries) InsertGroupQuotaSample(ctx context.Context, arg InsertGroupQuotaSampleParams) error {
@@ -391,6 +399,7 @@ func (q *Queries) InsertGroupQuotaSample(ctx context.Context, arg InsertGroupQuo
 		arg.RunningIgloos,
 		arg.TotalDiskGb,
 		arg.Gpus,
+		arg.Sites,
 	)
 	return err
 }

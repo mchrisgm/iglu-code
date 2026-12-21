@@ -213,6 +213,9 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, iglooID pgtype.UUI
 		if l.MaxSites <= l.Sites {
 			return refuse("max_sites", "You have %d of the %d sites your policies allow. End one to host another.", l.Sites, l.MaxSites)
 		}
+		if err := teamRoom(ctx, q, ig.BillingGroupID); err != nil {
+			return err
+		}
 		row, err := s.check(ctx, q, ig, l, store.Site{}, d)
 		if err != nil {
 			return err
@@ -238,6 +241,32 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, iglooID pgtype.UUI
 		s.bump()
 	}
 	return out, err
+}
+
+// teamRoom refuses a new site when a pooled sites limit up the billing
+// group's chain is full (spec §5.8). The quotas stay locked for the rest of
+// q's transaction, so two sites cannot both take the last place.
+func teamRoom(ctx context.Context, q *store.Queries, group pgtype.UUID) error {
+	if !group.Valid {
+		return nil
+	}
+	chain, err := q.QuotaChain(ctx, group)
+	if err != nil {
+		return err
+	}
+	for _, c := range chain {
+		if !c.GroupQuota.Sites.Valid {
+			continue
+		}
+		used, err := q.GroupQuotaUsage(ctx, c.GroupQuota.GroupID)
+		if err != nil {
+			return err
+		}
+		if used.Sites >= c.GroupQuota.Sites.Int32 {
+			return refuse("team_sites", "%s is using %d of its %d pooled hosted sites. End one to host another.", c.GroupName, used.Sites, c.GroupQuota.Sites.Int32)
+		}
+	}
+	return nil
 }
 
 // initialState is a new site's state: a snapshot waits for its first

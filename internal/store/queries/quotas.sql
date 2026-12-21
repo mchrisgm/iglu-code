@@ -27,8 +27,8 @@ UPDATE group_quotas SET change_request_id = @change_request_id WHERE group_id::t
 -- name: GroupQuotaUsage :one
 -- What a group and every group below it use (spec §5.8): an igloo counts
 -- against its billing group and every ancestor. Cores, memory, igloos and
--- GPUs count running igloos; disk counts every igloo that has a disk. Waiting
--- requests count once admitted.
+-- GPUs count running igloos; disk counts every igloo that has a disk; sites
+-- count the hosted sites not ended. Waiting requests count once admitted.
 -- shortcut: disk is the size given to each igloo, not rootfs plus its
 -- snapshots; add snapshot sizes once they are stored (D-234).
 WITH RECURSIVE below (group_id, depth) AS (
@@ -47,7 +47,9 @@ SELECT coalesce(sum(cores) FILTER (WHERE running), 0)::int AS running_cores,
        coalesce(sum(memory_mb) FILTER (WHERE running), 0)::int AS running_memory_mb,
        (count(*) FILTER (WHERE running))::int AS running_igloos,
        coalesce(sum(disk_gb) FILTER (WHERE status NOT IN ('waiting', 'archived', 'deleting')), 0)::int AS total_disk_gb,
-       coalesce(sum(gpus) FILTER (WHERE running), 0)::int AS gpus
+       coalesce(sum(gpus) FILTER (WHERE running), 0)::int AS gpus,
+       (SELECT count(*) FROM sites s JOIN igloos i ON i.id = s.igloo_id
+        WHERE s.ended_at IS NULL AND i.billing_group_id IN (SELECT group_id FROM below))::int AS sites
 FROM counted;
 
 -- name: QuotaChain :many
@@ -78,8 +80,8 @@ WHERE i.status = 'running' AND i.billing_group_id IN (SELECT group_id FROM below
 ORDER BY active_at, i.id;
 
 -- name: InsertGroupQuotaSample :exec
-INSERT INTO group_quota_samples (group_id, at, running_cores, running_memory_mb, running_igloos, total_disk_gb, gpus)
-VALUES (@group_id, @at, @running_cores, @running_memory_mb, @running_igloos, @total_disk_gb, @gpus)
+INSERT INTO group_quota_samples (group_id, at, running_cores, running_memory_mb, running_igloos, total_disk_gb, gpus, sites)
+VALUES (@group_id, @at, @running_cores, @running_memory_mb, @running_igloos, @total_disk_gb, @gpus, @sites)
 ON CONFLICT (group_id, at) DO NOTHING;
 
 -- name: DeleteGroupQuotaSamplesBefore :exec
@@ -93,7 +95,7 @@ SELECT * FROM group_quota_samples WHERE at >= @since ORDER BY group_id, at;
 -- A group's use, the highest in each hour, since @since (spec §5.8).
 SELECT date_trunc('hour', at)::timestamptz AS hour, max(running_cores)::int AS running_cores,
        max(running_memory_mb)::int AS running_memory_mb, max(running_igloos)::int AS running_igloos,
-       max(total_disk_gb)::int AS total_disk_gb, max(gpus)::int AS gpus
+       max(total_disk_gb)::int AS total_disk_gb, max(gpus)::int AS gpus, max(sites)::int AS sites
 FROM group_quota_samples WHERE group_id = @group_id AND at >= @since
 GROUP BY 1 ORDER BY 1;
 

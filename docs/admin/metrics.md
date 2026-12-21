@@ -86,7 +86,7 @@ per person are in Iglu itself.
 | `iglu_igloos_by_template{template,version}` | gauge | Igloos made from each template version. |
 | `iglu_agent_versions{version}` | gauge | Igloos running each agent version. |
 | `iglu_queue_length` | gauge | Igloos waiting to be provisioned. |
-| `iglu_group_quota_used_ratio{group,resource}` | gauge | How much of each pooled limit a group uses (spec §5.8), from 0, and above 1 when over. Only groups with quotas get a series; `resource` is `running_cores`, `running_memory_gb`, `running_igloos`, `total_disk_gb` or `gpus`. |
+| `iglu_group_quota_used_ratio{group,resource}` | gauge | How much of each pooled limit a group uses (spec §5.8), from 0, and above 1 when over. Only groups with quotas get a series; `resource` is `running_cores`, `running_memory_gb`, `running_igloos`, `total_disk_gb`, `gpus` or `sites`. |
 | `iglu_capacity_committed_ratio{resource}` | gauge | How much of each admission limit igloos have committed (spec §12.9): `cpu` and `memory` against size times the overcommit ratio, `disk` against the disk ceiling, `igloos` against the global running cap when set. |
 | `iglu_host_usage_ratio{resource}` | gauge | How much of the cluster's `cpu`, `memory` and igloo storage (`disk`) is in use, from the capacity sampler's last minute. |
 | `iglu_worker_last_run_timestamp{worker}` | gauge | When each background worker last finished a pass without error, in Unix seconds; 0 if it never has. `time() - iglu_worker_last_run_timestamp` is how stale it is. |

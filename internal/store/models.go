@@ -581,6 +581,7 @@ type GroupQuotaSample struct {
 	RunningIgloos   int32
 	TotalDiskGb     int32
 	Gpus            int32
+	Sites           int32
 }
 
 type IdempotencyKey struct {

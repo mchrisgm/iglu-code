@@ -459,3 +459,27 @@ func TestASiteNameFollowsTheOwnersNamingRule(t *testing.T) {
 		t.Errorf("renaming against the rule: %v", err)
 	}
 }
+
+// A team's pooled sites limit counts its members' sites up the chain (spec §5.8).
+func TestANewSitePastTheTeamsPooledLimitIsRefused(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	tech := f.row(t, `INSERT INTO groups (name) VALUES ('Technology') RETURNING id::text`)
+	desk := f.row(t, `INSERT INTO groups (name) VALUES ('Desk') RETURNING id::text`)
+	f.row(t, `INSERT INTO group_parents (group_id, parent_group_id) VALUES ($1, $2) RETURNING group_id::text`, desk, tech)
+	f.row(t, `INSERT INTO group_quotas (group_id, sites) VALUES ($1, 1) RETURNING group_id::text`, tech)
+	f.row(t, `UPDATE igloos SET billing_group_id = $1 RETURNING id::text`, desk)
+
+	first, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "first", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "second", Type: "live_port", Port: 8502}); code(err) != "team_sites" {
+		t.Fatalf("past the team's sites: %v", err)
+	}
+	// An ended site frees its place.
+	f.row(t, `UPDATE sites SET ended_at = now() WHERE id = $1 RETURNING id::text`, first.ID.String())
+	if _, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "second", Type: "live_port", Port: 8502}); err != nil {
+		t.Errorf("after ending one: %v", err)
+	}
+}

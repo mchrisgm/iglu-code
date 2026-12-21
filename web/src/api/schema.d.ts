@@ -11134,7 +11134,8 @@ export interface components {
         /**
          * @description What a group and every group below it use now. Cores, memory, igloos
          *     and GPUs count igloos holding host resources; disk counts every igloo
-         *     that still has a disk, at its allocated size.
+         *     that still has a disk, at its allocated size; sites counts the hosted
+         *     sites of those igloos that have not ended.
          */
         QuotaUsage: {
             running_cores: number;
@@ -11142,6 +11143,7 @@ export interface components {
             running_igloos: number;
             total_disk_gb: number;
             gpus: number;
+            sites: number;
         };
         GroupQuota: components["schemas"]["QuotaLimits"] & {
             group: components["schemas"]["NamedRef"];
