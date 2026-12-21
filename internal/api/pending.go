@@ -520,6 +520,45 @@ func (s *Server) inviteInto(ctx context.Context, user string, held roles.Permiss
 	return p, nil
 }
 
+func (r refused) VisitRemovePendingMemberResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// RemovePendingMember takes someone who has not signed in yet out of one
+// group: the owner's way back from InvitePendingMember (spec §4.2). Only an
+// invitation that then gives nothing is revoked; the rest of it stays.
+func (s *Server) RemovePendingMember(ctx context.Context, request RemovePendingMemberRequestObject) (RemovePendingMemberResponseObject, error) {
+	group := request.Group.String()
+	p, err := s.pending.Get(ctx, request.Pending.String())
+	if err == nil && (p.Status != pending.Pending || !slices.ContainsFunc(p.Groups, func(m pending.Membership) bool { return m.GroupID == group })) {
+		err = pending.ErrNotFound
+	}
+	revoke := len(p.Groups) == 1 && len(p.Roles) == 0
+	if err == nil {
+		if revoke {
+			err = s.pending.Revoke(ctx, p.ID)
+		} else {
+			err = s.pending.RemoveGroup(ctx, p.ID, group)
+		}
+	}
+	if r, ok := pendingRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if revoke {
+		s.record(ctx, audit.Event{Action: "pending_user.revoke", TargetType: "pending_user", TargetID: p.ID, Outcome: audit.Success,
+			Details: map[string]any{"removed_from": group}})
+	} else {
+		if p, err = s.pending.Get(ctx, p.ID); err != nil {
+			return nil, err
+		}
+		e := pendingEvent("pending_user.change", p)
+		e.Details["removed_from"] = group
+		s.record(ctx, e)
+	}
+	return RemovePendingMember204Response{}, nil
+}
+
 func (r refused) VisitImportPendingUsersResponse(w http.ResponseWriter) error { return r.write(w) }
 
 // ImportPendingUsers checks, then invites, the people in a CSV file (spec

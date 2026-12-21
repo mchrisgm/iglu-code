@@ -1,8 +1,9 @@
 import { useId, useState } from 'react'
-import { ApiError, sendJSON, type GroupDetail, type GroupImport, type GroupImportRow, type GroupMember } from '../api/client'
-import { Button, Dialog, TextField } from '../components'
+import { ApiError, sendJSON, type GroupDetail, type GroupImport, type GroupImportRow, type GroupMember, type PendingMember } from '../api/client'
+import { Button, Dialog, Select, TextField } from '../components'
 import { endOfDay } from './assignmentView'
 import { importAdds, importOutcome, memberSources } from './groupView'
+import { personaText } from './pendingView'
 import { StepUp } from './StepUp'
 
 // shortcut: after signing in again the person types the list again; keep the
@@ -186,11 +187,56 @@ export function RemoveMember({ group, member, onClose, onRemoved }: { group: Gro
   )
 }
 
+/** Taking someone who has not signed in yet out of the group (spec §4.2). */
+export function RemovePending({ group, person, onClose, onRemoved }: { group: GroupDetail; person: PendingMember; onClose: () => void; onRemoved: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<string>()
+  const [askSignIn, setAskSignIn] = useState(false)
+
+  const remove = () => {
+    setBusy(true)
+    setFailed(undefined)
+    sendJSON<void>('DELETE', `/api/groups/${group.id}/pending-members/${person.id}`).then(onRemoved, (error: unknown) => {
+      setBusy(false)
+      const { code, detail } = error instanceof ApiError ? error : new ApiError(0)
+      if (code === 'step_up_required') setAskSignIn(true)
+      else setFailed(detail || 'Unable to remove them. Check your connection and try again.')
+    })
+  }
+
+  if (askSignIn) return <StepUp open onClose={onClose} />
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Remove ${person.display_name || person.email} from ${group.name}?`}
+      footer={
+        <>
+          <Button onClick={onClose}>Keep them</Button>
+          <Button variant="danger" loading={busy} onClick={remove}>
+            Remove member
+          </Button>
+        </>
+      }
+    >
+      <p>They will not join this group when they first sign in. If their invitation then gives nothing else, it is revoked.</p>
+      {failed && (
+        <p className="notice notice--error" role="alert">
+          {failed}
+        </p>
+      )}
+    </Dialog>
+  )
+}
+
 /** Inviting someone into the group by email before their first sign-in (spec §4.2). */
 export function InviteByEmail({ group, onClose, onInvited }: { group: GroupDetail; onClose: () => void; onInvited: (email: string) => void }) {
   const [email, setEmail] = useState('')
   const [starts, setStarts] = useState('')
   const [ends, setEnds] = useState('')
+  const [persona, setPersona] = useState('')
+  const [welcome, setWelcome] = useState('')
+  const [login, setLogin] = useState('')
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<{ field: string; detail: string }>()
   const [askSignIn, setAskSignIn] = useState(false)
@@ -198,7 +244,14 @@ export function InviteByEmail({ group, onClose, onInvited }: { group: GroupDetai
   const send = () => {
     setBusy(true)
     setFailed(undefined)
-    sendJSON<unknown>('POST', `/api/groups/${group.id}/pending-members`, { email: email.trim(), active_from: starts || undefined, expires_at: endOfDay(ends) }).then(
+    sendJSON<unknown>('POST', `/api/groups/${group.id}/pending-members`, {
+      email: email.trim(),
+      active_from: starts || undefined,
+      expires_at: endOfDay(ends),
+      persona: persona || undefined,
+      welcome_note: welcome || undefined,
+      github_login: login.trim() || undefined,
+    }).then(
       () => onInvited(email.trim()),
       (error: unknown) => {
         setBusy(false)
@@ -211,7 +264,7 @@ export function InviteByEmail({ group, onClose, onInvited }: { group: GroupDetai
   }
 
   if (askSignIn) return <StepUp open onClose={onClose} />
-  const on = (field: string) => (failed && (failed.field === field || (field === 'email' && !['active_from', 'expires_at'].includes(failed.field))) ? failed.detail : undefined)
+  const on = (field: string) => (failed && (failed.field === field || (field === 'email' && !['active_from', 'expires_at', 'persona', 'welcome_note', 'github_login'].includes(failed.field))) ? failed.detail : undefined)
   return (
     <Dialog
       open
@@ -226,10 +279,20 @@ export function InviteByEmail({ group, onClose, onInvited }: { group: GroupDetai
         </>
       }
     >
-      <p className="page__hint">For someone who has not signed in to Iglu yet. They join the group at their first sign-in.</p>
+      <p className="page__hint">
+        For someone who has not signed in to Iglu yet. They join the group at their first sign-in. If they are already invited, the group is added and the rest of their invitation stays as it is.
+      </p>
       <TextField label="Email" type="email" value={email} maxLength={254} autoComplete="off" onChange={(e) => setEmail(e.target.value)} error={on('email')} required />
       <TextField label="Access starts on" type="date" value={starts} help="Optional." onChange={(e) => setStarts(e.target.value)} error={on('active_from')} />
       <TextField label="Membership ends on" type="date" value={ends} help="Optional." onChange={(e) => setEnds(e.target.value)} error={on('expires_at')} />
+      <Select label="What they will mostly do" value={persona} help="Skips that question on their first sign-in." onChange={(e) => setPersona(e.target.value)} error={on('persona')}>
+        <option value="">Let them choose</option>
+        <option value="developer">{personaText.developer}</option>
+        <option value="analyst">{personaText.analyst}</option>
+        <option value="other">{personaText.other}</option>
+      </Select>
+      <TextField label="Welcome note" value={welcome} maxLength={1000} help="Optional. Shown to them on their first day." onChange={(e) => setWelcome(e.target.value)} error={on('welcome_note')} />
+      <TextField label="GitHub login" value={login} maxLength={39} spellCheck={false} help="Only for people who sign in with GitHub, such as contractors." onChange={(e) => setLogin(e.target.value)} error={on('github_login')} />
     </Dialog>
   )
 }

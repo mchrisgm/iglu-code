@@ -124,9 +124,12 @@ var governedOperations = map[string]governedOp{
 	// Members are in scope only with admins.membership_changes_need_approval.
 	"AddGroupMembers":     {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
 	"InvitePendingMember": {kind: "pending_user", when: membershipNeedsApproval},
-	"ImportPendingUsers":  {kind: "pending_user", when: importNeedsApproval},
-	"ImportGroupMembers":  {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
-	"RemoveGroupMember":   {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
+	"RemovePendingMember": {kind: "pending_user", target: 5, view: func(path string) string {
+		return "/api/admin/groups/" + segment(path, 3) + "/members"
+	}, when: membershipNeedsApproval},
+	"ImportPendingUsers": {kind: "pending_user", when: importNeedsApproval},
+	"ImportGroupMembers": {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
+	"RemoveGroupMember":  {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
 
 	// An invitation is in scope when it gives roles, or groups while
 	// membership changes need approval (spec §4.2).

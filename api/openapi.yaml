@@ -5369,6 +5369,45 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/groups/{group}/pending-members/{pending}:
+    delete:
+      operationId: removePendingMember
+      summary: Take someone who has not signed in yet out of a group.
+      description: |
+        For group owners (spec §4.2): owning the group, or `users.preprovision`
+        for its part of the organisation, and a sign-in from the last few
+        minutes. The group leaves the invitation; an invitation left with no
+        group and no role is revoked. 404 when no open invitation with that id
+        is into the group.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: pending
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "204":
+          description: Removed.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/pending-users:
     get:
       operationId: listPendingUsers

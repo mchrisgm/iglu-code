@@ -13330,6 +13330,22 @@ type InvitePendingMemberParams struct {
 // InvitePendingMemberJSONBodyPersona defines model for InvitePendingMemberJSONBody.Persona.
 type InvitePendingMemberJSONBodyPersona string
 
+// RemovePendingMemberParams defines parameters for RemovePendingMember.
+type RemovePendingMemberParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
 // GetHelpParams defines parameters for GetHelp.
 type GetHelpParams struct {
 	// Route The page's path, such as `/igloos/9f3c…`.
@@ -15020,6 +15036,9 @@ type ServerInterface interface {
 	// InvitePendingMember Invite someone into a group before their first sign-in.
 	// (POST /api/groups/{group}/pending-members)
 	InvitePendingMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params InvitePendingMemberParams)
+	// RemovePendingMember Take someone who has not signed in yet out of a group.
+	// (DELETE /api/groups/{group}/pending-members/{pending})
+	RemovePendingMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, pending openapi_types.UUID, params RemovePendingMemberParams)
 	// GetHelp The user guide, as the help panel shows it.
 	// (GET /api/help)
 	GetHelp(w http.ResponseWriter, r *http.Request, params GetHelpParams)
@@ -25737,6 +25756,84 @@ func (siw *ServerInterfaceWrapper) InvitePendingMember(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// RemovePendingMember operation middleware
+func (siw *ServerInterfaceWrapper) RemovePendingMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "pending" -------------
+	var pending openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pending", r.PathValue("pending"), &pending, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pending", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemovePendingMemberParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemovePendingMember(w, r, group, pending, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetHelp operation middleware
 func (siw *ServerInterfaceWrapper) GetHelp(w http.ResponseWriter, r *http.Request) {
 
@@ -29738,6 +29835,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/access-reviews/{slug}/export", wrapper.ExportAccessReview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/verify", wrapper.VerifyAuditChain)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/groups/{group}/pending-members", wrapper.InvitePendingMember)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/groups/{group}/pending-members/{pending}", wrapper.RemovePendingMember)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/pending-users", wrapper.ListPendingUsers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/pending-users", wrapper.CreatePendingUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/pending-users/import", wrapper.ImportPendingUsers)
@@ -51713,6 +51811,94 @@ func (response InvitePendingMember422JSONResponse) VisitInvitePendingMemberRespo
 	return err
 }
 
+type RemovePendingMemberRequestObject struct {
+	Group   openapi_types.UUID `json:"group"`
+	Pending openapi_types.UUID `json:"pending"`
+	Params  RemovePendingMemberParams
+}
+
+type RemovePendingMemberResponseObject interface {
+	VisitRemovePendingMemberResponse(w http.ResponseWriter) error
+}
+
+type RemovePendingMember202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response RemovePendingMember202JSONResponse) VisitRemovePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePendingMember204Response struct {
+}
+
+func (response RemovePendingMember204Response) VisitRemovePendingMemberResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RemovePendingMember401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RemovePendingMember401JSONResponse) VisitRemovePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePendingMember403JSONResponse Error
+
+func (response RemovePendingMember403JSONResponse) VisitRemovePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePendingMember404JSONResponse Error
+
+func (response RemovePendingMember404JSONResponse) VisitRemovePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemovePendingMember409JSONResponse Error
+
+func (response RemovePendingMember409JSONResponse) VisitRemovePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetHelpRequestObject struct {
 	Params GetHelpParams
 }
@@ -61116,6 +61302,9 @@ type StrictServerInterface interface {
 	// InvitePendingMember Invite someone into a group before their first sign-in.
 	// (POST /api/groups/{group}/pending-members)
 	InvitePendingMember(ctx context.Context, request InvitePendingMemberRequestObject) (InvitePendingMemberResponseObject, error)
+	// RemovePendingMember Take someone who has not signed in yet out of a group.
+	// (DELETE /api/groups/{group}/pending-members/{pending})
+	RemovePendingMember(ctx context.Context, request RemovePendingMemberRequestObject) (RemovePendingMemberResponseObject, error)
 	// GetHelp The user guide, as the help panel shows it.
 	// (GET /api/help)
 	GetHelp(ctx context.Context, request GetHelpRequestObject) (GetHelpResponseObject, error)
@@ -69528,6 +69717,34 @@ func (sh *strictHandler) InvitePendingMember(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(InvitePendingMemberResponseObject); ok {
 		if err := validResponse.VisitInvitePendingMemberResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemovePendingMember operation middleware
+func (sh *strictHandler) RemovePendingMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, pending openapi_types.UUID, params RemovePendingMemberParams) {
+	var request RemovePendingMemberRequestObject
+
+	request.Group = group
+	request.Pending = pending
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemovePendingMember(ctx, request.(RemovePendingMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemovePendingMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemovePendingMemberResponseObject); ok {
+		if err := validResponse.VisitRemovePendingMemberResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

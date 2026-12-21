@@ -13,7 +13,9 @@ first page they see already reflects their access.
   that part, can be seen but not changed or revoked.
 - A group owner, for their own group only: **Groups → the group → Invite by email**
   (`POST /api/groups/{id}/pending-members`). If the person already has an invitation,
-  the group is added to it.
+  the group is added to it. The dialog also takes what they will mostly do, a welcome
+  note and a GitHub login. **Remove** on a pending member's row takes the group off their
+  invitation, and revokes it if nothing else is left in it.
 - The same people can paste or upload many addresses at once with **Add people** on the
   group's page: addresses nobody has signed in with are invited into the group.
 

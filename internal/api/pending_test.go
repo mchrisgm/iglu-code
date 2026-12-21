@@ -666,3 +666,57 @@ func TestTheImportPreviewLooksEachRowUp(t *testing.T) {
 		t.Errorf("the preview invited %d", len(list))
 	}
 }
+
+// Spec §4.2: a group's owner takes a pending member out of their own group;
+// the invitation ends only when nothing else is left in it.
+func TestGroupOwnersRemoveAPendingMember(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	dave := signIn(t, s, "microsoft", "dave") // owns Research, no role
+	research, trading := twoGroups(t, pool)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)`, research, userID(t, pool, "Dave Diaz")); err != nil {
+		t.Fatal(err)
+	}
+	invite := func(email, groups, roles string) PendingUser {
+		rec := send(s, http.MethodPost, "/api/admin/pending-users", `{"email":"`+email+`","groups":[`+groups+`],"roles":[`+roles+`]}`, carol)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("invite %s = %d %s", email, rec.Code, rec.Body)
+		}
+		return decode[PendingUser](t, rec)
+	}
+	in := func(g string) string { return `{"group_id":"` + g + `"}` }
+	only := invite("sam@firm.example", in(research), "")
+	both := invite("tess@firm.example", in(research)+","+in(trading), "")
+	role := invite("wes@firm.example", in(research), `{"role_id":"`+roleNamed(t, s, carol, "viewer").Id.String()+`","scope":{"type":"global"}}`)
+	remove := func(group string, p PendingUser) int {
+		return send(s, http.MethodDelete, "/api/groups/"+group+"/pending-members/"+p.Id.String(), "", dave).Code
+	}
+	if code := remove(trading, both); code != http.StatusForbidden {
+		t.Errorf("from a group Dave does not own = %d", code)
+	}
+	for _, p := range []PendingUser{only, both, role} {
+		if code := remove(research, p); code != http.StatusNoContent {
+			t.Fatalf("remove %s = %d", p.Email, code)
+		}
+	}
+	if code := remove(research, both); code != http.StatusNotFound {
+		t.Errorf("twice = %d", code)
+	}
+	for _, c := range []struct {
+		p      PendingUser
+		status string
+		groups int
+	}{{only, "revoked", 1}, {both, "pending", 1}, {role, "pending", 0}} {
+		got, err := s.pending.Get(t.Context(), c.p.Id.String())
+		if err != nil || got.Status != c.status || len(got.Groups) != c.groups || len(got.Roles) != len(c.p.Roles) {
+			t.Errorf("%s = %+v (%v)", c.p.Email, got, err)
+		}
+		if c.status == "pending" && got.Version == c.p.Version {
+			t.Errorf("%s: a stale edit could put the group back", c.p.Email)
+		}
+	}
+	var audited int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action IN ('pending_user.change', 'pending_user.revoke')`).Scan(&audited); err != nil || audited != 3 {
+		t.Errorf("audited %d (%v)", audited, err)
+	}
+}

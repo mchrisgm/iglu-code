@@ -461,6 +461,22 @@ func (s *Service) OpenFor(ctx context.Context, email string) (Person, bool, erro
 	return p, err == nil, err
 }
 
+// RemoveGroup takes one group off an open invitation.
+func (s *Service) RemoveGroup(ctx context.Context, id, group string) error {
+	var rid, gid pgtype.UUID
+	if rid.Scan(id) != nil || gid.Scan(group) != nil {
+		return ErrNotFound
+	}
+	n, err := store.New(s.pool).RemovePendingMembership(ctx, store.RemovePendingMembershipParams{PendingUserID: rid, GroupID: gid})
+	if err != nil {
+		return fmt.Errorf("pending: remove group: %w", err)
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // AddGroup puts one more group on an open invitation.
 func (s *Service) AddGroup(ctx context.Context, id, group string, expires *time.Time) (Person, error) {
 	var rid, gid pgtype.UUID

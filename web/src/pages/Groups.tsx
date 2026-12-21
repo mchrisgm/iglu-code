@@ -3,7 +3,7 @@ import { Fragment, useState } from 'react'
 import { Link, useOutletContext, useParams } from 'react-router'
 import { getJSON, type Group, type GroupDetail, type GroupMember, type Me, type NamedRef, type PendingMember } from '../api/client'
 import { Button, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
-import { AddPeople, InviteByEmail, RemoveMember } from './GroupMembers'
+import { AddPeople, InviteByEmail, RemoveMember, RemovePending } from './GroupMembers'
 import { GroupPolicies } from './GroupPolicies'
 import { addedText, groupMatches, linkName, memberSources } from './groupView'
 import './shell.css'
@@ -116,6 +116,7 @@ function GroupView({ id }: { id: string }) {
   const [adding, setAdding] = useState(false)
   const [inviting, setInviting] = useState(false)
   const [removing, setRemoving] = useState<GroupMember>()
+  const [uninviting, setUninviting] = useState<PendingMember>()
   const [done, setDone] = useState<string>()
   const loaded = useLoad(() =>
     Promise.all([getJSON<GroupDetail>(`/api/admin/groups/${id}`), getJSON<{ members: GroupMember[]; pending: PendingMember[] }>(`/api/admin/groups/${id}/members`)]),
@@ -222,6 +223,11 @@ function GroupView({ id }: { id: string }) {
                     {p.active_from && <span>Starts {dayText(p.active_from)}</span>}
                   </div>
                 </div>
+                {canInvite && (
+                  <Button variant="ghost" onClick={() => setUninviting(p)} aria-label={`Remove ${p.display_name || p.email}`}>
+                    Remove
+                  </Button>
+                )}
               </li>
             ))}
           </ul>
@@ -247,6 +253,18 @@ function GroupView({ id }: { id: string }) {
           onAdded={(added, invited) => {
             setAdding(false)
             setDone(addedText(added, invited))
+            loaded.retry()
+          }}
+        />
+      )}
+      {uninviting && (
+        <RemovePending
+          group={group}
+          person={uninviting}
+          onClose={() => setUninviting(undefined)}
+          onRemoved={() => {
+            setDone(`Removed ${uninviting.display_name || uninviting.email}.`)
+            setUninviting(undefined)
             loaded.retry()
           }}
         />

@@ -311,6 +311,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"RevokePendingUser":        "users.preprovision",
 	"LookUpPendingUser":        "users.preprovision",
 	"InvitePendingMember":      "users.preprovision",
+	"RemovePendingMember":      "users.preprovision",
 	"ImportPendingUsers":       "users.preprovision",
 	"CreateAIProvider":         "settings.manage",
 	"ChangeAIProvider":         "settings.manage",
@@ -357,7 +358,7 @@ var ownerOperations = map[string]bool{
 	"ListGroups": false, "GetGroup": false, "ListGroupMembers": false,
 	"AddGroupMembers": true, "ImportGroupMembers": true, "RemoveGroupMember": true,
 	// Owners invite people into their own group before they first sign in (spec §4.2).
-	"InvitePendingMember": true,
+	"InvitePendingMember": true, "RemovePendingMember": true,
 	// Owners manage their team's quotas (spec §5.8), through change approval.
 	"GetGroupQuotas": false, "PutGroupQuotas": true,
 	"ListGroupIgloos": false, "GetGroupQuotaHistory": false, "AskToFinishGroupIgloo": true, "SaveStopGroupIgloo": true,
