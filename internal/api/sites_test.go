@@ -79,6 +79,13 @@ func TestHostingASiteThroughTheAPI(t *testing.T) {
 	if rec := call(s, http.MethodGet, base+"/audience", dave); rec.Code != http.StatusNotFound {
 		t.Errorf("someone else's candidates = %d", rec.Code)
 	}
+	// Only a site with a managed process has its process's logs to read.
+	if rec := call(s, http.MethodGet, "/api/sites/"+site.Id.String()+"/logs", alice); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "no_process" {
+		t.Errorf("logs without a process = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(s, http.MethodGet, "/api/sites/"+site.Id.String()+"/logs", dave); rec.Code != http.StatusNotFound {
+		t.Errorf("someone else's site's logs = %d", rec.Code)
+	}
 	// Opening a site: a ticket for its owner, the same 404 page for Dave, and
 	// a sign-in that comes back here for someone signed out (spec §24.6).
 	if rec := call(s, http.MethodGet, "/sites/open?name=myriskapp&next=/x", alice); rec.Code != http.StatusSeeOther ||

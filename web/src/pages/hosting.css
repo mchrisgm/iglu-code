@@ -1,0 +1,221 @@
+/* Hosted sites (spec §24.6): the igloo page's Hosting tab, the site page and Admin → Hosting. */
+.hosting {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-4);
+}
+
+.hosting__section {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.hosting__address {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.host-form {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.host-form--inline {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+}
+
+.host-form__options {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.host-form__options legend {
+  margin-bottom: var(--space-2);
+  font-weight: var(--weight-medium);
+}
+
+.host-form__summary {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--color-accent-solid);
+  border-radius: var(--radius-control);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-subtle-text);
+}
+
+.audience {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.audience__chosen,
+.audience__found {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audience__chosen li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-left: var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-subtle);
+  font-size: var(--text-sm);
+}
+
+.site-page {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.page > .site-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-bg-surface);
+  margin-top: 0;
+}
+
+.site-address__qr {
+  flex-basis: 100%;
+}
+
+.qr {
+  display: block;
+  width: 10rem;
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.site-traffic {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.site-traffic h2 {
+  margin: 0;
+}
+
+.site-traffic__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-3);
+}
+
+.spark {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: baseline;
+}
+
+.spark__label {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.spark__total {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.spark__line {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 2.5rem;
+}
+
+.spark__line path {
+  fill: none;
+  stroke: var(--color-chart-1);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.spark__line--danger path {
+  stroke: var(--color-danger-solid);
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.site-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.site-table th {
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-medium);
+  text-align: left;
+}
+
+.site-table th,
+.site-table td {
+  padding: var(--space-2) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+}
+
+.site-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.site-table__path {
+  max-width: 20rem;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+}
+
+.site-table__error td {
+  color: var(--color-danger-text);
+}
+
+.site-logs {
+  max-height: 20rem;
+  margin: 0 0 var(--space-2);
+  padding: var(--space-3);
+  overflow: auto;
+  border-radius: var(--radius-control);
+  background: var(--color-bg-inverse);
+  color: var(--color-text-on-inverse);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+}
+
+.site-missing {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: var(--space-5);
+  text-align: center;
+}
+
+.site-missing > div {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  max-width: 30rem;
+}

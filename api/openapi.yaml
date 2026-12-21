@@ -7733,6 +7733,33 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/sites/{site}/logs:
+    get:
+      operationId: streamSiteLogs
+      summary: Follow a site's managed process's logs.
+      description: |
+        Only the site's owner (spec §24.6): the journal of the `iglu-site-<id>`
+        unit that keeps the site's server running, from the last 200 lines,
+        as JSON lines (`LogLine`) until the reader closes it or an hour
+        passes, with injected secrets and common tokens masked as for every
+        workspace log. 409 `no_process` when Iglu runs no process for the
+        site, `not_running` when the igloo is not running.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+      responses:
+        "200":
+          description: The log lines, one JSON object per line.
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/sites/{site}/pause:
     post:
       operationId: pauseSite

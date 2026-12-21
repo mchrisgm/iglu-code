@@ -7787,6 +7787,9 @@ type ServerInterface interface {
 	// UpdateSite Rename a site, change its target, audience or end, or its options.
 	// (PATCH /api/sites/{site})
 	UpdateSite(w http.ResponseWriter, r *http.Request, site SiteId)
+	// StreamSiteLogs Follow a site's managed process's logs.
+	// (GET /api/sites/{site}/logs)
+	StreamSiteLogs(w http.ResponseWriter, r *http.Request, site SiteId)
 	// PauseSite Take a site offline until its owner resumes it.
 	// (POST /api/sites/{site}/pause)
 	PauseSite(w http.ResponseWriter, r *http.Request, site SiteId)
@@ -15904,6 +15907,32 @@ func (siw *ServerInterfaceWrapper) UpdateSite(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// StreamSiteLogs operation middleware
+func (siw *ServerInterfaceWrapper) StreamSiteLogs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "site" -------------
+	var site SiteId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "site", r.PathValue("site"), &site, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "site", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamSiteLogs(w, r, site)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PauseSite operation middleware
 func (siw *ServerInterfaceWrapper) PauseSite(w http.ResponseWriter, r *http.Request) {
 
@@ -16658,6 +16687,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/sites/{site}", wrapper.RevokeSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/sites/{site}", wrapper.GetSite)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/sites/{site}", wrapper.UpdateSite)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/sites/{site}/logs", wrapper.StreamSiteLogs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/sites/{site}/pause", wrapper.PauseSite)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/sites/{site}/publish", wrapper.PublishSite)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/sites/{site}/versions/{number}/rollback", wrapper.RollbackSite)
@@ -33389,6 +33419,99 @@ func (response UpdateSite409JSONResponse) VisitUpdateSiteResponse(w http.Respons
 	return err
 }
 
+type StreamSiteLogsRequestObject struct {
+	Site SiteId `json:"site"`
+}
+
+type StreamSiteLogsResponseObject interface {
+	VisitStreamSiteLogsResponse(w http.ResponseWriter) error
+}
+
+type StreamSiteLogs200ApplicationxNdjsonResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response StreamSiteLogs200ApplicationxNdjsonResponse) VisitStreamSiteLogsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/x-ndjson")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		// If w doesn't support flushing, fall back to io.Copy.
+		_, err := io.Copy(w, response.Body)
+		return err
+	}
+	// text/event-stream messages are typically small; use a
+	// modest buffer and flush after each chunk so clients see
+	// events immediately instead of waiting on OS buffering.
+	buf := make([]byte, 4096)
+	for {
+		n, err := response.Body.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+			flusher.Flush()
+		}
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+type StreamSiteLogs401JSONResponse struct{ ErrorJSONResponse }
+
+func (response StreamSiteLogs401JSONResponse) VisitStreamSiteLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamSiteLogs404JSONResponse Error
+
+func (response StreamSiteLogs404JSONResponse) VisitStreamSiteLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamSiteLogs409JSONResponse Error
+
+func (response StreamSiteLogs409JSONResponse) VisitStreamSiteLogsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PauseSiteRequestObject struct {
 	Site SiteId `json:"site"`
 }
@@ -34784,6 +34907,9 @@ type StrictServerInterface interface {
 	// UpdateSite Rename a site, change its target, audience or end, or its options.
 	// (PATCH /api/sites/{site})
 	UpdateSite(ctx context.Context, request UpdateSiteRequestObject) (UpdateSiteResponseObject, error)
+	// StreamSiteLogs Follow a site's managed process's logs.
+	// (GET /api/sites/{site}/logs)
+	StreamSiteLogs(ctx context.Context, request StreamSiteLogsRequestObject) (StreamSiteLogsResponseObject, error)
 	// PauseSite Take a site offline until its owner resumes it.
 	// (POST /api/sites/{site}/pause)
 	PauseSite(ctx context.Context, request PauseSiteRequestObject) (PauseSiteResponseObject, error)
@@ -41106,6 +41232,32 @@ func (sh *strictHandler) UpdateSite(w http.ResponseWriter, r *http.Request, site
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateSiteResponseObject); ok {
 		if err := validResponse.VisitUpdateSiteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StreamSiteLogs operation middleware
+func (sh *strictHandler) StreamSiteLogs(w http.ResponseWriter, r *http.Request, site SiteId) {
+	var request StreamSiteLogsRequestObject
+
+	request.Site = site
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StreamSiteLogs(ctx, request.(StreamSiteLogsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StreamSiteLogs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StreamSiteLogsResponseObject); ok {
+		if err := validResponse.VisitStreamSiteLogsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -39,6 +39,9 @@ import { SystemStatus } from './pages/SystemStatus'
 import { Settings } from './pages/Settings'
 import { Dashboard } from './pages/Dashboard'
 import { IglooPage } from './pages/IglooPage'
+import { AdminHosting } from './pages/AdminHosting'
+import { SiteNotFound } from './pages/SiteNotFound'
+import { SitePage } from './pages/SitePage'
 import { Shell } from './pages/Shell'
 import { SignIn } from './pages/SignIn'
 import { Users } from './pages/Users'
@@ -51,9 +54,11 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/mock/sign-in" element={<MockSignIn />} />
         <Route path="/break-glass" element={<BreakGlass />} />
         <Route path="/design-system" element={<DesignSystem />} />
+        <Route path="/sites/not-found" element={<SiteNotFound />} />
         <Route element={<Shell />}>
           <Route index element={<Dashboard />} />
           <Route path="igloos/:id" element={<IglooPage />} />
+          <Route path="sites/:id" element={<SitePage />} />
           <Route path="profile" element={<Profile />} />
           <Route path="requests" element={<Decide />} />
           <Route path="reviews" element={<Reviews />} />
@@ -101,6 +106,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/audit" element={<Audit />} />
           <Route path="admin/system" element={<SystemStatus />} />
           <Route path="admin/live" element={<Live />} />
+          <Route path="admin/hosting" element={<AdminHosting />} />
           <Route path="admin/settings" element={<Settings />} />
           <Route path="admin/settings/:category" element={<Settings />} />
           <Route path="admin/settings/history/:key" element={<HistoryPage kind="setting" />} />

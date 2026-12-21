@@ -578,3 +578,28 @@ func (s *Server) ListSiteAudienceCandidates(ctx context.Context, request ListSit
 	}
 	return out, nil
 }
+
+// StreamSiteLogs follows the owner's site's managed process's journal.
+func (s *Server) StreamSiteLogs(ctx context.Context, request StreamSiteLogsRequestObject) (StreamSiteLogsResponseObject, error) {
+	site, _, session, ok, err := s.ownSite(ctx, request.Site.String())
+	_, signed := currentSession(ctx)
+	switch {
+	case err != nil:
+		return nil, err
+	case !signed:
+		return StreamSiteLogs401JSONResponse{unauthenticated}, nil
+	case !ok:
+		return StreamSiteLogs404JSONResponse(noSite), nil
+	case site.Process == nil:
+		return StreamSiteLogs409JSONResponse{Error: "no_process", Message: "Iglu runs no process for this site, so it has no logs here."}, nil
+	}
+	ig, see, _, err := s.iglooFor(ctx, session, site.IglooID.String(), "igloos.control")
+	if err != nil || !see {
+		return StreamSiteLogs404JSONResponse(noSite), err
+	}
+	if ig.Status != "running" {
+		return StreamSiteLogs409JSONResponse{Error: "not_running", Message: "Start the igloo to read the site's logs."}, nil
+	}
+	s.streamUnit(ctx, ig, "iglu-site-"+site.ID.String(), time.Time{})
+	return nil, nil
+}

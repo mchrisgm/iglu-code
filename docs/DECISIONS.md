@@ -6730,3 +6730,33 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   `site.access_summary` event per site and viewer with the requests since the last one,
   taken atomically. Hourly counts are kept 7 days (the sparklines need 24 hours, the
   Admin → Hosting viewer count 7 days).
+
+## D-335: the hosting screens, port preview and process logs (§24.1, §24.3, §24.6)
+
+- **Where it lives.** An igloo page gains a Hosting tab (`?tab=hosting`): detected
+  servers with Preview and "Name it…", the site list, and "Host a folder". Each site has
+  its own page (`/sites/:id`) with the address, a QR code, the audience in one sentence,
+  Change, Publish, Pause or Resume, Revoke, 24-hour sparklines, viewers, versions with
+  rollback, recent requests and the managed process's logs. Admins get Admin → Hosting
+  (`hosting.read_all`) with the filters from §24.6 and the reserved names.
+- **Preview** reuses the workspace open flow: `GET /api/igloos/{id}/open?port=N` opens
+  the editor's workspace session and lands on its `/proxy/N/` path. The workspace host
+  only follows `next` when it is exactly that path for a port 1–65535, so it cannot be
+  turned into an open redirect. Preview is the owner's alone, as the workspace is.
+- **Audience picker.** `GET /api/igloos/{id}/sites/audience` lists the groups and active
+  people the owner's audience rule allows, so the dialog never offers a choice the server
+  would refuse. Owner only.
+- **Process logs.** `GET /api/sites/{site}/logs` streams the site's managed process unit
+  (`iglu-site-<id>`) as NDJSON through the same agent path as the workspace logs; a site
+  with no managed process, or an igloo that is not running, answers 409.
+- **QR code.** `qrcode-generator` 2.0.4 (MIT, no dependencies, pinned exactly) draws the
+  matrix; the page renders it as one SVG path, so no image or canvas is needed.
+- **The end date** in the dialog is the end of the chosen local day, and the latest day
+  offered is `max_days - 1` days from today, so the server's `now + max_days` cap always
+  holds.
+- **Firm viewers** need nothing new: any Microsoft sign-in already creates a user with
+  no entitlements, and the `firm` check admits only active member accounts (an Entra
+  guest, whose UPN carries `#EXT#`, is refused).
+- **Mock mode** gives the Hosting-Firm and Analyst-Notebook entitlements hosting
+  settings. It seeds no sites, because the mock seeds no igloos (as for 20g1); the e2e
+  creates a site through the UI instead.

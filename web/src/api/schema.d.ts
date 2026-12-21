@@ -4631,6 +4631,31 @@ export interface paths {
         patch: operations["updateSite"];
         trace?: never;
     };
+    "/api/sites/{site}/logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow a site's managed process's logs.
+         * @description Only the site's owner (spec §24.6): the journal of the `iglu-site-<id>`
+         *     unit that keeps the site's server running, from the last 200 lines,
+         *     as JSON lines (`LogLine`) until the reader closes it or an hour
+         *     passes, with injected secrets and common tokens masked as for every
+         *     workspace log. 409 `no_process` when Iglu runs no process for the
+         *     site, `not_running` when the igloo is not running.
+         */
+        get: operations["streamSiteLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sites/{site}/pause": {
         parameters: {
             query?: never;
@@ -14553,6 +14578,31 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    streamSiteLogs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: components["parameters"]["SiteId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The log lines, one JSON object per line. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": string;
+                };
+            };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
