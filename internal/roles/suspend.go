@@ -35,6 +35,13 @@ func (s *Service) Suspend(ctx context.Context, actorID, userID string) error {
 		return fmt.Errorf("roles: suspend: %w", err)
 	}
 	q := store.New(tx)
+	glass, err := q.IsBreakGlassUser(ctx, id)
+	if err != nil {
+		return fmt.Errorf("roles: suspend: %w", err)
+	}
+	if glass {
+		return &Problem{"conflict", "The break-glass account cannot be suspended: it is the emergency way in."}
+	}
 	admins, err := s.admins(ctx, q, pgtype.UUID{})
 	if err != nil {
 		return err

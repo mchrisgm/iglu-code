@@ -168,3 +168,26 @@ func TestSettingUpAgainGivesANewSecretAndSwitchesItOff(t *testing.T) {
 		t.Fatalf("old password after set-up: %v, want ErrBreakGlassRefused", err)
 	}
 }
+
+// An account suspended before suspending it was refused comes back when an
+// operator switches break-glass on.
+func TestEnablingBreakGlassReinstatesTheAccount(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	secret := f.glass(t)
+	if _, err := f.pool.Exec(ctx, `UPDATE users SET status = 'suspended', suspended_reason = 'manual', suspended_at = now()
+		WHERE id = (SELECT user_id FROM break_glass)`); err != nil {
+		t.Fatal(err)
+	}
+	password, _, err := f.EnableBreakGlass(ctx, time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := f.SignInBreakGlass(ctx, password, f.code(secret), laptop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Session(ctx, token); err != nil {
+		t.Fatalf("the session: %v", err)
+	}
+}

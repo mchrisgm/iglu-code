@@ -34,6 +34,8 @@ with the admin role:
 - The password works once. Each code works once. To sign in again, run `enable` again.
 - The session ends when the window does, however much of it is left.
 - The session cannot link other sign-in accounts.
+- Nobody can suspend the account. If it was suspended before Iglu refused that, `enable`
+  reinstates it.
 
 Switch it off as soon as you are done:
 

@@ -5715,7 +5715,7 @@ export interface paths {
          *     sign-ins until someone reinstates them. Suspending someone already
          *     suspended changes nothing, except that a person a sign-in provider
          *     suspended now stays out when the provider vouches for them again.
-         *     409 `conflict` for yourself; 409 `min_admins` when it would leave
+         *     409 `conflict` for yourself and for the break-glass account; 409 `min_admins` when it would leave
          *     fewer people with the admin role than `admins.min_admins`.
          */
         post: operations["suspendUser"];
