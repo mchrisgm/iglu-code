@@ -3714,6 +3714,60 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/capacity/queue/{id}/cancel:
+    post:
+      operationId: cancelQueuedIgloo
+      summary: Take a request out of the capacity queue.
+      description: |
+        As the owner's own cancel does (spec §12.9): a waiting create is
+        deleted, a start or resume is dropped, and the owner is told. Needs
+        `ops.queue.manage` for the igloo's owner and a recent sign-in. 409
+        `not_waiting` when it does not wait.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "202":
+          description: The igloo, out of the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/capacity/queue/{id}/promote:
+    post:
+      operationId: promoteQueuedIgloo
+      summary: Move a request to the front of the capacity queue.
+      description: |
+        Puts a waiting request ahead of every other, priority groups' included
+        (spec §12.9). Requests promoted earlier stay ahead of it. Needs
+        `ops.queue.manage` for the igloo's owner and a recent sign-in. 409
+        `not_waiting` when it does not wait.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The igloo, still waiting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/quotas:
     get:
       operationId: listGroupQuotas

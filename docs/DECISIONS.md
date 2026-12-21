@@ -7079,3 +7079,22 @@ Slice 9g.
 - **A wait's reason is kept current:** a request that moves from a team wait to a
   cluster wait keeps its place and timeout and gets the new reason.
 
+## D-242: Priority groups, promote and cancel (§12.9)
+
+- **Three bands in one queue.** `igloos.wait_priority` is 2 for a request an admin
+  promoted, 1 when its owner is in a priority group (or a group below one), and 0
+  otherwise. The queue runs by band, then oldest first. Promoting twice keeps the
+  earlier-promoted request ahead; there is no "demote".
+- **Priority is decided when a request starts waiting**, from
+  `capacity.priority_groups` and the owner's memberships then (direct, nested and
+  external-linked, as everywhere else). A request already waiting keeps its band if
+  the setting changes, so the queue never reshuffles under people.
+- **A priority request still waits for room.** It goes ahead of the queue, not past
+  the limits.
+- **Admins manage the queue with `ops.queue.manage`**, which already existed for this,
+  scoped to the igloo's owner like other igloo actions, behind a recent sign-in and
+  any information barrier. It counts for an admin's own igloos too, so promoting
+  needs the permission even for one's own request. Cancel works like the owner's and
+  tells the owner who did it. Neither goes through change approval: both are
+  operations on one request, not configuration.
+

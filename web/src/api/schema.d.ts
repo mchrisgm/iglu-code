@@ -2457,6 +2457,52 @@ export interface paths {
         patch: operations["changeGroup"];
         trace?: never;
     };
+    "/api/admin/capacity/queue/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a request out of the capacity queue.
+         * @description As the owner's own cancel does (spec §12.9): a waiting create is
+         *     deleted, a start or resume is dropped, and the owner is told. Needs
+         *     `ops.queue.manage` for the igloo's owner and a recent sign-in. 409
+         *     `not_waiting` when it does not wait.
+         */
+        post: operations["cancelQueuedIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/capacity/queue/{id}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a request to the front of the capacity queue.
+         * @description Puts a waiting request ahead of every other, priority groups' included
+         *     (spec §12.9). Requests promoted earlier stay ahead of it. Needs
+         *     `ops.queue.manage` for the igloo's owner and a recent sign-in. 409
+         *     `not_waiting` when it does not wait.
+         */
+        post: operations["promoteQueuedIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/quotas": {
         parameters: {
             query?: never;
@@ -10797,6 +10843,58 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    cancelQueuedIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo, out of the queue. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    promoteQueuedIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo, still waiting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listGroupQuotas: {

@@ -47,6 +47,8 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"SendIglooMessage":    "igloos.control",
 	"StreamWorkspaceLogs": "ops.logs.read_workspace",
 	"StreamIglooStats":    "ops.live.view",
+	"CancelQueuedIgloo":   "ops.queue.manage",
+	"PromoteQueuedIgloo":  "ops.queue.manage",
 	"GetIglooProcesses":   "ops.logs.read_workspace",
 	"ListPlatformLogs":    "ops.logs.read",
 	"ListEgressLogs":      "ops.logs.read",

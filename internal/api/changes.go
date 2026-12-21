@@ -187,6 +187,8 @@ var ungoverned = map[string]string{
 	"SendIglooMessage":      "a notice to an igloo's owner; it changes no setting or access",
 	"AskToFinishGroupIgloo": "a notice to a team igloo's owner; it changes no setting or access",
 	"SaveStopGroupIgloo":    "saves and stops one idle igloo, as idle stop does, under a setting that is itself governed",
+	"CancelQueuedIgloo":     "takes one request out of the capacity queue, as its owner may",
+	"PromoteQueuedIgloo":    "reorders the capacity queue; nothing is configured",
 	"CheckRuntimeUpdates":   "reads upstream release indexes; it changes nothing",
 	"ImportRuntime":         "adds an unpublished version no igloo can get until publishing, which is governed",
 	"PauseRuntimeRollout":   "an emergency brake on a rollout already approved with its publish; waiting for a second admin would let it spread",

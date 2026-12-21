@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -41,6 +42,8 @@ func needOf(settings, gpu []byte, creating bool) need {
 type wait struct {
 	group  pgtype.UUID
 	reason string
+	// priority is 1 when the owner is in a priority group (spec §12.9).
+	priority int16
 }
 
 // admitTeam reports a wait when n would take any group up the billing
@@ -93,7 +96,7 @@ func (s *Service) queueTimeout() int {
 // enqueue puts an igloo in the admission queue in q's transaction; one
 // already waiting keeps its place, and fresh is false.
 func (s *Service) enqueue(ctx context.Context, q *store.Queries, id pgtype.UUID, action, savePoint string, w *wait) (ig Igloo, fresh bool, err error) {
-	p := store.WaitIglooParams{ID: id, WaitAction: action, WaitGroupID: w.group, WaitReason: w.reason, TimeoutMinutes: int32(s.queueTimeout())} //nolint:gosec // the setting is bounded
+	p := store.WaitIglooParams{ID: id, WaitAction: action, WaitGroupID: w.group, WaitReason: w.reason, TimeoutMinutes: int32(s.queueTimeout()), WaitPriority: w.priority} //nolint:gosec // the setting is bounded
 	if savePoint != "" {
 		p.WaitSavePoint = pgtype.Text{String: savePoint, Valid: true}
 	}
@@ -187,7 +190,7 @@ func (s *Service) admitOne(ctx context.Context, w store.IglooWaitsRow) (bool, er
 		} else if err != nil {
 			return err
 		}
-		wt, err := s.admit(ctx, q, ig.ID, ig.BillingGroupID, needOf(ig.SettingsJson, nil, true))
+		wt, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, needOf(ig.SettingsJson, nil, true))
 		if err != nil || wt != nil {
 			still = wt != nil
 			return err
@@ -231,11 +234,38 @@ func (s *Service) endWait(ctx context.Context, id pgtype.UUID, why string) error
 // billing group's chain (spec §5.8), or past the cluster's capacity (spec
 // §12.9). It locks the quotas, then the node rows, for the rest of q's
 // transaction, always in that order. self is the igloo asking, if it exists.
-func (s *Service) admit(ctx context.Context, q *store.Queries, self, group pgtype.UUID, n need) (*wait, error) {
-	if w, err := admitTeam(ctx, q, group, n); w != nil || err != nil {
-		return w, err
+func (s *Service) admit(ctx context.Context, q *store.Queries, self, owner, group pgtype.UUID, n need) (*wait, error) {
+	priority, err := s.priority(ctx, q, owner)
+	if err != nil {
+		return nil, err
 	}
-	return s.admitHost(ctx, q, self, n)
+	w, err := admitTeam(ctx, q, group, n)
+	if w == nil && err == nil {
+		w, err = s.admitHost(ctx, q, self, priority, n)
+	}
+	if w != nil {
+		w.priority = priority
+	}
+	return w, err
+}
+
+// priority is 1 when owner is in one of capacity.priority_groups.
+func (s *Service) priority(ctx context.Context, q *store.Queries, owner pgtype.UUID) (int16, error) {
+	var names []string
+	if s.Settings != nil {
+		_ = s.Settings.Decode("capacity.priority_groups", &names) // the registry's default on a miss
+	}
+	if len(names) == 0 {
+		return 0, nil
+	}
+	for i := range names {
+		names[i] = strings.ToLower(names[i])
+	}
+	in, err := q.InPriorityGroup(ctx, store.InPriorityGroupParams{Person: owner, Names: names})
+	if in {
+		return 1, err
+	}
+	return 0, err
 }
 
 // admitHost reports a wait when n would take the cluster past its limits:
@@ -244,12 +274,12 @@ func (s *Service) admit(ctx context.Context, q *store.Queries, self, group pgtyp
 // capacity. Until the sampler has seen a node, only the running cap applies.
 // shortcut: the cluster is checked as a whole, not node by node; placement
 // (§15.3, STATUS P1 row 12) picks a node and narrows this to it.
-func (s *Service) admitHost(ctx context.Context, q *store.Queries, self pgtype.UUID, n need) (*wait, error) {
+func (s *Service) admitHost(ctx context.Context, q *store.Queries, self pgtype.UUID, priority int16, n need) (*wait, error) {
 	nodes, err := q.LockCapacityNodes(ctx)
 	if err != nil {
 		return nil, err
 	}
-	ahead, err := q.CountHostWaitsAhead(ctx, self)
+	ahead, err := q.CountHostWaitsAhead(ctx, store.CountHostWaitsAheadParams{ID: self, Priority: priority})
 	if err != nil {
 		return nil, err
 	}
@@ -304,4 +334,26 @@ func (s *Service) Positions(ctx context.Context) (map[string]int, error) {
 		out[w.ID.String()] = i + 1
 	}
 	return out, nil
+}
+
+// Promote moves a waiting request to the front of the admission queue,
+// ahead of priority groups' (spec §12.9 "cancel and promote").
+func (s *Service) Promote(ctx context.Context, id string, by audit.Event) (Igloo, error) {
+	var key pgtype.UUID
+	if err := key.Scan(id); err != nil {
+		return Igloo{}, ErrNotFound
+	}
+	var ig Igloo
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		if ig, err = store.New(tx).PromoteIglooWait(ctx, key); errors.Is(err, pgx.ErrNoRows) {
+			return &Refusal{Code: "not_waiting", Message: "This igloo is not waiting for capacity."}
+		} else if err != nil {
+			return err
+		}
+		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.wait_promote", "igloo", id, audit.Success
+		by.Details = map[string]any{"owner": ig.OwnerID.String()}
+		return s.audit.Record(ctx, tx, by)
+	})
+	return ig, err
 }

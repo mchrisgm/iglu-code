@@ -13,7 +13,7 @@ import (
 
 const admitWaitingCreate = `-- name: AdmitWaitingCreate :exec
 UPDATE igloos SET status = 'queued', status_at = now(), wait_action = NULL, wait_save_point = NULL, wait_group_id = NULL,
-    wait_reason = '', wait_since = NULL, wait_until = NULL
+    wait_reason = '', wait_since = NULL, wait_until = NULL, wait_priority = 0
 WHERE id = $1 AND status = 'waiting'
 `
 
@@ -24,7 +24,7 @@ func (q *Queries) AdmitWaitingCreate(ctx context.Context, id pgtype.UUID) error 
 }
 
 const clearIglooWait = `-- name: ClearIglooWait :exec
-UPDATE igloos SET wait_action = NULL, wait_save_point = NULL, wait_group_id = NULL, wait_reason = '', wait_since = NULL, wait_until = NULL
+UPDATE igloos SET wait_action = NULL, wait_save_point = NULL, wait_group_id = NULL, wait_reason = '', wait_since = NULL, wait_until = NULL, wait_priority = 0
 WHERE id = $1 AND status <> 'waiting'
 `
 
@@ -34,23 +34,30 @@ func (q *Queries) ClearIglooWait(ctx context.Context, id pgtype.UUID) error {
 }
 
 const countHostWaitsAhead = `-- name: CountHostWaitsAhead :one
-SELECT count(*)::int FROM igloos i
+WITH me AS (SELECT w.wait_priority, w.wait_since, w.id FROM igloos w WHERE w.id = $1::uuid AND w.wait_action IS NOT NULL)
+SELECT count(*)::int FROM igloos i LEFT JOIN me ON true
 WHERE i.wait_action IS NOT NULL AND i.wait_group_id IS NULL AND i.id IS DISTINCT FROM $1::uuid
-  AND i.wait_since < coalesce((SELECT w.wait_since FROM igloos w WHERE w.id = $1::uuid AND w.wait_action IS NOT NULL), 'infinity')
+  AND CASE WHEN me.id IS NULL THEN i.wait_priority >= $2::smallint
+           ELSE (-i.wait_priority, i.wait_since, i.id) < (-me.wait_priority, me.wait_since, me.id) END
 `
 
-// Requests waiting for the cluster's capacity (no group) that came before
-// @id, or all of them when @id is not waiting: a new request queues behind
-// them, so the queue stays first in, first out (spec §12.9).
-func (q *Queries) CountHostWaitsAhead(ctx context.Context, id pgtype.UUID) (int32, error) {
-	row := q.db.QueryRow(ctx, countHostWaitsAhead, id)
+type CountHostWaitsAheadParams struct {
+	ID       pgtype.UUID
+	Priority int16
+}
+
+// Requests waiting for the cluster's capacity (no group) ahead of @id in
+// the queue's order, or, when @id is not waiting, those a new request of
+// @priority would queue behind (spec §12.9).
+func (q *Queries) CountHostWaitsAhead(ctx context.Context, arg CountHostWaitsAheadParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countHostWaitsAhead, arg.ID, arg.Priority)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
 }
 
 const deleteWaitingCreate = `-- name: DeleteWaitingCreate :one
-DELETE FROM igloos WHERE id = $1 AND status = 'waiting' RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, moved_from, runtimes_json
+DELETE FROM igloos WHERE id = $1 AND status = 'waiting' RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, moved_from, runtimes_json
 `
 
 // A cancelled create: nothing was made for it, so its record goes.
@@ -101,6 +108,7 @@ func (q *Queries) DeleteWaitingCreate(ctx context.Context, id pgtype.UUID) (Iglo
 		&i.WaitReason,
 		&i.WaitSince,
 		&i.WaitUntil,
+		&i.WaitPriority,
 		&i.MovedFrom,
 		&i.RuntimesJson,
 	)
@@ -111,9 +119,9 @@ const endIglooWait = `-- name: EndIglooWait :one
 UPDATE igloos SET status = CASE WHEN status = 'waiting' THEN 'error' ELSE status END,
     status_at = CASE WHEN status = 'waiting' THEN now() ELSE status_at END,
     error = CASE WHEN $1::text = '' THEN error ELSE $1::text END,
-    wait_action = NULL, wait_save_point = NULL, wait_group_id = NULL, wait_reason = '', wait_since = NULL, wait_until = NULL
+    wait_action = NULL, wait_save_point = NULL, wait_group_id = NULL, wait_reason = '', wait_since = NULL, wait_until = NULL, wait_priority = 0
 WHERE id = $2 AND wait_action IS NOT NULL
-RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, moved_from, runtimes_json
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, moved_from, runtimes_json
 `
 
 type EndIglooWaitParams struct {
@@ -170,6 +178,7 @@ func (q *Queries) EndIglooWait(ctx context.Context, arg EndIglooWaitParams) (Igl
 		&i.WaitReason,
 		&i.WaitSince,
 		&i.WaitUntil,
+		&i.WaitPriority,
 		&i.MovedFrom,
 		&i.RuntimesJson,
 	)
@@ -177,7 +186,8 @@ func (q *Queries) EndIglooWait(ctx context.Context, arg EndIglooWaitParams) (Igl
 }
 
 const iglooWaits = `-- name: IglooWaits :many
-SELECT id, wait_action, wait_save_point, wait_group_id, wait_until FROM igloos WHERE wait_action IS NOT NULL ORDER BY wait_since, id
+SELECT id, wait_action, wait_save_point, wait_group_id, wait_until FROM igloos WHERE wait_action IS NOT NULL
+ORDER BY wait_priority DESC, wait_since, id
 `
 
 type IglooWaitsRow struct {
@@ -188,7 +198,8 @@ type IglooWaitsRow struct {
 	WaitUntil     pgtype.Timestamptz
 }
 
-// The admission queue, oldest first.
+// The admission queue: promoted requests, then priority groups', then the
+// rest, oldest first in each (spec §12.9).
 func (q *Queries) IglooWaits(ctx context.Context) ([]IglooWaitsRow, error) {
 	rows, err := q.db.Query(ctx, iglooWaits)
 	if err != nil {
@@ -215,8 +226,31 @@ func (q *Queries) IglooWaits(ctx context.Context) ([]IglooWaitsRow, error) {
 	return items, nil
 }
 
+const inPriorityGroup = `-- name: InPriorityGroup :one
+WITH RECURSIVE up(id) AS (
+    SELECT g FROM member_groups_of($2::uuid) AS g
+    UNION
+    SELECT p.parent_group_id FROM up JOIN group_parents p ON p.group_id = up.id
+)
+SELECT EXISTS (SELECT 1 FROM groups g JOIN up ON up.id = g.id WHERE lower(g.name) = ANY($1::text[]))
+`
+
+type InPriorityGroupParams struct {
+	Names  []string
+	Person pgtype.UUID
+}
+
+// Whether a person is in one of the named groups, or a group below one
+// (capacity.priority_groups, spec §12.9).
+func (q *Queries) InPriorityGroup(ctx context.Context, arg InPriorityGroupParams) (bool, error) {
+	row := q.db.QueryRow(ctx, inPriorityGroup, arg.Names, arg.Person)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const lockWaitingCreate = `-- name: LockWaitingCreate :one
-SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, moved_from, runtimes_json FROM igloos WHERE id = $1 AND status = 'waiting' FOR UPDATE
+SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, moved_from, runtimes_json FROM igloos WHERE id = $1 AND status = 'waiting' FOR UPDATE
 `
 
 func (q *Queries) LockWaitingCreate(ctx context.Context, id pgtype.UUID) (Igloo, error) {
@@ -266,6 +300,66 @@ func (q *Queries) LockWaitingCreate(ctx context.Context, id pgtype.UUID) (Igloo,
 		&i.WaitReason,
 		&i.WaitSince,
 		&i.WaitUntil,
+		&i.WaitPriority,
+		&i.MovedFrom,
+		&i.RuntimesJson,
+	)
+	return i, err
+}
+
+const promoteIglooWait = `-- name: PromoteIglooWait :one
+UPDATE igloos SET wait_priority = 2 WHERE id = $1 AND wait_action IS NOT NULL RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, moved_from, runtimes_json
+`
+
+// An admin moves a waiting request to the front (spec §12.9).
+func (q *Queries) PromoteIglooWait(ctx context.Context, id pgtype.UUID) (Igloo, error) {
+	row := q.db.QueryRow(ctx, promoteIglooWait, id)
+	var i Igloo
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Description,
+		&i.Kind,
+		&i.WorkspaceKind,
+		&i.Node,
+		&i.AppsJson,
+		&i.GpuJson,
+		&i.PrRefJson,
+		&i.TemplateID,
+		&i.TemplateVersion,
+		&i.Vmid,
+		&i.Ip,
+		&i.Mac,
+		&i.Status,
+		&i.StatusAt,
+		&i.StatusDetail,
+		&i.Error,
+		&i.SettingsJson,
+		&i.SettingsHash,
+		&i.BillingGroupID,
+		&i.AgentTokenHash,
+		&i.AgentCertFingerprint,
+		&i.AgentVersion,
+		&i.RepoRefsJson,
+		&i.LegalHold,
+		&i.QuarantineJson,
+		&i.SavedAt,
+		&i.ArchiveRef,
+		&i.CreatedAt,
+		&i.LastActiveAt,
+		&i.ExpiresAt,
+		&i.AgentControlSealed,
+		&i.ShortID,
+		&i.DeliveredSecrets,
+		&i.PolicyVersionsJson,
+		&i.WaitAction,
+		&i.WaitSavePoint,
+		&i.WaitGroupID,
+		&i.WaitReason,
+		&i.WaitSince,
+		&i.WaitUntil,
+		&i.WaitPriority,
 		&i.MovedFrom,
 		&i.RuntimesJson,
 	)
@@ -275,7 +369,7 @@ func (q *Queries) LockWaitingCreate(ctx context.Context, id pgtype.UUID) (Igloo,
 const updateIglooWait = `-- name: UpdateIglooWait :one
 UPDATE igloos SET wait_group_id = $1, wait_reason = $2
 WHERE id = $3 AND wait_action IS NOT NULL
-RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, moved_from, runtimes_json
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, moved_from, runtimes_json
 `
 
 type UpdateIglooWaitParams struct {
@@ -332,6 +426,7 @@ func (q *Queries) UpdateIglooWait(ctx context.Context, arg UpdateIglooWaitParams
 		&i.WaitReason,
 		&i.WaitSince,
 		&i.WaitUntil,
+		&i.WaitPriority,
 		&i.MovedFrom,
 		&i.RuntimesJson,
 	)
@@ -342,9 +437,10 @@ const waitIgloo = `-- name: WaitIgloo :one
 UPDATE igloos SET
     status = CASE WHEN $1::text = 'create' THEN 'waiting' ELSE status END,
     wait_action = $1::text, wait_save_point = $2, wait_group_id = $3,
-    wait_reason = $4, wait_since = now(), wait_until = now() + make_interval(mins => $5::int)
-WHERE id = $6 AND wait_action IS NULL
-RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, moved_from, runtimes_json
+    wait_reason = $4, wait_since = now(), wait_until = now() + make_interval(mins => $5::int),
+    wait_priority = $6
+WHERE id = $7 AND wait_action IS NULL
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, moved_from, runtimes_json
 `
 
 type WaitIglooParams struct {
@@ -353,6 +449,7 @@ type WaitIglooParams struct {
 	WaitGroupID    pgtype.UUID
 	WaitReason     string
 	TimeoutMinutes int32
+	WaitPriority   int16
 	ID             pgtype.UUID
 }
 
@@ -366,6 +463,7 @@ func (q *Queries) WaitIgloo(ctx context.Context, arg WaitIglooParams) (Igloo, er
 		arg.WaitGroupID,
 		arg.WaitReason,
 		arg.TimeoutMinutes,
+		arg.WaitPriority,
 		arg.ID,
 	)
 	var i Igloo
@@ -413,6 +511,7 @@ func (q *Queries) WaitIgloo(ctx context.Context, arg WaitIglooParams) (Igloo, er
 		&i.WaitReason,
 		&i.WaitSince,
 		&i.WaitUntil,
+		&i.WaitPriority,
 		&i.MovedFrom,
 		&i.RuntimesJson,
 	)

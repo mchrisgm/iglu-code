@@ -425,6 +425,7 @@ type Igloo struct {
 	WaitReason           string
 	WaitSince            pgtype.Timestamptz
 	WaitUntil            pgtype.Timestamptz
+	WaitPriority         int16
 	MovedFrom            pgtype.UUID
 	RuntimesJson         []byte
 }

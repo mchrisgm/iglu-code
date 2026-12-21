@@ -7568,6 +7568,12 @@ type ServerInterface interface {
 	// ExportCABundle Export a CA bundle as YAML.
 	// (GET /api/admin/ca-bundles/{slug}/export)
 	ExportCABundle(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportCABundleParams)
+	// CancelQueuedIgloo Take a request out of the capacity queue.
+	// (POST /api/admin/capacity/queue/{id}/cancel)
+	CancelQueuedIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
+	// PromoteQueuedIgloo Move a request to the front of the capacity queue.
+	// (POST /api/admin/capacity/queue/{id}/promote)
+	PromoteQueuedIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
 	// ListChangeRequests Change requests, newest first (spec §13.1).
 	// (GET /api/admin/change-requests)
 	ListChangeRequests(w http.ResponseWriter, r *http.Request, params ListChangeRequestsParams)
@@ -9345,6 +9351,58 @@ func (siw *ServerInterfaceWrapper) ExportCABundle(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportCABundle(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelQueuedIgloo operation middleware
+func (siw *ServerInterfaceWrapper) CancelQueuedIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelQueuedIgloo(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PromoteQueuedIgloo operation middleware
+func (siw *ServerInterfaceWrapper) PromoteQueuedIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PromoteQueuedIgloo(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17114,6 +17172,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.DeleteGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.GetGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.ChangeGroup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/capacity/queue/{id}/cancel", wrapper.CancelQueuedIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/capacity/queue/{id}/promote", wrapper.PromoteQueuedIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/quotas", wrapper.ListGroupQuotas)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/igloos", wrapper.ListGroupIgloos)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/igloos/{id}/ask-to-finish", wrapper.AskToFinishGroupIgloo)
@@ -19392,6 +19452,162 @@ func (response ExportCABundle422JSONResponse) VisitExportCABundleResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelQueuedIglooRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type CancelQueuedIglooResponseObject interface {
+	VisitCancelQueuedIglooResponse(w http.ResponseWriter) error
+}
+
+type CancelQueuedIgloo202JSONResponse Igloo
+
+func (response CancelQueuedIgloo202JSONResponse) VisitCancelQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelQueuedIgloo401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CancelQueuedIgloo401JSONResponse) VisitCancelQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelQueuedIgloo403JSONResponse Error
+
+func (response CancelQueuedIgloo403JSONResponse) VisitCancelQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelQueuedIgloo404JSONResponse Error
+
+func (response CancelQueuedIgloo404JSONResponse) VisitCancelQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelQueuedIgloo409JSONResponse Error
+
+func (response CancelQueuedIgloo409JSONResponse) VisitCancelQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteQueuedIglooRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type PromoteQueuedIglooResponseObject interface {
+	VisitPromoteQueuedIglooResponse(w http.ResponseWriter) error
+}
+
+type PromoteQueuedIgloo200JSONResponse Igloo
+
+func (response PromoteQueuedIgloo200JSONResponse) VisitPromoteQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteQueuedIgloo401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PromoteQueuedIgloo401JSONResponse) VisitPromoteQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteQueuedIgloo403JSONResponse Error
+
+func (response PromoteQueuedIgloo403JSONResponse) VisitPromoteQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteQueuedIgloo404JSONResponse Error
+
+func (response PromoteQueuedIgloo404JSONResponse) VisitPromoteQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteQueuedIgloo409JSONResponse Error
+
+func (response PromoteQueuedIgloo409JSONResponse) VisitPromoteQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -35294,6 +35510,12 @@ type StrictServerInterface interface {
 	// ExportCABundle Export a CA bundle as YAML.
 	// (GET /api/admin/ca-bundles/{slug}/export)
 	ExportCABundle(ctx context.Context, request ExportCABundleRequestObject) (ExportCABundleResponseObject, error)
+	// CancelQueuedIgloo Take a request out of the capacity queue.
+	// (POST /api/admin/capacity/queue/{id}/cancel)
+	CancelQueuedIgloo(ctx context.Context, request CancelQueuedIglooRequestObject) (CancelQueuedIglooResponseObject, error)
+	// PromoteQueuedIgloo Move a request to the front of the capacity queue.
+	// (POST /api/admin/capacity/queue/{id}/promote)
+	PromoteQueuedIgloo(ctx context.Context, request PromoteQueuedIglooRequestObject) (PromoteQueuedIglooResponseObject, error)
 	// ListChangeRequests Change requests, newest first (spec §13.1).
 	// (GET /api/admin/change-requests)
 	ListChangeRequests(ctx context.Context, request ListChangeRequestsRequestObject) (ListChangeRequestsResponseObject, error)
@@ -36750,6 +36972,58 @@ func (sh *strictHandler) ExportCABundle(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportCABundleResponseObject); ok {
 		if err := validResponse.VisitExportCABundleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelQueuedIgloo operation middleware
+func (sh *strictHandler) CancelQueuedIgloo(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request CancelQueuedIglooRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CancelQueuedIgloo(ctx, request.(CancelQueuedIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelQueuedIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelQueuedIglooResponseObject); ok {
+		if err := validResponse.VisitCancelQueuedIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PromoteQueuedIgloo operation middleware
+func (sh *strictHandler) PromoteQueuedIgloo(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request PromoteQueuedIglooRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PromoteQueuedIgloo(ctx, request.(PromoteQueuedIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PromoteQueuedIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PromoteQueuedIglooResponseObject); ok {
+		if err := validResponse.VisitPromoteQueuedIglooResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
