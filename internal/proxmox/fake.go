@@ -28,6 +28,8 @@ type Fake struct {
 	containers map[int]*FakeContainer
 	tasks      map[string]fakeTask
 	seq        int
+	jobs       map[string]url.Values
+	backups    []fakeBackup
 }
 
 // FakeContainer is what the Fake knows of one container.
@@ -75,6 +77,7 @@ func NewFake(templates ...int) *Fake {
 		},
 		containers: map[int]*FakeContainer{},
 		tasks:      map[string]fakeTask{},
+		jobs:       map[string]url.Values{},
 	}
 	for _, id := range templates {
 		f.containers[id] = &FakeContainer{VMID: id, Name: "template-" + strconv.Itoa(id), Status: "stopped", Template: true, Config: url.Values{"unprivileged": {"1"}}, Disks: map[string]string{"rootfs": "8G"}}

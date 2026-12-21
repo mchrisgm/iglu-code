@@ -354,6 +354,10 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
             setPoints(false)
             onChanged(i)
           }}
+          onCreated={() => {
+            setPoints(false)
+            onMoved() // the new igloo joins the list
+          }}
         />
       )}
       {finishing && (

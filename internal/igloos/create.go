@@ -40,6 +40,10 @@ type NewIgloo struct {
 	BillingGroup string
 	// MaxIgloos and MaxRunning are the owner's count limits.
 	MaxIgloos, MaxRunning int
+	// RestoreFrom is the backup the igloo is restored from instead of its
+	// template being cloned ("Restore as new igloo", spec §15.3), and
+	// TemplateVersion the version that backup was built from; empty for none.
+	RestoreFrom, TemplateVersion string
 }
 
 // LatestTemplate is the version of a template that new igloos get.
@@ -79,6 +83,11 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 	}
 	if err := s.frozen(ctx, owner, n.Template); err != nil {
 		return Igloo{}, err
+	}
+	if n.RestoreFrom != "" {
+		if template.Version, err = s.restorableVersion(ctx, n.Template, n.TemplateVersion); err != nil {
+			return Igloo{}, err
+		}
 	}
 	var apps []string
 	if raw, ok := n.Settings["workspace.apps"]; ok && json.Unmarshal(raw, &apps) == nil {
@@ -145,6 +154,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		id, err := q.InsertIgloo(ctx, store.InsertIglooParams{
 			OwnerID: owner, Name: n.Name, Description: n.Description, TemplateID: template.ID,
 			TemplateVersion: template.Version, SettingsJson: settings, RepoRefsJson: refs, MovedFrom: movedFrom, RuntimesJson: chosen, BillingGroupID: billing,
+			RestoreFrom: pgtype.Text{String: n.RestoreFrom, Valid: n.RestoreFrom != ""},
 		})
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // igloos_owner_name
@@ -165,6 +175,9 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		by.Details = map[string]any{"name": n.Name, "template": template.ID, "version": template.Version, "repos": len(n.Repos), "runtimes": n.Runtimes}
 		if n.MovedFrom != "" {
 			by.Details["moved_from"] = n.MovedFrom
+		}
+		if n.RestoreFrom != "" {
+			by.Details["restored_from"] = n.RestoreFrom
 		}
 		if wt != nil {
 			by.Details["waiting"] = wt.reason

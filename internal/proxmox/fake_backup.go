@@ -1,0 +1,127 @@
+package proxmox
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// fakeBackup is a backup the Fake holds: the container as it was.
+type fakeBackup struct {
+	Backup
+	storage string
+	config  url.Values
+	disks   map[string]string
+}
+
+// BackupJobs implements API.
+func (f *Fake) BackupJobs(_ context.Context) ([]BackupJob, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]BackupJob, 0, len(f.jobs))
+	for _, id := range slices.Sorted(maps.Keys(f.jobs)) {
+		out = append(out, BackupJob{ID: id, Comment: f.jobs[id].Get("comment")})
+	}
+	return out, nil
+}
+
+// Job returns the settings of one backup job, for tests.
+func (f *Fake) Job(id string) (url.Values, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	v, ok := f.jobs[id]
+	return v, ok
+}
+
+// SetBackupJob implements API. As if the job had already run once, each
+// container it names that has no backup on its storage gets one, so mock
+// mode has backups to show and restore.
+func (f *Fake) SetBackupJob(_ context.Context, id string, values url.Values, exists bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	op := "POST /cluster/backup"
+	if _, ok := f.jobs[id]; ok != exists {
+		return &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("backup job '%s' exists: %t", id, ok)}
+	}
+	f.jobs[id] = maps.Clone(values)
+	storage := values.Get("storage")
+	for _, part := range strings.Split(values.Get("vmid"), ",") {
+		vmid, err := strconv.Atoi(part)
+		if err != nil {
+			continue
+		}
+		c, ok := f.containers[vmid]
+		if !ok || slices.ContainsFunc(f.backups, func(b fakeBackup) bool { return b.VMID == vmid && b.storage == storage }) {
+			continue
+		}
+		at := time.Now().UTC().Add(-24 * time.Hour).Truncate(24 * time.Hour).Add(2*time.Hour + 14*time.Minute)
+		f.backups = append(f.backups, fakeBackup{
+			Backup:  Backup{Volid: fmt.Sprintf("%s:backup/ct/%d/%s", storage, vmid, at.Format(time.RFC3339)), VMID: vmid, Time: at, Size: 2 << 30},
+			storage: storage, config: cloneValues(c.Config), disks: maps.Clone(c.Disks),
+		})
+	}
+	return nil
+}
+
+// DeleteBackupJob implements API.
+func (f *Fake) DeleteBackupJob(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.jobs[id]; !ok {
+		return &Error{Kind: NotFound, Op: "DELETE /cluster/backup/" + id, Status: http.StatusNotFound}
+	}
+	delete(f.jobs, id)
+	return nil
+}
+
+// Backups implements API.
+func (f *Fake) Backups(_ context.Context, node, storage string, vmid int) ([]Backup, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if node != f.node {
+		return nil, &Error{Kind: NotFound, Op: "GET content", Status: http.StatusNotFound}
+	}
+	var out []Backup
+	for _, b := range f.backups {
+		if b.VMID == vmid && b.storage == storage {
+			out = append(out, b.Backup)
+		}
+	}
+	return out, nil
+}
+
+// Restore implements API: like pct restore, it refuses an existing id
+// without force, and a running container even with it.
+func (f *Fake) Restore(_ context.Context, req RestoreRequest) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	op := "POST restore"
+	i := slices.IndexFunc(f.backups, func(b fakeBackup) bool { return b.Volid == req.Volid })
+	if i < 0 || req.Node != f.node {
+		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: "unable to parse volume ID '" + req.Volid + "'"}
+	}
+	was, exists := f.containers[req.VMID]
+	switch {
+	case exists && !req.Force:
+		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("CT %d already exists on node '%s'", req.VMID, f.node)}
+	case exists && was.Status == "running":
+		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("CT %d is running", req.VMID)}
+	}
+	b := f.backups[i]
+	f.containers[req.VMID] = &FakeContainer{VMID: req.VMID, Name: b.config.Get("hostname"), Pool: req.Pool, Status: "stopped", Config: cloneValues(b.config), Disks: maps.Clone(b.disks)}
+	return f.startTask("vzrestore", req.VMID, ""), nil
+}
+
+func cloneValues(v url.Values) url.Values {
+	out := url.Values{}
+	for k, vs := range v {
+		out[k] = append([]string(nil), vs...)
+	}
+	return out
+}

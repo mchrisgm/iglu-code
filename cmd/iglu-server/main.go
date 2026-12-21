@@ -767,6 +767,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go monitor.Every(ctx, "capacity-samples", time.Minute, nil, func(ctx context.Context) error {
 					return room.Sample(ctx, pve.Resources, sampled, time.Now())
 				})
+				// The cluster's backup jobs follow who may have backups (spec §15.3).
+				go monitor.Every(ctx, "backup-jobs", 10*time.Minute, nil, iglooRecords.SyncBackupJobs)
 				provisioner.Run(ctx)
 				monitor.Every(ctx, "reconciler", time.Minute, reconciler.Woken(), reconciler.Pass)
 			}()

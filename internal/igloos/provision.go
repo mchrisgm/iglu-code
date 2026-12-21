@@ -267,11 +267,21 @@ func (b *build) run(ctx context.Context) error {
 	}
 	vmid := int(plan.Vmid.Int32)
 
-	err = b.do(ctx, "clone", "Copying the template", func() error {
-		upid, err := pve.Clone(ctx, proxmox.CloneRequest{
+	step, detail, create := "clone", "Copying the template", func() (string, error) {
+		return pve.Clone(ctx, proxmox.CloneRequest{
 			Node: node, Template: from, NewID: vmid, Hostname: "iglu-" + plan.Name,
 			Pool: b.p.pool, Storage: b.p.storage, Description: description(b.id, plan.Upn),
 		})
+	}
+	if plan.RestoreFrom.Valid { // "Restore as new igloo" (spec §15.3)
+		step, detail, create = "restore", "Restoring the backup", func() (string, error) {
+			return pve.Restore(ctx, proxmox.RestoreRequest{
+				Node: node, VMID: vmid, Volid: plan.RestoreFrom.String, Storage: b.p.storage, Pool: b.p.pool, Unique: true,
+			})
+		}
+	}
+	err = b.do(ctx, step, detail, func() error {
+		upid, err := create()
 		if err != nil {
 			return err
 		}
@@ -294,7 +304,12 @@ func (b *build) run(ctx context.Context) error {
 		if have["unprivileged"] != "1" {
 			return errors.New(tpl + " is a privileged container; igloos must be unprivileged")
 		}
-		return pve.Configure(ctx, node, vmid, containerConfig(b.p.network, plan, size, have))
+		values := containerConfig(b.p.network, plan, size, have)
+		if plan.RestoreFrom.Valid { // the backup names the igloo it was taken of
+			values.Set("hostname", "iglu-"+plan.Name)
+			values.Set("description", description(b.id, plan.Upn))
+		}
+		return pve.Configure(ctx, node, vmid, values)
 	})
 	if err != nil {
 		return err

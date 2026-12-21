@@ -11,6 +11,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Igloo backups (§15.3): with `backup.storage` set, Iglu keeps Proxmox backup jobs in step
+  with each person's backup policy, spread over the backup window. Owners restore a backup
+  in place, or as a new igloo, from the Save points dialog.
 - Capacity and admission control (§12.9): a new or starting igloo waits in one queue when
   the cluster has committed its CPU, memory or disk limit or the global running cap, with
   priority groups first. Admin → Capacity shows the gauges, trend, a 14-day forecast, the

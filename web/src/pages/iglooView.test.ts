@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actions, blockedText, busy, editorAction, editorActionOpen, editorActionRefused, deletable, lifetimeText, moveName, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText, waitText } from './iglooView'
+import { actions, backupScheduleText, backupTitle, blockedText, busy, editorAction, editorActionOpen, editorActionRefused, deletable, lifetimeText, moveName, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText, restoredName, waitText } from './iglooView'
 
 describe('status', () => {
   it('words every status and marks running warm, error red', () => {
@@ -131,5 +131,15 @@ describe('waiting', () => {
     const until = new Date(2026, 11, 21, 14, 30).toISOString()
     expect(waitText(2, until)).toBe('Position 2 in the queue. It gives up at 14:30 if no room frees up.')
     expect(waitText(0, until)).toBe('It gives up at 14:30 if no room frees up.')
+  })
+})
+
+describe('backups', () => {
+  it('names a backup by when it was taken, and says what the policy does', () => {
+    expect(backupTitle(new Date(2026, 11, 17, 2, 14))).toBe('Backup 17 Dec 02:14')
+    expect(backupScheduleText('off')).toContain('not backed up')
+    expect(backupScheduleText('daily')).toContain('every night')
+    expect(restoredName('alpha')).toBe('alpha-restored')
+    expect(restoredName('a'.repeat(64))).toHaveLength(64)
   })
 })

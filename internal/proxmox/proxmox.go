@@ -71,6 +71,16 @@ type API interface {
 	// RRDData reads a container's statistics over a timeframe (hour, day or
 	// week), averaged over each sample's period, oldest first.
 	RRDData(ctx context.Context, node string, vmid int, timeframe string) ([]RRDPoint, error)
+
+	// BackupJobs lists the cluster's vzdump jobs (spec §15.3).
+	BackupJobs(ctx context.Context) ([]BackupJob, error)
+	// SetBackupJob creates a vzdump job, or replaces an existing one's settings.
+	SetBackupJob(ctx context.Context, id string, values url.Values, exists bool) error
+	DeleteBackupJob(ctx context.Context, id string) error
+	// Backups lists a guest's backups on a backup storage, as node sees it.
+	Backups(ctx context.Context, node, storage string, vmid int) ([]Backup, error)
+	// Restore restores a container backup, a task.
+	Restore(ctx context.Context, req RestoreRequest) (string, error)
 }
 
 // Timeframes are the RRDData timeframes Iglu asks for (spec §19.3).

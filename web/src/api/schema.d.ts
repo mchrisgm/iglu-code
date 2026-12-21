@@ -794,6 +794,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An igloo's backups, newest first.
+         * @description The igloo's backups on the backup storage (spec §15.3), and how often
+         *     its owner's policy backs it up. Empty when no backup storage is set
+         *     (`backup.storage`) or the igloo has no container. Who may, as for save
+         *     points.
+         */
+        get: operations["listIglooBackups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/backups/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace an igloo's disk with one of its backups.
+         * @description Restore in place (spec §15.3). The container is replaced, so every
+         *     change since the backup and every save point is lost: without
+         *     `confirm: true` the answer is 400 `confirmation_required` with
+         *     `details.discards` listing the save points. With it, 202 and the
+         *     igloo in `restoring`; a running igloo is stopped first, and the
+         *     restored igloo starts and enrols again (the backup holds no agent
+         *     credentials), ending `running` through `starting` and `configuring`.
+         *     Refused as start is (409 `running_limit`, `owner_suspended`,
+         *     `expired`, `template_blocked`), 409 `kept` if a save point is one Iglu
+         *     keeps, and 409 `no_backup` for a backup that is not this igloo's.
+         *     Who may, and `Idempotency-Key`, as for start.
+         */
+        post: operations["restoreIglooBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/backups/restore-as-new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a new igloo from one of an igloo's backups.
+         * @description Restore as new igloo (spec §15.3). Only the owner may: the new igloo
+         *     is theirs. It has the igloo's template version, settings and language
+         *     versions, checked again against the owner's entitlements and limits
+         *     as a create is (422, 409 `name_taken`, `igloo_limit`, `running_limit`,
+         *     `waiting`), and its disk is the backup's, so it clones nothing. 409
+         *     `template_blocked` when the backup's template version is blocked,
+         *     `no_backup` for a backup that is not this igloo's. 202 and the new
+         *     igloo, queued. `Idempotency-Key` as for create.
+         */
+        post: operations["restoreIglooBackupAsNew"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/reset": {
         parameters: {
             query?: never;
@@ -6691,6 +6771,14 @@ export interface components {
             /** @description The first 20 changed files, as git status names them. */
             files: string[];
         };
+        IglooBackup: {
+            /** @description The backup's volume id on the backup storage, which a restore names. */
+            volid: string;
+            /** Format: date-time */
+            taken_at: string;
+            /** Format: int64 */
+            size_bytes: number;
+        };
         SavePoint: {
             name: string;
             note: string;
@@ -9941,6 +10029,121 @@ export interface operations {
         };
         responses: {
             /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listIglooBackups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The backups. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        backups: components["schemas"]["IglooBackup"][];
+                        /**
+                         * @description The owner's backup.schedule; "off" too when no backup storage is set.
+                         * @enum {string}
+                         */
+                        schedule: "off" | "daily" | "weekly";
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    restoreIglooBackup: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    volid: string;
+                    confirm?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    restoreIglooBackupAsNew: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    volid: string;
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The new igloo, queued. */
             202: {
                 headers: {
                     [name: string]: unknown;

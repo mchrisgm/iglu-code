@@ -426,6 +426,7 @@ type Igloo struct {
 	WaitSince            pgtype.Timestamptz
 	WaitUntil            pgtype.Timestamptz
 	WaitPriority         int16
+	RestoreFrom          pgtype.Text
 	NetworkCutAt         pgtype.Timestamptz
 	MovedFrom            pgtype.UUID
 	RuntimesJson         []byte

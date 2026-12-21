@@ -7486,3 +7486,36 @@ Slice 9g.
   failed estimate shows nothing either: create checks again and queues it anyway.
 - **Mock mode** sets no igloo storage, so the sampler reads the fake's
   snapshot-capable storage (`local-zfs`, 2 TiB) instead; the page then has every gauge.
+
+## D-245: Igloo backups through Proxmox backup jobs (§15.3)
+
+- **Proxmox schedules the backups.** Iglu writes cluster backup jobs
+  (`/cluster/backup`, verified in the pve-docs API viewer) rather than running vzdump
+  itself, so backups run when Iglu is down and use the backup storage's own pruning.
+  `backup.storage` (empty is off) and `backup.window` (`01:00-05:00`) are global
+  settings; the schedule and retention come from the owner's policies.
+- **One job per schedule and hour slot:** `iglu-<daily|weekly>-<n>`, an igloo's slot
+  being its container id modulo the window's hours, so a large estate does not start at
+  one minute. Weekly runs on Sunday. Retention is the largest of each field across the
+  job's igloos, or `keep-last=1` when none is set, since Proxmox prunes per job.
+- **Idempotent sync every 10 minutes:** the job's comment carries a digest of its
+  values, and a job is written only when the digest differs. Only `iglu-*` jobs are
+  touched; with no storage set they are all deleted.
+- **What a backup holds:** `snapshot` mode; `/var/lib/iglu` and `/run/iglu` are left
+  out so a restored disk carries no agent token or certificate and has to enrol again
+  (an old backup can never act as the igloo). Bind mounts are never in a vzdump backup.
+  Quarantined igloos are not backed up, so forensic state is not copied out.
+- **Restore in place** is an action like resume: anyone who may start the igloo, from
+  running, stopped or saved; the confirmation names the save points that go (§12.8 "never
+  silent"); refused with forensic save points or a legal hold. It stops the container,
+  restores with `force`, clears the agent's token and certificate, and starts it, which
+  re-enrols.
+- **Restore as a new igloo** is owner-only and goes through create, so quotas,
+  capacity, freezes and template blocks apply. It keeps the source's template version
+  (refused if blocked or gone), settings and languages, and the provisioner restores
+  the backup with `unique` instead of cloning; the first configure then skips the clone
+  and move steps (`restore_from`, migration `00116`).
+- **Permissions:** the token gets the backup storage and `Sys.Modify` on `/` without
+  propagation (what Proxmox checks for backup jobs), only when the setup script is given
+  a backup storage.
+- **Not yet:** backups do not count toward storage in usage reporting (§14).

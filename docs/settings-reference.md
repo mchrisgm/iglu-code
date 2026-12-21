@@ -2725,6 +2725,38 @@ Igloo container ids. The Proxmox VM ids Iglu may give igloos, written first-last
 | Since | 0.1.0 |
 | First-start value from | the `PVE_VMID_RANGE` environment variable |
 
+### `backup.storage`
+
+Backup storage. The Proxmox storage igloo backups go to: a Proxmox Backup Server storage with client-side encryption, or vzdump onto an encrypted target. Leave empty for no igloo backups.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Igloo backups |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `backup.window`
+
+Backup window. When igloo backups run, written HH:MM-HH:MM in the server's time zone. Iglu spreads igloos over one backup job per hour of the window.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"01:00-05:00"` |
+| Subcategory | Igloo backups |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `backup.schedule`
 
 Igloo backups. How often a person's igloos are backed up: never, weekly or daily.

@@ -115,6 +115,20 @@ export const savePointKind = (k: SavePoint['kind']) => kinds[k]
 /** Save points newest first, as a person looks for the latest. */
 export const savePointRows = (points: SavePoint[]) => [...points].reverse()
 
+/** "Backup 17 Dec 02:14", as the Save points list names a backup (spec §15.3). */
+export const backupTitle = (at: Date) =>
+  `Backup ${at.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(',', '')}`
+
+/** What the owner's backup policy means for this igloo. */
+export function backupScheduleText(schedule: 'off' | 'daily' | 'weekly'): string {
+  if (schedule === 'daily') return 'Backed up every night, kept as your policy says.'
+  if (schedule === 'weekly') return 'Backed up every week, kept as your policy says.'
+  return 'This igloo is not backed up. An admin decides which igloos are.'
+}
+
+/** "alpha-restored", cut to fit the 64 characters a name may have. */
+export const restoredName = (name: string) => `${name.slice(0, 64 - '-restored'.length)}-restored`
+
 /** Only named saves and autosaves can be deleted; the server keeps the rest. */
 export const deletable = (k: SavePoint['kind']) => k === 'save' || k === 'auto'
 

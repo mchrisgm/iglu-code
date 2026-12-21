@@ -1110,6 +1110,141 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/backups:
+    get:
+      operationId: listIglooBackups
+      summary: An igloo's backups, newest first.
+      description: |
+        The igloo's backups on the backup storage (spec §15.3), and how often
+        its owner's policy backs it up. Empty when no backup storage is set
+        (`backup.storage`) or the igloo has no container. Who may, as for save
+        points.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The backups.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [backups, schedule]
+                properties:
+                  backups:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IglooBackup"
+                  schedule:
+                    type: string
+                    enum: ["off", daily, weekly]
+                    description: The owner's backup.schedule; "off" too when no backup storage is set.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/backups/restore:
+    post:
+      operationId: restoreIglooBackup
+      summary: Replace an igloo's disk with one of its backups.
+      description: |
+        Restore in place (spec §15.3). The container is replaced, so every
+        change since the backup and every save point is lost: without
+        `confirm: true` the answer is 400 `confirmation_required` with
+        `details.discards` listing the save points. With it, 202 and the
+        igloo in `restoring`; a running igloo is stopped first, and the
+        restored igloo starts and enrols again (the backup holds no agent
+        credentials), ending `running` through `starting` and `configuring`.
+        Refused as start is (409 `running_limit`, `owner_suspended`,
+        `expired`, `template_blocked`), 409 `kept` if a save point is one Iglu
+        keeps, and 409 `no_backup` for a backup that is not this igloo's.
+        Who may, and `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [volid]
+              properties:
+                volid:
+                  type: string
+                  maxLength: 300
+                confirm:
+                  type: boolean
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/backups/restore-as-new:
+    post:
+      operationId: restoreIglooBackupAsNew
+      summary: Make a new igloo from one of an igloo's backups.
+      description: |
+        Restore as new igloo (spec §15.3). Only the owner may: the new igloo
+        is theirs. It has the igloo's template version, settings and language
+        versions, checked again against the owner's entitlements and limits
+        as a create is (422, 409 `name_taken`, `igloo_limit`, `running_limit`,
+        `waiting`), and its disk is the backup's, so it clones nothing. 409
+        `template_blocked` when the backup's template version is blocked,
+        `no_backup` for a backup that is not this igloo's. 202 and the new
+        igloo, queued. `Idempotency-Key` as for create.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [volid, name]
+              properties:
+                volid:
+                  type: string
+                  maxLength: 300
+                name:
+                  type: string
+                  maxLength: 64
+      responses:
+        "202":
+          description: The new igloo, queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/reset:
     post:
       operationId: resetIgloo
@@ -11365,6 +11500,15 @@ components:
           items:
             type: string
           description: The first 20 changed files, as git status names them.
+    IglooBackup:
+      type: object
+      required: [volid, taken_at, size_bytes]
+      properties:
+        volid:
+          type: string
+          description: The backup's volume id on the backup storage, which a restore names.
+        taken_at: {type: string, format: date-time}
+        size_bytes: {type: integer, format: int64}
     SavePoint:
       type: object
       required: [name, note, kind]
