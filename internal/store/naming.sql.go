@@ -85,8 +85,15 @@ func (q *Queries) InsertNamingRule(ctx context.Context, arg InsertNamingRulePara
 }
 
 const namingGroups = `-- name: NamingGroups :many
-SELECT g.id, g.name, g.cost_centre FROM groups g JOIN group_members m ON m.group_id = g.id
-WHERE m.user_id = $1 AND (m.expires_at IS NULL OR m.expires_at > now())
+SELECT g.id, g.name, g.cost_centre FROM groups g
+WHERE g.id IN (
+  SELECT m.group_id FROM group_members m
+  WHERE m.user_id = $1 AND (m.expires_at IS NULL OR m.expires_at > now())
+  UNION
+  SELECT l.group_id FROM group_external_links l
+  JOIN external_groups e ON e.provider = l.provider AND e.group_id = l.group_ref
+  JOIN identities i ON i.provider = e.provider AND i.subject = e.subject AND i.status = 'active'
+  WHERE i.user_id = $1)
 ORDER BY g.is_builtin, lower(g.name)
 `
 
@@ -96,7 +103,8 @@ type NamingGroupsRow struct {
 	CostCentre string
 }
 
-// The groups a person is in now, built-in ones last, for {group}.
+// The groups a person is in now, by hand or through a provider link, built-in
+// ones last, for {group}.
 func (q *Queries) NamingGroups(ctx context.Context, userID pgtype.UUID) ([]NamingGroupsRow, error) {
 	rows, err := q.db.Query(ctx, namingGroups, userID)
 	if err != nil {

@@ -91,3 +91,26 @@ func violationCodes(vs []NameViolation) string {
 	}
 	return strings.Join(out, ",")
 }
+
+// {group} names a group the person is in through a provider link too, as
+// people in Entra-linked groups are (spec §10.1, §5.1).
+func TestPreviewNamesALinkedGroup(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	if _, err := pool.Exec(t.Context(), `
+		WITH g AS (INSERT INTO groups (name) VALUES ('Quant Desk') RETURNING id)
+		INSERT INTO group_external_links (group_id, provider, group_ref, display_name) SELECT id, 'github', '4343', 'firm/quant' FROM g`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `
+		WITH account AS (
+			INSERT INTO identities (provider, subject, user_id, login) VALUES ('github', 'gh-carol', $1, 'carolc') RETURNING provider, subject)
+		INSERT INTO external_groups (provider, subject, group_id, name) SELECT provider, subject, '4343', '' FROM account`,
+		userID(t, pool, "Carol Clark")); err != nil {
+		t.Fatal(err)
+	}
+	rec := send(s, http.MethodPost, "/api/naming/preview", `{"draft":{"name":"x","applies_to":"repo","template":"{group|kebab}-{project|kebab}"},"project":"Risk"}`, carol)
+	if p := decode[NamePreview](t, rec); rec.Code != http.StatusOK || p.Name != "quant-desk-risk" {
+		t.Errorf("preview = %d %s", rec.Code, rec.Body)
+	}
+}
