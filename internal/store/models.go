@@ -811,6 +811,13 @@ type Policy struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
+type PrivacyPurgeRun struct {
+	Day        pgtype.Date
+	StartedAt  pgtype.Timestamptz
+	FinishedAt pgtype.Timestamptz
+	ReportJson []byte
+}
+
 type Role struct {
 	ID              pgtype.UUID
 	Name            string

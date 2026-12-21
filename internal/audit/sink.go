@@ -234,31 +234,12 @@ func (l *Log) checkDaily(ctx context.Context) (bool, Verification, error) {
 	return true, v, err
 }
 
-// Retention says how long events are kept and where purged ones are archived
-// (spec §21: AUDIT_RETENTION_DAYS, AUDIT_ARCHIVE_DIR). Without a folder nothing
-// is purged.
-type Retention struct {
-	Days int
-	Dir  string
-}
-
 // Daily checks the chain once a day from 03:00 UTC; call it every few
-// minutes. The instance that checked then purges expired events, but only
-// from a whole chain: a broken one is evidence and stays as it is.
-func (l *Log) Daily(ctx context.Context, keep Retention) error {
+// minutes. Purging old events is the privacy purge job's (spec §21.1).
+func (l *Log) Daily(ctx context.Context) error {
 	if l.Now().UTC().Hour() < 3 {
 		return nil
 	}
-	ran, v, err := l.checkDaily(ctx)
-	if err != nil || !ran || v.BrokenAt != 0 || keep.Dir == "" {
-		return err
-	}
-	n, err := l.Purge(ctx, keep.Days, keep.Dir)
-	if err != nil {
-		return fmt.Errorf("audit retention: %w", err)
-	}
-	if n > 0 {
-		slog.Info("audit events archived and purged", "event", "audit.purged", "count", n)
-	}
-	return nil
+	_, _, err := l.checkDaily(ctx)
+	return err
 }

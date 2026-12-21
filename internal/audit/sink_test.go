@@ -162,12 +162,12 @@ func TestDailyWaitsForThreeInTheMorning(t *testing.T) {
 		}
 		return len(found)
 	}
-	if err := l.Daily(ctx, Retention{}); err != nil || count() != 0 {
+	if err := l.Daily(ctx); err != nil || count() != 0 {
 		t.Fatalf("before three: %v, %d checks", err, count())
 	}
 	now = now.Add(time.Minute)
 	for range 2 {
-		if err := l.Daily(ctx, Retention{}); err != nil {
+		if err := l.Daily(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}

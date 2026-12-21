@@ -1,0 +1,38 @@
+# Privacy and records
+
+Iglu holds personal data: identities, activity and logs. These tools help the firm's
+compliance team meet its GDPR and record-keeping obligations. They are tooling, not
+legal advice: every retention period is a setting for compliance to confirm.
+
+## Retention
+
+Settings → Privacy & records sets how long each kind of data is kept:
+
+| Data | Setting | Default | What it covers |
+|---|---|---|---|
+| Audit log | `privacy.retention_audit_days` | 2555 days (7 years) | Audit events, archived to `AUDIT_ARCHIVE_DIR` before deletion |
+| Command events | `privacy.retention_command_events_days` | 180 days | Commands recorded by command audit (comes with command audit, P2) |
+| Session recordings | `privacy.retention_recordings_days` | 180 days | Desktop recordings (comes with session recording, P2) |
+| Egress and edge logs | `privacy.retention_edge_logs_days` | 90 days | Hosted sites' hourly request counts and viewer lists |
+| Platform logs | `privacy.retention_platform_logs_days` | 7 days | Iglu's own log lines kept for the live console |
+| Notifications | `privacy.retention_notifications_days` | 365 days | Every notification, read or not |
+| Usage | `privacy.retention_usage_months` | 25 months | Egress proxy counts, data source usage and credential issuances |
+| Download and ticket metadata | `privacy.retention_downloads_days` | 2555 days | Download requests and decisions, ticket links (come with rows that build them) |
+| Inactive viewers | `privacy.retention_inactive_viewers_days` | 365 days | Accounts with no igloos, groups or roles, after their last sign-in or site visit |
+| Suspended people | `identity.suspended_delete_days` + `privacy.pseudonymise_delay_days` | 14 + 30 days | Accounts suspended that long, once their igloos are gone |
+
+## The nightly purge job
+
+Each night from `privacy.purge_hour` (UTC, default 02:00), one Iglu instance deletes
+expired data in batches of 5,000 rows, up to a million rows per kind per night; the
+rest waits for the next night. It skips anything tied to an igloo on legal hold, and
+everything about a person who owns one.
+
+Deleting a person's account deletes their identities, sessions, memberships,
+notifications and their data key. Their audit entries stay, and the chain still
+verifies, but they show `Former user #<short id>`. Break-glass accounts and group
+owners are never deleted by the job.
+
+The job writes its report, the count per kind and the reason for any kind it left
+alone, to the audit log as `privacy.purge`. Kinds whose store Iglu does not build yet
+are reported as `not stored yet`.

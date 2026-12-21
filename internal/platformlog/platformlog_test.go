@@ -60,7 +60,7 @@ func TestSlogLinesGoInWhole(t *testing.T) {
 	}
 }
 
-func TestTheArchiveSavesReadsAndPrunes(t *testing.T) {
+func TestTheArchiveSavesAndReads(t *testing.T) {
 	ctx := context.Background()
 	pool, err := pgxpool.New(ctx, storetest.NewDatabase(t))
 	if err != nil {
@@ -73,8 +73,6 @@ func TestTheArchiveSavesReadsAndPrunes(t *testing.T) {
 	r := New(100)
 	a := NewArchive(r, pool)
 	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
-	a.Now = func() time.Time { return now }
-	_, _ = fmt.Fprintf(r, `{"ts":%q,"level":"INFO","msg":"old"}`+"\n", now.Add(-8*24*time.Hour).Format(time.RFC3339))
 	_, _ = fmt.Fprintf(r, `{"ts":%q,"level":"WARN","event":"disk.low","msg":"100%% full"}`+"\n", now.Add(-time.Minute).Format(time.RFC3339))
 	if err := a.Flush(ctx); err != nil {
 		t.Fatal(err)
@@ -85,7 +83,7 @@ func TestTheArchiveSavesReadsAndPrunes(t *testing.T) {
 	}
 	got, err := a.Before(ctx, now.Add(time.Second), Filter{}, 10)
 	if err != nil || len(got) != 2 || got[0].Msg != "later" || got[1].Event != "disk.low" {
-		t.Fatalf("Before = %+v %v (the 8-day-old line is pruned)", got, err)
+		t.Fatalf("Before = %+v %v ", got, err)
 	}
 	// %, _ and \ in the text are matched as themselves.
 	if got, err := a.Before(ctx, now.Add(time.Second), Filter{Levels: AtLeast("warn"), Text: "100%"}, 10); err != nil || len(got) != 1 {

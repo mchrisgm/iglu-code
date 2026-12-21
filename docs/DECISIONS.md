@@ -8434,3 +8434,29 @@ Slice 9g.
   `/` (apidoc). `scripts/create-pve-token.sh` grants both, not propagated, only with
   `IGLU_HA=1`, since it lets the token put any guest under HA. While the setting is off, a
   token that cannot read HA resources is not an error.
+
+## D-466: One nightly privacy purge owns every retention period (§21.1)
+
+- **One job, one report.** `internal/privacy` runs once a day from `privacy.purge_hour`
+  (UTC). Claiming the day's row in `privacy_purge_runs` picks the instance. It replaces
+  the per-package prunes (platform logs hourly at 7 days, egress usage at 395 days, data
+  usage and credential issuances at 25 months), so the settings, not constants, decide.
+- **Audit events** are purged by the same job: it verifies the chain and purges only a
+  whole one, as before. `AUDIT_RETENTION_DAYS` became the seed of
+  `privacy.retention_audit_days` (spec §5.7: every upper-case name but the bootstrap list
+  is a setting). The 03:00 check stays and only verifies.
+- **Mapping data types to tables.** "Egress and edge logs": the hosting edge's
+  `site_request_hours` and `site_viewers`. `egress_usage` is the metering record that AI
+  usage (D-457) and metering (§14) read, so it follows "usage hourly" (25 months, which
+  keeps the 395 days those reports need), with `data_usage` and `data_credential_issues`.
+  Command events, session recordings and download and ticket metadata have settings now
+  and report `not stored yet`; the rows that build their stores add their purge.
+- **Viewer users** are accounts with no igloos, group memberships or user role
+  assignments. Activity is the latest of creation, last sign-in and last site visit.
+- **Pseudonymisation delay** defaults to 30 days after `identity.suspended_delete_days`.
+  A suspended person is deleted only once their igloos are gone. Deleting the user
+  cascades to the data key, which crypto-shreds their audit entries.
+- **Legal hold** is on igloos, so the purge skips rows tied to a held igloo and every
+  row about a person who owns one. Break-glass accounts and group owners are never
+  deleted (their foreign keys refuse it, and both need a person to act).
+- **Batches:** 5,000 rows, at most 200 batches per kind per night.

@@ -164,9 +164,6 @@ ON CONFLICT (igloo_id, source_id, hour) DO UPDATE SET
     bytes_up = data_usage.bytes_up + excluded.bytes_up,
     bytes_down = data_usage.bytes_down + excluded.bytes_down;
 
--- name: PurgeDataUsage :execrows
-DELETE FROM data_usage WHERE hour < @before;
-
 -- name: DataHolderFacts :many
 -- Per source and person, for Who has access and the report: the igloos it is
 -- attached to now, the last credential issued and the bytes since @since.
@@ -186,6 +183,3 @@ FROM (
     FROM data_usage WHERE source_id = ANY(@source_ids::uuid[]) AND hour >= @since GROUP BY source_id, user_id
 ) x
 GROUP BY x.source_id, x.user_id;
-
--- name: PurgeDataIssues :execrows
-DELETE FROM data_credential_issues WHERE issued_at < @before;

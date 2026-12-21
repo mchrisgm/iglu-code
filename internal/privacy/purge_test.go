@@ -1,0 +1,157 @@
+package privacy
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/registry"
+	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/store/storetest"
+)
+
+// defaults reads settings at their registry defaults, so a key the
+// registry lacks fails the test.
+type defaults map[string]any
+
+func (d defaults) Decode(key string, into any) error {
+	v, ok := d[key]
+	if !ok {
+		def, found := registry.Lookup(key)
+		if !found {
+			return fmt.Errorf("no setting %s", key)
+		}
+		v = def.Default
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, into)
+}
+
+func privacyDB(t *testing.T) (*pgxpool.Pool, *audit.Log) {
+	t.Helper()
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := keyring.Parse("k1:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pool, audit.New(pool, keys)
+}
+
+func row(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) string {
+	t.Helper()
+	var id string
+	if err := pool.QueryRow(context.Background(), sql, args...).Scan(&id); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+	return id
+}
+
+func count(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(context.Background(), sql, args...).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+	return n
+}
+
+func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
+	pool, log := privacyDB(t)
+	ctx := context.Background()
+	user := func(name, status, age string) string {
+		return row(t, pool, `INSERT INTO users (display_name, status, suspended_reason, suspended_at, created_at, last_login_at)
+			VALUES ($1, $2, CASE WHEN $2 = 'suspended' THEN 'manual' END, CASE WHEN $2 = 'suspended' THEN now() - $3::interval END,
+			        now() - $3::interval, now() - $3::interval) RETURNING id::text`, name, status, age)
+	}
+	oldViewer := user("Old viewer", "active", "400 days")
+	newViewer := user("New viewer", "active", "10 days")
+	member := user("Old member", "active", "400 days")
+	gone := user("Long suspended", "suspended", "100 days")
+	recent := user("Just suspended", "suspended", "10 days")
+	held := user("Held", "active", "400 days")
+	group := row(t, pool, `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`)
+	row(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) RETURNING user_id::text`, group, member)
+	heldIgloo := row(t, pool, `INSERT INTO igloos (owner_id, name, status, legal_hold) VALUES ($1, 'kept', 'stopped', true) RETURNING id::text`, held)
+
+	for _, u := range []string{newViewer, held} {
+		row(t, pool, `INSERT INTO notifications (user_id, kind, title, created_at) VALUES ($1, 'x.y', 'old', now() - interval '400 days') RETURNING id::text`, u)
+		row(t, pool, `INSERT INTO notifications (user_id, kind, title) VALUES ($1, 'x.y', 'new') RETURNING id::text`, u)
+	}
+	row(t, pool, `INSERT INTO platform_logs (ts, level, line) VALUES (now() - interval '8 days', 'INFO', '{}'), (now(), 'INFO', '{}') RETURNING id::text`)
+	row(t, pool, `INSERT INTO egress_usage (igloo_id, user_id, host, minute) VALUES
+		(gen_random_uuid(), $1, 'old.example', now() - interval '26 months'),
+		($2, $3, 'held.example', now() - interval '26 months'),
+		(gen_random_uuid(), $1, 'new.example', now()) RETURNING host`, newViewer, heldIgloo, held)
+
+	p := NewPurger(pool, log, defaults{})
+	r, err := p.Run(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]int64{InactiveViewers: 1, SuspendedUsers: 1, Notifications: 1, PlatformLogs: 1, Usage: 1, EdgeLogs: 0}
+	for k, n := range want {
+		if r.Counts[k] != n {
+			t.Errorf("%s: %d, want %d (report %+v)", k, r.Counts[k], n, r)
+		}
+	}
+	if r.Skipped[AuditLog] == "" || r.Skipped[CommandEvents] != "not stored yet" {
+		t.Errorf("skipped = %v", r.Skipped)
+	}
+	for id, kept := range map[string]bool{oldViewer: false, gone: false, newViewer: true, member: true, recent: true, held: true} {
+		if got := count(t, pool, `SELECT count(*) FROM users WHERE id = $1`, id) == 1; got != kept {
+			t.Errorf("user %s kept = %v, want %v", id, got, kept)
+		}
+	}
+	if n := count(t, pool, `SELECT count(*) FROM notifications WHERE user_id = $1`, held); n != 2 {
+		t.Errorf("the held person has %d notifications, want both kept", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM egress_usage WHERE host = 'held.example'`); n != 1 {
+		t.Error("usage on an igloo under legal hold was purged")
+	}
+	events, err := log.Find(ctx, audit.Filter{ActionPrefix: "privacy.purge"}, 0, 10)
+	if err != nil || len(events) != 1 {
+		t.Fatalf("purge reports = %d, %v", len(events), err)
+	}
+}
+
+func TestNightlyRunsOncePerDayFromThePurgeHour(t *testing.T) {
+	pool, log := privacyDB(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 21, 1, 59, 0, 0, time.UTC)
+	p := NewPurger(pool, log, defaults{})
+	p.Now = func() time.Time { return now }
+	runs := func() int {
+		return count(t, pool, `SELECT count(*) FROM privacy_purge_runs WHERE finished_at IS NOT NULL`)
+	}
+	if err := p.Nightly(ctx); err != nil || runs() != 0 {
+		t.Fatalf("before the hour: %v, %d runs", err, runs())
+	}
+	now = now.Add(time.Minute)
+	for range 2 {
+		if err := p.Nightly(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if runs() != 1 {
+		t.Errorf("%d runs, want one", runs())
+	}
+}
