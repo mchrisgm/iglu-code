@@ -176,6 +176,9 @@ func (s *Service) Run(ctx context.Context) (Report, error) {
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
 				return q.PurgeNotifications(ctx, store.PurgeNotificationsParams{Before: b, MaxRows: m})
 			},
+			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
+				return q.PurgeReminders(ctx, store.PurgeRemindersParams{Before: b, MaxRows: m})
+			},
 		}},
 		{Usage, usageBefore, []table{
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {

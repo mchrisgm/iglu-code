@@ -21,6 +21,10 @@ DELETE FROM notifications WHERE id IN (
       AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND h.owner_id = n.user_id)
     LIMIT @max_rows);
 
+-- name: PurgeReminders :execrows
+DELETE FROM notification_reminders WHERE key IN (
+    SELECT r.key FROM notification_reminders r WHERE r.sent_at < @before LIMIT @max_rows);
+
 -- name: PurgeEgressUsage :execrows
 DELETE FROM egress_usage WHERE (igloo_id, host, minute) IN (
     SELECT e.igloo_id, e.host, e.minute FROM egress_usage e

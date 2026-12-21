@@ -513,6 +513,24 @@ func (q *Queries) PurgePlatformLogs(ctx context.Context, arg PurgePlatformLogsPa
 	return result.RowsAffected(), nil
 }
 
+const purgeReminders = `-- name: PurgeReminders :execrows
+DELETE FROM notification_reminders WHERE key IN (
+    SELECT r.key FROM notification_reminders r WHERE r.sent_at < $1 LIMIT $2)
+`
+
+type PurgeRemindersParams struct {
+	Before  pgtype.Timestamptz
+	MaxRows int32
+}
+
+func (q *Queries) PurgeReminders(ctx context.Context, arg PurgeRemindersParams) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeReminders, arg.Before, arg.MaxRows)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const purgeSiteHours = `-- name: PurgeSiteHours :execrows
 DELETE FROM site_request_hours WHERE (site_id, hour) IN (
     SELECT r.site_id, r.hour FROM site_request_hours r

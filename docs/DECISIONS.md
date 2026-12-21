@@ -8515,3 +8515,20 @@ Slice 9g.
   once rather than per igloo.
 - `GET /api/admin/privacy/purges` (`privacy.manage`) shows the last 30 purge reports
   beside the retention periods now set.
+
+## D-470: The personal data inventory is generated, and every table must be classified (§21.1)
+
+- "Generated in part from a `personal_data` annotation on registry and schema
+  definitions": settings carry `PersonalData` in the registry (today only
+  `features.download_approval`, whose approvers can be `user:<UPN>`); a registry test fails
+  when a setting that accepts `user:` is not marked. Tables are annotated in
+  `internal/privacy/inventory.go` (what each holds, purpose, source, retention), because
+  goose SQL has no place for structured annotations; a test against a migrated database
+  fails when a table is in neither `Tables` nor `Impersonal`.
+- `docs/privacy.md` is written by `go generate` (`internal/privacy/gen`), checked by a test
+  and by `make lint`, and holds the logs outside the database, the records retention map
+  (with empty columns for the firm's references and confirmation) and a DPIA template.
+- A table holding only "who changed it" ids counts as personal: an id is personal data
+  until the person is erased.
+- Sent-reminder keys hold ids of people's grants and secrets, and were never dropped; the
+  purge now drops them with notifications.

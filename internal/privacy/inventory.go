@@ -1,0 +1,123 @@
+package privacy
+
+//go:generate go run ./gen ../../docs/privacy.md
+
+// Table is the personal data inventory entry for one database table (spec
+// §21.1): what it holds about people, why, where it comes from and what
+// decides how long it is kept.
+type Table struct {
+	Holds     string
+	Purpose   string
+	Source    string
+	Retention string
+}
+
+// Retention texts shared by many tables.
+const (
+	withAccount = "Until the person is deleted (inactive viewers, suspended people, erasure)"
+	withIgloo   = "Until the igloo is deleted"
+	withObject  = "Until the object is deleted; the id stays a bare id once the person is gone"
+	ticketLife  = "Minutes; expired rows are dropped"
+	actorOnly   = "a user id: who made or changed it"
+)
+
+// Tables is every table that holds personal data. A test holds it, with
+// Impersonal, against the database, so a new table can't be missed.
+var Tables = map[string]Table{
+	"access_requests":          {"user ids, justification text", "Requests for more than policy gives", "The person; the decider", withAccount},
+	"access_review_campaigns":  {actorOnly + "; reviewer ids", "Access review campaigns", "Admins", "Until deleted by an admin"},
+	"access_review_items":      {"user ids, decisions, reasons", "Access review decisions", "Reviewers", withAccount},
+	"ado_push_links":           {"user id, Azure DevOps subject, refresh token (encrypted)", "Pushing to Azure DevOps as the person", "The person's consent", withAccount},
+	"ai_policy_acks":           {"user id, the text acknowledged", "Proof a person accepted the AI usage policy", "The person", withAccount},
+	"audit_events":             {"user ids, name, IP and user agent (encrypted with the person's data key), UPN HMAC, roles", "The audit log", "Every action", "privacy.retention_audit_days; personal fields shredded with the data key"},
+	"barrier_crossings":        {"user ids, reasons", "Approved crossings of information barriers", "The person; approvers", withAccount},
+	"barrier_events":           {"user ids of both sides", "Crossings and blocked attempts", "Iglu", withAccount},
+	"barriers":                 {actorOnly + " (owner)", "Information barriers", "Compliance", withObject},
+	"break_glass":              {"user id, TOTP secret (encrypted), password hash", "The emergency account", "Admins", "Until break-glass is removed"},
+	"change_requests":          {"author and decider ids, reasons, before and after", "Change approval", "Admins", withObject},
+	"code_quality_blocks":      {"igloo and owner ids, daily counts", "Code-quality hook blocks", "Igloos", withIgloo},
+	"config_exports":           {actorOnly, "Configuration exports", "Admins", "configio.backup_retention_days for backups; otherwise until deleted"},
+	"config_imports":           {actorOnly + "; bundles may name people by UPN", "Configuration imports", "Admins", "Until deleted by an admin"},
+	"data_access_grants":       {"user ids, approver ids", "Data access grants", "Approvers", withAccount},
+	"data_access_requests":     {"user ids, justification, manager and decider ids", "Data access requests", "The person; approvers", withAccount},
+	"data_attachments":         {"linked to an igloo, so its owner", "Data sources attached to igloos", "The igloo's owner", withIgloo},
+	"data_credential_issues":   {"user id, igloo id", "Data credentials issued", "Iglu", "privacy.retention_usage_months"},
+	"data_credentials":         {"user id, user name, secret (encrypted)", "A person's own data source sign-in", "The person", withAccount},
+	"data_sources":             {"owner user ids", "The data source catalogue", "Admins", withObject},
+	"data_usage":               {"user id, igloo id, hourly counts", "Data source usage", "The egress proxy", "privacy.retention_usage_months"},
+	"egress_sets":              {actorOnly + " (owner)", "Egress allow lists", "Admins", withObject},
+	"egress_usage":             {"user id, igloo id, host, per-minute counts", "Metering and AI usage", "The egress proxy", "privacy.retention_usage_months"},
+	"git_credential_issues":    {"linked to an igloo, so its owner", "Git credentials issued", "Iglu", withIgloo},
+	"grants":                   {"user ids", "Granted access requests", "Deciders", withAccount},
+	"group_members":            {"user ids", "Group membership", "Admins, owners, directory sync", withAccount},
+	"group_owners":             {"user ids", "Group ownership", "Admins", withAccount},
+	"group_quotas":             {actorOnly, "Pooled team quotas", "Admins", withObject},
+	"groups":                   {"welcome messages may name people", "Groups and onboarding", "Admins", withObject},
+	"idempotency_keys":         {"user id, request body", "Safe retries", "The person's client", "A day"},
+	"identities":               {"user id, provider login, refresh token (encrypted)", "Sign-in accounts", "Entra ID, GitHub", withAccount},
+	"igloo_definitions":        {"owner id, settings", "Saved igloo configurations", "The person", withAccount},
+	"igloo_events":             {"linked to an igloo, so its owner", "Igloo lifecycle history", "Iglu", withIgloo},
+	"igloo_presets":            {"user id, settings", "New-igloo presets", "The person", withAccount},
+	"igloo_runtimes":           {"linked to an igloo, so its owner", "Installed runtimes", "Iglu", withIgloo},
+	"igloos":                   {"owner id, name, description, IP", "Igloos", "The person", "Until deleted; suspended people's after identity.suspended_delete_days"},
+	"ip_allocations":           {"linked to an igloo, so its owner", "Igloo addresses", "Iglu", withIgloo},
+	"notification_mutes":       {"user id, muted kinds", "Notification preferences", "The person", withAccount},
+	"notification_reminders":   {"reminder keys hold ids of a person's grants and secrets", "Reminders already sent", "Iglu", "privacy.retention_notifications_days"},
+	"notifications":            {"user id, title, body", "Notifications", "Iglu", "privacy.retention_notifications_days"},
+	"object_versions":          {actorOnly + "; objects may name people", "Version history of governed objects", "Admins", withObject},
+	"ops_freezes":              {actorOnly, "Freezes", "Admins", withObject},
+	"ops_stop_items":           {"linked to an igloo, so its owner", "Emergency stop results", "Iglu", withObject},
+	"ops_stops":                {actorOnly, "Emergency stops", "Admins", withObject},
+	"pending_memberships":      {"linked to an invitation", "Invited people's groups", "Admins, owners", "identity.pending_expiry_days"},
+	"pending_role_assignments": {"linked to an invitation", "Invited people's roles", "Admins", "identity.pending_expiry_days"},
+	"pending_users":            {"email, directory id, name, department, notes", "Invitations before first sign-in", "Admins, owners, Entra ID", "identity.pending_expiry_days"},
+	"personal_secrets":         {"user id, secret (encrypted)", "A person's own secrets", "The person", withAccount},
+	"policies":                 {"values of settings listed below can name people", "Policies", "Admins", withObject},
+	"platform_logs":            {"log lines can hold user and igloo ids", "Iglu's own logs for the live console", "Iglu", "privacy.retention_platform_logs_days"},
+	"privacy_erasures":         {"user ids, certificate", "Erasure requests and certificates", "Privacy officers", "Kept as the record of erasure"},
+	"role_activations":         {"user id, reason", "Eligible role activations", "The person", withAccount},
+	"role_assignments":         {"user ids", "Roles", "Admins", withAccount},
+	"runtime_rollout_igloos":   {"linked to an igloo, so its owner", "Runtime rollout results", "Iglu", withIgloo},
+	"runtimes":                 {actorOnly, "The runtime catalogue", "Admins", withObject},
+	"secret_scan_events":       {"linked to an igloo, so its owner", "Secret-scan finding ids (never the secret)", "Igloos", withIgloo},
+	"secrets_catalog":          {"owner user id", "The secrets catalogue (names only)", "Admins", withObject},
+	"sessions":                 {"user id, IP, user agent", "Signed-in sessions", "The person's browser", "identity.session_lifetime"},
+	"setting_ceilings":         {actorOnly, "Setting ceilings", "Admins", withObject},
+	"settings":                 {actorOnly + "; values listed below can name people", "Settings", "Admins", withObject},
+	"site_blobs":               {"linked to a site, so its owner", "Published snapshot files", "The site's owner", "Until the site is deleted"},
+	"site_names":               {actorOnly, "Web names", "Owners, admins", "hosting.name_cooldown_days after release"},
+	"site_request_hours":       {"linked to a site, so its owner", "Hourly request counts", "The hosting edge", "privacy.retention_edge_logs_days"},
+	"site_sessions":            {"user id", "Signed-in site visits", "The hosting edge", ticketLife},
+	"site_tickets":             {"user id", "Site sign-in tickets", "The hosting edge", ticketLife},
+	"site_versions":            {actorOnly, "Published snapshot versions", "The site's owner", "Until the site is deleted"},
+	"site_viewers":             {"user id, first and last visit", "Who visited a site", "The hosting edge", "privacy.retention_edge_logs_days"},
+	"sites":                    {"owner id, audience", "Hosted sites", "The person", withAccount},
+	"status_incident_updates":  {actorOnly, "Status page updates", "Admins", withObject},
+	"status_incidents":         {actorOnly, "Status page incidents", "Admins", withObject},
+	"status_overrides":         {actorOnly, "Status overrides", "Admins", "Until they expire"},
+	"user_data_keys":           {"user id, data key (encrypted)", "Encrypts the person's audit fields", "Iglu", "Destroyed with the person (crypto-shredding)"},
+	"user_overrides":           {"user id, reason", "Per-person setting overrides", "Admins", withAccount},
+	"users":                    {"name, email, department, job title, cost centre, manager, persona, status", "People", "Entra ID, GitHub, invitations", "privacy.retention_inactive_viewers_days; suspended people after privacy.pseudonymise_delay_days"},
+	"workspace_sessions":       {"user id", "Open workspace sessions", "The person's browser", "8 hours"},
+	"workspace_tickets":        {"user id", "Workspace sign-in tickets", "Iglu", ticketLife},
+}
+
+// Impersonal are the tables that hold nothing about people.
+var Impersonal = []string{
+	"ai_providers", "barrier_sides", "ca_bundles", "capacity_nodes", "capacity_samples", "change_approval_state",
+	"code_quality_profiles", "config_signing_keys", "external_groups", "first_start_imports", "group_external_links",
+	"group_parents", "group_policies", "group_quota_samples", "igloo_orphans", "internal_ca", "package_profiles",
+	"package_registries", "privacy_purge_runs", "role_parents", "roles", "runtime_rollouts", "server_keys",
+	"status_days", "templates",
+}
+
+// Log is a log outside the database that holds personal data.
+type Log struct{ Name, Holds, Retention string }
+
+// Logs lists them.
+var Logs = []Log{
+	{"Audit JSONL file (AUDIT_LOG_FILE)", "Every audit event with user ids, not names or addresses", "Renamed daily; the SIEM's retention applies"},
+	{"Audit archive files (AUDIT_ARCHIVE_DIR)", "Purged audit events, personal fields still encrypted with data keys", "The firm's archive policy; shredded keys make them pseudonymous"},
+	{"Server log (stdout)", "User and igloo ids, request paths, client IPs", "The log collector's retention"},
+	{"Download staging folder", "Files people asked to download", "Until the download expires"},
+}

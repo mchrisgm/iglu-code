@@ -4,6 +4,9 @@ Iglu holds personal data: identities, activity and logs. These tools help the fi
 compliance team meet its GDPR and record-keeping obligations. They are tooling, not
 legal advice: every retention period is a setting for compliance to confirm.
 
+The [personal data inventory](../privacy.md) lists every table, setting and log that
+holds personal data, with a records retention map and a DPIA template.
+
 ## Retention
 
 Settings → Privacy & records sets how long each kind of data is kept:
