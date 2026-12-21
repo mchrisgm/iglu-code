@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PendingUser } from '../api/client'
-import { briefValue, directoryBadge, inviteBodyOf, inviteDraftOf, inviteMessage, tutorialsOf } from './pendingView'
+import { briefValue, directoryBadge, importBadge, inviteBodyOf, inviteDraftOf, inviteMessage, tutorialsOf } from './pendingView'
 
 describe('pending users', () => {
   it('says what the directory found', () => {
@@ -8,6 +8,12 @@ describe('pending users', () => {
     expect(directoryBadge({ lookup: 'not_found', display_name: '', department: '' }).text).toBe('Not found yet')
     expect(directoryBadge({ lookup: '', display_name: '', department: '' }).text).toBe('Not found yet')
     expect(directoryBadge({ lookup: 'failed', display_name: '', department: '' }).tone).toBe('danger')
+  })
+
+  it('shows each import row as found, not found yet or a conflict', () => {
+    expect(importBadge({ status: 'ok', lookup: 'found', display_name: 'Sam Singh', department: 'Risk' }).text).toBe('Found in directory: Sam Singh, Risk')
+    expect(importBadge({ status: 'ok', lookup: 'not_found' }).text).toBe('Not found yet')
+    expect(importBadge({ status: 'error' })).toEqual({ tone: 'danger', text: 'Conflict' })
   })
 
   it('writes an invite message with the sign-in and the welcome note', () => {

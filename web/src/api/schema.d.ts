@@ -10229,8 +10229,14 @@ export interface components {
             field?: string;
             groups: string[];
             roles: string[];
-            /** @description After `apply`, what the directory said (found, not_found, failed). */
+            /**
+             * @description What the directory said (found, not_found, failed), before and
+             *     after `apply`; absent on a row that needs fixing.
+             */
             lookup?: string;
+            /** @description From the directory, when found. */
+            display_name?: string;
+            department?: string;
         };
         PendingMember: {
             /** Format: uuid */

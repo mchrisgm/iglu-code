@@ -1,4 +1,4 @@
-import type { AssignmentScope, PendingUser } from '../api/client'
+import type { AssignmentScope, PendingImportRow, PendingUser } from '../api/client'
 import { costCentres } from './assignmentView'
 
 /** A YYYY-MM-DD date as people read it, without a time zone shifting the day. */
@@ -19,6 +19,12 @@ export function directoryBadge(p: Pick<PendingUser, 'lookup' | 'display_name' | 
     default:
       return { tone: 'neutral', text: 'Not found yet' }
   }
+}
+
+/** A row of an invitation import: conflicting, or what the directory said (spec §4.2). */
+export function importBadge(row: Pick<PendingImportRow, 'status' | 'lookup' | 'display_name' | 'department'>): ReturnType<typeof directoryBadge> {
+  if (row.status === 'error') return { tone: 'danger', text: 'Conflict' }
+  return directoryBadge({ lookup: (row.lookup ?? '') as PendingUser['lookup'], display_name: row.display_name ?? '', department: row.department ?? '' })
 }
 
 export const statusText: Record<PendingUser['status'], string> = {

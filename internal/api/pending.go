@@ -543,6 +543,9 @@ func (s *Server) ImportPendingUsers(ctx context.Context, request ImportPendingUs
 	}
 	out := ImportPendingUsers200JSONResponse{Rows: rows}
 	if !deref(request.Body.Apply) {
+		if err := s.lookUpRows(ctx, session.UserID, drafts, out.Rows); err != nil {
+			return nil, err
+		}
 		return out, nil
 	}
 	for _, row := range rows {
@@ -567,6 +570,32 @@ func (s *Server) ImportPendingUsers(ctx context.Context, request ImportPendingUs
 		out.Invited++
 	}
 	return out, nil
+}
+
+// lookUpRows asks the directory about each row of a preview that passed, so
+// it shows who resolved and who is new (spec §4.2). Someone who turns out to
+// use Iglu already, or to be invited under another address, is a conflict.
+func (s *Server) lookUpRows(ctx context.Context, user string, drafts []pending.Draft, rows []PendingImportRow) error {
+	for i, d := range drafts {
+		if rows[i].Status != PendingImportRowStatusOk {
+			continue
+		}
+		email, _ := pending.NormaliseEmail(d.Email)
+		found, result, err := s.pending.Look(ctx, s.directory, "", user, email)
+		if problem, ok := pendingRefusal(err); ok {
+			field := "email"
+			rows[i].Status, rows[i].Field, rows[i].Message = PendingImportRowStatusError, &field, &problem.body.Message
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		rows[i].Lookup = &result
+		if result == pending.LookupFound {
+			rows[i].DisplayName, rows[i].Department = &found.Name, &found.Department
+		}
+	}
+	return nil
 }
 
 // importRows turns parsed rows into invitations, naming groups and roles
@@ -651,7 +680,8 @@ func (s *Server) importRows(ctx context.Context, user string, held roles.Permiss
 	return drafts, rows, nil
 }
 
-// importCheck is every check invite makes but the directory lookup, plus
+// importCheck is every check invite makes but the directory lookup
+// (lookUpRows), plus
 // the file's own duplicates. A Problem with code "internal" is a failure.
 func (s *Server) importCheck(ctx context.Context, user string, held roles.Permissions, d pending.Draft, seen map[string]int, line int) *pending.Problem {
 	internal := func(err error) *pending.Problem { return &pending.Problem{Code: "internal", Message: err.Error()} }

@@ -647,3 +647,22 @@ func TestThePreviewShowsEachStepAndTheDueDays(t *testing.T) {
 		t.Errorf("%s %q due %d: %q", got.Id, got.Title, deref(got.DueDays), steps)
 	}
 }
+
+// Spec §4.2: the import's preview says which emails the directory knows,
+// which it does not yet, and which conflict, and invites nobody.
+func TestTheImportPreviewLooksEachRowUp(t *testing.T) {
+	s, _ := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	body := `{"csv":"email\nsam@firm.example\ntess@firm.example\ncarol@firm.example\n","apply":false}`
+	rec := send(s, http.MethodPost, "/api/admin/pending-users/import", body, carol)
+	var got []string
+	for _, r := range decode[ImportPendingUsers200JSONResponse](t, rec).Rows {
+		got = append(got, fmt.Sprintf("%s %s %q", r.Status, deref(r.Lookup), deref(r.DisplayName)))
+	}
+	if want := []string{`ok found "Sam Singh"`, `ok not_found ""`, `error  ""`}; !slices.Equal(got, want) {
+		t.Errorf("preview %q, want %q", got, want)
+	}
+	if list, _ := s.pending.List(t.Context()); len(list) != 0 {
+		t.Errorf("the preview invited %d", len(list))
+	}
+}

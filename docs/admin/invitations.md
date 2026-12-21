@@ -48,9 +48,10 @@ email,groups,persona,active_from
 jane.doe@firm.example,Analysts;Research,analyst,2027-01-06
 ```
 
-**Check** shows each row as ready or what to fix, and changes nothing. Iglu invites the
-people only when every row passes; a file that gives roles goes through change approval
-as a whole.
+**Check** looks each email up and shows each row as **Found in directory**, **Not found
+yet** or **Conflict** (with what to fix), and changes nothing. Iglu invites the people
+only when every row passes; the rows stay on screen afterwards until you choose
+**Done**. A file that gives roles goes through change approval as a whole.
 
 ## The directory lookup
 

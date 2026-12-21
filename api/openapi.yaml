@@ -17381,7 +17381,14 @@ components:
             type: string
         lookup:
           type: string
-          description: After `apply`, what the directory said (found, not_found, failed).
+          description: |
+            What the directory said (found, not_found, failed), before and
+            after `apply`; absent on a row that needs fixing.
+        display_name:
+          type: string
+          description: From the directory, when found.
+        department:
+          type: string
     PendingMember:
       type: object
       required: [id, email, display_name]

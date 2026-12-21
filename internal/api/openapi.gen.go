@@ -9022,14 +9022,19 @@ type PendingAccessRequest struct {
 
 // PendingImportRow defines model for PendingImportRow.
 type PendingImportRow struct {
-	Email string `json:"email"`
+	Department *string `json:"department,omitempty"`
+
+	// DisplayName From the directory, when found.
+	DisplayName *string `json:"display_name,omitempty"`
+	Email       string  `json:"email"`
 
 	// Field The column at fault, when one is.
 	Field  *string  `json:"field,omitempty"`
 	Groups []string `json:"groups"`
 	Line   int      `json:"line"`
 
-	// Lookup After `apply`, what the directory said (found, not_found, failed).
+	// Lookup What the directory said (found, not_found, failed), before and
+	// after `apply`; absent on a row that needs fixing.
 	Lookup *string `json:"lookup,omitempty"`
 
 	// Message Why the row cannot be invited.
