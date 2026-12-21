@@ -426,6 +426,11 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 		}
 		r.dataTargets.Store(t.ID.String(), targets)
 		for _, c := range changed {
+			// A source that changed state may have a cached credential in the
+			// igloo, which the agent drops as it takes the files (§8.6).
+			if c.From != c.To {
+				r.dataSent.Delete(t.ID.String())
+			}
 			if err := r.dataChanged(ctx, t, c); err != nil {
 				return nil, err
 			}
