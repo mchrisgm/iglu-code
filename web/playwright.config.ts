@@ -10,7 +10,9 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   reporter: 'list',
   // "localhost", not 127.0.0.1: browsers accept Secure cookies over plain HTTP only there.
-  use: { baseURL: 'http://localhost:8787' },
+  // The app's service worker (spec §29.4) would answer some requests itself, out of
+  // page.route's sight; pwa.spec.ts lets it run.
+  use: { baseURL: 'http://localhost:8787', serviceWorkers: 'block' },
   webServer: {
     command: '../bin/iglu-server',
     // Trusting this machine as a reverse proxy lets each test come from its own
