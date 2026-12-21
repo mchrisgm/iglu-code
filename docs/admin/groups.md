@@ -43,7 +43,8 @@ An igloo's billing group is the group whose policy gave its owner the most
 cores. Creating, starting or resuming an igloo that would take any group up that
 chain past a quota waits instead, and its owner sees "Waiting for team capacity:
 Technology is using 62 of 64 cores". Waiting requests get in first come, first
-served as the team's igloos stop. The owner can cancel; a request still waiting
+served as the team's igloos stop: while one waits, a later request for the same pool
+waits behind it even if it would fit. The owner can cancel; a request still waiting
 after **Capacity & queue → Queue timeout** (30 minutes unless changed) fails and
 the owner is told.
 

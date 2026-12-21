@@ -59,6 +59,17 @@ WHERE i.wait_action IS NOT NULL AND i.wait_group_id IS NULL AND i.id IS DISTINCT
   AND CASE WHEN me.id IS NULL THEN i.wait_priority >= sqlc.arg(priority)::smallint
            ELSE (-i.wait_priority, i.wait_since, i.id) < (-me.wait_priority, me.wait_since, me.id) END;
 
+-- name: TeamWaitAhead :one
+-- The group of the first request waiting for one of @groups' pooled quotas
+-- ahead of @id, ordered as CountHostWaitsAhead does (spec §5.8).
+WITH me AS (SELECT w.wait_priority, w.wait_since, w.id FROM igloos w WHERE w.id = sqlc.arg(id)::uuid AND w.wait_action IS NOT NULL)
+SELECT i.wait_group_id FROM igloos i LEFT JOIN me ON true
+WHERE i.wait_action IS NOT NULL AND i.wait_group_id = ANY(sqlc.arg(groups)::uuid[]) AND i.id IS DISTINCT FROM sqlc.arg(id)::uuid
+  AND CASE WHEN me.id IS NULL THEN i.wait_priority >= sqlc.arg(priority)::smallint
+           ELSE (-i.wait_priority, i.wait_since, i.id) < (-me.wait_priority, me.wait_since, me.id) END
+ORDER BY i.wait_priority DESC, i.wait_since, i.id
+LIMIT 1;
+
 -- name: InPriorityGroup :one
 -- Whether a person is in one of the named groups, or a group below one
 -- (capacity.priority_groups, spec §12.9).

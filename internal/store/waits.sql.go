@@ -386,6 +386,31 @@ func (q *Queries) PromoteIglooWait(ctx context.Context, id pgtype.UUID) (Igloo, 
 	return i, err
 }
 
+const teamWaitAhead = `-- name: TeamWaitAhead :one
+WITH me AS (SELECT w.wait_priority, w.wait_since, w.id FROM igloos w WHERE w.id = $2::uuid AND w.wait_action IS NOT NULL)
+SELECT i.wait_group_id FROM igloos i LEFT JOIN me ON true
+WHERE i.wait_action IS NOT NULL AND i.wait_group_id = ANY($1::uuid[]) AND i.id IS DISTINCT FROM $2::uuid
+  AND CASE WHEN me.id IS NULL THEN i.wait_priority >= $3::smallint
+           ELSE (-i.wait_priority, i.wait_since, i.id) < (-me.wait_priority, me.wait_since, me.id) END
+ORDER BY i.wait_priority DESC, i.wait_since, i.id
+LIMIT 1
+`
+
+type TeamWaitAheadParams struct {
+	Groups   []pgtype.UUID
+	ID       pgtype.UUID
+	Priority int16
+}
+
+// The group of the first request waiting for one of @groups' pooled quotas
+// ahead of @id, ordered as CountHostWaitsAhead does (spec §5.8).
+func (q *Queries) TeamWaitAhead(ctx context.Context, arg TeamWaitAheadParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, teamWaitAhead, arg.Groups, arg.ID, arg.Priority)
+	var wait_group_id pgtype.UUID
+	err := row.Scan(&wait_group_id)
+	return wait_group_id, err
+}
+
 const updateIglooWait = `-- name: UpdateIglooWait :one
 UPDATE igloos SET wait_group_id = $1, wait_reason = $2
 WHERE id = $3 AND wait_action IS NOT NULL
