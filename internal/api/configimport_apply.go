@@ -152,7 +152,7 @@ func (im *importer) run(objects []configio.Object) error {
 		apply func([]configio.Object) error
 	}{{"ca_bundles", im.catalogues("ca_bundles")}, {"package_registries", im.catalogues("package_registries")},
 		{"package_profiles", im.catalogues("package_profiles")}, {"egress_sets", im.catalogues("egress_sets")}, {"secrets", im.catalogues("secrets")},
-		{"code_quality_profiles", im.catalogues("code_quality_profiles")}, {"ai_providers", im.catalogues("ai_providers")},
+		{"code_quality_profiles", im.catalogues("code_quality_profiles")}, {"ai_providers", im.catalogues("ai_providers")}, {"dlp_patterns", im.catalogues("dlp_patterns")},
 		{"naming_rules", im.catalogues("naming_rules")}, {"repo_locations", im.catalogues("repo_locations")},
 		{"repo_templates", im.catalogues("repo_templates")},
 		{"settings", im.settings}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups},

@@ -1,0 +1,452 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"mime"
+	"net/http"
+	"slices"
+	"strconv"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+)
+
+var (
+	noDownload      = refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "There is no such download request."}}
+	notSignedIn     = refused{status: http.StatusUnauthorized, body: Error(unauthenticated)}
+	agentUnanswered = refused{status: http.StatusBadGateway, body: Error{Error: "agent_unavailable", Message: "The igloo's agent did not answer. Try again in a moment."}}
+	notRunning      = refused{status: http.StatusConflict, body: Error{Error: "not_running", Message: "Start the igloo to download files from it."}}
+)
+
+// downloadIgloo is the caller's own igloo whose downloads are not off
+// (spec §16.2: the owner asks, through the Downloads panel only).
+func (s *Server) downloadIgloo(ctx context.Context, id string) (igloos.Igloo, *refused, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return igloos.Igloo{}, &notSignedIn, nil
+	}
+	if s.igloos == nil || s.downloads == nil {
+		return igloos.Igloo{}, &noIgloo, nil
+	}
+	ig, err := s.igloos.Get(ctx, id)
+	if errors.Is(err, igloos.ErrNotFound) || err == nil && ig.OwnerID.String() != session.UserID {
+		return ig, &noIgloo, nil
+	}
+	if err != nil {
+		return ig, nil, err
+	}
+	if downloads.LevelOf(ig.SettingsJson) == "off" {
+		return ig, &refused{status: http.StatusConflict, body: Error{Error: "download_off", Message: "This igloo does not allow downloads."}}, nil
+	}
+	return ig, nil, nil
+}
+
+// ListDownloadFiles lists a folder of the igloo's work folder (spec §16.2).
+func (s *Server) ListDownloadFiles(ctx context.Context, request ListDownloadFilesRequestObject) (ListDownloadFilesResponseObject, error) {
+	ig, ref, err := s.downloadIgloo(ctx, request.Id.String())
+	if err != nil {
+		return nil, err
+	}
+	if ref != nil {
+		return *ref, nil
+	}
+	l, err := s.igloos.WorkFiles(ctx, ig, pathOf(request.Params.Path))
+	if r, ok := downloadAgentRefusal(ctx, err); ok {
+		return r, nil
+	}
+	out := ListDownloadFiles200JSONResponse{Path: l.Path, Truncated: l.Truncated, Entries: make([]struct {
+		Kind     string    `json:"kind"`
+		Modified time.Time `json:"modified"`
+		Name     string    `json:"name"`
+		Size     int64     `json:"size"`
+	}, len(l.Entries))}
+	for i, e := range l.Entries {
+		out.Entries[i].Kind, out.Entries[i].Modified, out.Entries[i].Name, out.Entries[i].Size = e.Kind, e.Modified, e.Name, e.Size
+	}
+	return out, nil
+}
+
+// CreateDownloadRequest stages files and stores the request (spec §16.2).
+func (s *Server) CreateDownloadRequest(ctx context.Context, request CreateDownloadRequestRequestObject) (CreateDownloadRequestResponseObject, error) {
+	ig, ref, err := s.downloadIgloo(ctx, request.Id.String())
+	if err != nil {
+		return nil, err
+	}
+	if ref != nil {
+		return *ref, nil
+	}
+	if ig.Status != "running" {
+		return notRunning, nil
+	}
+	session, _ := currentSession(ctx)
+	ask := downloads.Ask{IglooID: ig.ID.String(), IglooName: ig.Name, RequesterID: session.UserID, Settings: ig.SettingsJson,
+		Paths: request.Body.Paths, Justification: deref(request.Body.Justification)}
+	var agentErr error
+	req, err := s.downloads.Submit(ctx, ask, func(ctx context.Context, paths []string, maxBytes int64) (io.ReadCloser, error) {
+		stream, err := s.igloos.StageFiles(ctx, ig, paths, maxBytes)
+		if _, refusedByAgent := errors.AsType[*agentapi.Refused](err); err != nil && !refusedByAgent {
+			agentErr = err
+		}
+		return stream, err
+	})
+	if agentErr != nil && errors.Is(err, agentErr) {
+		r, _ := downloadAgentRefusal(ctx, agentErr)
+		return r, nil
+	}
+	if r, ok := downloadRefusal(err); ok {
+		if r.body.Error == "blocked" { // a refused attempt to take files out is worth an audit line
+			s.record(ctx, audit.Event{Action: "download.blocked", TargetType: "igloo", TargetID: ask.IglooID, Outcome: audit.Denied,
+				Details: map[string]any{"paths": ask.Paths, "blocked": r.details["blocked"]}})
+		}
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, downloadEvent("download.request", req))
+	return CreateDownloadRequest201JSONResponse(downloadRow(req)), nil
+}
+
+// ListMyDownloads lists the caller's own requests.
+func (s *Server) ListMyDownloads(ctx context.Context, _ ListMyDownloadsRequestObject) (ListMyDownloadsResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ListMyDownloads401JSONResponse{unauthenticated}, nil
+	}
+	out := ListMyDownloads200JSONResponse{Requests: []DownloadRequest{}}
+	if s.downloads == nil {
+		return out, nil
+	}
+	all, err := s.downloads.Mine(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range all {
+		out.Requests = append(out.Requests, downloadRow(r))
+	}
+	return out, nil
+}
+
+// ListDownloadApprovals lists the requests the caller may decide.
+func (s *Server) ListDownloadApprovals(ctx context.Context, _ ListDownloadApprovalsRequestObject) (ListDownloadApprovalsResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ListDownloadApprovals401JSONResponse{unauthenticated}, nil
+	}
+	out := ListDownloadApprovals200JSONResponse{Requests: []DownloadRequest{}}
+	if s.downloads == nil {
+		return out, nil
+	}
+	all, err := s.downloads.Approvals(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range all {
+		row := downloadRow(a.Request)
+		row.DecidedByMe = &a.DecidedByMe
+		out.Requests = append(out.Requests, row)
+	}
+	return out, nil
+}
+
+// GetDownloadRequest returns one request to its requester or an approver.
+func (s *Server) GetDownloadRequest(ctx context.Context, request GetDownloadRequestRequestObject) (GetDownloadRequestResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return GetDownloadRequest401JSONResponse{unauthenticated}, nil
+	}
+	if s.downloads == nil {
+		return noDownload, nil
+	}
+	req, may, err := s.readableDownload(ctx, session.UserID, request.Download.String())
+	if err != nil {
+		return nil, err
+	}
+	if !may {
+		return noDownload, nil
+	}
+	row, err := s.withDecisions(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return GetDownloadRequest200JSONResponse(row), nil
+}
+
+// withDecisions is a request with its approvers' decisions.
+func (s *Server) withDecisions(ctx context.Context, req downloads.Request) (DownloadRequest, error) {
+	row := downloadRow(req)
+	all, err := s.downloads.Decisions(ctx, req.ID)
+	if err != nil {
+		return row, err
+	}
+	decisions := make([]DownloadDecision, len(all))
+	for i, d := range all {
+		decisions[i] = DownloadDecision{ApproverName: d.ApproverName, Approve: d.Approve, Comment: d.Comment, DecidedAt: d.At}
+	}
+	row.Decisions = &decisions
+	return row, nil
+}
+
+// DecideDownloadRequest approves or rejects a request (spec §16.2 step 6).
+func (s *Server) DecideDownloadRequest(ctx context.Context, request DecideDownloadRequestRequestObject) (DecideDownloadRequestResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return notSignedIn, nil
+	}
+	if s.downloads == nil {
+		return noDownload, nil
+	}
+	b := request.Body
+	req, err := s.downloads.Decide(ctx, request.Download.String(), session.UserID, b.Approve, deref(b.Comment))
+	if r, ok := downloadRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	action := "download.reject"
+	if b.Approve {
+		action = "download.approve"
+	}
+	e := downloadEvent(action, req)
+	e.Details["comment"] = deref(b.Comment)
+	s.record(ctx, e)
+	row, err := s.withDecisions(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return DecideDownloadRequest200JSONResponse(row), nil
+}
+
+// PreviewDownloadFile previews one file for the requester or an approver.
+func (s *Server) PreviewDownloadFile(ctx context.Context, request PreviewDownloadFileRequestObject) (PreviewDownloadFileResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return notSignedIn, nil
+	}
+	if s.downloads == nil {
+		return noDownload, nil
+	}
+	req, may, err := s.readableDownload(ctx, session.UserID, request.Download.String())
+	if err != nil {
+		return nil, err
+	}
+	if !may {
+		return noDownload, nil
+	}
+	p, err := s.downloads.Preview(ctx, req, request.N)
+	if r, ok := downloadRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := PreviewDownloadFile200JSONResponse{Kind: DownloadPreviewKind(p.Kind), Truncated: p.Truncated}
+	if p.Lines != nil {
+		out.Lines = &p.Lines
+	}
+	if p.Rows != nil {
+		out.Rows = &p.Rows
+	}
+	if p.Thumbnail != "" {
+		out.Thumbnail = &p.Thumbnail
+	}
+	if p.Kind == "pdf" {
+		out.Pages = &p.Pages
+	}
+	if p.Note != "" {
+		out.Note = &p.Note
+	}
+	return out, nil
+}
+
+// downloadFile streams an approved request's files as an attachment.
+type downloadFile struct {
+	taken downloads.Taken
+	done  func(error)
+}
+
+func (d downloadFile) VisitGetDownloadFileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": d.taken.Name}))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	if len(d.taken.Files) == 1 {
+		w.Header().Set("Content-Length", strconv.FormatInt(d.taken.Files[0].Size, 10))
+	}
+	w.WriteHeader(http.StatusOK)
+	_, err := d.taken.WriteTo(w)
+	d.done(err)
+	return err
+}
+
+// GetDownloadFile is the download link (spec §16.2 step 7).
+func (s *Server) GetDownloadFile(ctx context.Context, request GetDownloadFileRequestObject) (GetDownloadFileResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return notSignedIn, nil
+	}
+	if s.downloads == nil {
+		return noDownload, nil
+	}
+	id := request.Download.String()
+	req, err := s.downloads.Get(ctx, id)
+	if _, missing := downloadRefusal(err); missing || err == nil && req.RequesterID != session.UserID {
+		return noDownload, nil // the link needs the requester's own session
+	}
+	if err != nil {
+		return nil, err
+	}
+	taken, err := s.downloads.Take(ctx, id, session.UserID)
+	if r, ok := downloadRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return downloadFile{taken: taken, done: func(sent error) {
+		e := downloadEvent("download.file", taken.Request)
+		e.Details["uses_left"], e.Details["sent"] = deref(taken.UsesLeft), sent == nil
+		if sent != nil {
+			e.Outcome = audit.Failure
+		}
+		// The response is under way; record and clean up on a context that outlives it.
+		bg := context.WithoutCancel(ctx)
+		s.record(bg, e)
+		if taken.Last {
+			if err := s.downloads.Unstage(bg, id); err != nil {
+				slog.ErrorContext(bg, "staged files were not deleted after the last download", "event", "downloads.unstage_failed", "error", err.Error())
+			}
+		}
+	}}, nil
+}
+
+// readableDownload is a request its requester or one of its approvers may read.
+func (s *Server) readableDownload(ctx context.Context, userID, id string) (downloads.Request, bool, error) {
+	req, err := s.downloads.Get(ctx, id)
+	if _, missing := downloadRefusal(err); missing {
+		return req, false, nil
+	}
+	if err != nil || req.RequesterID == userID {
+		return req, err == nil, err
+	}
+	may, err := s.downloads.IsApprover(ctx, id, userID)
+	return req, may, err
+}
+
+// GetDownloadReport reports requests per group for the groups the caller's
+// igloos.read_all reaches (spec §16.3).
+func (s *Server) GetDownloadReport(ctx context.Context, _ GetDownloadReportRequestObject) (GetDownloadReportResponseObject, error) {
+	me, _ := currentSession(ctx)
+	since := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -90)
+	out := GetDownloadReport200JSONResponse{Since: since, Rows: []DownloadGroupStats{}}
+	if s.downloads == nil {
+		return out, nil
+	}
+	held, err := s.roles.Effective(ctx, me.UserID, me.Admin())
+	if err != nil {
+		return nil, err
+	}
+	everywhere, _, scopes := held.Reach("igloos.read_all")
+	groupIDs, err := s.roles.GroupsIn(ctx, scopes)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.downloads.Report(ctx, since)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		if !everywhere && (r.GroupID == "" || !slices.Contains(groupIDs, r.GroupID)) {
+			continue
+		}
+		row := DownloadGroupStats{GroupName: r.GroupName, Requests: r.Requests, Approved: r.Approved, Rejected: r.Rejected, Expired: r.Expired,
+			AutoApproved: r.AutoApproved, MedianApprovalSeconds: int(r.MedianApproval.Seconds())}
+		if r.GroupID != "" {
+			id := mustUUID(r.GroupID)
+			row.GroupId = &id
+		}
+		if decided := r.Approved + r.Rejected; decided > 0 {
+			row.ApprovalRate = float32(r.Approved) / float32(decided)
+		}
+		out.Rows = append(out.Rows, row)
+	}
+	return out, nil
+}
+
+func downloadAgentRefusal(ctx context.Context, err error) (refused, bool) {
+	switch {
+	case err == nil:
+		return refused{}, false
+	case errors.Is(err, igloos.ErrNotRunning):
+		return notRunning, true
+	}
+	if r, ok := errors.AsType[*agentapi.Refused](err); ok {
+		if r.Status == http.StatusNotFound {
+			return refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "There is no such file or folder."}}, true
+		}
+		return refused{status: http.StatusBadRequest, body: Error{Error: "invalid", Message: "That path can't be read: " + r.Message + "."}}, true
+	}
+	slog.WarnContext(ctx, "an igloo's agent did not serve its work folder", "event", "downloads.agent_failed", "error", err.Error())
+	return agentUnanswered, true
+}
+
+var downloadStatuses = map[string]int{"not_found": http.StatusNotFound, "download_off": http.StatusConflict, "unavailable": http.StatusConflict,
+	"invalid": http.StatusUnprocessableEntity, "blocked": http.StatusUnprocessableEntity, "no_approvers": http.StatusConflict,
+	"decided": http.StatusConflict, "self_approval": http.StatusConflict, "link_spent": http.StatusGone, "unstaged": http.StatusGone}
+
+func downloadRefusal(err error) (refused, bool) {
+	p, ok := errors.AsType[*downloads.Problem](err)
+	if !ok {
+		return refused{}, false
+	}
+	r := refused{status: downloadStatuses[p.Code], body: Error{Error: p.Code, Message: p.Message}}
+	if r.status == 0 {
+		r.status = http.StatusConflict
+	}
+	if p.Field != "" {
+		r.details = map[string]any{"field": p.Field}
+	}
+	if len(p.Blocked) > 0 {
+		r.details["blocked"] = p.Blocked
+	}
+	return r, true
+}
+
+// downloadEvent records a request's metadata, never its contents (spec §16.2 step 8).
+func downloadEvent(action string, r downloads.Request) audit.Event {
+	files := make([]map[string]any, len(r.Files))
+	for i, f := range r.Files {
+		files[i] = map[string]any{"path": f.Path, "size": f.Size, "sha256": f.SHA256, "mime": f.MIME}
+	}
+	return audit.Event{Action: action, TargetType: "download", TargetID: r.ID, Outcome: audit.Success,
+		Details: map[string]any{"igloo": r.IglooID, "igloo_name": r.IglooName, "requester": r.RequesterID, "files": files,
+			"total_bytes": r.TotalBytes, "findings": len(r.Checks.Findings), "status": r.Status}}
+}
+
+func downloadRow(r downloads.Request) DownloadRequest {
+	out := DownloadRequest{Id: mustUUID(r.ID), IglooId: mustUUID(r.IglooID), IglooName: r.IglooName, RequesterId: mustUUID(r.RequesterID),
+		RequesterName: r.RequesterName, Justification: r.Justification, Status: DownloadRequestStatus(r.Status), Files: make([]DownloadFile, len(r.Files)),
+		TotalBytes: r.TotalBytes, Findings: make([]DownloadFinding, len(r.Checks.Findings)), ApprovalsNeeded: r.ApprovalsNeeded,
+		AutoApproved: r.AutoApproved, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, DecidedAt: r.DecidedAt, LinkExpiresAt: r.LinkExpiresAt, UsesLeft: r.UsesLeft}
+	for i, f := range r.Files {
+		out.Files[i] = DownloadFile{Path: f.Path, Size: f.Size, Sha256: f.SHA256, Mime: f.MIME}
+	}
+	for i, f := range r.Checks.Findings {
+		out.Findings[i] = DownloadFinding{File: f.File, Rule: f.Rule, Line: f.Line, Masked: f.Masked}
+	}
+	return out
+}
+
+func (r refused) VisitListDownloadFilesResponse(w http.ResponseWriter) error     { return r.write(w) }
+func (r refused) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitGetDownloadRequestResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitDecideDownloadRequestResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitGetDownloadFileResponse(w http.ResponseWriter) error       { return r.write(w) }
+func (r refused) VisitPreviewDownloadFileResponse(w http.ResponseWriter) error   { return r.write(w) }

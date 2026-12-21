@@ -142,7 +142,7 @@ func (s *Service) finish(ctx context.Context, row store.PrivacyErasure) (Erasure
 	now := s.now().UTC()
 	cert := map[string]any{
 		"user_id": row.UserID.String(), "requested_at": row.RequestedAt.Time.UTC(), "erased_at": now,
-		"deleted":  []string{"account", "identities", "sessions", "group memberships", "role assignments", "notifications", "personal secrets", "data access grants and requests", "hosted sites", "site visits"},
+		"deleted":  []string{"account", "identities", "sessions", "group memberships", "role assignments", "notifications", "personal secrets", "data access grants and requests", "download requests and decisions", "hosted sites", "site visits"},
 		"retained": Retained, "data_key": "destroyed",
 	}
 	if row.RequestedBy.Valid {
@@ -150,6 +150,9 @@ func (s *Service) finish(ctx context.Context, row store.PrivacyErasure) (Erasure
 	}
 	body, err := json.Marshal(cert)
 	if err != nil {
+		return out, err
+	}
+	if err := s.unstage(ctx, row.UserID); err != nil {
 		return out, err
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {

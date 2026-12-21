@@ -27,7 +27,11 @@ func (s *Server) openHome(w http.ResponseWriter, r *http.Request) (*os.Root, str
 	if rel == "" {
 		rel = "."
 	}
-	root, err := os.OpenRoot(s.home())
+	base := s.home()
+	if r.URL.Query().Get("root") == "work" { // the Downloads panel's view (spec §16.2)
+		base = s.Work.Dir
+	}
+	root, err := os.OpenRoot(base)
 	if err != nil {
 		http.Error(w, "the home folder cannot be opened", http.StatusNotFound)
 		return nil, "", false

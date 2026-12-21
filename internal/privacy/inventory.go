@@ -45,6 +45,9 @@ var Tables = map[string]Table{
 	"data_credentials":         {"user id, user name, secret (encrypted)", "A person's own data source sign-in", "The person", withAccount},
 	"data_sources":             {"owner user ids", "The data source catalogue", "Admins", withObject},
 	"data_usage":               {"user id, igloo id, hourly counts", "Data source usage", "The egress proxy", "privacy.retention_usage_months"},
+	"download_approvers":       {"user ids", "Who may decide a download request", "Iglu, from the requester's policies", "privacy.retention_downloads_days"},
+	"download_decisions":       {"approver id, comment", "Download decisions", "Approvers", "privacy.retention_downloads_days; deleted with the approver"},
+	"download_requests":        {"requester id, justification, file names and hashes, masked findings", "Download requests", "The person", "privacy.retention_downloads_days once the files are gone"},
 	"egress_sets":              {actorOnly + " (owner)", "Egress allow lists", "Admins", withObject},
 	"egress_usage":             {"user id, igloo id, host, per-minute counts", "Metering and AI usage", "The egress proxy", "privacy.retention_usage_months"},
 	"git_credential_issues":    {"linked to an igloo, so its owner", "Git credentials issued", "Iglu", withIgloo},
@@ -110,7 +113,7 @@ var Tables = map[string]Table{
 // Impersonal are the tables that hold nothing about people.
 var Impersonal = []string{
 	"ai_providers", "barrier_sides", "ca_bundles", "capacity_nodes", "capacity_samples", "change_approval_state",
-	"code_quality_profiles", "config_signing_keys", "external_groups", "first_start_imports", "group_external_links",
+	"code_quality_profiles", "config_signing_keys", "dlp_patterns", "external_groups", "first_start_imports", "group_external_links",
 	"group_parents", "group_policies", "group_quota_samples", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
 	"package_registries", "privacy_purge_runs", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "server_keys",
 	"status_days", "templates",

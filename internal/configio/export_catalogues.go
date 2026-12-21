@@ -11,6 +11,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -55,6 +56,13 @@ type codeQualityFile struct {
 	MaxFileKB   int      `json:"max_file_kb" yaml:"max_file_kb"`
 	RuffTOML    string   `json:"ruff_toml" yaml:"ruff_toml"`
 	Prettierrc  string   `json:"prettierrc" yaml:"prettierrc"`
+}
+
+type dlpPatternFile struct {
+	ID          string `json:"id" yaml:"id"`
+	Name        string `json:"name" yaml:"name"`
+	Description string `json:"description,omitempty" yaml:"description,omitempty"`
+	Regex       string `json:"regex" yaml:"regex"`
 }
 
 type aiProviderFile struct {
@@ -276,6 +284,17 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only
 			}
 			add("ai-providers", p.ID, &aiProviderFile{ID: p.ID, Name: p.Name, Description: p.Description, EgressDomains: p.EgressDomains,
 				ExtensionIDs: p.ExtensionIDs, ViaGateway: p.ViaGateway, DataTermsURL: p.DataTermsURL, Enabled: p.Enabled})
+		}
+	case "dlp_patterns":
+		list, err := downloads.NewPatterns(e.Pool).List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range list {
+			if skip(p.ID) {
+				continue
+			}
+			add("dlp-patterns", p.ID, &dlpPatternFile{ID: p.ID, Name: p.Name, Description: p.Description, Regex: p.Regex})
 		}
 	case "templates":
 		rows, err := store.New(e.Pool).TemplateMetadata(ctx)

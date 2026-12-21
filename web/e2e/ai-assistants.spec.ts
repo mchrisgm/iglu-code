@@ -16,7 +16,8 @@ test('the new-igloo dialog offers allowed AI providers once their usage policy i
   const tick = ai.getByRole('checkbox', { name: 'I’ve read the firm’s AI usage policy' }).or(ai.getByRole('checkbox', { name: "I've read the firm's AI usage policy" }))
   if (await tick.isVisible()) {
     await expect(gateway).toBeDisabled()
-    await tick.check()
+    // click, not check: the tick goes away once saved, so check() could wait on a gone box.
+    await tick.click()
   }
   await expect(gateway).toBeEnabled()
   await gateway.check()

@@ -24,7 +24,7 @@ import (
 // folders maps a bundle's folders to the kind of object each file holds.
 var folders = map[string]string{"settings": "settings", "policies": "policies", "groups": "groups", "roles": "roles",
 	"role-assignments": "role_assignments", "egress-sets": "egress_sets", "package-registries": "package_registries",
-	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "naming-rules": "naming_rules", "repo-locations": "repo_locations", "repo-templates": "repo_templates", "ai-providers": "ai_providers", "templates": "templates",
+	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "dlp-patterns": "dlp_patterns", "naming-rules": "naming_rules", "repo-locations": "repo_locations", "repo-templates": "repo_templates", "ai-providers": "ai_providers", "templates": "templates",
 	"access-reviews": "access_reviews", "pending-users": "pending_users", "igloos": "igloos", "presets": "presets"}
 
 // kept are the kinds mirror mode never deletes: settings always have a
@@ -32,7 +32,7 @@ var folders = map[string]string{"settings": "settings", "policies": "policies", 
 // created, an invitation is revoked only by hand, and igloos carry disks
 // (spec §13.4: imports never touch igloo disks). Repository templates hold
 // the built-in starters, which cannot be removed.
-var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "templates", "access_reviews", "pending_users", "igloos", "presets"}
+var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "dlp_patterns", "templates", "access_reviews", "pending_users", "igloos", "presets"}
 
 // Signature says whether a bundle can be trusted: "trusted" is signed by one
 // of Iglu's own keys, "foreign" by a key Iglu does not hold, and "unsigned"
@@ -228,6 +228,9 @@ type CodeQualityFile = codeQualityFile
 // AIProviderFile is a bundle's aiProviderFile.
 type AIProviderFile = aiProviderFile
 
+// DLPPatternFile is a bundle's dlpPatternFile.
+type DLPPatternFile = dlpPatternFile
+
 // CABundleFile is a bundle's caBundleFile.
 type CABundleFile = caBundleFile
 
@@ -302,6 +305,8 @@ func newObject(kind string) any {
 		return &repoTemplateFile{}
 	case "ai_providers":
 		return &aiProviderFile{}
+	case "dlp_patterns":
+		return &dlpPatternFile{}
 	case "secrets":
 		return &secretFile{}
 	case "data_sources":
