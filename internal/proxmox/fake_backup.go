@@ -60,7 +60,7 @@ func (f *Fake) SetBackupJob(_ context.Context, id string, values url.Values, exi
 		if !ok || slices.ContainsFunc(f.backups, func(b fakeBackup) bool { return b.VMID == vmid && b.storage == storage }) {
 			continue
 		}
-		at := time.Now().UTC().Add(-24 * time.Hour).Truncate(24 * time.Hour).Add(2*time.Hour + 14*time.Minute)
+		at := time.Now().UTC() // after the container was made, as a real backup is
 		f.backups = append(f.backups, fakeBackup{
 			Backup:  Backup{Volid: fmt.Sprintf("%s:backup/ct/%d/%s", storage, vmid, at.Format(time.RFC3339)), VMID: vmid, Time: at, Size: 2 << 30},
 			storage: storage, config: cloneValues(c.Config), disks: maps.Clone(c.Disks),

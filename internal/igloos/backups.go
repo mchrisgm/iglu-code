@@ -214,6 +214,13 @@ func (s *Service) Backups(ctx context.Context, ig Igloo) ([]Backup, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Proxmox keeps a deleted container's backups under its number, and a
+	// freed number goes to the next igloo: only backups made in this igloo's
+	// life are its own.
+	// shortcut: told apart by time, so a backup made while this igloo waited
+	// in the queue for the number would pass; tag backups with the igloo's id
+	// (issue #338) to close that.
+	out = slices.DeleteFunc(out, func(b Backup) bool { return b.Time.Before(ig.CreatedAt.Time) })
 	slices.SortFunc(out, func(a, b Backup) int { return b.Time.Compare(a.Time) })
 	return out, nil
 }
