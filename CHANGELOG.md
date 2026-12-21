@@ -11,6 +11,11 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- The live console (§19.5) shows each igloo's apps, GPUs, browser sessions, data sources
+  (PROD in red) and hosted sites as chips, with update-available, blocked-template and
+  setup-failed flags and a "has a firm-wide site" filter. Its details panel adds sessions,
+  data connections this hour, site traffic and access log, inspect and revoke for sites,
+  and legal hold.
 - Download approval (§16). When a policy says downloads need approval, owners ask for up to
   20 files from an igloo's Downloads tab with a reason. Iglu checks file types (inside
   archives too), size and secrets, plus the firm's DLP patterns, then sends the request to
