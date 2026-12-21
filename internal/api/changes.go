@@ -540,7 +540,9 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	}
 	session, _ := currentSession(ctx) // admitted, so there is one
 	emergency := !direct && strings.EqualFold(r.Header.Get("Iglu-Change-Emergency"), "true")
-	if emergency && g.always {
+	// An import can rewrite all of governance, so it is always four-eyes
+	// (spec §13.4). Not g.always: bootstrap mode still applies it (D-222).
+	if emergency && (g.always || g.kind == "config_import") {
 		WriteError(w, http.StatusForbidden, "forbidden", "Denied: this change always waits for a second approver, so it cannot be an emergency change.", nil)
 		return true
 	}

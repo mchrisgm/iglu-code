@@ -101,7 +101,8 @@ now" (the `Iglu-Change-Emergency: true` header) and give a reason. The change ap
 at once, is flagged as an emergency, and the approvers are told. Another approver
 must review it within 24 hours; until someone does, every admin and approver gets a
 critical alert each day. Reviewing records that a second person looked; to undo the
-change, roll it back.
+change, roll it back. A configuration import and the removal of a legal hold
+cannot be emergency changes: they wait for a second approver.
 
 ## Warnings
 

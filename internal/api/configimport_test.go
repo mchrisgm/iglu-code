@@ -107,6 +107,10 @@ func TestAnImportIsOneChangeRequestThatPutsTheBundleBack(t *testing.T) {
 	}
 
 	body := `{"import_id":"` + v.Id.String() + `","strategy":"overwrite"}`
+	// An import is always four-eyes: an admin cannot push it through alone.
+	if rec := emergency(s, http.MethodPost, "/api/admin/import", body, "Outage", carol); rec.Code != http.StatusForbidden {
+		t.Fatalf("an emergency import = %d %s", rec.Code, rec.Body)
+	}
 	rec := propose(s, http.MethodPost, "/api/admin/import", body, "Restore the desk", carol)
 	cr := decode[proposed](t, rec).ChangeRequest
 	if rec.Code != http.StatusAccepted || cr.Kind != "config_import" {
