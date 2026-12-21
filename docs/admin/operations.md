@@ -74,6 +74,8 @@ variables too, or a network cut run from here leaves open connections up:
 iglu-admin emergency-stop --scope all --mode hard_stop --reason "Ransomware on a laptop"
 ```
 
+Without `--reason` it asks for one before it asks you to confirm.
+
 `--target` names a group, template or user id, or the tag; repeat it for several. The
 tool says what the stop reaches and asks for the same phrase as the page, on stdin;
 `--yes` skips that for scripts. It prints the progress every two seconds and exits 1 if

@@ -44,8 +44,9 @@ func TestEmergencyStopStopsEveryIglooAfterTheTypedConfirmation(t *testing.T) {
 	if code, out, errs := admin(env, args...); code != 2 || !strings.Contains(out, "1 igloo(s) of 1 person(s)") || !strings.Contains(errs, "nothing was stopped") {
 		t.Fatalf("wrong confirmation = %d %q %q", code, out, errs)
 	}
-	env["stdin"] = "STOP ALL\n"
-	code, out, errs := admin(env, args...)
+	// The spec's command has no --reason: it is asked for, then the phrase.
+	env["stdin"] = "Ransomware on a laptop\nSTOP ALL\n"
+	code, out, errs := admin(env, args[:len(args)-2]...)
 	if code != 0 || !strings.Contains(out, "Finished: 1 done, 0 skipped, 0 failed.") {
 		t.Fatalf("stop = %d %q %q", code, out, errs)
 	}

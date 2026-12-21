@@ -21,7 +21,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/settings"
 )
 
-const stopUsage = `Usage: iglu-admin emergency-stop --scope SCOPE [--target ID]... --mode MODE --reason TEXT [--yes]
+const stopUsage = `Usage: iglu-admin emergency-stop --scope SCOPE [--target ID]... --mode MODE [--reason TEXT] [--yes]
 
 Stops, or cuts off the network of, every igloo in the scope, using the database and
 Proxmox directly, so it works while the web UI is down (spec §15.1). A freeze over the
@@ -30,7 +30,7 @@ scope stays on until it is lifted in Admin → Operations.
   --scope   all, groups, templates, users or tag
   --target  a group, template or user id, or the Proxmox tag; repeat for several
   --mode    save_and_stop, hard_stop or network_cut
-  --reason  why, for the audit log
+  --reason  why, for the audit log; asked for on stdin when left out
   --yes     do not ask for the typed confirmation
 
 With IGLU_HOSTD_NODES, IGLU_HOSTD_CA, IGLU_HOSTD_CERT and IGLU_HOSTD_KEY set, as
@@ -84,6 +84,12 @@ func emergencyStop(ctx context.Context, args []string, getenv func(string) strin
 		return 2
 	}
 	d.Targets = targets
+	// One reader for both questions, so a piped answer is not lost in a buffer.
+	in := bufio.NewReader(stdin)
+	if d.Reason == "" {
+		_, _ = fmt.Fprint(stdout, "Reason, for the audit log: ")
+		d.Reason, _ = in.ReadString('\n')
+	}
 	if field, problem := d.Check(); problem != "" {
 		say(stderr, "--%s: %s", strings.TrimSuffix(field, "s"), problem)
 		return 2
@@ -155,7 +161,7 @@ func emergencyStop(ctx context.Context, args []string, getenv func(string) strin
 	say(stdout, "This %s %d igloo(s) of %d person(s).", map[string]string{igloos.SaveAndStop: "saves and stops", igloos.HardStop: "stops at once", igloos.NetworkCut: "cuts off the network of"}[d.Mode], n, owners)
 	if !yes {
 		_, _ = fmt.Fprintf(stdout, "Type %s to confirm: ", phrase)
-		line, _ := bufio.NewReader(stdin).ReadString('\n')
+		line, _ := in.ReadString('\n')
 		if strings.TrimSpace(line) != phrase {
 			say(stderr, "Not confirmed; nothing was stopped.")
 			return 2
