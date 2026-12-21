@@ -249,7 +249,12 @@ func (s *Service) Begin(ctx context.Context, d StopDraft, by audit.Event) (Stop,
 				return err
 			}
 		}
-		if f := stopFreeze(d, owners); f != nil {
+		message := "Iglu is paused after an emergency stop. IT will lift it once it is safe."
+		if s.Settings != nil {
+			// A stop never fails for want of a message: the default stays.
+			_ = s.Settings.Decode("ops.stop_freeze_message", &message)
+		}
+		if f := stopFreeze(d, owners, message); f != nil {
 			fa := store.InsertFreezeParams{Scope: f.Scope, Targets: f.Targets, Message: f.Message, StartsAt: pgtype.Timestamptz{Time: s.Now(), Valid: true}, Reason: d.Reason, StopID: row.ID}
 			fa.CreatedBy = arg.CreatedBy
 			if _, err := q.InsertFreeze(ctx, fa); err != nil {
@@ -275,8 +280,8 @@ func (s *Service) Begin(ctx context.Context, d StopDraft, by audit.Event) (Stop,
 
 // stopFreeze is the freeze a stop leaves on: the stop's own scope, or the
 // owners it reached for a stop by users or tag; nil when a tag reached none.
-func stopFreeze(d StopDraft, owners []string) *Freeze {
-	f := &Freeze{Scope: d.Scope, Targets: d.Targets, Message: "Iglu is paused after an emergency stop. IT will lift it once it is safe."}
+func stopFreeze(d StopDraft, owners []string, message string) *Freeze {
+	f := &Freeze{Scope: d.Scope, Targets: d.Targets, Message: message}
 	if d.Scope == ScopeTag {
 		if len(owners) == 0 {
 			return nil

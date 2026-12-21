@@ -2774,6 +2774,70 @@ Schedules. How many job schedules a person may keep.
 
 ## Security & monitoring
 
+### `ops.stop_default_mode`
+
+Emergency stop: starting mode. The mode the emergency stop form starts on. The admin can still choose another.
+
+| | |
+|---|---|
+| Type | enum (save_and_stop, hard_stop, network_cut) |
+| Default | `"save_and_stop"` |
+| Subcategory | Kill switch and quarantine |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `ops.stop_freeze_message`
+
+Emergency stop: freeze message. The one-line message everyone sees while the freeze left by an emergency stop is on.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"Iglu is paused after an emergency stop. IT will lift it once it is safe."` |
+| Subcategory | Kill switch and quarantine |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `quarantine.stop_by_default`
+
+Quarantine: stop the igloo by default. Whether "also stop it" starts ticked when someone quarantines an igloo.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Kill switch and quarantine |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `quarantine.exclude_from_quota`
+
+Quarantine: leave quarantined igloos out of the owner's limit. When on, a newly quarantined igloo does not count toward its owner's igloo limit. It can be changed per igloo.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Kill switch and quarantine |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `hygiene.secret_rules`
 
 Firm secret-scanning rules. Rules igloos check commits and pushes with, beside gitleaks' built-in ones: each has an id, what it finds, a regular expression (Go syntax, as gitleaks uses), and optional keywords, lower-case words that must appear on the line before the expression is tried. Policies set whether a match warns or blocks (hygiene.secret_scanning).

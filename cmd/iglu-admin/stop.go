@@ -147,6 +147,7 @@ func emergencyStop(ctx context.Context, args []string, getenv func(string) strin
 	}
 	controls := ops.New(pool)
 	controls.Audit, controls.Halt, controls.Notices = log, records.Halt, notify.New(pool)
+	controls.Settings, records.Settings = config, config
 	controls.Tagged = func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
 
 	n, owners, phrase, ok, err := controls.Preview(ctx, d)

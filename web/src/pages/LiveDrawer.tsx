@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { ApiError, sendJSON } from '../api/client'
+import { ApiError, getJSON, sendJSON } from '../api/client'
 import { Button, Checkbox, Dialog, StatusBadge, TextField } from '../components'
 import { DrawerDataAndSites, DrawerSessions } from './LiveDrawerParts'
 import { DrawerCharts, DrawerProcesses } from './DrawerStats'
@@ -69,6 +69,11 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
     }, fail('Unable to send the message. Check your connection and try again.'))
   }
 
+  // The box starts as quarantine.stop_by_default says; unticked if that can't be read.
+  const openQuarantine = () => {
+    setDoing('quarantine')
+    getJSON<{ stop_by_default: boolean }>('/api/admin/quarantine').then((d) => setStopToo(d.stop_by_default), () => {})
+  }
   const quarantine = () => {
     setBusy(true)
     setFailed(undefined)
@@ -128,7 +133,7 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
             </Button>
           )}
           {quarantinable && (
-            <Button variant="danger" onClick={() => setDoing('quarantine')} data-tour="live-quarantine">
+            <Button variant="danger" onClick={openQuarantine} data-tour="live-quarantine">
               Quarantine
             </Button>
           )}

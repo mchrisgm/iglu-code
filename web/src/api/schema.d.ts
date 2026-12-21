@@ -24834,6 +24834,11 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /**
+                         * @description The mode the form starts on (ops.stop_default_mode).
+                         * @enum {string}
+                         */
+                        default_mode: "save_and_stop" | "hard_stop" | "network_cut";
                         stops: components["schemas"]["EmergencyStop"][];
                     };
                 };
@@ -24978,6 +24983,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Whether a quarantine stops the igloo unless told not to (quarantine.stop_by_default). */
+                        stop_by_default: boolean;
                         igloos: components["schemas"]["QuarantinedIgloo"][];
                     };
                 };

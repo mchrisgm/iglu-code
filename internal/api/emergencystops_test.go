@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -88,5 +89,35 @@ func TestSecurityStopsEveryIglooAfterTypingTheConfirmation(t *testing.T) {
 	var events int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action = 'ops.emergency_stop'`).Scan(&events); err != nil || events != 1 {
 		t.Errorf("audit events = %d %v", events, err)
+	}
+}
+
+func TestKillSwitchAndQuarantineDefaultsAreSettings(t *testing.T) {
+	s, pool := authServer(t)
+	s.ops = ops.New(pool)
+	s.ops.Audit, s.ops.Settings = s.audit, s.settings
+	s.ops.Halt = func(context.Context, string, string, audit.Event) (bool, error) { return false, nil }
+	for k, v := range map[string]string{
+		"ops.stop_default_mode": `"network_cut"`, "ops.stop_freeze_message": `"Ring the desk."`, "quarantine.stop_by_default": `true`,
+	} {
+		if err := s.settings.Set(t.Context(), k, json.RawMessage(v)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	harry := signIn(t, s, "microsoft", "harry")
+	list := decode[ListEmergencyStops200JSONResponse](t, call(s, http.MethodGet, "/api/admin/emergency-stop", harry))
+	if list.DefaultMode != "network_cut" {
+		t.Errorf("default mode = %q", list.DefaultMode)
+	}
+	if q := decode[ListQuarantined200JSONResponse](t, call(s, http.MethodGet, "/api/admin/quarantine", harry)); !q.StopByDefault {
+		t.Error("stop_by_default is not passed on")
+	}
+	rec := send(s, http.MethodPost, "/api/admin/emergency-stop", `{"scope":"all","mode":"hard_stop","reason":"r","confirm":"STOP ALL"}`, harry)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("stop = %d %s", rec.Code, rec.Body)
+	}
+	freezes, err := s.ops.Freezes(t.Context())
+	if err != nil || len(freezes) != 1 || freezes[0].Message != "Ring the desk." {
+		t.Errorf("freezes = %+v %v", freezes, err)
 	}
 }

@@ -12,7 +12,7 @@ const shortTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', time
 const failure = (e: unknown) => (e instanceof ApiError && e.detail) || 'That did not work. Check your connection and try again.'
 
 /** Admin → Operations: quarantined igloos and their release, hold, quota and destroy controls (spec §15.2). */
-export function QuarantineSection({ igloos, permissions, reload }: { igloos: Quarantined[]; permissions: string[]; reload: () => void }) {
+export function QuarantineSection({ igloos, permissions, stopByDefault, reload }: { igloos: Quarantined[]; permissions: string[]; stopByDefault: boolean; reload: () => void }) {
   const security = permissions.includes('igloos.quarantine')
   return (
     <>
@@ -31,7 +31,7 @@ export function QuarantineSection({ igloos, permissions, reload }: { igloos: Qua
       </section>
       <section aria-labelledby="ops-quarantine-person">
         <h2 id="ops-quarantine-person">Quarantine a person’s igloos</h2>
-        <QuarantinePerson done={reload} />
+        <QuarantinePerson stopByDefault={stopByDefault} done={reload} />
       </section>
     </>
   )
@@ -186,10 +186,10 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
   )
 }
 
-function QuarantinePerson({ done }: { done: () => void }) {
+function QuarantinePerson({ stopByDefault, done }: { stopByDefault: boolean; done: () => void }) {
   const [person, setPerson] = useState({ id: '', name: '' })
   const [reason, setReason] = useState('')
-  const [stop, setStop] = useState(false)
+  const [stop, setStop] = useState(stopByDefault)
   const [error, setError] = useState('')
   const [result, setResult] = useState('')
   const submit = (e: FormEvent) => {

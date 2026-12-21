@@ -103,6 +103,18 @@ func TestQuarantineCutsClearsSnapshotsHoldsAndReleasesToSaved(t *testing.T) {
 	}
 }
 
+func TestQuarantineCanLeaveTheIglooOutOfTheLimitByDefault(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Internal = testNetwork.Internal
+	id := f.built(t, &dialled{})
+	f.Settings = settingsMap{"quarantine.exclude_from_quota": true}
+	ig, err := f.Quarantine(ctx, id.String(), "Beaconing", false, audit.Event{Actor: audit.Actor{UserID: f.owner}})
+	if err != nil || !QuarantineOf(ig).QuotaExcluded {
+		t.Errorf("quarantine = %+v %v", QuarantineOf(ig), err)
+	}
+}
+
 func TestQuarantineOfAnIglooInErrorAsksProxmoxWhetherItRuns(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)

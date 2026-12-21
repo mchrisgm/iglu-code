@@ -12611,8 +12611,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [stops]
+                required: [stops, default_mode]
                 properties:
+                  default_mode:
+                    type: string
+                    description: The mode the form starts on (ops.stop_default_mode).
+                    enum: [save_and_stop, hard_stop, network_cut]
                   stops:
                     type: array
                     items:
@@ -12777,8 +12781,11 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [igloos]
+                required: [igloos, stop_by_default]
                 properties:
+                  stop_by_default:
+                    type: boolean
+                    description: Whether a quarantine stops the igloo unless told not to (quarantine.stop_by_default).
                   igloos:
                     type: array
                     items:

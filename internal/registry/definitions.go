@@ -513,6 +513,38 @@ var globalSettings = []Definition{
 		Since:       "0.1.0",
 	},
 	{
+		Key:   "ops.stop_default_mode",
+		Label: "Emergency stop: starting mode",
+		Help:  "The mode the emergency stop form starts on. The admin can still choose another.",
+		Type:  TypeEnum, Allowed: []string{"save_and_stop", "hard_stop", "network_cut"}, Default: "save_and_stop",
+		Category: "security_monitoring", Subcategory: "Kill switch and quarantine", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "ops.stop_freeze_message",
+		Label: "Emergency stop: freeze message",
+		Help:  "The one-line message everyone sees while the freeze left by an emergency stop is on.",
+		Type:  TypeString, Pattern: `^[^\x00-\x1f]{1,200}$`, Default: "Iglu is paused after an emergency stop. IT will lift it once it is safe.",
+		Category: "security_monitoring", Subcategory: "Kill switch and quarantine", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "quarantine.stop_by_default",
+		Label: "Quarantine: stop the igloo by default",
+		Help:  "Whether \"also stop it\" starts ticked when someone quarantines an igloo.",
+		Type:  TypeBool, Default: false,
+		Category: "security_monitoring", Subcategory: "Kill switch and quarantine", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "quarantine.exclude_from_quota",
+		Label: "Quarantine: leave quarantined igloos out of the owner's limit",
+		Help:  "When on, a newly quarantined igloo does not count toward its owner's igloo limit. It can be changed per igloo.",
+		Type:  TypeBool, Default: false,
+		Category: "security_monitoring", Subcategory: "Kill switch and quarantine", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
 		Key:   "hygiene.secret_rules",
 		Label: "Firm secret-scanning rules",
 		Help: "Rules igloos check commits and pushes with, beside gitleaks' built-in ones: each has an id, what it finds, " +

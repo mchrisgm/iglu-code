@@ -85,6 +85,14 @@ the host name, and no actor) are the same as from the page.
 The API is `POST /api/admin/emergency-stop/preview`, `POST /api/admin/emergency-stop`,
 `GET /api/admin/emergency-stop/{id}` and `POST /api/admin/emergency-stop/{id}/restore-network`.
 
+## Defaults
+
+**Admin → Settings → Security & monitoring → Kill switch and quarantine** sets the mode
+the stop form starts on, the message of the freeze a stop leaves, whether a quarantine
+also stops the igloo unless told not to, and whether a quarantined igloo counts toward
+its owner's limit. Forensic bundles are written on the Iglu host only; there is no
+setting to download one through the browser.
+
 ## Quarantine
 
 Quarantine takes an igloo out of use while security looks at it. Security, helpdesk

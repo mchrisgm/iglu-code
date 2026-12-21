@@ -75,10 +75,21 @@ func quarantineProblem(err error) (status int, body Error, ok bool) {
 	return 0, Error{}, false
 }
 
+// stopByDefault is quarantine.stop_by_default: what an omitted "stop" means,
+// and how the box starts.
+func (s *Server) stopByDefault() (on bool, err error) {
+	err = s.settings.Decode("quarantine.stop_by_default", &on)
+	return on, err
+}
+
 // ListQuarantined lists the quarantined igloos (spec §15.2).
 func (s *Server) ListQuarantined(ctx context.Context, _ ListQuarantinedRequestObject) (ListQuarantinedResponseObject, error) {
+	stop, err := s.stopByDefault()
+	if err != nil {
+		return nil, err
+	}
 	if s.igloos == nil {
-		return ListQuarantined200JSONResponse{Igloos: []QuarantinedIgloo{}}, nil
+		return ListQuarantined200JSONResponse{Igloos: []QuarantinedIgloo{}, StopByDefault: stop}, nil
 	}
 	all, err := s.igloos.QuarantinedIgloos(ctx)
 	if err != nil {
@@ -88,7 +99,7 @@ func (s *Server) ListQuarantined(ctx context.Context, _ ListQuarantinedRequestOb
 	for i, r := range all {
 		out[i] = quarantinedOf(r)
 	}
-	return ListQuarantined200JSONResponse{Igloos: out}, nil
+	return ListQuarantined200JSONResponse{Igloos: out, StopByDefault: stop}, nil
 }
 
 // QuarantineIgloo quarantines one igloo.
@@ -100,7 +111,14 @@ func (s *Server) QuarantineIgloo(ctx context.Context, request QuarantineIglooReq
 	if reason == "" {
 		return QuarantineIgloo400JSONResponse{badReason()}, nil
 	}
-	ig, err := s.igloos.Quarantine(context.WithoutCancel(ctx), request.Igloo.String(), reason, request.Body.Stop != nil && *request.Body.Stop, s.adminEvent(ctx))
+	stop, err := s.stopByDefault()
+	if err != nil {
+		return nil, err
+	}
+	if request.Body.Stop != nil {
+		stop = *request.Body.Stop
+	}
+	ig, err := s.igloos.Quarantine(context.WithoutCancel(ctx), request.Igloo.String(), reason, stop, s.adminEvent(ctx))
 	if status, body, ok := quarantineProblem(err); ok {
 		if status == 404 {
 			return QuarantineIgloo404JSONResponse(body), nil
@@ -136,7 +154,14 @@ func (s *Server) QuarantineUserIgloos(ctx context.Context, request QuarantineUse
 		IglooId openapi_types.UUID `json:"igloo_id"`
 		Name    string             `json:"name"`
 	}{}
-	by, stop := s.adminEvent(ctx), request.Body.Stop != nil && *request.Body.Stop
+	stop, err := s.stopByDefault()
+	if err != nil {
+		return nil, err
+	}
+	if request.Body.Stop != nil {
+		stop = *request.Body.Stop
+	}
+	by := s.adminEvent(ctx)
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	slots := make(chan struct{}, 10)

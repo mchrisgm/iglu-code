@@ -4179,6 +4179,27 @@ func (e ExportEgressSetParamsFormat) Valid() bool {
 	}
 }
 
+// Defines values for ListEmergencyStops200JSONResponseBodyDefaultMode.
+const (
+	ListEmergencyStops200JSONResponseBodyDefaultModeHardStop    ListEmergencyStops200JSONResponseBodyDefaultMode = "hard_stop"
+	ListEmergencyStops200JSONResponseBodyDefaultModeNetworkCut  ListEmergencyStops200JSONResponseBodyDefaultMode = "network_cut"
+	ListEmergencyStops200JSONResponseBodyDefaultModeSaveAndStop ListEmergencyStops200JSONResponseBodyDefaultMode = "save_and_stop"
+)
+
+// Valid indicates whether the value is a known member of the ListEmergencyStops200JSONResponseBodyDefaultMode enum.
+func (e ListEmergencyStops200JSONResponseBodyDefaultMode) Valid() bool {
+	switch e {
+	case ListEmergencyStops200JSONResponseBodyDefaultModeHardStop:
+		return true
+	case ListEmergencyStops200JSONResponseBodyDefaultModeNetworkCut:
+		return true
+	case ListEmergencyStops200JSONResponseBodyDefaultModeSaveAndStop:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ImportGroupMembersJSONBodyFormat.
 const (
 	ImportGroupMembersJSONBodyFormatCsv  ImportGroupMembersJSONBodyFormat = "csv"
@@ -11721,6 +11742,9 @@ type ExportEgressSetParams struct {
 
 // ExportEgressSetParamsFormat defines parameters for ExportEgressSet.
 type ExportEgressSetParamsFormat string
+
+// ListEmergencyStops200JSONResponseBodyDefaultMode defines model for ListEmergencyStops200JSONResponseBody.DefaultMode.
+type ListEmergencyStops200JSONResponseBodyDefaultMode string
 
 // RestoreEmergencyStopNetworkJSONBody defines body for RestoreEmergencyStopNetwork for application/json ContentType.
 type RestoreEmergencyStopNetworkJSONBody struct {
@@ -36221,7 +36245,9 @@ type ListEmergencyStopsResponseObject interface {
 }
 
 type ListEmergencyStops200JSONResponse struct {
-	Stops []EmergencyStop `json:"stops"`
+	// DefaultMode The mode the form starts on (ops.stop_default_mode).
+	DefaultMode ListEmergencyStops200JSONResponseBodyDefaultMode `json:"default_mode"`
+	Stops       []EmergencyStop                                  `json:"stops"`
 }
 
 func (response ListEmergencyStops200JSONResponse) VisitListEmergencyStopsResponse(w http.ResponseWriter) error {
@@ -44274,6 +44300,9 @@ type ListQuarantinedResponseObject interface {
 
 type ListQuarantined200JSONResponse struct {
 	Igloos []QuarantinedIgloo `json:"igloos"`
+
+	// StopByDefault Whether a quarantine stops the igloo unless told not to (quarantine.stop_by_default).
+	StopByDefault bool `json:"stop_by_default"`
 }
 
 func (response ListQuarantined200JSONResponse) VisitListQuarantinedResponse(w http.ResponseWriter) error {

@@ -742,7 +742,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 	}
 	controls := ops.New(pool)
-	controls.Audit, controls.Notices = auditLog, notices
+	controls.Audit, controls.Notices, controls.Settings = auditLog, notices, config
 	if pve != nil {
 		var vmids string
 		if err := config.Decode("cluster.pve_vmid_range", &vmids); err != nil {

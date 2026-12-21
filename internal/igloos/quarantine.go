@@ -80,6 +80,10 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 		return Igloo{}, &Busy{Status: ig.Status}
 	}
 	q := Quarantine{Reason: reason, By: by.Actor.UserID, At: s.Now().UTC(), Was: ig.Status, Snapshots: []string{}}
+	if s.Settings != nil {
+		// Unreadable leaves it counting, which is the stricter choice.
+		_ = s.Settings.Decode("quarantine.exclude_from_quota", &q.QuotaExcluded)
+	}
 	problem := func(step string, err error) { q.Problems = append(q.Problems, step+": "+err.Error()) }
 	cut := by
 	cut.Details = map[string]any{"reason": reason, "quarantine": true}
