@@ -512,7 +512,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 11c | Priority groups jump the queue; admins cancel and promote waiting requests (D-242) | §12.9 | done |
 | 11d | `GET /api/admin/capacity` (gauges, history, queue, top consumers, idle igloos, 14-day forecast), `GET /api/capacity/estimate`, `iglu_capacity_committed_ratio` and `iglu_host_usage_ratio` (D-243) | §12.9 | done |
 | 11e | Admin capacity page and the dialog's estimate; mock data, docs, e2e (D-244) | §12.9 | done |
-| 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | done (#306, D-245..D-252; `ha.recover_after_minutes` waits on #304) |
+| 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | done (#306, D-245..D-252) |
 | 12a | Igloo backups: Proxmox backup jobs from `backup.schedule` and `backup.retention`, restore in place or as a new igloo from Save points (D-245) | §15.3 | done |
 | 12b | Admin → Cluster: node state (active, draining, maintenance, offline after 2 minutes), labels, GPUs, storages, last seen (D-246) | §15.3 | done |
 | 12c | Placement scheduler in admission: hard filters (state, labels, GPUs, storage, room per node), scoring, moves before start and after clone, reasons in igloo events; template `--node-labels` (D-247). GPU models and VM support wait on their features (#305); the drive filter is 12g | §15.3 | done |
@@ -521,7 +521,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 12g | Placement's drive filter: an igloo with SMB or NFS drives goes only to a node with iglu-hostd; drives mount on the new node before it starts (D-250) | §15.3 | done |
 | 12e1 | "Host unavailable" on the igloo card and page while its node is offline (spec §15.3) | §15.3 | done |
 | 12e2 | Recover a failed node's igloos, one or all, after the admin confirms it is powered off: iglu-hostd `adopt_guest` (quorum and offline checks), start from the shared disk or restore the newest backup (D-251) | §15.3 | done |
-| 12e3 | `ha.auto_recover`: igloos on shared storage become Proxmox HA resources, HA tasks waited to their end, Iglu follows guests Proxmox moved (D-252). `ha.recover_after_minutes` not built: Proxmox HA sets the timing (#304) | §15.3 | done |
+| 12e3 | `ha.auto_recover`: igloos on shared storage become Proxmox HA resources, HA tasks waited to their end, Iglu follows guests Proxmox moved (D-252). `ha.recover_after_minutes` dropped: Chris accepted Proxmox HA's timing (#304) | §15.3 | done |
 | 13 | Template versioning, patching and vulnerability scanning | §12.7 | done (#271, D-400; 13h is P2) |
 | 13a | Every version listed with its igloos; marking a version current, deprecated or blocked | §12.7 | done (#181) |
 | 13b | Vulnerability scan import (Trivy), `VULN_BLOCK_SEVERITY` deprecating a version, the admin alert (D-401) | §12.7 | done (#184) |

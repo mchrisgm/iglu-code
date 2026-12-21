@@ -8299,8 +8299,8 @@ Slice 9g.
   comment in `followMoves`).
 - **`ha.recover_after_minutes` is not added.** Proxmox HA decides the timing: it fences a
   node it lost after its watchdog expires (about two minutes) and restarts the guests at
-  once, with no delay setting in the HA resource or group API. A setting Iglu could not
-  honour would mislead, so the gap is flagged to Chris and listed in STATUS.
+  once, with no delay setting in the HA resource or group API. Chris accepted Proxmox's
+  timing (2026-12-21, #304), so the setting is dropped rather than built.
 - **Token:** listing HA resources needs `Sys.Audit` on `/`, changing them `Sys.Console` on
   `/` (apidoc). `scripts/create-pve-token.sh` grants both, not propagated, only with
   `IGLU_HA=1`, since it lets the token put any guest under HA. While the setting is off, a
