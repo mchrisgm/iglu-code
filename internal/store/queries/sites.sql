@@ -121,8 +121,11 @@ DELETE FROM site_request_hours WHERE hour < @before;
 -- name: TakeSiteSummaries :many
 -- The daily access summary per viewer (spec §24.6): what each viewer did
 -- since the last one, taken once.
-UPDATE site_viewers v SET unsummed = 0 FROM site_viewers old
-WHERE v.site_id = old.site_id AND v.user_id = old.user_id AND old.unsummed > 0
+-- The rows are locked as they are read, so a second server doing the same waits
+-- and then finds nothing left.
+WITH old AS (SELECT site_id, user_id, unsummed FROM site_viewers WHERE unsummed > 0 FOR UPDATE)
+UPDATE site_viewers v SET unsummed = 0 FROM old
+WHERE v.site_id = old.site_id AND v.user_id = old.user_id
 RETURNING v.site_id, v.user_id, old.unsummed AS requests, v.last_seen;
 
 -- name: RecentViewerCounts :many

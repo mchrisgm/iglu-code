@@ -307,3 +307,47 @@ func TestAnEndedSitesAccessLogIsForgotten(t *testing.T) {
 		t.Errorf("a live site keeps %d requests, want 1", n)
 	}
 }
+
+// Two servers run the daily summary at once: each request is summed once.
+func TestTheAccessSummaryCountsARequestOnce(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myapp", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var viewer pgtype.UUID
+	_ = viewer.Scan(f.other)
+	f.svc.Count(site.ID, viewer, Request{At: f.now, Status: 200})
+	if err := f.svc.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	first, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = first.Rollback(ctx) }()
+	if rows, err := store.New(first).TakeSiteSummaries(ctx); err != nil || len(rows) != 1 {
+		t.Fatalf("the first server: %v %v", rows, err)
+	}
+	second := make(chan []store.TakeSiteSummariesRow, 1)
+	go func() {
+		rows, err := store.New(f.pool).TakeSiteSummaries(ctx)
+		if err != nil {
+			t.Error(err)
+		}
+		second <- rows
+	}()
+	// Commit only once the second server is waiting on the first one's rows.
+	for waiting := false; !waiting; time.Sleep(10 * time.Millisecond) {
+		if err := f.pool.QueryRow(ctx, `SELECT count(*) > 0 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := first.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if rows := <-second; len(rows) != 0 {
+		t.Errorf("the second server summed the same requests again: %+v", rows)
+	}
+}

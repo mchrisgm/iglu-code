@@ -1264,8 +1264,9 @@ func (q *Queries) SitesOfIgloo(ctx context.Context, iglooID pgtype.UUID) ([]Site
 }
 
 const takeSiteSummaries = `-- name: TakeSiteSummaries :many
-UPDATE site_viewers v SET unsummed = 0 FROM site_viewers old
-WHERE v.site_id = old.site_id AND v.user_id = old.user_id AND old.unsummed > 0
+WITH old AS (SELECT site_id, user_id, unsummed FROM site_viewers WHERE unsummed > 0 FOR UPDATE)
+UPDATE site_viewers v SET unsummed = 0 FROM old
+WHERE v.site_id = old.site_id AND v.user_id = old.user_id
 RETURNING v.site_id, v.user_id, old.unsummed AS requests, v.last_seen
 `
 
@@ -1278,6 +1279,8 @@ type TakeSiteSummariesRow struct {
 
 // The daily access summary per viewer (spec §24.6): what each viewer did
 // since the last one, taken once.
+// The rows are locked as they are read, so a second server doing the same waits
+// and then finds nothing left.
 func (q *Queries) TakeSiteSummaries(ctx context.Context) ([]TakeSiteSummariesRow, error) {
 	rows, err := q.db.Query(ctx, takeSiteSummaries)
 	if err != nil {
