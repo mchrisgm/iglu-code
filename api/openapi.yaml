@@ -3405,6 +3405,30 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/data-sources/{slug}/export:
+    get:
+      operationId: exportDataSource
+      summary: Export a data source as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Owners by UPN,
+        the steward by group slug, the service account by Key Vault secret
+        name only. Who may is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/package-registries/{slug}/export:
     get:
       operationId: exportPackageRegistry
@@ -9333,7 +9357,7 @@ components:
     IglooDefinition:
       type: object
       description: An igloo configuration in the "saved definition" state (spec §13.4).
-      required: [id, name, description, template_id, settings, created_at]
+      required: [id, name, description, template_id, settings, data, created_at]
       properties:
         id:
           type: string
@@ -9349,6 +9373,13 @@ components:
           type: object
           description: Igloo setting key → value, as imported.
           additionalProperties: true
+        data:
+          type: array
+          description: |
+            Data sources attached once it is provisioned, checked then as for
+            any new igloo (spec §8.4, §13.4).
+          items:
+            $ref: "#/components/schemas/IglooDataChoice"
         created_at:
           type: string
           format: date-time
@@ -10066,7 +10097,7 @@ components:
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, templates, access_reviews, igloos]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, templates, access_reviews, igloos]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.

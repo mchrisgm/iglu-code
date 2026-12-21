@@ -928,6 +928,7 @@ func (e ExportSelectionFormat) Valid() bool {
 const (
 	ExportSelectionKindsAccessReviews     ExportSelectionKinds = "access_reviews"
 	ExportSelectionKindsCaBundles         ExportSelectionKinds = "ca_bundles"
+	ExportSelectionKindsDataSources       ExportSelectionKinds = "data_sources"
 	ExportSelectionKindsEgressSets        ExportSelectionKinds = "egress_sets"
 	ExportSelectionKindsGroups            ExportSelectionKinds = "groups"
 	ExportSelectionKindsIgloos            ExportSelectionKinds = "igloos"
@@ -946,6 +947,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsAccessReviews:
 		return true
 	case ExportSelectionKindsCaBundles:
+		return true
+	case ExportSelectionKindsDataSources:
 		return true
 	case ExportSelectionKindsEgressSets:
 		return true
@@ -2415,6 +2418,24 @@ func (e CreateDataSourceJSONBodyEnvironment) Valid() bool {
 	case CreateDataSourceJSONBodyEnvironmentTest:
 		return true
 	case CreateDataSourceJSONBodyEnvironmentUat:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportDataSourceParamsFormat.
+const (
+	ExportDataSourceParamsFormatJson ExportDataSourceParamsFormat = "json"
+	ExportDataSourceParamsFormatYaml ExportDataSourceParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportDataSourceParamsFormat enum.
+func (e ExportDataSourceParamsFormat) Valid() bool {
+	switch e {
+	case ExportDataSourceParamsFormatJson:
+		return true
+	case ExportDataSourceParamsFormatYaml:
 		return true
 	default:
 		return false
@@ -4591,7 +4612,11 @@ type IglooDataChoiceMode string
 
 // IglooDefinition An igloo configuration in the "saved definition" state (spec §13.4).
 type IglooDefinition struct {
-	CreatedAt   time.Time          `json:"created_at"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Data Data sources attached once it is provisioned, checked then as for
+	// any new igloo (spec §8.4, §13.4).
+	Data        []IglooDataChoice  `json:"data"`
 	Description string             `json:"description"`
 	Id          openapi_types.UUID `json:"id"`
 	Name        string             `json:"name"`
@@ -6515,6 +6540,14 @@ type CreateDataSourceJSONBodyClassification string
 // CreateDataSourceJSONBodyEnvironment defines model for CreateDataSourceJSONBody.Environment.
 type CreateDataSourceJSONBodyEnvironment string
 
+// ExportDataSourceParams defines parameters for ExportDataSource.
+type ExportDataSourceParams struct {
+	Format *ExportDataSourceParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportDataSourceParamsFormat defines parameters for ExportDataSource.
+type ExportDataSourceParamsFormat string
+
 // DeleteDataSourceParams defines parameters for DeleteDataSource.
 type DeleteDataSourceParams struct {
 	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
@@ -8266,6 +8299,9 @@ type ServerInterface interface {
 	// CreateDataSource Add a data source to the catalogue.
 	// (POST /api/admin/data-sources)
 	CreateDataSource(w http.ResponseWriter, r *http.Request, params CreateDataSourceParams)
+	// ExportDataSource Export a data source as YAML.
+	// (GET /api/admin/data-sources/{slug}/export)
+	ExportDataSource(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportDataSourceParams)
 	// DeleteDataSource Delete a data source.
 	// (DELETE /api/admin/data-sources/{source})
 	DeleteDataSource(w http.ResponseWriter, r *http.Request, source string, params DeleteDataSourceParams)
@@ -10073,6 +10109,48 @@ func (siw *ServerInterfaceWrapper) CreateDataSource(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateDataSource(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportDataSource operation middleware
+func (siw *ServerInterfaceWrapper) ExportDataSource(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportDataSourceParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportDataSource(w, r, slug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17642,6 +17720,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/roles/{slug}/export", wrapper.ExportRole)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/role-assignments/{slug}/export", wrapper.ExportRoleAssignments)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/egress-sets/{slug}/export", wrapper.ExportEgressSet)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/data-sources/{slug}/export", wrapper.ExportDataSource)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries/{slug}/export", wrapper.ExportPackageRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{slug}/export", wrapper.ExportPackageProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles/{slug}/export", wrapper.ExportCABundle)
@@ -20035,6 +20114,122 @@ func (response CreateDataSource409JSONResponse) VisitCreateDataSourceResponse(w 
 type CreateDataSource422JSONResponse Error
 
 func (response CreateDataSource422JSONResponse) VisitCreateDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportDataSourceRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportDataSourceParams
+}
+
+type ExportDataSourceResponseObject interface {
+	VisitExportDataSourceResponse(w http.ResponseWriter) error
+}
+
+type ExportDataSource200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportDataSource200JSONResponse) VisitExportDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportDataSource200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportDataSource200ApplicationyamlResponse) VisitExportDataSourceResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportDataSource401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportDataSource401JSONResponse) VisitExportDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportDataSource403JSONResponse Error
+
+func (response ExportDataSource403JSONResponse) VisitExportDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportDataSource404JSONResponse Error
+
+func (response ExportDataSource404JSONResponse) VisitExportDataSourceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportDataSource422JSONResponse Error
+
+func (response ExportDataSource422JSONResponse) VisitExportDataSourceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -35401,6 +35596,9 @@ type StrictServerInterface interface {
 	// CreateDataSource Add a data source to the catalogue.
 	// (POST /api/admin/data-sources)
 	CreateDataSource(ctx context.Context, request CreateDataSourceRequestObject) (CreateDataSourceResponseObject, error)
+	// ExportDataSource Export a data source as YAML.
+	// (GET /api/admin/data-sources/{slug}/export)
+	ExportDataSource(ctx context.Context, request ExportDataSourceRequestObject) (ExportDataSourceResponseObject, error)
 	// DeleteDataSource Delete a data source.
 	// (DELETE /api/admin/data-sources/{source})
 	DeleteDataSource(ctx context.Context, request DeleteDataSourceRequestObject) (DeleteDataSourceResponseObject, error)
@@ -36878,6 +37076,33 @@ func (sh *strictHandler) CreateDataSource(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateDataSourceResponseObject); ok {
 		if err := validResponse.VisitCreateDataSourceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportDataSource operation middleware
+func (sh *strictHandler) ExportDataSource(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportDataSourceParams) {
+	var request ExportDataSourceRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportDataSource(ctx, request.(ExportDataSourceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportDataSource")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportDataSourceResponseObject); ok {
+		if err := validResponse.VisitExportDataSourceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

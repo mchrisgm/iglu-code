@@ -57,6 +57,16 @@ names are checked when igloos connect. Sources reached over HTTPS through the
 egress proxy (Snowflake, Databricks, Azure storage, HTTP APIs) are not firewall
 rules, so the setting does not apply to them.
 
+### Export and import
+
+Data sources are part of configuration export and import (§13.4): each is
+`data-sources/<slug>.yaml` in a bundle, and **Export as YAML**
+(`GET /api/admin/data-sources/{slug}/export`, `config.export`) gives one
+source's file. Owners appear by UPN, the steward by group slug, the service
+account by Key Vault secret name only. An igloo's configuration file lists
+the sources attached to it under `data`. See
+[Configuration export and import](config-export.md).
+
 ## Asking for access
 
 People see the sources they may use or ask for at `GET /api/data-sources`. When a

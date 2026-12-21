@@ -152,7 +152,8 @@ func (im *importer) run(objects []configio.Object) error {
 		apply func([]configio.Object) error
 	}{{"ca_bundles", im.catalogues("ca_bundles")}, {"package_registries", im.catalogues("package_registries")},
 		{"package_profiles", im.catalogues("package_profiles")}, {"egress_sets", im.catalogues("egress_sets")}, {"secrets", im.catalogues("secrets")},
-		{"settings", im.settings}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups}, {"role_assignments", im.assignments},
+		{"settings", im.settings}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups},
+		{"data_sources", im.catalogues("data_sources")}, {"role_assignments", im.assignments},
 		{"templates", im.templates}, {"access_reviews", im.accessReviews}, {"igloos", im.igloos}, {"presets", im.presets}} {
 		if err := step.apply(byKind[step.kind]); err != nil {
 			return err
@@ -650,7 +651,7 @@ func (im *importer) deletes() error {
 			paths = append(paths, path)
 		}
 	}
-	order := map[string]int{"role-assignments": 0, "groups": 1, "roles": 2, "policies": 3, "package-profiles": 4,
+	order := map[string]int{"role-assignments": 0, "data-sources": 0, "groups": 1, "roles": 2, "policies": 3, "package-profiles": 4,
 		"package-registries": 5, "ca-bundles": 6, "egress-sets": 7, "secrets": 8}
 	slices.SortFunc(paths, func(a, b string) int {
 		fa, fb := strings.SplitN(a, "/", 2)[0], strings.SplitN(b, "/", 2)[0]
@@ -683,9 +684,9 @@ func (im *importer) deletes() error {
 			if _, err := im.call(path, op, http.MethodDelete, "/api/admin/"+folder+"/"+im.ids[folder][slug], nil); err != nil {
 				return err
 			}
-		case "package-profiles", "package-registries", "ca-bundles", "egress-sets", "secrets":
+		case "package-profiles", "package-registries", "ca-bundles", "egress-sets", "secrets", "data-sources":
 			op := map[string]string{"package-profiles": "DeletePackageProfile", "package-registries": "DeletePackageRegistry",
-				"ca-bundles": "DeleteCABundle", "egress-sets": "DeleteEgressSet", "secrets": "DeleteCatalogSecret"}[folder]
+				"ca-bundles": "DeleteCABundle", "egress-sets": "DeleteEgressSet", "secrets": "DeleteCatalogSecret", "data-sources": "DeleteDataSource"}[folder]
 			if _, err := im.call(path, op, http.MethodDelete, "/api/admin/"+folder+"/"+slug, nil); err != nil {
 				return err
 			}

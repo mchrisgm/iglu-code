@@ -13,6 +13,7 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'package_profiles', label: 'Package profiles' },
   { id: 'ca_bundles', label: 'CA bundles' },
   { id: 'secrets', label: 'Secrets catalogue' },
+  { id: 'data_sources', label: 'Data sources' },
   { id: 'templates', label: 'Template metadata' },
   { id: 'access_reviews', label: 'Access review definitions' },
   { id: 'igloos', label: 'Igloo configurations and presets' },

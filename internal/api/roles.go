@@ -136,6 +136,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ExportRole":             "config.export",
 	"ExportRoleAssignments":  "config.export",
 	"ExportEgressSet":        "config.export",
+	"ExportDataSource":       "config.export",
 	"ExportPackageRegistry":  "config.export",
 	"ExportPackageProfile":   "config.export",
 	"ExportCABundle":         "config.export",
@@ -215,7 +216,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,
 	"ExportConfig":           true,
-	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
+	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportDataSource": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the

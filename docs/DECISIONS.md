@@ -6259,6 +6259,15 @@ reporting and activity; 6j the admin pages.
 - **6i3, issuances are kept as long as usage** (25 months), purged with it
   once an hour (shortcut until §21.1 sets a period per data type); every
   issuance is also in the audit log, which has its own retention.
+- **6j1, a data source's config goes through JSON in a bundle**, so YAML and
+  JSON bundles name the type's fields the same way (`host`, `ca_bundle`),
+  matching the API. The service account appears as `keyvault_secret_names`,
+  names only, like the registries and the secrets catalogue.
+- **6j1, saved definitions keep their data attachments** (`data_json`) and
+  send them with the new-igloo request when provisioned, so they are checked
+  against the owner's rules at that moment, never at import. The migration is
+  numbered 00199, after 00108 which made `igloo_definitions`: this row's own
+  range (below 00100) sorts before it, and Iglu runs migrations out of order.
 
 ## D-408: Patch now (§12.7)
 

@@ -76,6 +76,14 @@ func TestASettingsFileBecomesASavedDefinitionToProvision(t *testing.T) {
 	if rec := send(s, http.MethodPost, path+"/provision", "", nina); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("beyond the entitlements = %d %s", rec.Code, rec.Body)
 	}
+	// The data a definition attaches is checked when it is provisioned.
+	d = decode[IglooDefinition](t, sendYAML(s, "/api/igloos/import-settings", strings.Replace(file, "daves-lab", "data-lab", 1)+"data:\n  - source: nope\n    mode: read\n", nina))
+	if len(d.Data) != 1 || d.Data[0].Source != "nope" {
+		t.Fatalf("the definition's data = %+v", d)
+	}
+	if rec := send(s, http.MethodPost, "/api/me/igloo-definitions/"+d.Id.String()+"/provision", "", nina); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "data_not_allowed") {
+		t.Fatalf("a source Nina may not attach = %d %s", rec.Code, rec.Body)
+	}
 	if rec := send(s, http.MethodDelete, path, "", nina); rec.Code != http.StatusNoContent {
 		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
 	}
