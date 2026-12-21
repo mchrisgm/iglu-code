@@ -126,11 +126,13 @@ second admin's approval, even when change approval is off, and can't be an emerg
 change.
 
 **Files** (`forensics.export`) opens a read-only viewer of the igloo's home folder,
-read through its agent. Folders list up to 2,000 entries; symbolic links are shown and
+read through its agent, or from its disk by `iglu-hostd` when it is stopped (`pct mount`,
+read, `pct unmount`; the forensic save point is taken first, because a mount can touch the
+disk). Folders list up to 2,000 entries; symbolic links are shown and
 never followed; a file shows its first 128 KB as text, or only that it is binary. Nothing
-can be downloaded or changed, and each file opened is audited as `igloo.file_view`. The
-igloo must be running: if the quarantine stopped it, its files are in the forensic save
-points.
+can be downloaded or changed, and each file opened is audited as `igloo.file_view`.
+Without `iglu-hostd` on its node, a stopped igloo can't be viewed: its files are in the
+forensic save points.
 
 **Forensic bundle** (`forensics.export`, with a reason) writes a tar on the Iglu host in
 `IGLU_FORENSIC_EXPORT_PATH`, never to the browser. It holds `manifest.json` (the SHA-256

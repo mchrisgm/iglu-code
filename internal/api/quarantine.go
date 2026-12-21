@@ -376,9 +376,7 @@ func viewerProblem(err error) (*Error, int) {
 		}
 		return &Error{Error: "invalid", Message: "That path can't be read: " + refused.Message + "."}, 400
 	}
-	// shortcut: the viewer reads through the agent, so a quarantine that stopped the
-	// igloo has no viewer; its files are in the forensic save points (a host-side reader would lift this).
-	return &Error{Error: "unreachable", Message: "The igloo's agent did not answer. A stopped igloo can't be viewed; its forensic save points hold its files."}, 409
+	return &Error{Error: "unreachable", Message: "The igloo's agent did not answer, and its disk could not be read from the node (a stopped igloo needs iglu-hostd there). Its forensic save points hold its files."}, 409
 }
 
 func pathOf(p *string) string {

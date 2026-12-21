@@ -60,6 +60,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /resume_mount", s.resumeMount)
 	mux.HandleFunc("POST /flow_counts", s.flowCounts)
 	mux.HandleFunc("POST /adopt_guest", s.adoptGuest)
+	mux.HandleFunc("POST /view_files", s.viewFiles)
 	return mux
 }
 

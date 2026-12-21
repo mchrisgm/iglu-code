@@ -17,6 +17,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
 
 // Port is where iglu-hostd listens, on the management network only (spec §2).
@@ -133,6 +135,28 @@ func (h Hold) Check() error {
 		return errors.New("the name must be the source, or source/subpath, in lower-case letters, digits and hyphens")
 	}
 	return nil
+}
+
+// View is view_files: one folder of a stopped container's /home/dev, or with
+// Read the start of one file, for security's viewer (spec §15.2).
+type View struct {
+	VMID int    `json:"vmid"`
+	Path string `json:"path"`
+	Read bool   `json:"read,omitempty"`
+}
+
+// Check says what cannot be used in v, if anything.
+func (v View) Check() error {
+	if v.VMID < 100 || v.VMID > 999999999 {
+		return errors.New("the vmid must be a Proxmox container id")
+	}
+	return nil
+}
+
+// Viewed is view_files' answer: one of the two.
+type Viewed struct {
+	Listing *agentapi.Listing     `json:"listing,omitempty"`
+	File    *agentapi.FileContent `json:"file,omitempty"`
 }
 
 // Adopt is adopt_guest: the node's iglu-hostd takes over a container whose
@@ -347,6 +371,13 @@ func (c *Client) Resume(ctx context.Context, h Hold) error {
 func (c *Client) FlowCounts(ctx context.Context) (FlowCounts, error) {
 	var out FlowCounts
 	err := c.call(ctx, "flow_counts", struct{}{}, &out)
+	return out, err
+}
+
+// ViewFiles reads a stopped container's home.
+func (c *Client) ViewFiles(ctx context.Context, v View) (Viewed, error) {
+	var out Viewed
+	err := c.call(ctx, "view_files", v, &out)
 	return out, err
 }
 

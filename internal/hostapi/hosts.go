@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
 
 // Host is one node's iglu-hostd as Iglu uses it. *Client is the real one;
@@ -29,6 +31,7 @@ type Host interface {
 	Resume(ctx context.Context, h Hold) error
 	FlowCounts(ctx context.Context) (FlowCounts, error)
 	AdoptGuest(ctx context.Context, a Adopt) error
+	ViewFiles(ctx context.Context, v View) (Viewed, error)
 }
 
 // ErrNoHelper says a node has no iglu-hostd configured.
@@ -277,6 +280,22 @@ type fakeOn struct {
 }
 
 func (n fakeOn) AdoptGuest(_ context.Context, a Adopt) error { return n.adopt(n.node, a) }
+
+// ViewFiles shows a made-up home, as mock mode's agent does.
+func (f *Fake) ViewFiles(_ context.Context, v View) (Viewed, error) {
+	if err := v.Check(); err != nil {
+		return Viewed{}, &Error{Status: 400, Message: err.Error()}
+	}
+	const text = "echo read from the stopped disk\n"
+	entry := agentapi.FileEntry{Name: ".bash_history", Kind: "file", Size: int64(len(text))}
+	switch {
+	case !v.Read:
+		return Viewed{Listing: &agentapi.Listing{Path: ".", Entries: []agentapi.FileEntry{entry}}}, nil
+	case v.Path == entry.Name:
+		return Viewed{File: &agentapi.FileContent{Path: entry.Name, Size: entry.Size, Text: text}}, nil
+	}
+	return Viewed{}, &Error{Status: 404, Message: "there is no such file or folder"}
+}
 
 // FlowCounts implements Host: what SetFlows last set.
 func (f *Fake) FlowCounts(context.Context) (FlowCounts, error) {
