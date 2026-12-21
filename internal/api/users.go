@@ -5,9 +5,11 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -55,6 +57,16 @@ func (s *Server) MergeUser(ctx context.Context, request MergeUserRequestObject) 
 	}
 	if d := held.Authorize("users.merge", on); !d.Allowed {
 		return MergeUser403JSONResponse{Error: "forbidden", Message: d.Why}, nil
+	}
+	// The guard checked the barrier to the person in the path; this is the
+	// other one (spec §5.9).
+	if stop, err := s.barrierStop(ctx, me, into, barriers.Inspect); err != nil {
+		var unknown *groups.Problem
+		if !errors.As(err, &unknown) {
+			return nil, err
+		}
+	} else if stop != nil {
+		return MergeUser403JSONResponse{Error: "forbidden", Message: "Denied: the information barrier " + strconv.Quote(stop.Name) + " stands between you and the person kept."}, nil
 	}
 	// The person kept takes over every group of the person merged away, so
 	// the checks for joining a group apply: roles the actor could not give,

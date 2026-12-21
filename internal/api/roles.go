@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"log/slog"
 	"net/http"
 	"time"
@@ -351,6 +352,14 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ExportConfig":           true,
 	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportDataSource": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportAIProvider": true, "ExportDLPPattern": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
 
+// barrierLess are the operations on a person that only contain or take away:
+// an information barrier does not stop someone from ending access.
+var barrierLess = map[string]bool{
+	"RevokeAdminSessions": true, "SignOutUser": true, "SuspendUser": true, "RemoveGroupMember": true,
+	"QuarantineIgloo": true, "QuarantineUserIgloos": true, "SetLegalHold": true,
+	"NarrowSite": true, "AdminRevokeSite": true, "SuspendSite": true,
+}
+
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the
 // members of a group the person owns themselves (true).
@@ -411,7 +420,9 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// An operation on a person ({user} in its path) is about their part of
 	// the organisation, so a role limited to that part is enough for it.
 	var on roles.Resource
+	var person, what string // whom the operation is about, for barrier_check
 	if target := r.PathValue("user"); target != "" {
+		person, what = target, "person"
 		if on, err = s.roles.ResourceOf(ctx, target); err != nil {
 			slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())
 			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
@@ -422,7 +433,8 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	if target := r.PathValue("igloo"); target != "" && s.igloos != nil {
 		ig, err := s.igloos.Get(ctx, target)
 		if err == nil {
-			on, err = s.roles.ResourceOf(ctx, ig.OwnerID.String())
+			person, what = ig.OwnerID.String(), "igloo"
+			on, err = s.roles.ResourceOf(ctx, person)
 		}
 		if err != nil && !errors.Is(err, igloos.ErrNotFound) {
 			slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())
@@ -435,7 +447,8 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	if target := r.PathValue("site"); target != "" && s.hosting != nil {
 		site, _, err := s.hosting.Get(ctx, target)
 		if err == nil {
-			on, err = s.roles.ResourceOf(ctx, site.OwnerID.String())
+			person, what = site.OwnerID.String(), "site"
+			on, err = s.roles.ResourceOf(ctx, person)
 		}
 		if err != nil && !errors.Is(err, hosting.ErrNotFound) {
 			slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())
@@ -483,6 +496,21 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	if !decision.Allowed {
 		WriteError(w, http.StatusForbidden, "forbidden", decision.Why, nil)
 		return false
+	}
+	// barrier_check of spec §5.9, after the permission: across a barrier the
+	// thing is not there. Taking access away still works across one.
+	if person != "" && !barrierLess[operation] {
+		stop, err := s.barrierStop(ctx, session, person, barriers.Inspect)
+		var unknown *groups.Problem // the handler answers for a person who does not exist
+		if err != nil && !errors.As(err, &unknown) {
+			slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())
+			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
+			return false
+		}
+		if stop != nil {
+			WriteError(w, http.StatusNotFound, "not_found", "There is no such "+what+".", nil)
+			return false
+		}
 	}
 	// Step-up (spec §4): a change needs a sign-in inside the window. It is
 	// checked after the permission, so only someone who may make the change

@@ -43,6 +43,12 @@ Iglu checks a barrier wherever one person reaches another or their igloo:
 - An admin on one side who opens, controls or reads the logs of an igloo owned by
   someone on the other side finds no such igloo, unless a crossing between them is
   in force. The attempt is recorded and audited as `barrier.blocked`.
+- The same holds for every other admin route about a person, their igloo or their
+  site: inspecting a site, the file viewer, forensic and personal-data exports,
+  overrides and merging accounts all answer "there is no such". Actions that only
+  contain or take access away still work: signing out, suspending, revoking
+  sessions, removing from a group, quarantine, legal hold, and narrowing,
+  suspending or revoking a site.
 - The admin people list and the person search for roles hide people across a
   barrier, and the Live console, the capacity page's queue, top people and idle
   igloos, and Admin → Hosting leave out what they own.
