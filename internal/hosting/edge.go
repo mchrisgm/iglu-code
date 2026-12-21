@@ -513,6 +513,9 @@ func (e *Edge) check(ctx context.Context, key []byte, gen int64) (*seen, error) 
 		if allowed, err = e.Sites.MayView(ctx, site, row.UserID.String()); err != nil {
 			return nil, err
 		}
+		if !allowed {
+			e.Sites.blocked(ctx, site.OwnerID.String(), row.UserID.String())
+		}
 	}
 	return &seen{site: row.SiteID, user: row.UserID, session: row.SessionHash, inspect: row.Inspect, allowed: allowed, gen: gen, checked: e.now(), updated: site.UpdatedAt.Time}, nil
 }

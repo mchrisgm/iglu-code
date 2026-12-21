@@ -279,6 +279,13 @@ func TestAViewerAcrossABarrierFromTheOwnerMayNotView(t *testing.T) {
 	f.svc.Barred = func(_ context.Context, owner, viewer string) (bool, error) {
 		return owner == f.owner && viewer == f.other, nil
 	}
+	var stopped []string
+	f.svc.Blocked = func(_ context.Context, actor, other, purpose string) {
+		stopped = append(stopped, purpose)
+	}
+	if _, err := f.svc.Open(ctx, audit.Actor{UserID: f.other}, []byte("key"), "test", "myapp", "/", nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("opening across a barrier: %v", err)
+	}
 	if ok, err := f.svc.MayView(ctx, site, f.other); err != nil || ok {
 		t.Errorf("a viewer across a barrier: %v, %v", ok, err)
 	}
@@ -295,6 +302,9 @@ func TestAViewerAcrossABarrierFromTheOwnerMayNotView(t *testing.T) {
 	keep := Draft{Name: "myapp", Port: int(site.Port.Int32), Exposure: "iglu_users", Audience: Audience{Users: []string{f.other}}}
 	if _, err := f.svc.Update(ctx, alice, site.ID.String(), keep); err != nil {
 		t.Errorf("saving a site that already names them: %v", err)
+	}
+	if !slices.Equal(stopped, []string{"site_view", "site_share"}) {
+		t.Errorf("recorded as blocked: %v", stopped)
 	}
 }
 

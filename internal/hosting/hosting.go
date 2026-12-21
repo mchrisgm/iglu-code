@@ -47,6 +47,9 @@ type Service struct {
 	// Barred says whether an information barrier stands between a site's
 	// owner and a viewer (spec §5.9); nil means there are no barriers.
 	Barred func(ctx context.Context, owner, viewer string) (bool, error)
+	// Blocked records an attempt a barrier stopped: actor tried to reach
+	// other through a site (spec §5.9). Nil records nothing.
+	Blocked func(ctx context.Context, actor, other, purpose string)
 	// DataCap is the widest ig's sites may be shared under the rules of the
 	// data sources attached to it, and the source that says so; "" is no cap
 	// (spec §8.3). Nil means there is no data.

@@ -12253,7 +12253,7 @@ export interface components {
             actor: components["schemas"]["NamedRef"];
             other: components["schemas"]["NamedRef"];
             /** @enum {string} */
-            purpose: "inspect" | "approve" | "find" | "membership";
+            purpose: "inspect" | "approve" | "find" | "membership" | "site_view" | "site_share";
             /** Format: date-time */
             at: string;
         };

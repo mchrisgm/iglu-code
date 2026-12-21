@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -39,6 +40,17 @@ func (s *Service) viewer(ctx context.Context, user string) (Viewer, error) {
 		return Viewer{}, ErrNotFound
 	}
 	return Viewer{ID: user, Name: row.DisplayName, UPN: row.Upn, Active: row.Status == "active"}, err
+}
+
+// blocked records viewer's attempt to open a site of owner's when it was a
+// barrier that refused it.
+func (s *Service) blocked(ctx context.Context, owner, viewer string) {
+	if s.Blocked == nil || s.Barred == nil {
+		return
+	}
+	if barred, err := s.Barred(ctx, owner, viewer); err == nil && barred {
+		s.Blocked(ctx, viewer, owner, barriers.SiteView)
+	}
 }
 
 // MayView says whether user may open the site now (spec §24.3): its owner

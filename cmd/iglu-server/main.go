@@ -24,6 +24,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
@@ -1100,6 +1101,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	sites.Barred = func(ctx context.Context, owner, viewer string) (bool, error) {
 		return barredFor(ctx, barrierSvc, access, viewer, owner)
 	}
+	sites.Blocked = siteBlocked(pool, barrierSvc, access, auditLog, notices)
 	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor)
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime
@@ -1282,6 +1284,55 @@ func barredFor(ctx context.Context, b *barriers.Service, access *roles.Service, 
 	}
 	stop, err := b.Check(ctx, actor, other)
 	return stop != nil, err
+}
+
+// siteBlocked records an attempt a barrier stopped at a hosted site, as the
+// API records its own: an event, an audit record and, on the fourth in a day,
+// an alert to compliance (spec §5.9, §17). A failure is logged: the attempt
+// is refused either way.
+func siteBlocked(pool *pgxpool.Pool, b *barriers.Service, access *roles.Service, log *audit.Log, notices *notify.Service) func(ctx context.Context, actor, other, purpose string) {
+	return func(ctx context.Context, actor, other, purpose string) {
+		ctx = context.WithoutCancel(ctx) // a dropped connection must not lose the record
+		err := func() error {
+			stop, err := b.Check(ctx, actor, other)
+			if err != nil || stop == nil {
+				return err
+			}
+			n, err := b.Stopped(ctx, stop, actor, other, purpose)
+			if err != nil {
+				return err
+			}
+			var id pgtype.UUID
+			if err := id.Scan(actor); err != nil {
+				return err
+			}
+			named, err := store.New(pool).UserNames(ctx, []pgtype.UUID{id})
+			if err != nil || len(named) == 0 {
+				return err
+			}
+			if err := log.Write(ctx, audit.Event{Actor: audit.Actor{UserID: actor, Display: named[0].Name}, Action: "barrier.blocked",
+				TargetType: "barrier", TargetID: stop.BarrierID, Outcome: audit.Denied,
+				Details: map[string]any{"mode": stop.Mode, "other": other, "purpose": purpose}}); err != nil {
+				return err
+			}
+			if n != barriers.AlertAfter+1 {
+				return nil
+			}
+			holders, err := access.Holders(ctx, "barriers.manage")
+			if err != nil {
+				return err
+			}
+			_, err = notices.Send(ctx, slices.DeleteFunc(holders, func(h string) bool { return h == actor }), notify.Notice{
+				Kind: notify.BarrierAttempts, Severity: "warning", Link: "/admin/barriers",
+				Title: fmt.Sprintf("%s was stopped by information barriers %d times today", named[0].Name, n),
+				Body:  "The last attempt was stopped by " + stop.Name + ".",
+			})
+			return err
+		}()
+		if err != nil {
+			slog.ErrorContext(ctx, "a stopped barrier attempt was not recorded", "event", "barrier.record_failed", "error", err.Error())
+		}
+	}
 }
 
 // alertBrokenChain tells everyone who reads the audit log or handles alerts

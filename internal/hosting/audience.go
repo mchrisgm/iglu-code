@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -96,6 +97,9 @@ func (s *Service) barredAdditions(ctx context.Context, owner string, old store.S
 			return err
 		}
 		if barred {
+			if s.Blocked != nil {
+				s.Blocked(ctx, owner, u, barriers.SiteShare)
+			}
 			return refuse("audience", "The audience names someone you cannot share with.")
 		}
 	}

@@ -20428,7 +20428,7 @@ components:
           $ref: "#/components/schemas/NamedRef"
         purpose:
           type: string
-          enum: [inspect, approve, find, membership]
+          enum: [inspect, approve, find, membership, site_view, site_share]
         at:
           type: string
           format: date-time

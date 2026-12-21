@@ -55,6 +55,7 @@ func (s *Service) Open(ctx context.Context, by audit.Actor, sessionKey []byte, u
 			return "", err
 		}
 		if !ok {
+			s.blocked(ctx, site.OwnerID.String(), by.UserID)
 			return "", ErrNotFound
 		}
 	}

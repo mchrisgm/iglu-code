@@ -435,6 +435,8 @@ const (
 	BarrierEventPurposeFind       BarrierEventPurpose = "find"
 	BarrierEventPurposeInspect    BarrierEventPurpose = "inspect"
 	BarrierEventPurposeMembership BarrierEventPurpose = "membership"
+	BarrierEventPurposeSiteShare  BarrierEventPurpose = "site_share"
+	BarrierEventPurposeSiteView   BarrierEventPurpose = "site_view"
 )
 
 // Valid indicates whether the value is a known member of the BarrierEventPurpose enum.
@@ -447,6 +449,10 @@ func (e BarrierEventPurpose) Valid() bool {
 	case BarrierEventPurposeInspect:
 		return true
 	case BarrierEventPurposeMembership:
+		return true
+	case BarrierEventPurposeSiteShare:
+		return true
+	case BarrierEventPurposeSiteView:
 		return true
 	default:
 		return false

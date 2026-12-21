@@ -20,6 +20,8 @@ const (
 	Approve    = "approve"    // routing a request to an approver
 	Find       = "find"       // finding a person in a picker
 	Membership = "membership" // adding a person to a group
+	SiteView   = "site_view"  // opening a person's hosted site
+	SiteShare  = "site_share" // naming a person in a site's audience
 )
 
 // Stop is the barrier that keeps two people apart.
