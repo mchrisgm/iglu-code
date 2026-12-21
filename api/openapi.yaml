@@ -2238,6 +2238,24 @@ paths:
           $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
+  /api/me/first-day:
+    get:
+      operationId: getMyFirstDay
+      summary: What the signed-in person's first day shows them.
+      description: |
+        Their persona (from their invitation, or their groups' default),
+        their groups' welcome messages and invitation note, entitlements,
+        and tutorial path (spec §4.2, §29.1). The welcome screen reads it.
+      tags: [me]
+      responses:
+        "200":
+          description: Their first day.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirstDay"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/me/export:
     get:
       operationId: exportMyConfiguration
@@ -4454,6 +4472,326 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/groups/{group}/pending-members:
+    post:
+      operationId: invitePendingMember
+      summary: Invite someone into a group before their first sign-in.
+      description: |
+        For group owners (spec §4.2): owning the group, or `users.preprovision`
+        for its part of the organisation, and a sign-in from the last few
+        minutes. Someone already invited gets this group added to their
+        invitation. 409 `exists` for someone already in Iglu (add them as a
+        member instead), 403 `barrier` when the groups would put them on both
+        sides of an information barrier.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  maxLength: 254
+                github_login:
+                  type: string
+                  maxLength: 39
+                persona:
+                  type: string
+                  enum: [developer, analyst, other]
+                welcome_note:
+                  type: string
+                  maxLength: 1000
+                active_from:
+                  type: string
+                  format: date
+                expires_at:
+                  type: string
+                  format: date-time
+                  description: When the membership ends. Left out, it does not end.
+      responses:
+        "201":
+          description: Invited.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingUser"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users:
+    get:
+      operationId: listPendingUsers
+      summary: List the people set up before their first sign-in.
+      description: |
+        Needs `users.preprovision` for any part of the organisation (spec
+        §4.2). Someone who holds it only for some groups sees the
+        invitations they made and those into groups they look after. Open
+        invitations first, newest first.
+      tags: [admin]
+      responses:
+        "200":
+          description: The invitations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pending_users]
+                properties:
+                  pending_users:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PendingUser"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createPendingUser
+      summary: Set someone up before their first sign-in.
+      description: |
+        Needs `users.preprovision`; someone who holds it only for some
+        groups, or owns groups, may invite only into those groups (spec
+        §4.2). Roles follow the rules of giving roles (§4.1), and an
+        invitation that gives roles, or groups while membership changes need
+        approval, goes through change approval. Information barriers are
+        checked. Iglu looks the email up in the directory and stores the
+        account it finds. 409 `taken` (an open invitation has this email or
+        GitHub login) or `exists` (the person already uses Iglu); 422
+        `invalid` names the field in `details.field`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PendingUserDraft"
+      responses:
+        "201":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingUser"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users/import:
+    post:
+      operationId: importPendingUsers
+      summary: Invite people from a CSV file, with a validation preview.
+      description: |
+        Spec §4.2. A header row names the columns: `email` (required),
+        `groups` and `roles` (names, separated by semicolons), `persona`,
+        `active_from` (YYYY-MM-DD), `expires_at` (YYYY-MM-DD or a date-time),
+        `github_login`, `welcome_note` and `note`. At most 500 people.
+        Without `apply` nothing changes: each row says whether it would be
+        invited, or why not. With `apply`, every row must pass, or 422
+        `invalid_rows` and nobody is invited. Each row is checked as
+        `createPendingUser` checks one invitation; a file that gives roles
+        goes through change approval as a whole.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [csv]
+              properties:
+                csv:
+                  type: string
+                  maxLength: 1048576
+                apply:
+                  type: boolean
+      responses:
+        "200":
+          description: The rows, checked, and how many were invited.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows, invited]
+                properties:
+                  rows:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PendingImportRow"
+                  invited:
+                    type: integer
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users/{pending}:
+    get:
+      operationId: getPendingUser
+      summary: One invitation.
+      description: As listing them.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+      responses:
+        "200":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingUser"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: changePendingUser
+      summary: Change an open invitation.
+      description: |
+        As creating one; the email stays. 409 `stale` when the invitation
+        changed, was claimed or closed since `version`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/PendingUserDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+      responses:
+        "200":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingUser"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: revokePendingUser
+      summary: Revoke an open invitation.
+      description: Nobody can claim it afterwards. 409 `stale` when it is no longer open.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+      responses:
+        "204":
+          description: Revoked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users/{pending}/lookup:
+    post:
+      operationId: lookUpPendingUser
+      summary: Look an open invitation's email up in the directory again.
+      description: |
+        As changing it. Iglu also retries every day until the directory
+        finds the account (spec §4.2). 409 `stale` when it is no longer
+        open, `exists` when the account already uses Iglu, `taken` when
+        another invitation holds the account.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+      responses:
+        "200":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingUser"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users/{pending}/first-day:
+    get:
+      operationId: previewPendingFirstDay
+      summary: Preview an invited person's first day.
+      description: |
+        As reading the invitation. What they will see on their first sign-in:
+        persona, welcome messages and note, entitlements from the invited
+        groups, and the tutorial path (spec §4.2).
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+      responses:
+        "200":
+          description: Their first day.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirstDay"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/users:
     get:
       operationId: listUsers
@@ -5404,12 +5742,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [members]
+                required: [members, pending]
                 properties:
                   members:
                     type: array
                     items:
                       $ref: "#/components/schemas/GroupMember"
+                  pending:
+                    type: array
+                    description: |
+                      People invited into the group who have not signed in yet
+                      (spec §4.2), by email. They count as members but use nothing.
+                    items:
+                      $ref: "#/components/schemas/PendingMember"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -8367,6 +8712,35 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/first-day:
+    get:
+      operationId: previewUserFirstDay
+      summary: Preview what a person's first day shows them.
+      description: |
+        Needs `users.read`. The same preview as an invitation's, for anyone
+        already in Iglu: their persona, welcome messages, entitlements and
+        tutorial path (spec §4.2).
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Their first day.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirstDay"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/admin/users/{user}/suspend:
     post:
@@ -12425,6 +12799,13 @@ components:
         The server-side session (spec §4). Requests that change something must
         also carry an `Origin` header naming this server, and JSON bodies.
   parameters:
+    PendingID:
+      name: pending
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     RolloutLang:
       name: lang
       in: path
@@ -12719,11 +13100,11 @@ components:
           format: date-time
         subject_type:
           type: string
-          enum: [membership, external_member, override, grant, role_assignment, barrier_crossing]
-          description: How the person has the access. `external_member` is for information only.
+          enum: [membership, external_member, override, grant, role_assignment, barrier_crossing, pending_member]
+          description: How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
         subject_id:
           type: string
-          description: The group of a membership, the person of an override, or the grant, role assignment or wall crossing.
+          description: The group of a membership, the person of an override, or the grant, role assignment or wall crossing. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`.
         crossing_detail:
           type: string
           description: For a wall crossing (spec §5.9), with whom and across which barrier.
@@ -14645,7 +15026,7 @@ components:
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, naming_rules, repo_locations, repo_templates, ai_providers, templates, access_reviews, igloos]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, naming_rules, repo_locations, repo_templates, ai_providers, templates, access_reviews, pending_users, igloos]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.
@@ -14696,6 +15077,16 @@ components:
             Whether this session may make an emergency change (spec §13.1):
             the built-in `admin` role for the whole organisation. For showing
             the choice only: the server checks again.
+        access_starts_on:
+          type: string
+          format: date
+          description: |
+            For someone set up before their first sign-in who signed in before
+            their start date (spec §4.2): the day their groups and roles start.
+            Absent for everyone else.
+        welcome_note:
+          type: string
+          description: The note their invitation left them, shown with the start date.
         review_items:
           type: integer
           description: |
@@ -14800,6 +15191,235 @@ components:
           items:
             type: string
             format: uuid
+    PendingImportRow:
+      type: object
+      required: [line, email, status, groups, roles]
+      properties:
+        line:
+          type: integer
+        email:
+          type: string
+        status:
+          type: string
+          enum: [ok, error]
+        message:
+          type: string
+          description: Why the row cannot be invited.
+        field:
+          type: string
+          description: The column at fault, when one is.
+        groups:
+          type: array
+          items:
+            type: string
+        roles:
+          type: array
+          items:
+            type: string
+        lookup:
+          type: string
+          description: After `apply`, what the directory said (found, not_found, failed).
+    PendingMember:
+      type: object
+      required: [id, email, display_name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        display_name:
+          type: string
+          description: From the directory; empty when not found yet.
+        active_from:
+          type: string
+          format: date
+        expires_at:
+          type: string
+          format: date-time
+          description: When the membership will end.
+    PendingUserDraft:
+      type: object
+      description: Someone to set up before their first sign-in (spec §4.2).
+      required: [email]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        github_login:
+          type: string
+          maxLength: 39
+          description: For GitHub-only people; the claim matches only on it.
+        persona:
+          type: string
+          enum: [developer, analyst, other]
+        welcome_note:
+          type: string
+          maxLength: 1000
+        note:
+          type: string
+          maxLength: 500
+          description: For admins only.
+        active_from:
+          type: string
+          format: date
+        expires_at:
+          type: string
+          format: date-time
+        groups:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/PendingMembership"
+        roles:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/PendingRole"
+    PendingMembership:
+      type: object
+      required: [group_id]
+      properties:
+        group_id:
+          type: string
+          format: uuid
+        group_name:
+          type: string
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+    PendingRole:
+      type: object
+      required: [role_id, scope]
+      properties:
+        role_id:
+          type: string
+          format: uuid
+        role_name:
+          type: string
+          readOnly: true
+        scope:
+          $ref: "#/components/schemas/AssignmentScope"
+    FirstDay:
+      type: object
+      description: What a person sees on their first day (spec §4.2, §29.1).
+      required: [persona, persona_from, welcome, welcome_note, tour_mandatory, entitlements, tutorials]
+      properties:
+        persona:
+          type: string
+          enum: ["", developer, analyst, other]
+          description: Empty when they will be asked.
+        persona_from:
+          type: string
+          description: Where the persona comes from, `invitation`, `user` or a group's name; empty when they will be asked.
+        welcome:
+          type: array
+          description: The welcome messages of their groups, by group name.
+          items:
+            $ref: "#/components/schemas/FirstDayWelcome"
+        welcome_note:
+          type: string
+          description: The personal note on their invitation.
+        tour_mandatory:
+          type: boolean
+          description: Whether one of their groups makes the guided tour mandatory.
+        entitlements:
+          $ref: "#/components/schemas/Entitlements"
+        tutorials:
+          type: array
+          description: |
+            The ordered first-day path, each with whether it is included and
+            why. Built by the learning centre (§29.3); until it lands, the
+            group-pinned tutorials alone, in group order.
+          items:
+            $ref: "#/components/schemas/FirstDayStep"
+    FirstDayWelcome:
+      type: object
+      required: [group_id, group_name, message]
+      properties:
+        group_id:
+          type: string
+          format: uuid
+        group_name:
+          type: string
+        message:
+          type: string
+    FirstDayStep:
+      type: object
+      required: [id, included, reason]
+      properties:
+        id:
+          type: string
+        included:
+          type: boolean
+        reason:
+          type: string
+    PendingUser:
+      type: object
+      required: [id, email, github_login, display_name, department, persona, welcome_note, note, invited_by_name, status, match_method, lookup, flagged, version, created_at, groups, roles]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        github_login:
+          type: string
+        display_name:
+          type: string
+          description: From the directory, once found.
+        department:
+          type: string
+        persona:
+          type: string
+        welcome_note:
+          type: string
+        note:
+          type: string
+        active_from:
+          type: string
+          format: date
+        expires_at:
+          type: string
+          format: date-time
+        invited_by_name:
+          type: string
+        status:
+          type: string
+          enum: [pending, claimed, expired, revoked]
+        claimed_user_id:
+          type: string
+          format: uuid
+        claimed_at:
+          type: string
+          format: date-time
+        match_method:
+          type: string
+          description: How the claim matched, once claimed; empty before.
+        lookup:
+          type: string
+          enum: ["", found, not_found, failed]
+          description: The directory lookup's result; empty before the first.
+        flagged:
+          type: boolean
+          description: Open for 60 days or more without a sign-in (spec §4.2). It expires after `identity.pending_expiry_days`.
+        last_lookup_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/PendingMembership"
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/PendingRole"
     AssignmentScope:
       type: object
       description: The part of the organisation an assignment covers.
@@ -16352,7 +16972,7 @@ components:
     Group:
       type: object
       description: One of Iglu's own groups (spec §5.1).
-      required: [id, name, description, builtin, cost_centre, version, owners, parents, children]
+      required: [id, name, description, builtin, cost_centre, version, owners, parents, children, onboarding]
       properties:
         id:
           type: string
@@ -16384,6 +17004,32 @@ components:
           description: The groups nested under this one.
           items:
             $ref: "#/components/schemas/NamedRef"
+        onboarding:
+          $ref: "#/components/schemas/GroupOnboarding"
+    GroupOnboarding:
+      type: object
+      description: How the group shapes its new members' first day (spec §4.2, §29.1).
+      required: [default_persona, welcome_message, tutorials, tour_mandatory]
+      properties:
+        default_persona:
+          type: string
+          enum: ["", developer, analyst, other]
+          description: Used when an invitation sets no persona; empty asks the person.
+        welcome_message:
+          type: string
+          maxLength: 1000
+          description: Shown on members' welcome screen.
+        tutorials:
+          type: array
+          maxItems: 20
+          description: Ids of tutorials pinned for members, in order.
+          items:
+            type: string
+            pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+            maxLength: 64
+        tour_mandatory:
+          type: boolean
+          description: Whether members must take the guided tour.
     GroupDraft:
       type: object
       required: [name, owners]
@@ -16409,6 +17055,8 @@ components:
           items:
             type: string
             format: uuid
+        onboarding:
+          $ref: "#/components/schemas/GroupOnboarding"
     GroupChange:
       type: object
       required: [version]
@@ -16436,6 +17084,8 @@ components:
           items:
             type: string
             format: uuid
+        onboarding:
+          $ref: "#/components/schemas/GroupOnboarding"
     GroupImport:
       type: object
       required: [rows, added]

@@ -11,6 +11,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Setting people up by email before their first sign-in: invitations with groups,
+  roles, persona, start and end dates, looked up in the firm's directory (spec §4.2).
+  Iglu retries lookups daily, flags invitations open 60 days, expires them after
+  `identity.pending_expiry_days`, and lists them in access reviews. Groups set their
+  members' first day (persona, welcome message, pinned tutorials, required tour), with a
+  preview for invitations and people.
 - Node failure (§15.3): igloos on an offline node show "Host unavailable". Admins recover
   them on other nodes, one or all, after confirming the node is powered off; with
   `ha.auto_recover` on, igloos on shared storage are Proxmox HA resources and Proxmox

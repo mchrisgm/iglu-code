@@ -83,7 +83,20 @@ type groupFile struct {
 	Members       []groupMember `json:"members,omitempty" yaml:"members,omitempty"`
 	// Entitlements is what members get, in a single group's export only.
 	Entitlements map[string]any `json:"entitlements,omitempty" yaml:"entitlements,omitempty"`
+	// Onboarding is how the group shapes its members' first day (spec §4.2).
+	Onboarding *groupOnboarding `json:"onboarding,omitempty" yaml:"onboarding,omitempty"`
 }
+
+// groupOnboarding is groups.Onboarding in a bundle; tutorials by id.
+type groupOnboarding struct {
+	DefaultPersona string   `json:"default_persona,omitempty" yaml:"default_persona,omitempty"`
+	WelcomeMessage string   `json:"welcome_message,omitempty" yaml:"welcome_message,omitempty"`
+	Tutorials      []string `json:"tutorials,omitempty" yaml:"tutorials,omitempty"`
+	TourMandatory  bool     `json:"tour_mandatory,omitempty" yaml:"tour_mandatory,omitempty"`
+}
+
+// GroupOnboarding is a bundle's groupOnboarding.
+type GroupOnboarding = groupOnboarding
 
 // groupLink is an Entra group or GitHub team whose members the group takes
 // in; its reference is kept as it is and mapped on import.
@@ -117,6 +130,9 @@ func (e *Exporter) groupFiles(ctx context.Context, r refs, members bool, only st
 		}
 		f := &groupFile{Slug: r.groups[g.ID], Name: g.Name, Description: g.Description, CostCentre: g.CostCentre, Builtin: g.Builtin,
 			Owners: []string{}, Parents: []string{}, ExternalLinks: []groupLink{}, Policies: []string{}}
+		if o := g.Onboarding; o.DefaultPersona != "" || o.WelcomeMessage != "" || len(o.Tutorials) > 0 || o.TourMandatory {
+			f.Onboarding = &groupOnboarding{DefaultPersona: o.DefaultPersona, WelcomeMessage: o.WelcomeMessage, Tutorials: o.Tutorials, TourMandatory: o.TourMandatory}
+		}
 		for _, o := range g.Owners {
 			f.Owners = append(f.Owners, r.people[o.ID])
 		}

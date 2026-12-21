@@ -157,7 +157,7 @@ func (im *importer) run(objects []configio.Object) error {
 		{"repo_templates", im.catalogues("repo_templates")},
 		{"settings", im.settings}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups},
 		{"data_sources", im.catalogues("data_sources")}, {"role_assignments", im.assignments},
-		{"templates", im.templates}, {"access_reviews", im.accessReviews}, {"igloos", im.igloos}, {"presets", im.presets}} {
+		{"templates", im.templates}, {"access_reviews", im.accessReviews}, {"pending_users", im.pendingUsers}, {"igloos", im.igloos}, {"presets", im.presets}} {
 		if err := step.apply(byKind[step.kind]); err != nil {
 			return err
 		}
@@ -378,7 +378,8 @@ func (im *importer) groups(objects []configio.Object) error {
 				return err
 			}
 			if _, err := im.call(o.Path, "ChangeGroup", http.MethodPatch, "/api/admin/groups/"+id, ChangeGroupJSONRequestBody{
-				Version: g.Version, Name: &f.Name, Description: &f.Description, CostCentre: &f.CostCentre, Owners: uuidsOf(owners)}); err != nil {
+				Version: g.Version, Name: &f.Name, Description: &f.Description, CostCentre: &f.CostCentre, Owners: uuidsOf(owners),
+				Onboarding: onboardingOf(f.Onboarding)}); err != nil {
 				return err
 			}
 		default:
@@ -387,7 +388,7 @@ func (im *importer) groups(objects []configio.Object) error {
 				name = im.copyName("groups", f.Slug, f.Name, " (imported)")
 			}
 			rec, err := im.call(o.Path, "CreateGroup", http.MethodPost, "/api/admin/groups", GroupDraft{Name: name, Description: &f.Description,
-				CostCentre: &f.CostCentre, Owners: *uuidsOf(owners)})
+				CostCentre: &f.CostCentre, Owners: *uuidsOf(owners), Onboarding: onboardingOf(f.Onboarding)})
 			if err != nil {
 				return err
 			}
@@ -419,6 +420,16 @@ func (im *importer) groups(objects []configio.Object) error {
 		}
 	}
 	return nil
+}
+
+// onboardingOf is a bundle group's onboarding as the API takes it; none
+// (an older bundle, or an empty one) leaves the group's as it is.
+func onboardingOf(o *configio.GroupOnboarding) *GroupOnboarding {
+	if o == nil {
+		return nil
+	}
+	return &GroupOnboarding{DefaultPersona: GroupOnboardingDefaultPersona(o.DefaultPersona), WelcomeMessage: o.WelcomeMessage,
+		Tutorials: append([]string{}, o.Tutorials...), TourMandatory: o.TourMandatory}
 }
 
 func (im *importer) groupParents(path, id string, f *configio.GroupFile) error {

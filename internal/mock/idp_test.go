@@ -109,7 +109,8 @@ func TestIdPGivesMicrosoftAccountsAPlaceInTheFirm(t *testing.T) {
 		}
 	}
 	bob, _ := IdP(identity.Microsoft).Exchange(context.Background(), "bob", "")
-	if want := (identity.Directory{Department: "Research", JobTitle: "Analyst", CostCentre: "CC-100", ManagerSubject: "mock-oid-maya"}); *bob.Directory != want {
+	if want := (identity.Directory{Department: "Research", JobTitle: "Analyst", CostCentre: "CC-100", ManagerSubject: "mock-oid-maya",
+		UserType: "Member", PrincipalName: "bob@firm.example", Mail: "bob@firm.example"}); *bob.Directory != want {
 		t.Errorf("bob: directory = %+v, want %+v", *bob.Directory, want)
 	}
 	// Dave shows the fallback to the default cost centre (spec §14).

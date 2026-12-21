@@ -62,7 +62,12 @@ test('an admin recovers a failed node’s igloos only once it is confirmed off',
   const seen = new Date(Date.now() - 7 * 60_000).toISOString()
   // The mock's nodes never fail, so a third, offline one is added to what the server says.
   await page.route('**/api/admin/cluster', async (route) => {
-    const real = await (await route.fetch()).json()
+    let real
+    try {
+      real = await (await route.fetch()).json()
+    } catch {
+      return // the page reloaded before the answer came; the next load is routed again
+    }
     real.nodes.push({ ...real.nodes[0], name: 'pve-mock-3', state: 'offline', last_seen: seen, igloos: 2, running: 1, to_move: 2, labels: [], recovering: false })
     await route.fulfill({ json: real })
   })

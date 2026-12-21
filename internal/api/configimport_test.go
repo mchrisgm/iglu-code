@@ -3,12 +3,14 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
@@ -515,5 +517,52 @@ func TestAnImportPutsBackDataSourcesAndWhatIgloosAttach(t *testing.T) {
 	}
 	if copied, err := s.dataSources.Get(ctx, "trades-uat-imported"); err != nil || copied.Name != "Trades UAT (imported)" {
 		t.Fatalf("the copy = %+v %v", copied, err)
+	}
+}
+
+// Spec §4.2, §13.4: invitations, their groups and the groups' first-day
+// settings travel in a bundle and come back through the invitation routes.
+func TestAnImportPutsBackInvitationsAndFirstDays(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	ctx := t.Context()
+	rec := send(s, http.MethodPost, "/api/admin/groups", fmt.Sprintf(`{"name":"Analysts","owners":[%q],"onboarding":{"default_persona":"analyst","welcome_message":"Hello.","tutorials":["first-igloo"],"tour_mandatory":true}}`,
+		userID(t, pool, "Carol Clark")), carol)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("group = %d %s", rec.Code, rec.Body)
+	}
+	g := decode[Group](t, rec)
+	rec = send(s, http.MethodPost, "/api/admin/pending-users", fmt.Sprintf(`{"email":"sam@firm.example","persona":"developer","welcome_note":"Hi Sam.","active_from":"2099-01-06","groups":[{"group_id":%q}]}`, g.Id), carol)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("invite = %d %s", rec.Code, rec.Body)
+	}
+	sam := decode[PendingUser](t, rec)
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"kinds":["groups","pending_users"]}`, carol).Body.Bytes()
+
+	// Since the export: the invitation was revoked and the group's first day cleared.
+	if err := s.pending.Revoke(ctx, sam.Id.String()); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPatch, "/api/admin/groups/"+g.Id.String(), `{"version":1,"onboarding":{"default_persona":"","welcome_message":"","tutorials":[],"tour_mandatory":false}}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("clear = %d %s", rec.Code, rec.Body)
+	}
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	got := map[string]ImportValidationObjectsAction{}
+	for _, o := range v.Objects {
+		got[o.Path] = o.Action
+	}
+	if got["pending-users/sam-firm-example"] != "create" || got["groups/analysts"] != "update" || len(v.Problems) != 0 {
+		t.Fatalf("diff = %v, problems %v", got, v.Problems)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite"}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	back, ok, err := s.pending.OpenFor(ctx, "sam@firm.example")
+	if err != nil || !ok || back.Persona != "developer" || back.WelcomeNote != "Hi Sam." || len(back.Groups) != 1 || back.Groups[0].GroupID != g.Id.String() ||
+		back.ActiveFrom == nil || back.ActiveFrom.Format(time.DateOnly) != "2099-01-06" {
+		t.Fatalf("the invitation = %+v %v %v", back, ok, err)
+	}
+	if after, _ := s.groups.Get(ctx, g.Id.String()); after.Onboarding.DefaultPersona != "analyst" || !after.Onboarding.TourMandatory || len(after.Onboarding.Tutorials) != 1 {
+		t.Fatalf("the group's first day = %+v", after.Onboarding)
 	}
 }

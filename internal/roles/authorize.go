@@ -263,9 +263,15 @@ func (s *Service) Effective(ctx context.Context, userID string, microsoft bool) 
 	return held, nil
 }
 
-// matchesAccountRule says whether roles count for the account with this
+// MatchesAccountRule says whether roles count for the account with this
 // Microsoft sign-in name. A rule that cannot be read or is not a regular
 // expression matches nobody, which is the strict side.
+// MatchesAccountRule is whether roles given to the account signing in as
+// login count (spec §4.1, ADMIN_UPN_PATTERN).
+func (s *Service) MatchesAccountRule(ctx context.Context, login string) bool {
+	return s.matchesAccountRule(ctx, login)
+}
+
 func (s *Service) matchesAccountRule(ctx context.Context, login string) bool {
 	if s.AccountRule == nil {
 		return true

@@ -331,3 +331,39 @@ func TestTheSweepStartsRemindsAndClosesRecurringReviews(t *testing.T) {
 		t.Fatalf("on the due date the review is %s", got.Status)
 	}
 }
+
+func TestInvitedPeopleWhoNeverSignedInAreReviewed(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	olga := person(t, pool, "Olga")
+	group := row(t, pool, `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`)
+	other := row(t, pool, `INSERT INTO groups (name) VALUES ('Others') RETURNING id::text`)
+	sqlDo(t, pool, `INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)`, group, olga)
+	invite := row(t, pool, `INSERT INTO pending_users (email_normalised) VALUES ('sam@firm.example') RETURNING id::text`)
+	sqlDo(t, pool, `INSERT INTO pending_memberships (pending_user_id, group_id) VALUES ($1, $2), ($1, $3)`, invite, group, other)
+
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	c, err := s.Create(ctx, Draft{Name: "Quants Q1", GroupIDs: []string{group}, ReviewerRule: "group_owners", Cadence: "one_off",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 14), AutoAction: "keep"}, olga)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := s.Items(ctx, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sam := itemOf(items, "pending_member", "")
+	if len(items) != 1 || sam.UserName != "sam@firm.example" || sam.ReviewerID != olga || sam.GroupID != group {
+		t.Fatalf("items = %+v; want Sam's invitation into Quants for its owner", items)
+	}
+	if _, err := s.Decide(ctx, sam.ID, Reviewer{UserID: olga}, Action{Decision: "remove", Reason: "Never joined"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM pending_memberships WHERE pending_user_id = $1`, invite); n != 1 {
+		t.Fatalf("%d invited groups left; want only Others", n)
+	}
+}

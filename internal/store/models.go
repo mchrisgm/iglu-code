@@ -443,13 +443,17 @@ type Grant struct {
 }
 
 type Group struct {
-	ID          pgtype.UUID
-	Name        string
-	Description string
-	IsBuiltin   bool
-	CostCentre  string
-	Version     int32
-	CreatedAt   pgtype.Timestamptz
+	ID                  pgtype.UUID
+	Name                string
+	Description         string
+	IsBuiltin           bool
+	CostCentre          string
+	Version             int32
+	CreatedAt           pgtype.Timestamptz
+	DefaultPersona      pgtype.Text
+	WelcomeMessage      string
+	OnboardingTutorials []string
+	TourMandatory       bool
 }
 
 type GroupExternalLink struct {
@@ -752,6 +756,45 @@ type PackageRegistry struct {
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
 	CaBundleName     pgtype.Text
+}
+
+type PendingMembership struct {
+	PendingUserID pgtype.UUID
+	GroupID       pgtype.UUID
+	ExpiresAt     pgtype.Timestamptz
+}
+
+type PendingRoleAssignment struct {
+	ID            pgtype.UUID
+	PendingUserID pgtype.UUID
+	RoleID        pgtype.UUID
+	ScopeJson     []byte
+}
+
+type PendingUser struct {
+	ID              pgtype.UUID
+	EmailNormalised string
+	ResolvedOid     pgtype.Text
+	GithubLogin     pgtype.Text
+	DisplayName     string
+	Department      string
+	Persona         pgtype.Text
+	WelcomeNote     string
+	Note            string
+	ActiveFrom      pgtype.Date
+	ExpiresAt       pgtype.Timestamptz
+	InvitedBy       pgtype.UUID
+	Status          string
+	ClaimedUserID   pgtype.UUID
+	ClaimedAt       pgtype.Timestamptz
+	AppliedAt       pgtype.Timestamptz
+	LapsedAt        pgtype.Timestamptz
+	MatchMethod     pgtype.Text
+	LookupResult    pgtype.Text
+	LastLookupAt    pgtype.Timestamptz
+	Version         int32
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
 }
 
 type PersonalSecret struct {
@@ -1177,6 +1220,7 @@ type User struct {
 	ManagerUserID   pgtype.UUID
 	SuspendedAt     pgtype.Timestamptz
 	MergedInto      pgtype.UUID
+	Persona         pgtype.Text
 }
 
 type UserDataKey struct {

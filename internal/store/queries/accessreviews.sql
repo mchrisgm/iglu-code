@@ -89,7 +89,7 @@ ON CONFLICT DO NOTHING;
 -- members of their groups listed for information): their own, and those
 -- left to a permission they hold, except their own access.
 SELECT sqlc.embed(i), c.name AS campaign_name, c.due_at, c.status AS campaign_status,
-       coalesce(g.name, '')::text AS group_name, coalesce(u.display_name, '')::text AS user_name,
+       coalesce(g.name, '')::text AS group_name, coalesce(u.display_name, pu.email_normalised, '')::text AS user_name,
        coalesce(r.display_name, '')::text AS reviewer_name, coalesce(d.display_name, '')::text AS decider_name,
        u.last_login_at,
        (SELECT max(gi.last_active_at) FROM igloos gi WHERE gi.owner_id = i.user_id)::timestamptz AS last_igloo_activity_at,
@@ -103,6 +103,7 @@ FROM access_review_items i
 JOIN access_review_campaigns c ON c.id = i.campaign_id
 LEFT JOIN groups g ON g.id = i.group_id
 LEFT JOIN users u ON u.id = i.user_id
+LEFT JOIN pending_users pu ON i.subject_type = 'pending_member' AND pu.id::text = split_part(i.subject_id, ':', 1)
 LEFT JOIN users r ON r.id = i.reviewer_id
 LEFT JOIN users d ON d.id = i.decided_by
 WHERE (sqlc.narg(campaign)::uuid IS NULL OR i.campaign_id = sqlc.narg(campaign)::uuid)
@@ -164,3 +165,11 @@ SELECT coalesce(counterpart_json->>'id', '')::text FROM barrier_crossings WHERE 
 -- name: RevokeReviewedCrossing :execrows
 UPDATE barrier_crossings SET status = 'revoked', decided_at = now(), decision_note = 'Removed in an access review.'
 WHERE id::text = @id::text AND status = 'approved';
+
+-- name: ReviewPendingMembers :many
+-- People invited into the groups a campaign reviews who never signed in.
+SELECT m.group_id, m.pending_user_id FROM pending_memberships m
+JOIN pending_users p ON p.id = m.pending_user_id
+JOIN groups g ON g.id = m.group_id
+WHERE p.status = 'pending' AND (sqlc.narg(groups)::uuid[] IS NULL OR m.group_id = ANY (sqlc.narg(groups)::uuid[]))
+ORDER BY g.name, p.email_normalised;

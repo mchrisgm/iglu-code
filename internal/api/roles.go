@@ -289,6 +289,16 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListAIProviders":          "policies.read",
 	"GetAIProvider":            "policies.read",
 	"GetAIUsage":               "igloos.read_all",
+	"ListPendingUsers":         "users.preprovision",
+	"GetPendingUser":           "users.preprovision",
+	"PreviewPendingFirstDay":   "users.preprovision",
+	"PreviewUserFirstDay":      "users.read",
+	"CreatePendingUser":        "users.preprovision",
+	"ChangePendingUser":        "users.preprovision",
+	"RevokePendingUser":        "users.preprovision",
+	"LookUpPendingUser":        "users.preprovision",
+	"InvitePendingMember":      "users.preprovision",
+	"ImportPendingUsers":       "users.preprovision",
 	"CreateAIProvider":         "settings.manage",
 	"ChangeAIProvider":         "settings.manage",
 }
@@ -305,7 +315,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListDataSources": true, "GetDataSource": true,
 	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true, "ListRuntimeRollouts": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
-	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "ListAIProviders": true, "GetAIProvider": true, "GetAIUsage": true, "GetCodeQualityReport": true,
+	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "ListAIProviders": true, "GetAIProvider": true, "GetAIUsage": true, "ListPendingUsers": true, "GetPendingUser": true, "PreviewPendingFirstDay": true, "CreatePendingUser": true, "ChangePendingUser": true, "RevokePendingUser": true, "LookUpPendingUser": true, "ImportPendingUsers": true, "GetCodeQualityReport": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,
@@ -320,6 +330,8 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 var ownerOperations = map[string]bool{
 	"ListGroups": false, "GetGroup": false, "ListGroupMembers": false,
 	"AddGroupMembers": true, "ImportGroupMembers": true, "RemoveGroupMember": true,
+	// Owners invite people into their own group before they first sign in (spec §4.2).
+	"InvitePendingMember": true,
 	// Owners manage their team's quotas (spec §5.8), through change approval.
 	"GetGroupQuotas": false, "PutGroupQuotas": true,
 	"ListGroupIgloos": false, "GetGroupQuotaHistory": false, "AskToFinishGroupIgloo": true, "SaveStopGroupIgloo": true,
