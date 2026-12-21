@@ -1,9 +1,11 @@
 package igloos
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"maps"
 	"net/netip"
 	"reflect"
@@ -569,4 +571,51 @@ func TestReconcileSendsDataFilesAgainAfterAReset(t *testing.T) {
 	}
 	f.actions.Wait()
 	pass(2)
+}
+
+// Spec §12.5: the igloo's owner can make its agent fail, so that must not
+// keep data reachable after it was taken away.
+func TestReconcileClosesDataThoughTheAgentDoesNotAnswer(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, agent, r := f.running(t, generous)
+	vmid := f.vmidOf(t, id)
+	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
+	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
+	src, err := catalog.Create(ctx, "warehouse", datasources.Draft{Name: "Warehouse", Type: "postgres", Environment: "uat", Classification: "internal",
+		Owners: []string{f.owner}, Config: datasources.Config{Host: "10.20.1.5", Database: "w"}, AuthModes: []string{"user_password"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := access.Attach(ctx, id.String(), src, datasources.Use{Mode: "read", AuthMode: "user_password"}); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	r.Data = &datasources.Delivery{Allowed: allowed,
+		Checker: &datasources.Checker{Catalog: catalog, Access: access, Fields: dataRules{&on}, Decode: func(string, any) error { return nil }}}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 1 {
+		t.Fatalf("iglu_services %+v", set)
+	}
+
+	agent.down, on = true, false
+	var logs bytes.Buffer
+	was := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	defer slog.SetDefault(was)
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rules, _ := f.fake.FirewallRules(ctx, "pve-mock", vmid)
+	if slices.ContainsFunc(rules, network.IsData) {
+		t.Errorf("the data rule stayed: %+v", rules)
+	}
+	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 0 {
+		t.Errorf("iglu_services after %+v", set)
+	}
+	if got := logs.String(); !strings.Contains(got, "reconcile.failed") || !strings.Contains(got, "connection refused") {
+		t.Errorf("the agent's failure was not logged: %s", got)
+	}
 }

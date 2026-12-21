@@ -201,7 +201,6 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 			wg.Go(func() {
 				for t := range work {
 					if err := r.one(ctx, t); err != nil {
-						r.services.failed()
 						slog.Error("an igloo could not be reconciled", "event", "reconcile.failed", "igloo_id", t.ID.String(), "error", err.Error())
 					}
 				}
@@ -285,8 +284,16 @@ func (r *Reconciler) deleteLongSuspended(ctx context.Context) {
 
 // one brings one igloo back in line: settings within the owner's current
 // entitlements, the agent configured as they say, the baseline firewall in
-// place. Each fix is audited with what it changed.
-func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error {
+// place. Each fix is audited with what it changed. The agent runs in the
+// igloo, where its owner can make it fail, so the steps that need only
+// Proxmox and the database run all the same.
+func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err error) {
+	gathered := false
+	defer func() {
+		if err != nil && !gathered {
+			r.services.failed()
+		}
+	}()
 	if parked, err := r.rules(ctx, t); err != nil || parked {
 		return err
 	}
@@ -314,46 +321,8 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err := r.svc.patch(ctx, r.rollouts, t.ID, ents, settings); err != nil {
 		return err
 	}
-	cfg, err := r.agentConfig(ctx, t, settings)
-	if err != nil {
-		return err
-	}
-	if err := r.secrets(ctx, t, settings); err != nil {
-		return err
-	}
-	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
-	if err != nil {
-		return err
-	}
-	// One status a pass: what it reports drifted is reported once.
-	st, err := agent.Status(ctx)
-	if err != nil {
-		return fmt.Errorf("agent: %w", err)
-	}
-	// Apps added or removed in Edit settings change live, with no restart (spec §12.15).
-	if err := r.svc.applyApps(ctx, t.ID, agent, settings, false, st); err != nil {
-		return err
-	}
-	if err := r.svc.applySites(ctx, t.ID, agent); err != nil {
-		return err
-	}
-	if err := r.editor(ctx, t, agent, settings, st); err != nil {
-		return err
-	}
-	if err := r.hooks(ctx, agent, ents, st); err != nil {
-		return err
-	}
-	if err := r.recordBlocks(ctx, t, st.HookBlocks); err != nil {
-		return err
-	}
-	if err := r.recordSecretEvents(ctx, t, st.SecretEvents); err != nil {
-		return err
-	}
-	if cfg.PackagesLocked && len(st.PackageDrift) > 0 {
-		if err := r.fixed(ctx, t, "package_config", map[string]any{"paths": st.PackageDrift}); err != nil {
-			return err
-		}
-	}
+	agent, agentErr := r.agentSteps(ctx, t, ents, settings)
+	defer func() { err = errors.Join(agentErr, err) }()
 	have, err := r.svc.pve.Config(ctx, t.Node, int(t.Vmid.Int32))
 	if err != nil {
 		return err
@@ -366,10 +335,59 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err := r.holdDrives(ctx, t, drives); err != nil {
 		return err
 	}
-	if err := r.dataFiles(ctx, t, agent, files); err != nil {
-		return err
+	gathered = true // its data addresses and drive mounts are known
+	if agentErr == nil {
+		if err := r.dataFiles(ctx, t, agent, files); err != nil {
+			return err
+		}
 	}
 	return r.restartNeeded(ctx, t, settings, have)
+}
+
+// agentSteps configures the igloo's agent and records what it reports. It
+// stops at the first failure.
+func (r *Reconciler) agentSteps(ctx context.Context, t store.ReconcileTargetsRow, ents map[string]entitlements.Field, settings []byte) (Agent, error) {
+	cfg, err := r.agentConfig(ctx, t, settings)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.secrets(ctx, t, settings); err != nil {
+		return nil, err
+	}
+	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
+	if err != nil {
+		return nil, err
+	}
+	// One status a pass: what it reports drifted is reported once.
+	st, err := agent.Status(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("agent: %w", err)
+	}
+	// Apps added or removed in Edit settings change live, with no restart (spec §12.15).
+	if err := r.svc.applyApps(ctx, t.ID, agent, settings, false, st); err != nil {
+		return nil, err
+	}
+	if err := r.svc.applySites(ctx, t.ID, agent); err != nil {
+		return nil, err
+	}
+	if err := r.editor(ctx, t, agent, settings, st); err != nil {
+		return nil, err
+	}
+	if err := r.hooks(ctx, agent, ents, st); err != nil {
+		return nil, err
+	}
+	if err := r.recordBlocks(ctx, t, st.HookBlocks); err != nil {
+		return nil, err
+	}
+	if err := r.recordSecretEvents(ctx, t, st.SecretEvents); err != nil {
+		return nil, err
+	}
+	if cfg.PackagesLocked && len(st.PackageDrift) > 0 {
+		if err := r.fixed(ctx, t, "package_config", map[string]any{"paths": st.PackageDrift}); err != nil {
+			return nil, err
+		}
+	}
+	return agent, nil
 }
 
 // firewall keeps the igloo's rules to the baseline, its site ports and what

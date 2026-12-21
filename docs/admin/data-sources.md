@@ -212,7 +212,8 @@ a rule or condition gone, outside its hours, or the source disabled) the
 rule goes within a minute and the owner is told. Connections already open
 are ended through `iglu-hostd` on the igloo's node (see
 [iglu-hostd](iglu-hostd.md#connecting-iglu)); without it they last until they
-close.
+close. An igloo whose agent does not answer still loses the rule and its
+drives; only its connection files wait until the agent answers again.
 
 Sources reached over HTTPS (Snowflake, Databricks, Azure storage, HTTPS
 APIs) open no firewall rule: the igloo's egress proxy allows their hosts in
