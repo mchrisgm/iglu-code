@@ -6612,3 +6612,22 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   area doesn't have as its own page yet; the nav entry is where admins look for the
   other catalogues. Profiles get a History tab (`code_quality_profile` is versioned,
   §13.2).
+
+## D-444: The commit hook dispatcher and how checks reach igloos (§12.21, §12.12)
+
+- The reconciler reads `code_quality.profile` and `code_quality.mode` from the owner's
+  entitlements (they are policy fields, not igloo settings) and sends the agent
+  `POST /hooks/apply` when the hash of mode, generated config, ruff.toml, prettier config
+  and fix hints differs from the agent's `hooks_hash`. Same push pattern as the editor info.
+- The agent writes the files root-owned 0644 under `/etc/iglu/code-quality`; the request is
+  capped at 256 KB and unknown fields are refused.
+- One root-owned dispatcher (`deploy/template/iglu-hooks/pre-commit`) is installed as the
+  system `core.hooksPath`. It runs the firm profile, then the repository's own
+  `.pre-commit-config.yaml`, so repository hooks keep working. Row 17 (secret scanning)
+  adds its own mode to the same dispatcher.
+- Enforce-mode blocks append a UTC timestamp to `/var/spool/iglu-hooks/blocks`
+  (dev-writable). The agent reads that file for the weekly per-group count, so the server
+  only ever sees counts, never file names or contents.
+- A missing named profile falls back to the firm default rather than to no checks.
+- The dispatcher reads `IGLU_CODE_QUALITY` and `IGLU_HOOKS_SPOOL` only so its test can run
+  outside an igloo; in an igloo they are unset and the fixed paths apply.

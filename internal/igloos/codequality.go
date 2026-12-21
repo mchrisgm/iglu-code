@@ -3,16 +3,18 @@ package igloos
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 )
 
 // hooks sends the igloo's code-quality checks when the agent's copy differs
-// (spec §12.21): the profile and mode its policies give, from settings.
-func (r *Reconciler) hooks(ctx context.Context, agent Agent, settings []byte, st agentapi.Status) error {
-	req, err := r.hooksRequest(ctx, settings)
+// (spec §12.21): the profile and mode its owner's policies give.
+func (r *Reconciler) hooks(ctx context.Context, agent Agent, ents map[string]entitlements.Field, st agentapi.Status) error {
+	req, err := r.hooksRequest(ctx, ents)
 	if err != nil {
 		return err
 	}
@@ -22,13 +24,14 @@ func (r *Reconciler) hooks(ctx context.Context, agent Agent, settings []byte, st
 	return agent.ApplyHooks(ctx, req)
 }
 
-func (r *Reconciler) hooksRequest(ctx context.Context, settings []byte) (agentapi.HooksRequest, error) {
-	var s struct {
-		Profile string `json:"code_quality.profile"`
-		Mode    string `json:"code_quality.mode"`
-	}
-	if err := json.Unmarshal(settings, &s); err != nil {
-		return agentapi.HooksRequest{}, err
+func (r *Reconciler) hooksRequest(ctx context.Context, ents map[string]entitlements.Field) (agentapi.HooksRequest, error) {
+	var s struct{ Profile, Mode string }
+	for key, to := range map[string]*string{"code_quality.profile": &s.Profile, "code_quality.mode": &s.Mode} {
+		if f, ok := ents[key]; ok && len(f.Value) > 0 {
+			if err := json.Unmarshal(f.Value, to); err != nil {
+				return agentapi.HooksRequest{}, fmt.Errorf("%s: %w", key, err)
+			}
+		}
 	}
 	if s.Mode == "" {
 		s.Mode = "off"

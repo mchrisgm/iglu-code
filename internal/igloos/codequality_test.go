@@ -12,7 +12,7 @@ func TestIgloosGetTheirPolicysCodeQualityChecks(t *testing.T) {
 	f := newFixture(t, 20100, 20199)
 	e := ents{}
 	maps.Copy(e, generous)
-	id, d, r := f.running(t, e)
+	_, d, r := f.running(t, e)
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -27,9 +27,6 @@ func TestIgloosGetTheirPolicysCodeQualityChecks(t *testing.T) {
 	}
 
 	if _, err := f.pool.Exec(ctx, `INSERT INTO code_quality_profiles (id, name, hooks, max_file_kb) VALUES ('analysts', 'Analysts', '{nbstripout,check-added-large-files}', 2048)`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"code_quality.profile":"analysts","code_quality.mode":"enforce"}' WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
 	e["code_quality.profile"], e["code_quality.mode"] = `"analysts"`, `"enforce"`

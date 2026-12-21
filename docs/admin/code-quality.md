@@ -40,3 +40,28 @@ work with the network set to `none`. Each profile's API answer shows the exact
 
 The firm default lists every check, with `line-length = 100` and the `E`, `F`, `I`
 and `B` rule sets for ruff. Change it like any other profile.
+
+## How igloos run the checks
+
+Each igloo's owner gets the profile named by the `code_quality.profile` policy field (empty
+means the firm default) and the mode from `code_quality.mode`:
+
+| Mode | On commit |
+|---|---|
+| `off` | the firm's checks do not run |
+| `warn` | the checks run and print what failed; the commit goes ahead |
+| `enforce` | a failed check stops the commit and prints how to fix it |
+
+The reconciler sends the profile to the igloo's agent whenever it changes. The agent writes
+it under `/etc/iglu/code-quality/` (root-owned, readable by everyone). Git in the igloo uses
+a root-owned hook directory (`core.hooksPath`, set system-wide), whose `pre-commit`
+dispatcher runs the firm's checks first and then the repository's own
+`.pre-commit-config.yaml`, if it has one. A repository hook that names a remote `repo:`
+needs that repository mirrored in the firm's registries, or rewritten as a local hook; the
+dispatcher says so when the download fails.
+
+A policy that names a profile that no longer exists gets the firm default, and the server
+logs `igloos.code_quality_profile_missing`.
+
+These checks guide people; they are not a security boundary. A developer can still commit
+with `git commit --no-verify`, and the CI templates run the same checks again.
