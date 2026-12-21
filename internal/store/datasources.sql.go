@@ -226,6 +226,23 @@ func (q *Queries) DataGrantsOn(ctx context.Context, sourceID pgtype.UUID) ([]Dat
 	return items, nil
 }
 
+const dataIssuesSince = `-- name: DataIssuesSince :one
+SELECT count(*)::int FROM data_credential_issues WHERE igloo_id = $1 AND issued_at > $2
+`
+
+type DataIssuesSinceParams struct {
+	IglooID pgtype.UUID
+	Since   pgtype.Timestamptz
+}
+
+// How many credentials the broker gave the igloo since @since.
+func (q *Queries) DataIssuesSince(ctx context.Context, arg DataIssuesSinceParams) (int32, error) {
+	row := q.db.QueryRow(ctx, dataIssuesSince, arg.IglooID, arg.Since)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const dataRequest = `-- name: DataRequest :one
 SELECT id, user_id, source_id, mode, auth_mode, subpaths, justification, days, igloo_ids, approval, manager_id, rule_ref, status, owner_decided_by, manager_decided_by, decided_at, note, created_at FROM data_access_requests WHERE id = $1
 `
@@ -636,6 +653,29 @@ func (q *Queries) InsertDataGrant(ctx context.Context, arg InsertDataGrantParams
 		&i.RevokedBy,
 	)
 	return i, err
+}
+
+const insertDataIssue = `-- name: InsertDataIssue :exec
+INSERT INTO data_credential_issues (igloo_id, source_id, user_id, auth_mode, purpose) VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertDataIssueParams struct {
+	IglooID  pgtype.UUID
+	SourceID pgtype.UUID
+	UserID   pgtype.UUID
+	AuthMode string
+	Purpose  string
+}
+
+func (q *Queries) InsertDataIssue(ctx context.Context, arg InsertDataIssueParams) error {
+	_, err := q.db.Exec(ctx, insertDataIssue,
+		arg.IglooID,
+		arg.SourceID,
+		arg.UserID,
+		arg.AuthMode,
+		arg.Purpose,
+	)
+	return err
 }
 
 const insertDataRequest = `-- name: InsertDataRequest :one
@@ -1056,4 +1096,19 @@ func (q *Queries) UpsertDataAttachment(ctx context.Context, arg UpsertDataAttach
 		&i.AttachedAt,
 	)
 	return i, err
+}
+
+const userPrincipalName = `-- name: UserPrincipalName :one
+SELECT coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' ORDER BY i.linked_at LIMIT 1),
+                nullif(u.email, ''), u.id::text)::text AS upn
+FROM users u WHERE u.id = $1
+`
+
+// The name an S3 role session carries: the Microsoft sign-in name, else the
+// address, as UserPrincipalNames.
+func (q *Queries) UserPrincipalName(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, userPrincipalName, id)
+	var upn string
+	err := row.Scan(&upn)
+	return upn, err
 }

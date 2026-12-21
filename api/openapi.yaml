@@ -2388,6 +2388,50 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /internal/data-credential:
+    post:
+      operationId: issueDataCredential
+      summary: The data broker hands an igloo the credential of an attached source.
+      description: |
+        Served only on the internal listener (spec §8.6). The agent sends its
+        token as a bearer token, from its igloo's address, on behalf of the
+        `iglu-data` helpers; anything else is a bare 403. Iglu checks that the
+        igloo is running, its owner can sign in, the source is attached, the
+        rule or grant behind it still stands and every condition is met now.
+        403 `refused`, `not_attached`, `no_credential` (no personal sign-in
+        stored) or `not_available`; 429 `rate_limited` past 120 an hour per
+        igloo. Every issuance is audited as `data_credential.issue`, never
+        the value.
+      tags: [internal]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, purpose]
+              properties:
+                source:
+                  type: string
+                  description: The source's slug.
+                purpose:
+                  type: string
+                  pattern: "^[a-z][a-z0-9_-]{0,31}$"
+                  description: What the helper needs it for, such as connect, env or aws-credentials.
+      responses:
+        "200":
+          description: The credential. Only the fields its auth mode uses are set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataCredentialIssue"
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /internal/runtimes/{sha256}:
     get:
       operationId: getRuntimeArtifact
@@ -9403,6 +9447,37 @@ components:
         updated_at:
           type: string
           format: date-time
+    DataCredentialIssue:
+      type: object
+      description: What the data broker gives an igloo for one source (spec §8.6).
+      required: [source, type, mode, auth_mode, expires_at]
+      properties:
+        source:
+          type: string
+        type:
+          $ref: "#/components/schemas/DataSourceType"
+        mode:
+          type: string
+          enum: [read, read_write]
+        auth_mode:
+          $ref: "#/components/schemas/DataAuthMode"
+        username:
+          type: string
+        password:
+          type: string
+        token:
+          type: string
+          description: An access token (entra_token) or an API token.
+        access_key_id:
+          type: string
+        secret_access_key:
+          type: string
+        session_token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+          description: When the helper must ask again; it keeps the value in tmpfs until then or until the igloo stops.
     DataCredentialDraft:
       type: object
       required: [username, password]
@@ -11803,6 +11878,7 @@ components:
         base_urls: {type: array, items: {type: string}, description: http_api}
         auth_style: {type: string, enum: [bearer, header, none]}
         header: {type: string}
+        token_scope: {type: string, description: "snowflake and http_api with entra_token: the Entra scope to ask for"}
     DataSourceTarget:
       type: object
       description: One place the source's connections go.

@@ -600,6 +600,24 @@ func (e DataConditionsNetworkModes) Valid() bool {
 	}
 }
 
+// Defines values for DataCredentialIssueMode.
+const (
+	DataCredentialIssueModeRead      DataCredentialIssueMode = "read"
+	DataCredentialIssueModeReadWrite DataCredentialIssueMode = "read_write"
+)
+
+// Valid indicates whether the value is a known member of the DataCredentialIssueMode enum.
+func (e DataCredentialIssueMode) Valid() bool {
+	switch e {
+	case DataCredentialIssueModeRead:
+		return true
+	case DataCredentialIssueModeReadWrite:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DataGrantMode.
 const (
 	DataGrantModeRead      DataGrantMode = "read"
@@ -3677,6 +3695,30 @@ type DataCredentialDraft struct {
 	Username string `json:"username"`
 }
 
+// DataCredentialIssue What the data broker gives an igloo for one source (spec §8.6).
+type DataCredentialIssue struct {
+	AccessKeyId *string `json:"access_key_id,omitempty"`
+
+	// AuthMode How a source's connections authenticate (spec §8.2). Kerberos is not offered.
+	AuthMode DataAuthMode `json:"auth_mode"`
+
+	// ExpiresAt When the helper must ask again; it keeps the value in tmpfs until then or until the igloo stops.
+	ExpiresAt       time.Time               `json:"expires_at"`
+	Mode            DataCredentialIssueMode `json:"mode"`
+	Password        *string                 `json:"password,omitempty"`
+	SecretAccessKey *string                 `json:"secret_access_key,omitempty"`
+	SessionToken    *string                 `json:"session_token,omitempty"`
+	Source          string                  `json:"source"`
+
+	// Token An access token (entra_token) or an API token.
+	Token    *string        `json:"token,omitempty"`
+	Type     DataSourceType `json:"type"`
+	Username *string        `json:"username,omitempty"`
+}
+
+// DataCredentialIssueMode defines model for DataCredentialIssue.Mode.
+type DataCredentialIssueMode string
+
 // DataCredentialSource defines model for DataCredentialSource.
 type DataCredentialSource struct {
 	Classification string `json:"classification"`
@@ -3847,7 +3889,10 @@ type DataSourceConfig struct {
 	TargetSessionAttrs *string   `json:"target_session_attrs,omitempty"`
 
 	// TlsMode mysql
-	TlsMode                *string `json:"tls_mode,omitempty"`
+	TlsMode *string `json:"tls_mode,omitempty"`
+
+	// TokenScope snowflake and http_api with entra_token: the Entra scope to ask for
+	TokenScope             *string `json:"token_scope,omitempty"`
 	TrustServerCertificate *bool   `json:"trust_server_certificate,omitempty"`
 
 	// Unc smb: \\server\share

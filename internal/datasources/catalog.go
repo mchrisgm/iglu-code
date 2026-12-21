@@ -244,9 +244,6 @@ func (c *Catalog) check(ctx context.Context, d Draft) (store.InsertDataSourcePar
 	if out := Outside(targets, c.Allowed()); len(out) > 0 {
 		return p, invalid("config", fmt.Sprintf("%s is outside the networks data sources may be in. Ask a platform admin to check the data networks setting.", strings.Join(out, ", ")))
 	}
-	if p.ConfigJson, err = json.Marshal(keep(p.Type, cfg)); err != nil {
-		return p, err
-	}
 	for _, m := range d.AuthModes {
 		if !slices.Contains(modesFor[p.Type], m) {
 			return p, invalid("auth_modes", fmt.Sprintf("A %s source can use %s.", p.Type, strings.Join(modesFor[p.Type], ", ")))
@@ -254,6 +251,17 @@ func (c *Catalog) check(ctx context.Context, d Draft) (store.InsertDataSourcePar
 		if !slices.Contains(p.AuthModesAllowed, m) {
 			p.AuthModesAllowed = append(p.AuthModesAllowed, m)
 		}
+	}
+	// Snowflake and APIs have no scope Microsoft names for everyone.
+	_, named := entraScopes[p.Type]
+	switch {
+	case !slices.Contains(p.AuthModesAllowed, "entra_token") || named:
+		cfg.TokenScope = ""
+	case !tokenScope.MatchString(cfg.TokenScope):
+		return p, invalid("config.token_scope", "Give the Entra scope to ask for, such as api://1d2c.../session:scope:analyst or https://api.firm.example/.default.")
+	}
+	if p.ConfigJson, err = json.Marshal(keep(p.Type, cfg)); err != nil {
+		return p, err
 	}
 	if len(p.AuthModesAllowed) == 0 {
 		return p, invalid("auth_modes", "Allow at least one way to authenticate.")

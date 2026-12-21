@@ -184,6 +184,8 @@ type config struct {
 	githubClientSecret string
 	// pveTokenSecret is the Proxmox API token's secret (spec §12.1).
 	pveTokenSecret string
+	// dataAWS is Iglu's own AWS key for S3 sources' roles (spec §8.6).
+	dataAWS datasources.AWSKeys
 	// roleMap gives built-in roles to Entra groups at the first start
 	// (spec §4.1).
 	roleMap []roles.RoleMapEntry
@@ -228,6 +230,8 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	cfg.entraClientSecret = getenv("IGLU_ENTRA_CLIENT_SECRET")
 	cfg.githubClientSecret = getenv("IGLU_GITHUB_CLIENT_SECRET")
 	cfg.pveTokenSecret = getenv("IGLU_PVE_TOKEN_SECRET")
+	// Iglu's own AWS key, which assumes S3 sources' roles (spec §8.6).
+	cfg.dataAWS = datasources.AWSKeys{AccessKeyID: getenv("IGLU_DATA_AWS_ACCESS_KEY_ID"), SecretAccessKey: getenv("IGLU_DATA_AWS_SECRET_ACCESS_KEY")}
 	switch raw := getenv("IGLU_BASE_URL"); {
 	case raw != "":
 		origin, err := baseOrigin(raw, cfg.mock || cfg.insecureDev)
@@ -608,6 +612,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	var liveConsole *live.Sampler
 	dataCatalog, dataAccess := datasources.NewCatalog(pool, dataNetworks(config)), datasources.NewAccess(pool)
 	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode}
+	// One instance: credentials kept for a session live in its memory, for the broker.
+	dataCreds := datasources.NewCredentials(pool, cfg.keys)
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
 	startIgloos := func() {}
@@ -639,6 +645,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
 		iglooRecords.Personal = secrets.NewPersonal(pool, cfg.keys)
+		iglooRecords.Data = &datasources.Broker{Checker: dataCheck, Credentials: dataCreds, Vault: vault,
+			Roles: datasources.STS{Client: &http.Client{Timeout: 15 * time.Second}}, AWS: cfg.dataAWS}
+		if cfg.mock {
+			iglooRecords.Data.Roles = mockRoles{}
+			iglooRecords.Data.AWS = mockAWS
+		}
 		var pvePool, storage string
 		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
 			return err
@@ -805,6 +817,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			refreshers[name] = r
 		}
 	}
+	if iglooRecords != nil && iglooRecords.Data != nil {
+		iglooRecords.Data.Tokens = entraTokens{sessions, refreshers}
+	}
 	refreshCtx, stopRefresh := context.WithCancel(ctx)
 	refreshed := make(chan struct{})
 	go func() {
@@ -936,7 +951,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Registries:      packages.NewRegistries(pool),
 		DataSources:     dataCatalog,
 		DataAccess:      dataAccess,
-		DataCredentials: datasources.NewCredentials(pool, cfg.keys),
+		DataCredentials: dataCreds,
 		CABundles:       packages.NewCABundles(pool),
 		SecretsCatalog:  secrets.NewCatalog(pool),
 		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),

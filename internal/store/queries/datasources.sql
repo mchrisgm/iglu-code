@@ -135,3 +135,17 @@ DELETE FROM data_credentials WHERE user_id = @user_id AND source_id = @source_id
 -- Whether the session with this key has not ended, for credentials kept for
 -- one session only.
 SELECT EXISTS (SELECT 1 FROM sessions WHERE id_hash = @id_hash AND expires_at > now());
+
+-- name: DataIssuesSince :one
+-- How many credentials the broker gave the igloo since @since.
+SELECT count(*)::int FROM data_credential_issues WHERE igloo_id = @igloo_id AND issued_at > @since;
+
+-- name: InsertDataIssue :exec
+INSERT INTO data_credential_issues (igloo_id, source_id, user_id, auth_mode, purpose) VALUES (@igloo_id, @source_id, @user_id, @auth_mode, @purpose);
+
+-- name: UserPrincipalName :one
+-- The name an S3 role session carries: the Microsoft sign-in name, else the
+-- address, as UserPrincipalNames.
+SELECT coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' ORDER BY i.linked_at LIMIT 1),
+                nullif(u.email, ''), u.id::text)::text AS upn
+FROM users u WHERE u.id = $1;

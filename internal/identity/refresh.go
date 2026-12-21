@@ -302,3 +302,66 @@ func (s *Service) AccessToken(ctx context.Context, providers map[Provider]Refres
 	}
 	return "", ErrNoToken
 }
+
+// ResourceRedeemer is a provider that can redeem a refresh token for an
+// access token to another resource (Microsoft: one refresh token serves
+// every resource the person consented to).
+type ResourceRedeemer interface {
+	ResourceToken(ctx context.Context, refreshToken, scope string) (Refreshed, error)
+}
+
+// ResourceToken returns a Microsoft access token for scope that acts as the
+// person, and when it expires, for the data broker's entra_token mode (spec
+// §8.2). A token is kept in memory until a few minutes before it expires; a
+// refresh token Microsoft rotates is sealed and stored. ErrNoToken means the
+// person has no active Microsoft account here, or the provider cannot
+// redeem for a resource; other errors are Microsoft's refusal.
+func (s *Service) ResourceToken(ctx context.Context, providers map[Provider]Refresher, userID, scope string) (string, time.Time, error) {
+	key := userID + "/" + string(Microsoft) + "/" + scope
+	s.accessMu.Lock()
+	held := s.access[key]
+	s.accessMu.Unlock()
+	if s.now().Add(accessMargin).Before(held.AccessExpiry) {
+		return held.AccessToken, held.AccessExpiry, nil
+	}
+	redeemer, ok := providers[Microsoft].(ResourceRedeemer)
+	var user pgtype.UUID
+	if !ok || user.Scan(userID) != nil {
+		return "", time.Time{}, ErrNoToken
+	}
+	var got Refreshed
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer cancel()
+	err := s.inTx(ctx, "redeem a resource token", func(q *store.Queries) error {
+		row, err := q.TokenOfUser(ctx, store.TokenOfUserParams{UserID: user, Provider: string(Microsoft)})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNoToken
+		}
+		if err != nil {
+			return err
+		}
+		bound := tokenContext(Microsoft, row.Subject)
+		token, err := s.keys.Open(row.RefreshToken, bound)
+		if err != nil {
+			return ErrNoToken
+		}
+		if got, err = redeemer.ResourceToken(ctx, string(token), scope); err != nil {
+			return err
+		}
+		if got.RefreshToken == "" || got.RefreshToken == string(token) {
+			return nil
+		}
+		sealed, err := s.keys.Seal([]byte(got.RefreshToken), bound)
+		if err != nil {
+			return err
+		}
+		return q.SetRefreshToken(ctx, store.SetRefreshTokenParams{Provider: row.Provider, Subject: row.Subject, RefreshToken: sealed})
+	})
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	s.accessMu.Lock()
+	s.access[key] = Refreshed{AccessToken: got.AccessToken, AccessExpiry: got.AccessExpiry}
+	s.accessMu.Unlock()
+	return got.AccessToken, got.AccessExpiry, nil
+}

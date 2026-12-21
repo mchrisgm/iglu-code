@@ -85,6 +85,9 @@ type Config struct {
 	BaseURLs  []string `json:"base_urls,omitempty"`
 	AuthStyle string   `json:"auth_style,omitempty"` // http_api: bearer, header or none
 	Header    string   `json:"header,omitempty"`
+	// TokenScope is the Entra scope an entra_token is asked for, where it
+	// depends on the firm (Snowflake's External OAuth app, an API's app).
+	TokenScope string `json:"token_scope,omitempty"`
 }
 
 // Target is one place a source's connections go.
@@ -134,7 +137,7 @@ func keep(typ string, c Config) Config {
 	case "odbc_generic":
 		return Config{Host: c.Host, Port: c.Port, Driver: c.Driver, DSN: c.DSN}
 	case "snowflake":
-		return Config{Account: c.Account, Warehouse: c.Warehouse, Database: c.Database, Schema: c.Schema}
+		return Config{Account: c.Account, Warehouse: c.Warehouse, Database: c.Database, Schema: c.Schema, TokenScope: c.TokenScope}
 	case "databricks":
 		return Config{Host: c.Host, HTTPPath: c.HTTPPath, Catalog: c.Catalog, Schema: c.Schema}
 	case "azure_blob", "adls":
@@ -142,10 +145,30 @@ func keep(typ string, c Config) Config {
 	case "s3":
 		return Config{Endpoint: c.Endpoint, Bucket: c.Bucket, Region: c.Region, Prefix: c.Prefix, RoleARN: c.RoleARN}
 	case "http_api":
-		return Config{BaseURLs: c.BaseURLs, AuthStyle: c.AuthStyle, Header: c.Header}
+		return Config{BaseURLs: c.BaseURLs, AuthStyle: c.AuthStyle, Header: c.Header, TokenScope: c.TokenScope}
 	}
 	return Config{}
 }
+
+// entraScopes are the Entra scopes of the resources Microsoft names for
+// everyone: Azure SQL, Azure Storage and Azure Databricks (its documented
+// application ID). Snowflake and APIs take the source's token_scope.
+var entraScopes = map[string]string{
+	"mssql":      "https://database.windows.net/.default",
+	"azure_blob": "https://storage.azure.com/.default",
+	"adls":       "https://storage.azure.com/.default",
+	"databricks": "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default",
+}
+
+// EntraScope is the scope the broker asks Microsoft for, for src.
+func EntraScope(src Source) string {
+	if s, ok := entraScopes[src.Type]; ok {
+		return s
+	}
+	return src.Config.TokenScope
+}
+
+var tokenScope = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/-]{2,199}$`)
 
 // defaultPorts fill in a port left out.
 var defaultPorts = map[string]int{"mssql": 1433, "postgres": 5432, "mysql": 3306, "oracle": 1521}

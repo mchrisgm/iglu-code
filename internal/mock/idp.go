@@ -143,6 +143,18 @@ func (idp IdP) Refresh(_ context.Context, refreshToken string) (identity.Refresh
 	return now, nil
 }
 
+// ResourceToken implements identity.ResourceRedeemer for Microsoft
+// accounts: a token naming the person and the scope, valid for an hour, so
+// mock entra_token sources work end to end (spec §30).
+func (idp IdP) ResourceToken(_ context.Context, refreshToken, scope string) (identity.Refreshed, error) {
+	for _, p := range directory {
+		if identity.Provider(idp) == identity.Microsoft && refreshToken == "mock-refresh-"+p.code {
+			return identity.Refreshed{AccessToken: "mock-entra-" + p.code + "-for-" + scope, AccessExpiry: time.Now().Add(time.Hour)}, nil
+		}
+	}
+	return identity.Refreshed{}, fmt.Errorf("mock: no Microsoft account holds that refresh token")
+}
+
 // directory is what the firm's directory says about p. GitHub has none.
 func (idp IdP) directory(p person) *identity.Directory {
 	if identity.Provider(idp) != identity.Microsoft {

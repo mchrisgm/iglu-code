@@ -1588,6 +1588,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/data-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The data broker hands an igloo the credential of an attached source.
+         * @description Served only on the internal listener (spec §8.6). The agent sends its
+         *     token as a bearer token, from its igloo's address, on behalf of the
+         *     `iglu-data` helpers; anything else is a bare 403. Iglu checks that the
+         *     igloo is running, its owner can sign in, the source is attached, the
+         *     rule or grant behind it still stands and every condition is met now.
+         *     403 `refused`, `not_attached`, `no_credential` (no personal sign-in
+         *     stored) or `not_available`; 429 `rate_limited` past 120 an hour per
+         *     igloo. Every issuance is audited as `data_credential.issue`, never
+         *     the value.
+         */
+        post: operations["issueDataCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/runtimes/{sha256}": {
         parameters: {
             query?: never;
@@ -5545,6 +5573,26 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description What the data broker gives an igloo for one source (spec §8.6). */
+        DataCredentialIssue: {
+            source: string;
+            type: components["schemas"]["DataSourceType"];
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            username?: string;
+            password?: string;
+            /** @description An access token (entra_token) or an API token. */
+            token?: string;
+            access_key_id?: string;
+            secret_access_key?: string;
+            session_token?: string;
+            /**
+             * Format: date-time
+             * @description When the helper must ask again; it keeps the value in tmpfs until then or until the igloo stops.
+             */
+            expires_at: string;
+        };
         DataCredentialDraft: {
             username: string;
             password: string;
@@ -7036,6 +7084,8 @@ export interface components {
             /** @enum {string} */
             auth_style?: "bearer" | "header" | "none";
             header?: string;
+            /** @description snowflake and http_api with entra_token: the Entra scope to ask for */
+            token_scope?: string;
         };
         /** @description One place the source's connections go. */
         DataSourceTarget: {
@@ -9755,6 +9805,38 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    issueDataCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The source's slug. */
+                    source: string;
+                    /** @description What the helper needs it for, such as connect, env or aws-credentials. */
+                    purpose: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The credential. Only the fields its auth mode uses are set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataCredentialIssue"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
         };
     };
     getRuntimeArtifact: {

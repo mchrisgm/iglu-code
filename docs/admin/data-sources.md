@@ -42,11 +42,11 @@ create, change and delete needs a recent sign-in, goes through
 | `mysql` | `host`, `port` (3306), `database`, `tls_mode` (VERIFY_IDENTITY), `ca_bundle` |
 | `oracle` | `host`, `port` (1521), `service_name`, `ca_bundle` |
 | `odbc_generic` | `host`, `port`, `driver`, `dsn` (no credentials in it) |
-| `snowflake` | `account`, `warehouse`, `database`, `schema` |
+| `snowflake` | `account`, `warehouse`, `database`, `schema`, `token_scope` (with `entra_token`) |
 | `databricks` | `host`, `http_path`, `catalog`, `schema` |
 | `azure_blob`, `adls` | `account`, `container`, `prefix` |
 | `s3` | `endpoint` (https), `bucket`, `region`, `prefix`, `role_arn` |
-| `http_api` | `base_urls` (https), `auth_style` (bearer, header or none), `header` |
+| `http_api` | `base_urls` (https), `auth_style` (bearer, header or none), `header`, `token_scope` (with `entra_token`) |
 
 ### The data networks
 
@@ -121,6 +121,22 @@ keyring and never shows it again, to them or to admins. Unticking **Keep it
 for later sessions** keeps it in the server's memory only, until they sign
 out. The audit log records that a sign-in was stored or deleted, never the
 user name or password.
+
+## Credentials for igloos
+
+Tools in an igloo ask Iglu's data broker for a source's credential each time.
+The broker checks again that the igloo is running, its owner can sign in, the
+source is attached and the policy still allows it, and allows 120 credentials
+an hour per igloo. Every issuance is audited (`data_credential.issue`) with
+the source, mode, auth mode and purpose, never the value.
+
+| Auth mode | What the igloo gets |
+|---|---|
+| `service` | The Key Vault secret: a JSON object with `username` and `password` (or `token`, or `access_key_id` and `secret_access_key`), or a plain value, which is the password (the token for `http_api`). |
+| `service` on `s3` with `role_arn` | Temporary credentials from STS `AssumeRole`, one hour, with the session named after the owner's sign-in name. Iglu calls STS with the source's service account if it names one, else with `IGLU_DATA_AWS_ACCESS_KEY_ID` and `IGLU_DATA_AWS_SECRET_ACCESS_KEY`. The role's trust policy must allow that key. |
+| `user_password` | The person's own sign-in from Profile → Data credentials. |
+| `entra_token` | A Microsoft access token for the source's resource that acts as the person, valid up to an hour. Azure SQL, Azure storage and Databricks use their standard scopes; Snowflake and APIs use `token_scope`. Iglu's app registration needs delegated permission (and consent) for each resource. |
+| `anonymous` | Nothing. |
 
 ## How attached data reaches an igloo
 

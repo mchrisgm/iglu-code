@@ -75,6 +75,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_BASE_URL` | none (required, except in mock mode) | The address people open Iglu at, such as `https://iglu.firm.example`: scheme and host only. It must be HTTPS. Sign-in providers send people back to addresses under it. |
 | `IGLU_ENTRA_CLIENT_SECRET` | none | The client secret of Iglu's Microsoft Entra app registration. See [Sign in with Microsoft](docs/admin/sign-in-microsoft.md). |
 | `IGLU_GITHUB_CLIENT_SECRET` | none | The client secret of the firm's GitHub App. See [Sign in with GitHub](docs/admin/sign-in-github.md). Your GitHub organisation should require two-factor authentication and SAML single sign-on. |
+| `IGLU_DATA_AWS_ACCESS_KEY_ID`, `IGLU_DATA_AWS_SECRET_ACCESS_KEY` | none | Iglu's own AWS (or S3-compatible) key, used to assume the role of an `s3` data source that names `role_arn` and no service account. See [Data sources](docs/admin/data-sources.md#credentials-for-igloos). |
 | `IGLU_PVE_TOKEN_SECRET` | none | The secret of the Proxmox API token named in `cluster.pve_token_id`. Needed once `cluster.pve_url` is set. See [Proxmox](docs/admin/proxmox.md). |
 | `IGLU_SUBNET`, `PVE_BRIDGE`, `IGLU_GATEWAY_IP`, `INTERNAL_LISTENER_IP`, `IGLU_DNS` | see [Igloo network](docs/admin/network.md) | Seed the `network.*` igloo network settings at the first start. |
 | `PVE_URL`, `PVE_TOKEN_ID`, `PVE_VERIFY_TLS`, `PVE_CA_BUNDLE`, `PVE_STORAGE`, `PVE_POOL`, `PVE_VMID_RANGE` | see [Proxmox](docs/admin/proxmox.md) | Seed the `cluster.pve_*` settings at the first start. |

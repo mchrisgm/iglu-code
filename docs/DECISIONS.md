@@ -6062,6 +6062,54 @@ reporting and activity; 6j the admin pages.
   can hand it to the broker.
 - **6g1, deleting needs no visibility.** A person may delete their sign-in
   for a source they can no longer see, since access may have ended.
+- **6g1, merging accounts deletes the merged person's data sign-ins.** They
+  are sealed to that person and source, so they cannot move; the kept
+  person sets their own again.
+- **6g2, the broker.** `POST /internal/data-credential` takes the igloo's
+  agent token like the other internal calls. Each call checks again, in
+  order: purpose (`^[a-z][a-z0-9_-]{0,31}$`), the igloo is running and its
+  owner active, the source is attached, the policy still allows the mode
+  (`Choose`), and the rate limit. A refusal is audited with its reason.
+- **6g2, Key Vault value format.** A service account's secret is either a
+  JSON object (`username` and `password`, `token`, or `access_key_id` and
+  `secret_access_key`) or a plain value, which is the
+  password, or the token for `http_api`. Admins keep one secret per source
+  and mode, so no second "user name" setting is needed.
+- **6g2, `entra_token` and S3 roles refuse with `not_available`** until 6g3
+  adds token exchange; `anonymous` issues nothing but is still recorded.
+- **6g2, 120 credentials an hour per igloo** (`IssuesPerHour`), counted from
+  `data_credential_issues`, which keeps who, which source, mode and purpose,
+  never the value. Shortcut: count and insert are separate statements, so a
+  burst can pass the limit by a few; a row lock per igloo fixes it if needed.
+  Helpers may cache a credential for 8 hours (`expires`).
+- **6g2, the metric** `iglu_data_credentials_issued_total{type,auth_mode}`.
+- **6g2, helpers will reach the broker through the agent** (6g4): the agent
+  token is root-only, so a local socket relays requests from the igloo user
+  and the agent adds its token.
+- **6g3, `entra_token`.** The broker redeems the owner's stored Microsoft
+  refresh token for the source's scope (one refresh token serves every
+  resource the person consented to). Standard scopes: Azure SQL
+  `https://database.windows.net/.default`, Azure storage
+  `https://storage.azure.com/.default`, Databricks
+  `2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default` (Microsoft's documented
+  application ID). Snowflake and APIs need a new `token_scope` config field,
+  since their app is the firm's. A token is kept in memory until five minutes
+  before it expires; a rotated refresh token is sealed and stored. No
+  Microsoft account gives `no_credential`; a refusal (say, no consent) gives
+  `not_available` and keeps only Microsoft's error number.
+- **6g3, S3 roles.** STS `AssumeRole` (Query API 2011-06-15, Signature
+  Version 4 written in a few lines with the standard library rather than
+  adding the AWS SDK; tested against AWS's `get-vanilla` vector),
+  `DurationSeconds` 3600, `RoleSessionName` the owner's UPN with characters
+  AWS refuses replaced by `-`. A source with an endpoint (MinIO) is asked
+  there, else `sts.<region>.amazonaws.com`. The caller is the source's own
+  service account when named, else Iglu's key from
+  `IGLU_DATA_AWS_ACCESS_KEY_ID`/`IGLU_DATA_AWS_SECRET_ACCESS_KEY` (secrets
+  stay in the environment, like the other client secrets). Errors keep
+  AWS's code only.
+- **6g3, mock mode.** The mock directory redeems Microsoft tokens for any
+  scope, and a mock STS hands out fake temporary keys, so the spec's Azure
+  SQL and MinIO sources work end to end.
 
 ## D-408: Patch now (§12.7)
 

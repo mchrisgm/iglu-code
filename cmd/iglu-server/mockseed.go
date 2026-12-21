@@ -90,7 +90,8 @@ var mockPolicies = []struct {
 //
 //nolint:gosec // G101: mock mode's published fake values
 var mockVault = secrets.Fake{"market-data-api-key": "mock-market-data-key", "market-news-api-key": "mock-market-news-key", "trades-uat-password": "mock-trades-uat",
-	"research-drive-reader": "mock-research-drive", "trades-uat-reader": "mock-trades-uat-reader", "refdata-reader": "mock-refdata"}
+	"research-drive-reader": "mock-research-drive", "trades-uat-reader": `{"username":"svc_trades_uat","password":"mock-trades-uat-reader"}`,
+	"refdata-reader": `{"username":"svc_refdata","password":"mock-refdata"}`}
 
 // mockCatalogue is the seed secrets catalogue.
 var mockCatalogue = []struct {

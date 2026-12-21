@@ -220,6 +220,16 @@ type DataCredential struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type DataCredentialIssue struct {
+	ID       int64
+	IglooID  pgtype.UUID
+	SourceID pgtype.UUID
+	UserID   pgtype.UUID
+	AuthMode string
+	Purpose  string
+	IssuedAt pgtype.Timestamptz
+}
+
 type DataSource struct {
 	ID                    pgtype.UUID
 	Slug                  string
