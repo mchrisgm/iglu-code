@@ -280,7 +280,7 @@ type FormProps = {
   touchSlug: () => void
 }
 
-function DataSourceForm({ draft, isNew, edit, failed, slugTouched, touchSlug }: FormProps) {
+export function DataSourceForm({ draft, isNew, edit, failed, slugTouched, touchSlug }: FormProps) {
   const [choosingOwner, setChoosingOwner] = useState(false)
   const groups = useLoad(() => getJSON<{ groups: { id: string; name: string }[] }>('/api/admin/groups').then((r) => r.groups))
   const set = (patch: Partial<DataSourceDraft>) => edit({ ...draft, ...patch })
@@ -449,7 +449,29 @@ function DataSourceForm({ draft, isNew, edit, failed, slugTouched, touchSlug }: 
       />
       <TextField label="Tags" value={draft.tags} help="Optional, separated by commas. Rules can choose sources by tag." error={failed('tags')} onChange={(e) => set({ tags: e.target.value })} />
       <TextField label="Documentation link" type="url" value={draft.docs_url} help="Optional." error={failed('docs_url')} onChange={(e) => set({ docs_url: e.target.value })} />
-      <TextField label="Barrier side" value={draft.barrier_side} maxLength={100} help="Optional. A label for people and reports. It does not block access yet; set information barriers under Admin, Barriers." error={failed('barrier_side')} onChange={(e) => set({ barrier_side: e.target.value })} />
+      <Select
+        label="Barrier side"
+        value={draft.barrier_side}
+        error={failed('barrier_side')}
+        help={
+          groups.status === 'error'
+            ? 'Listing groups needs groups.read, so the barrier side stays as it is.'
+            : 'Optional. Puts the source on this group’s side of the information barriers. People on the other side are never given access.'
+        }
+        disabled={groups.status !== 'ready'}
+        onChange={(e) => set({ barrier_side: e.target.value })}
+      >
+        <option value="">No side</option>
+        {groups.status === 'ready' &&
+          groups.data.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        {draft.barrier_side && !(groups.status === 'ready' && groups.data.some((g) => g.id === draft.barrier_side)) && (
+          <option value={draft.barrier_side}>{groups.status === 'ready' ? `${draft.barrier_side} (not a group, so no side)` : 'The current side'}</option>
+        )}
+      </Select>
       <Checkbox label="In use" note="Turning it off takes it out of every igloo within a minute and tells the people who had it." checked={draft.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
     </div>
   )

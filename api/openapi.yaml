@@ -19444,7 +19444,12 @@ components:
         discoverable:
           type: boolean
           description: Listed to everyone; defaults to false for restricted sources and true otherwise.
-        barrier_side: {type: string, maxLength: 100}
+        barrier_side:
+          type: string
+          maxLength: 100
+          description: >-
+            The id of the group whose side of the information barriers the source is on; empty for none.
+            Enforced: a person on the other side of an enabled barrier is never entitled to the source (spec §5.9).
         tags: {type: array, items: {type: string}}
         docs_url: {type: string}
         review_due: {type: string, format: date-time}
@@ -19475,7 +19480,7 @@ components:
         auth_modes: {type: array, items: {$ref: "#/components/schemas/DataAuthMode"}}
         secrets: {$ref: "#/components/schemas/DataSourceSecrets"}
         discoverable: {type: boolean}
-        barrier_side: {type: string}
+        barrier_side: {type: string, description: "A group's id, or empty. A value that is not a group's id is no side."}
         tags: {type: array, items: {type: string}}
         docs_url: {type: string}
         review_due: {type: string, format: date-time}

@@ -6557,9 +6557,11 @@ type DataRuleOrigin struct {
 
 // DataSource A catalogue entry (spec §8.1).
 type DataSource struct {
-	AuthModes      []DataAuthMode `json:"auth_modes"`
-	BarrierSide    string         `json:"barrier_side"`
-	Classification string         `json:"classification"`
+	AuthModes []DataAuthMode `json:"auth_modes"`
+
+	// BarrierSide A group's id, or empty. A value that is not a group's id is no side.
+	BarrierSide    string `json:"barrier_side"`
+	Classification string `json:"classification"`
 
 	// Config The type's own settings (spec §8.1); only the type's fields are kept,
 	// and defaults are filled in (SMB 3.1.1, NFS 4.2, `verify-full`,
@@ -6673,7 +6675,9 @@ type DataSourceConfigNfsVersion string
 
 // DataSourceDraft defines model for DataSourceDraft.
 type DataSourceDraft struct {
-	AuthModes      []DataAuthMode                `json:"auth_modes"`
+	AuthModes []DataAuthMode `json:"auth_modes"`
+
+	// BarrierSide The id of the group whose side of the information barriers the source is on; empty for none. Enforced: a person on the other side of an enabled barrier is never entitled to the source (spec §5.9).
 	BarrierSide    *string                       `json:"barrier_side,omitempty"`
 	Classification DataSourceDraftClassification `json:"classification"`
 
@@ -11342,7 +11346,9 @@ type GetDataAccessReportParamsFormat string
 
 // CreateDataSourceJSONBody defines body for CreateDataSource for application/json ContentType.
 type CreateDataSourceJSONBody struct {
-	AuthModes      []DataAuthMode                         `json:"auth_modes"`
+	AuthModes []DataAuthMode `json:"auth_modes"`
+
+	// BarrierSide The id of the group whose side of the information barriers the source is on; empty for none. Enforced: a person on the other side of an enabled barrier is never entitled to the source (spec §5.9).
 	BarrierSide    *string                                `json:"barrier_side,omitempty"`
 	Classification CreateDataSourceJSONBodyClassification `json:"classification"`
 
@@ -11428,7 +11434,9 @@ type DeleteDataSourceParams struct {
 
 // ChangeDataSourceJSONBody defines body for ChangeDataSource for application/json ContentType.
 type ChangeDataSourceJSONBody struct {
-	AuthModes      []DataAuthMode                         `json:"auth_modes"`
+	AuthModes []DataAuthMode `json:"auth_modes"`
+
+	// BarrierSide The id of the group whose side of the information barriers the source is on; empty for none. Enforced: a person on the other side of an enabled barrier is never entitled to the source (spec §5.9).
 	BarrierSide    *string                                `json:"barrier_side,omitempty"`
 	Classification ChangeDataSourceJSONBodyClassification `json:"classification"`
 

@@ -11562,6 +11562,7 @@ export interface components {
             secrets?: components["schemas"]["DataSourceSecrets"];
             /** @description Listed to everyone; defaults to false for restricted sources and true otherwise. */
             discoverable?: boolean;
+            /** @description The id of the group whose side of the information barriers the source is on; empty for none. Enforced: a person on the other side of an enabled barrier is never entitled to the source (spec §5.9). */
             barrier_side?: string;
             tags?: string[];
             docs_url?: string;
@@ -11594,6 +11595,7 @@ export interface components {
             auth_modes: components["schemas"]["DataAuthMode"][];
             secrets: components["schemas"]["DataSourceSecrets"];
             discoverable: boolean;
+            /** @description A group's id, or empty. A value that is not a group's id is no side. */
             barrier_side: string;
             tags: string[];
             docs_url: string;
