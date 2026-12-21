@@ -53,8 +53,8 @@ type Drives struct {
 
 	// prepared is when each host mount was last made or found for a start,
 	// so the upkeep pass does not unmount it before its igloo is running.
-	// shortcut: in this instance's memory; with several Iglu instances a
-	// start on another one is covered only by the upkeep's grace period.
+	// In this instance's memory: a start on another one is seen by the
+	// upkeep pass in the database, as an igloo that is starting.
 	prepared sync.Map
 
 	mu sync.Mutex

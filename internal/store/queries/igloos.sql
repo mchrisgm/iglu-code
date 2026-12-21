@@ -172,6 +172,20 @@ LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
 ORDER BY i.id;
 
+-- name: DriveAwaited :one
+-- Whether an igloo on the node may be about to bind a data source's drive,
+-- or binds it without having been judged this pass: its mount stays. Only
+-- the database knows of a start on another Iglu instance (spec §8.5).
+SELECT EXISTS (
+    SELECT 1 FROM igloos i
+    JOIN data_attachments a ON a.igloo_id = i.id
+    JOIN data_sources s ON s.id = a.source_id
+    WHERE i.node = @node AND s.slug = @slug
+      AND i.status IN ('creating', 'starting', 'configuring', 'cloning', 'running', 'stopping', 'saving', 'restoring')
+      AND (i.id = ANY(@judged::uuid[])) IS NOT TRUE
+      -- A per-igloo mount is only its own igloo's.
+      AND (@igloo::text = '' OR i.id::text = @igloo::text));
+
 -- name: SetIglooPolicyVersions :exec
 -- Records the policy versions behind an igloo's entitlements (spec §13.2).
 UPDATE igloos SET policy_versions_json = @policy_versions_json WHERE id = @id;

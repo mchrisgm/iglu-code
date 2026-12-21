@@ -138,7 +138,8 @@ func TestUnusedDriveMountsGoAfterAGraceAndStaleOnesAreTimed(t *testing.T) {
 		}
 	}
 	now := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
-	r := &Reconciler{svc: &Service{Now: func() time.Time { return now }}, Hosts: node.Hosts()}
+	f := newFixture(t, 20300, 20399)
+	r := &Reconciler{svc: f.Service, Hosts: node.Hosts()}
 	pass := func(incomplete bool) {
 		t.Helper()
 		r.readMounts(ctx, []store.ReconcileTargetsRow{{Node: "pve1"}})
@@ -240,5 +241,52 @@ func TestADriveOutsideItsHoursIsBoundClosedAndOpensWithItsWindow(t *testing.T) {
 	at = time.Date(2026, 12, 21, 20, 0, 0, 0, time.UTC)
 	if changed := pass(); len(changed) != 1 || changed[0].To != "outside_hours" || len(node.Suspended(vmid)) != 1 {
 		t.Errorf("at the window's end: %+v, closed %v", changed, node.Suspended(vmid))
+	}
+}
+
+// Another Iglu instance's start is known only from the database.
+func TestADriveAnIglooIsStartingWithStaysMounted(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20400, 20499)
+	node := hostapi.NewFake()
+	if _, err := node.Mount(ctx, hostapi.MountRequest{Drive: hostapi.Drive{Source: "research", Mode: "ro"}, Type: "nfs", Remote: "nas:/research"}); err != nil {
+		t.Fatal(err)
+	}
+	id := f.igloo(t, "one", "starting", 0, 0)
+	research, err := datasources.NewCatalog(f.pool, func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }).
+		Create(ctx, "research", datasources.Draft{Name: "Research", Type: "smb", Environment: "uat", Classification: "internal",
+			Owners: []string{f.owner}, Config: datasources.Config{UNC: `\\files.firm.example\research`}, AuthModes: []string{"user_password"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := datasources.NewAccess(f.pool).Attach(ctx, id.String(), research, datasources.Use{Mode: "read", AuthMode: "user_password"}); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, "UPDATE igloos SET node = 'pve1' WHERE id = $1", id)
+
+	// This instance last saw the drive in use long ago and prepared nothing.
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	r := &Reconciler{svc: f.Service, Hosts: node.Hosts()}
+	pass := func() int {
+		t.Helper()
+		r.readMounts(ctx, []store.ReconcileTargetsRow{{Node: "pve1"}})
+		r.driveUpkeep(ctx, now)
+		now = now.Add(DriveUnusedFor + time.Minute)
+		m, err := node.ListMounts(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(m)
+	}
+	f.exec(t, "UPDATE igloos SET status = 'stopped' WHERE id = $1", id)
+	pass()
+	f.exec(t, "UPDATE igloos SET status = 'starting' WHERE id = $1", id)
+	if pass() != 1 {
+		t.Fatal("unmounted while an igloo that attaches it is starting")
+	}
+	f.exec(t, "UPDATE igloos SET status = 'stopped' WHERE id = $1", id)
+	pass() // the grace starts again
+	if pass() != 0 {
+		t.Error("still mounted long after the igloo stopped")
 	}
 }

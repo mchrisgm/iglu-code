@@ -295,7 +295,8 @@ iglu-hostd checks each one still answers (a file-system call with a 5 second
 limit). An igloo whose drive stops answering shows **Drive unavailable** in its
 Data section; after 10 minutes the source's owners get an
 `alert.drive_unavailable` notice, once per outage. A host mount no running
-igloo has bound for 5 minutes is unmounted; the next start mounts it again.
+igloo has bound for 5 minutes is unmounted, unless an igloo that attaches the
+drive is starting on that node; the next start mounts it again.
 
 Files copied from a drive into the igloo leave it through the download
 workflow and its checks like any other file: the download level is the control

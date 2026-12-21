@@ -356,6 +356,40 @@ func (q *Queries) DeletePreset(ctx context.Context, arg DeletePresetParams) (int
 	return result.RowsAffected(), nil
 }
 
+const driveAwaited = `-- name: DriveAwaited :one
+SELECT EXISTS (
+    SELECT 1 FROM igloos i
+    JOIN data_attachments a ON a.igloo_id = i.id
+    JOIN data_sources s ON s.id = a.source_id
+    WHERE i.node = $1 AND s.slug = $2
+      AND i.status IN ('creating', 'starting', 'configuring', 'cloning', 'running', 'stopping', 'saving', 'restoring')
+      AND (i.id = ANY($3::uuid[])) IS NOT TRUE
+      -- A per-igloo mount is only its own igloo's.
+      AND ($4::text = '' OR i.id::text = $4::text))
+`
+
+type DriveAwaitedParams struct {
+	Node   string
+	Slug   string
+	Judged []pgtype.UUID
+	Igloo  string
+}
+
+// Whether an igloo on the node may be about to bind a data source's drive,
+// or binds it without having been judged this pass: its mount stays. Only
+// the database knows of a start on another Iglu instance (spec §8.5).
+func (q *Queries) DriveAwaited(ctx context.Context, arg DriveAwaitedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, driveAwaited,
+		arg.Node,
+		arg.Slug,
+		arg.Judged,
+		arg.Igloo,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const editIglooSettings = `-- name: EditIglooSettings :one
 UPDATE igloos SET settings_json = $1
 WHERE id = $2 AND settings_json = $3 AND status IN ('running', 'stopped', 'saved')
