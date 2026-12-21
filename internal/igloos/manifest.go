@@ -23,9 +23,10 @@ type Package struct {
 
 // Manifest is what build-template.sh records of a build (spec §12.7): the
 // Debian packages (dpkg-query), the Python packages (pip list) and the
-// code-server and agent versions.
+// code-server and agent versions, and the workspace apps it ships (§12.15).
 type Manifest struct {
 	CodeServer string    `json:"code-server,omitempty"`
+	Apps       []string  `json:"apps,omitempty"`
 	Agent      string    `json:"agent,omitempty"`
 	Dpkg       []Package `json:"dpkg"`
 	Pip        []Package `json:"pip,omitempty"`
@@ -46,6 +47,11 @@ func ParseManifest(r io.Reader) (Manifest, error) {
 	}
 	if m.Dpkg == nil {
 		return Manifest{}, errors.New("igloos: the manifest has no dpkg list")
+	}
+	if m.Apps != nil {
+		if err := checkApps(m.Apps); err != nil {
+			return Manifest{}, err
+		}
 	}
 	for _, p := range append(m.Dpkg, m.Pip...) {
 		if p.Name == "" || p.Version == "" {

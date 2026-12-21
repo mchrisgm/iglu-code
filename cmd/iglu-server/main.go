@@ -631,6 +631,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		first, last, _ := proxmox.ParseVMIDRange(vmids) // checked by connectProxmox
 		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		iglooRecords.Settings = config
+		iglooRecords.BaseURL = cfg.baseURL
 		liveConsole = liveSampler(pool, pve, monitor)
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents
@@ -844,6 +845,14 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	checks["workers"] = monitor.Check
 	workspaces := workspace.New(pool, sessions, cfg.workspace)
+	workspaces.Record = func(ctx context.Context, e audit.Event) {
+		if ip := api.ClientIP(ctx); ip.IsValid() {
+			e.Actor.IP = ip.String()
+		}
+		if err := auditLog.Write(ctx, e); err != nil {
+			slog.ErrorContext(ctx, "a workspace app session was not audited", "event", "workspace.audit_failed", "error", err.Error())
+		}
+	}
 	workspaces.Hosting = func(ctx context.Context, userID string) bool {
 		held, err := ents.For(ctx, userID)
 		if err != nil {
@@ -956,7 +965,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// middleware: request ID, access log, recovery, rate limit (spec §20).
 	edge := api.Edge(workspaces, workspaceRatePerMinute, func() []netip.Prefix { return trustedProxies(config) })
 	return serve(ctx, ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, _, ok := workspaces.Route(r); ok {
+		if _, _, _, ok := workspaces.Route(r); ok {
 			edge.ServeHTTP(w, r)
 			return
 		}

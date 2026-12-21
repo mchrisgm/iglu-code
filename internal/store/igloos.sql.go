@@ -515,6 +515,27 @@ func (q *Queries) IdempotencyKey(ctx context.Context, arg IdempotencyKeyParams) 
 	return i, err
 }
 
+const iglooApps = `-- name: IglooApps :one
+SELECT coalesce(t.apps, '{vscode}')::text[] AS template_apps, i.apps_json, i.owner_id
+FROM igloos i LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
+WHERE i.id = $1
+`
+
+type IglooAppsRow struct {
+	TemplateApps []string
+	AppsJson     []byte
+	OwnerID      pgtype.UUID
+}
+
+// The apps an igloo's template ships and what its agent last applied
+// (spec §12.15).
+func (q *Queries) IglooApps(ctx context.Context, id pgtype.UUID) (IglooAppsRow, error) {
+	row := q.db.QueryRow(ctx, iglooApps, id)
+	var i IglooAppsRow
+	err := row.Scan(&i.TemplateApps, &i.AppsJson, &i.OwnerID)
+	return i, err
+}
+
 const iglooByID = `-- name: IglooByID :one
 SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, moved_from, runtimes_json FROM igloos WHERE id = $1
 `
@@ -969,7 +990,7 @@ func (q *Queries) InsertIglooEvent(ctx context.Context, arg InsertIglooEventPara
 }
 
 const latestTemplates = `-- name: LatestTemplates :many
-SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json
+SELECT DISTINCT ON (id) id, version, name, description, flavour, status, built_at, scanned_at, vuln_summary_json, apps
 FROM templates ORDER BY id, status = 'blocked', built_at DESC, version DESC
 `
 
@@ -983,6 +1004,7 @@ type LatestTemplatesRow struct {
 	BuiltAt         pgtype.Timestamptz
 	ScannedAt       pgtype.Timestamptz
 	VulnSummaryJson []byte
+	Apps            []string
 }
 
 // The version new igloos get of each template (spec §12.7): the newest one
@@ -1006,6 +1028,7 @@ func (q *Queries) LatestTemplates(ctx context.Context) ([]LatestTemplatesRow, er
 			&i.BuiltAt,
 			&i.ScannedAt,
 			&i.VulnSummaryJson,
+			&i.Apps,
 		); err != nil {
 			return nil, err
 		}
@@ -1201,6 +1224,7 @@ func (q *Queries) ReclampIglooSettings(ctx context.Context, arg ReclampIglooSett
 const reconcileTargets = `-- name: ReconcileTargets :many
 SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent_control_sealed, i.settings_json, i.settings_hash,
        i.created_at, i.status_at, i.last_active_at, u.status AS owner_status, i.policy_versions_json,
+       i.name, i.template_id, i.template_version, i.apps_json,
        (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
@@ -1223,6 +1247,10 @@ type ReconcileTargetsRow struct {
 	LastActiveAt         pgtype.Timestamptz
 	OwnerStatus          string
 	PolicyVersionsJson   []byte
+	Name                 string
+	TemplateID           string
+	TemplateVersion      string
+	AppsJson             []byte
 	TemplateBlockedAt    pgtype.Timestamptz
 }
 
@@ -1251,6 +1279,10 @@ func (q *Queries) ReconcileTargets(ctx context.Context) ([]ReconcileTargetsRow, 
 			&i.LastActiveAt,
 			&i.OwnerStatus,
 			&i.PolicyVersionsJson,
+			&i.Name,
+			&i.TemplateID,
+			&i.TemplateVersion,
+			&i.AppsJson,
 			&i.TemplateBlockedAt,
 		); err != nil {
 			return nil, err
@@ -1265,9 +1297,9 @@ func (q *Queries) ReconcileTargets(ctx context.Context) ([]ReconcileTargetsRow, 
 
 const registerTemplate = `-- name: RegisterTemplate :exec
 INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version,
-    package_manifest_json, sbom_ref, sbom_json)
+    package_manifest_json, sbom_ref, sbom_json, apps)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
-    $10, $11, $12)
+    $10, $11, $12, $13::text[])
 `
 
 type RegisterTemplateParams struct {
@@ -1283,6 +1315,7 @@ type RegisterTemplateParams struct {
 	PackageManifestJson []byte
 	SbomRef             string
 	SbomJson            []byte
+	Apps                []string
 }
 
 // Registers a built template version with its enrolment key (spec §12.7).
@@ -1300,6 +1333,7 @@ func (q *Queries) RegisterTemplate(ctx context.Context, arg RegisterTemplatePara
 		arg.PackageManifestJson,
 		arg.SbomRef,
 		arg.SbomJson,
+		arg.Apps,
 	)
 	return err
 }
@@ -1334,6 +1368,20 @@ type SetIglooAgentVersionParams struct {
 
 func (q *Queries) SetIglooAgentVersion(ctx context.Context, arg SetIglooAgentVersionParams) error {
 	_, err := q.db.Exec(ctx, setIglooAgentVersion, arg.AgentVersion, arg.ID)
+	return err
+}
+
+const setIglooApps = `-- name: SetIglooApps :exec
+UPDATE igloos SET apps_json = $1 WHERE id = $2
+`
+
+type SetIglooAppsParams struct {
+	AppsJson []byte
+	ID       pgtype.UUID
+}
+
+func (q *Queries) SetIglooApps(ctx context.Context, arg SetIglooAppsParams) error {
+	_, err := q.db.Exec(ctx, setIglooApps, arg.AppsJson, arg.ID)
 	return err
 }
 
@@ -1741,8 +1789,9 @@ func (q *Queries) UpsertPreset(ctx context.Context, arg UpsertPresetParams) (Igl
 }
 
 const upsertTemplate = `-- name: UpsertTemplate :exec
-INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, coalesce($8::timestamptz, now()))
+INSERT INTO templates (id, version, name, description, flavour, status, vmid, built_at, apps)
+VALUES ($1, $2, $3, $4, $5, $6, $7, coalesce($8::timestamptz, now()),
+    coalesce($9::text[], '{vscode}'))
 ON CONFLICT (id, version) DO NOTHING
 `
 
@@ -1755,6 +1804,7 @@ type UpsertTemplateParams struct {
 	Status      string
 	Vmid        int32
 	BuiltAt     pgtype.Timestamptz
+	Apps        []string
 }
 
 func (q *Queries) UpsertTemplate(ctx context.Context, arg UpsertTemplateParams) error {
@@ -1767,6 +1817,7 @@ func (q *Queries) UpsertTemplate(ctx context.Context, arg UpsertTemplateParams) 
 		arg.Status,
 		arg.Vmid,
 		arg.BuiltAt,
+		arg.Apps,
 	)
 	return err
 }

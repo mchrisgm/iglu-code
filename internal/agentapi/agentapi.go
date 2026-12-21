@@ -65,6 +65,15 @@ type Status struct {
 	// PackageDrift are the locked user-level package files ("~/.npmrc") the
 	// agent found changed and put back since Iglu last asked (spec §9.3).
 	PackageDrift []string `json:"package_drift,omitempty"`
+	// Apps are the workspace apps Iglu last asked for, with their health
+	// (spec §12.15).
+	Apps []AppState `json:"apps,omitempty"`
+	// KeptWorkingAt is when an editor extension last pressed Keep working
+	// on the agent's socket (spec §12.20); it counts as activity.
+	KeptWorkingAt *time.Time `json:"kept_working_at,omitempty"`
+	// EditorHash is the EditorHash of the editor information the agent
+	// holds; empty before Iglu first sends it, as after the agent restarts.
+	EditorHash string `json:"editor_hash,omitempty"`
 }
 
 // DiskUsage is GET /disk-usage (spec §19.3): how much of the disk the work

@@ -23,6 +23,28 @@ Iglu has no release yet. Progress towards the first one is tracked in
   reached through one shows a badge. Access reviews over everything list the
   crossings in force for compliance to keep or revoke.
 
+- Templates ship Iglu's editor integrations: `make clients` builds them and the template build installs them.
+- Iglu's RStudio addin (`clients/igluaddin`): Insert data snippet and Finish in the Addins menu.
+- Iglu's JupyterLab extension (`clients/jupyterlab-iglu`): an Iglu sidebar with the igloo and
+  its data sources, Insert data snippet, an idle-stop notification with Keep working, and
+  the `%iglu` magic.
+- Iglu's VS Code extension (`clients/vscode-iglu`): the igloo in the status bar, an idle-stop
+  warning with Keep working, and an Iglu view with the igloo, data, hosting, jobs, learning
+  and help panels.
+- Editor deep links open Finish, Edit settings or Save points on the igloo's card, and
+  the actions taken there are audited with `source: editor`.
+- The igloo agent serves a local socket for Iglu's editor extensions with the igloo's
+  status, idle-stop time and deep links, and a Keep working action that counts as use.
+- Template images ship ttyd in every flavour, JupyterLab with real-time collaboration in
+  `python-data` and `data-plus`, and RStudio Server in `data-plus`.
+- JupyterLab follows the download and upload settings: downloads are refused at Iglu's
+  proxy and in the igloo, and uploads are refused by a contents hook.
+- Each workspace app opens at its own address, from Open or the Other apps menu on the
+  igloo card. App sessions are audited when they start and end.
+- Igloos run their chosen workspace apps (code-server, JupyterLab, RStudio Server, a
+  browser terminal) as services, and Edit settings adds or removes them without a restart.
+- Templates declare the workspace apps they ship. The new-igloo dialog offers only those
+  the policy allows and the template has, and the default app goes first.
 - Checks for runtime updates and runtime imports can go through the firm's Artifactory
   (`runtimes.index_mirrors`).
 - R and .NET versions pinned by a repository are used inside that repository.

@@ -13,6 +13,8 @@ else, and a renamed action keeps its old name working in filters.
   `details_json` names people by user ID only and never holds tokens, secret values,
   prompts, command text or file contents.
 - Events from one request are written in one transaction with the change they record.
+- An action taken from a page an editor's deep link opened (spec §12.20) carries
+  `source: editor` in its details, unless the event names a `source` of its own.
 
 ## Actions
 
@@ -88,6 +90,10 @@ changes nothing and records nothing, except a refused sign-in.
 | `igloo.create` | igloo | Someone makes an igloo from the new-igloo dialog, or by moving an igloo to a newer template version; it is queued. | `name`, `template`, `version`, `repos` (how many), `moved_from` (the old igloo, for a move) |
 | `settings.tamper` | user | A request to make an igloo asks for settings or a template beyond the person's entitlement, which the dialog never offers (`denied`, answered 422). The one refusal recorded, as the spec asks. | `fields` (the refused setting keys; `template_id` for the template) |
 | `igloo.settings` | igloo | The owner edits a running, stopped or saved igloo's settings (spec §5.4). Not recorded when nothing changed. | `owner`, `status`, `changes` (each key with `before` and `after`) |
+| `igloo.app.add` | igloo | A workspace app is started in an igloo because its settings now name it (spec §12.15). Not recorded for the apps an igloo is built with. | `app`, `owner` |
+| `igloo.app.session_start` | igloo | The owner's browser trades an app's one-time ticket for a session on that app's address (spec §12.15, §20). | `app`, `until` |
+| `igloo.app.session_end` | igloo | An app session reaches its end and the expiry sweep removes it. Sessions that end at sign-out are covered by the sign-out event. | `app`, `until`, `reason` |
+| `igloo.app.remove` | igloo | A workspace app is stopped because the igloo's settings, its template or `features.terminal` no longer allow it (spec §12.15). | `app`, `owner` |
 | `runtime.publish` | runtime | An admin publishes a runtime version: its first move to `current` or `supported` (spec §12.22). The target is the language and version, such as `python 3.12.8`. | `from`, `status` |
 | `runtime.import` | runtime | An admin imports a runtime version into the runtime store, unpublished. A download whose SHA-256 differs from the published one, or whose upstream signature does not check out, is recorded as a failure and thrown away. | `url`, `sha256`, `signature_ok`; `reason` on failure |
 | `runtime.block` | runtime | An admin blocks a runtime version, which starts its grace period. | `from`, `status` |
@@ -106,7 +112,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `igloo.snapshot`, `igloo.save_point.delete` | igloo | Someone takes a named save point of an igloo, or deletes one. Who may, as for start. | `owner`, `from`, `save_point` |
 | `igloo.restore`, `igloo.reset` | igloo | Someone returns an igloo to a save point, or to `base`; on a saved igloo this resumes it from there. | `owner`, `from`, `save_point`, `discarded` (the later save points deleted with it) |
 | `igloo.finish` | igloo | Someone finishes work on a running igloo: it saves (a named save point, or an autosave when the policy allows none) and stops. Who may, as for start. | `owner`, `from`, `save_point`, `replaced` (the named save point it took the place of, if any) |
-| `igloo.open` | igloo | The igloo's owner opens its workspace: Iglu mints a one-time ticket and sends them to the workspace host. | |
+| `igloo.open` | igloo | The igloo's owner opens its workspace: Iglu mints a one-time ticket and sends them to the workspace host. | `app` |
 | `igloo.autosave` | igloo | Iglu takes the live autosave of a running igloo every `saving.autosave_interval_hours`. No actor. | `owner`, `from`, `save_point` |
 | `igloo.park` | igloo | Iglu saves and stops a running igloo because a rule says so: its owner is suspended, it reached its maximum lifetime, its blocked template's grace period ended, or nobody used it for `igloos.idle_stop_minutes`. No actor. | `owner`, `from`, `reason`, `save_point` (the autosave) |
 | `igloo.save_point.prune` | igloo | Iglu deletes an autosave beyond the newest three. No actor. | `owner`, `save_point` |

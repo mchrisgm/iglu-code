@@ -1,0 +1,9 @@
+Name: Insert data snippet
+Description: Insert code that reads one of the igloo's data sources.
+Binding: insert_data_snippet
+Interactive: true
+
+Name: Finish
+Description: Open Finish for this igloo in Iglu.
+Binding: finish
+Interactive: false

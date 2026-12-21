@@ -52,6 +52,8 @@ type Server struct {
 	Work Work
 	// Runtimes installs language versions from the runtime store.
 	Runtimes Runtimes
+	// Apps runs the workspace apps.
+	Apps Apps
 	// ProcRoot and CgroupRoot are where /proc and the container's cgroup
 	// are mounted ("/proc" and "/sys/fs/cgroup" when empty; tests set them).
 	ProcRoot, CgroupRoot string
@@ -59,7 +61,8 @@ type Server struct {
 	// GET /ps measures over (tests).
 	StatsEvery, PsWindow time.Duration
 
-	locks lockState
+	locks  lockState
+	editor editorState
 }
 
 // Handler returns the agent's routes behind the address, token and
@@ -80,6 +83,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /logs/stream", s.logStream)
 	mux.HandleFunc("POST /patch", s.patch)
 	mux.HandleFunc("POST /runtimes/apply", s.applyRuntimes)
+	mux.HandleFunc("POST /apps/apply", s.applyApps)
+	mux.HandleFunc("POST /editor", s.setEditor)
 	mux.HandleFunc("GET /work-archive", s.archive)
 	mux.HandleFunc("POST /work-archive", s.restore)
 	mux.HandleFunc("GET /stats/stream", s.statsStream)
@@ -99,6 +104,8 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	if s.Git.Run != nil {
 		st.Repos = s.Git.status(r.Context())
 	}
+	st.Apps = s.Apps.lastStates(r.Context())
+	st.KeptWorkingAt, st.EditorHash = s.keptWorking(), s.editorHash()
 	var fs syscall.Statfs_t
 	if err := syscall.Statfs(s.Root, &fs); err == nil {
 		bsize := uint64(fs.Bsize) //nolint:gosec // block sizes are positive

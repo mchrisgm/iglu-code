@@ -28,6 +28,9 @@ type dialled struct {
 	pin, control  string
 	down          bool
 	statusAnswers int
+	editor        []agentapi.EditorInfo
+	editorHash    string
+	keptWorking   *time.Time
 	applied       []agentapi.Config
 	synced        int
 	cloned        []agentapi.CloneRequest
@@ -45,6 +48,19 @@ type dialled struct {
 	restored      []agentapi.Restored
 	runtimes      []agentapi.RuntimesRequest
 	pins          map[string]string
+	apps          []agentapi.AppsRequest
+	appsDown      string // an app that will not start
+}
+
+func (d *dialled) ApplyApps(ctx context.Context, req agentapi.AppsRequest) (agentapi.AppsApplied, error) {
+	d.apps = append(d.apps, req)
+	out, err := agentapi.Fake{}.ApplyApps(ctx, req)
+	for i := range out.Apps {
+		if out.Apps[i].App == d.appsDown {
+			out.Apps[i] = agentapi.AppState{App: d.appsDown, Error: "exited with status 1"}
+		}
+	}
+	return out, err
 }
 
 func (d *dialled) ApplyRuntimes(ctx context.Context, req agentapi.RuntimesRequest) (agentapi.RuntimesApplied, error) {
@@ -87,7 +103,13 @@ func (d *dialled) Status(context.Context) (agentapi.Status, error) {
 	d.statusAnswers++
 	drift := d.drift
 	d.drift = nil
-	return agentapi.Status{Version: "2026.12.1", Repos: d.repos, PackageDrift: drift}, nil
+	return agentapi.Status{Version: "2026.12.1", Repos: d.repos, PackageDrift: drift, EditorHash: d.editorHash, KeptWorkingAt: d.keptWorking}, nil
+}
+
+func (d *dialled) SetEditor(_ context.Context, info agentapi.EditorInfo) error {
+	d.editor = append(d.editor, info)
+	d.editorHash = agentapi.EditorHash(info)
+	return nil
 }
 
 // enrolled builds an igloo, enrols it and returns its credentials and a
@@ -137,7 +159,7 @@ func TestAnEnrolledIglooIsConfiguredSnapshottedAndRunning(t *testing.T) {
 	for _, e := range f.events(t, id, "provision.step") {
 		steps = append(steps, e["step"])
 	}
-	if !slices.Equal(steps[len(steps)-4:], []any{"agent", "settings", "secrets", "snapshot"}) {
+	if !slices.Equal(steps[len(steps)-5:], []any{"agent", "settings", "apps", "secrets", "snapshot"}) {
 		t.Errorf("steps %v", steps)
 	}
 	if took, err := p.Next(ctx); err != nil || took {

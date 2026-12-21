@@ -401,7 +401,9 @@ paths:
         queued at once and answered with 202; provisioning, enrolment and the
         first clones follow in the background. 409 `name_taken` when the
         person already has an igloo of that name, `igloo_limit` or
-        `running_limit` at their count limits, `template_blocked`. The
+        `running_limit` at their count limits, `template_blocked`, and
+        `app_not_shipped` when `workspace.apps` names an app the template
+        does not ship (spec §12.15). The
         chosen `runtimes` must be among the choices' `languages`; the first
         configure installs them.
         Repeating a request with the same `Idempotency-Key` returns the
@@ -696,9 +698,21 @@ paths:
         cookie. Anyone else, or an igloo that is not running, gets 404. 409
         `no_workspace_origin` when Iglu has neither a workspace domain nor
         path workspaces. Audited as `igloo.open`.
+
+        `app` opens one of the igloo's workspace apps (spec §12.15) on its
+        own host, `https://<short id>--<app>.<IGLU_WORKSPACE_DOMAIN>/`
+        (`jupyter`, `rstudio` or `terminal`; code-server keeps the igloo's
+        own host), with its own ticket and cookie. Without it, the igloo's
+        default app opens. 409 `no_app` when the igloo does not run it.
       tags: [igloos]
       parameters:
         - $ref: "#/components/parameters/IglooId"
+        - name: app
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [vscode, jupyterlab, rstudio, terminal]
       responses:
         "303":
           description: Go to the workspace host with the ticket.
@@ -9214,7 +9228,7 @@ components:
       description: |
         The version of a template new igloos get: the newest that is not
         blocked, or the newest when every version is (spec §12.7).
-      required: [id, version, name, description, flavour, status, allowed, for_analysts]
+      required: [id, version, name, description, flavour, status, allowed, for_analysts, apps]
       properties:
         id:
           type: string
@@ -9227,6 +9241,12 @@ components:
         status:
           type: string
           enum: [current, deprecated, blocked]
+        apps:
+          type: array
+          description: The workspace apps the version ships (spec §12.15); an igloo made from it may run only these.
+          items:
+            type: string
+            enum: [vscode, jupyterlab, rstudio, terminal, desktop]
         allowed:
           type: boolean
           description: In the person's `igloos.allowed_templates`; a blocked template is never offered.
@@ -9314,9 +9334,23 @@ components:
           type: string
           format: date-time
           description: Absent when Proxmox does not say.
+    IglooApp:
+      type: object
+      additionalProperties: false
+      required: [app, state]
+      properties:
+        app:
+          type: string
+          enum: [vscode, jupyterlab, rstudio, terminal]
+        state:
+          type: string
+          enum: [running, down, not_reported]
+        error:
+          type: string
+          description: Why it is down, in the agent's words.
     Igloo:
       type: object
-      required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions]
+      required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions, apps]
       properties:
         crossing:
           description: |
@@ -9325,6 +9359,15 @@ components:
             shown as a badge.
           allOf:
             - $ref: "#/components/schemas/BarrierCrossing"
+        apps:
+          type: array
+          description: |
+            The workspace apps the igloo runs, its default first (spec
+            §12.15), as its agent was last asked: code-server before the
+            first push. `state` is what systemd last reported in the igloo:
+            `not_reported` until the agent answers.
+          items:
+            $ref: "#/components/schemas/IglooApp"
         policy_versions:
           type: array
           description: |

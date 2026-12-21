@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
@@ -63,7 +65,7 @@ func newFixture(t *testing.T, cfg Config) *fixture {
 	f := &fixture{pool: pool, sessions: &sessions{keys: map[string]identity.Session{}}, clock: time.Date(2026, 12, 18, 9, 0, 0, 0, time.UTC)}
 	f.Service = New(pool, f.sessions, cfg)
 	f.Now = func() time.Time { return f.clock }
-	f.Upstream = func(store.Igloo) http.Handler {
+	f.Upstream = func(store.Igloo, string) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			f.seen = append(f.seen, r)
 			_, _ = w.Write([]byte("code-server"))
@@ -124,10 +126,10 @@ func TestOpeningTakesATicketToTheWorkspaceAndSetsItsCookie(t *testing.T) {
 	ada, id, short := f.person(t, "Ada")
 	bob, _, bobShort := f.person(t, "Bob")
 
-	if _, err := f.Open(ctx, bob, id, browser); !errors.Is(err, ErrNotFound) {
+	if _, err := f.Open(ctx, bob, id, browser, ""); !errors.Is(err, ErrNotFound) {
 		t.Errorf("Bob opening Ada's igloo: %v", err)
 	}
-	link, err := f.Open(ctx, ada, id, browser)
+	link, err := f.Open(ctx, ada, id, browser, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +143,7 @@ func TestOpeningTakesATicketToTheWorkspaceAndSetsItsCookie(t *testing.T) {
 	if rec := f.do("GET", link, http.Header{"User-Agent": {"curl/8"}}); rec.Code != http.StatusNotFound {
 		t.Errorf("a ticket from another browser = %d", rec.Code)
 	}
-	link, _ = f.Open(ctx, ada, id, browser)
+	link, _ = f.Open(ctx, ada, id, browser, "")
 	rec := f.do("GET", link, nil)
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/" {
 		t.Fatalf("exchange = %d %s", rec.Code, rec.Header().Get("Location"))
@@ -209,7 +211,7 @@ func TestPathWorkspacesLiveUnderTheMainOrigin(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, Config{PathMode: true, BaseURL: "http://localhost:8787"})
 	ada, id, short := f.person(t, "Ada")
-	link, err := f.Open(ctx, ada, id, browser)
+	link, err := f.Open(ctx, ada, id, browser, "")
 	if err != nil || !strings.HasPrefix(link, "http://localhost:8787/w/"+short+"/__iglu/auth?ticket=") {
 		t.Fatalf("open = %s, %v", link, err)
 	}
@@ -225,7 +227,7 @@ func TestPathWorkspacesLiveUnderTheMainOrigin(t *testing.T) {
 	if rec := f.do("GET", "http://localhost:8787/w/"+short+"/out/main.js", jar); rec.Code != http.StatusOK || f.seen[0].URL.Path != "/out/main.js" {
 		t.Errorf("proxied = %d", rec.Code)
 	}
-	if _, _, ok := f.Route(httptest.NewRequest("GET", "/api/igloos", nil)); ok {
+	if _, _, _, ok := f.Route(httptest.NewRequest("GET", "/api/igloos", nil)); ok {
 		t.Error("the API is not a workspace")
 	}
 }
@@ -233,7 +235,7 @@ func TestPathWorkspacesLiveUnderTheMainOrigin(t *testing.T) {
 func TestNoWorkspaceOriginMeansNoOpen(t *testing.T) {
 	f := newFixture(t, Config{BaseURL: "https://iglu.example"})
 	ada, id, _ := f.person(t, "Ada")
-	if _, err := f.Open(context.Background(), ada, id, browser); !errors.Is(err, ErrNoOrigin) {
+	if _, err := f.Open(context.Background(), ada, id, browser, ""); !errors.Is(err, ErrNoOrigin) {
 		t.Errorf("open = %v", err)
 	}
 }
@@ -255,5 +257,69 @@ func TestCodeServerProxyDropsCredentials(t *testing.T) {
 	proxyTo(&url.URL{Scheme: "http", Host: "127.0.0.1:1"}, store.Igloo{Name: "alpha"}).ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	if rec.Code != http.StatusBadGateway || !bytes.Contains(rec.Body.Bytes(), []byte("Can’t reach alpha")) {
 		t.Errorf("unreachable = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestEachAppHasItsOwnHostTicketAndCookie(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, Config{Domain: "ws.example", BaseURL: "https://iglu.example"})
+	var reached []string
+	f.Upstream = func(_ store.Igloo, app string) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = append(reached, app) })
+	}
+	var events []audit.Event
+	f.Record = func(_ context.Context, e audit.Event) { events = append(events, e) }
+	ada, id, short := f.person(t, "Ada")
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET apps_json = '{"apps":["jupyterlab","vscode"]}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+
+	// The default app is JupyterLab, on its own host.
+	link, err := f.Open(ctx, ada, id, browser, "")
+	if u, _ := url.Parse(link); err != nil || u.Host != short+"--jupyter.ws.example" {
+		t.Fatalf("default app link %s, %v", link, err)
+	}
+	if _, err := f.Open(ctx, ada, id, browser, "rstudio"); !errors.Is(err, ErrNoApp) {
+		t.Errorf("RStudio, which the igloo does not run: %v", err)
+	}
+	rec := f.do("GET", link, nil)
+	if rec.Code != http.StatusSeeOther || len(events) != 1 || events[0].Action != "igloo.app.session_start" || events[0].Details["app"] != "jupyterlab" {
+		t.Fatalf("exchange %d, events %+v", rec.Code, events)
+	}
+	jupyter := http.Header{"Cookie": {rec.Result().Cookies()[0].String()}}
+	if rec := f.do("GET", "https://"+short+"--jupyter.ws.example/lab", jupyter); rec.Code != http.StatusOK {
+		t.Errorf("JupyterLab with its cookie = %d", rec.Code)
+	}
+	// A JupyterLab ticket does not open code-server's host, nor its cookie.
+	link, _ = f.Open(ctx, ada, id, browser, "jupyterlab")
+	if rec := f.do("GET", strings.Replace(link, "--jupyter", "", 1), nil); rec.Code != http.StatusNotFound {
+		t.Errorf("a JupyterLab ticket on code-server's host = %d", rec.Code)
+	}
+	if rec := f.do("GET", "https://"+short+".ws.example/", jupyter); rec.Code != http.StatusNotFound {
+		t.Errorf("JupyterLab's cookie on code-server's host = %d", rec.Code)
+	}
+	// An app the igloo stops running is gone from its host too.
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET apps_json = '{"apps":["vscode"]}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if rec := f.do("GET", "https://"+short+"--jupyter.ws.example/lab", jupyter); rec.Code != http.StatusNotFound {
+		t.Errorf("JupyterLab after it was removed = %d", rec.Code)
+	}
+	if !slices.Equal(reached, []string{"jupyterlab"}) {
+		t.Errorf("reached %v", reached)
+	}
+	for _, bad := range []string{short + "--vscode", short + "--", short + "--jupyter--x", "x--jupyter"} {
+		if _, _, ok := parseSite(bad); ok {
+			t.Errorf("%q parsed", bad)
+		}
+	}
+
+	// Ended sessions are audited when swept.
+	f.clock = f.clock.Add(9 * time.Hour)
+	if err := f.endExpired(ctx, f.clock); err != nil {
+		t.Fatal(err)
+	}
+	if last := events[len(events)-1]; last.Action != "igloo.app.session_end" || last.Details["app"] != "jupyterlab" {
+		t.Errorf("last event %+v", last)
 	}
 }

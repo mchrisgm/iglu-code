@@ -66,7 +66,7 @@ func TestOnlyDataFramesBeyondHeartbeatsCountAsActivity(t *testing.T) {
 // enter signs session into its igloo's workspace and returns the cookie.
 func (f *fixture) enter(t *testing.T, s identity.Session, id string) *http.Cookie {
 	t.Helper()
-	link, err := f.Open(context.Background(), s, id, browser)
+	link, err := f.Open(context.Background(), s, id, browser, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestWebSocketMessagesMarkTheIglooActiveButHeartbeatsDoNot(t *testing.T) {
 	}))
 	defer backend.Close()
 	target, _ := url.Parse(backend.URL)
-	f.Upstream = func(ig store.Igloo) http.Handler { return proxyTo(target, ig) }
+	f.Upstream = func(ig store.Igloo, _ string) http.Handler { return proxyTo(target, ig) }
 	front := httptest.NewServer(f.Service)
 	defer front.Close()
 
@@ -231,7 +231,7 @@ func TestAnOpenWebSocketClosesWhenTheSessionEnds(t *testing.T) {
 	}))
 	defer backend.Close()
 	target, _ := url.Parse(backend.URL)
-	f.Upstream = func(ig store.Igloo) http.Handler { return proxyTo(target, ig) }
+	f.Upstream = func(ig store.Igloo, _ string) http.Handler { return proxyTo(target, ig) }
 	front := httptest.NewServer(f.Service)
 	defer front.Close()
 
@@ -283,5 +283,42 @@ func TestTheCookieCacheForgetsOldVisits(t *testing.T) {
 	f.mu.Unlock()
 	if n != 1 {
 		t.Errorf("%d cookies cached, want only the one in use", n)
+	}
+}
+
+func TestJupyterDownloadsAreBlockedAtTheProxyUnlessAllowed(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, Config{Domain: "ws.example", BaseURL: "https://iglu.example"})
+	f.Upstream = func(store.Igloo, string) http.Handler {
+		return http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
+	}
+	ada, id, short := f.person(t, "Ada")
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET apps_json = '{"apps":["jupyterlab"]}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	link, err := f.Open(ctx, ada, id, browser, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookie := http.Header{"Cookie": {f.do("GET", link, nil).Result().Cookies()[0].String()}}
+	code := func(p string) int { return f.do("GET", "https://"+short+"--jupyter.ws.example"+p, cookie).Code }
+
+	blocked := []string{"/files/data.csv", "/FILES/data.csv", "/lab/../files/x", "/nbconvert/html/a.ipynb?download=true",
+		"/api/contents/data.csv?download=1"}
+	for _, p := range blocked {
+		if got := code(p); got != http.StatusForbidden {
+			t.Errorf("%s with downloads off = %d", p, got)
+		}
+	}
+	if got := code("/api/contents/a.ipynb?content=1"); got != http.StatusOK {
+		t.Errorf("opening a notebook = %d", got)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = '{"features.file_download":"on"}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range blocked {
+		if got := code(p); got != http.StatusOK {
+			t.Errorf("%s with downloads on = %d", p, got)
+		}
 	}
 }

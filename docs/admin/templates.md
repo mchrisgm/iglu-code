@@ -16,6 +16,11 @@ Jupyter extensions) and `data-plus` (adds the Oracle Instant Client with SQL*Plu
 MariaDB and SQLite clients, and the Python `oracledb`, SQLAlchemy, psycopg and pyodbc
 packages).
 
+Every template ships Iglu's editor integrations (spec §12.20). Build them once per
+release with `make clients`, which needs Node.js, Python 3 with `build` and R, and puts
+`iglu.vsix`, the `jupyterlab_iglu` wheel and `igluaddin.tar.gz` in `bin/clients`. Copy
+that folder with the repository to the node, or point `CLIENTS` at it.
+
 On the node, as root, from a copy of the repository:
 
 ```sh
@@ -28,7 +33,7 @@ IGLU_URL=https://<network.iglu_internal_ip>:8788 AGENT=bin/iglu-agent CA=iglu-in
 `CA` comes from `iglu-admin internal-ca` on the Iglu host. Optional variables: `VMID`
 (default: the next free id), `STORAGE` (`local-lvm`), `BRIDGE` (`vmbr0`; the build
 downloads packages through it, with DHCP), `OSTEMPLATE`, `TEMPLATE_ID` (default: the
-flavour) and `OUT` (`/root/iglu-templates`). The version defaults to the year, month and
+flavour), `OUT` (`/root/iglu-templates`) and `CLIENTS` (`bin/clients`). The version defaults to the year, month and
 build number, such as `2026.12.1`; give a second argument to choose it.
 
 The script creates an unprivileged container, runs `deploy/template/provision.sh` in
@@ -39,12 +44,12 @@ enrolment key and the `iglu-admin template register` command to run on the Iglu 
 with the manifest folder. The key is printed once and not kept on the node.
 
 Downloads are pinned to a version and SHA-256 at the top of `provision.sh`: code-server,
-gitleaks, mise, uv and the Oracle Instant Client. Debian and Microsoft packages are
+gitleaks, mise, uv, ttyd, RStudio Server and the Oracle Instant Client. Debian and Microsoft packages are
 checked by apt against their repositories' signing keys. To move to a newer version,
 change the version and its hash together.
 
 Not yet in the image: the default runtimes for mise (they come with the runtime store),
-the Iglu editor integrations, the firm's code-quality hooks, the credential helper and
+the firm's code-quality hooks, the credential helper and
 the `iglu-data` helpers. Each arrives with its feature.
 
 ## Seeing the versions

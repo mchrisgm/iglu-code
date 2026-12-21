@@ -492,33 +492,44 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 17 | Secret scanning | §12.12 | |
 | 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |
 | 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | |
-| 20 | Languages and runtimes managed from the dashboard | §12.22 | in review (row 20 PR, D-412) |
+| 20 | Languages and runtimes managed from the dashboard | §12.22 | done (#271, #278; D-412) |
 | 20a | Runtime catalogue: table, list and publish/block API, mock catalogue | §12.22 | done (#271) |
-| 20b | Runtime store and import (D-413) | §12.22 | in progress |
+| 20b | Runtime store and import (D-413) | §12.22 | done (#271, #278) |
 | 20b1 | Import: allowed hosts, checksum check, content-addressed store, mock upstream | §12.22 | done (#271) |
 | 20b2 | OpenPGP signature check for Node.js, Temurin and Rust (D-414) | §12.22 | done (#271) |
 | 20b3 | Trivy scan at import; publishing needs a clean scan (D-415) | §12.22 | done (#271) |
-| 20c | Check for updates from upstream release indexes (D-416) | §12.22 | in progress |
+| 20c | Check for updates from upstream release indexes (D-416) | §12.22 | done (#271, #278) |
 | 20c1 | Python, Node.js, Java, Go and Rust indexes, mock indexes | §12.22 | done (#271) |
 | 20c2 | .NET (SHA-512 checksums) and Posit R builds (D-417) | §12.22 | done (#271) |
-| 20c3 | The firm's Artifactory as the index source | §12.22 | in review (row 20 PR, D-431) |
-| 20d | Admin Runtimes page and report | §12.22 | in progress (D-418) |
+| 20c3 | The firm's Artifactory as the index source | §12.22 | done (#278, D-431) |
+| 20d | Admin Runtimes page and report | §12.22 | done (#271, #278; D-418) |
 | 20d1 | Admin → Runtimes: catalogue, check for updates, import, publish and block | §12.22 | done (#271) |
 | 20d2 | Admin → Runtimes → Report: versions in use by group, deprecated and blocked use, 90-day end-of-life warning (D-419) | §12.22 | done (#271) |
-| 20e | Install in igloos (`POST /runtimes/apply`, mise), Languages picker, Jupyter kernels | §12.22 | in progress (D-420) |
+| 20e | Install in igloos (`POST /runtimes/apply`, mise), Languages picker, Jupyter kernels | §12.22 | done (#271, #278; D-420) |
 | 20e1 | The runtime store served to enrolled agents on the internal listener | §12.22 | done (#271) |
 | 20e2 | Agent `POST /runtimes/apply`: download, verify, unpack side by side, mise (D-421) | §12.22 | done (#271) |
 | 20e3 | Install at configure from policy defaults; the Languages picker in the dialog (D-422) | §12.22 | done (#271) |
 | 20e4 | Jupyter kernels for each Python and R version (D-423) | §12.22 | done (#271) |
-| 20f | Repo pins | §12.22 | in progress (D-424) |
+| 20f | Repo pins | §12.22 | done (#271, #278; D-424) |
 | 20f1 | Pins read at clone; allowed ones installed, others fall back to the nearest allowed with a notice | §12.22 | done (#271) |
-| 20f2 | The fallback warning in the terminal and the Iglu extension; R and .NET pins | §12.20, §12.22 | in review (row 20 PR, D-429, D-430); the Iglu extension's warning comes with row 22 |
-| 20g | Upgrades: staged patch rollout, opt-in minor upgrades, blocked grace | §12.22 | in progress (D-425) |
+| 20f2 | The fallback warning in the terminal and the Iglu extension; R and .NET pins | §12.20, §12.22 | done (#278, D-429, D-430); the Iglu extension's warning comes with row 22 |
+| 20g | Upgrades: staged patch rollout, opt-in minor upgrades, blocked grace | §12.22 | done (#271, #278; D-425) |
 | 20g1 | Blocked-version grace period: owner notices, switch at the next start after a save point. Gap: the mock seeds no igloo inside the grace period (§30) | §12.22 | done (#271) |
-| 20g2 | Opt-in minor upgrade on the igloo's Settings, with the dirty-work check and a snapshot (D-427) | §12.22 | in review (row 20 PR) |
-| 20g3 | Staged automatic patch rollout (canary, then wider) (D-428) | §12.22, §15.4 | in review (row 20 PR) |
-| 21 | Workspace apps (JupyterLab, RStudio) | §12.15 | |
-| 22 | Iglu VS Code extension and JupyterLab sidebar | §12.20 | |
+| 20g2 | Opt-in minor upgrade on the igloo's Settings, with the dirty-work check and a snapshot (D-427) | §12.22 | done (#278) |
+| 20g3 | Staged automatic patch rollout (canary, then wider) (D-428) | §12.22, §15.4 | done (#278) |
+| 21 | Workspace apps (JupyterLab, RStudio) | §12.15 | done (#279, D-432) |
+| 21a | Templates declare their apps; the igloo's apps from policy, template and `features.terminal`; the dialog offers only those | §12.15 | done (#279, D-432) |
+| 21b | Agent `POST /apps/apply`: each app a systemd unit as dev, health; live add and remove from Edit settings; audit | §12.15 | done (#279, D-433) |
+| 21c | `https://<short>--<app>.ws…/` with the ticket handshake; Open menu on the card; app sessions audited | §12.15, §20 | done (#279, D-434) |
+| 21d | Per-app download and upload controls (JupyterLab ContentsManager hook and proxy blocking, RStudio `rsession.conf`) | §12.15 | done (#279, D-435) |
+| 21e | Templates ship JupyterLab with collaboration, RStudio Server and ttyd; mock, docs and screenshots | §12.15 | done (#279, D-436); not yet run on a real Proxmox build |
+| 22 | Iglu VS Code extension and JupyterLab sidebar | §12.20 | in progress (D-437) |
+| 22a | Agent socket `/run/iglu/agent.sock` (0660, group dev): read-only igloo information Iglu sends, Keep working | §12.20 | built on the row branch (D-437) |
+| 22b | Deep links `?action=…&source=editor` on the igloo page; actions audited with `source=editor` | §12.20 | built on the row branch (D-438) |
+| 22c | VS Code extension `clients/vscode-iglu`: status bar, idle warning, Iglu view panels, commands, ruff and prettier defaults | §12.20, §12.21 | built on the row branch (D-439). Gap: Test connection, Request access, Name this port, Run now, Report a problem and the iglu-data and sites walkthroughs wait on rows 6, 24, jobs and §13.5 |
+| 22d | JupyterLab extension `clients/jupyterlab-iglu`: sidebar, Insert data snippet, `%iglu` magic, idle notification | §12.20 |built on the row branch (D-440). Same gaps as 22c |
+| 22e | RStudio addin `igluaddin`: Insert data snippet, Finish | §12.20 |built on the row branch (D-441). `R CMD check` OK; its checks skip in CI, which has no R |
+| 22f | Templates install the extensions; pushed with agent updates | §12.20, §15.4 |built on the row branch (D-442): `make clients`, build-template.sh and provision.sh install all three; the agent adds the addin to each R. Gap: pushing to running igloos waits on the P2 agent rollout (§15.4); not yet built on a real Proxmox node |
 | 23 | Firm code-quality hooks | §12.21 | |
 | 24 | LAN hosting with web names (not the CLI) | §24 | |
 | 25 | Metrics and per-igloo graphs | §19.1–19.4 | done (D-300) |

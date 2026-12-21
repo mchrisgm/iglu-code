@@ -40,6 +40,10 @@ type Agent interface {
 	// ApplyRuntimes installs language versions from the runtime store
 	// (spec §12.22).
 	ApplyRuntimes(ctx context.Context, req agentapi.RuntimesRequest) (agentapi.RuntimesApplied, error)
+	// ApplyApps runs the igloo's workspace apps (spec §12.15).
+	ApplyApps(ctx context.Context, req agentapi.AppsRequest) (agentapi.AppsApplied, error)
+	// SetEditor tells the editor extensions about the igloo (spec §12.20).
+	SetEditor(ctx context.Context, info agentapi.EditorInfo) error
 	// Pins reads every repository's pins again (spec §12.22).
 	Pins(ctx context.Context) (agentapi.Pins, error)
 	StatsStream(ctx context.Context, fn func(agentapi.StatsSample) error) error
@@ -81,6 +85,12 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 
 	err = b.do(ctx, "settings", "Applying the igloo's settings", func() error {
 		return svc.applyConfig(ctx, row.ID, row.OwnerID, agent, row.SettingsJson)
+	})
+	if err != nil {
+		return err
+	}
+	err = b.do(ctx, "apps", "Starting the workspace apps", func() error {
+		return svc.applyApps(ctx, row.ID, agent, row.SettingsJson, true, agentapi.Status{})
 	})
 	if err != nil {
 		return err

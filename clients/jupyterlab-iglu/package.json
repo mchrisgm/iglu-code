@@ -1,0 +1,46 @@
+{
+  "name": "jupyterlab-iglu",
+  "version": "0.1.0",
+  "description": "Iglu's sidebar for JupyterLab: the igloo, its data sources, sites and jobs.",
+  "license": "Apache-2.0",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mchrisgm/iglu-code"
+  },
+  "files": [
+    "lib/**/*.js",
+    "style/**/*.css"
+  ],
+  "main": "lib/index.js",
+  "types": "lib/index.d.ts",
+  "style": "style/index.css",
+  "sideEffects": [
+    "style/*.css"
+  ],
+  "styleModule": "style/index.js",
+  "scripts": {
+    "build": "tsc --sourceMap && jupyter-builder build --development True .",
+    "build:prod": "tsc && jupyter-builder build ."
+  },
+  "dependencies": {
+    "@jupyterlab/application": "^4.0.0",
+    "@jupyterlab/apputils": "^4.0.0",
+    "@jupyterlab/notebook": "^4.0.0",
+    "@jupyterlab/services": "^7.0.0",
+    "@jupyterlab/ui-components": "^4.0.0",
+    "@lumino/widgets": "^2.0.0"
+  },
+  "devDependencies": {
+    "@jupyter/builder": "1.4.0",
+    "typescript": "5.9.3"
+  },
+  "jupyterlab": {
+    "extension": true,
+    "outputDir": "jupyterlab_iglu/labextension"
+  },
+  "overrides": {
+    "glob": "15.0.9",
+    "katex": "0.19.1"
+  }
+}

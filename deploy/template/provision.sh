@@ -27,6 +27,10 @@ ORACLE_IC_DIR=2326400
 ORACLE_IC_BASIC_SHA256=cab59aa3b411b3b50898e456fa9aabfe48d67e25cbc1bb23303800390ce7de26
 ORACLE_IC_SQLPLUS_SHA256=3cd43219cbaad59bb75cee18e7af074ada707446f13397b6f93ec7e4ca870490
 PYTHON_VERSION=3.12
+TTYD_VERSION=1.7.7
+TTYD_SHA256=8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55
+RSTUDIO_VERSION=2026.12.0-298
+RSTUDIO_SHA256=b472d8edb2ae04f33cb2292e3201523cc5297f9db8f1e33667c8fb51061423cd
 
 die() { echo "provision: $*" >&2; exit 1; }
 case $FLAVOUR in base | python-data | data-plus) ;; *) die "unknown flavour $FLAVOUR" ;; esac
@@ -60,6 +64,12 @@ fetch "https://github.com/coder/code-server/releases/download/v$CODE_SERVER_VERS
 	"$CODE_SERVER_SHA256" code-server.deb
 apt-get install -y ./code-server.deb
 rm code-server.deb
+
+# ttyd, the browser terminal app (spec §12.15): the release's static binary,
+# since Debian 12 has no package. The agent writes its unit.
+fetch "https://github.com/tsl0922/ttyd/releases/download/$TTYD_VERSION/ttyd.x86_64" "$TTYD_SHA256" ttyd
+install -m 0755 ttyd /usr/local/bin/ttyd
+rm ttyd
 fetch "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
 	"$GITLEAKS_SHA256" gitleaks.tar.gz
 tar -xzf gitleaks.tar.gz -C /usr/local/bin gitleaks
@@ -119,6 +129,12 @@ WantedBy=multi-user.target
 UNIT
 systemctl enable iglu-agent.service code-server.service
 
+# Iglu's editor integrations (spec §12.20), pinned to this build. The agent
+# installs the RStudio addin into each R version it applies (runtimes.go).
+install -d -m 0755 /opt/iglu/clients
+install -m 0644 "$BUILD/iglu.vsix" "$BUILD/igluaddin.tar.gz" /opt/iglu/clients/
+su - dev -c 'code-server --install-extension /opt/iglu/clients/iglu.vsix'
+
 for f in proxy packages; do
 	printf 'set -a; [ -r /etc/iglu/%s.env ] && . /etc/iglu/%s.env; set +a\n' "$f" "$f" >/etc/profile.d/iglu-$f.sh
 done
@@ -138,7 +154,10 @@ if [ "$FLAVOUR" != base ]; then
 	export UV_PYTHON_INSTALL_DIR=/opt/iglu/python
 	uv python install "$PYTHON_VERSION"
 	uv venv --python "$PYTHON_VERSION" "$VENV"
-	uv pip install --python "$VENV" jupyterlab ipykernel pandas papermill
+	uv pip install --python "$VENV" jupyterlab jupyter-collaboration ipykernel pandas papermill "$BUILD"/jupyterlab_iglu-*.whl
+	# %iglu in every IPython kernel of this Python: IPython reads sys.prefix/etc/ipython.
+	install -d "$VENV/etc/ipython"
+	echo 'c.InteractiveShellApp.extensions = ["jupyterlab_iglu"]' >"$VENV/etc/ipython/ipython_config.py"
 	"$VENV/bin/python" -m ipykernel install --prefix /usr/local --name python3 --display-name "Python $PYTHON_VERSION"
 	ln -sf "$VENV/bin/jupyter" "$VENV/bin/papermill" /usr/local/bin/
 	printf 'PATH="%s/bin:$PATH"\n' "$VENV" >/etc/profile.d/iglu-python.sh
@@ -160,12 +179,25 @@ if [ "$FLAVOUR" = data-plus ]; then
 	ldconfig
 	printf 'PATH="$PATH:%s"\n' "$icdir" >/etc/profile.d/iglu-oracle.sh
 	uv pip install --python "$VENV" oracledb sqlalchemy psycopg pyodbc
+	# RStudio Server (open source). The agent runs it as dev in its own unit,
+	# so the packaged root service is masked. R comes from the runtime store.
+	fetch "https://download2.rstudio.org/server/jammy/amd64/rstudio-server-$RSTUDIO_VERSION-amd64.deb" "$RSTUDIO_SHA256" rstudio.deb
+	apt-get install -y ./rstudio.deb
+	rm rstudio.deb
+	systemctl disable --now rstudio-server.service || true
+	systemctl mask rstudio-server.service
 fi
 
 apt-get clean
 rm -rf /var/lib/apt/lists/* /tmp/*
 
-# The manifest: Debian packages, Python packages, code-server and the agent.
+# The workspace apps the template ships (spec §12.15): what is installed.
+apps='"vscode"'
+[ -x /usr/local/bin/jupyter ] && apps="$apps,\"jupyterlab\""
+[ -x /usr/lib/rstudio-server/bin/rserver ] && apps="$apps,\"rstudio\""
+apps="$apps,\"terminal\""
+
+# The manifest: Debian packages, Python packages, code-server, apps and the agent.
 dpkg-query -W -f '${Package}\t${Version}\t${Architecture}\n' |
 	jq -R -s 'split("\n") | map(select(length > 0) | split("\t") | {name: .[0], version: .[1], arch: .[2]})' >/tmp/dpkg.json
 if [ -x "$VENV/bin/python" ]; then
@@ -174,7 +206,7 @@ else
 	echo '[]' >/tmp/pip.json
 fi
 jq -n --arg cs "$(dpkg-query -W -f '${Version}' code-server)" --arg agent "$(/usr/local/bin/iglu-agent -version)" \
-	--slurpfile dpkg /tmp/dpkg.json --slurpfile pip /tmp/pip.json \
-	'{"code-server": $cs, agent: $agent, dpkg: $dpkg[0], pip: $pip[0]}' >"$BUILD/manifest.json"
+	--argjson apps "[$apps]" --slurpfile dpkg /tmp/dpkg.json --slurpfile pip /tmp/pip.json \
+	'{"code-server": $cs, apps: $apps, agent: $agent, dpkg: $dpkg[0], pip: $pip[0]}' >"$BUILD/manifest.json"
 rm -f /tmp/dpkg.json /tmp/pip.json
 echo "provisioned $FLAVOUR"
