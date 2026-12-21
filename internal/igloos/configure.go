@@ -166,6 +166,10 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 		}
 		err = b.do(ctx, "clone", "Cloning the repositories", func() error {
 			for _, ref := range refs {
+				// Each repository restarts the stuck timer.
+				if err := store.New(svc.pool).SetIglooDetail(ctx, store.SetIglooDetailParams{ID: row.ID, Status: b.status, Detail: "Cloning the repositories"}); err != nil {
+					return err
+				}
 				if err := svc.cloneInto(ctx, row.ID, row.OwnerID, agent, ref); err != nil {
 					return err
 				}

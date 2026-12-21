@@ -154,7 +154,7 @@ func (q *Queries) BeginIglooAction(ctx context.Context, arg BeginIglooActionPara
 }
 
 const claimEnrolledIgloo = `-- name: ClaimEnrolledIgloo :one
-UPDATE igloos SET status_detail = 'Checking the agent'
+UPDATE igloos SET status_detail = 'Checking the agent', status_at = now()
 WHERE id = (
     SELECT id FROM igloos
     WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
@@ -1858,7 +1858,7 @@ func (q *Queries) SetIglooApps(ctx context.Context, arg SetIglooAppsParams) erro
 }
 
 const setIglooDetail = `-- name: SetIglooDetail :exec
-UPDATE igloos SET status_detail = $1 WHERE id = $2 AND status = $3
+UPDATE igloos SET status_detail = $1, status_at = now() WHERE id = $2 AND status = $3
 `
 
 type SetIglooDetailParams struct {
@@ -1867,7 +1867,8 @@ type SetIglooDetailParams struct {
 	Status string
 }
 
-// Says which step an igloo is on, without restarting its stuck timer.
+// Says which step an igloo is on. Progress restarts its stuck timer, so a slow
+// build or copy is not judged stuck.
 func (q *Queries) SetIglooDetail(ctx context.Context, arg SetIglooDetailParams) error {
 	_, err := q.db.Exec(ctx, setIglooDetail, arg.Detail, arg.ID, arg.Status)
 	return err
@@ -2063,6 +2064,7 @@ const stuckIgloos = `-- name: StuckIgloos :many
 SELECT id, status, owner_id FROM igloos
 WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'stopping', 'saving', 'restoring', 'moving', 'deleting')
   AND status_at < $1
+  AND NOT (status = 'configuring' AND status_detail = 'Waiting for the agent')
 `
 
 type StuckIgloosRow struct {
@@ -2071,7 +2073,8 @@ type StuckIgloosRow struct {
 	OwnerID pgtype.UUID
 }
 
-// Igloos in a transitional state since before a time.
+// Igloos in a transitional state since before a time. An enrolled igloo waiting
+// for a free worker is not stuck, however long the queue.
 func (q *Queries) StuckIgloos(ctx context.Context, before pgtype.Timestamptz) ([]StuckIgloosRow, error) {
 	rows, err := q.db.Query(ctx, stuckIgloos, before)
 	if err != nil {

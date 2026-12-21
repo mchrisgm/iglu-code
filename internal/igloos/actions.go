@@ -387,6 +387,9 @@ func (s *Service) finish(ctx context.Context, ig Igloo, was string, a *action) {
 	defer cancel()
 	began := time.Now()
 	err := a.work(ctx, ig, was)
+	// The outcome is recorded even when the work used up its time.
+	ctx, recorded := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer recorded()
 	q := store.New(s.pool)
 	done := a.done
 	if done == "" {

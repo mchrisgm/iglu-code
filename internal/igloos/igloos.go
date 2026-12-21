@@ -179,7 +179,8 @@ type Report struct {
 // Recover compares the cluster with the igloo records once, at startup
 // (spec §12.1): it records orphans, puts igloos whose container is missing
 // in error, and does the same for igloos stuck in a transitional state for
-// over 15 minutes. It never deletes a container.
+// over 15 minutes, which the reconcile loop then keeps checking. It never
+// deletes a container.
 func (s *Service) Recover(ctx context.Context) (Report, error) {
 	var r Report
 	guests, err := s.pve.Resources(ctx, "vm")
@@ -232,20 +233,29 @@ func (s *Service) Recover(ctx context.Context) (Report, error) {
 		}
 	}
 
-	stuck, err := q.StuckIgloos(ctx, pgtype.Timestamptz{Time: s.Now().Add(-StuckAfter), Valid: true})
+	r.Stuck, err = s.failStuck(ctx)
+	return r, err
+}
+
+// failStuck puts in error the igloos that sat in a transitional state for over
+// StuckAfter: nothing is working on them any more. It waits a minute longer, so
+// an action that used all its time records its own outcome first.
+func (s *Service) failStuck(ctx context.Context) ([]string, error) {
+	stuck, err := store.New(s.pool).StuckIgloos(ctx, pgtype.Timestamptz{Time: s.Now().Add(-StuckAfter - time.Minute), Valid: true})
 	if err != nil {
-		return r, err
+		return nil, err
 	}
+	var failed []string
 	for _, ig := range stuck {
 		ok, err := s.fail(ctx, ig.ID, ig.Status, fmt.Sprintf("stuck %s for over 15 minutes", ig.Status), "stuck")
 		if err != nil {
-			return r, err
+			return failed, err
 		}
 		if ok {
-			r.Stuck = append(r.Stuck, ig.ID.String())
+			failed = append(failed, ig.ID.String())
 		}
 	}
-	return r, nil
+	return failed, nil
 }
 
 // fail puts an igloo in error, with an event and an audit record in the same

@@ -75,7 +75,7 @@ answers (it tries again every minute until then):
   deletes it. Decide on Proxmox whether to keep or remove it.
 - An igloo whose container is gone is put in error with "container missing".
 - An igloo stuck in a transitional state (creating, starting, stopping and so on) for
-  over 15 minutes is put in error.
+  over 15 minutes is put in error. This one is also checked every minute while Iglu runs.
 
 Each change is in the igloo's event log and the audit log (`igloo.recover`).
 

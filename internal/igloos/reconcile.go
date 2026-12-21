@@ -176,6 +176,10 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 			return err
 		}
 		defer func(start time.Time) { metrics.ReconcileDuration.Observe(time.Since(start).Seconds()) }(time.Now())
+		// A server that keeps running recovers stuck igloos too (spec §12.1).
+		if _, err := r.svc.failStuck(ctx); err != nil {
+			slog.ErrorContext(ctx, "stuck igloos could not be checked", "event", "reconcile.stuck_failed", "error", err.Error())
+		}
 		r.deleteLongSuspended(ctx)
 		r.deleteExpiredPractice(ctx)
 		targets, err := store.New(r.svc.pool).ReconcileTargets(ctx)
