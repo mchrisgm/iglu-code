@@ -11,6 +11,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Hosted sites (§24): share an app or folder from an igloo at `https://<name>.<web zone>/`
+  on the firm network, from the igloo page's Hosting tab. Owners pick who can open it, see
+  its traffic, viewers, versions and process logs, preview a port first, and get a QR code.
+  Iglu keeps sites in step with their igloo and policies, checks their health, and ends
+  them on time. Admins see, narrow, suspend, revoke and inspect every site and reserve
+  names under Admin → Hosting.
 - Templates ship Iglu's editor integrations: `make clients` builds them and the template build installs them.
 - Iglu's RStudio addin (`clients/igluaddin`): Insert data snippet and Finish in the Addins menu.
 - Iglu's JupyterLab extension (`clients/jupyterlab-iglu`): an Iglu sidebar with the igloo and

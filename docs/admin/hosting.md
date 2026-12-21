@@ -88,6 +88,38 @@ interface). That listener only ever answers with a redirect to
 - A site that is paused, suspended, ended, asleep, waking or not answering shows Iglu's
   own page saying so. With **Wake on request**, opening a sleeping site starts its igloo.
 
+## What owners see
+
+An igloo's page has a **Hosting** tab. It lists the servers the agent sees listening in
+the igloo, each with **Preview** (the port through the owner's own workspace session, at
+`/proxy/<port>/`, before anyone else can see it) and **Name it…**, the sites the igloo
+already has, and **Host a folder**. The host dialog only offers the site types, ports,
+audiences and end dates the owner's hosting settings allow, and says in one sentence who
+will be able to open the site.
+
+Each site has its own page: the address with Copy and a QR code for a phone on the firm
+network, Change, Publish (snapshots), Pause or Resume, Revoke, the last 24 hours of
+requests and errors, who opened it, published versions with rollback, the last 200
+requests and, for a managed process, its logs. Sites also show in the editor's Iglu panel.
+
+## What keeps a site in step
+
+Once a minute Iglu checks every site against its igloo and its owner's settings
+(D-334):
+
+- A site ends, and its name goes on cooldown, when its end date passes, when it is
+  revoked, or when its igloo is deleted. The owner is warned a day before the end.
+- A site is suspended while its igloo is quarantined or its owner loses hosting, the
+  site's type, managed processes or the port, and comes back by itself once that ends.
+  A suspension an admin made is only lifted by an admin.
+- A site wider than the owner's settings now allow is narrowed (audience, end date, keep
+  awake, wake on request), and the owner is told.
+
+Health checks ask each live site's health path every `hosting.health_check_interval`.
+Three failures in a row mark it **down** and tell the owner once; a site whose igloo is
+stopped shows **asleep**. A site with keep awake stops its igloo's idle stop while it is
+shared. Each day Iglu writes one `site.access_summary` audit event per site and viewer.
+
 ## Admin actions
 
 People with `hosting.read_all` see every site under **Admin → Hosting**. Those with
@@ -95,3 +127,7 @@ People with `hosting.read_all` see every site under **Admin → Hosting**. Those
 with a reason the owner is shown. `hosting.names.manage` reserves names for a team.
 `hosting.inspect` opens any site as an administrator: it needs a reason, is audited as
 `site.inspect`, and tells the owner unless it is marked a security investigation.
+
+The **Sites** view filters by everything, shown to the firm, expiring within a week,
+down and kept awake. The **Names** view lists reserved names, and lets
+`hosting.names.manage` reserve or release one.
