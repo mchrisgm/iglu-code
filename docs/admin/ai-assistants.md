@@ -1,0 +1,37 @@
+# AI assistants
+
+Iglu decides which AI assistants each igloo may reach (spec §12.11). The control is
+**hard**: it is enforced at the egress proxy, outside the igloo.
+
+## The provider catalogue
+
+Admin → AI providers (`/api/admin/ai-providers`) lists the AI assistants the firm
+allows, such as GitHub Copilot or the firm's own AI gateway. Changes need
+`settings.manage` and go through change approval. Each provider has:
+
+| Field | Meaning |
+|---|---|
+| id | What policies name it by, such as `firm-gateway`. |
+| Domains | The hosts it is reached at (`api.example.com`, `*.example.com`, optionally `:port`; 443 otherwise). |
+| Extensions | Editor extensions it needs (`publisher.name`, such as `github.copilot`). |
+| Through the gateway | It goes through the firm's AI gateway. |
+| Data terms | A link to its data terms, shown to people when they choose it. |
+| Enabled | Off, no igloo reaches it and nobody can choose it. |
+
+There is no delete: turn a provider off instead, so its history stays.
+
+## Who gets which provider
+
+A policy lists the providers its members may use (`ai.ai_providers`); policies merge as a
+union. In an igloo's settings the owner picks any of those.
+
+## The firm's AI gateway
+
+Admin → Settings → AI assistants:
+
+- `ai.gateway_url`: the gateway's address. The first start can seed it from
+  `AI_GATEWAY_URL`.
+- `ai.gateway_only` (four-eyes): with the address set, every provider that does not go
+  through the gateway is blocked, whatever policies allow, and only gateway providers can
+  be chosen.
+- `ai.usage_ack_text`: what people tick, once per provider, before they first choose it.

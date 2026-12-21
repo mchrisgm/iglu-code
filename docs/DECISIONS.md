@@ -7486,3 +7486,23 @@ Slice 9g.
   failed estimate shows nothing either: create checks again and queues it anyway.
 - **Mock mode** sets no igloo storage, so the sampler reads the fake's
   snapshot-capable storage (`local-zfs`, 2 TiB) instead; the page then has every gauge.
+
+## D-453: The AI provider catalogue and the gateway settings (§12.11)
+
+- `ai_providers(id, name, description, egress_domains[], extension_ids[], via_gateway,
+  data_terms_url, enabled)` as the spec names it, with `version` for optimistic
+  changes, governed as kind `ai_provider` (create and change through change approval,
+  rollback from history). No delete: `enabled = false` closes a provider for every igloo
+  and keeps its history, as code-quality profiles do. Ids `new` and `usage` are reserved
+  for the admin pages.
+- Domains use the egress-set syntax (host or `*.` wildcard, optional port, 443 by
+  default). Extension ids are `publisher.name`, stored lower case (VS Code compares them
+  without case). The data terms link must be https.
+- §12.11 names `AI_GATEWAY_URL` as an environment value, while §5.7 keeps only what
+  Iglu needs before its database outside the dashboard and the settings table lists the
+  gateway URL under AI assistants. So it is the global setting `ai.gateway_url`, with
+  `AI_GATEWAY_URL` as its first-start seed. `ai.gateway_only` is four-eyes because it
+  opens or closes every provider at once. `ai.usage_ack_text` holds the tick-box text,
+  default "I've read the firm's AI usage policy".
+- Mock mode seeds the firm gateway (through the gateway, allowed by AI-Pilot) and GitHub
+  Copilot (direct, allowed by no policy).

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/groups"
@@ -80,6 +81,20 @@ var mockPolicies = []struct {
 		"features.file_download": "off", "ai.ai_providers": []string{}}},
 }
 
+// mockAIProviders is the seed AI provider catalogue: the firm's gateway,
+// which AI-Pilot allows, and a direct provider no policy allows yet.
+var mockAIProviders = []struct {
+	id string
+	d  aiproviders.Draft
+}{
+	{"firm-gateway", aiproviders.Draft{Name: "Firm AI gateway", Description: "The firm's own gateway to approved models, logged and filtered.",
+		EgressDomains: []string{"ai-gateway.firm.example"}, ExtensionIDs: []string{"continue.continue"}, ViaGateway: true, Enabled: true,
+		DataTermsURL: "https://intranet.firm.example/ai/terms"}},
+	{"github-copilot", aiproviders.Draft{Name: "GitHub Copilot", Description: "Code completion and chat from GitHub.",
+		EgressDomains: []string{"*.githubcopilot.com", "copilot-proxy.githubusercontent.com"}, ExtensionIDs: []string{"github.copilot", "github.copilot-chat"},
+		Enabled: true, DataTermsURL: "https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features"}},
+}
+
 // mockVault is mock mode's Key Vault (spec §30), holding the values of the
 // seed catalogue below. Not secrets: they are published here.
 var mockVault = secrets.Fake{"market-data-api-key": "mock-market-data-key", "market-news-api-key": "mock-market-news-key", "trades-uat-password": "mock-trades-uat"} //nolint:gosec // G101: mock mode's published fake values
@@ -139,6 +154,13 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 	for _, e := range mockCatalogue {
 		if _, err := catalog.Create(ctx, e.id, e.d); err != nil {
 			return fmt.Errorf("mock secret %s: %w", e.id, err)
+		}
+	}
+	// Two AI providers, one through the firm's gateway (spec §30, §12.11).
+	ai := aiproviders.New(pool)
+	for _, p := range mockAIProviders {
+		if _, err := ai.Create(ctx, p.id, p.d); err != nil {
+			return fmt.Errorf("mock AI provider %s: %w", p.id, err)
 		}
 	}
 	// Alice's own key (spec §30): what Profile → My secrets looks like in use.
