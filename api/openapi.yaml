@@ -3821,10 +3821,15 @@ paths:
         Admin → Learning (spec §29.3: "images (uploaded, max 2 MB each)").
         Needs `learning.manage`. The body is the file's bytes, sent as
         `application/octet-stream`; its type is read from the bytes, and only
-        PNG, JPEG, GIF and WebP are kept (an SVG can carry script). The image
-        is named by the SHA-256 of its bytes, so uploading it again gives the
-        same id. A step names it in `image`; publishing the tutorial is what
-        is governed. Audited as `tutorial.image_upload`.
+        PNG, JPEG, GIF and WebP are taken (an SVG can carry script). Iglu
+        draws the picture again and keeps only that (spec §31): metadata and
+        anything behind the image are dropped, a JPEG stays a JPEG, and a
+        PNG, a WebP or the first frame of a GIF is kept as a PNG. 422 when
+        it cannot be read, has over 16 million pixels, or is over 2 MB once
+        drawn again. The image is named by the SHA-256 of the bytes kept, so
+        uploading it again gives the same id. A step names it in `image`;
+        publishing the tutorial is what is governed. Audited as
+        `tutorial.image_upload`.
       tags: [learning]
       requestBody:
         required: true

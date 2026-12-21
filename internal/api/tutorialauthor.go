@@ -162,7 +162,12 @@ func (s *Server) UploadTutorialImage(ctx context.Context, request UploadTutorial
 	if err != nil {
 		return nil, err
 	}
-	img, err := s.learning.SaveImage(ctx, data)
+	var img learning.Image
+	// Only an upload is drawn again: a bundle's images keep the names their
+	// steps use, and were drawn again where they were uploaded.
+	if data, err = learning.Redraw(data); err == nil {
+		img, err = s.learning.SaveImage(ctx, data)
+	}
 	if r, ok := tutorialRefusal(err); ok {
 		return r, nil
 	}
