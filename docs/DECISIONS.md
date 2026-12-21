@@ -8029,3 +8029,48 @@ Slice 9g.
 - **Igloos and sites** link through `igloos.project_id`; the dialog sets it with
   "New igloo for this project" (row 18f). Merging users moves project ownership and
   memberships.
+
+## D-174: Creating a project's repository at the provider (§10.1)
+
+Checked against the REST references (stored copies of December 2026):
+[GitHub repositories](https://docs.github.com/en/rest/repos/repos),
+[GitHub teams](https://docs.github.com/en/rest/teams/teams),
+[Azure DevOps Repositories - Create](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/repositories/create?view=azure-devops-rest-7.1) and
+[Get Repository](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/repositories/get-repository?view=azure-devops-rest-7.1).
+
+- **As the person.** Every call uses the person's own provider token, so the provider's
+  permissions and audit apply. A refusal (403) shows "ask its admins"; a missing
+  sign-in asks them to sign in with the provider.
+- **GitHub.** `POST /orgs/{org}/repos` with `name` and `visibility` (`private` or
+  `internal`, as the spec says; the reference's table lists only public and private,
+  so `internal` works only where the organisation has it, and GitHub's 422 then shows
+  as a refusal). A GitHub template repository uses `POST .../generate` with `owner`,
+  `name` and `private: true` (generate has no internal), and needs no first commit.
+  A team gets `permission: push` with `PUT /orgs/{org}/teams/{team}/repos/{org}/{repo}`
+  (204). The app needs Administration: write; this is in the GitHub sign-in guide.
+  The template section's parameters were read from a summary of the page, not its
+  verbatim text; the call is behind the provider interface and the mock.
+- **Azure DevOps.** `POST {org}/{project}/_apis/git/repositories?api-version=7.1` with
+  the name (201, scope `vso.code_manage`). Azure DevOps has no per-repository
+  internal visibility: the project's applies. 409 for a race on the name is treated as
+  taken (not in Microsoft's table, so marked `shortcut:`).
+- **Availability.** `GET` on the repository: 200 is taken, 404 free (GitHub documents
+  404; Azure DevOps documents only 200, so 404 is a `shortcut:`). A private GitHub
+  repository the person cannot see also answers 404; create then answers 422, which is
+  read as taken. The name preview takes a `location` and reports whether the provider
+  could be asked.
+- **Order and failure.** Everything is checked first (create_repos, location, rule,
+  template, visibility within both the location and `projects.allowed_visibility`,
+  default branch, name). The project row is made, then the repository. If the
+  repository cannot be made the project is deleted, so a collision returns to the name
+  step with 409 `name_taken` and the `{seq}` suggestion, and nothing is half-done.
+  After the repository exists, the team and first-commit steps are recorded in
+  `project_setups` (done, failed, pending or skipped) with the problem shown on the
+  project, and `POST /api/projects/{id}/retry` runs a failed team step again. The
+  first commit is pending until the project's igloo writes the starter (row 18e).
+- **Patterns.** A location's org is admin-chosen; a person can create a repository
+  there even if `source.repo_allow_patterns` would hide it from their clone list.
+  Admins keep locations within the patterns they grant.
+- **Mock mode.** The mock provider remembers what it creates (so it lists and
+  collides), treats names starting `taken-` as taken, and fails a team named
+  `missing`, so the demo shows a collision and a retry.

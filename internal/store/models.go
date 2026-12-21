@@ -771,6 +771,22 @@ type ProjectRepo struct {
 	AddedAt   pgtype.Timestamptz
 }
 
+type ProjectSetup struct {
+	ProjectID     pgtype.UUID
+	LocationID    string
+	NamingRuleID  string
+	TemplateID    string
+	Provider      string
+	FullName      string
+	Visibility    string
+	DefaultBranch string
+	RepoStep      string
+	TeamStep      string
+	CommitStep    string
+	Problem       string
+	UpdatedAt     pgtype.Timestamptz
+}
+
 type RepoLocation struct {
 	ID                        string
 	Name                      string

@@ -363,6 +363,17 @@ paths:
         `projects.max_projects` open projects. `repos` links existing
         repositories the person can already clone ("New project from an
         existing repository"); 422 `invalid` names the field.
+
+        `new_repo` also creates a repository at the provider as the person
+        ("New project + new repository"). It needs `projects.create_repos`,
+        a location in `projects.repo_locations`, a rule in
+        `projects.naming_rules` (the first when none is named) and a
+        template in `projects.repo_templates`. When the name is taken the
+        project is not made: 409 `name_taken` with `details.suggestion`.
+        When the provider refuses, 403 `provider_refused`; unreachable,
+        502. After the repository exists, later steps (adding the team, the
+        first commit) are recorded on the project's `setup` and can be
+        retried.
       tags: [projects]
       requestBody:
         required: true
@@ -386,6 +397,8 @@ paths:
                   maxItems: 20
                   items:
                     $ref: "#/components/schemas/RepoRef"
+                new_repo:
+                  $ref: "#/components/schemas/NewProjectRepo"
       responses:
         "201":
           description: The project.
@@ -426,6 +439,37 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}/retry:
+    post:
+      operationId: retryProjectSetup
+      summary: Retry the failed steps of a project's new repository.
+      description: |
+        For its owner or a holder of `catalog.projects.manage`. Runs each
+        failed step again as the person (spec §10.1: Retry). 409
+        `nothing_to_retry` when no step failed.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The project, with its steps.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /api/projects/{project}/archive:
     post:
@@ -13013,12 +13057,73 @@ components:
         mine:
           type: boolean
           description: The signed-in person owns it.
+    NewProjectRepo:
+      type: object
+      required: [location]
+      properties:
+        location:
+          type: string
+          description: The repository location's id.
+        naming_rule:
+          type: string
+          description: A repo naming rule's id; empty takes the person's first.
+        name:
+          type: string
+          maxLength: 200
+          description: An edited name, where the rule lets the person edit it; empty takes the generated one.
+        template:
+          type: string
+          description: A repository template's id; empty for no starter.
+        visibility:
+          type: string
+          enum: [private, internal]
+          description: Empty takes the location's default.
+        default_branch:
+          type: string
+          maxLength: 100
+          description: Empty takes the location's default.
+    ProjectSetup:
+      type: object
+      description: How the project's new repository was set up, step by step.
+      required: [location, provider, full_name, visibility, default_branch, repo_step, team_step, commit_step, problem, updated_at]
+      properties:
+        location:
+          type: string
+        template:
+          type: string
+        provider:
+          $ref: "#/components/schemas/SourceProvider"
+        full_name:
+          type: string
+        visibility:
+          type: string
+          enum: [private, internal]
+        default_branch:
+          type: string
+        repo_step:
+          $ref: "#/components/schemas/SetupStep"
+        team_step:
+          $ref: "#/components/schemas/SetupStep"
+        commit_step:
+          $ref: "#/components/schemas/SetupStep"
+        problem:
+          type: string
+          description: What went wrong with the last failed step.
+        updated_at:
+          type: string
+          format: date-time
+    SetupStep:
+      type: string
+      enum: [done, failed, pending, skipped]
+      description: pending waits on the first igloo for the project.
     ProjectDetail:
       allOf:
         - $ref: "#/components/schemas/Project"
         - type: object
           required: [repos, igloos, sites, members, activity, can_manage, can_share]
           properties:
+            setup:
+              $ref: "#/components/schemas/ProjectSetup"
             repos:
               type: array
               items:
@@ -16253,6 +16358,12 @@ components:
           type: string
           enum: [github, azure_devops]
           description: Also checks that provider's rules for repository names.
+        location:
+          type: string
+          description: |
+            A repository location the person is entitled to. Takes its
+            provider, and checks the name is free there with `GET` on the
+            repository, as the person.
         edited:
           type: string
           maxLength: 200
@@ -16276,6 +16387,14 @@ components:
         suggestion:
           type: string
           description: The next name to try when this one is taken.
+        provider_checked:
+          type: boolean
+          description: |
+            With `location`: true when the provider was asked. False with
+            `provider_message` when it could not be (not signed in with it,
+            or unreachable).
+        provider_message:
+          type: string
         editable:
           type: boolean
         prefix:

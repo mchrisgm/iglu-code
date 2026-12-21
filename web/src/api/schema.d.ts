@@ -317,6 +317,17 @@ export interface paths {
          *     `projects.max_projects` open projects. `repos` links existing
          *     repositories the person can already clone ("New project from an
          *     existing repository"); 422 `invalid` names the field.
+         *
+         *     `new_repo` also creates a repository at the provider as the person
+         *     ("New project + new repository"). It needs `projects.create_repos`,
+         *     a location in `projects.repo_locations`, a rule in
+         *     `projects.naming_rules` (the first when none is named) and a
+         *     template in `projects.repo_templates`. When the name is taken the
+         *     project is not made: 409 `name_taken` with `details.suggestion`.
+         *     When the provider refuses, 403 `provider_refused`; unreachable,
+         *     502. After the repository exists, later steps (adding the team, the
+         *     first commit) are recorded on the project's `setup` and can be
+         *     retried.
          */
         post: operations["createProject"];
         delete?: never;
@@ -340,6 +351,28 @@ export interface paths {
         get: operations["getProject"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry the failed steps of a project's new repository.
+         * @description For its owner or a holder of `catalog.projects.manage`. Runs each
+         *     failed step again as the person (spec §10.1: Retry). 409
+         *     `nothing_to_retry` when no step failed.
+         */
+        post: operations["retryProjectSetup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7514,7 +7547,47 @@ export interface components {
             /** @description The signed-in person owns it. */
             mine: boolean;
         };
+        NewProjectRepo: {
+            /** @description The repository location's id. */
+            location: string;
+            /** @description A repo naming rule's id; empty takes the person's first. */
+            naming_rule?: string;
+            /** @description An edited name, where the rule lets the person edit it; empty takes the generated one. */
+            name?: string;
+            /** @description A repository template's id; empty for no starter. */
+            template?: string;
+            /**
+             * @description Empty takes the location's default.
+             * @enum {string}
+             */
+            visibility?: "private" | "internal";
+            /** @description Empty takes the location's default. */
+            default_branch?: string;
+        };
+        /** @description How the project's new repository was set up, step by step. */
+        ProjectSetup: {
+            location: string;
+            template?: string;
+            provider: components["schemas"]["SourceProvider"];
+            full_name: string;
+            /** @enum {string} */
+            visibility: "private" | "internal";
+            default_branch: string;
+            repo_step: components["schemas"]["SetupStep"];
+            team_step: components["schemas"]["SetupStep"];
+            commit_step: components["schemas"]["SetupStep"];
+            /** @description What went wrong with the last failed step. */
+            problem: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /**
+         * @description pending waits on the first igloo for the project.
+         * @enum {string}
+         */
+        SetupStep: "done" | "failed" | "pending" | "skipped";
         ProjectDetail: components["schemas"]["Project"] & {
+            setup?: components["schemas"]["ProjectSetup"];
             repos: {
                 provider: components["schemas"]["SourceProvider"];
                 full_name: string;
@@ -9659,6 +9732,12 @@ export interface components {
              * @enum {string}
              */
             provider?: "github" | "azure_devops";
+            /**
+             * @description A repository location the person is entitled to. Takes its
+             *     provider, and checks the name is free there with `GET` on the
+             *     repository, as the person.
+             */
+            location?: string;
             edited?: string;
         };
         NamePreview: {
@@ -9671,6 +9750,13 @@ export interface components {
             available: boolean;
             /** @description The next name to try when this one is taken. */
             suggestion?: string;
+            /**
+             * @description With `location`: true when the provider was asked. False with
+             *     `provider_message` when it could not be (not signed in with it,
+             *     or unreachable).
+             */
+            provider_checked?: boolean;
+            provider_message?: string;
             editable: boolean;
             prefix: string;
         };
@@ -10750,6 +10836,7 @@ export interface operations {
                      */
                     group?: string;
                     repos?: components["schemas"]["RepoRef"][];
+                    new_repo?: components["schemas"]["NewProjectRepo"];
                 };
             };
         };
@@ -10791,6 +10878,32 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    retryProjectSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project, with its steps. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     archiveProject: {

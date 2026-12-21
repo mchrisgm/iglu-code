@@ -2061,6 +2061,24 @@ func (e NamingRuleDraftUserEditable) Valid() bool {
 	}
 }
 
+// Defines values for NewProjectRepoVisibility.
+const (
+	NewProjectRepoVisibilityInternal NewProjectRepoVisibility = "internal"
+	NewProjectRepoVisibilityPrivate  NewProjectRepoVisibility = "private"
+)
+
+// Valid indicates whether the value is a known member of the NewProjectRepoVisibility enum.
+func (e NewProjectRepoVisibility) Valid() bool {
+	switch e {
+	case NewProjectRepoVisibilityInternal:
+		return true
+	case NewProjectRepoVisibilityPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotificationSeverity.
 const (
 	Critical NotificationSeverity = "critical"
@@ -2181,6 +2199,24 @@ func (e PolicyKind) Valid() bool {
 	case PolicyKindGrant:
 		return true
 	case PolicyKindRestrict:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectSetupVisibility.
+const (
+	ProjectSetupVisibilityInternal ProjectSetupVisibility = "internal"
+	ProjectSetupVisibilityPrivate  ProjectSetupVisibility = "private"
+)
+
+// Valid indicates whether the value is a known member of the ProjectSetupVisibility enum.
+func (e ProjectSetupVisibility) Valid() bool {
+	switch e {
+	case ProjectSetupVisibilityInternal:
+		return true
+	case ProjectSetupVisibilityPrivate:
 		return true
 	default:
 		return false
@@ -2679,6 +2715,30 @@ func (e SettingViolationCode) Valid() bool {
 	case NotEntitled:
 		return true
 	case Unknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetupStep.
+const (
+	SetupStepDone    SetupStep = "done"
+	SetupStepFailed  SetupStep = "failed"
+	SetupStepPending SetupStep = "pending"
+	SetupStepSkipped SetupStep = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the SetupStep enum.
+func (e SetupStep) Valid() bool {
+	switch e {
+	case SetupStepDone:
+		return true
+	case SetupStepFailed:
+		return true
+	case SetupStepPending:
+		return true
+	case SetupStepSkipped:
 		return true
 	default:
 		return false
@@ -6917,6 +6977,12 @@ type NamePreview struct {
 	Name   string `json:"name"`
 	Prefix string `json:"prefix"`
 
+	// ProviderChecked With `location`: true when the provider was asked. False with
+	// `provider_message` when it could not be (not signed in with it,
+	// or unreachable).
+	ProviderChecked *bool   `json:"provider_checked,omitempty"`
+	ProviderMessage *string `json:"provider_message,omitempty"`
+
 	// Suggestion The next name to try when this one is taken.
 	Suggestion *string         `json:"suggestion,omitempty"`
 	Violations []NameViolation `json:"violations"`
@@ -6929,9 +6995,14 @@ type NamePreviewRequest struct {
 	Edited *string          `json:"edited,omitempty"`
 
 	// Group The group `{group}` names; one the person is in. Empty takes their first group.
-	Group   *openapi_types.UUID `json:"group,omitempty"`
-	Name    *string             `json:"name,omitempty"`
-	Project *string             `json:"project,omitempty"`
+	Group *openapi_types.UUID `json:"group,omitempty"`
+
+	// Location A repository location the person is entitled to. Takes its
+	// provider, and checks the name is free there with `GET` on the
+	// repository, as the person.
+	Location *string `json:"location,omitempty"`
+	Name     *string `json:"name,omitempty"`
+	Project  *string `json:"project,omitempty"`
 
 	// Provider Also checks that provider's rules for repository names.
 	Provider *NamePreviewRequestProvider `json:"provider,omitempty"`
@@ -7077,6 +7148,30 @@ type NewIglooPreset struct {
 	Settings   map[string]any `json:"settings"`
 	TemplateId *string        `json:"template_id,omitempty"`
 }
+
+// NewProjectRepo defines model for NewProjectRepo.
+type NewProjectRepo struct {
+	// DefaultBranch Empty takes the location's default.
+	DefaultBranch *string `json:"default_branch,omitempty"`
+
+	// Location The repository location's id.
+	Location string `json:"location"`
+
+	// Name An edited name, where the rule lets the person edit it; empty takes the generated one.
+	Name *string `json:"name,omitempty"`
+
+	// NamingRule A repo naming rule's id; empty takes the person's first.
+	NamingRule *string `json:"naming_rule,omitempty"`
+
+	// Template A repository template's id; empty for no starter.
+	Template *string `json:"template,omitempty"`
+
+	// Visibility Empty takes the location's default.
+	Visibility *NewProjectRepoVisibility `json:"visibility,omitempty"`
+}
+
+// NewProjectRepoVisibility Empty takes the location's default.
+type NewProjectRepoVisibility string
 
 // NewRoleAssignment defines model for NewRoleAssignment.
 type NewRoleAssignment struct {
@@ -7494,6 +7589,9 @@ type ProjectDetail struct {
 		Provider SourceProvider `json:"provider"`
 		WebUrl   string         `json:"web_url"`
 	} `json:"repos"`
+
+	// Setup How the project's new repository was set up, step by step.
+	Setup *ProjectSetup `json:"setup,omitempty"`
 	Sites []struct {
 		Id    openapi_types.UUID `json:"id"`
 		Igloo openapi_types.UUID `json:"igloo"`
@@ -7501,6 +7599,31 @@ type ProjectDetail struct {
 	} `json:"sites"`
 	Slug string `json:"slug"`
 }
+
+// ProjectSetup How the project's new repository was set up, step by step.
+type ProjectSetup struct {
+	// CommitStep pending waits on the first igloo for the project.
+	CommitStep    SetupStep `json:"commit_step"`
+	DefaultBranch string    `json:"default_branch"`
+	FullName      string    `json:"full_name"`
+	Location      string    `json:"location"`
+
+	// Problem What went wrong with the last failed step.
+	Problem  string         `json:"problem"`
+	Provider SourceProvider `json:"provider"`
+
+	// RepoStep pending waits on the first igloo for the project.
+	RepoStep SetupStep `json:"repo_step"`
+
+	// TeamStep pending waits on the first igloo for the project.
+	TeamStep   SetupStep              `json:"team_step"`
+	Template   *string                `json:"template,omitempty"`
+	UpdatedAt  time.Time              `json:"updated_at"`
+	Visibility ProjectSetupVisibility `json:"visibility"`
+}
+
+// ProjectSetupVisibility defines model for ProjectSetup.Visibility.
+type ProjectSetupVisibility string
 
 // ProviderID defines model for ProviderID.
 type ProviderID string
@@ -8157,6 +8280,9 @@ type SettingsRegistry struct {
 	Categories []SettingCategory   `json:"categories"`
 	Settings   []SettingDefinition `json:"settings"`
 }
+
+// SetupStep pending waits on the first igloo for the project.
+type SetupStep string
 
 // SeverityCounts defines model for SeverityCounts.
 type SeverityCounts struct {
@@ -11045,9 +11171,10 @@ type CreateProjectJSONBody struct {
 	Description *string `json:"description,omitempty"`
 
 	// Group One of the person's groups, which the project is made for.
-	Group *openapi_types.UUID `json:"group,omitempty"`
-	Name  string              `json:"name"`
-	Repos *[]RepoRef          `json:"repos,omitempty"`
+	Group   *openapi_types.UUID `json:"group,omitempty"`
+	Name    string              `json:"name"`
+	NewRepo *NewProjectRepo     `json:"new_repo,omitempty"`
+	Repos   *[]RepoRef          `json:"repos,omitempty"`
 }
 
 // SetProjectMembersJSONBody defines body for SetProjectMembers for application/json ContentType.
@@ -12375,6 +12502,9 @@ type ServerInterface interface {
 	// AddProjectRepo Link an existing repository.
 	// (POST /api/projects/{project}/repos)
 	AddProjectRepo(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
+	// RetryProjectSetup Retry the failed steps of a project's new repository.
+	// (POST /api/projects/{project}/retry)
+	RetryProjectSetup(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
 	// ListRepos The repositories the signed-in person may clone.
 	// (GET /api/repos)
 	ListRepos(w http.ResponseWriter, r *http.Request, params ListReposParams)
@@ -23446,6 +23576,32 @@ func (siw *ServerInterfaceWrapper) AddProjectRepo(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// RetryProjectSetup operation middleware
+func (siw *ServerInterfaceWrapper) RetryProjectSetup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetryProjectSetup(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRepos operation middleware
 func (siw *ServerInterfaceWrapper) ListRepos(w http.ResponseWriter, r *http.Request) {
 
@@ -24256,6 +24412,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects", wrapper.ListProjects)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects", wrapper.CreateProject)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/{project}", wrapper.GetProject)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/retry", wrapper.RetryProjectSetup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/archive", wrapper.ArchiveProject)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/projects/{project}/repos", wrapper.RemoveProjectRepo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/repos", wrapper.AddProjectRepo)
@@ -47695,6 +47852,9 @@ type SetProjectMembers200JSONResponse struct {
 		Provider SourceProvider `json:"provider"`
 		WebUrl   string         `json:"web_url"`
 	} `json:"repos"`
+
+	// Setup How the project's new repository was set up, step by step.
+	Setup *ProjectSetup `json:"setup,omitempty"`
 	Sites []struct {
 		Id    openapi_types.UUID `json:"id"`
 		Igloo openapi_types.UUID `json:"igloo"`
@@ -47954,6 +48114,84 @@ func (response AddProjectRepo422JSONResponse) VisitAddProjectRepoResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryProjectSetupRequestObject struct {
+	Project openapi_types.UUID `json:"project"`
+}
+
+type RetryProjectSetupResponseObject interface {
+	VisitRetryProjectSetupResponse(w http.ResponseWriter) error
+}
+
+type RetryProjectSetup200JSONResponse ProjectDetail
+
+func (response RetryProjectSetup200JSONResponse) VisitRetryProjectSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryProjectSetup401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RetryProjectSetup401JSONResponse) VisitRetryProjectSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryProjectSetup403JSONResponse Error
+
+func (response RetryProjectSetup403JSONResponse) VisitRetryProjectSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryProjectSetup404JSONResponse Error
+
+func (response RetryProjectSetup404JSONResponse) VisitRetryProjectSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryProjectSetup409JSONResponse Error
+
+func (response RetryProjectSetup409JSONResponse) VisitRetryProjectSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -50158,6 +50396,9 @@ type StrictServerInterface interface {
 	// AddProjectRepo Link an existing repository.
 	// (POST /api/projects/{project}/repos)
 	AddProjectRepo(ctx context.Context, request AddProjectRepoRequestObject) (AddProjectRepoResponseObject, error)
+	// RetryProjectSetup Retry the failed steps of a project's new repository.
+	// (POST /api/projects/{project}/retry)
+	RetryProjectSetup(ctx context.Context, request RetryProjectSetupRequestObject) (RetryProjectSetupResponseObject, error)
 	// ListRepos The repositories the signed-in person may clone.
 	// (GET /api/repos)
 	ListRepos(ctx context.Context, request ListReposRequestObject) (ListReposResponseObject, error)
@@ -59028,6 +59269,32 @@ func (sh *strictHandler) AddProjectRepo(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AddProjectRepoResponseObject); ok {
 		if err := validResponse.VisitAddProjectRepoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RetryProjectSetup operation middleware
+func (sh *strictHandler) RetryProjectSetup(w http.ResponseWriter, r *http.Request, project openapi_types.UUID) {
+	var request RetryProjectSetupRequestObject
+
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RetryProjectSetup(ctx, request.(RetryProjectSetupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RetryProjectSetup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RetryProjectSetupResponseObject); ok {
+		if err := validResponse.VisitRetryProjectSetupResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

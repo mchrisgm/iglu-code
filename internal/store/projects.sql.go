@@ -91,6 +91,16 @@ func (q *Queries) CountOwnedProjects(ctx context.Context, ownerID pgtype.UUID) (
 	return count, err
 }
 
+const deleteProject = `-- name: DeleteProject :exec
+DELETE FROM projects WHERE id = $1
+`
+
+// Only for a project whose repository could not be created, just made.
+func (q *Queries) DeleteProject(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteProject, id)
+	return err
+}
+
 const insertProject = `-- name: InsertProject :one
 INSERT INTO projects (name, slug, description, owner_id, group_id)
 VALUES ($1, $2, $3, $4, $5)
@@ -116,6 +126,46 @@ func (q *Queries) InsertProject(ctx context.Context, arg InsertProjectParams) (p
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const insertProjectSetup = `-- name: InsertProjectSetup :exec
+INSERT INTO project_setups (project_id, location_id, naming_rule_id, template_id, provider, full_name, visibility,
+    default_branch, repo_step, team_step, commit_step, problem)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+    $8, $9, $10, $11, $12)
+`
+
+type InsertProjectSetupParams struct {
+	ProjectID     pgtype.UUID
+	LocationID    string
+	NamingRuleID  string
+	TemplateID    string
+	Provider      string
+	FullName      string
+	Visibility    string
+	DefaultBranch string
+	RepoStep      string
+	TeamStep      string
+	CommitStep    string
+	Problem       string
+}
+
+func (q *Queries) InsertProjectSetup(ctx context.Context, arg InsertProjectSetupParams) error {
+	_, err := q.db.Exec(ctx, insertProjectSetup,
+		arg.ProjectID,
+		arg.LocationID,
+		arg.NamingRuleID,
+		arg.TemplateID,
+		arg.Provider,
+		arg.FullName,
+		arg.Visibility,
+		arg.DefaultBranch,
+		arg.RepoStep,
+		arg.TeamStep,
+		arg.CommitStep,
+		arg.Problem,
+	)
+	return err
 }
 
 const project = `-- name: Project :one
@@ -265,6 +315,31 @@ func (q *Queries) ProjectRepos(ctx context.Context, projectID pgtype.UUID) ([]Pr
 	return items, nil
 }
 
+const projectSetup = `-- name: ProjectSetup :one
+SELECT project_id, location_id, naming_rule_id, template_id, provider, full_name, visibility, default_branch, repo_step, team_step, commit_step, problem, updated_at FROM project_setups WHERE project_id = $1
+`
+
+func (q *Queries) ProjectSetup(ctx context.Context, projectID pgtype.UUID) (ProjectSetup, error) {
+	row := q.db.QueryRow(ctx, projectSetup, projectID)
+	var i ProjectSetup
+	err := row.Scan(
+		&i.ProjectID,
+		&i.LocationID,
+		&i.NamingRuleID,
+		&i.TemplateID,
+		&i.Provider,
+		&i.FullName,
+		&i.Visibility,
+		&i.DefaultBranch,
+		&i.RepoStep,
+		&i.TeamStep,
+		&i.CommitStep,
+		&i.Problem,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const projectSites = `-- name: ProjectSites :many
 SELECT s.id, s.name, s.igloo_id FROM sites s JOIN igloos i ON i.id = s.igloo_id
 WHERE i.project_id = $1 AND s.ended_at IS NULL ORDER BY s.name
@@ -407,5 +482,27 @@ type SetProjectMembersParams struct {
 // Makes the members exactly user_ids (the owner never among them).
 func (q *Queries) SetProjectMembers(ctx context.Context, arg SetProjectMembersParams) error {
 	_, err := q.db.Exec(ctx, setProjectMembers, arg.ProjectID, arg.AddedBy, arg.UserIds)
+	return err
+}
+
+const setProjectSetupSteps = `-- name: SetProjectSetupSteps :exec
+UPDATE project_setups SET team_step = $1, commit_step = $2, problem = $3, updated_at = now()
+WHERE project_id = $4
+`
+
+type SetProjectSetupStepsParams struct {
+	TeamStep   string
+	CommitStep string
+	Problem    string
+	ProjectID  pgtype.UUID
+}
+
+func (q *Queries) SetProjectSetupSteps(ctx context.Context, arg SetProjectSetupStepsParams) error {
+	_, err := q.db.Exec(ctx, setProjectSetupSteps,
+		arg.TeamStep,
+		arg.CommitStep,
+		arg.Problem,
+		arg.ProjectID,
+	)
 	return err
 }

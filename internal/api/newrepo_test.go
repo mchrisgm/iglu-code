@@ -1,0 +1,108 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/source"
+)
+
+func TestProjectWithANewRepository(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	dave := signIn(t, s, "microsoft", "dave")
+	tokens := func(context.Context, string, string) (string, error) { return "tok", nil }
+	s.source = source.New(map[string]source.Provider{source.GitHub: source.MockProvider{Name: source.GitHub, Prefix: "tok", Made: &source.MockMade{}}}, tokens, sourceEnts{})
+	expect := func(what, body string, who *http.Cookie, status int, code string) []byte {
+		t.Helper()
+		rec := send(s, http.MethodPost, "/api/projects", body, who)
+		if rec.Code != status || (code != "" && decode[Error](t, rec).Error != code) {
+			t.Errorf("%s: %d %s, want %d %s", what, rec.Code, rec.Body, status, code)
+		}
+		return rec.Body.Bytes()
+	}
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO naming_rules (id, name, applies_to, template, user_editable) VALUES
+			('ds-repos', 'Data science', 'repo', 'ds-{project|kebab}', 'editable_within_rules'),
+			('igloos', 'Igloos', 'igloo', '{name}', 'locked');
+		INSERT INTO repo_locations (id, name, provider, org, github_team_slug, allowed_visibilities) VALUES
+			('ds', 'Data Science', 'github', 'firm-ds', 'missing', '{private,internal}'),
+			('firm', 'Firm', 'github', 'firm', '', '{private}');
+		INSERT INTO policies (name, kind, fields) VALUES ('NoRepos', 'grant', '{"projects.enabled": true, "projects.max_projects": 5}');
+		INSERT INTO policies (name, kind, fields) VALUES ('Proj', 'grant', '{"projects.create_repos": true, "projects.repo_locations": ["ds", "firm"],
+			"projects.naming_rules": ["ds-repos"], "projects.repo_templates": ["python-package", "blank"]}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'NoRepos'`); err != nil {
+		t.Fatal(err)
+	}
+	newRepo := func(extra string) string {
+		return `{"name":"Risk Lab","new_repo":{"location":"ds","template":"python-package"` + extra + `}}`
+	}
+	expect("without create_repos", newRepo(""), alice, http.StatusForbidden, "forbidden")
+	if rec := send(s, http.MethodPost, "/api/naming/preview", `{"rule":"ds-repos","project":"Risk Lab","location":"ds"}`, alice); rec.Code != http.StatusForbidden {
+		t.Errorf("preview outside the rules = %d", rec.Code)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Proj'`); err != nil {
+		t.Fatal(err)
+	}
+
+	expect("a location not given", `{"name":"X","new_repo":{"location":"nowhere"}}`, alice, http.StatusUnprocessableEntity, "invalid")
+	expect("a template not given", `{"name":"X","new_repo":{"location":"ds","template":"react-vite"}}`, alice, http.StatusUnprocessableEntity, "invalid")
+	expect("a rule for igloos", `{"name":"X","new_repo":{"location":"ds","naming_rule":"igloos"}}`, alice, http.StatusUnprocessableEntity, "invalid")
+	expect("internal beyond the policy", newRepo(`,"visibility":"internal"`), alice, http.StatusUnprocessableEntity, "invalid")
+	expect("an edit dropping the prefix", newRepo(`,"name":"risk-lab"`), alice, http.StatusUnprocessableEntity, "invalid")
+	expect("a bad branch", newRepo(`,"default_branch":"../x"`), alice, http.StatusUnprocessableEntity, "invalid")
+
+	// Preview checks the provider through the location.
+	prev := decode[PreviewName200JSONResponse](t, send(s, http.MethodPost, "/api/naming/preview", `{"rule":"ds-repos","project":"Risk Lab","location":"ds"}`, alice))
+	if prev.Name != "ds-risk-lab" || !prev.Available || prev.ProviderChecked == nil || !*prev.ProviderChecked {
+		t.Errorf("preview = %+v", prev)
+	}
+
+	rec := send(s, http.MethodPost, "/api/projects", newRepo(""), alice)
+	p := decode[ProjectDetail](t, rec)
+	if rec.Code != http.StatusCreated || len(p.Repos) != 1 || p.Repos[0].FullName != "firm-ds/ds-risk-lab" || !p.Repos[0].Created || p.Setup == nil {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	if st := p.Setup; st.RepoStep != SetupStepDone || st.TeamStep != SetupStepFailed || st.CommitStep != SetupStepPending ||
+		!strings.Contains(st.Problem, "team") || st.DefaultBranch != "main" || st.Visibility != "private" {
+		t.Errorf("setup = %+v", st)
+	}
+
+	// Taken at the provider: no project is left, and a suggestion comes back.
+	before := decode[ListProjects200JSONResponse](t, send(s, http.MethodGet, "/api/projects", "", alice))
+	body := expect("a taken name", newRepo(""), alice, http.StatusConflict, "name_taken")
+	if !strings.Contains(string(body), `"suggestion":"ds-risk-lab-2"`) {
+		t.Errorf("taken = %s", body)
+	}
+	if after := decode[ListProjects200JSONResponse](t, send(s, http.MethodGet, "/api/projects", "", alice)); len(after.Projects) != len(before.Projects) {
+		t.Errorf("a project was left behind: %d then %d", len(before.Projects), len(after.Projects))
+	}
+
+	// No starter, no team: nothing left pending.
+	rec = send(s, http.MethodPost, "/api/projects", `{"name":"Plain","new_repo":{"location":"firm"}}`, alice)
+	if plain := decode[ProjectDetail](t, rec); rec.Code != http.StatusCreated || plain.Setup.TeamStep != SetupStepSkipped || plain.Setup.CommitStep != SetupStepSkipped {
+		t.Errorf("plain = %d %s", rec.Code, rec.Body)
+	}
+	// The repository can be cloned at once.
+	if _, err := s.source.Repo(t.Context(), userID(t, pool, "Alice Adams"), "github", "firm/ds-plain"); err != nil {
+		t.Errorf("new repository not cloneable: %v", err)
+	}
+
+	// Retry runs the failed team step again; still failing, it stays failed.
+	path := "/api/projects/" + p.Id.String() + "/retry"
+	if rec := send(s, http.MethodPost, path, "", dave); rec.Code != http.StatusNotFound {
+		t.Errorf("retry by a stranger = %d", rec.Code)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE repo_locations SET github_team_slug = 'data-science' WHERE id = 'ds'`); err != nil {
+		t.Fatal(err)
+	}
+	rec = send(s, http.MethodPost, path, "", alice)
+	if got := decode[ProjectDetail](t, rec); rec.Code != http.StatusOK || got.Setup.TeamStep != SetupStepDone || got.Setup.Problem != "" {
+		t.Errorf("retry = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, path, "", alice); rec.Code != http.StatusConflict {
+		t.Errorf("retry with nothing failed = %d", rec.Code)
+	}
+}

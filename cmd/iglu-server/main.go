@@ -878,11 +878,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	var entraReady api.Check // set when Microsoft sign-in is on
 	// Where people's repositories are listed from (spec §10).
 	repoSources := map[string]source.Provider{}
+	made := &source.MockMade{}
 	if cfg.mock {
 		providers[identity.Microsoft] = mock.IdP(identity.Microsoft)
 		providers[identity.GitHub] = mock.IdP(identity.GitHub)
-		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix}
-		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix}
+		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix, Made: made}
+		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix, Made: made}
 	} else {
 		var tenant, client, githubClient string
 		var githubOrgs, adoOrgs []string

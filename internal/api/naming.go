@@ -11,7 +11,9 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/naming"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/source"
 )
 
 // ListNamingRules lists the naming rule catalogue (spec §10.1).
@@ -157,6 +159,17 @@ func (s *Server) PreviewName(ctx context.Context, request PreviewNameRequestObje
 	if b.Provider != nil {
 		provider = string(*b.Provider)
 	}
+	var loc *projects.Location
+	if b.Location != nil {
+		l, refusal, err := s.previewLocation(ctx, session.UserID, manager, *b.Location)
+		if refusal != nil || err != nil {
+			if refusal != nil {
+				return *refusal, nil
+			}
+			return nil, err
+		}
+		loc, provider = &l, l.Provider
+	}
 	out := PreviewName200JSONResponse{Name: generated, Generated: &generated, Editable: rule.UserEditable == naming.Editable,
 		Prefix: naming.Prefix(rule.Template), Available: true}
 	violations := rule.Check(generated, provider)
@@ -172,6 +185,9 @@ func (s *Server) PreviewName(ctx context.Context, request PreviewNameRequestObje
 	if err != nil {
 		return nil, err
 	}
+	if !taken && loc != nil {
+		taken = s.providerHas(ctx, session.UserID, *loc, out.Name, &out)
+	}
 	if taken {
 		out.Available = false
 		// shortcut: one suggestion, not checked for being free in turn;
@@ -181,6 +197,49 @@ func (s *Server) PreviewName(ctx context.Context, request PreviewNameRequestObje
 		}
 	}
 	return out, nil
+}
+
+// previewLocation is a repository location the person may create in, or
+// any for a manager.
+func (s *Server) previewLocation(ctx context.Context, userID string, manager bool, id string) (projects.Location, *refused, error) {
+	if !manager {
+		ents, err := s.entitlements.For(ctx, userID)
+		if err != nil {
+			return projects.Location{}, nil, err
+		}
+		if !slices.Contains(entitled[[]string](ents, "projects.repo_locations"), id) {
+			r := namingRefused(http.StatusForbidden, "forbidden", "Your policies do not give you this repository location.")
+			return projects.Location{}, &r, nil
+		}
+	}
+	l, err := s.repoLocations.Get(ctx, id)
+	if ref, ok := projectsRefusal(err); ok {
+		return l, &ref, nil
+	}
+	return l, nil, err
+}
+
+// providerHas asks the provider, as the person, whether the name is taken
+// in the location, and notes on out when it could not ask.
+func (s *Server) providerHas(ctx context.Context, userID string, loc projects.Location, name string, out *PreviewName200JSONResponse) bool {
+	checked := false
+	out.ProviderChecked = &checked
+	if s.source == nil {
+		msg := "No source control provider is set up."
+		out.ProviderMessage = &msg
+		return false
+	}
+	taken, err := s.source.Exists(ctx, userID, loc.Provider, loc.Org, loc.ADOProject, name)
+	if err != nil {
+		msg := "Iglu could not check the provider just now; the name is checked again when you create."
+		if errors.Is(err, source.ErrSignIn) {
+			msg = "Sign in with this provider from your profile so Iglu can check the name there."
+		}
+		out.ProviderMessage = &msg
+		return false
+	}
+	checked = true
+	return taken
 }
 
 // pickGroup is the group asked for, when the person is in it, or their first.

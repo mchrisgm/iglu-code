@@ -23,7 +23,7 @@ under your organisation, with these choices:
 |---|---|
 | Callback URL | `https://<your Iglu address>/auth/callback/github` |
 | Organisation permissions | **Members: Read-only** |
-| Repository permissions | **Contents: Read-only** (Metadata: Read-only comes with it) |
+| Repository permissions | **Contents: Read-only** (Metadata: Read-only comes with it); **Administration: Read and write** if people may create repositories from projects |
 | Where can this app be installed? | Only on this account |
 | Expire user authorization tokens (Optional features) | On, which is GitHub's default |
 
@@ -36,6 +36,15 @@ The same installations decide which repositories people can pick when they clone
 an igloo: Iglu lists, as the person, the repositories they can see on organisations
 the app is installed on and that `identity.github_orgs` allows, then narrows them with
 the `source.repo_allow_patterns` policy setting.
+
+When a policy turns on `projects.create_repos`, Iglu creates repositories as the
+person, with their own user token: `POST /orgs/{org}/repos`, or
+`POST /repos/{template_owner}/{template_repo}/generate` for a template repository,
+then `PUT /orgs/{org}/teams/{team}/repos/{org}/{repo}` when the location names a
+team. GitHub's REST reference lists **Administration: write** (or Repository
+creation: write) for creating an organisation repository and Administration: write
+for adding a team, so the app needs Administration: Read and write. GitHub still
+decides whether the person may create repositories in the organisation.
 
 GitHub then issues tokens that expire, each with a refresh token. Iglu stores the
 refresh token encrypted ([Encryption keys](encryption-keys.md)) and asks for expiring

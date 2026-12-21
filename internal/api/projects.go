@@ -102,6 +102,11 @@ func (s *Server) projectDetail(ctx context.Context, p projects.Project, session 
 			activity = append(activity, map[string]any{"at": e.TS, "action": e.Action, "actor": e.ActorName})
 		}
 	}
+	if st, ok, err := s.projects.Setup(ctx, p.ID); err != nil {
+		return ProjectDetail{}, err
+	} else if ok {
+		row["setup"] = setupRow(st)
+	}
 	open := p.ArchivedAt == nil
 	row["repos"], row["members"], row["igloos"], row["sites"], row["activity"] = repoRows, memberRows, iglooRows, siteRows, activity
 	row["can_manage"] = open && (acc.Owner || manager)
@@ -177,12 +182,25 @@ func (s *Server) CreateProject(ctx context.Context, request CreateProjectRequest
 		}
 		repos = append(repos, r)
 	}
+	var plan *repoPlan
+	if b.NewRepo != nil {
+		pl, refusal, err := s.planRepo(ctx, session.UserID, ents, *b.NewRepo, b.Name, b.Group)
+		if refusal != nil || err != nil {
+			return refusalOrNil(refusal), err
+		}
+		plan = &pl
+	}
 	p, err := s.projects.Create(ctx, session.UserID, d, entitled[int](ents, "projects.max_projects"))
 	if ref, ok := projectsRefusal(err); ok {
 		return ref, nil
 	}
 	if err != nil {
 		return nil, err
+	}
+	if plan != nil {
+		if refusal, err := s.createRepo(ctx, session.UserID, p, *plan); refusal != nil || err != nil {
+			return refusalOrNil(refusal), err
+		}
 	}
 	names := []string{}
 	for _, r := range repos {
@@ -418,6 +436,15 @@ func (s *Server) accessWarnings(ctx context.Context, projectID string, members [
 
 func projectRefused(status int, code, msg string) refused {
 	return refused{status: status, body: Error{Error: code, Message: msg}}
+}
+
+// refusalOrNil returns the refusal as a response, or nil for none, so a
+// nil *refused does not become a non-nil interface.
+func refusalOrNil(r *refused) CreateProjectResponseObject {
+	if r == nil {
+		return nil
+	}
+	return *r
 }
 
 func refusedP(status int, code, msg string) *refused {

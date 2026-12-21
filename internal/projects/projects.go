@@ -42,11 +42,11 @@ type Member struct {
 	AddedAt             time.Time
 }
 
-// Igloo and Site are what a project's page lists of them.
-type (
-	Igloo struct{ ID, Name, Status, OwnerID, OwnerName string }
-	Site  struct{ ID, Name, IglooID string }
-)
+// Igloo is what a project's page lists of an igloo.
+type Igloo struct{ ID, Name, Status, OwnerID, OwnerName string }
+
+// Site is what a project's page lists of a hosted site.
+type Site struct{ ID, Name, IglooID string }
 
 // Service keeps projects.
 type Service struct{ pool *store.DB }
@@ -333,3 +333,73 @@ func (s *Service) AccessOf(ctx context.Context, p Project, userID string) (Acces
 // SameRepo says whether two full names name one repository; providers
 // compare names whatever the case.
 func SameRepo(a, b string) bool { return strings.EqualFold(a, b) }
+
+// Step states of a project's repository setup.
+const (
+	StepDone    = "done"
+	StepFailed  = "failed"
+	StepPending = "pending"
+	StepSkipped = "skipped"
+)
+
+// Setup records how a project's new repository was set up, step by step
+// (spec §10.1).
+type Setup struct {
+	LocationID, NamingRuleID, TemplateID string
+	Provider, FullName                   string
+	Visibility, DefaultBranch            string
+	RepoStep, TeamStep, CommitStep       string
+	Problem                              string
+	UpdatedAt                            time.Time
+}
+
+// Delete removes a project just made whose repository could not be made,
+// so the person goes back to the name step with nothing left behind.
+func (s *Service) Delete(ctx context.Context, id string) error {
+	pid, ok := pgUUID(id)
+	if !ok {
+		return errNoProject
+	}
+	return store.New(s.pool).DeleteProject(ctx, pid)
+}
+
+// SaveSetup records a project's setup.
+func (s *Service) SaveSetup(ctx context.Context, projectID string, st Setup) error {
+	pid, ok := pgUUID(projectID)
+	if !ok {
+		return errNoProject
+	}
+	return store.New(s.pool).InsertProjectSetup(ctx, store.InsertProjectSetupParams{ProjectID: pid, LocationID: st.LocationID,
+		NamingRuleID: st.NamingRuleID, TemplateID: st.TemplateID, Provider: st.Provider, FullName: st.FullName,
+		Visibility: st.Visibility, DefaultBranch: st.DefaultBranch, RepoStep: st.RepoStep, TeamStep: st.TeamStep,
+		CommitStep: st.CommitStep, Problem: st.Problem})
+}
+
+// Setup returns a project's setup; false when it was not made with a new
+// repository.
+func (s *Service) Setup(ctx context.Context, projectID string) (Setup, bool, error) {
+	pid, ok := pgUUID(projectID)
+	if !ok {
+		return Setup{}, false, errNoProject
+	}
+	r, err := store.New(s.pool).ProjectSetup(ctx, pid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Setup{}, false, nil
+	}
+	if err != nil {
+		return Setup{}, false, fmt.Errorf("projects: setup: %w", err)
+	}
+	return Setup{LocationID: r.LocationID, NamingRuleID: r.NamingRuleID, TemplateID: r.TemplateID, Provider: r.Provider,
+		FullName: r.FullName, Visibility: r.Visibility, DefaultBranch: r.DefaultBranch, RepoStep: r.RepoStep,
+		TeamStep: r.TeamStep, CommitStep: r.CommitStep, Problem: r.Problem, UpdatedAt: r.UpdatedAt.Time}, true, nil
+}
+
+// SetSteps records the later steps' states after a retry or a commit.
+func (s *Service) SetSteps(ctx context.Context, projectID string, st Setup) error {
+	pid, ok := pgUUID(projectID)
+	if !ok {
+		return errNoProject
+	}
+	return store.New(s.pool).SetProjectSetupSteps(ctx, store.SetProjectSetupStepsParams{ProjectID: pid,
+		TeamStep: st.TeamStep, CommitStep: st.CommitStep, Problem: st.Problem})
+}

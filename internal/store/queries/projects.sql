@@ -63,3 +63,20 @@ WHERE i.project_id = @project_id AND s.ended_at IS NULL ORDER BY s.name;
 
 -- name: ActiveUsersByID :many
 SELECT id FROM users WHERE id = ANY(@ids::uuid[]) AND status = 'active';
+
+-- name: DeleteProject :exec
+-- Only for a project whose repository could not be created, just made.
+DELETE FROM projects WHERE id = @id;
+
+-- name: InsertProjectSetup :exec
+INSERT INTO project_setups (project_id, location_id, naming_rule_id, template_id, provider, full_name, visibility,
+    default_branch, repo_step, team_step, commit_step, problem)
+VALUES (@project_id, @location_id, @naming_rule_id, @template_id, @provider, @full_name, @visibility,
+    @default_branch, @repo_step, @team_step, @commit_step, @problem);
+
+-- name: ProjectSetup :one
+SELECT * FROM project_setups WHERE project_id = @project_id;
+
+-- name: SetProjectSetupSteps :exec
+UPDATE project_setups SET team_step = @team_step, commit_step = @commit_step, problem = @problem, updated_at = now()
+WHERE project_id = @project_id;
