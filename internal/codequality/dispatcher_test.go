@@ -136,7 +136,7 @@ echo '[]' >"$report"
 		cmd := exec.Command("git", args...) //nolint:gosec // fixed git commands in a test repository
 		cmd.Dir = dir
 		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "IGLU_CODE_QUALITY="+cfg, "IGLU_HOOKS_SPOOL="+spool,
-			"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+			"IGLU_SCAN="+filepath.Join(root, "scan"), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
 		cmd.Env = append(cmd.Env, env...)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
@@ -190,6 +190,20 @@ echo '[]' >"$report"
 	}
 	if out, err := git(repo, nil, "push", "-q", "origin", "HEAD:main"); err != nil {
 		t.Errorf("push, clean: %v %s", err, out)
+	}
+	if !strings.Contains(string(args), "--config "+filepath.Join(cfg, "gitleaks.toml")) {
+		t.Errorf("without personal secrets, not the firm's config: %s", args)
+	}
+	// With personal secrets the agent's per-user config is used instead.
+	if err := os.MkdirAll(filepath.Join(root, "scan"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	write(filepath.Join(root, "scan", "gitleaks.toml"), "[extend]\n", 0o600)
+	if out, err := git(repo, nil, "commit", "-q", "--allow-empty", "-m", "personal"); err != nil {
+		t.Errorf("personal: %v %s", err, out)
+	}
+	if args, _ := os.ReadFile(log); !strings.Contains(string(args), "--config "+filepath.Join(root, "scan", "gitleaks.toml")) { //nolint:gosec // a test folder
+		t.Errorf("with personal secrets, gitleaks was given %s", args)
 	}
 	// Off: gitleaks is not run at all.
 	if err := os.Remove(log); err != nil {

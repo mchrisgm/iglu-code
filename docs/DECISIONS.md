@@ -6906,3 +6906,21 @@ Slice 9g.
   `denied` for a block and `success` for a warning, carrying rule, file, line, repo,
   commit and hook. The anomalies feed (§17, P2) reads these events for repeated blocks.
 - Mock mode: Dev-Standard blocks, Analyst-Notebook warns.
+
+## D-452: Personal secrets are flagged through a per-user gitleaks config on tmpfs (§12.10)
+
+- §12.10 asks the secret scan to flag a personal secret's value if it is committed. The
+  values must not reach the root-owned, world-readable firm config, so the agent writes
+  a second config in `/run/iglu/scan/gitleaks.toml` (tmpfs, folder 0700 and file 0600,
+  owned by `dev`, the same handling as `/run/iglu/personal`) whenever personal secrets
+  are delivered, and removes it when none are.
+- That config is `[extend] path = "/etc/iglu/code-quality/gitleaks.toml"` (the firm's
+  config, which itself extends gitleaks' defaults; checked with gitleaks 8.30.1, all three
+  rule sets fire) plus one rule per value, matched literally (`regexp.QuoteMeta`), id
+  `personal-secret-<name>`. The hooks use it when it is readable, so mode, spool and
+  audit work as for any finding, and the audit names the secret, never its value.
+- `agentapi.Secret.personal` tells the agent which secrets are the owner's; catalogue
+  secrets are not matched (§12.10 names personal secrets only).
+- Short values (under 8 characters) and short lines of file secrets (under 20, and PEM
+  armour lines) are skipped: matching them would block ordinary code. Marked as a
+  shortcut in the code.

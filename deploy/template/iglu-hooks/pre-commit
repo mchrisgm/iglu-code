@@ -17,12 +17,13 @@
 #
 # git commit --no-verify and git push --no-verify skip all of it, which is
 # why push protection on the git host and the CI checks are the hard
-# controls. IGLU_CODE_QUALITY and IGLU_HOOKS_SPOOL move the folders, for
+# controls. IGLU_CODE_QUALITY, IGLU_SCAN and IGLU_HOOKS_SPOOL move the folders, for
 # tests; a user who sets them gains nothing --no-verify doesn't give.
 set -u
 
 dir=${IGLU_CODE_QUALITY:-/etc/iglu/code-quality}
 spool=${IGLU_HOOKS_SPOOL:-/var/spool/iglu-hooks}
+scan=${IGLU_SCAN:-/run/iglu/scan}
 hook=$(basename "$0")
 
 # scan_secrets runs gitleaks with the given arguments and the firm's rules;
@@ -30,8 +31,12 @@ hook=$(basename "$0")
 scan_secrets() {
 	smode=$(cat "$dir/secret-mode" 2>/dev/null || echo off)
 	[ "$smode" = off ] && return 0
+	# With personal secrets, the agent's config for this user adds their
+	# values to the firm's rules (spec §12.10); only they can read it.
+	config=$dir/gitleaks.toml
+	[ -r "$scan/gitleaks.toml" ] && config=$scan/gitleaks.toml
 	report=$(mktemp) || return 0
-	gitleaks git "$@" --verbose --redact --no-banner --log-level error --config "$dir/gitleaks.toml" \
+	gitleaks git "$@" --verbose --redact --no-banner --log-level error --config "$config" \
 		--report-format json --report-path "$report" --exit-code 3 >&2
 	found=$?
 	if [ $found -ne 3 ]; then

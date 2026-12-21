@@ -19,6 +19,12 @@ id, a description, a regular expression in Go syntax and, optionally, keywords (
 that must be on the line before the expression is tried, which keeps scans fast). Iglu sends the
 rules to every running igloo as a gitleaks config that extends the built-in one.
 
+Each person's own secrets (Profile → My secrets) are flagged too: the agent writes a gitleaks
+config that adds one rule per value (`personal-secret-<name>`) to the firm's, in
+`/run/iglu/scan`, on tmpfs and readable only by `dev`, and the hooks use it when it is there.
+Values shorter than 8 characters are not matched, nor lines shorter than 20 in a file secret,
+since they would flag ordinary code.
+
 ## How it runs
 
 The template installs gitleaks and a root-owned hook folder set as the system-wide
