@@ -2604,6 +2604,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/pending-users/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite people from a CSV file, with a validation preview.
+         * @description Spec §4.2. A header row names the columns: `email` (required),
+         *     `groups` and `roles` (names, separated by semicolons), `persona`,
+         *     `active_from` (YYYY-MM-DD), `expires_at` (YYYY-MM-DD or a date-time),
+         *     `github_login`, `welcome_note` and `note`. At most 500 people.
+         *     Without `apply` nothing changes: each row says whether it would be
+         *     invited, or why not. With `apply`, every row must pass, or 422
+         *     `invalid_rows` and nobody is invited. Each row is checked as
+         *     `createPendingUser` checks one invitation; a file that gives roles
+         *     goes through change approval as a whole.
+         */
+        post: operations["importPendingUsers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/pending-users/{pending}": {
         parameters: {
             query?: never;
@@ -7795,6 +7823,20 @@ export interface components {
             permissions?: string[];
             /** @description The ids of the roles it inherits from. */
             parents?: string[];
+        };
+        PendingImportRow: {
+            line: number;
+            email: string;
+            /** @enum {string} */
+            status: "ok" | "error";
+            /** @description Why the row cannot be invited. */
+            message?: string;
+            /** @description The column at fault, when one is. */
+            field?: string;
+            groups: string[];
+            roles: string[];
+            /** @description After `apply`, what the directory said (found, not_found, failed). */
+            lookup?: string;
         };
         PendingMember: {
             /** Format: uuid */
@@ -13612,6 +13654,56 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    importPendingUsers: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    csv: string;
+                    apply?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The rows, checked, and how many were invited. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rows: components["schemas"]["PendingImportRow"][];
+                        invited: number;
+                    };
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };

@@ -8090,3 +8090,18 @@ Slice 9g.
   `members`; the screen shows them as "Not signed in yet".
 - The invite form gives roles only for the whole organisation; scoped roles go through
   the API (`shortcut:` in `pendingView.ts`).
+
+## D-462: Invitation import is checked whole, then applied row by row (§4.2)
+
+- CSV with a header row; columns `email, groups, roles, persona, active_from,
+  expires_at, github_login, welcome_note, note`; groups and roles by name, `;`-separated.
+  Unknown columns, a missing email column, ragged rows and more than 500 rows refuse the
+  file; parse errors quote only the line number, never the input.
+- Without `apply` each row gets every check `createPendingUser` makes except the
+  directory lookup, plus duplicates within the file. With `apply` any failing row
+  refuses the whole file (`invalid_rows`), as the group member import does.
+- A file with any role, or any groups while membership approval is on, is one change
+  request. Roles from a file hold for the whole organisation.
+- Rows are invited one by one after the check (`shortcut:` in the handler): a row that
+  fails in between, because someone signed in meanwhile, is reported in its row while
+  the rows before it stay invited; one transaction would hold the directory lookups.

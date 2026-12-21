@@ -1,8 +1,10 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 )
@@ -139,6 +141,13 @@ func TestAnInvitationGivingARoleWaitsForApproval(t *testing.T) {
 	}
 	if list, _ := s.pending.List(t.Context()); len(list) != 0 {
 		t.Fatalf("the proposal stored %d invitations before approval", len(list))
+	}
+	csv := `{"csv":"email,roles\nadm-kim@firm.example,viewer\n","apply":true}`
+	if rec := propose(s, http.MethodPost, "/api/admin/pending-users/import", csv, "Kim joins the platform team", carol); rec.Code != http.StatusAccepted {
+		t.Errorf("an import that gives a role = %d %s", rec.Code, rec.Body)
+	}
+	if rec := propose(s, http.MethodPost, "/api/admin/pending-users/import", strings.Replace(csv, "true", "false", 1), "", carol); rec.Code != http.StatusOK {
+		t.Errorf("checking that import = %d %s", rec.Code, rec.Body)
 	}
 	if rec := propose(s, http.MethodPost, "/api/admin/pending-users", `{"email":"tess@firm.example"}`, "", carol); rec.Code != http.StatusCreated {
 		t.Errorf("an invitation with no role = %d %s", rec.Code, rec.Body)
@@ -295,5 +304,49 @@ func TestGroupOwnersInviteIntoTheirGroup(t *testing.T) {
 	both := `{"email":"pete@firm.example","groups":[{"group_id":"` + research + `"},{"group_id":"` + trading + `"}]}`
 	if rec := send(s, http.MethodPost, "/api/admin/pending-users", both, carol); rec.Code != http.StatusForbidden || decode[Error](t, rec).Error != "barrier" {
 		t.Errorf("both sides at once = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Spec §4.2: a CSV import is checked row by row first, and invites either
+// everyone or nobody.
+func TestInvitationsAreImportedFromCSV(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	if rec := send(s, http.MethodPost, "/api/admin/groups", fmt.Sprintf(`{"name":"Analysts","owners":[%q]}`, userID(t, pool, "Carol Clark")), carol); rec.Code != http.StatusCreated {
+		t.Fatal(rec.Body)
+	}
+	body := func(csv string, apply bool) string {
+		b, _ := json.Marshal(map[string]any{"csv": csv, "apply": apply})
+		return string(b)
+	}
+	const path = "/api/admin/pending-users/import"
+	bad := "email,groups,roles,active_from\nsam@firm.example,analysts,,2099-01-06\ncarol@firm.example,,,\nx@firm.example,Nobody,,\ny@firm.example,,viewer,soon\nSAM@firm.example,,,\n"
+	rec := send(s, http.MethodPost, path, body(bad, false), carol)
+	rows := decode[ImportPendingUsers200JSONResponse](t, rec).Rows
+	var got []string
+	for _, r := range rows {
+		got = append(got, fmt.Sprintf("%d %s %s", r.Line, r.Status, deref(r.Field)))
+	}
+	if want := []string{"2 ok ", "3 error email", "4 error groups", "5 error active_from", "6 error email"}; rec.Code != http.StatusOK || fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("checked %v, want %v (%s)", got, want, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, path, body(bad, true), carol); rec.Code != http.StatusUnprocessableEntity || decode[Error](t, rec).Error != "invalid_rows" {
+		t.Errorf("apply with bad rows = %d %s", rec.Code, rec.Body)
+	}
+	if list, _ := s.pending.List(t.Context()); len(list) != 0 {
+		t.Fatalf("a refused import invited %d", len(list))
+	}
+	if rec := send(s, http.MethodPost, path, body("name\nx", false), carol); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("a broken file = %d %s", rec.Code, rec.Body)
+	}
+	good := "email,groups,persona,expires_at\nsam@firm.example,Analysts,analyst,2099-06-30\ntess@firm.example,,,\n"
+	rec = send(s, http.MethodPost, path, body(good, true), carol)
+	out := decode[ImportPendingUsers200JSONResponse](t, rec)
+	if rec.Code != http.StatusOK || out.Invited != 2 || deref(out.Rows[0].Lookup) != "found" || deref(out.Rows[1].Lookup) != "not_found" {
+		t.Fatalf("apply = %d %s", rec.Code, rec.Body)
+	}
+	sam, _, _ := s.pending.OpenFor(t.Context(), "sam@firm.example")
+	if sam.ExpiresAt == nil || sam.ExpiresAt.Format(time.RFC3339) != "2099-06-30T23:59:59Z" || len(sam.Groups) != 1 || sam.Persona != "analyst" {
+		t.Errorf("Sam = %+v", sam)
 	}
 }

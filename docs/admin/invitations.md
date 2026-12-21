@@ -28,6 +28,23 @@ the start date and the last lookup. An open invitation can be edited, looked up 
 or revoked, and **Copy invite message** gives a ready-to-paste note with Iglu's address,
 how to sign in and the welcome note. Iglu sends no email.
 
+## Importing a CSV file
+
+**Import CSV** on the Invitations page (`POST /api/admin/pending-users/import`) takes a
+header row and one person per row, at most 500. Columns: `email` (required), `groups`
+and `roles` (names, separated by semicolons; roles hold for the whole organisation),
+`persona`, `active_from` (YYYY-MM-DD), `expires_at` (YYYY-MM-DD, the end of that day
+UTC, or a date and time), `github_login`, `welcome_note` and `note`.
+
+```csv
+email,groups,persona,active_from
+jane.doe@firm.example,Analysts;Research,analyst,2027-01-06
+```
+
+**Check** shows each row as ready or what to fix, and changes nothing. Iglu invites the
+people only when every row passes; a file that gives roles goes through change approval
+as a whole.
+
 ## The directory lookup
 
 When you save, Iglu looks the email up in Entra (by sign-in name, mail and proxy

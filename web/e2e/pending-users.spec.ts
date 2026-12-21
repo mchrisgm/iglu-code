@@ -90,3 +90,26 @@ test('someone who signs in before their start date sees when it starts', async (
   await check(page)
   await shot(page, 'access-starts', project)
 })
+
+test('an admin imports invitations from a CSV file after checking them', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const stamp = `${project}-${Date.now()}`
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/users/pending')
+  await page.getByRole('button', { name: 'Import CSV' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Import invitations' })
+  const csv = dialog.getByRole('textbox', { name: 'CSV' })
+  await csv.fill(`email,groups,active_from\ncsv-a-${stamp}@firm.example,Analysts,2099-01-06\ncsv-b-${stamp}@firm.example,Nobody,\n`)
+  await dialog.getByRole('button', { name: 'Check' }).click()
+  await expect(dialog.getByRole('status')).toContainText('1 of 2 rows need fixing')
+  await expect(dialog.getByRole('list', { name: 'Rows' })).toContainText('There is no group called Nobody.')
+  await expect(dialog.getByRole('button', { name: 'Invite 2 people' })).toBeDisabled()
+  await check(page)
+  await shot(page, 'pending-import', project)
+  await csv.fill(`email,groups,active_from\ncsv-a-${stamp}@firm.example,Analysts,2099-01-06\ncsv-b-${stamp}@firm.example,,\n`)
+  await dialog.getByRole('button', { name: 'Check' }).click()
+  await expect(dialog.getByRole('status')).toContainText('All 2 can be invited')
+  await dialog.getByRole('button', { name: 'Invite 2 people' }).click()
+  await expect(page.getByText('Invited 2 people.')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Invitations' })).toContainText(`csv-b-${stamp}@firm.example`)
+})

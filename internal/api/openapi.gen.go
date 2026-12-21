@@ -1896,6 +1896,24 @@ func (e PackageRegistryAuth) Valid() bool {
 	}
 }
 
+// Defines values for PendingImportRowStatus.
+const (
+	PendingImportRowStatusError PendingImportRowStatus = "error"
+	PendingImportRowStatusOk    PendingImportRowStatus = "ok"
+)
+
+// Valid indicates whether the value is a known member of the PendingImportRowStatus enum.
+func (e PendingImportRowStatus) Valid() bool {
+	switch e {
+	case PendingImportRowStatusError:
+		return true
+	case PendingImportRowStatusOk:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PendingUserLookup.
 const (
 	PendingUserLookupEmpty    PendingUserLookup = ""
@@ -6588,6 +6606,27 @@ type PendingAccessRequest struct {
 	Value  any                `json:"value"`
 }
 
+// PendingImportRow defines model for PendingImportRow.
+type PendingImportRow struct {
+	Email string `json:"email"`
+
+	// Field The column at fault, when one is.
+	Field  *string  `json:"field,omitempty"`
+	Groups []string `json:"groups"`
+	Line   int      `json:"line"`
+
+	// Lookup After `apply`, what the directory said (found, not_found, failed).
+	Lookup *string `json:"lookup,omitempty"`
+
+	// Message Why the row cannot be invited.
+	Message *string                `json:"message,omitempty"`
+	Roles   []string               `json:"roles"`
+	Status  PendingImportRowStatus `json:"status"`
+}
+
+// PendingImportRowStatus defines model for PendingImportRow.Status.
+type PendingImportRowStatus string
+
 // PendingMember defines model for PendingMember.
 type PendingMember struct {
 	ActiveFrom *openapi_types.Date `json:"active_from,omitempty"`
@@ -9249,6 +9288,28 @@ type CreatePendingUserParams struct {
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
 
+// ImportPendingUsersJSONBody defines body for ImportPendingUsers for application/json ContentType.
+type ImportPendingUsersJSONBody struct {
+	Apply *bool  `json:"apply,omitempty"`
+	Csv   string `json:"csv"`
+}
+
+// ImportPendingUsersParams defines parameters for ImportPendingUsers.
+type ImportPendingUsersParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
 // ChangePendingUserJSONBody defines body for ChangePendingUser for application/json ContentType.
 type ChangePendingUserJSONBody struct {
 	ActiveFrom *openapi_types.Date `json:"active_from,omitempty"`
@@ -10263,6 +10324,9 @@ type ChangePackageRegistryJSONRequestBody ChangePackageRegistryJSONBody
 // CreatePendingUserJSONRequestBody defines body for CreatePendingUser for application/json ContentType.
 type CreatePendingUserJSONRequestBody = PendingUserDraft
 
+// ImportPendingUsersJSONRequestBody defines body for ImportPendingUsers for application/json ContentType.
+type ImportPendingUsersJSONRequestBody ImportPendingUsersJSONBody
+
 // ChangePendingUserJSONRequestBody defines body for ChangePendingUser for application/json ContentType.
 type ChangePendingUserJSONRequestBody ChangePendingUserJSONBody
 
@@ -10850,6 +10914,9 @@ type ServerInterface interface {
 	// CreatePendingUser Set someone up before their first sign-in.
 	// (POST /api/admin/pending-users)
 	CreatePendingUser(w http.ResponseWriter, r *http.Request, params CreatePendingUserParams)
+	// ImportPendingUsers Invite people from a CSV file, with a validation preview.
+	// (POST /api/admin/pending-users/import)
+	ImportPendingUsers(w http.ResponseWriter, r *http.Request, params ImportPendingUsersParams)
 	// RevokePendingUser Revoke an open invitation.
 	// (DELETE /api/admin/pending-users/{pending})
 	RevokePendingUser(w http.ResponseWriter, r *http.Request, pending PendingID)
@@ -17071,6 +17138,66 @@ func (siw *ServerInterfaceWrapper) CreatePendingUser(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ImportPendingUsers operation middleware
+func (siw *ServerInterfaceWrapper) ImportPendingUsers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ImportPendingUsersParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportPendingUsers(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RevokePendingUser operation middleware
 func (siw *ServerInterfaceWrapper) RevokePendingUser(w http.ResponseWriter, r *http.Request) {
 
@@ -22919,6 +23046,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/groups/{group}/pending-members", wrapper.InvitePendingMember)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/pending-users", wrapper.ListPendingUsers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/pending-users", wrapper.CreatePendingUser)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/pending-users/import", wrapper.ImportPendingUsers)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/pending-users/{pending}", wrapper.RevokePendingUser)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/pending-users/{pending}", wrapper.GetPendingUser)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/pending-users/{pending}", wrapper.ChangePendingUser)
@@ -34469,6 +34597,88 @@ func (response CreatePendingUser409JSONResponse) VisitCreatePendingUserResponse(
 type CreatePendingUser422JSONResponse Error
 
 func (response CreatePendingUser422JSONResponse) VisitCreatePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportPendingUsersRequestObject struct {
+	Params ImportPendingUsersParams
+	Body   *ImportPendingUsersJSONRequestBody
+}
+
+type ImportPendingUsersResponseObject interface {
+	VisitImportPendingUsersResponse(w http.ResponseWriter) error
+}
+
+type ImportPendingUsers200JSONResponse struct {
+	Invited int                `json:"invited"`
+	Rows    []PendingImportRow `json:"rows"`
+}
+
+func (response ImportPendingUsers200JSONResponse) VisitImportPendingUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportPendingUsers202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ImportPendingUsers202JSONResponse) VisitImportPendingUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportPendingUsers401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ImportPendingUsers401JSONResponse) VisitImportPendingUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportPendingUsers403JSONResponse Error
+
+func (response ImportPendingUsers403JSONResponse) VisitImportPendingUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportPendingUsers422JSONResponse Error
+
+func (response ImportPendingUsers422JSONResponse) VisitImportPendingUsersResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -47462,6 +47672,9 @@ type StrictServerInterface interface {
 	// CreatePendingUser Set someone up before their first sign-in.
 	// (POST /api/admin/pending-users)
 	CreatePendingUser(ctx context.Context, request CreatePendingUserRequestObject) (CreatePendingUserResponseObject, error)
+	// ImportPendingUsers Invite people from a CSV file, with a validation preview.
+	// (POST /api/admin/pending-users/import)
+	ImportPendingUsers(ctx context.Context, request ImportPendingUsersRequestObject) (ImportPendingUsersResponseObject, error)
 	// RevokePendingUser Revoke an open invitation.
 	// (DELETE /api/admin/pending-users/{pending})
 	RevokePendingUser(ctx context.Context, request RevokePendingUserRequestObject) (RevokePendingUserResponseObject, error)
@@ -52098,6 +52311,39 @@ func (sh *strictHandler) CreatePendingUser(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreatePendingUserResponseObject); ok {
 		if err := validResponse.VisitCreatePendingUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ImportPendingUsers operation middleware
+func (sh *strictHandler) ImportPendingUsers(w http.ResponseWriter, r *http.Request, params ImportPendingUsersParams) {
+	var request ImportPendingUsersRequestObject
+
+	request.Params = params
+
+	var body ImportPendingUsersJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportPendingUsers(ctx, request.(ImportPendingUsersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportPendingUsers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportPendingUsersResponseObject); ok {
+		if err := validResponse.VisitImportPendingUsersResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

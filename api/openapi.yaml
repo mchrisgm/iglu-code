@@ -3890,6 +3890,60 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/pending-users/import:
+    post:
+      operationId: importPendingUsers
+      summary: Invite people from a CSV file, with a validation preview.
+      description: |
+        Spec §4.2. A header row names the columns: `email` (required),
+        `groups` and `roles` (names, separated by semicolons), `persona`,
+        `active_from` (YYYY-MM-DD), `expires_at` (YYYY-MM-DD or a date-time),
+        `github_login`, `welcome_note` and `note`. At most 500 people.
+        Without `apply` nothing changes: each row says whether it would be
+        invited, or why not. With `apply`, every row must pass, or 422
+        `invalid_rows` and nobody is invited. Each row is checked as
+        `createPendingUser` checks one invitation; a file that gives roles
+        goes through change approval as a whole.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [csv]
+              properties:
+                csv:
+                  type: string
+                  maxLength: 1048576
+                apply:
+                  type: boolean
+      responses:
+        "200":
+          description: The rows, checked, and how many were invited.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows, invited]
+                properties:
+                  rows:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PendingImportRow"
+                  invited:
+                    type: integer
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/pending-users/{pending}:
     get:
       operationId: getPendingUser
@@ -13297,6 +13351,34 @@ components:
           items:
             type: string
             format: uuid
+    PendingImportRow:
+      type: object
+      required: [line, email, status, groups, roles]
+      properties:
+        line:
+          type: integer
+        email:
+          type: string
+        status:
+          type: string
+          enum: [ok, error]
+        message:
+          type: string
+          description: Why the row cannot be invited.
+        field:
+          type: string
+          description: The column at fault, when one is.
+        groups:
+          type: array
+          items:
+            type: string
+        roles:
+          type: array
+          items:
+            type: string
+        lookup:
+          type: string
+          description: After `apply`, what the directory said (found, not_found, failed).
     PendingMember:
       type: object
       required: [id, email, display_name]

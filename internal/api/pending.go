@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -464,4 +465,169 @@ func (s *Server) inviteInto(ctx context.Context, user string, held roles.Permiss
 	}
 	s.record(ctx, pendingEvent("pending_user.change", p))
 	return p, nil
+}
+
+func (r refused) VisitImportPendingUsersResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// ImportPendingUsers checks, then invites, the people in a CSV file (spec
+// §4.2): every row as one invitation is checked, and with apply either
+// every row is invited or none.
+func (s *Server) ImportPendingUsers(ctx context.Context, request ImportPendingUsersRequestObject) (ImportPendingUsersResponseObject, error) {
+	session, held, err := s.actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := pending.ParseCSV(request.Body.Csv)
+	if r, ok := pendingRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	drafts, rows, err := s.importRows(ctx, session.UserID, held, parsed)
+	if err != nil {
+		return nil, err
+	}
+	out := ImportPendingUsers200JSONResponse{Rows: rows}
+	if !deref(request.Body.Apply) {
+		return out, nil
+	}
+	for _, row := range rows {
+		if row.Status == PendingImportRowStatusError {
+			return refused{status: http.StatusUnprocessableEntity, body: Error{Error: "invalid_rows",
+				Message: fmt.Sprintf("Line %d: %s Fix the file and check it again; nobody was invited.", row.Line, deref(row.Message))}}, nil
+		}
+	}
+	// shortcut: each row is its own transaction, so a row that fails after the
+	// check (someone signed in meanwhile) leaves the rows before it invited;
+	// the answer says which. One transaction needs the lookups outside it.
+	for i, d := range drafts {
+		p, err := s.invite(ctx, session.UserID, held, d)
+		if problem, ok := pendingRefusal(err); ok {
+			out.Rows[i].Status, out.Rows[i].Message = PendingImportRowStatusError, &problem.body.Message
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out.Rows[i].Lookup = &p.LookupResult
+		out.Invited++
+	}
+	return out, nil
+}
+
+// importRows turns parsed rows into invitations, naming groups and roles
+// by name, and checks each one without changing anything.
+func (s *Server) importRows(ctx context.Context, user string, held roles.Permissions, parsed []pending.CSVRow) ([]pending.Draft, []PendingImportRow, error) {
+	groupList, err := s.groups.List(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	groupIDs := map[string]string{}
+	for _, g := range groupList {
+		groupIDs[strings.ToLower(g.Name)] = g.ID
+	}
+	roleList, err := s.roles.Roles(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	roleIDs := map[string]string{}
+	for _, r := range roleList {
+		roleIDs[strings.ToLower(r.Role.Name)] = r.ID
+	}
+	global, _ := json.Marshal(roles.Scope{Type: "global"}) // a struct of strings always marshals
+	seen := map[string]int{}
+	drafts := make([]pending.Draft, len(parsed))
+	rows := make([]PendingImportRow, len(parsed))
+	for i, c := range parsed {
+		row := PendingImportRow{Line: c.Line, Email: c.Email, Status: PendingImportRowStatusOk, Groups: c.Groups, Roles: c.Roles}
+		if row.Groups == nil {
+			row.Groups = []string{}
+		}
+		if row.Roles == nil {
+			row.Roles = []string{}
+		}
+		fail := func(field, message string) {
+			row.Status, row.Field, row.Message = PendingImportRowStatusError, &field, &message
+		}
+		d := pending.Draft{Email: c.Email, GitHubLogin: c.GitHubLogin, Persona: c.Persona, WelcomeNote: c.WelcomeNote, Note: c.Note}
+		for _, name := range c.Groups {
+			id, ok := groupIDs[strings.ToLower(name)]
+			if !ok {
+				fail("groups", "There is no group called "+name+".")
+				break
+			}
+			d.Groups = append(d.Groups, pending.Membership{GroupID: id})
+		}
+		for _, name := range c.Roles {
+			id, ok := roleIDs[strings.ToLower(name)]
+			if !ok && row.Status == PendingImportRowStatusOk {
+				fail("roles", "There is no role called "+name+".")
+			}
+			d.Roles = append(d.Roles, pending.Role{RoleID: id, Scope: global})
+		}
+		if c.ActiveFrom != "" {
+			t, err := time.Parse(time.DateOnly, c.ActiveFrom)
+			if err != nil && row.Status == PendingImportRowStatusOk {
+				fail("active_from", "Write the start date as YYYY-MM-DD.")
+			}
+			d.ActiveFrom = &t
+		}
+		if c.ExpiresAt != "" {
+			t, err := time.Parse(time.RFC3339, c.ExpiresAt)
+			if err != nil {
+				// A bare date ends at the end of that day, UTC.
+				t, err = time.Parse(time.DateOnly, c.ExpiresAt)
+				t = t.Add(24*time.Hour - time.Second)
+			}
+			if err != nil && row.Status == PendingImportRowStatusOk {
+				fail("expires_at", "Write the end as YYYY-MM-DD or a date and time.")
+			}
+			d.ExpiresAt = &t
+		}
+		if row.Status == PendingImportRowStatusOk {
+			if problem := s.importCheck(ctx, user, held, d, seen, c.Line); problem != nil {
+				if problem.Code == "internal" {
+					return nil, nil, errors.New(problem.Message)
+				}
+				fail(problem.Field, problem.Message)
+			}
+		}
+		drafts[i], rows[i] = d, row
+	}
+	return drafts, rows, nil
+}
+
+// importCheck is every check invite makes but the directory lookup, plus
+// the file's own duplicates. A Problem with code "internal" is a failure.
+func (s *Server) importCheck(ctx context.Context, user string, held roles.Permissions, d pending.Draft, seen map[string]int, line int) *pending.Problem {
+	internal := func(err error) *pending.Problem { return &pending.Problem{Code: "internal", Message: err.Error()} }
+	checked, err := s.pending.Check(d)
+	var p *pending.Problem
+	if errors.As(err, &p) {
+		return p
+	}
+	if err != nil {
+		return internal(err)
+	}
+	if first, twice := seen[checked.Email]; twice {
+		return &pending.Problem{Code: "invalid", Field: "email", Message: fmt.Sprintf("This email is also on line %d.", first)}
+	}
+	seen[checked.Email] = line
+	if refusal, err := s.checkInvite(ctx, user, held, d); err != nil {
+		return internal(err)
+	} else if refusal != nil {
+		return refusal
+	}
+	if taken, err := s.pending.UserWithEmail(ctx, checked.Email); err != nil {
+		return internal(err)
+	} else if taken {
+		return pending.ErrSignedIn
+	}
+	if _, open, err := s.pending.OpenFor(ctx, checked.Email); err != nil {
+		return internal(err)
+	} else if open {
+		return &pending.Problem{Code: "taken", Field: "email", Message: "This email already has an open invitation. Edit that one instead."}
+	}
+	return nil
 }

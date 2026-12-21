@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Group, type Me, type PendingUser, type Role } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { ImportInvitations } from './PendingImport'
 import { dayText, directoryBadge, inviteBodyOf, inviteDraftOf, inviteMessage, statusText, type InviteDraft } from './pendingView'
 import './shell.css'
 import { StepUp } from './StepUp'
@@ -18,6 +19,8 @@ const noAccess = <ErrorState title="You don’t have access to invitations">Sett
 
 /** Admin → Users → Invitations: people set up before their first sign-in (spec §4.2). */
 export function PendingUsers() {
+  const [importing, setImporting] = useState(false)
+  const [done, setDone] = useState<string>()
   const loaded = useLoad(() => getJSON<{ pending_users: PendingUser[] }>(path))
   return (
     <main className="page">
@@ -27,12 +30,30 @@ export function PendingUsers() {
       <div className="page__section-header">
         <h1>Invitations</h1>
         <div className="page__actions">
+          <Button onClick={() => setImporting(true)} data-tour="pending-import">
+            Import CSV
+          </Button>
           <Link to="/admin/users/pending/new" className="btn btn--primary" data-tour="pending-new">
             Invite someone
           </Link>
         </div>
       </div>
       <p className="page__hint">People set up by email before they first sign in. Their groups and roles are waiting for them, and their first sign-in claims the invitation.</p>
+      {done && (
+        <p className="notice" role="status">
+          {done}
+        </p>
+      )}
+      {importing && (
+        <ImportInvitations
+          onClose={() => setImporting(false)}
+          onInvited={(text) => {
+            setImporting(false)
+            setDone(text)
+            loaded.retry()
+          }}
+        />
+      )}
       {loaded.status === 'loading' && <Skeleton label="Loading invitations" lines={6} />}
       {loaded.status === 'error' &&
         (loaded.error.status === 403 ? (

@@ -145,6 +145,7 @@ export type CodeQualityBlockCount = components['schemas']['CodeQualityBlockCount
 export type AIProvider = components['schemas']['AIProvider']
 export type PendingUser = components['schemas']['PendingUser']
 export type PendingMember = components['schemas']['PendingMember']
+export type PendingImportRow = components['schemas']['PendingImportRow']
 export type AIUsage = components['schemas']['AIUsage']
 export type PackageFile = components['schemas']['PackageFile']
 export type PackageRegistry = components['schemas']['PackageRegistry']

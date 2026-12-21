@@ -18,6 +18,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -119,6 +120,7 @@ var governedOperations = map[string]governedOp{
 	// Members are in scope only with admins.membership_changes_need_approval.
 	"AddGroupMembers":     {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
 	"InvitePendingMember": {kind: "pending_user", when: membershipNeedsApproval},
+	"ImportPendingUsers":  {kind: "pending_user", when: importNeedsApproval},
 	"ImportGroupMembers":  {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
 	"RemoveGroupMember":   {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
 
@@ -314,6 +316,29 @@ func invitationNeedsApproval(ctx context.Context, s *Server, path string, body [
 		return false, nil
 	}
 	return membershipNeedsApproval(ctx, s, path, body)
+}
+
+// importNeedsApproval governs an applied invitation import as one: when a
+// row gives a role, or any groups while membership approval is on (spec
+// §4.2). A check without apply changes nothing.
+func importNeedsApproval(ctx context.Context, s *Server, target string, body []byte) (bool, error) {
+	var b struct {
+		CSV   string `json:"csv"`
+		Apply bool   `json:"apply"`
+	}
+	if json.Unmarshal(body, &b) != nil || !b.Apply {
+		return false, nil
+	}
+	rows, err := pending.ParseCSV(b.CSV)
+	if err != nil {
+		return false, nil //nolint:nilerr // the handler refuses the file itself
+	}
+	for _, r := range rows {
+		if len(r.Roles) > 0 {
+			return true, nil
+		}
+	}
+	return membershipNeedsApproval(ctx, s, target, body)
 }
 
 func membershipNeedsApproval(_ context.Context, s *Server, _ string, _ []byte) (bool, error) {
