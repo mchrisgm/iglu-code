@@ -11,6 +11,11 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Capacity and admission control (§12.9): a new or starting igloo waits in one queue when
+  the cluster has committed its CPU, memory or disk limit or the global running cap, with
+  priority groups first. Admin → Capacity shows the gauges, trend, a 14-day forecast, the
+  queue (move to front, take out), the biggest users and idle igloos, and the new-igloo
+  dialog says whether an igloo would wait.
 - Pooled team quotas: admins and group owners cap a group's running cores, memory, igloos,
   disk and GPUs, counted over the group and every group below it, through change approval.
 - Information barriers (§5.9): compliance defines barriers between two sides of

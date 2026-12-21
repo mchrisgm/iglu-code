@@ -734,8 +734,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				// Requests waiting for capacity get in as it frees (spec §5.8, §12.9).
 				go monitor.Every(ctx, "admission", 15*time.Second, nil, iglooRecords.AdmitWaiting)
 				// The cluster's size and what igloos take of it, every minute (spec §12.9).
+				sampled := storage
+				if cfg.mock && sampled == "" {
+					sampled = proxmox.FakeStorage // mock mode sets no storage; the fake's disks live here
+				}
 				go monitor.Every(ctx, "capacity-samples", time.Minute, nil, func(ctx context.Context) error {
-					return room.Sample(ctx, pve.Resources, storage, time.Now())
+					return room.Sample(ctx, pve.Resources, sampled, time.Now())
 				})
 				provisioner.Run(ctx)
 				monitor.Every(ctx, "reconciler", time.Minute, reconciler.Woken(), reconciler.Pass)

@@ -7122,3 +7122,16 @@ Slice 9g.
   scrape from the sampled nodes and the live commitment, so the shipped Grafana panels
   and `IgluDiskCeiling` now have data.
 
+
+## D-244: The capacity page and the dialog's estimate (§12.9)
+
+- **Admin → Capacity** sits beside Live under the same permission, `ops.live.view`,
+  since both show the cluster as it runs. Queue actions show only on rows whose
+  `can_manage` is true.
+- **Range** is a select (24 h, 7 d, 30 d) that reloads the report; the charts draw
+  committed and in-use on one scale whose top is the admission limit.
+- **The dialog's estimate** is asked 300 ms after the last change to cores, memory or
+  disk, as the settings check is. It shows nothing when the igloo would start, and a
+  failed estimate shows nothing either: create checks again and queues it anyway.
+- **Mock mode** sets no igloo storage, so the sampler reads the fake's
+  snapshot-capable storage (`local-zfs`, 2 TiB) instead; the page then has every gauge.
