@@ -193,9 +193,11 @@ type MountRequest struct {
 // Flows is conntrack_flush: the established flows from an igloo to a target
 // that a removed firewall rule no longer allows (spec §8.6). Protocol and
 // Port narrow it to one service; both empty means every flow to Target.
+// With Target empty too it is every flow the igloo started, for a network
+// cut (spec §15.1).
 type Flows struct {
 	Igloo  string `json:"igloo_ip"`
-	Target string `json:"target_ip"`
+	Target string `json:"target_ip,omitempty"`
 	// Protocol is tcp or udp, and is needed with Port.
 	Protocol string `json:"protocol,omitempty"`
 	Port     int    `json:"port,omitempty"`

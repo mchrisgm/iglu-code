@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
@@ -27,6 +29,8 @@ func TestQuarantineCutsClearsSnapshotsHoldsAndReleasesToSaved(t *testing.T) {
 		return h
 	}
 	before := tokenHash()
+	node := hostapi.NewFake()
+	f.Drives = &datasources.Drives{Hosts: node.Hosts()}
 
 	ig, err := f.Quarantine(ctx, id.String(), "Beaconing to a known C2 host", true, by)
 	if err != nil {
@@ -41,6 +45,9 @@ func TestQuarantineCutsClearsSnapshotsHoldsAndReleasesToSaved(t *testing.T) {
 	}
 	if len(d.secrets) != 1 || len(d.secrets[0].Secrets) != 0 {
 		t.Errorf("the agent was not told to drop its secrets: %+v", d.secrets)
+	}
+	if fl := node.Flushed(); len(fl) != 1 || fl[0].Igloo == "" || fl[0] != (hostapi.Flows{Igloo: fl[0].Igloo}) {
+		t.Errorf("the open connections were not all ended: %+v", fl)
 	}
 	if len(q.Snapshots) != 2 || !strings.HasPrefix(q.Snapshots[0], "forensic-") || !strings.HasSuffix(q.Snapshots[1], "-stopped") {
 		t.Errorf("snapshots %v", q.Snapshots)

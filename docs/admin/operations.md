@@ -55,6 +55,10 @@ After a stop:
 - **Each owner is told** with a notice they cannot mute. It does not include your reason.
 - **The audit log** has one `ops.emergency_stop` event, and each igloo's own record
   (`igloo.park`, `igloo.hard_stop`, `igloo.stop` or `igloo.network_cut`) names the stop.
+- **A network cut also ends open connections.** The node's `iglu-hostd` removes the
+  igloo's connections from the node's table, so a session opened before the cut stops
+  too. Without `iglu-hostd` on the node, new connections are refused but open ones
+  last until they end. Open editor and terminal windows close within 30 seconds.
 - **A network cut lasts** until you press **Restore network** on the stop, with a reason
   (`ops.emergency_stop_restore`). The reconciler puts each igloo's normal firewall back
   within a minute.
@@ -63,7 +67,8 @@ After a stop:
 
 When the web UI is down, run the stop on the Iglu host. It uses the database and
 Proxmox directly, and needs `IGLU_DATABASE_URL`, `IGLU_ENC_KEYS` and
-`IGLU_PVE_TOKEN_SECRET`, as the server does:
+`IGLU_PVE_TOKEN_SECRET`, as the server does. Give it the server's `IGLU_HOSTD_*`
+variables too, or a network cut run from here leaves open connections up:
 
 ```sh
 iglu-admin emergency-stop --scope all --mode hard_stop --reason "Ransomware on a laptop"
@@ -85,7 +90,8 @@ Quarantine takes an igloo out of use while security looks at it. Security, helpd
 (**Quarantine** in the drawer), or every igloo of one person from **Operations →
 Quarantine a person's igloos**. A reason is required. In order, Iglu:
 
-1. cuts its network to everything but Iglu's agent, and refuses its egress;
+1. cuts its network to everything but Iglu's agent, refuses its egress and ends the
+   connections it already has open (needs [iglu-hostd](iglu-hostd.md) on its node);
 2. empties its secrets from tmpfs;
 3. takes a `forensic-<time>` save point while it runs, and, if you ticked the box,
    stops it and takes a second one;

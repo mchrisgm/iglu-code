@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/ops"
@@ -30,6 +32,9 @@ scope stays on until it is lifted in Admin → Operations.
   --mode    save_and_stop, hard_stop or network_cut
   --reason  why, for the audit log
   --yes     do not ask for the typed confirmation
+
+With IGLU_HOSTD_NODES, IGLU_HOSTD_CA, IGLU_HOSTD_CERT and IGLU_HOSTD_KEY set, as
+on the server, it also ends the cut igloos' open connections.
 
 Without --yes it says what the stop reaches and asks for the same phrase as the web
 UI (STOP ALL, the tag, the one target's name, or STOP <n> GROUPS) on stdin.
@@ -118,6 +123,21 @@ func emergencyStop(ctx context.Context, args []string, getenv func(string) strin
 	if records.Internal, err = netip.ParseAddr(internal); err != nil {
 		say(stderr, "network.iglu_internal_ip: %v", err)
 		return 1
+	}
+	// With the server's iglu-hostd settings, a stop also ends open connections
+	// and unmounts drives, as it does from the web.
+	if list := getenv("IGLU_HOSTD_NODES"); list != "" {
+		nodes, err := hostapi.ParseNodes(list)
+		if err != nil {
+			say(stderr, "IGLU_HOSTD_NODES: %v", err)
+			return 1
+		}
+		cas, pair, err := hostapi.LoadTLS(getenv("IGLU_HOSTD_CA"), getenv("IGLU_HOSTD_CERT"), getenv("IGLU_HOSTD_KEY"))
+		if err != nil {
+			say(stderr, "IGLU_HOSTD_CA, IGLU_HOSTD_CERT, IGLU_HOSTD_KEY: %v", err)
+			return 1
+		}
+		records.Drives = &datasources.Drives{Hosts: hostapi.Dial(nodes, cas, pair)}
 	}
 	controls := ops.New(pool)
 	controls.Audit, controls.Halt, controls.Notices = log, records.Halt, notify.New(pool)

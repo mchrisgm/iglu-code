@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -130,7 +132,8 @@ func (s *Service) haltStray(ctx context.Context, ig Igloo, mode string, by audit
 
 // cutNetwork marks the igloo's network cut and, if its container exists,
 // replaces its firewall with the cut one at once: only Iglu reaches the agent
-// and the igloo reaches nothing. It keeps running. The mark makes the
+// and the igloo reaches nothing. It then ends the connections the igloo
+// already has open, which the firewall alone lets carry on. It keeps running. The mark makes the
 // reconciler keep the cut, and a start bring it back.
 func (s *Service) cutNetwork(ctx context.Context, id string, by audit.Event) error {
 	ig, err := s.Get(ctx, id)
@@ -157,6 +160,30 @@ func (s *Service) cutNetwork(ctx context.Context, id string, by audit.Event) err
 	}
 	if _, err := network.Apply(ctx, s.pve, ig.Node, int(ig.Vmid.Int32), network.Cut(network.Config{Internal: s.Internal}, ig.ID)); err != nil {
 		return fmt.Errorf("the firewall was not cut: %w", err)
+	}
+	return s.endFlows(ctx, ig)
+}
+
+// endFlows has the node's iglu-hostd forget every connection the igloo
+// started (spec §15.1 conntrack_flush). A node without one cannot: its open
+// connections last until they end by themselves, which is logged.
+func (s *Service) endFlows(ctx context.Context, ig Igloo) error {
+	if ig.Ip == nil {
+		return nil
+	}
+	err := hostapi.ErrNoHelper
+	if s.Drives != nil {
+		var host hostapi.Host
+		if host, err = s.Drives.Hosts.For(ig.Node); err == nil {
+			err = host.FlushFlows(ctx, hostapi.Flows{Igloo: ig.Ip.String()})
+		}
+	}
+	if errors.Is(err, hostapi.ErrNoHelper) {
+		slog.WarnContext(ctx, "a cut igloo's open connections were not ended: its node has no iglu-hostd", "event", "igloo.flush_skipped", "igloo_id", ig.ID.String(), "node", ig.Node)
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("its open connections were not ended: %w", err)
 	}
 	return nil
 }
