@@ -221,3 +221,31 @@ func TestStepsAndScoresFollowTheEntitlements(t *testing.T) {
 		t.Error("offered with no igloos allowed")
 	}
 }
+
+// A step waits for an audited action by name; a renamed or misspelt action
+// would leave it waiting for ever.
+func TestEveryActivityActionIsWritten(t *testing.T) {
+	var src []byte
+	for _, pattern := range []string{"../api/*.go", "../igloos/*.go", "../hosting/*.go"} {
+		files, err := filepath.Glob(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range files {
+			if !strings.HasSuffix(name, "_test.go") {
+				b, err := os.ReadFile(name) //nolint:gosec // test reads the repository
+				if err != nil {
+					t.Fatal(err)
+				}
+				src = append(src, b...)
+			}
+		}
+	}
+	for action := range activityEvents {
+		// Igloo actions are written as "igloo." and the action's name.
+		verb, igloo := strings.CutPrefix(action, "igloo.")
+		if !strings.Contains(string(src), `"`+action+`"`) && !(igloo && strings.Contains(string(src), `name: "`+verb+`"`)) {
+			t.Errorf("no code writes the audit action %q", action)
+		}
+	}
+}
