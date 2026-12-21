@@ -204,13 +204,25 @@ func TestTheSigningKeyComesFromKeyVaultWhenNamed(t *testing.T) {
 	if _, err := e.Keys.Current(ctx); err == nil {
 		t.Fatal("a named key with no vault was used")
 	}
-	e.Keys.Vault = secrets.Fake{ref: base64.StdEncoding.EncodeToString(seed), "short": "c2hvcnQ="}
+	e.Keys.Vault = secrets.Fake{ref: base64.StdEncoding.EncodeToString(seed), "short": "c2hvcnQ=",
+		"other": base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{8}, 32))}
 	bundle, m, err := e.Export(ctx, Selection{Kinds: []string{"policies"}}, "yaml", Person{Name: "Carol"}, nil)
 	if err != nil || m.Signature.KeyID != want {
 		t.Fatalf("signed with %q, %v; want the vault's key %q", m.Signature.KeyID, err, want)
 	}
 	if _, _, signed, err := Read(bundle); err != nil || !signed {
 		t.Fatalf("read back: signed %v, %v", signed, err)
+	}
+	if v, _, err := e.Inspect(ctx, bundle); err != nil || v.Signature.Status != "trusted" {
+		t.Fatalf("the vault's own bundle = %+v, %v", v.Signature, err)
+	}
+	ref = "gone" // the vault cannot be read: not ours to say, but no failure
+	if v, _, err := e.Inspect(ctx, bundle); err != nil || v.Signature.Status != "foreign" {
+		t.Fatalf("with the vault unreadable = %+v, %v", v.Signature, err)
+	}
+	ref = "other"
+	if v, _, err := e.Inspect(ctx, bundle); err != nil || v.Signature.Status != "foreign" {
+		t.Fatalf("signed by another key = %+v, %v", v.Signature, err)
 	}
 	ref = "short"
 	if _, err := e.Keys.Current(ctx); err == nil || strings.Contains(err.Error(), "c2hvcnQ") {
