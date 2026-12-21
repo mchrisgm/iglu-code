@@ -295,11 +295,6 @@ func (s *Service) people(ctx context.Context, now time.Time, r *Report) error {
 	return nil
 }
 
-// ErasePerson deletes a person's account in q's transaction. Their
-// identities, sessions, memberships, notifications and data key go with it
-// (the data key is what crypto-shreds their audit entries, which then show a
-// former user); role assignments, which name them by text, are deleted
-// here.
 // unstage deletes the staged files of a person's download requests, which
 // erasing the person deletes (D-507).
 func (s *Service) unstage(ctx context.Context, id pgtype.UUID) error {
@@ -318,6 +313,11 @@ func (s *Service) unstage(ctx context.Context, id pgtype.UUID) error {
 	return nil
 }
 
+// ErasePerson deletes a person's account in q's transaction. Their
+// identities, sessions, memberships, notifications and data key go with it
+// (the data key is what crypto-shreds their audit entries, which then show a
+// former user); role assignments, which name them by text, are deleted
+// here.
 func ErasePerson(ctx context.Context, q *store.Queries, id pgtype.UUID) error {
 	if err := q.DeletePersonRoleAssignments(ctx, id.String()); err != nil {
 		return err
