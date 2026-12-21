@@ -5465,6 +5465,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/downloads/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A folder of the igloo's work folder, for the Downloads panel.
+         * @description Only the igloo's owner, when its downloads are `approval` or `on`
+         *     (spec §16.2). Read through the agent with the same confinement as the
+         *     file viewer: the work folder and nothing outside it, links listed and
+         *     never followed. 409 `download_off` or `not_running`, 502 when the agent
+         *     does not answer.
+         */
+        get: operations["listDownloadFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks to download files from the igloo's work folder.
+         * @description Only the igloo's owner (spec §16.2). The agent stages the files (1 to
+         *     20) into the download staging store, Iglu records their SHA-256, size
+         *     and type from their content, runs the checks and either approves the
+         *     request at once or sends it to the approvers. 409 `download_off`,
+         *     `not_running` or `unavailable` (no staging store); 422 with
+         *     `details.field` when the files or the reason are refused, or when a
+         *     check blocks a file (`details.blocked`).
+         */
+        post: operations["createDownloadRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own download requests, newest first. */
+        get: operations["listMyDownloads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads/{download}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One download request.
+         * @description For its requester and its approvers; 404 for anyone else.
+         */
+        get: operations["getDownloadRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/sites": {
         parameters: {
             query?: never;
@@ -7952,6 +8039,59 @@ export interface components {
             /** @description A JSON object; `{}` when left out. */
             prettierrc?: string;
         };
+        DownloadFile: {
+            /** @description Relative to the igloo's work folder. */
+            path: string;
+            /** Format: int64 */
+            size: number;
+            sha256: string;
+            /** @description Sniffed from the content, never the extension. */
+            mime: string;
+        };
+        DownloadFinding: {
+            file: string;
+            /** @description A gitleaks rule id, or `pattern:<id>` for a DLP library pattern. */
+            rule: string;
+            /** @description 1-based. */
+            line: number;
+            /** @description The matched text with all but its first and last characters hidden. */
+            masked: string;
+        };
+        DownloadRequest: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            igloo_id: string;
+            igloo_name: string;
+            /** Format: uuid */
+            requester_id: string;
+            requester_name: string;
+            justification: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected" | "expired";
+            files: components["schemas"]["DownloadFile"][];
+            /** Format: int64 */
+            total_bytes: number;
+            findings: components["schemas"]["DownloadFinding"][];
+            approvals_needed: number;
+            auto_approved: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When a pending request expires without a decision.
+             */
+            expires_at: string;
+            /** Format: date-time */
+            decided_at?: string;
+            /**
+             * Format: date-time
+             * @description Once approved, until when the download link works.
+             */
+            link_expires_at?: string;
+            /** @description Once approved, how many more times the link works. */
+            uses_left?: number;
+        };
         /** @description A named regular expression of the DLP library that download approval scans text with (spec §16.1). */
         DLPPattern: {
             id: string;
@@ -8847,6 +8987,7 @@ export interface components {
         ChangeRequestId: string;
         SiteId: string;
         IglooId: string;
+        DownloadId: string;
         SavePointName: string;
         /**
          * @description Any value up to 255 printable ASCII characters, new for each action
@@ -17330,6 +17471,119 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             502: components["responses"]["Error"];
+        };
+    };
+    listDownloadFiles: {
+        parameters: {
+            query?: {
+                /** @description Relative to the work folder; empty for the folder itself. */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The folder. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooFolder"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    createDownloadRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Files relative to the work folder. */
+                    paths: string[];
+                    justification?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request as stored. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    listMyDownloads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 200 requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        requests: components["schemas"]["DownloadRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getDownloadRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                download: components["parameters"]["DownloadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listIglooSites: {

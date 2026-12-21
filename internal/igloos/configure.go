@@ -54,6 +54,8 @@ type Agent interface {
 	Rotate(ctx context.Context, creds agentapi.Credentials) error
 	// Files and File read the dev user's home for the viewer (§15.2).
 	Files(ctx context.Context, path string) (agentapi.Listing, error)
+	WorkFiles(ctx context.Context, path string) (agentapi.Listing, error)
+	StageFiles(ctx context.Context, req agentapi.StageRequest) (io.ReadCloser, error)
 	File(ctx context.Context, path string) (agentapi.FileContent, error)
 	// ListeningPorts and ApplySites serve hosted sites (spec §24.1, §24.2).
 	ListeningPorts(ctx context.Context) (agentapi.Ports, error)

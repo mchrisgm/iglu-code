@@ -111,6 +111,8 @@ type Config struct {
 	CodeQuality *codequality.Profiles
 	// DLPPatterns reads and changes the DLP pattern library (§16.1).
 	DLPPatterns *downloads.Patterns
+	// Downloads runs download requests (§16.2).
+	Downloads *downloads.Service
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
 	// Changes keeps change requests (spec §13.1). Nil means governed
@@ -196,6 +198,7 @@ type Server struct {
 	profiles       *packages.Profiles
 	codeQuality    *codequality.Profiles
 	dlpPatterns    *downloads.Patterns
+	downloads      *downloads.Service
 	runtimes       *runtimes.Service
 	overrides      *overrides.Service
 	changes        *changes.Service
@@ -261,6 +264,7 @@ func New(cfg Config) *Server {
 		profiles:       cfg.Profiles,
 		codeQuality:    cfg.CodeQuality,
 		dlpPatterns:    cfg.DLPPatterns,
+		downloads:      cfg.Downloads,
 		runtimes:       cfg.Runtimes,
 		overrides:      cfg.Overrides,
 		changes:        cfg.Changes,

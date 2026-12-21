@@ -76,6 +76,14 @@ func (d *dialled) Files(context.Context, string) (agentapi.Listing, error) {
 	return agentapi.Listing{}, nil
 }
 
+func (d *dialled) WorkFiles(ctx context.Context, path string) (agentapi.Listing, error) {
+	return agentapi.Fake{}.WorkFiles(ctx, path)
+}
+
+func (d *dialled) StageFiles(ctx context.Context, req agentapi.StageRequest) (io.ReadCloser, error) {
+	return agentapi.Fake{}.StageFiles(ctx, req)
+}
+
 func (d *dialled) File(context.Context, string) (agentapi.FileContent, error) {
 	return agentapi.FileContent{}, nil
 }

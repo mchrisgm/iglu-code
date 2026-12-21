@@ -504,6 +504,30 @@ func (e ChangeRequestStatus) Valid() bool {
 	}
 }
 
+// Defines values for DownloadRequestStatus.
+const (
+	DownloadRequestStatusApproved DownloadRequestStatus = "approved"
+	DownloadRequestStatusExpired  DownloadRequestStatus = "expired"
+	DownloadRequestStatusPending  DownloadRequestStatus = "pending"
+	DownloadRequestStatusRejected DownloadRequestStatus = "rejected"
+)
+
+// Valid indicates whether the value is a known member of the DownloadRequestStatus enum.
+func (e DownloadRequestStatus) Valid() bool {
+	switch e {
+	case DownloadRequestStatusApproved:
+		return true
+	case DownloadRequestStatusExpired:
+		return true
+	case DownloadRequestStatusPending:
+		return true
+	case DownloadRequestStatusRejected:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EmergencyStopMode.
 const (
 	EmergencyStopModeHardStop    EmergencyStopMode = "hard_stop"
@@ -3527,6 +3551,61 @@ type DiskUsage struct {
 	RestBytes int64 `json:"restBytes"`
 }
 
+// DownloadFile defines model for DownloadFile.
+type DownloadFile struct {
+	// Mime Sniffed from the content, never the extension.
+	Mime string `json:"mime"`
+
+	// Path Relative to the igloo's work folder.
+	Path   string `json:"path"`
+	Sha256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+// DownloadFinding defines model for DownloadFinding.
+type DownloadFinding struct {
+	File string `json:"file"`
+
+	// Line 1-based.
+	Line int `json:"line"`
+
+	// Masked The matched text with all but its first and last characters hidden.
+	Masked string `json:"masked"`
+
+	// Rule A gitleaks rule id, or `pattern:<id>` for a DLP library pattern.
+	Rule string `json:"rule"`
+}
+
+// DownloadRequest defines model for DownloadRequest.
+type DownloadRequest struct {
+	ApprovalsNeeded int        `json:"approvals_needed"`
+	AutoApproved    bool       `json:"auto_approved"`
+	CreatedAt       time.Time  `json:"created_at"`
+	DecidedAt       *time.Time `json:"decided_at,omitempty"`
+
+	// ExpiresAt When a pending request expires without a decision.
+	ExpiresAt     time.Time          `json:"expires_at"`
+	Files         []DownloadFile     `json:"files"`
+	Findings      []DownloadFinding  `json:"findings"`
+	Id            openapi_types.UUID `json:"id"`
+	IglooId       openapi_types.UUID `json:"igloo_id"`
+	IglooName     string             `json:"igloo_name"`
+	Justification string             `json:"justification"`
+
+	// LinkExpiresAt Once approved, until when the download link works.
+	LinkExpiresAt *time.Time            `json:"link_expires_at,omitempty"`
+	RequesterId   openapi_types.UUID    `json:"requester_id"`
+	RequesterName string                `json:"requester_name"`
+	Status        DownloadRequestStatus `json:"status"`
+	TotalBytes    int64                 `json:"total_bytes"`
+
+	// UsesLeft Once approved, how many more times the link works.
+	UsesLeft *int `json:"uses_left,omitempty"`
+}
+
+// DownloadRequestStatus defines model for DownloadRequest.Status.
+type DownloadRequestStatus string
+
 // EffectivePermission defines model for EffectivePermission.
 type EffectivePermission struct {
 	// From The names of the roles that hold the permission as their own: this role, or roles it inherits from.
@@ -6099,6 +6178,9 @@ type ChangeReason = string
 // ChangeRequestId defines model for ChangeRequestId.
 type ChangeRequestId = openapi_types.UUID
 
+// DownloadId defines model for DownloadId.
+type DownloadId = openapi_types.UUID
+
 // ExportFormat defines model for ExportFormat.
 type ExportFormat string
 
@@ -7789,6 +7871,20 @@ type CloneIntoIglooParams struct {
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
 }
 
+// CreateDownloadRequestJSONBody defines body for CreateDownloadRequest for application/json ContentType.
+type CreateDownloadRequestJSONBody struct {
+	Justification *string `json:"justification,omitempty"`
+
+	// Paths Files relative to the work folder.
+	Paths []string `json:"paths"`
+}
+
+// ListDownloadFilesParams defines parameters for ListDownloadFiles.
+type ListDownloadFilesParams struct {
+	// Path Relative to the work folder; empty for the folder itself.
+	Path *string `form:"path,omitempty" json:"path,omitempty"`
+}
+
 // ExportIglooSettingsParams defines parameters for ExportIglooSettings.
 type ExportIglooSettingsParams struct {
 	Format *ExportIglooSettingsParamsFormat `form:"format,omitempty" json:"format,omitempty"`
@@ -8292,6 +8388,9 @@ type EditIglooSettingsJSONRequestBody EditIglooSettingsJSONBody
 
 // CloneIntoIglooJSONRequestBody defines body for CloneIntoIgloo for application/json ContentType.
 type CloneIntoIglooJSONRequestBody = CloneRequest
+
+// CreateDownloadRequestJSONRequestBody defines body for CreateDownloadRequest for application/json ContentType.
+type CreateDownloadRequestJSONRequestBody CreateDownloadRequestJSONBody
 
 // FinishIglooJSONRequestBody defines body for FinishIgloo for application/json ContentType.
 type FinishIglooJSONRequestBody FinishIglooJSONBody
@@ -8943,6 +9042,12 @@ type ServerInterface interface {
 	// ListAdminWarnings What the admin area should warn about.
 	// (GET /api/admin/warnings)
 	ListAdminWarnings(w http.ResponseWriter, r *http.Request)
+	// ListMyDownloads The caller's own download requests, newest first.
+	// (GET /api/downloads)
+	ListMyDownloads(w http.ResponseWriter, r *http.Request)
+	// GetDownloadRequest One download request.
+	// (GET /api/downloads/{download})
+	GetDownloadRequest(w http.ResponseWriter, r *http.Request, download DownloadId)
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(w http.ResponseWriter, r *http.Request)
@@ -8982,6 +9087,12 @@ type ServerInterface interface {
 	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
 	// (GET /api/igloos/{id}/disk-usage)
 	GetIglooDiskUsage(w http.ResponseWriter, r *http.Request, id IglooId)
+	// CreateDownloadRequest Asks to download files from the igloo's work folder.
+	// (POST /api/igloos/{id}/downloads)
+	CreateDownloadRequest(w http.ResponseWriter, r *http.Request, id IglooId)
+	// ListDownloadFiles A folder of the igloo's work folder, for the Downloads panel.
+	// (GET /api/igloos/{id}/downloads/files)
+	ListDownloadFiles(w http.ResponseWriter, r *http.Request, id IglooId, params ListDownloadFilesParams)
 	// ExportIglooSettings Export an igloo's configuration as YAML.
 	// (GET /api/igloos/{id}/export-settings)
 	ExportIglooSettings(w http.ResponseWriter, r *http.Request, id IglooId, params ExportIglooSettingsParams)
@@ -16622,6 +16733,46 @@ func (siw *ServerInterfaceWrapper) ListAdminWarnings(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListMyDownloads operation middleware
+func (siw *ServerInterfaceWrapper) ListMyDownloads(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyDownloads(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDownloadRequest operation middleware
+func (siw *ServerInterfaceWrapper) GetDownloadRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "download" -------------
+	var download DownloadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "download", r.PathValue("download"), &download, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "download", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDownloadRequest(w, r, download)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetEntitlements operation middleware
 func (siw *ServerInterfaceWrapper) GetEntitlements(w http.ResponseWriter, r *http.Request) {
 
@@ -16979,6 +17130,74 @@ func (siw *ServerInterfaceWrapper) GetIglooDiskUsage(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetIglooDiskUsage(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDownloadRequest operation middleware
+func (siw *ServerInterfaceWrapper) CreateDownloadRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDownloadRequest(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDownloadFiles operation middleware
+func (siw *ServerInterfaceWrapper) ListDownloadFiles(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDownloadFilesParams
+
+	// ------------- Optional query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDownloadFiles(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19676,6 +19895,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/status/components/{component}/override", wrapper.ClearStatusOverride)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/status/components/{component}/override", wrapper.SetStatusOverride)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/ports", wrapper.ListIglooPorts)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/downloads/files", wrapper.ListDownloadFiles)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/downloads", wrapper.CreateDownloadRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads", wrapper.ListMyDownloads)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}", wrapper.GetDownloadRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.ListIglooSites)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.CreateIglooSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/sites/audience", wrapper.ListSiteAudienceCandidates)
@@ -35166,6 +35389,93 @@ func (response ListAdminWarnings403JSONResponse) VisitListAdminWarningsResponse(
 	return err
 }
 
+type ListMyDownloadsRequestObject struct {
+}
+
+type ListMyDownloadsResponseObject interface {
+	VisitListMyDownloadsResponse(w http.ResponseWriter) error
+}
+
+type ListMyDownloads200JSONResponse struct {
+	Requests []DownloadRequest `json:"requests"`
+}
+
+func (response ListMyDownloads200JSONResponse) VisitListMyDownloadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyDownloads401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListMyDownloads401JSONResponse) VisitListMyDownloadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadRequestRequestObject struct {
+	Download DownloadId `json:"download"`
+}
+
+type GetDownloadRequestResponseObject interface {
+	VisitGetDownloadRequestResponse(w http.ResponseWriter) error
+}
+
+type GetDownloadRequest200JSONResponse DownloadRequest
+
+func (response GetDownloadRequest200JSONResponse) VisitGetDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadRequest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDownloadRequest401JSONResponse) VisitGetDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadRequest404JSONResponse Error
+
+func (response GetDownloadRequest404JSONResponse) VisitGetDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetEntitlementsRequestObject struct {
 }
 
@@ -36033,6 +36343,206 @@ func (response GetIglooDiskUsage404JSONResponse) VisitGetIglooDiskUsageResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownloadRequestRequestObject struct {
+	Id   IglooId `json:"id"`
+	Body *CreateDownloadRequestJSONRequestBody
+}
+
+type CreateDownloadRequestResponseObject interface {
+	VisitCreateDownloadRequestResponse(w http.ResponseWriter) error
+}
+
+type CreateDownloadRequest201JSONResponse DownloadRequest
+
+func (response CreateDownloadRequest201JSONResponse) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownloadRequest400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateDownloadRequest400JSONResponse) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownloadRequest401JSONResponse Error
+
+func (response CreateDownloadRequest401JSONResponse) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownloadRequest404JSONResponse Error
+
+func (response CreateDownloadRequest404JSONResponse) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownloadRequest409JSONResponse Error
+
+func (response CreateDownloadRequest409JSONResponse) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownloadRequest422JSONResponse Error
+
+func (response CreateDownloadRequest422JSONResponse) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownloadRequest502JSONResponse Error
+
+func (response CreateDownloadRequest502JSONResponse) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadFilesRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params ListDownloadFilesParams
+}
+
+type ListDownloadFilesResponseObject interface {
+	VisitListDownloadFilesResponse(w http.ResponseWriter) error
+}
+
+type ListDownloadFiles200JSONResponse IglooFolder
+
+func (response ListDownloadFiles200JSONResponse) VisitListDownloadFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadFiles400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListDownloadFiles400JSONResponse) VisitListDownloadFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadFiles401JSONResponse Error
+
+func (response ListDownloadFiles401JSONResponse) VisitListDownloadFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadFiles404JSONResponse Error
+
+func (response ListDownloadFiles404JSONResponse) VisitListDownloadFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadFiles409JSONResponse Error
+
+func (response ListDownloadFiles409JSONResponse) VisitListDownloadFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadFiles502JSONResponse Error
+
+func (response ListDownloadFiles502JSONResponse) VisitListDownloadFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -41640,6 +42150,12 @@ type StrictServerInterface interface {
 	// ListAdminWarnings What the admin area should warn about.
 	// (GET /api/admin/warnings)
 	ListAdminWarnings(ctx context.Context, request ListAdminWarningsRequestObject) (ListAdminWarningsResponseObject, error)
+	// ListMyDownloads The caller's own download requests, newest first.
+	// (GET /api/downloads)
+	ListMyDownloads(ctx context.Context, request ListMyDownloadsRequestObject) (ListMyDownloadsResponseObject, error)
+	// GetDownloadRequest One download request.
+	// (GET /api/downloads/{download})
+	GetDownloadRequest(ctx context.Context, request GetDownloadRequestRequestObject) (GetDownloadRequestResponseObject, error)
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(ctx context.Context, request GetEntitlementsRequestObject) (GetEntitlementsResponseObject, error)
@@ -41679,6 +42195,12 @@ type StrictServerInterface interface {
 	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
 	// (GET /api/igloos/{id}/disk-usage)
 	GetIglooDiskUsage(ctx context.Context, request GetIglooDiskUsageRequestObject) (GetIglooDiskUsageResponseObject, error)
+	// CreateDownloadRequest Asks to download files from the igloo's work folder.
+	// (POST /api/igloos/{id}/downloads)
+	CreateDownloadRequest(ctx context.Context, request CreateDownloadRequestRequestObject) (CreateDownloadRequestResponseObject, error)
+	// ListDownloadFiles A folder of the igloo's work folder, for the Downloads panel.
+	// (GET /api/igloos/{id}/downloads/files)
+	ListDownloadFiles(ctx context.Context, request ListDownloadFilesRequestObject) (ListDownloadFilesResponseObject, error)
 	// ExportIglooSettings Export an igloo's configuration as YAML.
 	// (GET /api/igloos/{id}/export-settings)
 	ExportIglooSettings(ctx context.Context, request ExportIglooSettingsRequestObject) (ExportIglooSettingsResponseObject, error)
@@ -47566,6 +48088,56 @@ func (sh *strictHandler) ListAdminWarnings(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// ListMyDownloads operation middleware
+func (sh *strictHandler) ListMyDownloads(w http.ResponseWriter, r *http.Request) {
+	var request ListMyDownloadsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyDownloads(ctx, request.(ListMyDownloadsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyDownloads")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyDownloadsResponseObject); ok {
+		if err := validResponse.VisitListMyDownloadsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDownloadRequest operation middleware
+func (sh *strictHandler) GetDownloadRequest(w http.ResponseWriter, r *http.Request, download DownloadId) {
+	var request GetDownloadRequestRequestObject
+
+	request.Download = download
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDownloadRequest(ctx, request.(GetDownloadRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDownloadRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDownloadRequestResponseObject); ok {
+		if err := validResponse.VisitGetDownloadRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetEntitlements operation middleware
 func (sh *strictHandler) GetEntitlements(w http.ResponseWriter, r *http.Request) {
 	var request GetEntitlementsRequestObject
@@ -47918,6 +48490,66 @@ func (sh *strictHandler) GetIglooDiskUsage(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetIglooDiskUsageResponseObject); ok {
 		if err := validResponse.VisitGetIglooDiskUsageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateDownloadRequest operation middleware
+func (sh *strictHandler) CreateDownloadRequest(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request CreateDownloadRequestRequestObject
+
+	request.Id = id
+
+	var body CreateDownloadRequestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateDownloadRequest(ctx, request.(CreateDownloadRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDownloadRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDownloadRequestResponseObject); ok {
+		if err := validResponse.VisitCreateDownloadRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDownloadFiles operation middleware
+func (sh *strictHandler) ListDownloadFiles(w http.ResponseWriter, r *http.Request, id IglooId, params ListDownloadFilesParams) {
+	var request ListDownloadFilesRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDownloadFiles(ctx, request.(ListDownloadFilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDownloadFiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDownloadFilesResponseObject); ok {
+		if err := validResponse.VisitListDownloadFilesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

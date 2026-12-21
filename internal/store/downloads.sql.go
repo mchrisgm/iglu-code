@@ -7,6 +7,8 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const dLPPattern = `-- name: DLPPattern :one
@@ -60,6 +62,97 @@ func (q *Queries) DLPPatterns(ctx context.Context) ([]DlpPattern, error) {
 	return items, nil
 }
 
+const downloadRequest = `-- name: DownloadRequest :one
+SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, u.display_name AS requester_name
+FROM download_requests r JOIN users u ON u.id = r.requester_id WHERE r.id = $1
+`
+
+type DownloadRequestRow struct {
+	DownloadRequest DownloadRequest
+	RequesterName   string
+}
+
+func (q *Queries) DownloadRequest(ctx context.Context, id pgtype.UUID) (DownloadRequestRow, error) {
+	row := q.db.QueryRow(ctx, downloadRequest, id)
+	var i DownloadRequestRow
+	err := row.Scan(
+		&i.DownloadRequest.ID,
+		&i.DownloadRequest.IglooID,
+		&i.DownloadRequest.IglooName,
+		&i.DownloadRequest.RequesterID,
+		&i.DownloadRequest.Justification,
+		&i.DownloadRequest.Status,
+		&i.DownloadRequest.Files,
+		&i.DownloadRequest.TotalBytes,
+		&i.DownloadRequest.Checks,
+		&i.DownloadRequest.Rules,
+		&i.DownloadRequest.GroupIds,
+		&i.DownloadRequest.ApprovalsNeeded,
+		&i.DownloadRequest.AutoApproved,
+		&i.DownloadRequest.CreatedAt,
+		&i.DownloadRequest.ExpiresAt,
+		&i.DownloadRequest.DecidedAt,
+		&i.DownloadRequest.LinkExpiresAt,
+		&i.DownloadRequest.UsesLeft,
+		&i.DownloadRequest.Staged,
+		&i.RequesterName,
+	)
+	return i, err
+}
+
+const downloadRequestsOf = `-- name: DownloadRequestsOf :many
+SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, u.display_name AS requester_name
+FROM download_requests r JOIN users u ON u.id = r.requester_id
+WHERE r.requester_id = $1 ORDER BY r.created_at DESC LIMIT 200
+`
+
+type DownloadRequestsOfRow struct {
+	DownloadRequest DownloadRequest
+	RequesterName   string
+}
+
+// A person's own requests, newest first.
+func (q *Queries) DownloadRequestsOf(ctx context.Context, requesterID pgtype.UUID) ([]DownloadRequestsOfRow, error) {
+	rows, err := q.db.Query(ctx, downloadRequestsOf, requesterID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DownloadRequestsOfRow
+	for rows.Next() {
+		var i DownloadRequestsOfRow
+		if err := rows.Scan(
+			&i.DownloadRequest.ID,
+			&i.DownloadRequest.IglooID,
+			&i.DownloadRequest.IglooName,
+			&i.DownloadRequest.RequesterID,
+			&i.DownloadRequest.Justification,
+			&i.DownloadRequest.Status,
+			&i.DownloadRequest.Files,
+			&i.DownloadRequest.TotalBytes,
+			&i.DownloadRequest.Checks,
+			&i.DownloadRequest.Rules,
+			&i.DownloadRequest.GroupIds,
+			&i.DownloadRequest.ApprovalsNeeded,
+			&i.DownloadRequest.AutoApproved,
+			&i.DownloadRequest.CreatedAt,
+			&i.DownloadRequest.ExpiresAt,
+			&i.DownloadRequest.DecidedAt,
+			&i.DownloadRequest.LinkExpiresAt,
+			&i.DownloadRequest.UsesLeft,
+			&i.DownloadRequest.Staged,
+			&i.RequesterName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertDLPPattern = `-- name: InsertDLPPattern :one
 INSERT INTO dlp_patterns (id, name, description, regex)
 VALUES ($1, $2, $3, $4)
@@ -83,6 +176,69 @@ func (q *Queries) InsertDLPPattern(ctx context.Context, arg InsertDLPPatternPara
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const insertDownloadRequest = `-- name: InsertDownloadRequest :one
+INSERT INTO download_requests (id, igloo_id, igloo_name, requester_id, justification, files, total_bytes, checks, rules,
+    group_ids, approvals_needed, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,
+    $10, $11, $12)
+RETURNING id, igloo_id, igloo_name, requester_id, justification, status, files, total_bytes, checks, rules, group_ids, approvals_needed, auto_approved, created_at, expires_at, decided_at, link_expires_at, uses_left, staged
+`
+
+type InsertDownloadRequestParams struct {
+	ID              pgtype.UUID
+	IglooID         pgtype.UUID
+	IglooName       string
+	RequesterID     pgtype.UUID
+	Justification   string
+	Files           []byte
+	TotalBytes      int64
+	Checks          []byte
+	Rules           []byte
+	GroupIds        []pgtype.UUID
+	ApprovalsNeeded int32
+	ExpiresAt       pgtype.Timestamptz
+}
+
+func (q *Queries) InsertDownloadRequest(ctx context.Context, arg InsertDownloadRequestParams) (DownloadRequest, error) {
+	row := q.db.QueryRow(ctx, insertDownloadRequest,
+		arg.ID,
+		arg.IglooID,
+		arg.IglooName,
+		arg.RequesterID,
+		arg.Justification,
+		arg.Files,
+		arg.TotalBytes,
+		arg.Checks,
+		arg.Rules,
+		arg.GroupIds,
+		arg.ApprovalsNeeded,
+		arg.ExpiresAt,
+	)
+	var i DownloadRequest
+	err := row.Scan(
+		&i.ID,
+		&i.IglooID,
+		&i.IglooName,
+		&i.RequesterID,
+		&i.Justification,
+		&i.Status,
+		&i.Files,
+		&i.TotalBytes,
+		&i.Checks,
+		&i.Rules,
+		&i.GroupIds,
+		&i.ApprovalsNeeded,
+		&i.AutoApproved,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.DecidedAt,
+		&i.LinkExpiresAt,
+		&i.UsesLeft,
+		&i.Staged,
+	)
+	return i, err
 }
 
 const updateDLPPattern = `-- name: UpdateDLPPattern :one

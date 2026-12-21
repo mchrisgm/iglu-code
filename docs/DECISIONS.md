@@ -7401,3 +7401,25 @@ Slice 9g.
   admin writes; an expression that does not compile or that matches empty text is refused.
 - Seeded with two common examples, ISIN (`isin`) and card-like numbers (`card-number`),
   which no policy uses until an admin names them.
+
+## D-501: Download requests are staged per file, named by position (§16.2)
+
+- Only the igloo's owner asks, through `/api/igloos/{id}/downloads`; the panel lists the
+  work folder through the agent's `GET /files?root=work`, an `os.Root` at
+  `/home/dev/work`, so a link inside it can never reach the rest of the home (the same
+  confinement as §12.14). The agent's `POST /downloads/stage` sends 1 to 20 regular
+  files as a tar and refuses links, folders and anything over the request's cap.
+- The cap on one transfer is `max_file_mb` times the number of files; each file's own
+  size is a check (D-502).
+- Iglu writes the tar into `IGLU_DOWNLOAD_STAGING_PATH/<request id>/<n>`, one file per
+  chosen path, named by its position, so no name from the igloo ever reaches a host
+  path. The folder is 0700 and the files 0600. Like forensic bundles, the store must sit
+  on an encrypted volume (§18); the files are not sealed again by Iglu.
+- SHA-256 and size are taken while writing, and the MIME type from the first 512 bytes
+  (`http.DetectContentType`), never the extension.
+- Several files are zipped when downloaded, not when staged, so each file keeps its own
+  hash and checks and nothing is stored twice.
+- Staging runs inside the submit request.
+- Request rows hold metadata only (paths, sizes, hashes, types, findings, decisions) and
+  have no foreign key to the igloo, so they outlive it beside the audit log (§16.2
+  step 8). `download.request` is audited with the same metadata.

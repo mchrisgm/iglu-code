@@ -977,6 +977,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Profiles:        packages.NewProfiles(pool),
 		CodeQuality:     codequality.NewProfiles(pool),
 		DLPPatterns:     downloads.NewPatterns(pool),
+		Downloads:       downloads.New(pool, stagingDir(cfg.mock, os.Getenv), requestTTL(os.Getenv)),
 		Runtimes:        catalogue,
 		Overrides:       overrides.New(pool),
 		Changes:         changeRequests,
@@ -1158,6 +1159,25 @@ func signingKeys(pool *pgxpool.Pool, ring *keyring.Keyring, config *settings.Ser
 		return ref
 	}
 	return keys
+}
+
+// stagingDir is the download staging store (spec §16.2):
+// IGLU_DOWNLOAD_STAGING_PATH, or in mock mode a folder in the temporary
+// directory. Unset otherwise, download requests are refused.
+func stagingDir(mock bool, getenv func(string) string) string {
+	if dir := getenv("IGLU_DOWNLOAD_STAGING_PATH"); dir != "" || !mock {
+		return dir
+	}
+	return filepath.Join(os.TempDir(), "iglu-downloads")
+}
+
+// requestTTL is how long a download request waits for a decision:
+// IGLU_DOWNLOAD_REQUEST_TTL_HOURS, 72 by default (spec §16.2 step 9).
+func requestTTL(getenv func(string) string) time.Duration {
+	if h, err := strconv.Atoi(getenv("IGLU_DOWNLOAD_REQUEST_TTL_HOURS")); err == nil && h > 0 {
+		return time.Duration(h) * time.Hour
+	}
+	return 72 * time.Hour
 }
 
 // forensicDir is where forensic bundles go (spec §15.2): IGLU_FORENSIC_EXPORT_PATH,

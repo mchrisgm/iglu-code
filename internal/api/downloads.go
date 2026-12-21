@@ -1,0 +1,210 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+)
+
+var (
+	noDownload      = refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "There is no such download request."}}
+	notSignedIn     = refused{status: http.StatusUnauthorized, body: Error(unauthenticated)}
+	agentUnanswered = refused{status: http.StatusBadGateway, body: Error{Error: "agent_unavailable", Message: "The igloo's agent did not answer. Try again in a moment."}}
+	notRunning      = refused{status: http.StatusConflict, body: Error{Error: "not_running", Message: "Start the igloo to download files from it."}}
+)
+
+// downloadIgloo is the caller's own igloo whose downloads are not off
+// (spec §16.2: the owner asks, through the Downloads panel only).
+func (s *Server) downloadIgloo(ctx context.Context, id string) (igloos.Igloo, *refused, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return igloos.Igloo{}, &notSignedIn, nil
+	}
+	if s.igloos == nil || s.downloads == nil {
+		return igloos.Igloo{}, &noIgloo, nil
+	}
+	ig, err := s.igloos.Get(ctx, id)
+	if errors.Is(err, igloos.ErrNotFound) || err == nil && ig.OwnerID.String() != session.UserID {
+		return ig, &noIgloo, nil
+	}
+	if err != nil {
+		return ig, nil, err
+	}
+	if level, _ := downloads.Settings(ig.SettingsJson); level == "off" {
+		return ig, &refused{status: http.StatusConflict, body: Error{Error: "download_off", Message: "This igloo does not allow downloads."}}, nil
+	}
+	return ig, nil, nil
+}
+
+// ListDownloadFiles lists a folder of the igloo's work folder (spec §16.2).
+func (s *Server) ListDownloadFiles(ctx context.Context, request ListDownloadFilesRequestObject) (ListDownloadFilesResponseObject, error) {
+	ig, ref, err := s.downloadIgloo(ctx, request.Id.String())
+	if err != nil {
+		return nil, err
+	}
+	if ref != nil {
+		return *ref, nil
+	}
+	l, err := s.igloos.WorkFiles(ctx, ig, pathOf(request.Params.Path))
+	if r, ok := downloadAgentRefusal(ctx, err); ok {
+		return r, nil
+	}
+	out := ListDownloadFiles200JSONResponse{Path: l.Path, Truncated: l.Truncated, Entries: make([]struct {
+		Kind     string    `json:"kind"`
+		Modified time.Time `json:"modified"`
+		Name     string    `json:"name"`
+		Size     int64     `json:"size"`
+	}, len(l.Entries))}
+	for i, e := range l.Entries {
+		out.Entries[i].Kind, out.Entries[i].Modified, out.Entries[i].Name, out.Entries[i].Size = e.Kind, e.Modified, e.Name, e.Size
+	}
+	return out, nil
+}
+
+// CreateDownloadRequest stages files and stores the request (spec §16.2).
+func (s *Server) CreateDownloadRequest(ctx context.Context, request CreateDownloadRequestRequestObject) (CreateDownloadRequestResponseObject, error) {
+	ig, ref, err := s.downloadIgloo(ctx, request.Id.String())
+	if err != nil {
+		return nil, err
+	}
+	if ref != nil {
+		return *ref, nil
+	}
+	if ig.Status != "running" {
+		return notRunning, nil
+	}
+	session, _ := currentSession(ctx)
+	ask := downloads.Ask{IglooID: ig.ID.String(), IglooName: ig.Name, RequesterID: session.UserID, Settings: ig.SettingsJson,
+		Paths: request.Body.Paths, Justification: deref(request.Body.Justification)}
+	var agentErr error
+	req, err := s.downloads.Submit(ctx, ask, func(ctx context.Context, paths []string, maxBytes int64) (io.ReadCloser, error) {
+		stream, err := s.igloos.StageFiles(ctx, ig, paths, maxBytes)
+		if _, refusedByAgent := errors.AsType[*agentapi.Refused](err); err != nil && !refusedByAgent {
+			agentErr = err
+		}
+		return stream, err
+	})
+	if agentErr != nil && errors.Is(err, agentErr) {
+		r, _ := downloadAgentRefusal(ctx, agentErr)
+		return r, nil
+	}
+	if r, ok := downloadRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, downloadEvent("download.request", req))
+	return CreateDownloadRequest201JSONResponse(downloadRow(req)), nil
+}
+
+// ListMyDownloads lists the caller's own requests.
+func (s *Server) ListMyDownloads(ctx context.Context, _ ListMyDownloadsRequestObject) (ListMyDownloadsResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ListMyDownloads401JSONResponse{unauthenticated}, nil
+	}
+	out := ListMyDownloads200JSONResponse{Requests: []DownloadRequest{}}
+	if s.downloads == nil {
+		return out, nil
+	}
+	all, err := s.downloads.Mine(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range all {
+		out.Requests = append(out.Requests, downloadRow(r))
+	}
+	return out, nil
+}
+
+// GetDownloadRequest returns one request to its requester.
+func (s *Server) GetDownloadRequest(ctx context.Context, request GetDownloadRequestRequestObject) (GetDownloadRequestResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return GetDownloadRequest401JSONResponse{unauthenticated}, nil
+	}
+	if s.downloads == nil {
+		return noDownload, nil
+	}
+	req, err := s.downloads.Get(ctx, request.Download.String())
+	if _, missing := downloadRefusal(err); missing || err == nil && req.RequesterID != session.UserID {
+		return noDownload, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return GetDownloadRequest200JSONResponse(downloadRow(req)), nil
+}
+
+func downloadAgentRefusal(ctx context.Context, err error) (refused, bool) {
+	switch {
+	case err == nil:
+		return refused{}, false
+	case errors.Is(err, igloos.ErrNotRunning):
+		return notRunning, true
+	}
+	if r, ok := errors.AsType[*agentapi.Refused](err); ok {
+		if r.Status == http.StatusNotFound {
+			return refused{status: http.StatusNotFound, body: Error{Error: "not_found", Message: "There is no such file or folder."}}, true
+		}
+		return refused{status: http.StatusBadRequest, body: Error{Error: "invalid", Message: "That path can't be read: " + r.Message + "."}}, true
+	}
+	slog.WarnContext(ctx, "an igloo's agent did not serve its work folder", "event", "downloads.agent_failed", "error", err.Error())
+	return agentUnanswered, true
+}
+
+var downloadStatuses = map[string]int{"not_found": http.StatusNotFound, "download_off": http.StatusConflict, "unavailable": http.StatusConflict,
+	"invalid": http.StatusUnprocessableEntity, "blocked": http.StatusUnprocessableEntity}
+
+func downloadRefusal(err error) (refused, bool) {
+	p, ok := errors.AsType[*downloads.Problem](err)
+	if !ok {
+		return refused{}, false
+	}
+	r := refused{status: downloadStatuses[p.Code], body: Error{Error: p.Code, Message: p.Message}}
+	if r.status == 0 {
+		r.status = http.StatusConflict
+	}
+	if p.Field != "" {
+		r.details = map[string]any{"field": p.Field}
+	}
+	return r, true
+}
+
+// downloadEvent records a request's metadata, never its contents (spec §16.2 step 8).
+func downloadEvent(action string, r downloads.Request) audit.Event {
+	files := make([]map[string]any, len(r.Files))
+	for i, f := range r.Files {
+		files[i] = map[string]any{"path": f.Path, "size": f.Size, "sha256": f.SHA256, "mime": f.MIME}
+	}
+	return audit.Event{Action: action, TargetType: "download", TargetID: r.ID, Outcome: audit.Success,
+		Details: map[string]any{"igloo": r.IglooID, "igloo_name": r.IglooName, "requester": r.RequesterID, "files": files,
+			"total_bytes": r.TotalBytes, "findings": len(r.Checks.Findings), "status": r.Status}}
+}
+
+func downloadRow(r downloads.Request) DownloadRequest {
+	out := DownloadRequest{Id: mustUUID(r.ID), IglooId: mustUUID(r.IglooID), IglooName: r.IglooName, RequesterId: mustUUID(r.RequesterID),
+		RequesterName: r.RequesterName, Justification: r.Justification, Status: DownloadRequestStatus(r.Status), Files: make([]DownloadFile, len(r.Files)),
+		TotalBytes: r.TotalBytes, Findings: make([]DownloadFinding, len(r.Checks.Findings)), ApprovalsNeeded: r.ApprovalsNeeded,
+		AutoApproved: r.AutoApproved, CreatedAt: r.CreatedAt, ExpiresAt: r.ExpiresAt, DecidedAt: r.DecidedAt, LinkExpiresAt: r.LinkExpiresAt, UsesLeft: r.UsesLeft}
+	for i, f := range r.Files {
+		out.Files[i] = DownloadFile{Path: f.Path, Size: f.Size, Sha256: f.SHA256, Mime: f.MIME}
+	}
+	for i, f := range r.Checks.Findings {
+		out.Findings[i] = DownloadFinding{File: f.File, Rule: f.Rule, Line: f.Line, Masked: f.Masked}
+	}
+	return out
+}
+
+func (r refused) VisitListDownloadFilesResponse(w http.ResponseWriter) error     { return r.write(w) }
+func (r refused) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitGetDownloadRequestResponse(w http.ResponseWriter) error    { return r.write(w) }

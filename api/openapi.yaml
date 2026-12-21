@@ -9290,6 +9290,136 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/downloads/files:
+    get:
+      operationId: listDownloadFiles
+      summary: A folder of the igloo's work folder, for the Downloads panel.
+      description: |
+        Only the igloo's owner, when its downloads are `approval` or `on`
+        (spec §16.2). Read through the agent with the same confinement as the
+        file viewer: the work folder and nothing outside it, links listed and
+        never followed. 409 `download_off` or `not_running`, 502 when the agent
+        does not answer.
+      tags: [downloads]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: path
+          in: query
+          description: Relative to the work folder; empty for the folder itself.
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        "200":
+          description: The folder.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooFolder"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/downloads:
+    post:
+      operationId: createDownloadRequest
+      summary: Asks to download files from the igloo's work folder.
+      description: |
+        Only the igloo's owner (spec §16.2). The agent stages the files (1 to
+        20) into the download staging store, Iglu records their SHA-256, size
+        and type from their content, runs the checks and either approves the
+        request at once or sends it to the approvers. 409 `download_off`,
+        `not_running` or `unavailable` (no staging store); 422 with
+        `details.field` when the files or the reason are refused, or when a
+        check blocks a file (`details.blocked`).
+      tags: [downloads]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [paths]
+              properties:
+                paths:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 4096
+                  description: Files relative to the work folder.
+                justification:
+                  type: string
+                  maxLength: 2000
+      responses:
+        "201":
+          description: The request as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadRequest"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /api/downloads:
+    get:
+      operationId: listMyDownloads
+      summary: The caller's own download requests, newest first.
+      tags: [downloads]
+      responses:
+        "200":
+          description: Up to 200 requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requests]
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DownloadRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/downloads/{download}:
+    get:
+      operationId: getDownloadRequest
+      summary: One download request.
+      description: For its requester and its approvers; 404 for anyone else.
+      tags: [downloads]
+      parameters:
+        - $ref: "#/components/parameters/DownloadId"
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/sites:
     get:
       operationId: listIglooSites
@@ -10045,6 +10175,13 @@ components:
         format: uuid
     IglooId:
       name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    DownloadId:
+      name: download
       in: path
       required: true
       schema:
@@ -13514,6 +13651,91 @@ components:
           type: string
           maxLength: 65536
           description: A JSON object; `{}` when left out.
+    DownloadFile:
+      type: object
+      required: [path, size, sha256, mime]
+      properties:
+        path:
+          type: string
+          description: Relative to the igloo's work folder.
+        size:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+        mime:
+          type: string
+          description: Sniffed from the content, never the extension.
+    DownloadFinding:
+      type: object
+      required: [file, rule, line, masked]
+      properties:
+        file:
+          type: string
+        rule:
+          type: string
+          description: A gitleaks rule id, or `pattern:<id>` for a DLP library pattern.
+        line:
+          type: integer
+          description: 1-based.
+        masked:
+          type: string
+          description: The matched text with all but its first and last characters hidden.
+    DownloadRequest:
+      type: object
+      required: [id, igloo_id, igloo_name, requester_id, requester_name, justification, status, files, total_bytes, findings, approvals_needed,
+        auto_approved, created_at, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        igloo_id:
+          type: string
+          format: uuid
+        igloo_name:
+          type: string
+        requester_id:
+          type: string
+          format: uuid
+        requester_name:
+          type: string
+        justification:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected, expired]
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/DownloadFile"
+        total_bytes:
+          type: integer
+          format: int64
+        findings:
+          type: array
+          items:
+            $ref: "#/components/schemas/DownloadFinding"
+        approvals_needed:
+          type: integer
+        auto_approved:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: When a pending request expires without a decision.
+        decided_at:
+          type: string
+          format: date-time
+        link_expires_at:
+          type: string
+          format: date-time
+          description: Once approved, until when the download link works.
+        uses_left:
+          type: integer
+          description: Once approved, how many more times the link works.
     DLPPattern:
       type: object
       description: A named regular expression of the DLP library that download approval scans text with (spec §16.1).
