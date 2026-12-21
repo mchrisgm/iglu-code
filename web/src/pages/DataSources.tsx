@@ -39,7 +39,7 @@ const back = (
 )
 const noAccess = <ErrorState title="You don’t have access to data sources">Reading the catalogue needs the policies.read permission.</ErrorState>
 
-function Environment({ env }: { env: string }) {
+export function Environment({ env }: { env: string }) {
   return env === 'prod' ? <StatusBadge tone="danger">PROD</StatusBadge> : <span>{env.toUpperCase()}</span>
 }
 
@@ -667,6 +667,21 @@ function TestConnection({ slug, canSignIn }: { slug: string; canSignIn: boolean 
   )
 }
 
+/** How one person reaches a source: mode, sign-in, why, until when, where and how much. */
+export function HolderMeta({ h }: { h: DataAccessHolder }) {
+  return (
+    <div className="rows__meta">
+      <span>{h.mode === 'read_write' ? 'Read and write' : 'Read'}</span>
+      <span>{authModeNames[h.auth_mode]}</span>
+      <span>{viaText(h)}</span>
+      {h.expires_at && <span>Until {day(new Date(h.expires_at))}</span>}
+      <span>{h.igloos.length === 1 ? 'Attached to 1 igloo' : `Attached to ${h.igloos.length} igloos`}</span>
+      <span>{h.last_credential_at ? `Last credential ${day(new Date(h.last_credential_at))}` : 'No credential yet'}</span>
+      <span>30 days: {bytesText(h.bytes_30d)}</span>
+    </div>
+  )
+}
+
 /** Who has access (spec §8.1): everyone who may use the source now, how, and where it is attached. */
 function WhoHasAccess({ slug, canRevoke, ownerGrant }: { slug: string; canRevoke: boolean; ownerGrant: boolean }) {
   const me = useOutletContext<Me>()
@@ -729,15 +744,7 @@ function WhoHasAccess({ slug, canRevoke, ownerGrant }: { slug: string; canRevoke
               <li key={`${h.person.id}-${h.grant_id ?? 'rule'}`} className="rows__split">
                 <div>
                   <span className="rows__title">{h.person.name}</span>
-                  <div className="rows__meta">
-                    <span>{h.mode === 'read_write' ? 'Read and write' : 'Read'}</span>
-                    <span>{authModeNames[h.auth_mode]}</span>
-                    <span>{viaText(h)}</span>
-                    {h.expires_at && <span>Until {day(new Date(h.expires_at))}</span>}
-                    <span>{h.igloos.length === 1 ? 'Attached to 1 igloo' : `Attached to ${h.igloos.length} igloos`}</span>
-                    <span>{h.last_credential_at ? `Last credential ${day(new Date(h.last_credential_at))}` : 'No credential yet'}</span>
-                    <span>30 days: {bytesText(h.bytes_30d)}</span>
-                  </div>
+                  <HolderMeta h={h} />
                 </div>
                 {h.grant_id && canRevoke && (
                   <Button onClick={() => setRevoking(h)} aria-label={`Revoke ${h.person.name}’s access`}>

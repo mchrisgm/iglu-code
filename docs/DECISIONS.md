@@ -6273,6 +6273,9 @@ reporting and activity; 6j the admin pages.
   gets 403 on the admin read sees Who has access instead, so a notice link to
   `/admin/data-sources/<slug>` works for them too. List and read answers name
   owners and steward in `people` so the pages need no extra lookups.
+- **6j3, the report page filters on the server**, so Download CSV carries the
+  same filters and the file matches the screen. Owners to filter by come from
+  the catalogue list, which auditors and compliance read through `viewer`.
 
 ## D-408: Patch now (§12.7)
 

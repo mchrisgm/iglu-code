@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyOf, bytesText, configBody, draftOf, slugFrom, viaText, withClassification, withType, type DataAccessHolder, type DataSource } from './dataSourceView'
+import { bodyOf, bytesText, configBody, draftOf, reportBySource, reportPath, slugFrom, viaText, withClassification, withType, type DataAccessHolder, type DataAccessReportRow, type DataSource } from './dataSourceView'
 
 const me = { id: 'u1', name: 'Carol Clark' }
 
@@ -99,5 +99,25 @@ describe('who has access', () => {
     expect(bytesText(undefined)).toBe('None')
     expect(bytesText(512)).toBe('512 B')
     expect(bytesText(1_500_000_000)).toBe('1.5 GB')
+  })
+})
+
+describe('the data access report', () => {
+  it('asks only for the filters that are set, and the same ones as a file', () => {
+    expect(reportPath({ owner: '', classification: '', environment: '' })).toBe('/api/admin/data-access-report')
+    expect(reportPath({ owner: 'u1', classification: '', environment: 'prod' })).toBe('/api/admin/data-access-report?owner=u1&environment=prod')
+    expect(reportPath({ owner: '', classification: 'restricted', environment: '' }, true)).toBe('/api/admin/data-access-report?classification=restricted&format=csv')
+  })
+
+  it('groups the rows by source, keeping their order', () => {
+    const row = (slug: string, person: string): DataAccessReportRow => ({
+      source: { slug, name: slug, type: 'postgres', environment: 'uat', classification: 'internal', owners: [] },
+      holder: { person: { id: person, name: person }, via: 'rule', mode: 'read', auth_mode: 'service', approved_by: [], igloos: [] },
+    })
+    const groups = reportBySource([row('a', 'p1'), row('a', 'p2'), row('b', 'p1')])
+    expect(groups.map((g) => [g.source.slug, g.holders.map((h) => h.person.id)])).toEqual([
+      ['a', ['p1', 'p2']],
+      ['b', ['p1']],
+    ])
   })
 })

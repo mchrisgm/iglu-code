@@ -6,6 +6,7 @@ export type DataAuthMode = components['schemas']['DataAuthMode']
 export type DataSourceConfig = components['schemas']['DataSourceConfig']
 export type DataSourceProbe = components['schemas']['DataSourceProbe']
 export type DataAccessHolder = components['schemas']['DataAccessHolder']
+export type DataAccessReportRow = components['schemas']['DataAccessReportRow']
 
 type ConfigKey = keyof DataSourceConfig
 
@@ -338,4 +339,26 @@ export function bytesText(n: number | undefined): string {
     u++
   }
   return `${v.toLocaleString(undefined, { maximumFractionDigits: v < 10 && u > 0 ? 1 : 0 })} ${units[u]}`
+}
+
+export type ReportFilters = { owner: string; classification: string; environment: string }
+
+/** The report's address with only the filters that are set; `csv` asks for the same rows as a file. */
+export function reportPath(f: ReportFilters, csv = false): string {
+  const q = new URLSearchParams()
+  for (const k of ['owner', 'classification', 'environment'] as const) if (f[k]) q.set(k, f[k])
+  if (csv) q.set('format', 'csv')
+  const s = q.toString()
+  return '/api/admin/data-access-report' + (s ? `?${s}` : '')
+}
+
+/** The report's rows, which come by source then person, as one group per source. */
+export function reportBySource(rows: DataAccessReportRow[]): { source: DataAccessReportRow['source']; holders: DataAccessHolder[] }[] {
+  const groups: { source: DataAccessReportRow['source']; holders: DataAccessHolder[] }[] = []
+  for (const r of rows) {
+    const last = groups[groups.length - 1]
+    if (last?.source.slug === r.source.slug) last.holders.push(r.holder)
+    else groups.push({ source: r.source, holders: [r.holder] })
+  }
+  return groups
 }

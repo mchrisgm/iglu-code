@@ -76,3 +76,25 @@ test('an owner without the catalogue still sees who has access to their source',
   await expect(page.getByRole('button', { name: 'Edit' })).toBeHidden()
   await clean(page)
 })
+
+test('an auditor reads who can reach which data, filters it and downloads it', async ({ page }, testInfo) => {
+  // Maya, an analyst, signs in once so Iglu knows her; a rule gives her Trades UAT.
+  await signInAs(page, 'Microsoft', 'Maya Moore')
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await signInAs(page, 'Microsoft', 'Erin Evans')
+  await page.goto('/admin/data-sources')
+  await page.getByRole('link', { name: 'Access report' }).click()
+  await expect(page.getByRole('heading', { name: 'Data access report', level: 1 })).toBeVisible()
+  const uat = page.getByRole('list', { name: 'People who can reach Trades UAT' })
+  await expect(uat.getByRole('listitem').filter({ hasText: 'Maya Moore' })).toContainText('Policy Analyst-Notebook')
+  await clean(page)
+  await shot(page, 'data-access-report', testInfo.project.name)
+
+  await page.getByRole('combobox', { name: 'Environment' }).selectOption('prod')
+  await expect(uat).toBeHidden()
+  const csv = page.getByRole('link', { name: 'Download CSV' })
+  await expect(csv).toHaveAttribute('href', '/api/admin/data-access-report?environment=prod&format=csv')
+  const file = await page.request.get((await csv.getAttribute('href')) ?? '')
+  expect(file.status()).toBe(200)
+  expect(file.headers()['content-type']).toContain('text/csv')
+})

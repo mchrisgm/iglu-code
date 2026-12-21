@@ -101,7 +101,8 @@ source at once: one row per person and way, with mode, sign-in, how it was
 obtained (policy and group, or grant and approvers), expiry, last credential,
 bytes in the last 30 days and igloos attached. Filter it by `owner`,
 `classification` and `environment`; `format=csv` downloads it for a spreadsheet.
-Each run is audited (`data.report`).
+Each run is audited (`data.report`). In the web app it is **Admin → Data sources →
+Access report**, grouped by source, with the same filters and **Download CSV**.
 
 When a source has **Owners can grant directly** on, its owners can give a person
 access without a policy (`POST /api/data-sources/{slug}/grants`) for up to a year,
