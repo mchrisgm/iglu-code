@@ -763,8 +763,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
 		iglooRecords.Personal = secrets.NewPersonal(pool, cfg.keys)
+		sts := dataCatalog.Prober(nil) // STS is asked at the source's endpoint
+		sts.Timeout = 15 * time.Second
 		iglooRecords.Data = &datasources.Broker{Checker: dataCheck, Credentials: dataCreds, Vault: vault,
-			Roles: datasources.STS{Client: &http.Client{Timeout: 15 * time.Second}}, AWS: cfg.dataAWS}
+			Roles: datasources.STS{Client: sts.HTTPClient(datasources.Target{})}, AWS: cfg.dataAWS}
 		if cfg.mock {
 			iglooRecords.Data.Roles = mockRoles{}
 			iglooRecords.Data.AWS = mockAWS

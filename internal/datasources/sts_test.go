@@ -2,8 +2,10 @@ package datasources
 
 import (
 	"context"
+	"crypto/x509"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -83,5 +85,27 @@ func TestAssumeRoleAsksTheSourcesEndpointAndReadsTheCredentials(t *testing.T) {
 	src.Config.RoleARN = "arn:aws:iam::1:role/denied"
 	if _, err := s.AssumeRole(context.Background(), src, AWSKeys{AccessKeyID: "A", SecretAccessKey: "s"}, "maya", "read"); err == nil || !strings.Contains(err.Error(), "AccessDenied") || strings.Contains(err.Error(), "arn:") {
 		t.Errorf("refused AssumeRole = %v; want the code only", err)
+	}
+}
+
+// The broker's STS call is held to the data networks like any other dial to a
+// source, and follows no redirect (spec §8.4).
+func TestSTSCallsStayInsideTheDataNetworks(t *testing.T) {
+	calls := 0
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+	roots := x509.NewCertPool()
+	roots.AddCert(srv.Certificate())
+	src := Source{Config: Config{Endpoint: srv.URL, RoleARN: "arn:aws:iam::1:role/r", Bucket: "b"}}
+	for network, want := range map[string]int{"10.0.0.0/8": 0, "127.0.0.0/8": 1} {
+		calls = 0
+		cat := &Catalog{Allowed: func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix(network)} }}
+		s := STS{Client: cat.Prober(roots).HTTPClient(Target{})}
+		if _, err := s.AssumeRole(context.Background(), src, AWSKeys{AccessKeyID: "A", SecretAccessKey: "s"}, "maya", "read"); err == nil || calls != want {
+			t.Errorf("allowed %s: %d calls (want %d), err %v", network, calls, want, err)
+		}
 	}
 }

@@ -123,6 +123,13 @@ func (p Prober) dialer(t Target) *net.Dialer {
 	}}
 }
 
+// HTTPClient calls a source over HTTP: it dials only what Allowed accepts
+// for t and follows no redirect.
+func (p Prober) HTTPClient(t Target) *http.Client {
+	return &http.Client{Timeout: cmpDuration(p.Timeout, 5*time.Second), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Transport: &http.Transport{DialContext: p.dialer(t).DialContext, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: p.Roots}}}
+}
+
 // SignIn is Test connection's optional signed-in check (spec §8.1): it signs
 // in at src's first target with the service credential c. Iglu signs in to
 // Postgres, S3 and HTTP APIs from the server; other types need their
@@ -235,8 +242,7 @@ func fallbackTLS(cfg *pgconn.Config) []*tls.Config {
 }
 
 func (p Prober) httpSignIn(ctx context.Context, t Target, method, address string, sign func(*http.Request)) error {
-	hc := &http.Client{Timeout: cmpDuration(p.Timeout, 5*time.Second), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		Transport: &http.Transport{DialContext: p.dialer(t).DialContext, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: p.Roots}}}
+	hc := p.HTTPClient(t)
 	req, err := http.NewRequestWithContext(ctx, method, address, nil)
 	if err != nil {
 		return errors.New("its address is not one Iglu can call")
