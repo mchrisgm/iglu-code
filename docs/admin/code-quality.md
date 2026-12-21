@@ -65,3 +65,19 @@ logs `igloos.code_quality_profile_missing`.
 
 These checks guide people; they are not a security boundary. A developer can still commit
 with `git commit --no-verify`, and the CI templates run the same checks again.
+
+## What the template installs
+
+Every template flavour ships the tools the checks use, pinned in
+`deploy/template/provision.sh` and listed under `tools` in the build manifest: pre-commit,
+pre-commit-hooks, ruff, nbstripout, prettier (on Debian's Node.js) and gitleaks. The
+dispatcher is installed at `/usr/local/lib/iglu/hooks/pre-commit` and set with
+`git config --system core.hooksPath`.
+
+Editors read the same firm files:
+
+- VS Code: the ruff (`charliermarsh.ruff`) and prettier (`esbenp.prettier-vscode`)
+  extensions are the default formatters, set by the Iglu extension to use
+  `/etc/iglu/code-quality/ruff.toml` and `prettierrc.json`.
+- JupyterLab (Python flavours): `jupyterlab-code-formatter` formats cells with ruff (fixes,
+  then format) and the firm `ruff.toml`.

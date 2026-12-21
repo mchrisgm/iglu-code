@@ -6631,3 +6631,25 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - A missing named profile falls back to the firm default rather than to no checks.
 - The dispatcher reads `IGLU_CODE_QUALITY` and `IGLU_HOOKS_SPOOL` only so its test can run
   outside an igloo; in an igloo they are unset and the fixed paths apply.
+
+## D-445: How the template installs the code-quality tools (§12.21)
+
+- uv now installs in every flavour, because the base flavour needs it for the tools too.
+  Each PyPI tool goes into its own `uv tool` environment under `/opt/iglu/tools`, with its
+  commands in `/usr/local/bin`, so the firm's `language: system` hooks find them and they
+  stay apart from the notebook venv and the user's projects. Verified: the pinned
+  pre-commit-hooks 6.0.0 install gives every entry the catalogue names.
+- prettier has no dependencies, so its npm tarball is fetched and checked by SHA-256 (it
+  matches the registry's sha512 integrity) and run with Debian's `nodejs`, instead of
+  adding npm. Verified locally: prettier 3.10.3 `--check --config` flags a badly formatted
+  file.
+- Editors: verified in each extension's `package.json` that `ruff.configuration` takes a
+  path to a `ruff.toml` and `prettier.configPath` takes a path; the Iglu extension sets
+  both as configuration defaults. Open VSX versions checked: charliermarsh.ruff 2026.102.0,
+  esbenp.prettier-vscode 12.4.0.
+- JupyterLab: `jupyterlab-code-formatter` 3.1.0 has `ruff` (fix) and `ruffformat`
+  formatters whose `args` are appended after `-`; verified that ruff 0.17.8 honours
+  `--config` placed after `-`. Set through the venv's `share/jupyter/lab/settings/overrides.json`.
+- The tool versions are pinned per template build. Upgrades through the tool catalogue
+  (§12.22) use the runtime store's tool entries (`runtimes.Tools`), installed by the agent.
+- Not run on a real Proxmox build from this container (no Proxmox here); shellcheck is clean.
