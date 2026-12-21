@@ -295,6 +295,11 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
             </ul>
           </details>
         )}
+        {igloo.status === 'running' && igloo.settings['features.file_download'] === 'approval' && (
+          <Link to={`/igloos/${igloo.id}?tab=downloads`} className="btn btn--ghost" aria-label={`Downloads from ${igloo.name}`} data-tour="igloo-downloads-link">
+            Downloads
+          </Link>
+        )}
         {can.finish && (
           <Button icon="check" onClick={() => setFinishing(true)} data-tour="igloo-finish">
             Finish work

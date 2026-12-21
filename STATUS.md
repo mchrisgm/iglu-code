@@ -500,13 +500,14 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 14e | Agent tokens rotated on every start, the agent token revoked on quarantine (D-327) | §12.3, §15.2 | in review |
 | 14f | Signed forensic bundle written to `IGLU_FORENSIC_EXPORT_PATH` (D-328) | §15.2 | in review |
 | 14g | Read-only, audited file viewer for security (D-329) | §15.2 | in review |
-| 15 | Download approval | §16 | in progress (this thread, `feat/p1-16-download-approval`; 00400-00499, D-500 onward) |
+| 15 | Download approval | §16 | in review (`feat/p1-16-download-approval`; D-500..D-506; follow-ups #297, #298, #299) |
 | 15a | DLP pattern library: governed catalogue, export and import (D-500) | §16.1, §5.7 | done |
 | 15b | Downloads panel API: owner browses the work folder (agent `GET /files?root=work`), agent stages 1 to 20 files, staging store with hash, size and sniffed type (D-501) | §16.2 | done |
 | 15c | Checks: blocked and allowed types, size, archive contents, gitleaks and library patterns with masked matches (D-502) | §16.2 | done |
 | 15d | Approvers resolved per request (line manager, granting group owners, groups, roles, people), auto-approval, My approvals API, `download.pending` notices (D-503) | §16.2 | done |
 | 15e | Decisions (no self-approval, two distinct approvers, reasoned rejection), the download link (requester only, expiry and uses, attachment and nosniff, zip for several), sweep of expired and spent files (D-504) | §16.2 | done |
 | 15f | Safe preview: 200 text lines, CSV and first XLSX sheet as 100-row tables, re-drawn image thumbnails, PDF page count (D-505) | §16.2 | done |
+| 15g | UI: Downloads tab and card link, Approvals, My downloads, Admin → Downloads (report per group, DLP library with history); rules read from the requester's policies; merge users; mock analysts; e2e (D-506) | §16.2, §16.3 | done |
 | 16 | AI assistant control | §12.11 | |
 | 17 | Secret scanning | §12.12 | in review (templates thread, D-449..D-452) |
 | 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |

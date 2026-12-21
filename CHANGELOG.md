@@ -11,6 +11,15 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Download approval (§16). When a policy says downloads need approval, owners ask for up to
+  20 files from an igloo's Downloads tab with a reason. Iglu checks file types (inside
+  archives too), size and secrets, plus the firm's DLP patterns, then sends the request to
+  the approvers the policy names: line manager, group owners, groups, roles or people.
+  Approvers see hashes, masked findings and a safe preview, and approve or reject; the
+  requester gets a link that works only for them, for a set time and number of uses.
+  Admins keep the DLP pattern library and see requests, approval rate and median time to
+  approve per group.
+
 - Kill switch and quarantine (§15.1–15.2). Admins freeze creates, starts and resumes
   for everyone or chosen groups, templates or people, with a banner and an expected end,
   now or scheduled. The emergency stop saves and stops, hard-stops or cuts the network

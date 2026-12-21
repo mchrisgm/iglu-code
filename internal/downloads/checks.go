@@ -105,7 +105,7 @@ func typeRefusal(name string, rules Rules) string {
 }
 
 // archiveEntries lists the names in a zip, tar or gzipped tar, by content.
-// shortcut: one level only; an archive inside an archive is not opened, open nested ones if the anomaly feed shows them used to get around the check.
+// shortcut: one level only; an archive inside an archive is not opened, open nested ones if the anomaly feed shows them used to get around the check (#299).
 func archiveEntries(name, mime string) ([]string, error) {
 	switch mime {
 	case "application/zip":
@@ -176,7 +176,7 @@ type namedPattern struct {
 
 // scan runs gitleaks' rules, then the named patterns, over a text file.
 // Binary files are not scanned (spec §16.2: "on text content").
-// shortcut: text inside office files and archives is not scanned; extract it if DLP must cover XLSX and DOCX contents.
+// shortcut: text inside office files and archives is not scanned; extract it if DLP must cover XLSX and DOCX contents (#299).
 func scan(name, display string, patterns []*namedPattern) ([]Finding, error) {
 	data, err := os.ReadFile(name) //nolint:gosec // G304: a name Iglu made
 	if err != nil {

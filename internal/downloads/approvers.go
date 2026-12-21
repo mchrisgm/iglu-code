@@ -63,7 +63,7 @@ func (s *Service) approvers(ctx context.Context, requester string, rules Rules, 
 		if err != nil {
 			return nil, fmt.Errorf("downloads: approver roles: %w", err)
 		}
-		// shortcut: only holders of a role for the whole firm; a holder scoped to the requester's cost centre or group is not asked yet.
+		// shortcut: only holders of a role for the whole firm; a holder scoped to the requester's cost centre or group is not asked yet (#299).
 		holders, err := q.RoleHolders(ctx, store.RoleHoldersParams{RoleIds: roles, At: pgtype.Timestamptz{Time: s.Now(), Valid: true}})
 		if err != nil {
 			return nil, fmt.Errorf("downloads: approver roles: %w", err)

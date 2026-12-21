@@ -40,9 +40,9 @@ test('an owner asks for files, the group owner approves, and the link works once
   await page.reload()
   const card = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: igloo }) })
   await expect(card).toContainText('Running', { timeout: 20_000 })
-  await card.getByRole('link', { name: igloo, exact: true }).click()
-
-  await page.getByRole('link', { name: 'Downloads' }).click()
+  // The card opens the Downloads tab directly (spec §16.2 step 1).
+  await card.getByRole('link', { name: `Downloads from ${igloo}` }).click()
+  await expect(page.getByRole('link', { name: 'Downloads', exact: true })).toHaveAttribute('aria-current', 'page')
   await expect(page.getByText('None yet.')).toBeVisible()
   await page.getByRole('button', { name: 'results/' }).click()
   const files = page.getByRole('list', { name: 'Contents of results' })

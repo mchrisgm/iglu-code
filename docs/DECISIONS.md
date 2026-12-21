@@ -7457,7 +7457,12 @@ Slice 9g.
   holders of that role for the whole firm, and `user:<x>` a person by id or Microsoft
   sign-in name. Only active people, and never the requester.
 - When no group set `approval` (the global default did), `group_owners` means the
-  owners of the requester's own groups, the nearest people who answer for them.
+  owners of every group the requester holds, by hand or through a linked Entra group
+  or GitHub team, the nearest people who answer for them.
+- The rules (`features.download_approval`) are read from the requester's entitlements
+  when they ask, not from the igloo: an igloo's settings snapshot holds the download
+  level but never the approval object. The rules are then stored with the request, so
+  a later policy change does not move a request already asked.
 - A request no one could decide is refused with 409 `no_approvers` before it is stored,
   rather than left to expire.
 - Auto-approval: `on` mode always (after the blocking checks), and `approval` mode when
@@ -7468,7 +7473,7 @@ Slice 9g.
   `GET /api/approvals/downloads`. A request is readable by its requester and its
   approvers only.
 - Shortcut, marked in the code: holders of a role scoped to a cost centre or group are not
-  asked, only firm-wide holders.
+  asked, only firm-wide holders ([#299](https://github.com/mchrisgm/iglu-code/issues/299)).
 
 ## D-504: Decisions, the download link and the sweep (§16.2 steps 6 to 9)
 
@@ -7504,3 +7509,20 @@ Slice 9g.
   200 characters a cell. The browser renders text and cells as text, never HTML.
 - Shortcut, marked in the code: the page count reads uncompressed objects only, so a PDF
   whose page tree is in compressed object streams shows 0.
+
+## D-506: Where people ask for, decide and take downloads (§16.2, §16.3)
+
+- The Downloads panel is a tab on the igloo page (`?tab=downloads`), reached from the
+  igloo card's **Downloads** link while an approval-level igloo runs. The status bar link
+  inside the workspace waits for the editor extensions
+  ([#297](https://github.com/mchrisgm/iglu-code/issues/297)).
+- Approvers get an **Approvals** link in the top bar while `download_approvals` (in
+  `GET /api/me`) counts requests waiting for them, a list at `/approvals/downloads`, and
+  one page per request with everything step 6 names. People see every request of theirs
+  at `/downloads`.
+- Admins see the §16.3 metrics (requests, approval rate, median time to approve, per
+  group that set approval, 90 days) and the DLP pattern library at Admin → Downloads,
+  read with `policies.read`, the report with `igloos.read_all`.
+- Mock mode adds two analysts, Uma Usher and Vic Vance, who ask for files in the browser
+  tests; Jane Jones, owner of Analysts, approves.
+

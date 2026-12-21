@@ -77,7 +77,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_GITHUB_CLIENT_SECRET` | none | The client secret of the firm's GitHub App. See [Sign in with GitHub](docs/admin/sign-in-github.md). Your GitHub organisation should require two-factor authentication and SAML single sign-on. |
 | `IGLU_PVE_TOKEN_SECRET` | none | The secret of the Proxmox API token named in `cluster.pve_token_id`. Needed once `cluster.pve_url` is set. See [Proxmox](docs/admin/proxmox.md). |
 | `IGLU_FORENSIC_EXPORT_PATH` | none (mock mode: a folder in the temporary directory) | Where forensic bundles of quarantined igloos are written on the Iglu host. Put it on an encrypted volume. Unset, exports are refused. See [Operations](docs/admin/operations.md#quarantine). |
-| `IGLU_DOWNLOAD_STAGING_PATH` | none (mock mode: a folder in the temporary directory) | The download staging store: files a person asked to download wait here for approval (spec §16.2). Put it on an encrypted volume. Unset, download requests are refused. |
+| `IGLU_DOWNLOAD_STAGING_PATH` | none (mock mode: a folder in the temporary directory) | The download staging store: files a person asked to download wait here for approval (spec §16.2). Put it on an encrypted volume. Unset, download requests are refused. See [Download approval](docs/admin/downloads.md). |
 | `IGLU_DOWNLOAD_REQUEST_TTL_HOURS` | `72` | How long a download request waits for a decision before it expires. |
 | `IGLU_SUBNET`, `PVE_BRIDGE`, `IGLU_GATEWAY_IP`, `INTERNAL_LISTENER_IP`, `IGLU_DNS` | see [Igloo network](docs/admin/network.md) | Seed the `network.*` igloo network settings at the first start. |
 | `PVE_URL`, `PVE_TOKEN_ID`, `PVE_VERIFY_TLS`, `PVE_CA_BUNDLE`, `PVE_STORAGE`, `PVE_POOL`, `PVE_VMID_RANGE` | see [Proxmox](docs/admin/proxmox.md) | Seed the `cluster.pve_*` settings at the first start. |
@@ -340,7 +340,7 @@ projects and new repositories (§10.1), configuration export and import (§13.4)
 personal secrets (§12.10), package registries and mirrors (§9), the git credential
 broker (§10), change approval, policy history and access reviews (§13.1–13.3), kill
 switch and quarantine (§15), template versions, patching and scanning (§12.7), capacity
-and admission control (§12.9), download approval (§16), AI assistant control (§12.11),
+and admission control (§12.9), AI assistant control (§12.11),
 secret scanning (§12.12), metrics and per-igloo graphs (§19.2–19.4), the live operations
 console (§19.5), LAN hosting (§24), pooled team quotas (§5.8), information barriers
 (§5.9), workspace apps (§12.15), cluster placement, node drain and backups (§15.3),

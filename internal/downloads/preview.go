@@ -194,7 +194,7 @@ var (
 )
 
 // pdfPages counts a PDF's pages from its page tree.
-// shortcut: reads uncompressed objects only; a PDF whose page tree sits in compressed object streams shows 0 pages, parse object streams if approvers miss it.
+// shortcut: reads uncompressed objects only; a PDF whose page tree sits in compressed object streams shows 0 pages, parse object streams if approvers miss it (#299).
 func pdfPages(name string) (int, error) {
 	data, err := readHead(name, 64<<20)
 	if err != nil {
