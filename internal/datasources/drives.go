@@ -34,8 +34,12 @@ const DriveUnavailable = "Drive unavailable: its file server is not answering. F
 
 // DriveState is what the reconcile loop knows of an attached drive.
 type DriveState struct {
-	Bound       bool // the container has its mount point
-	Unavailable bool // a host mount behind it is stale
+	Bound       bool     // the container has its mount point
+	Unavailable bool     // a host mount behind it is stale
+	Names       []string // its folders under /mnt/drives
+	// Suspend is set by Deliver for a bound drive outside its hours window,
+	// which stays bound but closed (spec §8.4).
+	Suspend bool
 }
 
 // IsDrive says whether a source type is a network drive the node mounts.
@@ -52,6 +56,15 @@ type Drives struct {
 	// shortcut: in this instance's memory; with several Iglu instances a
 	// start on another one is covered only by the upkeep's grace period.
 	prepared sync.Map
+
+	mu sync.Mutex
+	// closed is, per igloo, which of its drive folders are known to be
+	// closed; an igloo missing from it is not known (after a restart of
+	// Iglu). toClose is what to close once a prepared igloo has started.
+	// shortcut: in this instance's memory; another instance finds nothing
+	// known and asks iglu-hostd, which answers the same either way.
+	closed  map[string]map[string]bool
+	toClose map[string][]string
 }
 
 // Prepared says when a host mount path was last mounted for a start.
@@ -156,10 +169,22 @@ func (d *Drives) Prepare(ctx context.Context, t DriveTarget) error {
 		return err
 	}
 	binds := []hostapi.Bind{}
+	var closing []string
 	for _, at := range attached {
 		src, use, no, err := d.Broker.Checker.Choose(ctx, ch, at.Source, at.Mode)
 		if err != nil {
 			return err
+		}
+		outside := false
+		if status, _ := StatusOf(no); status == "outside_hours" && IsDrive(src.Type) {
+			// Bound now and closed once started, so it opens with its window
+			// without a restart (spec §8.4).
+			open := ch
+			open.Igloo.AnyHours = true
+			if src, use, no, err = d.Broker.Checker.Choose(ctx, open, at.Source, at.Mode); err != nil {
+				return err
+			}
+			outside = true
 		}
 		if no != nil || !IsDrive(src.Type) {
 			continue
@@ -181,6 +206,11 @@ func (d *Drives) Prepare(ctx context.Context, t DriveTarget) error {
 			continue
 		}
 		binds = append(binds, made...)
+		if outside {
+			for _, b := range made {
+				closing = append(closing, b.Name)
+			}
+		}
 	}
 	if hostErr != nil {
 		if len(binds) == 0 && errors.Is(hostErr, hostapi.ErrNoHelper) {
@@ -188,8 +218,101 @@ func (d *Drives) Prepare(ctx context.Context, t DriveTarget) error {
 		}
 		return hostErr
 	}
-	_, err = host.Bind(ctx, hostapi.Binds{VMID: t.VMID, Binds: binds})
-	return err
+	if _, err = host.Bind(ctx, hostapi.Binds{VMID: t.VMID, Binds: binds}); err != nil {
+		return err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed == nil {
+		d.closed, d.toClose = map[string]map[string]bool{}, map[string][]string{}
+	}
+	d.closed[t.IglooID] = map[string]bool{} // a start opens every folder
+	d.toClose[t.IglooID] = closing
+	return nil
+}
+
+// Started closes the drives Prepare bound outside their hours window, once
+// the container runs. A failure is left to the reconcile loop's next pass.
+func (d *Drives) Started(ctx context.Context, node string, vmid int, iglooID string) {
+	if d == nil {
+		return
+	}
+	d.mu.Lock()
+	names := d.toClose[iglooID]
+	delete(d.toClose, iglooID)
+	d.mu.Unlock()
+	if len(names) == 0 {
+		return
+	}
+	want := map[string]bool{}
+	for _, n := range names {
+		want[n] = true
+	}
+	if err := d.Hold(ctx, node, vmid, iglooID, want); err != nil {
+		slog.WarnContext(ctx, "a drive outside its hours could not be closed after the start", "event", "data.drive_hold_failed", "igloo_id", iglooID, "error", err.Error())
+	}
+}
+
+// Hold closes or opens a running igloo's drive folders: want says, for each
+// bound folder, whether it should be closed. Only what is not already known
+// to be so is asked of iglu-hostd.
+func (d *Drives) Hold(ctx context.Context, node string, vmid int, iglooID string, want map[string]bool) error {
+	if d == nil || len(want) == 0 {
+		return nil
+	}
+	d.mu.Lock()
+	known, ok := d.closed[iglooID]
+	var asks []string
+	for name, closed := range want {
+		if !ok || known[name] != closed {
+			asks = append(asks, name)
+		}
+	}
+	d.mu.Unlock()
+	if len(asks) == 0 {
+		return nil
+	}
+	host, err := d.Hosts.For(node)
+	if err != nil {
+		return err
+	}
+	done := map[string]bool{}
+	var errs []error
+	for _, name := range asks {
+		h := hostapi.Hold{VMID: vmid, Name: name}
+		var err error
+		if want[name] {
+			err = host.Suspend(ctx, h)
+		} else {
+			err = host.Resume(ctx, h)
+		}
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", name, err))
+			continue
+		}
+		done[name] = want[name]
+		slog.InfoContext(ctx, "a drive folder was closed or opened for its hours", "event", "data.drive_held", "igloo_id", iglooID, "name", name, "closed", want[name])
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed == nil {
+		d.closed, d.toClose = map[string]map[string]bool{}, map[string][]string{}
+	}
+	if d.closed[iglooID] == nil {
+		if len(errs) > 0 {
+			return errors.Join(errs...) // still not known as a whole
+		}
+		d.closed[iglooID] = map[string]bool{}
+	}
+	for name, closed := range done {
+		d.closed[iglooID][name] = closed
+	}
+	for name := range d.closed[iglooID] {
+		if _, bound := want[name]; !bound {
+			delete(d.closed[iglooID], name)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // mount makes src's host mounts, with a credentials file each SMB mount
@@ -235,6 +358,10 @@ func (d *Drives) Release(ctx context.Context, node, iglooID string) error {
 	if d == nil {
 		return nil
 	}
+	d.mu.Lock()
+	delete(d.closed, iglooID)
+	delete(d.toClose, iglooID)
+	d.mu.Unlock()
 	host, err := d.Hosts.For(node)
 	if errors.Is(err, hostapi.ErrNoHelper) {
 		return nil

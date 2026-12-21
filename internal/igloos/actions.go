@@ -130,6 +130,7 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 	if err := s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) }); err != nil {
 		return fmt.Errorf("the container did not start: %w", err)
 	}
+	s.Drives.Started(ctx, ig.Node, int(ig.Vmid.Int32), ig.ID.String())
 	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
 	if err != nil {
 		return err

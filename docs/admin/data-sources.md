@@ -111,6 +111,16 @@ shows each attachment as attached, blocked (with the reason), outside its hours,
 or expired. Hours windows are read in the **Display time zone** setting
 (`IGLU_DISPLAY_TZ`).
 
+When a window ends, the reconcile loop removes the source's firewall rules, the
+igloo drops its cached credentials, and the broker issues none until the window
+opens again. The igloo's owner is told 15 minutes before the end, once a day. A
+drive stays bound, since a bind mount cannot leave a running igloo, but its
+folder under `/mnt/drives` is covered by an empty read-only folder until the
+window opens (`suspend_mount`). An igloo started outside the window still gets
+the drive, closed, so it opens with the window and needs no restart. The cover
+holds against the igloo's `dev` user; an igloo with **sudo** on could lift it
+from inside, so give drives with hours windows to policies with sudo off.
+
 In the dialog, each source shows its environment (PROD in red) and, once
 ticked, any condition the igloo's settings miss, with a button that changes
 the setting to meet it. A source that needs approval shows **Ask for access**

@@ -117,6 +117,24 @@ func (b Bind) Check() error {
 	return err
 }
 
+// Hold is suspend_mount and resume_mount: one drive mount point of a running
+// container, closed outside its hours window and opened again (spec §8.4).
+type Hold struct {
+	VMID int    `json:"vmid"`
+	Name string `json:"name"`
+}
+
+// Check says what cannot be used in h, if anything.
+func (h Hold) Check() error {
+	switch {
+	case h.VMID < 100 || h.VMID > 999999999:
+		return errors.New("the vmid must be a Proxmox container id")
+	case !bindName.MatchString(h.Name):
+		return errors.New("the name must be the source, or source/subpath, in lower-case letters, digits and hyphens")
+	}
+	return nil
+}
+
 // MountRequest is mount_source.
 type MountRequest struct {
 	Drive
@@ -266,6 +284,17 @@ func (c *Client) Bind(ctx context.Context, b Binds) (bool, error) {
 	var out Bound
 	err := c.call(ctx, "bind_drives", b, &out)
 	return out.Changed, err
+}
+
+// Suspend closes a drive mount point in a running container; one already
+// closed is fine.
+func (c *Client) Suspend(ctx context.Context, h Hold) error {
+	return c.call(ctx, "suspend_mount", h, nil)
+}
+
+// Resume opens a closed drive mount point again; one that is open is fine.
+func (c *Client) Resume(ctx context.Context, h Hold) error {
+	return c.call(ctx, "resume_mount", h, nil)
 }
 
 // FlushFlows ends established flows from an igloo to a target; none to end

@@ -309,6 +309,9 @@ type Igloo struct {
 	Tutorials []string
 	// Now is the time in IGLU_DISPLAY_TZ.
 	Now time.Time
+	// AnyHours passes every hours window: a drive outside its window is
+	// still bound at a start, closed (spec §8.4).
+	AnyHours bool
 }
 
 var (
@@ -338,7 +341,7 @@ func (o Option) Unmet(ig Igloo) []string {
 		if c.RequireCommandAudit && !ig.CommandAudit {
 			add("Only with command audit on")
 		}
-		if c.Hours != "" && !InHours(c.Hours, ig.Now) {
+		if c.Hours != "" && !ig.AnyHours && !InHours(c.Hours, ig.Now) {
 			add("Only during " + c.Hours)
 		}
 		if c.MaxAttachedIgloos > 0 && ig.Attached >= c.MaxAttachedIgloos {

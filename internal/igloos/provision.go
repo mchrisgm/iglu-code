@@ -340,6 +340,7 @@ func (b *build) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	svc.Drives.Started(ctx, node, vmid, b.id.String())
 	// The igloo now enrols itself (§12.3); until it does it stays starting.
 	return q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: b.id, Status: b.status, Detail: "Waiting for the igloo to check in"})
 }

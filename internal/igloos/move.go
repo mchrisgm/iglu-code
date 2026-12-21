@@ -155,6 +155,9 @@ func (s *Service) wake(ctx context.Context, ig Igloo) error {
 	if err == nil {
 		err = s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) })
 	}
+	if err == nil {
+		s.Drives.Started(ctx, ig.Node, int(ig.Vmid.Int32), ig.ID.String())
+	}
 	if err != nil {
 		return errors.Join(fmt.Errorf("%s did not start: %w", ig.Name, err), s.settle(ctx, ig, "starting"))
 	}

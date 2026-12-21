@@ -25,6 +25,8 @@ type Host interface {
 	Unmount(ctx context.Context, d Drive) error
 	FlushFlows(ctx context.Context, f Flows) error
 	Bind(ctx context.Context, b Binds) (bool, error)
+	Suspend(ctx context.Context, h Hold) error
+	Resume(ctx context.Context, h Hold) error
 }
 
 // ErrNoHelper says a node has no iglu-hostd configured.
@@ -110,6 +112,7 @@ type Fake struct {
 	creds   map[string]string
 	flushed []Flows
 	binds   map[int][]Bind
+	held    map[int]map[string]bool
 	// OnBind, if set, hears each container's binds as they change, as
 	// Proxmox would record them.
 	OnBind func(vmid int, binds []Bind)
@@ -117,7 +120,7 @@ type Fake struct {
 
 // NewFake returns an empty Fake.
 func NewFake() *Fake {
-	return &Fake{mounts: map[string]Mount{}, creds: map[string]string{}, binds: map[int][]Bind{}}
+	return &Fake{mounts: map[string]Mount{}, creds: map[string]string{}, binds: map[int][]Bind{}, held: map[int]map[string]bool{}}
 }
 
 // Hosts serves the same Fake for every node.
@@ -204,12 +207,49 @@ func (f *Fake) Bind(_ context.Context, b Binds) (bool, error) {
 			return false, &Error{Status: 409, Message: x.Name + " is not mounted"}
 		}
 	}
+	delete(f.held, b.VMID) // binds are set before a start, which opens every drive
 	changed := !slices.Equal(f.binds[b.VMID], b.Binds)
 	f.binds[b.VMID] = slices.Clone(b.Binds)
 	if changed && f.OnBind != nil {
 		f.OnBind(b.VMID, slices.Clone(b.Binds))
 	}
 	return changed, nil
+}
+
+// Suspend implements Host. The mount point must be bound.
+func (f *Fake) Suspend(_ context.Context, h Hold) error { return f.hold(h, true) }
+
+// Resume implements Host.
+func (f *Fake) Resume(_ context.Context, h Hold) error { return f.hold(h, false) }
+
+func (f *Fake) hold(h Hold, closed bool) error {
+	if err := h.Check(); err != nil {
+		return &Error{Status: 400, Message: err.Error()}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !slices.ContainsFunc(f.binds[h.VMID], func(b Bind) bool { return b.Name == h.Name }) {
+		return &Error{Status: 409, Message: h.Name + " is not bound"}
+	}
+	if f.held[h.VMID] == nil {
+		f.held[h.VMID] = map[string]bool{}
+	}
+	f.held[h.VMID][h.Name] = closed
+	return nil
+}
+
+// Suspended lists a container's closed drive mount points.
+func (f *Fake) Suspended(vmid int) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for name, closed := range f.held[vmid] {
+		if closed {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // Bound lists a container's drive binds.

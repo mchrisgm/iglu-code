@@ -448,6 +448,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 6h1 | Iglu's side of `iglu-hostd`: `IGLU_HOSTD_NODES` and the client certificate, an in-memory helper in mock mode, open flows ended when a data rule goes | §8.5, §8.6 | done |
 | 6h2 | Drives: mounted on the node before each start (shared for service accounts, per igloo for personal sign-ins, one per subpath), bound at `/mnt/drives/<slug>` by iglu-hostd `bind_drives`, the igloo's own unmounted at stop; drives open no igloo firewall rule | §8.5 | done |
 | 6h3 | Drive health: `list_mounts` marks stale mounts (5 s check), the igloo shows Drive unavailable, owners alerted after 10 minutes, host mounts unbound for 5 minutes unmounted. Follow-up for row 15 and site snapshots: refuse `/mnt/drives` unless `data.download_from_drives` | §8.5 | done |
+| 6i1 | Hours windows: a warning 15 minutes before the end, rules and cached credentials gone outside the window (6f, 6g), drives bound at every start and closed outside the window by iglu-hostd `suspend_mount` / `resume_mount` | §8.4 | done |
 | 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |
 | 7a | A change can run inside a caller's transaction, so it can be tried and rolled back, and applied in one piece | §13.1 | merged (#180) |
 | 7b | Change requests: saving proposes, another person approves or rejects, the author withdraws; expiry after 7 days; conflicting requests go stale (D-202) | §13.1 | done (#270) |

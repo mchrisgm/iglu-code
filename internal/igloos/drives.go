@@ -89,6 +89,7 @@ func (r *Reconciler) driveStates(t store.ReconcileTargetsRow, have map[string]st
 			st := states[slug]
 			st.Bound = true
 			st.Unavailable = st.Unavailable || stale[parts[0]]
+			st.Names = append(st.Names, name)
 			states[slug] = st
 			nd.used[parts[0]] = true
 		}
@@ -190,4 +191,19 @@ func (r *Reconciler) driveAlert(ctx context.Context, node string, m hostapi.Moun
 	if err != nil {
 		slog.ErrorContext(ctx, "a drive alert could not be sent", "event", "data.drive_alert_failed", "source", d.Source, "error", err.Error())
 	}
+}
+
+// holdDrives closes the igloo's bound drives that are outside their hours
+// window and opens the rest (spec §8.4).
+func (r *Reconciler) holdDrives(ctx context.Context, t store.ReconcileTargetsRow, states map[string]datasources.DriveState) error {
+	want := map[string]bool{}
+	for _, st := range states {
+		for _, name := range st.Names {
+			want[name] = st.Suspend
+		}
+	}
+	if err := r.svc.Drives.Hold(ctx, t.Node, int(t.Vmid.Int32), t.ID.String(), want); err != nil {
+		return fmt.Errorf("drives: %w", err)
+	}
+	return nil
 }

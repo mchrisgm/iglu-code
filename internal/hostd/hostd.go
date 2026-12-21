@@ -54,6 +54,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /unmount_source", s.unmountSource)
 	mux.HandleFunc("POST /conntrack_flush", s.conntrackFlush)
 	mux.HandleFunc("POST /bind_drives", s.bindDrives)
+	mux.HandleFunc("POST /suspend_mount", s.suspendMount)
+	mux.HandleFunc("POST /resume_mount", s.resumeMount)
 	return mux
 }
 

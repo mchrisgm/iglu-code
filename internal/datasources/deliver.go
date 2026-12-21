@@ -38,7 +38,14 @@ type Changed struct {
 	Source, Name string
 	From, To     string
 	Reason       string
+	// Closes, set on an attachment that stays attached, is the day (in
+	// IGLU_DISPLAY_TZ) whose hours window ends within HoursWarning.
+	Closes string
 }
+
+// HoursWarning is how long before an hours window ends its users are told
+// (spec §8.4).
+const HoursWarning = 15 * time.Minute
 
 // Delivery re-checks an igloo's attachments for the reconcile loop and works
 // out what each one that still stands may reach.
@@ -102,8 +109,19 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 				status, reason = "error", DriveUnavailable
 			}
 		}
+		if status == "outside_hours" && IsDrive(src.Type) && drives != nil {
+			if st := drives[src.Slug]; st.Bound {
+				st.Suspend = true
+				drives[src.Slug] = st
+			}
+		}
 		if status == "attached" {
 			reach = append(reach, r)
+			if day, err := d.closesSoon(ctx, ch, at); err != nil {
+				return nil, nil, err
+			} else if day != "" {
+				changed = append(changed, Changed{Source: at.Source, Name: src.Name, From: status, To: status, Closes: day})
+			}
 		}
 		if status != at.Status || reason != at.StatusReason {
 			if src.ID == "" { // gone from the catalogue: it stays listed as expired
@@ -118,6 +136,26 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 		}
 	}
 	return reach, changed, nil
+}
+
+// closesSoon says, for an attachment whose rules have an hours window,
+// which day's window ends within HoursWarning: empty if none does.
+// shortcut: the day of the time HoursWarning ahead names the warning, so a
+// window ending in the last quarter hour before midnight can warn twice.
+func (d *Delivery) closesSoon(ctx context.Context, ch Check, at Attachment) (string, error) {
+	timed := slices.ContainsFunc(ch.Options[at.Source], func(o Option) bool {
+		return slices.ContainsFunc(o.All, func(c Conditions) bool { return c.Hours != "" })
+	})
+	if !timed {
+		return "", nil
+	}
+	later := ch
+	later.Igloo.Now = ch.Igloo.Now.Add(HoursWarning)
+	_, _, no, err := d.Checker.Choose(ctx, later, at.Source, at.Mode)
+	if status, _ := StatusOf(no); err != nil || status != "outside_hours" {
+		return "", err
+	}
+	return later.Igloo.Now.Format("2006-01-02"), nil
 }
 
 // reach resolves src's direct targets and checks every address against the

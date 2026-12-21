@@ -6209,6 +6209,25 @@ reporting and activity; 6j the admin pages.
   site snapshots come with hosting), so the check lands with them; the
   STATUS row 6h3 says so for whoever builds them. The README note on copying files out of drives is the
   admin guide's.
+- **6i1, a closed drive is covered, not remounted.** §8.4 says iglu-hostd
+  "remounts with no access", but a container's bind mount keeps the mount it
+  was given at start: remounting or unmounting the node's copy changes nothing
+  inside, and CIFS and NFS have no "no access" option. So `suspend_mount`
+  mounts an empty read-only tmpfs over `/mnt/drives/<name>` inside the
+  container and `resume_mount` takes it away. It runs through `pct exec` as
+  the container's own unprivileged root, never with `nsenter` as the node's
+  root, so no binary of the container's runs with the node's rights. The
+  limit: an igloo with sudo on can unmount the cover; the admin guide says to
+  give timed drives to policies with sudo off (off by default, §12.3).
+- **6i1, drives are bound outside their window too.** An igloo started
+  before 07:00 would otherwise lose a 07:00-20:00 drive until a restart. A
+  drive refused only for its hours is mounted and bound at start and closed
+  right after the container starts, then held by the reconcile loop. Which
+  folders are closed is kept in memory per igloo (shortcut); after a restart
+  of Iglu nothing is known, so each bound folder is set once and iglu-hostd
+  answers the same either way.
+- **6i1, the 15-minute warning** re-checks an attachment with the clock 15
+  minutes ahead; the notice is sent once per igloo, source and day.
 
 ## D-408: Patch now (§12.7)
 

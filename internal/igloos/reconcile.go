@@ -1,6 +1,7 @@
 package igloos
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -323,8 +324,12 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err != nil {
 		return err
 	}
-	files, err := r.firewall(ctx, t, settings, r.driveStates(t, have))
+	drives := r.driveStates(t, have)
+	files, err := r.firewall(ctx, t, settings, drives)
 	if err != nil {
+		return err
+	}
+	if err := r.holdDrives(ctx, t, drives); err != nil {
 		return err
 	}
 	if err := r.dataFiles(ctx, t, agent, files); err != nil {
@@ -392,6 +397,22 @@ func (r *Reconciler) dataFiles(ctx context.Context, t store.ReconcileTargetsRow,
 	return nil
 }
 
+// hoursEnding tells the owner, once a day, that a source's hours window
+// ends within datasources.HoursWarning (spec §8.4).
+func (r *Reconciler) hoursEnding(ctx context.Context, t store.ReconcileTargetsRow, c datasources.Changed) {
+	if r.notices == nil {
+		return
+	}
+	name := cmp.Or(c.Name, c.Source)
+	n := notify.Notice{Kind: notify.DataAttachmentChanged, Severity: "info", Link: "/?igloo=" + t.ID.String(),
+		Title: name + " closes in 15 minutes in " + t.Name,
+		Body:  "Its hours window ends soon. Save what you are doing with it; it opens again with its next window."}
+	key := "igloo:" + t.ID.String() + "/data:" + c.Source + "/closes:" + c.Closes
+	if _, err := r.notices.SendOnce(ctx, key, []string{t.OwnerID.String()}, n); err != nil {
+		slog.ErrorContext(ctx, "a data notice could not be sent", "event", "igloo.data_notice_failed", "igloo_id", t.ID.String(), "error", err.Error())
+	}
+}
+
 // flush ends the flows of removed data rules; a failure is logged, as the
 // rule itself is already gone.
 func (r *Reconciler) flush(ctx context.Context, t store.ReconcileTargetsRow, dropped []proxmox.Rule) {
@@ -413,6 +434,10 @@ func (r *Reconciler) flush(ctx context.Context, t store.ReconcileTargetsRow, dro
 // dataChanged records an attachment the loop took off or put back, and
 // tells the owner when their data stops or starts working (spec §8.1, §8.4).
 func (r *Reconciler) dataChanged(ctx context.Context, t store.ReconcileTargetsRow, c datasources.Changed) error {
+	if c.Closes != "" {
+		r.hoursEnding(ctx, t, c)
+		return nil
+	}
 	if err := r.fixed(ctx, t, "data", map[string]any{"source": c.Source, "from": c.From, "to": c.To, "reason": c.Reason}); err != nil {
 		return err
 	}

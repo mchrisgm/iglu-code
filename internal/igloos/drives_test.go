@@ -162,3 +162,83 @@ func TestUnusedDriveMountsGoAfterAGraceAndStaleOnesAreTimed(t *testing.T) {
 		t.Errorf("after the grace: %+v", m)
 	}
 }
+
+// hoursRules grant the research share on weekdays from 07:00 to 20:00.
+type hoursRules struct{}
+
+func (hoursRules) For(context.Context, string) (map[string]entitlements.Field, error) {
+	return map[string]entitlements.Field{"data.data_access": {Steps: []entitlements.Step{{Layer: entitlements.LayerGrant, Policy: "Data",
+		Value: json.RawMessage(`[{"source": "slug:research", "mode": "read", "auth_mode": "service", "conditions": {"hours": "Mon-Fri 07:00-20:00"}}]`)}}}}, nil
+}
+
+func TestADriveOutsideItsHoursIsBoundClosedAndOpensWithItsWindow(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20100, 20199)
+	id, _, _ := f.running(t, generous)
+	igloo := id.String()
+	ig, err := f.Get(ctx, igloo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
+	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
+	keys, _ := keyring.Parse("k1:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
+	at := time.Date(2026, 12, 21, 6, 30, 0, 0, time.UTC) // a Monday, before the window
+	checker := &datasources.Checker{Catalog: catalog, Access: access, Fields: hoursRules{}, Decode: func(string, any) error { return nil },
+		Now: func() time.Time { return at }}
+	broker := &datasources.Broker{Credentials: datasources.NewCredentials(f.pool, keys), Checker: checker,
+		Vault: secrets.Fake{"research-svc": `{"username": "svc-research", "password": "s3cret"}`}}
+	node := hostapi.NewFake()
+	f.Drives = &datasources.Drives{Hosts: node.Hosts(), Broker: broker}
+	research, err := catalog.Create(ctx, "research", datasources.Draft{Name: "Research", Type: "smb", Environment: "uat", Classification: "internal",
+		Owners: []string{f.owner}, Config: datasources.Config{UNC: `\\10.20.1.5\research`},
+		AuthModes: []string{"service"}, Secrets: datasources.SecretRefs{Read: "research-svc"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := access.Attach(ctx, igloo, research, datasources.Use{Mode: "read", AuthMode: "service"}); err != nil {
+		t.Fatal(err)
+	}
+	vmid := int(ig.Vmid.Int32)
+	if err := f.prepareDrives(ctx, ig.ID, ig.OwnerID, ig.TemplateID, ig.SettingsJson, ig.Node, vmid); err != nil {
+		t.Fatal(err)
+	}
+	if b := node.Bound(vmid); len(b) != 1 || b[0].Name != "research" {
+		t.Fatalf("a drive outside its hours was not bound for its window: %+v", b)
+	}
+	f.Drives.Started(ctx, ig.Node, vmid, igloo)
+	if got := node.Suspended(vmid); len(got) != 1 || got[0] != "research" {
+		t.Fatalf("closed after the start: %v", got)
+	}
+
+	delivery := &datasources.Delivery{Checker: checker, Allowed: allowed}
+	r := &Reconciler{svc: f.Service}
+	row := store.ReconcileTargetsRow{ID: ig.ID, Node: ig.Node, Vmid: ig.Vmid}
+	pass := func() []datasources.Changed {
+		t.Helper()
+		states := map[string]datasources.DriveState{"research": {Bound: true, Names: []string{"research"}}}
+		_, changed, err := delivery.Deliver(ctx, igloo, f.owner, ig.TemplateID, nil, states)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.holdDrives(ctx, row, states); err != nil {
+			t.Fatal(err)
+		}
+		return changed
+	}
+	if changed := pass(); len(changed) != 1 || changed[0].To != "outside_hours" || len(node.Suspended(vmid)) != 1 {
+		t.Errorf("before the window: %+v, closed %v", changed, node.Suspended(vmid))
+	}
+	at = time.Date(2026, 12, 21, 7, 0, 0, 0, time.UTC)
+	if changed := pass(); len(changed) != 1 || changed[0].To != "attached" || len(node.Suspended(vmid)) != 0 {
+		t.Errorf("at the window's start: %+v, closed %v", changed, node.Suspended(vmid))
+	}
+	at = time.Date(2026, 12, 21, 19, 50, 0, 0, time.UTC)
+	if changed := pass(); len(changed) != 1 || changed[0].Closes != "2026-12-21" || changed[0].To != "attached" {
+		t.Errorf("ten minutes before the end: %+v", changed)
+	}
+	at = time.Date(2026, 12, 21, 20, 0, 0, 0, time.UTC)
+	if changed := pass(); len(changed) != 1 || changed[0].To != "outside_hours" || len(node.Suspended(vmid)) != 1 {
+		t.Errorf("at the window's end: %+v, closed %v", changed, node.Suspended(vmid))
+	}
+}
