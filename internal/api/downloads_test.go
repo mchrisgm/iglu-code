@@ -331,3 +331,21 @@ func TestAnApproverAcrossABarrierSinceCannotDecide(t *testing.T) {
 		t.Errorf("the same approver without a barrier: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestARequestNeedingMoreApprovalsThanThereAreApproversIsRefused(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	signIn(t, s, "microsoft", "dave")
+	two := strings.Replace(approvalRules, `"min_approvals":1`, `"min_approvals":2`, 1)
+	id, staging := downloadIgloo(t, s, pool, "approval", two)
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET manager_user_id = (SELECT id FROM users WHERE display_name LIKE 'Dave%') WHERE display_name = 'Bob Brown'`); err != nil {
+		t.Fatal(err)
+	}
+	rec := send(s, http.MethodPost, "/api/igloos/"+id+"/downloads", `{"paths":["notes.md"],"justification":"x"}`, bob)
+	if e := decode[Error](t, rec); rec.Code != http.StatusConflict || e.Error != "no_approvers" || !strings.Contains(e.Message, "2 approvals") {
+		t.Errorf("one approver for two approvals = %d %s", rec.Code, rec.Body)
+	}
+	if entries, _ := os.ReadDir(staging); len(entries) != 0 {
+		t.Errorf("a refused request left %d folders staged", len(entries))
+	}
+}
