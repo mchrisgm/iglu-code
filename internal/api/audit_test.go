@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
 )
 
 // events lists the audit log as "action outcome actor target" lines, in order.
@@ -204,5 +206,18 @@ func TestCSVCellsNeverStartAFormula(t *testing.T) {
 		if got := csvSafe(in); got != want {
 			t.Errorf("csvSafe(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+// A caller who hangs up after the change was saved must not take the audit
+// event with them.
+func TestAuditEventSurvivesACancelledRequest(t *testing.T) {
+	s, pool := authServer(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	s.record(ctx, audit.Event{Action: "test.cancelled", Outcome: "success"})
+	got := events(t, pool)
+	if len(got) != 1 || !strings.HasPrefix(got[0], "test.cancelled success") {
+		t.Fatalf("events = %v, want the cancelled request's event", got)
 	}
 }
