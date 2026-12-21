@@ -663,7 +663,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 28d | My data for each person: holdings, monitoring on their igloos, retention, locations, notice, self-download | §21.1 | in review (D-469) |
 | 28e | Personal data inventory `docs/privacy.md` generated from annotations; every table classified | §21.1 | in review (D-470) |
 | 28f | My data and Admin → Privacy screens, e2e at desktop and 360 px | §21.1 | in review |
-| 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | in progress (approval thread, branch `feat/p1-29-onboarding-learning-search`, migrations 00119+, D-253+) |
+| 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | in review ([#325](https://github.com/mchrisgm/iglu-code/pull/325); approval thread, branch `feat/p1-29-onboarding-learning-search`, migrations 00119+, D-253+) |
 | 29a | Tutorial catalogue: YAML format, the built-in library, CEL `requires`/`when` over entitlements, progress and quiz marking, `GET /api/tutorials` (D-253) | §29.3 | done |
 | 29b | Tutorial player (panel, spotlight, live events over the `activity` topic, quizzes, pause and resume, "Take me back"), the Learn page, step variables, `permissions` in expressions (D-254) | §29.3 | done |
 | 29c | Practice igloos (pool, no quota, network none, demo data only, 24-hour delete, Practice label, `practice-<user>-` site names) and the demo market-data database (D-255) | §29.3 | done |
