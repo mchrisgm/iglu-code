@@ -161,6 +161,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/sites/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a hosted site sends a viewer to sign in; sends them back with a ticket.
+         * @description The edge redirects a viewer without a site cookie here (spec §24.6).
+         *     Signed in, and the site shared with them, the browser goes to the
+         *     site's `/__iglu/auth` with a one-time ticket (30 seconds, tied to the
+         *     browser), which buys the site's host-only cookie. Not signed in, it
+         *     goes to `/sign-in` and comes back here after signing in. A site that
+         *     does not exist or is not shared with them goes to `/sites/not-found`,
+         *     so the answer says nothing about which sites exist.
+         */
+        get: operations["openSite"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/callback/{provider}": {
         parameters: {
             query?: never;
@@ -170,7 +196,9 @@ export interface paths {
         };
         /**
          * The provider sends the browser back here after sign-in.
-         * @description Always answers with a redirect: to `/` with the session cookie set, or
+         * @description Always answers with a redirect: to `/` with the session cookie set
+         *     (or back to `/sites/open` when a hosted site sent the person to sign
+         *     in), or
          *     to `/sign-in?error=<code>` when sign-in did not succeed. When the
          *     sign-in was started by `POST /api/me/link/{provider}` it links the
          *     account to the signed-in person instead and goes to
@@ -4700,6 +4728,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/sites/{site}/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a site as an admin, with a reason, beyond one's own viewer rights.
+         * @description Needs `hosting.inspect` (spec §24.8). Admins open sites with their
+         *     own viewer rights like anyone; this is for a site not shared with
+         *     them. Audited as `site.inspect`; the owner is told unless
+         *     `security_investigation` is set. The address holds a one-time
+         *     ticket for this browser.
+         */
+        post: operations["inspectSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/site-names": {
         parameters: {
             query?: never;
@@ -7520,6 +7572,29 @@ export interface operations {
             };
             404: components["responses"]["Error"];
             429: components["responses"]["Error"];
+        };
+    };
+    openSite: {
+        parameters: {
+            query: {
+                name: string;
+                /** @description The path on the site to land on. Anything but a path becomes `/`. */
+                next?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description To the site, to sign in, or to the not-found page. */
+            303: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     finishLogin: {
@@ -14505,6 +14580,41 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    inspectSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: components["parameters"]["SiteId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                    security_investigation?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The address to open. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        url: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listSiteNames: {

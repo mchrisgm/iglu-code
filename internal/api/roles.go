@@ -108,6 +108,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"AdminRevokeSite":           "hosting.revoke_any",
 	"SuspendSite":               "hosting.revoke_any",
 	"UnsuspendSite":             "hosting.revoke_any",
+	"InspectSite":               "hosting.inspect",
 	"ListSiteNames":             "hosting.names.manage",
 	"ReserveSiteName":           "hosting.names.manage",
 	"ReleaseSiteName":           "hosting.names.manage",

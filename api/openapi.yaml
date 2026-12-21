@@ -172,12 +172,48 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /sites/open:
+    get:
+      operationId: openSite
+      summary: Where a hosted site sends a viewer to sign in; sends them back with a ticket.
+      description: |
+        The edge redirects a viewer without a site cookie here (spec §24.6).
+        Signed in, and the site shared with them, the browser goes to the
+        site's `/__iglu/auth` with a one-time ticket (30 seconds, tied to the
+        browser), which buys the site's host-only cookie. Not signed in, it
+        goes to `/sign-in` and comes back here after signing in. A site that
+        does not exist or is not shared with them goes to `/sites/not-found`,
+        so the answer says nothing about which sites exist.
+      tags: [hosting]
+      security: []
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+        - name: next
+          in: query
+          description: The path on the site to land on. Anything but a path becomes `/`.
+          schema:
+            type: string
+            maxLength: 2048
+      responses:
+        "303":
+          description: To the site, to sign in, or to the not-found page.
+          headers:
+            Location:
+              schema:
+                type: string
   /auth/callback/{provider}:
     get:
       operationId: finishLogin
       summary: The provider sends the browser back here after sign-in.
       description: |
-        Always answers with a redirect: to `/` with the session cookie set, or
+        Always answers with a redirect: to `/` with the session cookie set
+        (or back to `/sites/open` when a hosted site sent the person to sign
+        in), or
         to `/sign-in?error=<code>` when sign-in did not succeed. When the
         sign-in was started by `POST /api/me/link/{provider}` it links the
         account to the signed-in person instead and goes to
@@ -7816,6 +7852,53 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/sites/{site}/inspect:
+    post:
+      operationId: inspectSite
+      summary: Open a site as an admin, with a reason, beyond one's own viewer rights.
+      description: |
+        Needs `hosting.inspect` (spec §24.8). Admins open sites with their
+        own viewer rights like anyone; this is for a site not shared with
+        them. Audited as `site.inspect`; the owner is told unless
+        `security_investigation` is set. The address holds a one-time
+        ticket for this browser.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                security_investigation:
+                  type: boolean
+      responses:
+        "200":
+          description: The address to open.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url:
+                    type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/admin/site-names:
     get:

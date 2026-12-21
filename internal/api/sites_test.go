@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -69,6 +70,26 @@ func TestHostingASiteThroughTheAPI(t *testing.T) {
 	site := decode[Site](t, rec)
 	if rec.Code != http.StatusCreated || site.Address != "https://myriskapp.apps.firm.internal/" || site.State != "starting" || site.EffectiveExposure != "iglu_users" {
 		t.Fatalf("create = %d %s", rec.Code, rec.Body)
+	}
+	// Opening a site: a ticket for its owner, the same 404 page for Dave, and
+	// a sign-in that comes back here for someone signed out (spec §24.6).
+	if rec := call(s, http.MethodGet, "/sites/open?name=myriskapp&next=/x", alice); rec.Code != http.StatusSeeOther ||
+		!strings.HasPrefix(rec.Header().Get("Location"), "https://myriskapp.apps.firm.internal/__iglu/auth?ticket=") {
+		t.Errorf("open as the owner = %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if rec := call(s, http.MethodGet, "/sites/open?name=myriskapp", dave); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/sites/not-found" {
+		t.Errorf("open outside the audience = %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	rec = call(s, http.MethodGet, "/sites/open?name=myriskapp&next=/x")
+	if back := cookie(rec, returnCookie); rec.Header().Get("Location") != "/sign-in" || back == nil || back.Value != "/sites/open?name=myriskapp&next=%2Fx" {
+		t.Errorf("open signed out = %d %s %v", rec.Code, rec.Header().Get("Location"), back)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/sites/"+site.Id.String()+"/inspect", `{"reason":"checking a report"}`, dave); rec.Code != http.StatusForbidden {
+		t.Errorf("Dave inspecting = %d", rec.Code)
+	}
+	carol := signIn(t, s, "microsoft", "carol")
+	if got := decode[struct{ Url string }](t, send(s, http.MethodPost, "/api/admin/sites/"+site.Id.String()+"/inspect", `{"reason":"checking a report"}`, carol)); !strings.Contains(got.Url, "/__iglu/auth?ticket=") {
+		t.Errorf("an admin inspecting = %q", got.Url)
 	}
 	if got := decode[SiteNameCheck](t, call(s, http.MethodGet, "/api/site-names/myriskapp", dave)); got.Available || got.Problem == nil {
 		t.Errorf("a taken name = %+v", got)

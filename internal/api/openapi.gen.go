@@ -6517,6 +6517,12 @@ type NarrowSiteJSONBody struct {
 	Reason   string  `json:"reason"`
 }
 
+// InspectSiteJSONBody defines body for InspectSite for application/json ContentType.
+type InspectSiteJSONBody struct {
+	Reason                string `json:"reason"`
+	SecurityInvestigation *bool  `json:"security_investigation,omitempty"`
+}
+
 // ExportTemplateParams defines parameters for ExportTemplate.
 type ExportTemplateParams struct {
 	Format *ExportTemplateParamsFormat `form:"format,omitempty" json:"format,omitempty"`
@@ -6851,6 +6857,14 @@ type StartLoginParams struct {
 	Fresh *bool `form:"fresh,omitempty" json:"fresh,omitempty"`
 }
 
+// OpenSiteParams defines parameters for OpenSite.
+type OpenSiteParams struct {
+	Name string `form:"name" json:"name"`
+
+	// Next The path on the site to land on. Anything but a path becomes `/`.
+	Next *string `form:"next,omitempty" json:"next,omitempty"`
+}
+
 // DecideAccessRequestJSONRequestBody defines body for DecideAccessRequest for application/json ContentType.
 type DecideAccessRequestJSONRequestBody DecideAccessRequestJSONBody
 
@@ -6970,6 +6984,9 @@ type ReserveSiteNameJSONRequestBody ReserveSiteNameJSONBody
 
 // NarrowSiteJSONRequestBody defines body for NarrowSite for application/json ContentType.
 type NarrowSiteJSONRequestBody NarrowSiteJSONBody
+
+// InspectSiteJSONRequestBody defines body for InspectSite for application/json ContentType.
+type InspectSiteJSONRequestBody InspectSiteJSONBody
 
 // AdminRevokeSiteJSONRequestBody defines body for AdminRevokeSite for application/json ContentType.
 type AdminRevokeSiteJSONRequestBody = SiteReason
@@ -7450,6 +7467,9 @@ type ServerInterface interface {
 	// NarrowSite Lower a site's exposure or shorten its end.
 	// (PATCH /api/admin/sites/{site})
 	NarrowSite(w http.ResponseWriter, r *http.Request, site SiteId)
+	// InspectSite Open a site as an admin, with a reason, beyond one's own viewer rights.
+	// (POST /api/admin/sites/{site}/inspect)
+	InspectSite(w http.ResponseWriter, r *http.Request, site SiteId)
 	// AdminRevokeSite Take any site offline for good.
 	// (POST /api/admin/sites/{site}/revoke)
 	AdminRevokeSite(w http.ResponseWriter, r *http.Request, site SiteId)
@@ -7747,6 +7767,9 @@ type ServerInterface interface {
 	// GetReadyz Readiness. Every dependency Iglu needs is working.
 	// (GET /readyz)
 	GetReadyz(w http.ResponseWriter, r *http.Request)
+	// OpenSite Where a hosted site sends a viewer to sign in; sends them back with a ticket.
+	// (GET /sites/open)
+	OpenSite(w http.ResponseWriter, r *http.Request, params OpenSiteParams)
 	// GetStatusPage The status page. Whether Iglu is working, component by component.
 	// (GET /status)
 	GetStatusPage(w http.ResponseWriter, r *http.Request)
@@ -13151,6 +13174,32 @@ func (siw *ServerInterfaceWrapper) NarrowSite(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// InspectSite operation middleware
+func (siw *ServerInterfaceWrapper) InspectSite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "site" -------------
+	var site SiteId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "site", r.PathValue("site"), &site, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "site", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.InspectSite(w, r, site)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AdminRevokeSite operation middleware
 func (siw *ServerInterfaceWrapper) AdminRevokeSite(w http.ResponseWriter, r *http.Request) {
 
@@ -15964,6 +16013,52 @@ func (siw *ServerInterfaceWrapper) GetReadyz(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// OpenSite operation middleware
+func (siw *ServerInterfaceWrapper) OpenSite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params OpenSiteParams
+
+	// ------------- Required query parameter "name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "name", r.URL.Query(), &params.Name, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "next" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "next", r.URL.Query(), &params.Next, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "next"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "next", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OpenSite(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetStatusPage operation middleware
 func (siw *ServerInterfaceWrapper) GetStatusPage(w http.ResponseWriter, r *http.Request) {
 
@@ -16134,6 +16229,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/status/feed.atom", wrapper.GetStatusFeed)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/providers", wrapper.GetAuthProviders)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/login/{provider}", wrapper.StartLogin)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/sites/open", wrapper.OpenSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/callback/{provider}", wrapper.FinishLogin)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/break-glass", wrapper.SignInBreakGlass)
@@ -16356,6 +16452,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/sites/{site}/revoke", wrapper.AdminRevokeSite)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/sites/{site}/suspend", wrapper.SuspendSite)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/sites/{site}/unsuspend", wrapper.UnsuspendSite)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/sites/{site}/inspect", wrapper.InspectSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/site-names", wrapper.ListSiteNames)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/site-names", wrapper.ReserveSiteName)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/site-names/{name}", wrapper.ReleaseSiteName)
@@ -26831,6 +26928,87 @@ func (response NarrowSite409JSONResponse) VisitNarrowSiteResponse(w http.Respons
 	return err
 }
 
+type InspectSiteRequestObject struct {
+	Site SiteId `json:"site"`
+	Body *InspectSiteJSONRequestBody
+}
+
+type InspectSiteResponseObject interface {
+	VisitInspectSiteResponse(w http.ResponseWriter) error
+}
+
+type InspectSite200JSONResponse struct {
+	Url string `json:"url"`
+}
+
+func (response InspectSite200JSONResponse) VisitInspectSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InspectSite400JSONResponse struct{ ErrorJSONResponse }
+
+func (response InspectSite400JSONResponse) VisitInspectSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InspectSite401JSONResponse Error
+
+func (response InspectSite401JSONResponse) VisitInspectSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InspectSite403JSONResponse Error
+
+func (response InspectSite403JSONResponse) VisitInspectSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InspectSite404JSONResponse Error
+
+func (response InspectSite404JSONResponse) VisitInspectSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AdminRevokeSiteRequestObject struct {
 	Site SiteId `json:"site"`
 	Body *AdminRevokeSiteJSONRequestBody
@@ -33291,6 +33469,36 @@ func (response GetReadyz503JSONResponse) VisitGetReadyzResponse(w http.ResponseW
 	return err
 }
 
+type OpenSiteRequestObject struct {
+	Params OpenSiteParams
+}
+
+type OpenSiteResponseObject interface {
+	VisitOpenSiteResponse(w http.ResponseWriter) error
+}
+
+type OpenSite303ResponseHeaders struct {
+	Location *string
+}
+
+type OpenSite303Response struct {
+	Headers OpenSite303ResponseHeaders
+}
+
+func (response OpenSite303Response) VisitOpenSiteResponse(w http.ResponseWriter) error {
+	if response.Headers.Location != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Location", *response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Location: %w", err)
+			}
+			w.Header().Set("Location", v)
+		}
+	}
+	w.WriteHeader(303)
+	return nil
+}
+
 type GetStatusPageRequestObject struct {
 }
 
@@ -33809,6 +34017,9 @@ type StrictServerInterface interface {
 	// NarrowSite Lower a site's exposure or shorten its end.
 	// (PATCH /api/admin/sites/{site})
 	NarrowSite(ctx context.Context, request NarrowSiteRequestObject) (NarrowSiteResponseObject, error)
+	// InspectSite Open a site as an admin, with a reason, beyond one's own viewer rights.
+	// (POST /api/admin/sites/{site}/inspect)
+	InspectSite(ctx context.Context, request InspectSiteRequestObject) (InspectSiteResponseObject, error)
 	// AdminRevokeSite Take any site offline for good.
 	// (POST /api/admin/sites/{site}/revoke)
 	AdminRevokeSite(ctx context.Context, request AdminRevokeSiteRequestObject) (AdminRevokeSiteResponseObject, error)
@@ -34106,6 +34317,9 @@ type StrictServerInterface interface {
 	// GetReadyz Readiness. Every dependency Iglu needs is working.
 	// (GET /readyz)
 	GetReadyz(ctx context.Context, request GetReadyzRequestObject) (GetReadyzResponseObject, error)
+	// OpenSite Where a hosted site sends a viewer to sign in; sends them back with a ticket.
+	// (GET /sites/open)
+	OpenSite(ctx context.Context, request OpenSiteRequestObject) (OpenSiteResponseObject, error)
 	// GetStatusPage The status page. Whether Iglu is working, component by component.
 	// (GET /status)
 	GetStatusPage(ctx context.Context, request GetStatusPageRequestObject) (GetStatusPageResponseObject, error)
@@ -37836,6 +38050,39 @@ func (sh *strictHandler) NarrowSite(w http.ResponseWriter, r *http.Request, site
 	}
 }
 
+// InspectSite operation middleware
+func (sh *strictHandler) InspectSite(w http.ResponseWriter, r *http.Request, site SiteId) {
+	var request InspectSiteRequestObject
+
+	request.Site = site
+
+	var body InspectSiteJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.InspectSite(ctx, request.(InspectSiteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "InspectSite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(InspectSiteResponseObject); ok {
+		if err := validResponse.VisitInspectSiteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // AdminRevokeSite operation middleware
 func (sh *strictHandler) AdminRevokeSite(w http.ResponseWriter, r *http.Request, site SiteId) {
 	var request AdminRevokeSiteRequestObject
@@ -40560,6 +40807,32 @@ func (sh *strictHandler) GetReadyz(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetReadyzResponseObject); ok {
 		if err := validResponse.VisitGetReadyzResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OpenSite operation middleware
+func (sh *strictHandler) OpenSite(w http.ResponseWriter, r *http.Request, params OpenSiteParams) {
+	var request OpenSiteRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.OpenSite(ctx, request.(OpenSiteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OpenSite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OpenSiteResponseObject); ok {
+		if err := validResponse.VisitOpenSiteResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

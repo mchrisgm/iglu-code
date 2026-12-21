@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net"
+	"net/url"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -11,9 +14,51 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
+	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/settings"
+	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/workers"
 )
+
+// siteRatePerMinute caps requests per address to hosted sites, as generous
+// as workspaces: a site's page can load many files.
+const siteRatePerMinute = 3000
+
+// newEdge is the edge router for hosted sites (spec §24.1), with its
+// background work: route and WebSocket re-checks, and traffic counts.
+func newEdge(ctx context.Context, cfg config, sites *hosting.Service, sessions *identity.Service, records *igloos.Service, monitor *workers.Monitor) *hosting.Edge {
+	// On a plain-HTTP address (mock mode, local development) sites share
+	// its scheme and port: http://<name>.<zone>:8787.
+	if u, err := url.Parse(cfg.baseURL); err == nil && u.Scheme == "http" {
+		sites.Plain, sites.Port = true, u.Port()
+	}
+	e := &hosting.Edge{Sites: sites, Sessions: sessions, BaseURL: cfg.baseURL}
+	if records != nil {
+		e.Wake = func(ctx context.Context, site store.Site) error {
+			_, err := records.Start(ctx, site.IglooID.String(), audit.Event{Actor: audit.Actor{Display: "Iglu (wake on request)"},
+				Details: map[string]any{"site_id": site.ID.String(), "reason": "wake_on_request"}})
+			return err
+		}
+	}
+	if cfg.mock {
+		e.Upstream = hosting.Mock
+	}
+	go e.Run(ctx)
+	go monitor.Every(ctx, "site-traffic", time.Minute, nil, sites.Flush)
+	return e
+}
+
+// listenShortNames serves bare site names on plain HTTP until ctx ends.
+func listenShortNames(ctx context.Context, addr string, e *hosting.Edge) error {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	slog.Info("listening for short names", "event", "hosting.short_names_listening", "addr", ln.Addr().String())
+	return serve(ctx, ln, e.ShortNames())
+}
 
 // newSites keeps hosted sites (spec §24) with people's entitlements and
 // groups, the audit log and notices.

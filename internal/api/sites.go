@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"errors"
+	"net/url"
+	"strings"
 	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -365,4 +367,79 @@ func orEmpty(v []string) []string {
 		return []string{}
 	}
 	return v
+}
+
+// returnCookie brings someone back to a hosted site's sign-in after they
+// sign in (spec §24.6, step 1). It holds only a /sites/open path.
+const returnCookie = "__Host-iglu-return"
+
+// OpenSite mints a site ticket for a signed-in viewer, or sends them to
+// sign in first.
+func (s *Server) OpenSite(ctx context.Context, request OpenSiteRequestObject) (OpenSiteResponseObject, error) {
+	to := func(location string) (OpenSiteResponseObject, error) {
+		return OpenSite303Response{Headers: OpenSite303ResponseHeaders{Location: &location}}, nil
+	}
+	next := deref(request.Params.Next)
+	session, ok := currentSession(ctx)
+	if !ok {
+		back := "/sites/open?" + url.Values{"name": {request.Params.Name}, "next": {next}}.Encode()
+		setCookie(ctx, returnCookie, back, loginTTL)
+		return to("/sign-in")
+	}
+	if s.hosting == nil {
+		return to("/sites/not-found")
+	}
+	x := ctx.Value(exchangeKey{}).(exchange)
+	address, err := s.hosting.Open(ctx, s.auditActor(ctx, session), session.Key, x.r.UserAgent(), request.Params.Name, next, nil)
+	if errors.Is(err, hosting.ErrNotFound) {
+		return to("/sites/not-found")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return to(address)
+}
+
+// returnTo is where a finished sign-in goes: back to a site's sign-in when
+// one sent the person, else the dashboard.
+func returnTo(ctx context.Context) string {
+	x := ctx.Value(exchangeKey{}).(exchange)
+	c, err := x.r.Cookie(returnCookie)
+	if err != nil {
+		return "/"
+	}
+	setCookie(ctx, returnCookie, "", -1)
+	if strings.HasPrefix(c.Value, "/sites/open?") && !strings.ContainsAny(c.Value, "\\\r\n") {
+		return c.Value
+	}
+	return "/"
+}
+
+// InspectSite opens any site for an admin with hosting.inspect.
+func (s *Server) InspectSite(ctx context.Context, request InspectSiteRequestObject) (InspectSiteResponseObject, error) {
+	if s.hosting == nil {
+		return InspectSite404JSONResponse(noSite), nil
+	}
+	reason, ok := reasonOf(request.Body.Reason)
+	if !ok {
+		return InspectSite400JSONResponse{ErrorJSONResponse{Error: "invalid", Message: "Give a reason: it is audited, and the owner is told unless it is a security investigation."}}, nil
+	}
+	site, _, err := s.hosting.Get(ctx, request.Site.String())
+	if errors.Is(err, hosting.ErrNotFound) {
+		return InspectSite404JSONResponse(noSite), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	session, _ := currentSession(ctx)
+	x := ctx.Value(exchangeKey{}).(exchange)
+	address, err := s.hosting.Open(ctx, s.auditActor(ctx, session), session.Key, x.r.UserAgent(), site.Name, "/",
+		&hosting.Inspect{Reason: reason, Security: deref(request.Body.SecurityInvestigation)})
+	if errors.Is(err, hosting.ErrNotFound) {
+		return InspectSite404JSONResponse(noSite), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return InspectSite200JSONResponse{Url: address}, nil
 }
