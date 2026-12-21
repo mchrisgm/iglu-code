@@ -168,6 +168,56 @@ func (q *Queries) InsertProjectSetup(ctx context.Context, arg InsertProjectSetup
 	return err
 }
 
+const owedStarter = `-- name: OwedStarter :one
+SELECT p.id AS project_id, p.name AS project_name, s.provider, s.full_name, s.default_branch,
+       t.id AS template_id, t.name AS template_name, t.source AS template_source, t.ref AS template_ref,
+       i.owner_id, u.display_name AS author_name, coalesce(u.email, '')::text AS author_email
+FROM igloos i
+JOIN projects p ON p.id = i.project_id AND p.archived_at IS NULL
+JOIN project_setups s ON s.project_id = p.id AND s.commit_step IN ('pending', 'failed')
+JOIN repo_templates t ON t.id = s.template_id
+JOIN users u ON u.id = i.owner_id
+WHERE i.id = $1
+`
+
+type OwedStarterRow struct {
+	ProjectID      pgtype.UUID
+	ProjectName    string
+	Provider       string
+	FullName       string
+	DefaultBranch  string
+	TemplateID     string
+	TemplateName   string
+	TemplateSource string
+	TemplateRef    string
+	OwnerID        pgtype.UUID
+	AuthorName     string
+	AuthorEmail    string
+}
+
+// The initial commit the igloo's project still owes its new repository
+// (spec §10.1): pending until an igloo of the project runs, failed until
+// one succeeds.
+func (q *Queries) OwedStarter(ctx context.Context, iglooID pgtype.UUID) (OwedStarterRow, error) {
+	row := q.db.QueryRow(ctx, owedStarter, iglooID)
+	var i OwedStarterRow
+	err := row.Scan(
+		&i.ProjectID,
+		&i.ProjectName,
+		&i.Provider,
+		&i.FullName,
+		&i.DefaultBranch,
+		&i.TemplateID,
+		&i.TemplateName,
+		&i.TemplateSource,
+		&i.TemplateRef,
+		&i.OwnerID,
+		&i.AuthorName,
+		&i.AuthorEmail,
+	)
+	return i, err
+}
+
 const project = `-- name: Project :one
 SELECT p.id, p.name, p.slug, p.description, p.owner_id, p.group_id, p.created_at, p.archived_at, u.display_name AS owner_name, coalesce(g.name, '')::text AS group_name
 FROM projects p JOIN users u ON u.id = p.owner_id LEFT JOIN groups g ON g.id = p.group_id
@@ -462,6 +512,22 @@ func (q *Queries) RemoveProjectRepo(ctx context.Context, arg RemoveProjectRepoPa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setProjectCommitStep = `-- name: SetProjectCommitStep :exec
+UPDATE project_setups SET commit_step = $1, problem = $2, updated_at = now()
+WHERE project_id = $3
+`
+
+type SetProjectCommitStepParams struct {
+	CommitStep string
+	Problem    string
+	ProjectID  pgtype.UUID
+}
+
+func (q *Queries) SetProjectCommitStep(ctx context.Context, arg SetProjectCommitStepParams) error {
+	_, err := q.db.Exec(ctx, setProjectCommitStep, arg.CommitStep, arg.Problem, arg.ProjectID)
+	return err
 }
 
 const setProjectMembers = `-- name: SetProjectMembers :exec

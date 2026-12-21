@@ -40,6 +40,8 @@ type dialled struct {
 	synced        int
 	cloned        []agentapi.CloneRequest
 	cloneErr      error
+	inits         []agentapi.InitRepoRequest
+	initErr       error
 	repos         []agentapi.RepoStatus
 	drift         []string
 	secrets       []agentapi.Secrets

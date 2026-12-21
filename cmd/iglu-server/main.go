@@ -997,6 +997,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}
 	if iglooRecords != nil {
 		iglooRecords.Repos = repos
+		iglooRecords.Starters = projects.New(pool)
 	}
 	startIgloos()
 

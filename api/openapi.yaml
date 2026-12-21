@@ -3215,6 +3215,32 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /internal/starter:
+    get:
+      operationId: getStarter
+      summary: An igloo's agent downloads the starter its project's new repository waits for.
+      description: |
+        Served only on the internal listener (spec §10.1: "the agent action
+        POST /init-repo downloads the starter from Iglu's internal
+        endpoint"). The agent sends its token as a bearer token, from its
+        igloo's address; anything else is a bare 403. The answer is the
+        starter of the igloo's project, as a gzipped tar of its files with
+        their placeholders not yet filled, and only while the project's
+        initial commit is still owed. Every download is audited.
+      tags: [internal]
+      security: []
+      responses:
+        "200":
+          description: The starter, a gzipped tar.
+          content:
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/orphans:
     get:
       operationId: listIglooOrphans

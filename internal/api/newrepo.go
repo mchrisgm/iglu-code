@@ -13,6 +13,8 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/source"
@@ -251,9 +253,10 @@ func (s *Server) RetryProjectSetup(ctx context.Context, request RetryProjectSetu
 	if err != nil {
 		return nil, err
 	}
+	if ok && st.TeamStep != projects.StepFailed && st.CommitStep == projects.StepFailed {
+		return s.retryInitialCommit(ctx, p, session, acc, manager)
+	}
 	if !ok || st.TeamStep != projects.StepFailed {
-		// shortcut: the first commit is retried from the project's igloo,
-		// where it runs (slice 18e), not here.
 		return projectRefused(http.StatusConflict, "nothing_to_retry", "No step of this project's setup failed."), nil
 	}
 	loc, err := s.repoLocations.Get(ctx, st.LocationID)
@@ -264,6 +267,27 @@ func (s *Server) RetryProjectSetup(ctx context.Context, request RetryProjectSetu
 	name := st.FullName[strings.LastIndex(st.FullName, "/")+1:]
 	st.TeamStep = s.addTeam(ctx, session.UserID, p.ID, loc, name, &st.Problem)
 	if err := s.projects.SetSteps(ctx, p.ID, st); err != nil {
+		return nil, err
+	}
+	out, err := s.projectDetail(ctx, p, session, acc, manager)
+	return RetryProjectSetup200JSONResponse(out), err
+}
+
+// retryInitialCommit runs the initial commit again in one of the person's
+// running igloos of the project, where it is made (spec §10.1).
+func (s *Server) retryInitialCommit(ctx context.Context, p projects.Project, session identity.Session, acc projects.Access, manager bool) (RetryProjectSetupResponseObject, error) {
+	igs, err := s.projects.Igloos(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(igs, func(ig projects.Igloo) bool { return ig.OwnerID == session.UserID && ig.Status == "running" })
+	if i < 0 || s.igloos == nil {
+		return projectRefused(http.StatusConflict, "needs_igloo", "Start an igloo for this project: the initial commit is made in it."), nil
+	}
+	var refusal *igloos.Refusal
+	if err := s.igloos.InitStarter(ctx, igs[i].ID); errors.As(err, &refusal) {
+		return projectRefused(http.StatusConflict, refusal.Code, refusal.Message), nil
+	} else if err != nil {
 		return nil, err
 	}
 	out, err := s.projectDetail(ctx, p, session, acc, manager)

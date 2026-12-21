@@ -2064,6 +2064,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/starter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An igloo's agent downloads the starter its project's new repository waits for.
+         * @description Served only on the internal listener (spec §10.1: "the agent action
+         *     POST /init-repo downloads the starter from Iglu's internal
+         *     endpoint"). The agent sends its token as a bearer token, from its
+         *     igloo's address; anything else is a bare 403. The answer is the
+         *     starter of the igloo's project, as a gzipped tar of its files with
+         *     their placeholders not yet filled, and only while the project's
+         *     initial commit is still owed. Every download is audited.
+         */
+        get: operations["getStarter"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/orphans": {
         parameters: {
             query?: never;
@@ -13913,6 +13939,28 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             429: components["responses"]["Error"];
+        };
+    };
+    getStarter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The starter, a gzipped tar. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/gzip": string;
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listIglooOrphans: {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/source"
 )
@@ -106,6 +107,13 @@ func TestProjectWithANewRepository(t *testing.T) {
 	}
 	if rec := send(s, http.MethodPost, path, "", alice); rec.Code != http.StatusConflict {
 		t.Errorf("retry with nothing failed = %d", rec.Code)
+	}
+	// A failed initial commit is retried in a running igloo of the project.
+	if err := s.projects.SetCommitStep(t.Context(), p.Id.String(), projects.StepFailed, "Repository created; initial commit failed: x"); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, path, "", alice); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "needs_igloo") {
+		t.Errorf("commit retry with no igloo = %d %s", rec.Code, rec.Body)
 	}
 }
 

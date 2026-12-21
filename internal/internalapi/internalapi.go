@@ -6,6 +6,7 @@ package internalapi
 //go:generate go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0 -config oapi-codegen.yaml ../../api/openapi.yaml
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -201,4 +202,24 @@ func (s *Server) IssueDataCredential(ctx context.Context, req IssueDataCredentia
 	return IssueDataCredential200JSONResponse{Source: got.Source, Type: DataSourceType(got.Type), Mode: DataCredentialIssueMode(got.Mode),
 		AuthMode: DataAuthMode(got.AuthMode), Username: opt(got.Username), Password: opt(got.Password), Token: opt(got.Token),
 		AccessKeyId: opt(got.AccessKeyID), SecretAccessKey: opt(got.SecretKey), SessionToken: opt(got.SessionToken), ExpiresAt: got.Expires}, nil
+}
+
+// GetStarter implements StrictServerInterface: an igloo's agent downloads
+// the starter its project's initial commit needs (spec §10.1).
+func (s *Server) GetStarter(ctx context.Context, _ GetStarterRequestObject) (GetStarterResponseObject, error) {
+	token, _ := ctx.Value(bearerKey{}).(string)
+	if s.igloos == nil {
+		return GetStarter403JSONResponse{ErrorJSONResponse{Error: "refused", Message: "Refused."}}, nil
+	}
+	archive, err := s.igloos.Starter(ctx, api.ClientIP(ctx), token)
+	switch {
+	case errors.Is(err, igloos.ErrNoIgloo):
+		slog.WarnContext(ctx, "starter download refused", "event", "project.starter_refused", "source", api.ClientIP(ctx).String())
+		return GetStarter403JSONResponse{ErrorJSONResponse{Error: "refused", Message: "Refused."}}, nil
+	case errors.Is(err, igloos.ErrNoStarter):
+		return GetStarter404JSONResponse{Error: "not_found", Message: "This igloo's project owes no initial commit."}, nil
+	case err != nil:
+		return nil, err
+	}
+	return GetStarter200ApplicationgzipResponse{Body: bytes.NewReader(archive), ContentLength: int64(len(archive))}, nil
 }

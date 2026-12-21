@@ -8453,3 +8453,34 @@ Checked against the REST references (stored copies of December 2026):
 - Repository templates are never deleted by mirror mode: they hold the built-in
   starters, which cannot be removed. An uploaded starter's tarball is not in a bundle;
   its definition is (uploads arrive with slice 18g).
+
+## D-176: Starter content and the initial commit (§10.1)
+
+- **When:** the initial commit is made by the first igloo of the project that reaches
+  running (after its other configure steps), since the credential broker serves only
+  running igloos. A project whose commit step is pending or failed shows it; Retry runs
+  it again in one of the person's running igloos of the project, and asks them to start
+  one when there is none (`needs_igloo`). It is never made by the server itself.
+- **How:** Iglu calls the agent's `POST /init-repo` with the folder, the default branch,
+  the placeholder values and the author. The agent downloads the starter from
+  `GET /internal/starter` with its igloo token (403 for any other caller; 404 when the
+  project owes no commit; each download audited as `project.starter_download`), so no
+  file content travels on the control channel, as the spec says.
+- **Writing safely:** the agent unpacks the gzipped tar through an `os.Root` on the
+  clone, so neither a starter entry nor a link planted in the folder can lead outside
+  it. Only plain files and folders are taken; `.git`, absolute and `..` names, existing
+  files, more than 5,000 files or 20 MB unpacked are refused. Files are owned by `dev`.
+  A repository that already has commits is left alone.
+- **Committing:** git runs as `dev`, with the author and committer from the person's
+  profile (no email: `<user id>@users.iglu.invalid`, marked `shortcut:`), and the igloo's
+  own commit hooks (code quality, secret scanning) still run: a starter they block shows
+  as a failed commit rather than being forced through. The push goes through
+  `git-credential-iglu` like any push, so `source.git_push` and provider permissions
+  apply. The result is audited as `project.initial_commit`.
+- **Placeholders:** `{{project}}`, `{{repo}}`, `{{package}}` (the repository name in snake
+  case), `{{owner_name}}`, `{{owner_email}}` and `{{year}}`, in names and in text files
+  (files holding a NUL byte are copied as they are). An unknown placeholder is kept as
+  written. Values may not hold `/`, `\`, NUL or line breaks.
+- **Built-in starters** are embedded in the server (`internal/projects/starters`), each
+  with an `.iglu.yml` naming its igloo template. The Python package's pre-commit config
+  runs ruff; igloos run the firm's code-quality profile on every commit as well (§12.21).

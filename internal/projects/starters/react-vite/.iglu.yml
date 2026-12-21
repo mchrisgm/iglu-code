@@ -1,0 +1,8 @@
+version: 1
+template: base
+runtimes: { node: "22" }
+setup:
+  - name: Install dependencies
+    run: ["npm", "install"]
+sites:
+  - { label: "{{project}}", port: 5173, start: ["npm", "run", "dev", "--", "--port", "5173", "--host", "0.0.0.0"] }

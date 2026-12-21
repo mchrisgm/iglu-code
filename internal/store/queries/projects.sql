@@ -80,3 +80,21 @@ SELECT * FROM project_setups WHERE project_id = @project_id;
 -- name: SetProjectSetupSteps :exec
 UPDATE project_setups SET team_step = @team_step, commit_step = @commit_step, problem = @problem, updated_at = now()
 WHERE project_id = @project_id;
+
+-- name: OwedStarter :one
+-- The initial commit the igloo's project still owes its new repository
+-- (spec §10.1): pending until an igloo of the project runs, failed until
+-- one succeeds.
+SELECT p.id AS project_id, p.name AS project_name, s.provider, s.full_name, s.default_branch,
+       t.id AS template_id, t.name AS template_name, t.source AS template_source, t.ref AS template_ref,
+       i.owner_id, u.display_name AS author_name, coalesce(u.email, '')::text AS author_email
+FROM igloos i
+JOIN projects p ON p.id = i.project_id AND p.archived_at IS NULL
+JOIN project_setups s ON s.project_id = p.id AND s.commit_step IN ('pending', 'failed')
+JOIN repo_templates t ON t.id = s.template_id
+JOIN users u ON u.id = i.owner_id
+WHERE i.id = @igloo_id;
+
+-- name: SetProjectCommitStep :exec
+UPDATE project_setups SET commit_step = @commit_step, problem = @problem, updated_at = now()
+WHERE project_id = @project_id;
