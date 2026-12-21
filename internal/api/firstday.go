@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/pending"
@@ -18,9 +19,12 @@ import (
 // tutorials on the path (spec §4.2, §29.3).
 func (s *Server) firstDayOut(ctx context.Context, day pending.FirstDay, userID string) (FirstDay, error) {
 	var out FirstDay
-	got, err := s.entitlements.ForGroups(ctx, day.GroupIDs)
+	var got map[string]entitlements.Field
+	var err error
 	if userID != "" {
-		got, err = s.entitlements.For(ctx, userID)
+		got, err = s.learnerEntitlements(ctx, userID)
+	} else {
+		got, err = s.entitlements.ForGroups(ctx, day.GroupIDs)
 	}
 	if err != nil {
 		return out, err
@@ -54,6 +58,27 @@ func (s *Server) firstDayOut(ctx context.Context, day pending.FirstDay, userID s
 		out.Tutorials = append(out.Tutorials, FirstDayStep{Id: t.ID, Included: t.Included, Reason: t.Reason})
 	}
 	return out, nil
+}
+
+// learnerEntitlements are what the learning centre goes by: a person's
+// effective entitlements or, before the start date on their invitation, what
+// its groups will give, so they can read and practise early (spec §4.2).
+// It decides what is offered to learn, never what they may use.
+func (s *Server) learnerEntitlements(ctx context.Context, userID string) (map[string]entitlements.Field, error) {
+	if s.pending != nil {
+		_, _, waiting, err := s.pending.StartsOn(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		if waiting {
+			day, err := s.pending.FirstDayOfUser(ctx, userID)
+			if err != nil {
+				return nil, err
+			}
+			return s.entitlements.ForGroups(ctx, day.GroupIDs)
+		}
+	}
+	return s.entitlements.For(ctx, userID)
 }
 
 // firstDayPath orders a person's first-day tutorials around their groups'

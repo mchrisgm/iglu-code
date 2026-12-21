@@ -194,9 +194,16 @@ SELECT group_id FROM pending_memberships WHERE pending_user_id = @id;
 
 -- name: UserFirstDay :one
 -- A person's persona, the groups they are in, and the note on the
--- invitation they claimed, if any.
+-- invitation they claimed, if any. Before the start date of that invitation
+-- its groups count too: they are what the person is learning for (§4.2).
 SELECT coalesce(u.persona, '')::text AS persona,
-    coalesce((SELECT array_agg(g) FROM member_groups_of(u.id) AS g), '{}')::uuid[] AS group_ids,
+    coalesce((SELECT array_agg(g.id) FROM (
+        SELECT g AS id FROM member_groups_of(u.id) AS g
+        UNION
+        SELECT m.group_id FROM pending_users p JOIN pending_memberships m ON m.pending_user_id = p.id
+        WHERE p.claimed_user_id = u.id AND p.status = 'claimed' AND p.applied_at IS NULL
+            AND (m.expires_at IS NULL OR m.expires_at > now())
+    ) AS g), '{}')::uuid[] AS group_ids,
     coalesce((SELECT p.welcome_note FROM pending_users p WHERE p.claimed_user_id = u.id ORDER BY p.claimed_at DESC LIMIT 1), '')::text AS welcome_note
 FROM users u WHERE u.id = @id;
 

@@ -187,7 +187,7 @@ func (s *Server) tutorialsFor(ctx context.Context, session identity.Session) (le
 // expressions (spec §29.3).
 func (s *Server) learningFacts(ctx context.Context, session identity.Session) (learning.Facts, error) {
 	userID := session.UserID
-	ents, err := s.entitlements.For(ctx, userID)
+	ents, err := s.learnerEntitlements(ctx, userID)
 	if err != nil {
 		return learning.Facts{}, err
 	}

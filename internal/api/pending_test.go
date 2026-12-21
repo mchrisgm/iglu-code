@@ -4,9 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
 // Spec §4.2: an admin sets people up by email before their first sign-in.
@@ -524,5 +528,58 @@ func TestAddPeopleInvitesThoseWhoHaveNotSignedIn(t *testing.T) {
 	}
 	if wes, _, _ := s.pending.OpenFor(t.Context(), "wes@firm.example"); len(wes.Groups) != 1 {
 		t.Errorf("the barrier was crossed: %+v", wes.Groups)
+	}
+}
+
+// Spec §4.2: before the start date the Learn list, the path, the welcome and
+// the practice-igloo offer follow the invited groups, although the person has
+// only Everyone's access until then.
+func TestAWaitingJoinerLearnsWhatTheirGroupsWillGive(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	carol := signIn(t, s, "microsoft", "carol")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	group := decode[Group](t, send(s, http.MethodPost, "/api/admin/groups", fmt.Sprintf(`{"name":"Quant","owners":[%q],
+		"onboarding":{"default_persona":"analyst","welcome_message":"Welcome to Quant.","tutorials":[],"tour_mandatory":true}}`,
+		userID(t, pool, "Carol Clark")), carol)).Id.String()
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO templates (id, version, name, flavour, status, vmid, apps) VALUES ('base', '1', 'Base', 'base', 'current', 9000, '{jupyterlab}');`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Quant', 'grant',
+			'{"igloos.max_igloos": 1, "workspace.apps": ["jupyterlab"]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT $1, p.id FROM p`, group); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/pending-users", `{"email":"sam@firm.example","active_from":"2099-01-06","groups":[{"group_id":"`+group+`"}]}`, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("invite = %d %s", rec.Code, rec.Body)
+	}
+	sam := signIn(t, s, "microsoft", "sam")
+	if list := call(s, http.MethodGet, "/api/tutorials", sam).Body.String(); !strings.Contains(list, `"first-igloo"`) || !strings.Contains(list, `"notebook-basics"`) {
+		t.Errorf("Learn list: %s", list)
+	}
+	day := decode[FirstDay](t, call(s, http.MethodGet, "/api/me/first-day", sam))
+	if len(day.Welcome) != 1 || !day.TourMandatory || !slices.ContainsFunc(day.Tutorials, func(x FirstDayStep) bool { return x.Id == "first-igloo" && x.Included }) {
+		t.Errorf("first day = %+v", day)
+	}
+	welcome := decode[Onboarding](t, call(s, http.MethodGet, "/api/me/onboarding", sam))
+	if len(welcome.GroupWelcomes) != 1 || !slices.ContainsFunc(welcome.Path, func(x PathTutorial) bool { return x.Id == "first-igloo" }) {
+		t.Errorf("welcome = %+v", welcome)
+	}
+	if err := s.settings.Set(ctx, "learning.practice_before_start", json.RawMessage(`true`)); err != nil {
+		t.Fatal(err)
+	}
+	rec := send(s, http.MethodPost, "/api/practice-igloo", `{"tutorial_id":"notebook-basics"}`, sam)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("practice igloo = %d %s", rec.Code, rec.Body)
+	}
+	if apps, _ := decode[Igloo](t, rec).Settings["workspace.apps"].([]any); len(apps) != 1 || apps[0] != "jupyterlab" {
+		t.Errorf("apps = %v", apps)
+	}
+	// Nothing else is theirs until the date: no membership, no quota.
+	var n int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM group_members WHERE group_id = $1`, group).Scan(&n); err != nil || n != 0 {
+		t.Errorf("members before the start date = %d (%v)", n, err)
 	}
 }

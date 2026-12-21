@@ -80,7 +80,11 @@ The first sign-in creates the user, gives them the invitation's groups (each end
 the earlier of its own end and the invitation's) and roles, and marks it claimed, all at
 once. The audit log records `pending_user.claim` with how they were matched. Someone who
 signs in before their start date sees "Your Iglu access starts on …" with the welcome
-note, and gets their access on that day (`pending_user.start`).
+note, and gets their access on that day (`pending_user.start`). Until then
+they have `Everyone` only, but the Learn page, the welcome and the first-day path already
+follow the invited groups. With **Practice before access starts**
+(`learning.practice_before_start`) on, they can also start a practice igloo, with those
+groups' apps and the usual practice limits.
 
 Invited people show in their groups' member lists as **Not signed in yet**.
 
