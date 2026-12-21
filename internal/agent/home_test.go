@@ -3,6 +3,7 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -120,4 +121,35 @@ func TestOwnFolderRefusesALink(t *testing.T) {
 	if err := ownFolder(filepath.Join(root, devHome, "fresh"), os.Getuid(), os.Getgid()); err != nil {
 		t.Error(err)
 	}
+}
+
+// dev owns the folders, so can put a pipe where a file or folder is
+// expected (#330): applying must replace or step over it, not wait on it.
+func TestAPipeInTheHomeDoesNotHangApply(t *testing.T) {
+	root, _, _ := homeRoot(t)
+	pipe := func(p string) {
+		if err := os.MkdirAll(filepath.Dir(p), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Mkfifo(p, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	init := filepath.Join(root, agentapi.GradleInit)
+	pipe(init)
+	mustReturn(t, func() {
+		if wrote, err := (Files{Root: root}).gradleInit("// iglu\n", true); err != nil || !wrote {
+			t.Errorf("gradleInit = %v, %v", wrote, err)
+		}
+	})
+	if info, err := os.Lstat(init); err != nil || !info.Mode().IsRegular() {
+		t.Errorf("the pipe was not replaced: %v, %v", info, err)
+	}
+
+	pipe(filepath.Join(root, dataJSONDir)) // the folder itself, which writeData lists
+	mustReturn(t, func() {
+		if err := writeData(root, nil); err != nil {
+			t.Error(err)
+		}
+	})
 }

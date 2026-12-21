@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -92,12 +92,15 @@ func writeData(root string, sources []agentapi.DataSource) error {
 	}
 	defer func() { _ = home.Close() }()
 	jsonRel, _ := inHome(dataJSONDir)
-	names, err = fs.Glob(home.FS(), jsonRel+"/*")
-	if err != nil {
-		return err
-	}
-	for _, n := range names {
-		owned = append(owned, filepath.Join(dataJSONDir, filepath.Base(n)))
+	// O_DIRECTORY: a pipe dev put at the folder's name is refused, not waited on.
+	if d, err := home.OpenFile(jsonRel, os.O_RDONLY|syscall.O_DIRECTORY, 0); err == nil {
+		names, err = d.Readdirnames(-1)
+		if err := errors.Join(err, d.Close()); err != nil {
+			return err
+		}
+		for _, n := range names {
+			owned = append(owned, filepath.Join(dataJSONDir, n))
+		}
 	}
 	for p := range want {
 		owned = append(owned, p)

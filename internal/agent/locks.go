@@ -3,6 +3,7 @@ package agent
 import (
 	"bytes"
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -98,13 +99,22 @@ func (f Files) enforce(keep bool) ([]string, error) {
 }
 
 // isOurs says whether the override is in place: a plain file, owned by the
-// agent, with exactly Iglu's content.
+// agent, with exactly Iglu's content. dev can swap what is at the path, so
+// the owner is read from the file opened, and a pipe is not waited on.
 func (f Files) isOurs(home *os.Root, o override) bool {
 	info, err := home.Lstat(o.path)
-	if err != nil || !info.Mode().IsRegular() || !ownedByAgent(info) {
+	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
-	have, err := home.ReadFile(o.path)
+	file, err := regular(home.OpenFile(o.path, os.O_RDONLY|syscall.O_NONBLOCK, 0))
+	if err != nil {
+		return false
+	}
+	defer func() { _ = file.Close() }()
+	if info, err = file.Stat(); err != nil || !ownedByAgent(info) {
+		return false
+	}
+	have, err := io.ReadAll(io.LimitReader(file, int64(len(o.content))+1))
 	return err == nil && bytes.Equal(have, []byte(o.content))
 }
 
@@ -162,7 +172,7 @@ func (f Files) mutable(home *os.Root, path string) {
 	if f.Immutable == nil {
 		return
 	}
-	if file, err := home.Open(path); err == nil {
+	if file, err := regular(home.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)); err == nil {
 		_ = f.Immutable(file, false)
 		_ = file.Close()
 	}

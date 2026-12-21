@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -48,11 +49,23 @@ func regular(f *os.File, err error) (*os.File, error) {
 	return f, nil
 }
 
+// holds says whether rel inside r is a regular file with exactly data. It
+// does not wait on a pipe there: the caller's rename replaces that.
+func holds(r *os.Root, rel string, data []byte) bool {
+	f, err := regular(r.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0))
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	have, err := io.ReadAll(io.LimitReader(f, int64(len(data))+1))
+	return err == nil && bytes.Equal(have, data)
+}
+
 // replaceIn writes data to rel inside r unless it already holds exactly
 // that, through a new file with a random name renamed into place, and
 // reports whether it wrote. A link at rel is replaced, never followed.
 func replaceIn(r *os.Root, rel string, data []byte, mode os.FileMode) (bool, error) {
-	if have, err := r.ReadFile(rel); err == nil && bytes.Equal(have, data) {
+	if holds(r, rel, data) {
 		return false, nil
 	}
 	var b [8]byte
