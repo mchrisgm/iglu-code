@@ -13,7 +13,9 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	pathpkg "path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -144,6 +146,12 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 		return Request{}, invalid("justification", "Keep the reason to 2,000 characters.")
 	case level == "approval" && rules.JustificationRequired && ask.Justification == "":
 		return Request{}, invalid("justification", "Say why you need these files.")
+	}
+	for i, p := range ask.Paths { // as the agent names them, so the tar matches
+		ask.Paths[i] = pathpkg.Clean("/" + p)[1:]
+		if ask.Paths[i] == "" || slices.Contains(ask.Paths[:i], ask.Paths[i]) {
+			return Request{}, invalid("paths", "Choose each file once, by its path in the work folder.")
+		}
 	}
 	id := uuid.New()
 	dir := filepath.Join(s.Dir, id.String())

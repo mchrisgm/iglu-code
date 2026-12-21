@@ -43,6 +43,17 @@ func (q *Queries) AutoApproveDownload(ctx context.Context, arg AutoApproveDownlo
 	return err
 }
 
+const countDownloadApprovals = `-- name: CountDownloadApprovals :one
+SELECT count(*) FROM download_decisions WHERE request_id = $1 AND approve
+`
+
+func (q *Queries) CountDownloadApprovals(ctx context.Context, requestID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countDownloadApprovals, requestID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const dLPPattern = `-- name: DLPPattern :one
 SELECT id, name, description, regex, version, created_at, updated_at FROM dlp_patterns WHERE id = $1
 `
@@ -92,6 +103,28 @@ func (q *Queries) DLPPatterns(ctx context.Context) ([]DlpPattern, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const decideDownload = `-- name: DecideDownload :exec
+UPDATE download_requests SET status = $1, decided_at = now(), link_expires_at = $2, uses_left = $3
+WHERE id = $4
+`
+
+type DecideDownloadParams struct {
+	Status        string
+	LinkExpiresAt pgtype.Timestamptz
+	UsesLeft      pgtype.Int4
+	ID            pgtype.UUID
+}
+
+func (q *Queries) DecideDownload(ctx context.Context, arg DecideDownloadParams) error {
+	_, err := q.db.Exec(ctx, decideDownload,
+		arg.Status,
+		arg.LinkExpiresAt,
+		arg.UsesLeft,
+		arg.ID,
+	)
+	return err
 }
 
 const directGroupsOf = `-- name: DirectGroupsOf :many
@@ -227,6 +260,46 @@ func (q *Queries) DownloadApproverCandidates(ctx context.Context, arg DownloadAp
 	return items, nil
 }
 
+const downloadDecisions = `-- name: DownloadDecisions :many
+SELECT d.approver_id, u.display_name AS approver_name, d.approve, d.comment, d.decided_at
+FROM download_decisions d JOIN users u ON u.id = d.approver_id
+WHERE d.request_id = $1 ORDER BY d.decided_at
+`
+
+type DownloadDecisionsRow struct {
+	ApproverID   pgtype.UUID
+	ApproverName string
+	Approve      bool
+	Comment      string
+	DecidedAt    pgtype.Timestamptz
+}
+
+func (q *Queries) DownloadDecisions(ctx context.Context, requestID pgtype.UUID) ([]DownloadDecisionsRow, error) {
+	rows, err := q.db.Query(ctx, downloadDecisions, requestID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DownloadDecisionsRow
+	for rows.Next() {
+		var i DownloadDecisionsRow
+		if err := rows.Scan(
+			&i.ApproverID,
+			&i.ApproverName,
+			&i.Approve,
+			&i.Comment,
+			&i.DecidedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const downloadRequest = `-- name: DownloadRequest :one
 SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, u.display_name AS requester_name
 FROM download_requests r JOIN users u ON u.id = r.requester_id WHERE r.id = $1
@@ -318,6 +391,38 @@ func (q *Queries) DownloadRequestsOf(ctx context.Context, requesterID pgtype.UUI
 	return items, nil
 }
 
+const expireDownloadRequests = `-- name: ExpireDownloadRequests :many
+UPDATE download_requests SET status = 'expired', decided_at = $1
+WHERE status = 'pending' AND expires_at <= $1
+RETURNING id, requester_id
+`
+
+type ExpireDownloadRequestsRow struct {
+	ID          pgtype.UUID
+	RequesterID pgtype.UUID
+}
+
+// Pending requests past their time, marked expired.
+func (q *Queries) ExpireDownloadRequests(ctx context.Context, now pgtype.Timestamptz) ([]ExpireDownloadRequestsRow, error) {
+	rows, err := q.db.Query(ctx, expireDownloadRequests, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExpireDownloadRequestsRow
+	for rows.Next() {
+		var i ExpireDownloadRequestsRow
+		if err := rows.Scan(&i.ID, &i.RequesterID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertDLPPattern = `-- name: InsertDLPPattern :one
 INSERT INTO dlp_patterns (id, name, description, regex)
 VALUES ($1, $2, $3, $4)
@@ -341,6 +446,32 @@ func (q *Queries) InsertDLPPattern(ctx context.Context, arg InsertDLPPatternPara
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const insertDownloadDecision = `-- name: InsertDownloadDecision :execrows
+INSERT INTO download_decisions (request_id, approver_id, approve, comment)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT DO NOTHING
+`
+
+type InsertDownloadDecisionParams struct {
+	RequestID  pgtype.UUID
+	ApproverID pgtype.UUID
+	Approve    bool
+	Comment    string
+}
+
+func (q *Queries) InsertDownloadDecision(ctx context.Context, arg InsertDownloadDecisionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, insertDownloadDecision,
+		arg.RequestID,
+		arg.ApproverID,
+		arg.Approve,
+		arg.Comment,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const insertDownloadRequest = `-- name: InsertDownloadRequest :one
@@ -422,6 +553,37 @@ func (q *Queries) IsDownloadApprover(ctx context.Context, arg IsDownloadApprover
 	return exists, err
 }
 
+const lockDownloadRequest = `-- name: LockDownloadRequest :one
+SELECT id, igloo_id, igloo_name, requester_id, justification, status, files, total_bytes, checks, rules, group_ids, approvals_needed, auto_approved, created_at, expires_at, decided_at, link_expires_at, uses_left, staged FROM download_requests WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockDownloadRequest(ctx context.Context, id pgtype.UUID) (DownloadRequest, error) {
+	row := q.db.QueryRow(ctx, lockDownloadRequest, id)
+	var i DownloadRequest
+	err := row.Scan(
+		&i.ID,
+		&i.IglooID,
+		&i.IglooName,
+		&i.RequesterID,
+		&i.Justification,
+		&i.Status,
+		&i.Files,
+		&i.TotalBytes,
+		&i.Checks,
+		&i.Rules,
+		&i.GroupIds,
+		&i.ApprovalsNeeded,
+		&i.AutoApproved,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.DecidedAt,
+		&i.LinkExpiresAt,
+		&i.UsesLeft,
+		&i.Staged,
+	)
+	return i, err
+}
+
 const roleIDsByName = `-- name: RoleIDsByName :many
 SELECT id FROM roles WHERE name = ANY($1::text[])
 `
@@ -444,6 +606,90 @@ func (q *Queries) RoleIDsByName(ctx context.Context, names []string) ([]pgtype.U
 		return nil, err
 	}
 	return items, nil
+}
+
+const spentDownloads = `-- name: SpentDownloads :many
+SELECT id FROM download_requests
+WHERE staged AND (
+       status = 'expired'
+    OR (status = 'approved' AND (uses_left = 0 OR link_expires_at <= $1::timestamptz))
+    OR (status = 'rejected' AND decided_at <= $2::timestamptz))
+`
+
+type SpentDownloadsParams struct {
+	Now            pgtype.Timestamptz
+	RejectedBefore pgtype.Timestamptz
+}
+
+// Staged files no one may take any more: used up, expired, or rejected 7 days ago.
+func (q *Queries) SpentDownloads(ctx context.Context, arg SpentDownloadsParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, spentDownloads, arg.Now, arg.RejectedBefore)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const takeDownload = `-- name: TakeDownload :one
+UPDATE download_requests SET uses_left = uses_left - 1
+WHERE id = $1 AND requester_id = $2 AND status = 'approved' AND staged
+  AND link_expires_at > $3 AND uses_left > 0
+RETURNING id, igloo_id, igloo_name, requester_id, justification, status, files, total_bytes, checks, rules, group_ids, approvals_needed, auto_approved, created_at, expires_at, decided_at, link_expires_at, uses_left, staged
+`
+
+type TakeDownloadParams struct {
+	ID          pgtype.UUID
+	RequesterID pgtype.UUID
+	Now         pgtype.Timestamptz
+}
+
+// Uses the link once: the requester's own, approved, unexpired, with uses left.
+func (q *Queries) TakeDownload(ctx context.Context, arg TakeDownloadParams) (DownloadRequest, error) {
+	row := q.db.QueryRow(ctx, takeDownload, arg.ID, arg.RequesterID, arg.Now)
+	var i DownloadRequest
+	err := row.Scan(
+		&i.ID,
+		&i.IglooID,
+		&i.IglooName,
+		&i.RequesterID,
+		&i.Justification,
+		&i.Status,
+		&i.Files,
+		&i.TotalBytes,
+		&i.Checks,
+		&i.Rules,
+		&i.GroupIds,
+		&i.ApprovalsNeeded,
+		&i.AutoApproved,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.DecidedAt,
+		&i.LinkExpiresAt,
+		&i.UsesLeft,
+		&i.Staged,
+	)
+	return i, err
+}
+
+const unstageDownload = `-- name: UnstageDownload :exec
+UPDATE download_requests SET staged = false WHERE id = $1
+`
+
+func (q *Queries) UnstageDownload(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, unstageDownload, id)
+	return err
 }
 
 const updateDLPPattern = `-- name: UpdateDLPPattern :one

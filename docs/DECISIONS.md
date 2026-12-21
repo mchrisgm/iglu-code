@@ -7469,3 +7469,24 @@ Slice 9g.
   approvers only.
 - Shortcut, marked in the code: holders of a role scoped to a cost centre or group are not
   asked, only firm-wide holders.
+
+## D-504: Decisions, the download link and the sweep (§16.2 steps 6 to 9)
+
+- `POST /api/downloads/{id}/decision` is for the request's approvers only; its requester
+  gets 409 `self_approval`. One rejection settles the request and needs a comment, so
+  the requester knows what to change. With `min_approvals: 2`, two distinct approvers
+  must approve (one row per approver, so a second click by the same person is 409
+  `decided`). The requester gets a `download.decided` notice either way.
+- `GET /api/downloads/{id}/file` serves only the requester's own session and spends one
+  use atomically (`uses_left - 1` where it is above 0 and the link has not expired),
+  before anything is sent; a failed transfer still spends it, the safer side. One file
+  goes as it is, several as a zip built while sending. Headers: `Content-Type:
+  application/octet-stream`, `Content-Disposition: attachment`,
+  `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`. A spent or expired link
+  is 410 `link_spent`. Each use is audited as `download.file`; with
+  `notify_owner_on_download` the igloo's owner (the requester, as only owners ask) gets a
+  `download.taken` notice, so a link used from a stolen session is noticed.
+- A worker every 5 minutes expires pending requests past `IGLU_DOWNLOAD_REQUEST_TTL_HOURS`
+  (with a notice), and deletes staged files of expired requests, used-up or expired
+  links, and requests rejected 7 days ago. The last use deletes its files at once. Rows
+  stay, with `staged` false.

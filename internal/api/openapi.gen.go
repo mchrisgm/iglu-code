@@ -3551,6 +3551,14 @@ type DiskUsage struct {
 	RestBytes int64 `json:"restBytes"`
 }
 
+// DownloadDecision defines model for DownloadDecision.
+type DownloadDecision struct {
+	Approve      bool      `json:"approve"`
+	ApproverName string    `json:"approver_name"`
+	Comment      string    `json:"comment"`
+	DecidedAt    time.Time `json:"decided_at"`
+}
+
 // DownloadFile defines model for DownloadFile.
 type DownloadFile struct {
 	// Mime Sniffed from the content, never the extension.
@@ -3585,6 +3593,9 @@ type DownloadRequest struct {
 
 	// DecidedByMe In My approvals, whether the caller has decided it.
 	DecidedByMe *bool `json:"decided_by_me,omitempty"`
+
+	// Decisions Each approver's decision, oldest first.
+	Decisions *[]DownloadDecision `json:"decisions,omitempty"`
 
 	// ExpiresAt When a pending request expires without a decision.
 	ExpiresAt     time.Time          `json:"expires_at"`
@@ -7833,6 +7844,12 @@ type ListUsersParams struct {
 // ListUsersParamsStatus defines parameters for ListUsers.
 type ListUsersParamsStatus string
 
+// DecideDownloadRequestJSONBody defines body for DecideDownloadRequest for application/json ContentType.
+type DecideDownloadRequestJSONBody struct {
+	Approve bool    `json:"approve"`
+	Comment *string `json:"comment,omitempty"`
+}
+
 // CreateIglooParams defines parameters for CreateIgloo.
 type CreateIglooParams struct {
 	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
@@ -8379,6 +8396,9 @@ type MergeUserJSONRequestBody = MergeUser
 
 // QuarantineUserIgloosJSONRequestBody defines body for QuarantineUserIgloos for application/json ContentType.
 type QuarantineUserIgloosJSONRequestBody = QuarantineRequest
+
+// DecideDownloadRequestJSONRequestBody defines body for DecideDownloadRequest for application/json ContentType.
+type DecideDownloadRequestJSONRequestBody DecideDownloadRequestJSONBody
 
 // CreateIglooJSONRequestBody defines body for CreateIgloo for application/json ContentType.
 type CreateIglooJSONRequestBody = NewIgloo
@@ -9054,6 +9074,12 @@ type ServerInterface interface {
 	// GetDownloadRequest One download request.
 	// (GET /api/downloads/{download})
 	GetDownloadRequest(w http.ResponseWriter, r *http.Request, download DownloadId)
+	// DecideDownloadRequest Approves or rejects a download request.
+	// (POST /api/downloads/{download}/decision)
+	DecideDownloadRequest(w http.ResponseWriter, r *http.Request, download DownloadId)
+	// GetDownloadFile Downloads an approved request's files.
+	// (GET /api/downloads/{download}/file)
+	GetDownloadFile(w http.ResponseWriter, r *http.Request, download DownloadId)
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(w http.ResponseWriter, r *http.Request)
@@ -16793,6 +16819,58 @@ func (siw *ServerInterfaceWrapper) GetDownloadRequest(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// DecideDownloadRequest operation middleware
+func (siw *ServerInterfaceWrapper) DecideDownloadRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "download" -------------
+	var download DownloadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "download", r.PathValue("download"), &download, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "download", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DecideDownloadRequest(w, r, download)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDownloadFile operation middleware
+func (siw *ServerInterfaceWrapper) GetDownloadFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "download" -------------
+	var download DownloadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "download", r.PathValue("download"), &download, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "download", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDownloadFile(w, r, download)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetEntitlements operation middleware
 func (siw *ServerInterfaceWrapper) GetEntitlements(w http.ResponseWriter, r *http.Request) {
 
@@ -19920,6 +19998,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/approvals/downloads", wrapper.ListDownloadApprovals)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads", wrapper.ListMyDownloads)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}", wrapper.GetDownloadRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/downloads/{download}/decision", wrapper.DecideDownloadRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}/file", wrapper.GetDownloadFile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.ListIglooSites)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.CreateIglooSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/sites/audience", wrapper.ListSiteAudienceCandidates)
@@ -35534,6 +35614,169 @@ func (response GetDownloadRequest404JSONResponse) VisitGetDownloadRequestRespons
 	return err
 }
 
+type DecideDownloadRequestRequestObject struct {
+	Download DownloadId `json:"download"`
+	Body     *DecideDownloadRequestJSONRequestBody
+}
+
+type DecideDownloadRequestResponseObject interface {
+	VisitDecideDownloadRequestResponse(w http.ResponseWriter) error
+}
+
+type DecideDownloadRequest200JSONResponse DownloadRequest
+
+func (response DecideDownloadRequest200JSONResponse) VisitDecideDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideDownloadRequest400JSONResponse struct{ ErrorJSONResponse }
+
+func (response DecideDownloadRequest400JSONResponse) VisitDecideDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideDownloadRequest401JSONResponse Error
+
+func (response DecideDownloadRequest401JSONResponse) VisitDecideDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideDownloadRequest404JSONResponse Error
+
+func (response DecideDownloadRequest404JSONResponse) VisitDecideDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideDownloadRequest409JSONResponse Error
+
+func (response DecideDownloadRequest409JSONResponse) VisitDecideDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideDownloadRequest422JSONResponse Error
+
+func (response DecideDownloadRequest422JSONResponse) VisitDecideDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadFileRequestObject struct {
+	Download DownloadId `json:"download"`
+}
+
+type GetDownloadFileResponseObject interface {
+	VisitGetDownloadFileResponse(w http.ResponseWriter) error
+}
+
+type GetDownloadFile200ApplicationoctetStreamResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetDownloadFile200ApplicationoctetStreamResponse) VisitGetDownloadFileResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetDownloadFile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDownloadFile401JSONResponse) VisitGetDownloadFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadFile404JSONResponse Error
+
+func (response GetDownloadFile404JSONResponse) VisitGetDownloadFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadFile410JSONResponse Error
+
+func (response GetDownloadFile410JSONResponse) VisitGetDownloadFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(410)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetEntitlementsRequestObject struct {
 }
 
@@ -42217,6 +42460,12 @@ type StrictServerInterface interface {
 	// GetDownloadRequest One download request.
 	// (GET /api/downloads/{download})
 	GetDownloadRequest(ctx context.Context, request GetDownloadRequestRequestObject) (GetDownloadRequestResponseObject, error)
+	// DecideDownloadRequest Approves or rejects a download request.
+	// (POST /api/downloads/{download}/decision)
+	DecideDownloadRequest(ctx context.Context, request DecideDownloadRequestRequestObject) (DecideDownloadRequestResponseObject, error)
+	// GetDownloadFile Downloads an approved request's files.
+	// (GET /api/downloads/{download}/file)
+	GetDownloadFile(ctx context.Context, request GetDownloadFileRequestObject) (GetDownloadFileResponseObject, error)
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(ctx context.Context, request GetEntitlementsRequestObject) (GetEntitlementsResponseObject, error)
@@ -48216,6 +48465,65 @@ func (sh *strictHandler) GetDownloadRequest(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetDownloadRequestResponseObject); ok {
 		if err := validResponse.VisitGetDownloadRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DecideDownloadRequest operation middleware
+func (sh *strictHandler) DecideDownloadRequest(w http.ResponseWriter, r *http.Request, download DownloadId) {
+	var request DecideDownloadRequestRequestObject
+
+	request.Download = download
+
+	var body DecideDownloadRequestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DecideDownloadRequest(ctx, request.(DecideDownloadRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DecideDownloadRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DecideDownloadRequestResponseObject); ok {
+		if err := validResponse.VisitDecideDownloadRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDownloadFile operation middleware
+func (sh *strictHandler) GetDownloadFile(w http.ResponseWriter, r *http.Request, download DownloadId) {
+	var request GetDownloadFileRequestObject
+
+	request.Download = download
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDownloadFile(ctx, request.(GetDownloadFileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDownloadFile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDownloadFileResponseObject); ok {
+		if err := validResponse.VisitGetDownloadFileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

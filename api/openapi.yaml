@@ -9443,6 +9443,79 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/downloads/{download}/decision:
+    post:
+      operationId: decideDownloadRequest
+      summary: Approves or rejects a download request.
+      description: |
+        For its approvers only, never its requester (spec §16.2 step 6). A
+        rejection needs a comment and settles the request; it is approved once
+        `approvals_needed` distinct approvers have approved. 409 `decided`
+        when it is no longer pending or this approver already decided,
+        `self_approval` for the requester.
+      tags: [downloads]
+      parameters:
+        - $ref: "#/components/parameters/DownloadId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [approve]
+              properties:
+                approve:
+                  type: boolean
+                comment:
+                  type: string
+                  maxLength: 2000
+      responses:
+        "200":
+          description: The request as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadRequest"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/downloads/{download}/file:
+    get:
+      operationId: getDownloadFile
+      summary: Downloads an approved request's files.
+      description: |
+        The download link (spec §16.2 step 7): only the requester's own
+        session, while the link has uses left and has not expired. One file is
+        sent as it is, several as a zip under their work-folder paths, always
+        with `Content-Disposition: attachment` and
+        `X-Content-Type-Options: nosniff`. Each use is audited; the staged
+        files are deleted after the last one. 410 `link_spent` when the link
+        has expired or been used.
+      tags: [downloads]
+      parameters:
+        - $ref: "#/components/parameters/DownloadId"
+      responses:
+        "200":
+          description: The file, or a zip of the files.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "410":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/sites:
     get:
       operationId: listIglooSites
@@ -13689,6 +13762,19 @@ components:
         mime:
           type: string
           description: Sniffed from the content, never the extension.
+    DownloadDecision:
+      type: object
+      required: [approver_name, approve, comment, decided_at]
+      properties:
+        approver_name:
+          type: string
+        approve:
+          type: boolean
+        comment:
+          type: string
+        decided_at:
+          type: string
+          format: date-time
     DownloadFinding:
       type: object
       required: [file, rule, line, masked]
@@ -13762,6 +13848,11 @@ components:
         decided_by_me:
           type: boolean
           description: In My approvals, whether the caller has decided it.
+        decisions:
+          type: array
+          description: Each approver's decision, oldest first.
+          items:
+            $ref: "#/components/schemas/DownloadDecision"
     DLPPattern:
       type: object
       description: A named regular expression of the DLP library that download approval scans text with (spec §16.1).

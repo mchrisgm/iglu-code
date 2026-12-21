@@ -73,3 +73,47 @@ JOIN download_approvers a ON a.request_id = r.id AND a.user_id = @user_id
 JOIN users u ON u.id = r.requester_id
 ORDER BY (r.status = 'pending') DESC, r.created_at DESC
 LIMIT 200;
+
+-- name: LockDownloadRequest :one
+SELECT * FROM download_requests WHERE id = @id FOR UPDATE;
+
+-- name: InsertDownloadDecision :execrows
+INSERT INTO download_decisions (request_id, approver_id, approve, comment)
+VALUES (@request_id, @approver_id, @approve, @comment)
+ON CONFLICT DO NOTHING;
+
+-- name: CountDownloadApprovals :one
+SELECT count(*) FROM download_decisions WHERE request_id = @request_id AND approve;
+
+-- name: DecideDownload :exec
+UPDATE download_requests SET status = @status, decided_at = now(), link_expires_at = sqlc.narg(link_expires_at), uses_left = sqlc.narg(uses_left)
+WHERE id = @id;
+
+-- name: DownloadDecisions :many
+SELECT d.approver_id, u.display_name AS approver_name, d.approve, d.comment, d.decided_at
+FROM download_decisions d JOIN users u ON u.id = d.approver_id
+WHERE d.request_id = @request_id ORDER BY d.decided_at;
+
+-- name: TakeDownload :one
+-- Uses the link once: the requester's own, approved, unexpired, with uses left.
+UPDATE download_requests SET uses_left = uses_left - 1
+WHERE id = @id AND requester_id = @requester_id AND status = 'approved' AND staged
+  AND link_expires_at > @now AND uses_left > 0
+RETURNING *;
+
+-- name: ExpireDownloadRequests :many
+-- Pending requests past their time, marked expired.
+UPDATE download_requests SET status = 'expired', decided_at = @now
+WHERE status = 'pending' AND expires_at <= @now
+RETURNING id, requester_id;
+
+-- name: SpentDownloads :many
+-- Staged files no one may take any more: used up, expired, or rejected 7 days ago.
+SELECT id FROM download_requests
+WHERE staged AND (
+       status = 'expired'
+    OR (status = 'approved' AND (uses_left = 0 OR link_expires_at <= @now::timestamptz))
+    OR (status = 'rejected' AND decided_at <= @rejected_before::timestamptz));
+
+-- name: UnstageDownload :exec
+UPDATE download_requests SET staged = false WHERE id = @id;

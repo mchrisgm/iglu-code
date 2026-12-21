@@ -5573,6 +5573,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/downloads/{download}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approves or rejects a download request.
+         * @description For its approvers only, never its requester (spec §16.2 step 6). A
+         *     rejection needs a comment and settles the request; it is approved once
+         *     `approvals_needed` distinct approvers have approved. 409 `decided`
+         *     when it is no longer pending or this approver already decided,
+         *     `self_approval` for the requester.
+         */
+        post: operations["decideDownloadRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads/{download}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Downloads an approved request's files.
+         * @description The download link (spec §16.2 step 7): only the requester's own
+         *     session, while the link has uses left and has not expired. One file is
+         *     sent as it is, several as a zip under their work-folder paths, always
+         *     with `Content-Disposition: attachment` and
+         *     `X-Content-Type-Options: nosniff`. Each use is audited; the staged
+         *     files are deleted after the last one. 410 `link_spent` when the link
+         *     has expired or been used.
+         */
+        get: operations["getDownloadFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/sites": {
         parameters: {
             query?: never;
@@ -8069,6 +8119,13 @@ export interface components {
             /** @description Sniffed from the content, never the extension. */
             mime: string;
         };
+        DownloadDecision: {
+            approver_name: string;
+            approve: boolean;
+            comment: string;
+            /** Format: date-time */
+            decided_at: string;
+        };
         DownloadFinding: {
             file: string;
             /** @description A gitleaks rule id, or `pattern:<id>` for a DLP library pattern. */
@@ -8114,6 +8171,8 @@ export interface components {
             uses_left?: number;
             /** @description In My approvals, whether the caller has decided it. */
             decided_by_me?: boolean;
+            /** @description Each approver's decision, oldest first. */
+            decisions?: components["schemas"]["DownloadDecision"][];
         };
         /** @description A named regular expression of the DLP library that download approval scans text with (spec §16.1). */
         DLPPattern: {
@@ -17630,6 +17689,65 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    decideDownloadRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                download: components["parameters"]["DownloadId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approve: boolean;
+                    comment?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getDownloadFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                download: components["parameters"]["DownloadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, or a zip of the files. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
         };
     };
     listIglooSites: {

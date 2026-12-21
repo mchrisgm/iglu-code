@@ -5,7 +5,9 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"mime"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -168,7 +170,118 @@ func (s *Server) GetDownloadRequest(ctx context.Context, request GetDownloadRequ
 	if !may {
 		return noDownload, nil
 	}
-	return GetDownloadRequest200JSONResponse(downloadRow(req)), nil
+	row, err := s.withDecisions(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return GetDownloadRequest200JSONResponse(row), nil
+}
+
+// withDecisions is a request with its approvers' decisions.
+func (s *Server) withDecisions(ctx context.Context, req downloads.Request) (DownloadRequest, error) {
+	row := downloadRow(req)
+	all, err := s.downloads.Decisions(ctx, req.ID)
+	if err != nil {
+		return row, err
+	}
+	decisions := make([]DownloadDecision, len(all))
+	for i, d := range all {
+		decisions[i] = DownloadDecision{ApproverName: d.ApproverName, Approve: d.Approve, Comment: d.Comment, DecidedAt: d.At}
+	}
+	row.Decisions = &decisions
+	return row, nil
+}
+
+// DecideDownloadRequest approves or rejects a request (spec §16.2 step 6).
+func (s *Server) DecideDownloadRequest(ctx context.Context, request DecideDownloadRequestRequestObject) (DecideDownloadRequestResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return notSignedIn, nil
+	}
+	if s.downloads == nil {
+		return noDownload, nil
+	}
+	b := request.Body
+	req, err := s.downloads.Decide(ctx, request.Download.String(), session.UserID, b.Approve, deref(b.Comment))
+	if r, ok := downloadRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	action := "download.reject"
+	if b.Approve {
+		action = "download.approve"
+	}
+	e := downloadEvent(action, req)
+	e.Details["comment"] = deref(b.Comment)
+	s.record(ctx, e)
+	row, err := s.withDecisions(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return DecideDownloadRequest200JSONResponse(row), nil
+}
+
+// downloadFile streams an approved request's files as an attachment.
+type downloadFile struct {
+	taken downloads.Taken
+	done  func(error)
+}
+
+func (d downloadFile) VisitGetDownloadFileResponse(w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": d.taken.Name}))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	if len(d.taken.Files) == 1 {
+		w.Header().Set("Content-Length", strconv.FormatInt(d.taken.Files[0].Size, 10))
+	}
+	w.WriteHeader(http.StatusOK)
+	_, err := d.taken.WriteTo(w)
+	d.done(err)
+	return err
+}
+
+// GetDownloadFile is the download link (spec §16.2 step 7).
+func (s *Server) GetDownloadFile(ctx context.Context, request GetDownloadFileRequestObject) (GetDownloadFileResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return notSignedIn, nil
+	}
+	if s.downloads == nil {
+		return noDownload, nil
+	}
+	id := request.Download.String()
+	req, err := s.downloads.Get(ctx, id)
+	if _, missing := downloadRefusal(err); missing || err == nil && req.RequesterID != session.UserID {
+		return noDownload, nil // the link needs the requester's own session
+	}
+	if err != nil {
+		return nil, err
+	}
+	taken, err := s.downloads.Take(ctx, id, session.UserID)
+	if r, ok := downloadRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return downloadFile{taken: taken, done: func(sent error) {
+		e := downloadEvent("download.file", taken.Request)
+		e.Details["uses_left"], e.Details["sent"] = deref(taken.UsesLeft), sent == nil
+		if sent != nil {
+			e.Outcome = audit.Failure
+		}
+		// The response is under way; record and clean up on a context that outlives it.
+		bg := context.WithoutCancel(ctx)
+		s.record(bg, e)
+		if taken.Last {
+			if err := s.downloads.Unstage(bg, id); err != nil {
+				slog.ErrorContext(bg, "staged files were not deleted after the last download", "event", "downloads.unstage_failed", "error", err.Error())
+			}
+		}
+	}}, nil
 }
 
 // readableDownload is a request its requester or one of its approvers may read.
@@ -202,7 +315,8 @@ func downloadAgentRefusal(ctx context.Context, err error) (refused, bool) {
 }
 
 var downloadStatuses = map[string]int{"not_found": http.StatusNotFound, "download_off": http.StatusConflict, "unavailable": http.StatusConflict,
-	"invalid": http.StatusUnprocessableEntity, "blocked": http.StatusUnprocessableEntity, "no_approvers": http.StatusConflict}
+	"invalid": http.StatusUnprocessableEntity, "blocked": http.StatusUnprocessableEntity, "no_approvers": http.StatusConflict,
+	"decided": http.StatusConflict, "self_approval": http.StatusConflict, "link_spent": http.StatusGone}
 
 func downloadRefusal(err error) (refused, bool) {
 	p, ok := errors.AsType[*downloads.Problem](err)
@@ -250,3 +364,5 @@ func downloadRow(r downloads.Request) DownloadRequest {
 func (r refused) VisitListDownloadFilesResponse(w http.ResponseWriter) error     { return r.write(w) }
 func (r refused) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitGetDownloadRequestResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitDecideDownloadRequestResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitGetDownloadFileResponse(w http.ResponseWriter) error       { return r.write(w) }
