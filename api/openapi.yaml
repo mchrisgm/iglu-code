@@ -7663,7 +7663,7 @@ components:
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, role, group, override, secret, setting]
+        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, code_quality_profile, role, group, override, secret, setting]
     VersionedObject:
       name: object
       in: path

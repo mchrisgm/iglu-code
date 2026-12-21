@@ -1616,22 +1616,25 @@ func (e ExportFormat) Valid() bool {
 
 // Defines values for VersionedKind.
 const (
-	VersionedKindCaBundle        VersionedKind = "ca_bundle"
-	VersionedKindEgressSet       VersionedKind = "egress_set"
-	VersionedKindGroup           VersionedKind = "group"
-	VersionedKindOverride        VersionedKind = "override"
-	VersionedKindPackageProfile  VersionedKind = "package_profile"
-	VersionedKindPackageRegistry VersionedKind = "package_registry"
-	VersionedKindPolicy          VersionedKind = "policy"
-	VersionedKindRole            VersionedKind = "role"
-	VersionedKindSecret          VersionedKind = "secret"
-	VersionedKindSetting         VersionedKind = "setting"
+	VersionedKindCaBundle           VersionedKind = "ca_bundle"
+	VersionedKindCodeQualityProfile VersionedKind = "code_quality_profile"
+	VersionedKindEgressSet          VersionedKind = "egress_set"
+	VersionedKindGroup              VersionedKind = "group"
+	VersionedKindOverride           VersionedKind = "override"
+	VersionedKindPackageProfile     VersionedKind = "package_profile"
+	VersionedKindPackageRegistry    VersionedKind = "package_registry"
+	VersionedKindPolicy             VersionedKind = "policy"
+	VersionedKindRole               VersionedKind = "role"
+	VersionedKindSecret             VersionedKind = "secret"
+	VersionedKindSetting            VersionedKind = "setting"
 )
 
 // Valid indicates whether the value is a known member of the VersionedKind enum.
 func (e VersionedKind) Valid() bool {
 	switch e {
 	case VersionedKindCaBundle:
+		return true
+	case VersionedKindCodeQualityProfile:
 		return true
 	case VersionedKindEgressSet:
 		return true
@@ -1850,22 +1853,25 @@ func (e ExportGroupParamsFormat) Valid() bool {
 
 // Defines values for ListObjectVersionsParamsKind.
 const (
-	ListObjectVersionsParamsKindCaBundle        ListObjectVersionsParamsKind = "ca_bundle"
-	ListObjectVersionsParamsKindEgressSet       ListObjectVersionsParamsKind = "egress_set"
-	ListObjectVersionsParamsKindGroup           ListObjectVersionsParamsKind = "group"
-	ListObjectVersionsParamsKindOverride        ListObjectVersionsParamsKind = "override"
-	ListObjectVersionsParamsKindPackageProfile  ListObjectVersionsParamsKind = "package_profile"
-	ListObjectVersionsParamsKindPackageRegistry ListObjectVersionsParamsKind = "package_registry"
-	ListObjectVersionsParamsKindPolicy          ListObjectVersionsParamsKind = "policy"
-	ListObjectVersionsParamsKindRole            ListObjectVersionsParamsKind = "role"
-	ListObjectVersionsParamsKindSecret          ListObjectVersionsParamsKind = "secret"
-	ListObjectVersionsParamsKindSetting         ListObjectVersionsParamsKind = "setting"
+	ListObjectVersionsParamsKindCaBundle           ListObjectVersionsParamsKind = "ca_bundle"
+	ListObjectVersionsParamsKindCodeQualityProfile ListObjectVersionsParamsKind = "code_quality_profile"
+	ListObjectVersionsParamsKindEgressSet          ListObjectVersionsParamsKind = "egress_set"
+	ListObjectVersionsParamsKindGroup              ListObjectVersionsParamsKind = "group"
+	ListObjectVersionsParamsKindOverride           ListObjectVersionsParamsKind = "override"
+	ListObjectVersionsParamsKindPackageProfile     ListObjectVersionsParamsKind = "package_profile"
+	ListObjectVersionsParamsKindPackageRegistry    ListObjectVersionsParamsKind = "package_registry"
+	ListObjectVersionsParamsKindPolicy             ListObjectVersionsParamsKind = "policy"
+	ListObjectVersionsParamsKindRole               ListObjectVersionsParamsKind = "role"
+	ListObjectVersionsParamsKindSecret             ListObjectVersionsParamsKind = "secret"
+	ListObjectVersionsParamsKindSetting            ListObjectVersionsParamsKind = "setting"
 )
 
 // Valid indicates whether the value is a known member of the ListObjectVersionsParamsKind enum.
 func (e ListObjectVersionsParamsKind) Valid() bool {
 	switch e {
 	case ListObjectVersionsParamsKindCaBundle:
+		return true
+	case ListObjectVersionsParamsKindCodeQualityProfile:
 		return true
 	case ListObjectVersionsParamsKindEgressSet:
 		return true
@@ -1892,22 +1898,25 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 
 // Defines values for GetObjectVersionParamsKind.
 const (
-	GetObjectVersionParamsKindCaBundle        GetObjectVersionParamsKind = "ca_bundle"
-	GetObjectVersionParamsKindEgressSet       GetObjectVersionParamsKind = "egress_set"
-	GetObjectVersionParamsKindGroup           GetObjectVersionParamsKind = "group"
-	GetObjectVersionParamsKindOverride        GetObjectVersionParamsKind = "override"
-	GetObjectVersionParamsKindPackageProfile  GetObjectVersionParamsKind = "package_profile"
-	GetObjectVersionParamsKindPackageRegistry GetObjectVersionParamsKind = "package_registry"
-	GetObjectVersionParamsKindPolicy          GetObjectVersionParamsKind = "policy"
-	GetObjectVersionParamsKindRole            GetObjectVersionParamsKind = "role"
-	GetObjectVersionParamsKindSecret          GetObjectVersionParamsKind = "secret"
-	GetObjectVersionParamsKindSetting         GetObjectVersionParamsKind = "setting"
+	GetObjectVersionParamsKindCaBundle           GetObjectVersionParamsKind = "ca_bundle"
+	GetObjectVersionParamsKindCodeQualityProfile GetObjectVersionParamsKind = "code_quality_profile"
+	GetObjectVersionParamsKindEgressSet          GetObjectVersionParamsKind = "egress_set"
+	GetObjectVersionParamsKindGroup              GetObjectVersionParamsKind = "group"
+	GetObjectVersionParamsKindOverride           GetObjectVersionParamsKind = "override"
+	GetObjectVersionParamsKindPackageProfile     GetObjectVersionParamsKind = "package_profile"
+	GetObjectVersionParamsKindPackageRegistry    GetObjectVersionParamsKind = "package_registry"
+	GetObjectVersionParamsKindPolicy             GetObjectVersionParamsKind = "policy"
+	GetObjectVersionParamsKindRole               GetObjectVersionParamsKind = "role"
+	GetObjectVersionParamsKindSecret             GetObjectVersionParamsKind = "secret"
+	GetObjectVersionParamsKindSetting            GetObjectVersionParamsKind = "setting"
 )
 
 // Valid indicates whether the value is a known member of the GetObjectVersionParamsKind enum.
 func (e GetObjectVersionParamsKind) Valid() bool {
 	switch e {
 	case GetObjectVersionParamsKindCaBundle:
+		return true
+	case GetObjectVersionParamsKindCodeQualityProfile:
 		return true
 	case GetObjectVersionParamsKindEgressSet:
 		return true
@@ -1934,22 +1943,25 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 
 // Defines values for RollBackObjectVersionParamsKind.
 const (
-	RollBackObjectVersionParamsKindCaBundle        RollBackObjectVersionParamsKind = "ca_bundle"
-	RollBackObjectVersionParamsKindEgressSet       RollBackObjectVersionParamsKind = "egress_set"
-	RollBackObjectVersionParamsKindGroup           RollBackObjectVersionParamsKind = "group"
-	RollBackObjectVersionParamsKindOverride        RollBackObjectVersionParamsKind = "override"
-	RollBackObjectVersionParamsKindPackageProfile  RollBackObjectVersionParamsKind = "package_profile"
-	RollBackObjectVersionParamsKindPackageRegistry RollBackObjectVersionParamsKind = "package_registry"
-	RollBackObjectVersionParamsKindPolicy          RollBackObjectVersionParamsKind = "policy"
-	RollBackObjectVersionParamsKindRole            RollBackObjectVersionParamsKind = "role"
-	RollBackObjectVersionParamsKindSecret          RollBackObjectVersionParamsKind = "secret"
-	RollBackObjectVersionParamsKindSetting         RollBackObjectVersionParamsKind = "setting"
+	RollBackObjectVersionParamsKindCaBundle           RollBackObjectVersionParamsKind = "ca_bundle"
+	RollBackObjectVersionParamsKindCodeQualityProfile RollBackObjectVersionParamsKind = "code_quality_profile"
+	RollBackObjectVersionParamsKindEgressSet          RollBackObjectVersionParamsKind = "egress_set"
+	RollBackObjectVersionParamsKindGroup              RollBackObjectVersionParamsKind = "group"
+	RollBackObjectVersionParamsKindOverride           RollBackObjectVersionParamsKind = "override"
+	RollBackObjectVersionParamsKindPackageProfile     RollBackObjectVersionParamsKind = "package_profile"
+	RollBackObjectVersionParamsKindPackageRegistry    RollBackObjectVersionParamsKind = "package_registry"
+	RollBackObjectVersionParamsKindPolicy             RollBackObjectVersionParamsKind = "policy"
+	RollBackObjectVersionParamsKindRole               RollBackObjectVersionParamsKind = "role"
+	RollBackObjectVersionParamsKindSecret             RollBackObjectVersionParamsKind = "secret"
+	RollBackObjectVersionParamsKindSetting            RollBackObjectVersionParamsKind = "setting"
 )
 
 // Valid indicates whether the value is a known member of the RollBackObjectVersionParamsKind enum.
 func (e RollBackObjectVersionParamsKind) Valid() bool {
 	switch e {
 	case RollBackObjectVersionParamsKindCaBundle:
+		return true
+	case RollBackObjectVersionParamsKindCodeQualityProfile:
 		return true
 	case RollBackObjectVersionParamsKindEgressSet:
 		return true

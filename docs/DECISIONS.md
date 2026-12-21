@@ -6607,3 +6607,8 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   need `policies.read`, like registry profiles. `ruff.toml` is checked for size and text
   only, since the module has no TOML parser and ruff reports a broken file in the
   igloo (a `shortcut:` in `check`).
+- **The admin page** sits in the Admin nav as **Code quality**, next to Runtimes. The
+  spec files it under Settings → Languages, tools & code quality, which Iglu's admin
+  area doesn't have as its own page yet; the nav entry is where admins look for the
+  other catalogues. Profiles get a History tab (`code_quality_profile` is versioned,
+  §13.2).

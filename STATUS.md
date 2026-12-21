@@ -525,7 +525,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 22f | Templates install the extensions; pushed with agent updates | §12.20, §15.4 | done (D-442): `make clients`, build-template.sh and provision.sh install all three; the agent adds the addin to each R. Gap: pushing to running igloos waits on the P2 agent rollout (§15.4); not yet built on a real Proxmox node |
 | 23 | Firm code-quality hooks | §12.21 | in progress (D-443) |
 | 23a | Code-quality profiles: store, firm default, governed admin API, generated local-hook config | §12.21, §13.1 | built on the row branch (D-443) |
-| 23b | Admin page: Settings → Languages, tools & code quality → Code quality profiles | §12.21 | |
+| 23b | Admin page: Settings → Languages, tools & code quality → Code quality profiles | §12.21 | built on the row branch (D-443): Admin → Code quality, with history |
 | 23c | Agent `POST /hooks/apply` and the root-owned commit hook dispatcher: firm profile first (warn or enforce), then the repo's own config | §12.21, §12.12 | |
 | 23d | Templates ship pre-commit, ruff, prettier, nbstripout, pre-commit-hooks, jupyterlab-code-formatter; editor formatters read the firm configs | §12.21 | |
 | 23e | CI templates `ci/github-actions.yml` and `ci/azure-pipelines.yml` | §12.21 | |

@@ -8,8 +8,10 @@ empty means the firm default, `firm`) and a mode (`code_quality.mode`: `off`, `w
 
 ## Profiles
 
-Admins with `settings.manage` create and change profiles at
-`/api/admin/code-quality-profiles`. Changes go through change approval (four-eyes) and
+Admins with `settings.manage` create and change profiles under **Admin → Code quality**
+(or `/api/admin/code-quality-profiles`). Each profile's page shows its checks in the
+order they run, its configs, and the exact pre-commit config igloos get, with a
+**History** tab like other governed objects. Changes go through change approval (four-eyes) and
 are audited as `code_quality_profile.create` and `code_quality_profile.change`. Anyone
 with `policies.read` can list them, so policy editors can choose one.
 
