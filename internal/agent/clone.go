@@ -94,7 +94,7 @@ func (s *Server) clone(w http.ResponseWriter, r *http.Request) {
 	}
 	slog.Info("cloned", "dir", req.Dir)
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(agentapi.Cloned{Dir: req.Dir, Pins: readPins(dest)})
+	_ = json.NewEncoder(w).Encode(agentapi.Cloned{Dir: req.Dir, Pins: s.clonedPins(req.Dir)})
 }
 
 // lastLine is git's last line of output, which says why it failed, never
@@ -112,4 +112,17 @@ func lastLine(out []byte, secret string) string {
 		line = line[:300]
 	}
 	return line
+}
+
+// clonedPins reads a fresh clone's pins, through the work folder's root.
+func (s *Server) clonedPins(name string) map[string]string {
+	work, err := openBelow(filepath.Dir(s.Git.WorkDir), s.Git.WorkDir)
+	if err != nil {
+		return map[string]string{}
+	}
+	defer func() { _ = work.Close() }()
+	if pins := repoPins(work, name); pins != nil {
+		return pins
+	}
+	return map[string]string{}
 }

@@ -24,8 +24,9 @@ var toolNames = map[string]string{"nodejs": "node", "golang": "go", "dotnet-core
 // readPins reads the language versions a repository pins in its top folder
 // (spec §12.22): lang to version, only names and versions the agent could
 // install. Each file is read only if it is a regular file, never through a
-// link, as the agent runs as root and the repository is anyone's.
-func readPins(dir string) map[string]string {
+// link, through a root opened on the repository, as the agent runs as root
+// and the repository is anyone's.
+func readPins(repo *os.Root) map[string]string {
 	pins := map[string]string{}
 	pin := func(lang, version string) {
 		if name, ok := toolNames[lang]; ok {
@@ -37,7 +38,7 @@ func readPins(dir string) map[string]string {
 		}
 	}
 	for _, name := range pinFiles {
-		text, ok := readSmall(filepath.Join(dir, name))
+		text, ok := readSmall(repo, name)
 		if !ok {
 			continue
 		}
@@ -81,15 +82,17 @@ func readPins(dir string) map[string]string {
 }
 
 // readSmall reads a regular file of up to 64 KB without following a link.
-func readSmall(path string) (string, bool) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0) //nolint:gosec // a file in a clone, checked below
+func readSmall(repo *os.Root, name string) (string, bool) {
+	if st, err := repo.Lstat(name); err != nil || !st.Mode().IsRegular() {
+		return "", false
+	}
+	// dev can swap it for a pipe or a link after the check: do not wait on a
+	// pipe, and a link cannot lead out of the root.
+	f, err := regular(repo.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0))
 	if err != nil {
 		return "", false
 	}
 	defer func() { _ = f.Close() }()
-	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() {
-		return "", false
-	}
 	raw, err := io.ReadAll(io.LimitReader(f, 64<<10))
 	return string(raw), err == nil
 }
@@ -136,23 +139,41 @@ func miseTomlTools(text string) map[string]string {
 // work folder that holds a git repository. Links are not followed.
 func (s *Server) pins(w http.ResponseWriter, _ *http.Request) {
 	out := agentapi.Pins{Repos: map[string]map[string]string{}}
-	entries, err := os.ReadDir(s.Git.WorkDir)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	root, err := openBelow(filepath.Dir(s.Git.WorkDir), s.Git.WorkDir)
+	if errors.Is(err, fs.ErrNotExist) {
+		_ = json.NewEncoder(w).Encode(out)
+		return
+	}
+	if err != nil {
 		http.Error(w, "the work folder cannot be read", http.StatusInternalServerError)
 		return
 	}
-	for _, e := range entries {
-		if !e.IsDir() || !agentapi.ValidDir(e.Name()) {
+	defer func() { _ = root.Close() }()
+	for _, name := range names(root) {
+		if !agentapi.ValidDir(name) {
 			continue
 		}
-		dir := filepath.Join(s.Git.WorkDir, e.Name())
-		if fi, err := os.Lstat(filepath.Join(dir, ".git")); err != nil || !fi.IsDir() {
+		if fi, err := root.Lstat(name); err != nil || !fi.IsDir() {
 			continue
 		}
-		if p := readPins(dir); len(p) > 0 {
-			out.Repos[e.Name()] = p
+		if p := repoPins(root, name); len(p) > 0 {
+			out.Repos[name] = p
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+// repoPins are the pins of the repository name in the work folder, or none
+// when it is not a git repository.
+func repoPins(work *os.Root, name string) map[string]string {
+	repo, err := work.OpenRoot(name)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = repo.Close() }()
+	if fi, err := repo.Lstat(".git"); err != nil || !fi.IsDir() {
+		return nil
+	}
+	return readPins(repo)
 }
