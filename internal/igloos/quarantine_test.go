@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
@@ -167,5 +168,34 @@ func TestQuarantineAgainRunsTheStepsThatFailed(t *testing.T) {
 	rules, _ := f.fake.FirewallRules(ctx, proxmox.FakeNode, f.vmidOf(t, id))
 	if len(rules) != 1 || rules[0].Dport != "8081" {
 		t.Errorf("firewall %+v", rules)
+	}
+}
+
+func TestQuarantineCutsAnIglooBusyWithAnotherActionAndWaitsForIt(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Internal = testNetwork.Internal
+	haltWait = 10 * time.Millisecond
+	t.Cleanup(func() { haltWait = 2 * time.Second })
+	id := f.built(t, &dialled{})
+	f.exec(t, `UPDATE igloos SET status = 'saving' WHERE id = $1`, id)
+	cutWhileBusy := make(chan bool, 1)
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		var cut bool
+		_ = f.pool.QueryRow(ctx, `SELECT network_cut_at IS NOT NULL FROM igloos WHERE id = $1`, id).Scan(&cut)
+		cutWhileBusy <- cut
+		_, _ = f.pool.Exec(ctx, `UPDATE igloos SET status = 'running' WHERE id = $1`, id)
+	}()
+
+	ig, err := f.Quarantine(ctx, id.String(), "Beaconing", false, audit.Event{Actor: audit.Actor{UserID: f.owner}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !<-cutWhileBusy {
+		t.Error("the network was not cut while the igloo was busy")
+	}
+	if ig.Status != "quarantined" || QuarantineOf(ig).Was != "running" {
+		t.Errorf("after quarantine: %s %+v", ig.Status, QuarantineOf(ig))
 	}
 }

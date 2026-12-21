@@ -7533,7 +7533,9 @@ export interface paths {
          *     the igloo's secrets, takes a live `forensic-<time>` snapshot (and,
          *     with `stop`, stops it and takes a second), sets legal hold and the
          *     status `quarantined`. A step that fails is listed in `problems` and
-         *     the rest still apply. 409 `busy` while another action runs. Audited as
+         *     the rest still apply. An igloo busy with another action is cut off at
+         *     once and waited for, up to ten minutes; 409 `busy` if it has not
+         *     settled by then, with the network cut left on. Audited as
          *     `igloo.quarantine`.
          */
         post: operations["quarantineIgloo"];
@@ -7555,8 +7557,9 @@ export interface paths {
         /**
          * Quarantine every igloo a person has.
          * @description As quarantining one igloo, for each of the person's igloos with a
-         *     container that is not moving. Igloos busy with another action are
-         *     listed in `failed` to try again.
+         *     container. An igloo busy with another action is cut off at once and
+         *     waited for; one that does not settle is listed in `failed` to try
+         *     again.
          */
         post: operations["quarantineUserIgloos"];
         delete?: never;

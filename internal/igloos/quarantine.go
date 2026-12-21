@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"strings"
@@ -19,7 +20,7 @@ import (
 )
 
 // quarantinable are the statuses an igloo can be quarantined from: any that
-// is not moving and not gone.
+// is settled and not gone.
 var quarantinable = []string{"running", "stopped", "saved", "error"}
 
 // Quarantine is what a quarantined igloo's record keeps (igloos.quarantine_json).
@@ -58,12 +59,19 @@ func QuarantineOf(ig Igloo) *Quarantine {
 // when stop is set, a graceful stop and a second snapshot of the still disk;
 // then legal hold and the status quarantined. A step that fails is recorded
 // and the rest go on: an igloo under review must not stay open because one
-// step failed. Quarantining an igloo again runs the cut, the token revocation
+// step failed. An igloo another action holds is cut off at once and then
+// waited for, up to quarantineWait; if it never settles the answer is Busy
+// and the cut stays. Quarantining an igloo again runs the cut, the token revocation
 // and the secrets wipe that failed; with none, it is returned as it is.
 func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, by audit.Event) (Igloo, error) {
 	ig, err := s.Get(ctx, id)
 	if err != nil {
 		return ig, err
+	}
+	if ig.Status == "creating" || slices.Contains(transitional, ig.Status) {
+		if ig, err = s.cutAndSettle(ctx, ig, reason, by); err != nil {
+			return Igloo{}, err
+		}
 	}
 	if ig.Status == "quarantined" {
 		return s.requarantine(ctx, ig, by)
@@ -142,6 +150,35 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 	})
 	if err != nil {
 		return Igloo{}, err
+	}
+	return ig, nil
+}
+
+// quarantineWait bounds how long Quarantine waits for a busy igloo, as an
+// emergency stop does.
+const quarantineWait = 10 * time.Minute
+
+// cutAndSettle cuts a busy igloo's network now, so it can do no more harm
+// while its action runs, and waits for the action to end.
+func (s *Service) cutAndSettle(ctx context.Context, ig Igloo, reason string, by audit.Event) (Igloo, error) {
+	cut := by
+	cut.Details = map[string]any{"reason": reason, "quarantine": true}
+	if err := s.cutNetwork(ctx, ig.ID.String(), cut); err != nil {
+		// The quarantine cuts again once the igloo has settled, and records that.
+		slog.WarnContext(ctx, "a busy igloo could not be cut off yet", "event", "igloo.early_cut_failed", "igloo_id", ig.ID.String(), "error", err.Error())
+	}
+	ctx, cancel := context.WithTimeout(ctx, quarantineWait)
+	defer cancel()
+	for ig.Status == "creating" || slices.Contains(transitional, ig.Status) {
+		select {
+		case <-ctx.Done():
+			return Igloo{}, &Busy{Status: ig.Status}
+		case <-time.After(haltWait):
+		}
+		var err error
+		if ig, err = s.Get(ctx, ig.ID.String()); err != nil {
+			return Igloo{}, err
+		}
 	}
 	return ig, nil
 }
