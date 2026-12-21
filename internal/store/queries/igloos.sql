@@ -40,9 +40,9 @@ SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY
 
 -- name: InsertIgloo :one
 -- A new igloo waits in the provision queue.
-INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json)
+INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id)
 VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json, coalesce(sqlc.narg(repo_refs_json)::jsonb, '[]'),
-        sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'))
+        sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'), sqlc.narg(billing_group_id))
 RETURNING id;
 
 -- name: ClearIglooMovedFrom :exec
@@ -246,9 +246,9 @@ SELECT pg_advisory_xact_lock(hashtextextended('igloos.create:' || @owner_id::tex
 
 -- name: CountIgloosOf :one
 -- How many igloos a person has (pull request igloos count separately), and
--- how many of them are running or on their way to running.
+-- how many of them are running, on their way to running, or waiting to.
 SELECT count(*) FILTER (WHERE kind = 'normal') AS total,
-       count(*) FILTER (WHERE status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')) AS running
+       count(*) FILTER (WHERE status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') OR wait_action IS NOT NULL) AS running
 FROM igloos WHERE owner_id = @owner_id;
 
 -- name: LatestTemplates :many

@@ -112,6 +112,11 @@ func (s *Server) StartIgloo(ctx context.Context, request StartIglooRequestObject
 	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "start", s.startIgloo)
 }
 
+// CancelIglooWait takes an igloo out of the admission queue (spec §5.8).
+func (s *Server) CancelIglooWait(ctx context.Context, request CancelIglooWaitRequestObject) (CancelIglooWaitResponseObject, error) {
+	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "cancel_wait", s.igloos.CancelWait)
+}
+
 // StopIgloo stops a running igloo (spec §12.6).
 func (s *Server) StopIgloo(ctx context.Context, request StopIglooRequestObject) (StopIglooResponseObject, error) {
 	return s.iglooAction(ctx, request.Id.String(), request.Params.IdempotencyKey, "stop", s.stopIgloo)
@@ -405,7 +410,7 @@ func (s *Server) rollback(name string, confirmed bool, restore func(context.Cont
 		}
 		if ig, err := s.igloos.Get(ctx, id); err != nil {
 			return ig, err
-		} else if ig.Status == "saved" { // restoring a saved igloo resumes it
+		} else if ig.Status == "saved" && !ig.WaitAction.Valid { // restoring a saved igloo resumes it
 			if err := s.roomToRun(ctx, ig); err != nil {
 				return ig, err
 			}
@@ -440,7 +445,7 @@ func (s *Server) startIgloo(ctx context.Context, id string, by audit.Event) (igl
 	if err != nil {
 		return ig, err
 	}
-	if ig.Status == "stopped" || ig.Status == "saved" {
+	if (ig.Status == "stopped" || ig.Status == "saved") && !ig.WaitAction.Valid { // a waiting start was counted already
 		if err := s.roomToRun(ctx, ig); err != nil {
 			return ig, err
 		}
@@ -628,6 +633,9 @@ func igloo(ig igloos.Igloo) Igloo {
 		TemplateId: ig.TemplateID, TemplateVersion: ig.TemplateVersion,
 		CreatedAt: ig.CreatedAt.Time, StatusAt: ig.StatusAt.Time, Apps: iglooApps(ig),
 	}
+	if ig.WaitAction.Valid && ig.Status != "deleting" { // a cancelled create is gone
+		out.Waiting = &IglooWait{Action: IglooWaitAction(ig.WaitAction.String), Reason: ig.WaitReason, Since: ig.WaitSince.Time, Until: ig.WaitUntil.Time}
+	}
 	// Until its first configure is over the copy has not happened.
 	if ig.MovedFrom.Valid && !slices.Contains([]string{"queued", "creating", "starting", "configuring", "error"}, ig.Status) {
 		out.MovedFrom = (*openapi_types.UUID)(&ig.MovedFrom.Bytes)
@@ -659,6 +667,7 @@ func (a answer) write(w http.ResponseWriter) error {
 	return err
 }
 
+func (a answer) VisitCancelIglooWaitResponse(w http.ResponseWriter) error     { return a.write(w) }
 func (a answer) VisitStartIglooResponse(w http.ResponseWriter) error          { return a.write(w) }
 func (a answer) VisitCloneIntoIglooResponse(w http.ResponseWriter) error      { return a.write(w) }
 func (a answer) VisitStopIglooResponse(w http.ResponseWriter) error           { return a.write(w) }

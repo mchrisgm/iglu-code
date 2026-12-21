@@ -7,6 +7,7 @@ type UnsavedRepo = components['schemas']['UnsavedRepo']
 type Settings = Record<string, unknown>
 
 const labels: Record<IglooStatus, string> = {
+  waiting: 'Waiting',
   queued: 'Queued',
   creating: 'Creating',
   starting: 'Starting',
@@ -39,10 +40,10 @@ const settled: IglooStatus[] = ['running', 'stopped', 'saved', 'archived', 'quar
 /** Whether the igloo is on its way somewhere, so its card should be refreshed. */
 export const busy = (s: IglooStatus) => !settled.includes(s)
 
-/** Which card buttons apply: the server refuses the rest anyway. */
-export const actions = (s: IglooStatus) => ({
+/** Which card buttons apply: the server refuses the rest anyway. A start or resume waiting for team capacity is not offered again. */
+export const actions = (s: IglooStatus, waiting = false) => ({
   edit: s === 'running' || s === 'stopped' || s === 'saved',
-  start: s === 'stopped' || s === 'saved',
+  start: !waiting && (s === 'stopped' || s === 'saved'),
   open: s === 'running',
   stop: s === 'running',
   finish: s === 'running',

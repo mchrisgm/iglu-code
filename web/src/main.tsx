@@ -10,6 +10,7 @@ import { CheckAccess } from './pages/CheckAccess'
 import { DesignSystem } from './pages/DesignSystem'
 import { GiveRolePage } from './pages/GiveRole'
 import { GroupPage, Groups } from './pages/Groups'
+import { GroupQuotasPage } from './pages/GroupQuotas'
 import { MockSignIn } from './pages/MockSignIn'
 import { BreakGlass } from './pages/BreakGlass'
 import { NotFound } from './pages/NotFound'
@@ -73,6 +74,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/groups" element={<Groups />} />
           <Route path="admin/groups/:id" element={<GroupPage />} />
           <Route path="admin/groups/:id/history" element={<HistoryPage kind="group" />} />
+          <Route path="admin/groups/:id/quotas" element={<GroupQuotasPage />} />
+          <Route path="admin/groups/:id/quotas/changes" element={<HistoryPage kind="group_quota" />} />
           <Route path="admin/policies" element={<Policies />} />
           <Route path="admin/policies/:id" element={<PolicyPage />} />
           <Route path="admin/policies/:id/history" element={<HistoryPage kind="policy" />} />

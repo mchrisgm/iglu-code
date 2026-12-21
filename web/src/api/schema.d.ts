@@ -338,7 +338,9 @@ export interface paths {
          *     person already has an igloo of that name, `igloo_limit` or
          *     `running_limit` at their count limits, `template_blocked`, and
          *     `app_not_shipped` when `workspace.apps` names an app the template
-         *     does not ship (spec §12.15). The
+         *     does not ship (spec §12.15). An igloo that would take its billing group
+         *     past a pooled quota (spec §5.8) is answered `waiting` and queued when
+         *     there is room. The
          *     chosen `runtimes` must be among the choices' `languages`; the first
          *     configure installs them.
          *     Repeating a request with the same `Idempotency-Key` returns the
@@ -777,12 +779,37 @@ export interface paths {
          *     an igloo that is starting or running changes nothing. An igloo whose
          *     owner is suspended (`owner_suspended`) or that has reached its
          *     maximum lifetime (`expired`) stays stopped: 409, as does one whose
-         *     owner already runs as many igloos as they may (`running_limit`). Open to the owner and to holders of
+         *     owner already runs as many igloos as they may (`running_limit`). One that would take its billing group past a pooled quota (spec §5.8) answers 202 still stopped or saved, with `waiting` set, and starts when there is room. Open to the owner and to holders of
          *     `igloos.control` (with a fresh sign-in) for the owner's part of the
          *     organisation. Repeating a request with the same `Idempotency-Key`
          *     returns the first answer.
          */
         post: operations["startIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/cancel-wait": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop waiting for capacity.
+         * @description Takes the igloo out of the admission queue (spec §5.8, §12.9). A new
+         *     igloo still waiting is deleted, as nothing was made for it, and comes
+         *     back as `deleting`; a start or resume that waits is dropped and the
+         *     igloo stays stopped or saved. 409 `not_waiting` when it does not wait.
+         *     Open to whoever may start it. Repeating a request with the same
+         *     `Idempotency-Key` returns the first answer.
+         */
+        post: operations["cancelIglooWait"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2428,6 +2455,152 @@ export interface paths {
          *     409 `builtin_group` for a built-in group.
          */
         patch: operations["changeGroup"];
+        trace?: never;
+    };
+    "/api/admin/quotas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every pooled team quota, with what each group uses now.
+         * @description Needs `groups.read` (spec §5.8). Admin → Settings → Igloos & resources
+         *     → Team quotas lists these.
+         */
+        get: operations["listGroupQuotas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups/{group}/igloos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A team's running igloos, longest idle first.
+         * @description The group owners' view (spec §5.8): running igloos billed to the group
+         *     or a group below it, with how long each has been idle. Needs
+         *     `groups.read` for the group, or owning it or a group above it.
+         *     `can_stop_idle` and `stop_after_minutes` are the settings that decide
+         *     which ones Save & stop may take.
+         */
+        get: operations["listGroupIgloos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups/{group}/igloos/{id}/ask-to-finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask an igloo's owner to finish their work.
+         * @description Sends the owner an in-app message from you, with your note if any
+         *     (spec §5.8). Needs `groups.manage` for the group, or owning it or a
+         *     group above it. 404 when the igloo is not one of the team's running
+         *     igloos.
+         */
+        post: operations["askToFinishGroupIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups/{group}/igloos/{id}/save-stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save and stop a team igloo that has been idle too long.
+         * @description Saves and stops one of the team's running igloos, as idle stop does,
+         *     and tells its owner (spec §5.8). Only while
+         *     `quotas.group_owner_can_stop_idle` is on (409 `not_allowed`), and only
+         *     for an igloo idle longer than `quotas.group_owner_stop_after_minutes`
+         *     (409 `not_idle`). Needs `groups.manage` for the group, or owning it or
+         *     a group above it, and a sign-in from the last few minutes.
+         */
+        post: operations["saveStopGroupIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups/{group}/quotas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A group's pooled quotas and what it uses now.
+         * @description Needs `groups.read` for the group, or owning it or a group above it
+         *     (spec §5.8). Usage counts the group and every group below it. A group
+         *     with no quotas answers version 0 and no limits.
+         */
+        get: operations["getGroupQuotas"];
+        /**
+         * Set a group's pooled quotas.
+         * @description Needs `groups.manage` for the group, or owning it, and a sign-in from
+         *     the last few minutes; goes through change approval (spec §5.8,
+         *     §13.1). The body is every limit; a limit left out or null means no
+         *     pooled limit. `version` is the one read (0 for a group with none).
+         *     409 `stale` when they changed since; 422 `invalid` names the field.
+         */
+        put: operations["putGroupQuotas"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups/{group}/quotas/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A group's use over the last 30 days.
+         * @description The highest use in each hour of the last 30 days, sampled every five
+         *     minutes, for the usage bars' history (spec §5.8). Only groups with
+         *     quotas are sampled. Needs `groups.read` for the group, or owning it or
+         *     a group above it.
+         */
+        get: operations["getGroupQuotaHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/admin/groups/{group}/owners": {
@@ -5441,6 +5614,16 @@ export interface components {
                 running: number;
                 max_running: number;
             };
+            /**
+             * @description The pooled cores quota with the least room up the group your
+             *     igloos are billed to (spec §5.8), shown beside the sliders as
+             *     "Team: 48 of 64 cores in use". Absent when no group caps cores.
+             */
+            team?: {
+                group: components["schemas"]["NamedRef"];
+                cores_used: number;
+                cores_limit: number;
+            };
         };
         EgressSetChoice: {
             id: string;
@@ -5565,6 +5748,20 @@ export interface components {
             /** @description Why it is down, in the agent's words. */
             error?: string;
         };
+        /** @description A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait. */
+        IglooWait: {
+            /** @enum {string} */
+            action: "create" | "start" | "resume";
+            /** @description What it waits for, as its owner reads it ("Waiting for team capacity: Quant Developers is using 62 of 64 cores."). */
+            reason: string;
+            /** Format: date-time */
+            since: string;
+            /**
+             * Format: date-time
+             * @description When it gives up (capacity.queue_timeout_minutes).
+             */
+            until: string;
+        };
         Igloo: {
             /**
              * @description On one igloo read by someone other than its owner: the wall crossing
@@ -5591,8 +5788,12 @@ export interface components {
             owner_id: string;
             name: string;
             description: string;
-            /** @enum {string} */
-            status: "queued" | "creating" | "starting" | "configuring" | "cloning" | "running" | "stopping" | "stopped" | "saving" | "saved" | "restoring" | "archived" | "quarantined" | "error" | "deleting";
+            /**
+             * @description `waiting` is a new igloo waiting for capacity (see `waiting`).
+             * @enum {string}
+             */
+            status: "waiting" | "queued" | "creating" | "starting" | "configuring" | "cloning" | "running" | "stopping" | "stopped" | "saving" | "saved" | "restoring" | "archived" | "quarantined" | "error" | "deleting";
+            waiting?: components["schemas"]["IglooWait"];
             /** @description What the igloo is doing within its status; empty when nothing. */
             status_detail: string;
             /** @description Why the igloo is in error; empty otherwise. */
@@ -6589,6 +6790,76 @@ export interface components {
         ImpactNames: {
             count: number;
             names: string[];
+        };
+        /** @description A group's pooled limits (spec §5.8); null means no pooled limit. */
+        QuotaLimits: {
+            running_cores?: number | null;
+            running_memory_gb?: number | null;
+            running_igloos?: number | null;
+            total_disk_gb?: number | null;
+            gpus?: number | null;
+            team_templates?: number | null;
+            sites?: number | null;
+        };
+        /**
+         * @description What a group and every group below it use now. Cores, memory, igloos
+         *     and GPUs count igloos holding host resources; disk counts every igloo
+         *     that still has a disk, at its allocated size.
+         */
+        QuotaUsage: {
+            running_cores: number;
+            running_memory_gb: number;
+            running_igloos: number;
+            total_disk_gb: number;
+            gpus: number;
+        };
+        GroupQuota: components["schemas"]["QuotaLimits"] & {
+            group: components["schemas"]["NamedRef"];
+            /** @description 0 while the group has no quotas. */
+            version: number;
+            /** Format: date-time */
+            updated_at?: string;
+            /**
+             * Format: uuid
+             * @description The change request that last set them.
+             */
+            change_request?: string;
+            usage: components["schemas"]["QuotaUsage"];
+            /** @description Whether you may change them (groups.manage, or owning the group or one above it). Only on a single group's quotas. */
+            can_manage?: boolean;
+        };
+        TeamIgloos: {
+            /** @description Whether you may ask owners to finish and save & stop (groups.manage, or owning the group or one above it). */
+            can_manage: boolean;
+            igloos: components["schemas"]["TeamIgloo"][];
+            /** @description quotas.group_owner_can_stop_idle. */
+            can_stop_idle: boolean;
+            /** @description quotas.group_owner_stop_after_minutes. */
+            stop_after_minutes: number;
+        };
+        TeamIgloo: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            owner: components["schemas"]["NamedRef"];
+            cores: number;
+            memory_mb: number;
+            /**
+             * Format: date-time
+             * @description When it was last used, or started if later.
+             */
+            active_at: string;
+            idle_minutes: number;
+            /** @description Save & stop may take it now. */
+            can_save_stop: boolean;
+        };
+        QuotaUsagePoint: {
+            /**
+             * Format: date-time
+             * @description The start of the hour.
+             */
+            at: string;
+            usage: components["schemas"]["QuotaUsage"];
         };
         /** @description A group or a person, by id and name. */
         NamedRef: {
@@ -8250,6 +8521,41 @@ export interface operations {
         };
     };
     startIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    cancelIglooWait: {
         parameters: {
             query?: never;
             header?: {
@@ -10489,6 +10795,219 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listGroupQuotas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The quotas, by group name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        quotas: components["schemas"]["GroupQuota"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listGroupIgloos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The running igloos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamIgloos"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    askToFinishGroupIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Whether the message reached the owner (they may have muted it). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        delivered: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    saveStopGroupIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo, saving. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getGroupQuotas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The quotas. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupQuota"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    putGroupQuotas: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotaLimits"] & {
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The quotas after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupQuota"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getGroupQuotaHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hourly use, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        points: components["schemas"]["QuotaUsagePoint"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     setGroupOwners: {

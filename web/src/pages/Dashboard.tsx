@@ -48,7 +48,7 @@ export function Dashboard() {
   useEffect(() => {
     load()
   }, [])
-  const watching = igloos?.some((i) => busy(i.status)) ?? false
+  const watching = igloos?.some((i) => busy(i.status) || i.waiting) ?? false
   useEffect(() => {
     if (!watching) return
     const timer = setInterval(load, watchEvery)
@@ -109,7 +109,7 @@ export function Dashboard() {
   )
 }
 
-type Action = 'start' | 'stop' | 'restart' | 'patch' | 'refresh-secrets'
+type Action = 'start' | 'stop' | 'restart' | 'patch' | 'refresh-secrets' | 'cancel-wait'
 
 type CardProps = {
   igloo: Igloo
@@ -134,7 +134,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
   const [moving, setMoving] = useState(false)
   const [deletingOld, setDeletingOld] = useState(false)
   const [waiting, setWaiting] = useState<string[]>([])
-  const can = actions(igloo.status)
+  const can = actions(igloo.status, !!igloo.waiting)
   const size = sizeText(igloo.settings)
   const chosenSecrets = igloo.settings['secrets.secret_names']
   const hasSecrets = Array.isArray(chosenSecrets) && chosenSecrets.length > 0
@@ -238,6 +238,16 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
         <p className="igloo__detail" role="status">
           {done}
         </p>
+      )}
+      {igloo.waiting && (
+        <div className="notice igloo__waiting" role="status" data-tour="igloo-waiting">
+          <p>
+            {igloo.waiting.reason} It gives up at {new Date(igloo.waiting.until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} if no room frees up.
+          </p>
+          <Button loading={doing === 'cancel-wait'} onClick={() => act('cancel-wait')} data-tour="igloo-cancel-wait">
+            {igloo.waiting.action === 'create' ? 'Cancel' : 'Stop waiting'}
+          </Button>
+        </div>
       )}
       {waiting.length > 0 && igloo.status === 'running' && (
         <div className="notice igloo__waiting" role="status" data-tour="igloo-restart-needed">

@@ -459,15 +459,21 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 8g | Admin → Settings → Configuration export & import page: export picker, upload, dry-run review, mappings, strategy, mirror mode, propose (D-225) | §13.4 | done (#277) |
 | 8g2 | Saved definitions on the Dashboard (provision, delete) and "Import an igloo file" on Profile (D-224) | §13.4 | done (#277) |
 | 8h | Nightly signed backup bundle to `configio.backup_path`, pruned after `configio.backup_retention_days` (D-226) | §13.4 | done (#277) |
-| 9 | Information barriers | §5.9 | in review (approval thread, D-227 to D-233) |
-| 9a | Barrier definitions: `barriers`, sides, crossings and events tables; `GET/POST/PATCH /api/admin/barriers`; governed with history (D-227) | §5.9 | done (row-9 branch) |
-| 9b | `barrier_check` in authorization: approvals routing, people pickers, admin inspection; blocked attempts audited (D-228) | §5.9 | done (row-9 branch) |
-| 9c | Group conflicts refused with the barrier named; compliance override with a reason (D-229) | §5.9 | done (row-9 branch) |
-| 9d | Wall crossings: request, approve, reject, revoke, expiry, register export (D-230) | §5.9 | done (row-9 branch) |
-| 9e | Anomaly rule (more than 3 blocked a day), reconcile of existing objects with a report | §5.9 | done (D-231) |
-| 9f | Admin → Barriers & crossings page; crossing request UI; crossing badge; mock barrier and crossing | §5.9 | done (D-232) |
-| 9g | Active wall crossings as access review items, reviewed by compliance | §5.9, §13.3 | done (D-233) |
-| 10 | Pooled team quotas | §5.8 | |
+| 9 | Information barriers | §5.9 | done (#281, D-227 to D-233) |
+| 9a | Barrier definitions: `barriers`, sides, crossings and events tables; `GET/POST/PATCH /api/admin/barriers`; governed with history (D-227) | §5.9 | done (#281) |
+| 9b | `barrier_check` in authorization: approvals routing, people pickers, admin inspection; blocked attempts audited (D-228) | §5.9 | done (#281) |
+| 9c | Group conflicts refused with the barrier named; compliance override with a reason (D-229) | §5.9 | done (#281) |
+| 9d | Wall crossings: request, approve, reject, revoke, expiry, register export (D-230) | §5.9 | done (#281) |
+| 9e | Anomaly rule (more than 3 blocked a day), reconcile of existing objects with a report | §5.9 | done (#281, D-231) |
+| 9f | Admin → Barriers & crossings page; crossing request UI; crossing badge; mock barrier and crossing | §5.9 | done (#281, D-232) |
+| 9g | Active wall crossings as access review items, reviewed by compliance | §5.9, §13.3 | done (#281, D-233) |
+| 10 | Pooled team quotas | §5.8 | in progress (approval thread, D-234) |
+| 10a | `group_quotas`, the quotas API for admins and owners, use counted up the group tree, change approval and history (D-234) | §5.8 | done |
+| 10b | Billing group at create; admission checks every pooled quota up the chain at create, start and resume (D-235) | §5.8 | done |
+| 10c | The group's waiting room: queue, cancel, timeout, admitted when capacity frees (D-236) | §5.8 | done |
+| 10d | Group owners' view: running igloos by idle time, ask to finish, save & stop (D-237) | §5.8 | done |
+| 10e | Quotas tab with usage bars and 30-day history, Team quotas settings, the dialog's team line, the waiting card with Cancel, Live console group filter (already there) | §5.8 | done |
+| 10f | Usage samples and 30-day history API, `iglu_group_quota_used_ratio`, the 90% rule, mock quotas (D-238) | §5.8 | done |
 | 11 | Capacity and admission control | §12.9 | |
 | 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | |
 | 13 | Template versioning, patching and vulnerability scanning | §12.7 | done (#271, D-400; 13h is P2) |

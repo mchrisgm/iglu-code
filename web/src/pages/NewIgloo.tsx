@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { ApiError, getJSON, sendJSON, type Entitlement, type SettingCategory, type SettingDefinition } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Checkbox, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { teamLine } from './quotaView'
 import { RequestAccess } from './Access'
 import { Languages } from './Languages'
 import { busy, statusLabel, type Igloo } from './iglooView'
@@ -431,6 +432,12 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
         ) : (
           <p className="new-igloo__counts">
             {countOf(choices.counts.igloos, choices.counts.max_igloos, 'Igloos')} · {countOf(choices.counts.running, choices.counts.max_running, 'Running')}
+          </p>
+        )}
+        {!editing && choices.team && (
+          <p className="new-igloo__counts" data-tour="new-igloo-team">
+            {teamLine(choices.team)}
+            {choices.team.cores_used >= choices.team.cores_limit && '. A new igloo waits until the team has room.'}
           </p>
         )}
         <Lines title="This igloo will be able to…" lines={s.will} />
