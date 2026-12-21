@@ -1251,6 +1251,7 @@ const (
 	ExportSelectionKindsIgloos              ExportSelectionKinds = "igloos"
 	ExportSelectionKindsPackageProfiles     ExportSelectionKinds = "package_profiles"
 	ExportSelectionKindsPackageRegistries   ExportSelectionKinds = "package_registries"
+	ExportSelectionKindsPendingUsers        ExportSelectionKinds = "pending_users"
 	ExportSelectionKindsPolicies            ExportSelectionKinds = "policies"
 	ExportSelectionKindsRoleAssignments     ExportSelectionKinds = "role_assignments"
 	ExportSelectionKindsRoles               ExportSelectionKinds = "roles"
@@ -1280,6 +1281,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsPackageProfiles:
 		return true
 	case ExportSelectionKindsPackageRegistries:
+		return true
+	case ExportSelectionKindsPendingUsers:
 		return true
 	case ExportSelectionKindsPolicies:
 		return true

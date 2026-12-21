@@ -155,7 +155,7 @@ func (im *importer) run(objects []configio.Object) error {
 		{"code_quality_profiles", im.catalogues("code_quality_profiles")}, {"ai_providers", im.catalogues("ai_providers")},
 		{"settings", im.settings}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups},
 		{"data_sources", im.catalogues("data_sources")}, {"role_assignments", im.assignments},
-		{"templates", im.templates}, {"access_reviews", im.accessReviews}, {"igloos", im.igloos}, {"presets", im.presets}} {
+		{"templates", im.templates}, {"access_reviews", im.accessReviews}, {"pending_users", im.pendingUsers}, {"igloos", im.igloos}, {"presets", im.presets}} {
 		if err := step.apply(byKind[step.kind]); err != nil {
 			return err
 		}

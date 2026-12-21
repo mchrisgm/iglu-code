@@ -118,7 +118,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 			EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
 			CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: accessreviews.New(pool),
 			DataSources:  datasources.NewCatalog(pool, func() []netip.Prefix { return nil }),
-			Entitlements: entitlements.NewService(pool, settings.New(pool))},
+			Entitlements: entitlements.NewService(pool, settings.New(pool)), Pending: invites},
 		Entitlements: entitlements.NewService(pool, settings.New(pool)),
 		Audit:        log,
 		Notify:       notify.New(pool),

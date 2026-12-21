@@ -18,6 +18,7 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'data_sources', label: 'Data sources' },
   { id: 'templates', label: 'Template metadata' },
   { id: 'access_reviews', label: 'Access review definitions' },
+  { id: 'pending_users', label: 'Invitations' },
   { id: 'igloos', label: 'Igloo configurations and presets' },
 ]
 

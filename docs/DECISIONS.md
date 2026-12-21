@@ -8137,3 +8137,14 @@ Slice 9g.
   required, entitlements (an invitation's computed from its groups alone), and the
   tutorial path. The path holds only pinned tutorials until the learning centre orders
   required and entitled ones around them (issue #307), as is `learning.practice_before_start`.
+
+## D-465: Invitations travel in bundles as open records only (§4.2, §13.4)
+
+- Kind `pending_users`, folder `pending-users/`, slug from the email. Only open
+  invitations are exported; claimed, expired and revoked ones are history.
+- An import goes through `createPendingUser` / `changePendingUser`, so domain, barrier,
+  role and change-approval checks and the directory lookup all apply. One open for the
+  email is changed, whatever the strategy, since an email holds one open invitation.
+- Mirror mode never revokes an invitation: revoking is a decision about a person.
+- A scoped export holds an invitation only when all its groups are in scope and it gives
+  no roles, since roles belong to the whole organisation's export.
