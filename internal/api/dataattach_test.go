@@ -79,6 +79,12 @@ func TestDataIsAttachedToIgloosOnlyAsRulesAndGrantsAllow(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("request = %d %s", rec.Code, rec.Body)
 	}
+	// Both the requester and the owner are sent to the Requests page.
+	for _, who := range []*http.Cookie{dave, owner} {
+		if me := decode[Me](t, send(s, http.MethodGet, "/api/me", "", who)); me.DataRequests == nil || *me.DataRequests != 1 {
+			t.Errorf("data requests on /api/me = %v, want 1", me.DataRequests)
+		}
+	}
 	if got := decode[ListIglooData200JSONResponse](t, send(s, http.MethodGet, data, "", dave)); len(got.Pending) != 1 {
 		t.Errorf("pending on the Data tab %+v", got)
 	}

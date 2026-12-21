@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { getJSON, post, type AdminWarning, type Me } from '../api/client'
 import { Button, ErrorState, Icon, Logo, Skeleton } from '../components'
-import { decidesRequests } from './accessView'
+import { seesRequests } from './accessView'
 import { ChangeReasonPrompt } from './ChangeReasonPrompt'
 import { bellLabel, countText, unreadEvent } from './notificationView'
 import { returnPath } from './roleDraft'
@@ -46,9 +46,9 @@ export function Shell() {
           <Logo title="" />
           <span className="topbar__name">Iglu</span>
         </Link>
-        {me.status === 'ready' && (adminHome(me.data) || decidesRequests(me.data) || me.data.review_items > 0) && (
+        {me.status === 'ready' && (adminHome(me.data) || seesRequests(me.data) || me.data.review_items > 0) && (
           <nav aria-label="Main">
-            {decidesRequests(me.data) && (
+            {seesRequests(me.data) && (
               <Link to="/requests" className="topbar__link" aria-current={pathname === '/requests' ? 'page' : undefined} data-tour="requests-link">
                 Requests
               </Link>

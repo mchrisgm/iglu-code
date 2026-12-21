@@ -5808,6 +5808,11 @@ export interface components {
              *     decide, decided or not, which opens the Reviews page.
              */
             review_items: number;
+            /**
+             * @description How many open data requests (spec §8.4) wait for this person's
+             *     decision or are theirs, which opens the Requests page.
+             */
+            data_requests?: number;
         };
         Identity: {
             provider: components["schemas"]["ProviderID"];

@@ -5982,6 +5982,12 @@ reporting and activity; 6j the admin pages.
 - **Command audit is the enum the registry defines** (`off`, `commands`):
   a rule's `require_command_audit` is met by `commands`. 6e1 read it as a
   boolean, so the condition could never be met; fixed with a test.
+- **6e2, data requests live on the Requests page**, below the access
+  requests: owners and managers decide them there (step-up as for any
+  decision, kept across the sign-in), and requesters follow theirs and
+  withdraw one still open. `Me.data_requests` counts what waits for the
+  person or is theirs, so the page's link shows for a requester who decides
+  nothing else; the settings queue shows only to people who decide those.
 
 ## D-408: Patch now (§12.7)
 

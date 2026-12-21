@@ -109,4 +109,6 @@ In the dialog, each source shows its environment (PROD in red) and, once
 ticked, any condition the igloo's settings miss, with a button that changes
 the setting to meet it. A source that needs approval shows **Ask for access**
 instead: the request goes to its owners (and the person's manager when the
-rule says so). Asked from an igloo's page, it attaches there once approved.
+rule says so). Asked from an igloo's page, it attaches there once approved. Owners
+and managers decide on the **Requests** page, where people also follow their
+own requests and can withdraw one still open.

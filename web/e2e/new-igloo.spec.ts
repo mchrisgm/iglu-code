@@ -160,8 +160,8 @@ test('the new-igloo dialog offers only what the person may choose and follows th
 // Data in the dialog and on the igloo page (spec §8.6), for the same two people,
 // after the test above has removed their igloos: Alice (Developers) and Bob (Analysts).
 const data = {
-  desktop: { attach: ['Reference data', 'Team share'], ask: 'Market data API', attached: ['Reference data', 'Team share'] },
-  'phone-360': { attach: ['Trades UAT'], ask: 'Trades PROD', attached: ['Trades UAT'] },
+  desktop: { attach: ['Reference data', 'Team share'], ask: 'Market data API', slug: 'market-data-api', attached: ['Reference data', 'Team share'], owner: 'Carol Clark' },
+  'phone-360': { attach: ['Trades UAT'], ask: 'Trades PROD', slug: 'trades-prod', attached: ['Trades UAT'], owner: 'Fiona Fox' },
 } as const
 
 test('data is chosen in the dialog, attached on the igloo page, and asked for when it needs approval', async ({ page }, testInfo) => {
@@ -226,5 +226,39 @@ test('data is chosen in the dialog, attached on the igloo page, and asked for wh
   expect((await scan(page)).violations).toEqual([])
   expect(await overflow(page)).toBe(0)
   await shot(page, 'igloo-data', project)
+  const igloo = page.url()
+
+  // The person follows it on the Requests page, which opens to them now; an owner of the source approves it there.
+  await page.reload()
+  await page.getByRole('link', { name: 'Requests', exact: true }).click()
+  const mine = page.getByRole('list', { name: 'Your data requests' }).getByRole('listitem').filter({ hasText: want.ask }).filter({ hasText: 'Waiting' })
+  await expect(mine).toHaveCount(1)
+  await signInAs(page, 'Microsoft', want.owner)
+  await page.goto('/requests')
+  await page.getByRole('button', { name: `Approve ${people[project]}’s request for ${want.ask}` }).click()
+  const decide = page.getByRole('dialog', { name: `Approve ${people[project]}’s request?` })
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await shot(page, 'data-request-decide', project)
+  await decide.getByRole('button', { name: 'Approve request' }).click()
+  await expect(page.getByText('Approved. The person has it now.')).toBeVisible()
+
+  // Approval attached it to the igloo the request named.
+  await signInAs(page, 'Microsoft', people[project])
+  await page.goto(igloo)
+  await expect(rows.filter({ hasText: want.ask })).toContainText('Attached')
   await removeAll(page)
+  // The owner takes the grant back, so the next run can ask again.
+  await signInAs(page, 'Microsoft', want.owner)
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  const revoked = await page.evaluate(
+    async ({ slug, person }) => {
+      const { people: holders } = (await (await fetch(`/api/data-sources/${slug}/access`)).json()) as { people: { person: { name: string }; grant_id?: string }[] }
+      const codes = []
+      for (const h of holders.filter((h) => h.person.name === person && h.grant_id)) codes.push((await fetch(`/api/data-sources/${slug}/grants/${h.grant_id}`, { method: 'DELETE' })).status)
+      return codes
+    },
+    { slug: want.slug, person: people[project] },
+  )
+  expect(revoked).toContain(204)
 })

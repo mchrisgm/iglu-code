@@ -4817,8 +4817,12 @@ type LogLine struct {
 type Me struct {
 	// AuthProvider How the session signed in. `breakglass` is the break-glass account (spec §4).
 	AuthProvider SessionProvider `json:"auth_provider"`
-	DisplayName  string          `json:"display_name"`
-	Email        *string         `json:"email,omitempty"`
+
+	// DataRequests How many open data requests (spec §8.4) wait for this person's
+	// decision or are theirs, which opens the Requests page.
+	DataRequests *int    `json:"data_requests,omitempty"`
+	DisplayName  string  `json:"display_name"`
+	Email        *string `json:"email,omitempty"`
 
 	// EmergencyChanges Whether this session may make an emergency change (spec §13.1):
 	// the built-in `admin` role for the whole organisation. For showing

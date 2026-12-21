@@ -9835,6 +9835,11 @@ components:
           description: |
             How many items of open access reviews (spec §13.3) this person may
             decide, decided or not, which opens the Reviews page.
+        data_requests:
+          type: integer
+          description: |
+            How many open data requests (spec §8.4) wait for this person's
+            decision or are theirs, which opens the Requests page.
     Identity:
       type: object
       required: [provider, login, linked_at, active]
