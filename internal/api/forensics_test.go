@@ -12,12 +12,14 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/forensics"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
@@ -58,6 +60,10 @@ func TestSecurityWritesASignedForensicBundleOfAQuarantinedIgloo(t *testing.T) {
 		t.Errorf("without a path = %d %s", rec.Code, rec.Body)
 	}
 	s.forensics.Dir = dir
+	s.forensics.EgressLog = platformlog.New(10_000)
+	if _, err := s.forensics.EgressLog.Write([]byte(`{"ts":"2026-12-21T10:00:00Z","msg":"allowed","igloo_id":"another"}` + "\n")); err != nil {
+		t.Fatal(err)
+	}
 	rec := send(s, http.MethodPost, base+"/forensic-export", `{"reason":"Case 41"}`, harry)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("export = %d %s", rec.Code, rec.Body)
@@ -82,6 +88,12 @@ func TestSecurityWritesASignedForensicBundleOfAQuarantinedIgloo(t *testing.T) {
 	}
 	if m.IglooID != id || m.Reason != "Case 41" || len(m.Files) != len(files)-2 {
 		t.Errorf("manifest %+v, %d files in the tar", m, len(files))
+	}
+	// The proxy's lines are one server's memory, so the bundle says it is partial.
+	if !slices.ContainsFunc(m.NotIncluded, func(n forensics.Missing) bool {
+		return n.What == "connection log" && strings.Contains(n.Why, "only") && strings.Contains(n.Why, "2026-12-21 10:00 UTC")
+	}) {
+		t.Errorf("not_included %+v", m.NotIncluded)
 	}
 	for _, f := range m.Files {
 		sum := sha256.Sum256(files[f.Path])

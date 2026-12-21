@@ -116,7 +116,8 @@ Ed25519 signature, base64, by the key that signs configuration bundles), and
 snapshot references), `events.json` (its history, settings edits included),
 `audit.json` (its audit events, egress denials among them), `egress.json` (allowed
 egress per host and minute) and `connections.json` (the proxy's recent decisions for
-it). The manifest's `not_included` names what the spec lists that this Iglu cannot add
+it). `connections.json` is partial: it holds only what the exporting server still has in
+memory, and the manifest says so with the time of the oldest line. The manifest's `not_included` names what the spec lists that this Iglu cannot add
 yet: command events, alerts and job logs. To check a bundle, verify `manifest.sig`
 against `public_key` and compare each file's SHA-256 with the manifest.
 
