@@ -3159,6 +3159,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/ai-providers/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * AI provider usage per igloo and day.
+         * @description Needs `igloos.read_all` for any part of the organisation, and covers
+         *     the igloos of the owners that role reaches (spec §12.11): per provider,
+         *     igloo and UTC day, the connections the egress proxy let through to the
+         *     provider's domains (`requests`) and the bytes each way. Never what the
+         *     connections carried. Newest day first.
+         */
+        get: operations["getAIUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/ai-providers/{provider}": {
         parameters: {
             query?: never;
@@ -8210,6 +8234,26 @@ export interface components {
             ruff_toml?: string;
             /** @description A JSON object; `{}` when left out. */
             prettierrc?: string;
+        };
+        /** @description One AI provider's traffic from one igloo on one UTC day (spec §12.11). */
+        AIUsage: {
+            provider: string;
+            /** Format: uuid */
+            igloo_id: string;
+            /** @description Empty once the igloo is deleted. */
+            igloo_name: string;
+            /** Format: uuid */
+            owner_id: string;
+            /** @description Empty once the account is deleted. */
+            owner_name: string;
+            /** Format: date */
+            day: string;
+            /** Format: int64 */
+            requests: number;
+            /** Format: int64 */
+            bytes_up: number;
+            /** Format: int64 */
+            bytes_down: number;
         };
         /** @description An AI assistant igloos may reach (spec §12.11). */
         AIProvider: {
@@ -13656,6 +13700,35 @@ export interface operations {
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getAIUsage: {
+        parameters: {
+            query?: {
+                /** @description How many days back, today included. 30 by default. */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The usage. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        days: number;
+                        usage: components["schemas"]["AIUsage"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     getAIProvider: {

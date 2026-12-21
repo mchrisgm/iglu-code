@@ -6,11 +6,15 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"time"
+
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
 // ListAIProviders lists the AI provider catalogue (spec §12.11).
@@ -185,4 +189,38 @@ func (s *Server) AcknowledgeAIPolicy(ctx context.Context, request AcknowledgeAIP
 			Details: map[string]any{"text": text}})
 	}
 	return AcknowledgeAIPolicy204Response{}, nil
+}
+
+// GetAIUsage is the per-provider usage (spec §12.11) of the igloos whose
+// owners the caller's igloos.read_all role reaches.
+func (s *Server) GetAIUsage(ctx context.Context, req GetAIUsageRequestObject) (GetAIUsageResponseObject, error) {
+	days := 30
+	if req.Params.Days != nil {
+		days = *req.Params.Days
+	}
+	if days < 1 || days > 395 {
+		return GetAIUsage400JSONResponse{ErrorJSONResponse{Error: "bad_request", Message: "Choose between 1 and 395 days."}}, nil
+	}
+	me, _ := currentSession(ctx)
+	held, err := s.roles.Effective(ctx, me.UserID, me.Admin())
+	if err != nil {
+		return nil, err
+	}
+	var reach aiproviders.Reach
+	var scopes []roles.Scope
+	reach.Everywhere, reach.CostCentres, scopes = held.Reach("igloos.read_all")
+	if reach.Groups, err = s.roles.GroupsIn(ctx, scopes); err != nil {
+		return nil, err
+	}
+	y, m, d := time.Now().UTC().Date()
+	uses, err := s.aiProviders.Usage(ctx, time.Date(y, m, d-days+1, 0, 0, 0, 0, time.UTC), reach)
+	if err != nil {
+		return nil, err
+	}
+	out := GetAIUsage200JSONResponse{Days: days, Usage: make([]AIUsage, len(uses))}
+	for i, u := range uses {
+		out.Usage[i] = AIUsage{Provider: u.Provider, IglooId: u.IglooID, IglooName: u.IglooName, OwnerId: u.OwnerID, OwnerName: u.OwnerName,
+			Day: openapi_types.Date{Time: u.Day}, Requests: u.Requests, BytesUp: u.BytesUp, BytesDown: u.BytesDown}
+	}
+	return out, nil
 }

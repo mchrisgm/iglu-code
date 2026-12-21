@@ -11,6 +11,82 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const aIEgressByDay = `-- name: AIEgressByDay :many
+SELECT e.igloo_id, i.name AS igloo_name, e.user_id AS owner_id, u.display_name AS owner_name, e.host,
+       (e.minute AT TIME ZONE 'UTC')::date AS day,
+       sum(e.connections)::bigint AS connections, sum(e.bytes_up)::bigint AS bytes_up, sum(e.bytes_down)::bigint AS bytes_down
+FROM egress_usage e
+LEFT JOIN igloos i ON i.id = e.igloo_id
+LEFT JOIN users u ON u.id = e.user_id
+WHERE e.minute >= $1
+  AND (e.host = ANY($2::text[]) OR EXISTS (SELECT 1 FROM unnest($3::text[]) AS s WHERE right(e.host, length(s)) = s))
+  AND ($4::bool OR u.cost_centre = ANY($5::text[])
+       OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS m WHERE m = ANY($6::uuid[])))
+GROUP BY e.igloo_id, i.name, e.user_id, u.display_name, e.host, day
+ORDER BY day DESC, e.igloo_id, e.host
+`
+
+type AIEgressByDayParams struct {
+	Since       pgtype.Timestamptz
+	Hosts       []string
+	Suffixes    []string
+	Everywhere  bool
+	CostCentres []string
+	Groups      []pgtype.UUID
+}
+
+type AIEgressByDayRow struct {
+	IglooID     pgtype.UUID
+	IglooName   pgtype.Text
+	OwnerID     pgtype.UUID
+	OwnerName   pgtype.Text
+	Host        string
+	Day         pgtype.Date
+	Connections int64
+	BytesUp     int64
+	BytesDown   int64
+}
+
+// Allowed egress per igloo, host and UTC day since @since to the given hosts
+// and wildcard suffixes (".example.com"), for the owners a role reaches
+// (as RuntimeIgloosAtRisk). The igloo or its owner may be gone since.
+func (q *Queries) AIEgressByDay(ctx context.Context, arg AIEgressByDayParams) ([]AIEgressByDayRow, error) {
+	rows, err := q.db.Query(ctx, aIEgressByDay,
+		arg.Since,
+		arg.Hosts,
+		arg.Suffixes,
+		arg.Everywhere,
+		arg.CostCentres,
+		arg.Groups,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AIEgressByDayRow
+	for rows.Next() {
+		var i AIEgressByDayRow
+		if err := rows.Scan(
+			&i.IglooID,
+			&i.IglooName,
+			&i.OwnerID,
+			&i.OwnerName,
+			&i.Host,
+			&i.Day,
+			&i.Connections,
+			&i.BytesUp,
+			&i.BytesDown,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const aIPolicyAcks = `-- name: AIPolicyAcks :many
 SELECT provider_id FROM ai_policy_acks WHERE user_id = $1
 `

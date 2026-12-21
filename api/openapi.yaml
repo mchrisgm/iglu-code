@@ -5064,6 +5064,46 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/ai-providers/usage:
+    get:
+      operationId: getAIUsage
+      summary: AI provider usage per igloo and day.
+      description: |
+        Needs `igloos.read_all` for any part of the organisation, and covers
+        the igloos of the owners that role reaches (spec §12.11): per provider,
+        igloo and UTC day, the connections the egress proxy let through to the
+        provider's domains (`requests`) and the bytes each way. Never what the
+        connections carried. Newest day first.
+      tags: [admin]
+      parameters:
+        - name: days
+          in: query
+          description: How many days back, today included. 30 by default.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 395
+      responses:
+        "200":
+          description: The usage.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [days, usage]
+                properties:
+                  days:
+                    type: integer
+                  usage:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AIUsage"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/ai-providers/{provider}:
     get:
       operationId: getAIProvider
@@ -13840,6 +13880,37 @@ components:
           type: string
           maxLength: 65536
           description: A JSON object; `{}` when left out.
+    AIUsage:
+      type: object
+      description: One AI provider's traffic from one igloo on one UTC day (spec §12.11).
+      required: [provider, igloo_id, igloo_name, owner_id, owner_name, day, requests, bytes_up, bytes_down]
+      properties:
+        provider:
+          type: string
+        igloo_id:
+          type: string
+          format: uuid
+        igloo_name:
+          type: string
+          description: Empty once the igloo is deleted.
+        owner_id:
+          type: string
+          format: uuid
+        owner_name:
+          type: string
+          description: Empty once the account is deleted.
+        day:
+          type: string
+          format: date
+        requests:
+          type: integer
+          format: int64
+        bytes_up:
+          type: integer
+          format: int64
+        bytes_down:
+          type: integer
+          format: int64
     AIProvider:
       type: object
       description: An AI assistant igloos may reach (spec §12.11).

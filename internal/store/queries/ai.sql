@@ -27,3 +27,20 @@ WITH added AS (
     ON CONFLICT DO NOTHING RETURNING 1
 )
 SELECT EXISTS (SELECT 1 FROM added) AS new;
+
+-- name: AIEgressByDay :many
+-- Allowed egress per igloo, host and UTC day since @since to the given hosts
+-- and wildcard suffixes (".example.com"), for the owners a role reaches
+-- (as RuntimeIgloosAtRisk). The igloo or its owner may be gone since.
+SELECT e.igloo_id, i.name AS igloo_name, e.user_id AS owner_id, u.display_name AS owner_name, e.host,
+       (e.minute AT TIME ZONE 'UTC')::date AS day,
+       sum(e.connections)::bigint AS connections, sum(e.bytes_up)::bigint AS bytes_up, sum(e.bytes_down)::bigint AS bytes_down
+FROM egress_usage e
+LEFT JOIN igloos i ON i.id = e.igloo_id
+LEFT JOIN users u ON u.id = e.user_id
+WHERE e.minute >= @since
+  AND (e.host = ANY(@hosts::text[]) OR EXISTS (SELECT 1 FROM unnest(@suffixes::text[]) AS s WHERE right(e.host, length(s)) = s))
+  AND (@everywhere::bool OR u.cost_centre = ANY(@cost_centres::text[])
+       OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS m WHERE m = ANY(@groups::uuid[])))
+GROUP BY e.igloo_id, i.name, e.user_id, u.display_name, e.host, day
+ORDER BY day DESC, e.igloo_id, e.host;

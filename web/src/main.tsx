@@ -32,6 +32,7 @@ import { StatusAdmin } from './pages/StatusAdmin'
 import { Operations } from './pages/Operations'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
 import { AIProviderPage, AIProviders } from './pages/AIProviders'
+import { AIUsage } from './pages/AIUsage'
 import { CodeQualityProfilePage, CodeQualityProfiles } from './pages/CodeQualityProfiles'
 import { RuntimeReport } from './pages/RuntimeReport'
 import { CodeQualityReport } from './pages/CodeQualityReport'
@@ -117,6 +118,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/code-quality/:id" element={<CodeQualityProfilePage />} />
           <Route path="admin/code-quality/:id/history" element={<HistoryPage kind="code_quality_profile" />} />
           <Route path="admin/ai-providers" element={<AIProviders />} />
+          <Route path="admin/ai-providers/usage" element={<AIUsage />} />
           <Route path="admin/ai-providers/:id" element={<AIProviderPage />} />
           <Route path="admin/ai-providers/:id/history" element={<HistoryPage kind="ai_provider" />} />
           <Route path="admin/runtimes/report" element={<RuntimeReport />} />

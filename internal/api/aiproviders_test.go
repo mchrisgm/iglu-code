@@ -121,3 +121,36 @@ func TestAIProvidersAreChosenOnlyAfterTheUsagePolicyIsTicked(t *testing.T) {
 		t.Errorf("direct in gateway-only = %d %s", rec.Code, rec.Body)
 	}
 }
+
+// Spec §12.11: usage per provider, igloo and day, from the egress counts,
+// for those who read every igloo.
+func TestAIUsageIsSummedPerProviderIglooAndDay(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // admin: reads every igloo
+	dave := signIn(t, s, "microsoft", "dave")   // no role
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO ai_providers (id, name, egress_domains, via_gateway, enabled) VALUES ('copilot', 'Copilot', '{*.githubcopilot.com}', false, true);
+		INSERT INTO egress_usage (igloo_id, user_id, host, minute, connections, bytes_up, bytes_down)
+		SELECT '00000000-0000-0000-0000-0000000000aa', (SELECT id FROM users ORDER BY display_name LIMIT 1), h, date_trunc('day', now()) + m, 2, 10, 100
+		FROM (VALUES ('api.githubcopilot.com', interval '1 minute'), ('proxy.githubcopilot.com', interval '2 minutes'),
+		             ('pypi.org', interval '3 minutes'), ('api.githubcopilot.com', interval '-100 days')) AS v(h, m)`); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/api/admin/ai-providers/usage"
+	if rec := send(s, http.MethodGet, path, "", dave); rec.Code != http.StatusForbidden {
+		t.Errorf("no role = %d", rec.Code)
+	}
+	if rec := send(s, http.MethodGet, path+"?days=0", "", carol); rec.Code != http.StatusBadRequest {
+		t.Errorf("0 days = %d", rec.Code)
+	}
+	got := decode[GetAIUsage200JSONResponse](t, send(s, http.MethodGet, path, "", carol))
+	if got.Days != 30 || len(got.Usage) != 1 {
+		t.Fatalf("usage %+v", got)
+	}
+	if u := got.Usage[0]; u.Provider != "copilot" || u.Requests != 4 || u.BytesUp != 20 || u.BytesDown != 200 || u.IglooName != "" || u.OwnerName == "" {
+		t.Errorf("row %+v", u)
+	}
+	if got := decode[GetAIUsage200JSONResponse](t, send(s, http.MethodGet, path+"?days=395", "", carol)); len(got.Usage) != 2 {
+		t.Errorf("a year back %+v", got)
+	}
+}

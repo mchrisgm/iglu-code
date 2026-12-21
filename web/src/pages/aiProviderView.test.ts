@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bodyOf, draftOf, keptDraft, linesOf } from './aiProviderView'
+import { bodyOf, draftOf, keptDraft, linesOf, usageTotals } from './aiProviderView'
 
 describe('AI provider drafts', () => {
   it('turns lines and commas into lists and back', () => {
@@ -23,5 +23,25 @@ describe('AI provider drafts', () => {
     expect(keptDraft(draftOf(undefined))).toEqual(draftOf(undefined))
     expect(keptDraft({ ...draftOf(undefined), enabled: 'yes' })).toBeUndefined()
     expect(keptDraft(null)).toBeUndefined()
+  })
+})
+
+describe('AI usage totals', () => {
+  it('sums each provider over days and counts its igloos once', () => {
+    const row = (provider: string, igloo: string, day: string, requests: number) => ({
+      provider,
+      igloo_id: igloo,
+      igloo_name: '',
+      owner_id: 'o',
+      owner_name: '',
+      day,
+      requests,
+      bytes_up: requests * 10,
+      bytes_down: requests * 100,
+    })
+    expect(usageTotals([row('gw', 'a', '2026-12-21', 2), row('copilot', 'a', '2026-12-21', 5), row('gw', 'a', '2026-12-20', 3), row('gw', 'b', '2026-12-20', 1)])).toEqual([
+      { provider: 'gw', requests: 6, bytesUp: 60, bytesDown: 600, igloos: 2 },
+      { provider: 'copilot', requests: 5, bytesUp: 50, bytesDown: 500, igloos: 1 },
+    ])
   })
 })

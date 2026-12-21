@@ -173,6 +173,13 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 		SELECT '00000000-0000-4000-8000-00000000c0de', $1, current_date - d, (d % 3) + 1 FROM generate_series(0, 20, 2) AS d`, alice); err != nil {
 		return fmt.Errorf("mock code-quality blocks: %w", err)
 	}
+	// Two weeks of AI gateway traffic from the same igloo (spec §12.11 usage).
+	if _, err := pool.Exec(ctx, `INSERT INTO egress_usage (igloo_id, user_id, host, minute, connections, bytes_up, bytes_down)
+		SELECT '00000000-0000-4000-8000-00000000c0de', $1, 'ai-gateway.firm.example', date_trunc('day', now()) - d * interval '1 day' + interval '9 hours',
+			20 + (d * 7) % 31, (40 + (d * 13) % 50) * 1024, (900 + (d * 37) % 400) * 1024
+		FROM generate_series(0, 13) AS d`, alice); err != nil {
+		return fmt.Errorf("mock AI usage: %w", err)
+	}
 	if _, err := secrets.NewPersonal(pool, keys).Create(ctx, alice, 10, secrets.PersonalDraft{
 		Name: "OPENAI_API_KEY", Value: "mock-personal-key", Description: "My own key for model experiments.", Delivery: "env"}); err != nil {
 		return fmt.Errorf("mock personal secret: %w", err)

@@ -57,3 +57,13 @@ Admin → Settings → AI assistants:
   through the gateway is blocked, whatever policies allow, and only gateway providers can
   be chosen.
 - `ai.usage_ack_text`: what people tick, once per provider, before they first choose it.
+
+## Usage
+
+Admin → AI providers → Usage (`GET /api/admin/ai-providers/usage?days=30`, needs
+`igloos.read_all`) shows, per provider, igloo and UTC day, how many requests went to the
+provider's domains and how many bytes each way, for the people your role reaches. Iglu
+works this out from the egress proxy's per-minute counts, which are kept 395 days; it
+never sees or stores prompts. "Requests" are the connections the proxy let through: the
+traffic inside them is encrypted, so one connection can carry many prompts. The same
+counts feed metering (§14) and anomaly detection (§17).

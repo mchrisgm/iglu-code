@@ -7552,3 +7552,17 @@ Slice 9g.
   chooses nothing gets nothing, instead of every entitled provider. AI access is opt-in
   per igloo, and a default of "all" would choose providers whose policy nobody ticked.
 - Account merge moves the ticks, keeping the kept account's own where both ticked.
+
+## D-457: AI usage is read from the egress counts (§12.11)
+
+- "Record per-provider aggregates (requests and bytes per igloo per day)": the egress
+  proxy already records every allowed connection per igloo, host and minute, with bytes
+  each way, for 395 days (`egress_usage`, §7.5). AI usage is that table summed per UTC
+  day for the hosts the catalogue's providers list, attributed to providers in Go with
+  the proxy's own wildcard rule. No second table to keep in step, and a provider's
+  domains changing later re-attributes old traffic by the current catalogue.
+- "Requests" are connections: the proxy tunnels TLS and sees no requests inside it, and
+  must never see prompts. A host two providers list counts for both.
+- `GET /api/admin/ai-providers/usage?days=1..395` needs `igloos.read_all` and covers the
+  owners that role reaches (as the runtime report). `usage` is a reserved provider id.
+- Metering (§14) and anomalies (§17) are P2 and read the same counts.

@@ -1,4 +1,4 @@
-import type { AIProvider } from '../api/client'
+import type { AIProvider, AIUsage } from '../api/client'
 
 /** An AI provider as the form holds it: the lists as one entry per line. */
 export type AIProviderDraft = { id: string; name: string; description: string; domains: string; extensions: string; viaGateway: boolean; termsURL: string; enabled: boolean }
@@ -45,4 +45,22 @@ export function keptDraft(kept: unknown): AIProviderDraft | undefined {
   if (![k.id, k.name, k.description, k.domains, k.extensions, k.termsURL].every((v) => typeof v === 'string')) return undefined
   if (typeof k.viaGateway !== 'boolean' || typeof k.enabled !== 'boolean') return undefined
   return k as unknown as AIProviderDraft
+}
+
+/** A provider's usage over the period: requests, bytes each way and how many igloos, busiest first. */
+export type UsageTotal = { provider: string; requests: number; bytesUp: number; bytesDown: number; igloos: number }
+
+export function usageTotals(rows: AIUsage[]): UsageTotal[] {
+  const by = new Map<string, UsageTotal & { seen: Set<string> }>()
+  for (const r of rows) {
+    const t = by.get(r.provider) ?? { provider: r.provider, requests: 0, bytesUp: 0, bytesDown: 0, igloos: 0, seen: new Set<string>() }
+    t.requests += r.requests
+    t.bytesUp += r.bytes_up
+    t.bytesDown += r.bytes_down
+    t.seen.add(r.igloo_id)
+    by.set(r.provider, t)
+  }
+  return [...by.values()]
+    .map(({ seen, ...t }) => ({ ...t, igloos: seen.size }))
+    .sort((a, b) => b.requests - a.requests || a.provider.localeCompare(b.provider))
 }

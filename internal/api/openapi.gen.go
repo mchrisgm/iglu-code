@@ -2862,6 +2862,23 @@ type AIProviderDraft struct {
 	ViaGateway bool   `json:"via_gateway"`
 }
 
+// AIUsage One AI provider's traffic from one igloo on one UTC day (spec §12.11).
+type AIUsage struct {
+	BytesDown int64              `json:"bytes_down"`
+	BytesUp   int64              `json:"bytes_up"`
+	Day       openapi_types.Date `json:"day"`
+	IglooId   openapi_types.UUID `json:"igloo_id"`
+
+	// IglooName Empty once the igloo is deleted.
+	IglooName string             `json:"igloo_name"`
+	OwnerId   openapi_types.UUID `json:"owner_id"`
+
+	// OwnerName Empty once the account is deleted.
+	OwnerName string `json:"owner_name"`
+	Provider  string `json:"provider"`
+	Requests  int64  `json:"requests"`
+}
+
 // AccessDecision defines model for AccessDecision.
 type AccessDecision struct {
 	Allowed bool `json:"allowed"`
@@ -6503,6 +6520,12 @@ type CreateAIProviderParams struct {
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
 
+// GetAIUsageParams defines parameters for GetAIUsage.
+type GetAIUsageParams struct {
+	// Days How many days back, today included. 30 by default.
+	Days *int `form:"days,omitempty" json:"days,omitempty"`
+}
+
 // ChangeAIProviderJSONBody defines body for ChangeAIProvider for application/json ContentType.
 type ChangeAIProviderJSONBody struct {
 	// DataTermsUrl An https address, or empty.
@@ -8707,6 +8730,9 @@ type ServerInterface interface {
 	// CreateAIProvider Add an AI provider.
 	// (POST /api/admin/ai-providers)
 	CreateAIProvider(w http.ResponseWriter, r *http.Request, params CreateAIProviderParams)
+	// GetAIUsage AI provider usage per igloo and day.
+	// (GET /api/admin/ai-providers/usage)
+	GetAIUsage(w http.ResponseWriter, r *http.Request, params GetAIUsageParams)
 	// GetAIProvider One AI provider.
 	// (GET /api/admin/ai-providers/{provider})
 	GetAIProvider(w http.ResponseWriter, r *http.Request, provider string)
@@ -9856,6 +9882,39 @@ func (siw *ServerInterfaceWrapper) CreateAIProvider(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateAIProvider(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAIUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetAIUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAIUsageParams
+
+	// ------------- Optional query parameter "days" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "days", r.URL.Query(), &params.Days, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "days"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "days", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAIUsage(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20048,6 +20107,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/code-quality-profiles/{profile}", wrapper.ChangeCodeQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ai-providers", wrapper.ListAIProviders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/ai-providers", wrapper.CreateAIProvider)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ai-providers/usage", wrapper.GetAIUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ai-providers/{provider}", wrapper.GetAIProvider)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/ai-providers/{provider}", wrapper.ChangeAIProvider)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles", wrapper.ListCABundles)
@@ -21033,6 +21093,73 @@ func (response CreateAIProvider422JSONResponse) VisitCreateAIProviderResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIUsageRequestObject struct {
+	Params GetAIUsageParams
+}
+
+type GetAIUsageResponseObject interface {
+	VisitGetAIUsageResponse(w http.ResponseWriter) error
+}
+
+type GetAIUsage200JSONResponse struct {
+	Days  int       `json:"days"`
+	Usage []AIUsage `json:"usage"`
+}
+
+func (response GetAIUsage200JSONResponse) VisitGetAIUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIUsage400JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAIUsage400JSONResponse) VisitGetAIUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIUsage401JSONResponse Error
+
+func (response GetAIUsage401JSONResponse) VisitGetAIUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAIUsage403JSONResponse Error
+
+func (response GetAIUsage403JSONResponse) VisitGetAIUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -41868,6 +41995,9 @@ type StrictServerInterface interface {
 	// CreateAIProvider Add an AI provider.
 	// (POST /api/admin/ai-providers)
 	CreateAIProvider(ctx context.Context, request CreateAIProviderRequestObject) (CreateAIProviderResponseObject, error)
+	// GetAIUsage AI provider usage per igloo and day.
+	// (GET /api/admin/ai-providers/usage)
+	GetAIUsage(ctx context.Context, request GetAIUsageRequestObject) (GetAIUsageResponseObject, error)
 	// GetAIProvider One AI provider.
 	// (GET /api/admin/ai-providers/{provider})
 	GetAIProvider(ctx context.Context, request GetAIProviderRequestObject) (GetAIProviderResponseObject, error)
@@ -43059,6 +43189,32 @@ func (sh *strictHandler) CreateAIProvider(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateAIProviderResponseObject); ok {
 		if err := validResponse.VisitCreateAIProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAIUsage operation middleware
+func (sh *strictHandler) GetAIUsage(w http.ResponseWriter, r *http.Request, params GetAIUsageParams) {
+	var request GetAIUsageRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAIUsage(ctx, request.(GetAIUsageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAIUsage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAIUsageResponseObject); ok {
+		if err := validResponse.VisitGetAIUsageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

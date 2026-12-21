@@ -27,11 +27,18 @@ export function AIProviders() {
     <main className="page">
       <div className="page__section-header">
         <h1>AI providers</h1>
-        {me.permissions.includes(manage) && (
-          <Link to="/admin/ai-providers/new" className="btn btn--primary" data-tour="ai-providers-new">
-            New provider
-          </Link>
-        )}
+        <div className="page__actions">
+          {me.permissions.includes('igloos.read_all') && (
+            <Link to="/admin/ai-providers/usage" className="btn btn--secondary" data-tour="ai-providers-usage">
+              Usage
+            </Link>
+          )}
+          {me.permissions.includes(manage) && (
+            <Link to="/admin/ai-providers/new" className="btn btn--primary" data-tour="ai-providers-new">
+              New provider
+            </Link>
+          )}
+        </div>
       </div>
       <p className="page__hint">The AI assistants igloos may reach. Policies say who may use each one; an igloo reaches only the providers its owner chose, and the egress proxy blocks every other provider’s domains.</p>
       {loaded.status === 'loading' && <Skeleton label="Loading AI providers" lines={6} />}

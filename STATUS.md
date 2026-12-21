@@ -506,7 +506,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 14f | Signed forensic bundle written to `IGLU_FORENSIC_EXPORT_PATH` (D-328) | §15.2 | in review |
 | 14g | Read-only, audited file viewer for security (D-329) | §15.2 | in review |
 | 15 | Download approval | §16 | |
-| 16 | AI assistant control | §12.11 | in progress (templates thread, D-453+) |
+| 16 | AI assistant control | §12.11 | in review (templates thread, D-453 to D-457; extension allowlist #301) |
 | 17 | Secret scanning | §12.12 | done (#286, D-449 to D-452) |
 | 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |
 | 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | |
@@ -563,7 +563,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 16b | Admin → AI providers page; config export of the catalogue | §12.11, §13.4 | done (D-454) |
 | 16c | Egress: catalogue domains blocked unless the igloo chose the provider, in every mode; gateway-only | §12.11 | done (D-455). Gap: the extension allowlist is not applied in code-server yet ([#301](https://github.com/mchrisgm/iglu-code/issues/301)); `aiproviders.Extensions` gives the providers' ids for it |
 | 16d | New-igloo dialog AI step: domains, gateway badge, data terms, the once-per-provider acknowledgement (`ai_policy_acks`, audited) (D-456) | §12.11 | done |
-| 16e | Per-provider usage aggregates (requests and bytes per igloo per day) from the egress counts | §12.11, §14 | |
+| 16e | Per-provider usage aggregates (requests and bytes per igloo per day) from the egress counts (D-457) | §12.11, §14 | done |
 | 24 | LAN hosting with web names (not the CLI) | §24 | built on `feat/p1-24-lan-hosting` (D-330–D-335) |
 | 24a | Sites, web names, cooldowns, reserved names, hosting settings and the sites API | §24.3–24.5 | built on the row branch (D-330) |
 | 24b | Edge router on Iglu's listener: Host routing, ticket handshake, re-checks, pass identity, short-name listener, inspect | §24.1, §24.4, §24.8 | built on the row branch (D-331) |

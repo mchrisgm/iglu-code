@@ -254,6 +254,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ChangeCodeQualityProfile": "settings.manage",
 	"ListAIProviders":          "policies.read",
 	"GetAIProvider":            "policies.read",
+	"GetAIUsage":               "igloos.read_all",
 	"CreateAIProvider":         "settings.manage",
 	"ChangeAIProvider":         "settings.manage",
 }
@@ -269,7 +270,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListCatalogSecrets": true, "GetCatalogSecret": true,
 	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true, "ListRuntimeRollouts": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
-	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "ListAIProviders": true, "GetAIProvider": true, "GetCodeQualityReport": true,
+	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "ListAIProviders": true, "GetAIProvider": true, "GetAIUsage": true, "GetCodeQualityReport": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,

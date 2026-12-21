@@ -53,3 +53,22 @@ test('an auditor reads AI providers but cannot change them', async ({ page }) =>
   await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0)
   await expect(page.getByRole('list', { name: 'Extensions it allows' })).toContainText('github.copilot-chat')
 })
+
+test('an admin reads how much each igloo used each AI provider', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/ai-providers')
+  await page.getByRole('link', { name: 'Usage' }).click()
+  await expect(page.getByRole('heading', { name: 'AI usage', level: 1 })).toBeVisible()
+  // The mock seeds two weeks of gateway traffic from one of Alice's igloos.
+  const totals = page.getByRole('list', { name: 'Usage by provider' })
+  await expect(totals).toContainText('Firm AI gateway')
+  await expect(totals).toContainText('1 igloo')
+  await expect(page.getByRole('list', { name: 'Usage by igloo and day' }).getByRole('listitem')).toHaveCount(14)
+  await page.getByLabel('Period').selectOption('7')
+  await expect(page.getByRole('list', { name: 'Usage by igloo and day' }).getByRole('listitem')).toHaveCount(7)
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'ai-usage', project)
+})
