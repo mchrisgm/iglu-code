@@ -253,6 +253,22 @@ func (r Rule) CheckEdited(name, provider string) []Violation {
 	return append(out, r.Check(name, provider)...)
 }
 
+// Offered reports whether name is one Suggest gives after v's, so it counts
+// as generated even under a locked rule, and returns v moved on to it.
+func (r Rule) Offered(v Vars, name string) (Vars, bool) {
+	for range 99 {
+		next, err := Suggest(r, v)
+		if err != nil {
+			break
+		}
+		v.Seq++
+		if next == name {
+			return v, true
+		}
+	}
+	return v, false
+}
+
 // Suggest gives the next name to try after a collision: {seq} raised by one,
 // or the separator and the next number appended when the template has none.
 func Suggest(r Rule, v Vars) (string, error) {

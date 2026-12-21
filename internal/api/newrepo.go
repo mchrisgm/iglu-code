@@ -123,7 +123,12 @@ func (s *Server) planRepo(ctx context.Context, userID string, ents map[string]en
 	violations := p.rule.Check(generated, loc.Provider)
 	if edited := deref(b.Name); edited != "" && edited != generated {
 		p.name = edited
-		violations = p.rule.CheckEdited(edited, loc.Provider)
+		if next, ok := p.rule.Offered(vars, edited); ok {
+			p.vars = next
+			violations = p.rule.Check(edited, loc.Provider)
+		} else {
+			violations = p.rule.CheckEdited(edited, loc.Provider)
+		}
 	}
 	if len(violations) > 0 {
 		return p, invalidField("new_repo.name", violations[0].Message), nil
