@@ -38,6 +38,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -83,10 +84,15 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	config := settings.New(pool)
+	invites := pending.New(pool)
+	invites.Settings = config
+	log := audit.New(pool, keys)
+	sessions.Claim = invites.ClaimHook(log)
 	return New(Config{
 		Identity:        sessions,
 		Roles:           roles.New(pool),
-		Settings:        settings.New(pool),
+		Settings:        config,
 		Groups:          groups.New(pool),
 		Quotas:          quotas.New(pool),
 		Policies:        policies.New(pool),
@@ -102,6 +108,8 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Profiles:        packages.NewProfiles(pool),
 		CodeQuality:     codequality.NewProfiles(pool),
 		AIProviders:     aiproviders.New(pool),
+		Pending:         invites,
+		Directory:       mock.Directory{},
 		Overrides:       overrides.New(pool),
 		AccessRequests:  accessrequests.New(pool),
 		AccessReviews:   accessreviews.New(pool),
@@ -110,9 +118,9 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 			EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
 			CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: accessreviews.New(pool),
 			DataSources:  datasources.NewCatalog(pool, func() []netip.Prefix { return nil }),
-			Entitlements: entitlements.NewService(pool, settings.New(pool))},
+			Entitlements: entitlements.NewService(pool, settings.New(pool)), Pending: invites},
 		Entitlements: entitlements.NewService(pool, settings.New(pool)),
-		Audit:        audit.New(pool, keys),
+		Audit:        log,
 		Notify:       notify.New(pool),
 		Providers: map[identity.Provider]identity.Authenticator{
 			identity.Microsoft: mock.IdP(identity.Microsoft),

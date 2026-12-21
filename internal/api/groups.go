@@ -3,11 +3,13 @@ package api
 import (
 	"context"
 	"errors"
-	"github.com/mchrisgm/iglu-code/internal/audit"
 	"net/http"
 	"slices"
 	"strings"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
@@ -68,7 +70,7 @@ func (s *Server) GetGroup(ctx context.Context, request GetGroupRequestObject) (G
 	out := GetGroup200JSONResponse{
 		Id: row.Id, Name: row.Name, Description: row.Description, Builtin: row.Builtin, CostCentre: row.CostCentre,
 		Version: row.Version, Owners: row.Owners, Parents: row.Parents, Children: row.Children,
-		Links: groupLinks(links),
+		Links: groupLinks(links), Onboarding: row.Onboarding,
 	}
 	if !g.Builtin {
 		if out.CanManageMembers, err = s.managesMembers(ctx, g); err != nil {
@@ -117,6 +119,20 @@ func (s *Server) ListGroupMembers(ctx context.Context, request ListGroupMembersR
 		}
 		out.Members[i] = row
 	}
+	out.Pending = []PendingMember{}
+	if s.pending != nil {
+		invited, err := s.pending.Invitees(ctx, request.Group.String())
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range invited {
+			row := PendingMember{Id: uuidOf(p.ID), Email: p.Email, DisplayName: p.DisplayName, ExpiresAt: p.ExpiresAt}
+			if p.ActiveFrom != nil {
+				row.ActiveFrom = &openapi_types.Date{Time: *p.ActiveFrom}
+			}
+			out.Pending = append(out.Pending, row)
+		}
+	}
 	return out, nil
 }
 
@@ -129,7 +145,10 @@ func notFound(err error) bool {
 }
 
 func group(g groups.Group) (Group, error) {
-	out := Group{Name: g.Name, Description: g.Description, Builtin: g.Builtin, CostCentre: g.CostCentre, Version: g.Version}
+	o := g.Onboarding
+	out := Group{Name: g.Name, Description: g.Description, Builtin: g.Builtin, CostCentre: g.CostCentre, Version: g.Version,
+		Onboarding: GroupOnboarding{DefaultPersona: GroupOnboardingDefaultPersona(o.DefaultPersona), WelcomeMessage: o.WelcomeMessage,
+			Tutorials: append([]string{}, o.Tutorials...), TourMandatory: o.TourMandatory}}
 	err := out.Id.UnmarshalText([]byte(g.ID))
 	if err == nil {
 		out.Owners, err = namedRefs(g.Owners)
@@ -141,6 +160,10 @@ func group(g groups.Group) (Group, error) {
 		out.Children, err = namedRefs(g.Children)
 	}
 	return out, err
+}
+
+func onboardingIn(o GroupOnboarding) groups.Onboarding {
+	return groups.Onboarding{DefaultPersona: string(o.DefaultPersona), WelcomeMessage: o.WelcomeMessage, Tutorials: o.Tutorials, TourMandatory: o.TourMandatory}
 }
 
 func namedRef(r groups.Ref) (NamedRef, error) {
@@ -248,6 +271,9 @@ func (s *Server) CreateGroup(ctx context.Context, request CreateGroupRequestObje
 		Name: request.Body.Name, Description: deref(request.Body.Description), CostCentre: deref(request.Body.CostCentre),
 		Owners: *ids(&request.Body.Owners), Parents: deref(ids(request.Body.Parents)),
 	}
+	if o := request.Body.Onboarding; o != nil {
+		d.Onboarding = onboardingIn(*o)
+	}
 	// The guard let in anyone who manages groups somewhere; this is where.
 	if decision := held.Authorize("groups.manage", roles.Resource{CostCentre: d.CostCentre}); !decision.Allowed {
 		return denied(decision.Why), nil
@@ -283,8 +309,12 @@ func (s *Server) ChangeGroup(ctx context.Context, request ChangeGroupRequestObje
 	if err != nil {
 		return nil, err
 	}
-	d := groups.Draft{Name: now.Name, Description: now.Description, CostCentre: now.CostCentre, Owners: refIDs(now.Owners), Parents: refIDs(now.Parents)}
+	d := groups.Draft{Name: now.Name, Description: now.Description, CostCentre: now.CostCentre, Owners: refIDs(now.Owners), Parents: refIDs(now.Parents),
+		Onboarding: now.Onboarding}
 	body := request.Body
+	if body.Onboarding != nil {
+		d.Onboarding = onboardingIn(*body.Onboarding)
+	}
 	if body.Name != nil {
 		d.Name = *body.Name
 	}
@@ -463,7 +493,7 @@ func (s *Server) SetGroupOwners(ctx context.Context, request SetGroupOwnersReque
 	if err == nil {
 		now, err = s.groups.Change(ctx, now.ID, request.Body.Version, groups.Draft{
 			Name: now.Name, Description: now.Description, CostCentre: now.CostCentre,
-			Owners: *ids(&request.Body.Owners), Parents: refIDs(now.Parents),
+			Owners: *ids(&request.Body.Owners), Parents: refIDs(now.Parents), Onboarding: now.Onboarding,
 		})
 	}
 	if r, ok := groupRefusal(err); ok {

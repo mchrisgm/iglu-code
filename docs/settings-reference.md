@@ -182,6 +182,70 @@ GitHub organisations. The firm's GitHub organisations. Only an active member of 
 | Since | 0.1.0 |
 | First-start value from | the `GITHUB_ORGS` environment variable |
 
+### `identity.allowed_email_domains`
+
+Firm email domains. The firm's verified email domains, such as firm.example. A person set up by email before their first sign-in is matched to a Microsoft account by its email only in these domains. With none listed, only a directory match counts.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Pre-provisioning |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.match_github_by_email`
+
+Match GitHub accounts by email. When on, a person set up before their first sign-in can also be matched to a GitHub account by one of its verified emails in the firm's domains. Off by default: GitHub emails are weaker proof than a directory account or an entered login.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Pre-provisioning |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.pending_expiry_days`
+
+Invitations expire after. Days after which a person set up in advance who never signed in is expired. They are flagged after 60 days.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `90` |
+| Subcategory | Pre-provisioning |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.directory_app_lookup`
+
+Look people up as Iglu. When on, Iglu looks invited people up in the directory with its own application permission (User.Read.All, granted by a tenant admin) instead of the inviting admin's sign-in. Turn on once the permission is granted.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Pre-provisioning |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `identity.session_lifetime`
 
 Session lifetime. How long after signing in a session ends, however active it is. The person then signs in again. A lower value also shortens sessions that already exist.

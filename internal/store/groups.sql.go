@@ -62,17 +62,30 @@ func (q *Queries) CountUsersIn(ctx context.Context, ids []pgtype.UUID) (int64, e
 }
 
 const createGroup = `-- name: CreateGroup :one
-INSERT INTO groups (name, description, cost_centre) VALUES ($1, $2, $3) RETURNING id
+INSERT INTO groups (name, description, cost_centre, default_persona, welcome_message, onboarding_tutorials, tour_mandatory)
+VALUES ($1, $2, $3, $4, $5, $6::text[], $7) RETURNING id
 `
 
 type CreateGroupParams struct {
-	Name        string
-	Description string
-	CostCentre  string
+	Name                string
+	Description         string
+	CostCentre          string
+	DefaultPersona      pgtype.Text
+	WelcomeMessage      string
+	OnboardingTutorials []string
+	TourMandatory       bool
 }
 
 func (q *Queries) CreateGroup(ctx context.Context, arg CreateGroupParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, createGroup, arg.Name, arg.Description, arg.CostCentre)
+	row := q.db.QueryRow(ctx, createGroup,
+		arg.Name,
+		arg.Description,
+		arg.CostCentre,
+		arg.DefaultPersona,
+		arg.WelcomeMessage,
+		arg.OnboardingTutorials,
+		arg.TourMandatory,
+	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -337,16 +350,20 @@ func (q *Queries) ListGroupParents(ctx context.Context) ([]GroupParent, error) {
 }
 
 const listGroups = `-- name: ListGroups :many
-SELECT id, name, description, is_builtin, cost_centre, version FROM groups
+SELECT id, name, description, is_builtin, cost_centre, version, default_persona, welcome_message, onboarding_tutorials, tour_mandatory FROM groups
 `
 
 type ListGroupsRow struct {
-	ID          pgtype.UUID
-	Name        string
-	Description string
-	IsBuiltin   bool
-	CostCentre  string
-	Version     int32
+	ID                  pgtype.UUID
+	Name                string
+	Description         string
+	IsBuiltin           bool
+	CostCentre          string
+	Version             int32
+	DefaultPersona      pgtype.Text
+	WelcomeMessage      string
+	OnboardingTutorials []string
+	TourMandatory       bool
 }
 
 func (q *Queries) ListGroups(ctx context.Context) ([]ListGroupsRow, error) {
@@ -365,6 +382,10 @@ func (q *Queries) ListGroups(ctx context.Context) ([]ListGroupsRow, error) {
 			&i.IsBuiltin,
 			&i.CostCentre,
 			&i.Version,
+			&i.DefaultPersona,
+			&i.WelcomeMessage,
+			&i.OnboardingTutorials,
+			&i.TourMandatory,
 		); err != nil {
 			return nil, err
 		}
@@ -453,22 +474,32 @@ func (q *Queries) ListUserNames(ctx context.Context) ([]ListUserNamesRow, error)
 }
 
 const updateGroup = `-- name: UpdateGroup :exec
-UPDATE groups SET name = $2, description = $3, cost_centre = $4, version = version + 1 WHERE id = $1
+UPDATE groups SET name = $1, description = $2, cost_centre = $3, default_persona = $4,
+    welcome_message = $5, onboarding_tutorials = $6::text[], tour_mandatory = $7, version = version + 1
+WHERE id = $8
 `
 
 type UpdateGroupParams struct {
-	ID          pgtype.UUID
-	Name        string
-	Description string
-	CostCentre  string
+	Name                string
+	Description         string
+	CostCentre          string
+	DefaultPersona      pgtype.Text
+	WelcomeMessage      string
+	OnboardingTutorials []string
+	TourMandatory       bool
+	ID                  pgtype.UUID
 }
 
 func (q *Queries) UpdateGroup(ctx context.Context, arg UpdateGroupParams) error {
 	_, err := q.db.Exec(ctx, updateGroup,
-		arg.ID,
 		arg.Name,
 		arg.Description,
 		arg.CostCentre,
+		arg.DefaultPersona,
+		arg.WelcomeMessage,
+		arg.OnboardingTutorials,
+		arg.TourMandatory,
+		arg.ID,
 	)
 	return err
 }

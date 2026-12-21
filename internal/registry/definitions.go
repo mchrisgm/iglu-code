@@ -172,6 +172,43 @@ var globalSettings = []Definition{
 		EnvSeed:     "GITHUB_ORGS",
 	},
 	{
+		Key:   "identity.allowed_email_domains",
+		Label: "Firm email domains",
+		Help: "The firm's verified email domains, such as firm.example. A person set up by email before their first sign-in is " +
+			"matched to a Microsoft account by its email only in these domains. With none listed, only a directory match counts.",
+		Type: TypeList, Elem: TypeString, Pattern: `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`,
+		Default:  []string{},
+		Category: "identity_sessions", Subcategory: "Pre-provisioning", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "identity.match_github_by_email",
+		Label: "Match GitHub accounts by email",
+		Help: "When on, a person set up before their first sign-in can also be matched to a GitHub account by one of its verified " +
+			"emails in the firm's domains. Off by default: GitHub emails are weaker proof than a directory account or an entered login.",
+		Type: TypeBool, Default: false,
+		Category: "identity_sessions", Subcategory: "Pre-provisioning", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, FourEyes: &yes, // it widens who can claim an invitation
+		Since: "0.1.0",
+	},
+	{
+		Key:   "identity.pending_expiry_days",
+		Label: "Invitations expire after",
+		Help:  "Days after which a person set up in advance who never signed in is expired. They are flagged after 60 days.",
+		Type:  TypeInt, Default: 90, Min: new(1.0), Max: new(3650.0), Unit: "days",
+		Category: "identity_sessions", Subcategory: "Pre-provisioning", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "identity.directory_app_lookup",
+		Label: "Look people up as Iglu",
+		Help: "When on, Iglu looks invited people up in the directory with its own application permission (User.Read.All, " +
+			"granted by a tenant admin) instead of the inviting admin's sign-in. Turn on once the permission is granted.",
+		Type: TypeBool, Default: false,
+		Category: "identity_sessions", Subcategory: "Pre-provisioning", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
 		Key:         "source.ado_orgs",
 		Label:       "Azure DevOps organisations",
 		Help:        "The firm's Azure DevOps organisations. People who signed in with Microsoft see the repositories Azure DevOps lets them see in these organisations, so Iglu asks them to consent to reading Azure DevOps code. With none listed, Azure DevOps is off.",

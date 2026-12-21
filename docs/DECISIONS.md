@@ -8246,6 +8246,135 @@ Slice 9g.
   owners that role reaches (as the runtime report). `usage` is a reserved provider id.
 - Metering (§14) and anomalies (§17) are P2 and read the same counts.
 
+## D-458: Invitations are checked like the grants they hold, at invite time (§4.2)
+
+- An invitation is stored in `pending_users` with its groups (`pending_memberships`,
+  keeping each expiry) and roles (`pending_role_assignments`). Email is normalised
+  (address only, lower case) and unique among open invitations, as are the directory
+  `oid` and the GitHub login: one person, one open invitation.
+- The spec says pending role assignments "still need their approved change request".
+  Iglu governs the invitation itself: `createPendingUser` and `changePendingUser` go
+  through change approval (kind `pending_user`) when they give a role, and when they
+  give groups while `admins.membership_changes_need_approval` is on. So the claim at
+  first sign-in only applies what was approved, and no request has to wait for a person
+  who has not signed in yet.
+- Who may invite: `users.preprovision` (admin, helpdesk) for the whole organisation, or
+  for the groups their role reaches, who must name one of those groups. Roles need the
+  permission everywhere, pass the inviter's own role checks (no escalation, §4.1) and,
+  when `admins.admin_upn_pattern` is set, an email that matches it. Information barriers
+  are checked over the union of the groups and those above them.
+- An email that belongs to someone already in Iglu, or a directory account an Iglu user
+  already signed in with, is refused (`exists`): their access is managed directly.
+- Group owners invite through `POST /api/groups/{id}/pending-members` (19c), not the
+  admin routes, as the spec lists.
+
+## D-459: Directory lookups use Graph `$filter` on the admin's token (§4.2)
+
+- Verified in the Microsoft Graph docs (list users): delegated `User.ReadBasic.All` is
+  the least permission, needs no admin consent, and returns `id`, `displayName`, `mail`
+  and `userPrincipalName`; `proxyAddresses/any(x:x eq 'smtp:...')` is a supported filter
+  but may need advanced query support, so Iglu retries without it on 400 or 403. The app
+  permission is `User.Read.All` (client credentials, `/.default`).
+- `User.ReadBasic.All` joins the sign-in scopes. A lookup redeems the inviter's refresh
+  token for Graph; `identity.directory_app_lookup` (off) switches to Iglu's own app
+  token once a tenant admin grants the application permission.
+- Exactly one member account must match; guests are never resolved. A failed lookup is
+  recorded as `failed`, not refused: the invitation is kept and looked up again daily.
+- Mock mode's directory holds everyone in the mock firm with a Microsoft account.
+
+## D-460: An invitation is claimed in the sign-in's own transaction (§4.2)
+
+- `identity.Service.Claim` runs right after a new user and identity are created, in the
+  same transaction, so the user, their groups, their roles and the `claimed` mark land
+  together or not at all. Existing users never claim: the linking rule (§4) stands.
+- Matching, strongest first: the Entra `oid` the lookup stored; for a Microsoft account
+  whose directory entry says `userType` Member (the token's `tid` is already checked),
+  its UPN or primary mail on an email-only invitation, in `identity.allowed_email_domains`;
+  the GitHub login the admin entered (organisation membership is already checked); and,
+  only with `identity.match_github_by_email` on, a verified GitHub email (GET
+  `/user/emails`, the app's "Email addresses" read permission, verified in the GitHub
+  docs) in the firm's domains. An invitation tied to one directory account is never
+  claimed by email. `SELECT ... FOR UPDATE` plus `WHERE status = 'pending'` means a
+  record is claimed once; a sign-in that loses the race is an ordinary first sign-in.
+- Memberships end at the earlier of the group's own end and the invitation's
+  `expires_at`; roles end at `expires_at`. Roles are inserted directly with the inviter
+  as `created_by`: their approval happened at invite time (D-458).
+- Before `active_from` the record is claimed but not applied (`applied_at` empty): the
+  person has Everyone only, and `GET /api/me` gives `access_starts_on` and the welcome
+  note for the "access starts on" page. An hourly worker applies due records and audits
+  `pending_user.start`.
+
+## D-461: Group owners invite through `/api/groups/{id}/pending-members` (§4.2)
+
+- The spec names this path outside `/api/admin`, so the authorisation middleware now
+  checks `/api/groups/` routes exactly as admin ones: `users.preprovision` for the
+  group's part of the organisation, or owning the group, and a recent sign-in. The
+  route check test covers both prefixes.
+- Inviting someone who already has an open invitation adds the group to it (with its
+  own end date), checking barriers over all its groups; the owner then sees that
+  invitation. A person already in Iglu is refused: owners add members directly.
+- Group member lists carry `pending` (email, directory name, start date, end) beside
+  `members`; the screen shows them as "Not signed in yet".
+- The invite form gives roles only for the whole organisation; scoped roles go through
+  the API (`shortcut:` in `pendingView.ts`).
+
+## D-462: Invitation import is checked whole, then applied row by row (§4.2)
+
+- CSV with a header row; columns `email, groups, roles, persona, active_from,
+  expires_at, github_login, welcome_note, note`; groups and roles by name, `;`-separated.
+  Unknown columns, a missing email column, ragged rows and more than 500 rows refuse the
+  file; parse errors quote only the line number, never the input.
+- Without `apply` each row gets every check `createPendingUser` makes except the
+  directory lookup, plus duplicates within the file. With `apply` any failing row
+  refuses the whole file (`invalid_rows`), as the group member import does.
+- A file with any role, or any groups while membership approval is on, is one change
+  request. Roles from a file hold for the whole organisation.
+- Rows are invited one by one after the check (`shortcut:` in the handler): a row that
+  fails in between, because someone signed in meanwhile, is reported in its row while
+  the rows before it stay invited; one transaction would hold the directory lookups.
+
+## D-463: Invitations are retried, flagged, expired and reviewed by the hourly workers (§4.2)
+
+- The lookup worker runs hourly but asks about each record at most once in 20 hours,
+  100 records a pass, as the inviter (or as Iglu with `identity.directory_app_lookup`).
+  An account that already signs in, or that another open record holds, is stored as
+  `failed` with the reason in the `pending_user.lookup` event.
+- The 60-day flag is fixed by the spec; the setting only moves the expiry. Expiry counts
+  from the invitation's creation, not from its last edit.
+- "After `expires_at` … suspended if nothing else grants them access": nothing else
+  means no group membership in force (direct or through a linked group), no role
+  assignment to the person and no temporary grant. The suspension uses reason `manual`
+  so an admin lifts it as any other, and `lapsed_at` makes it happen once.
+- Access reviews list one `pending_member` item per open invitation and group in scope,
+  reviewed like a membership; `subject_id` is `<invitation>:<group>`. Removing it drops
+  that group from the invitation; if the person signed in meanwhile the removal fails
+  with a note, and their real membership is reviewed next time.
+
+## D-464: First-day onboarding lives on groups and one `FirstDay` answer (§4.2, §29.1)
+
+- Groups gain `default_persona`, `welcome_message`, `onboarding_tutorials` (up to 20
+  tutorial ids, checked by form) and `tour_mandatory`, set with the group itself
+  (`groups.manage`) and carried in config export and import. A bundle without them
+  leaves a group's as they are.
+- `users.persona` is set once at the claim: the invitation's persona, else the first
+  default among its groups by name. The welcome flow (row 29) asks only when it is empty.
+- `GET /api/me/first-day`, `GET /api/admin/pending-users/{id}/first-day` and
+  `GET /api/admin/users/{id}/first-day` return the same `FirstDay`: persona and where it
+  came from, the groups' welcome messages and the personal note, whether the tour is
+  required, entitlements (an invitation's computed from its groups alone), and the
+  tutorial path. The path holds only pinned tutorials until the learning centre orders
+  required and entitled ones around them (issue #307), as is `learning.practice_before_start`.
+
+## D-465: Invitations travel in bundles as open records only (§4.2, §13.4)
+
+- Kind `pending_users`, folder `pending-users/`, slug from the email. Only open
+  invitations are exported; claimed, expired and revoked ones are history.
+- An import goes through `createPendingUser` / `changePendingUser`, so domain, barrier,
+  role and change-approval checks and the directory lookup all apply. One open for the
+  email is changed, whatever the strategy, since an email holds one open invitation.
+- Mirror mode never revokes an invitation: revoking is a decision about a person.
+- A scoped export holds an invitation only when all its groups are in scope and it gives
+  no roles, since roles belong to the whole organisation's export.
 ## D-251: Recovering a failed node's igloos (§15.3)
 
 - **How a container leaves a dead node.** Proxmox has no API call for it: `pct migrate`

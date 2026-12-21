@@ -12,7 +12,7 @@ for the whole organisation). Its JSON body chooses what goes in:
 | Field | Values |
 |---|---|
 | `settings` | Settings category ids, or `all` |
-| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `ai_providers`, `templates`, `access_reviews`, `igloos` |
+| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `ai_providers`, `templates`, `access_reviews`, `pending_users`, `igloos` |
 | `group_members` | `true` adds each group's members added by hand |
 | `policy_versions` | `current` (default) or `all`, which adds every policy's history |
 | `format` | `yaml` (default) or `json` |
@@ -57,6 +57,10 @@ role-assignments/desk-lead.yaml
 - An access review file is a campaign definition: scope, reviewers, cadence,
   dates and the rule for unanswered items. A recurring review exports its next
   run; finished one-off reviews are history and stay out.
+- An invitation file (`pending-users/<email slug>.yaml`) is an open invitation:
+  email, GitHub login, persona, welcome note, admin note, start and end, groups
+  by slug and roles with their scope. Claimed, expired and revoked ones stay out.
+  A group file carries its first-day settings under `onboarding`.
 - A role file has its own permissions and the roles it inherits from. The
   role's assignments are in `role-assignments/<role>.yaml`, each to a person,
   an Iglu group or an Entra group, with its scope (groups by slug, or cost
@@ -106,8 +110,9 @@ too. Optional
 
 Someone who holds `config.export` for only some groups or cost centres
 exports only what sits inside them: the groups their scope covers, the role
-assignments whose scope lies wholly inside theirs, access reviews whose
-groups are all inside it, and the igloos of people inside it. The bundle's manifest says `scoped: true`.
+assignments whose scope lies wholly inside theirs, access reviews and
+invitations whose groups are all inside it (an invitation that gives roles
+stays out), and the igloos of people inside it. The bundle's manifest says `scoped: true`.
 An igloo is inside when its owner is. Settings, policies, roles and the
 catalogues belong to the whole organisation, so asking for them is refused, and a group outside the scope
 is not found.
@@ -216,8 +221,10 @@ Templates are built images, so an import only sets the status of each
 version this Iglu has built; a version built only elsewhere is passed over,
 and the dry run warns about it. An access review is a record once created:
 an import creates the definitions Iglu lacks and passes over those it has.
-Mirror mode never deletes settings, templates, access reviews, igloos or
-presets.
+Invitations come back through the invitation routes, with every check, the
+directory lookup and change approval; one already open for the email is
+changed. Mirror mode never deletes settings, templates, access reviews,
+invitations, igloos or presets.
 
 An igloo configuration is never built by an import, and an igloo Iglu has
 is never touched. Each one becomes a **saved definition** for its owner (one

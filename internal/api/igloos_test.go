@@ -260,7 +260,7 @@ func TestSavePointsThroughTheAPI(t *testing.T) {
 			SavePoints []SavePoint `json:"save_points"`
 		}](t, rec).SavePoints
 	}
-	if got := list(); len(got) != 1 || got[0].Name != "base" || got[0].Kind != Base || got[0].Note != "first configure" || got[0].TakenAt == nil {
+	if got := list(); len(got) != 1 || got[0].Name != "base" || got[0].Kind != SavePointKindBase || got[0].Note != "first configure" || got[0].TakenAt == nil {
 		t.Errorf("save points %+v", got)
 	}
 	if rec := call(s, http.MethodGet, base+"/save-points", dave); rec.Code != http.StatusNotFound {
@@ -284,7 +284,7 @@ func TestSavePointsThroughTheAPI(t *testing.T) {
 	}
 	settled(t, pool, id, "saving")
 	got := list()
-	if len(got) != 2 || got[1].Kind != Save || got[1].Note != "before the refactor" {
+	if len(got) != 2 || got[1].Kind != SavePointKindSave || got[1].Note != "before the refactor" {
 		t.Fatalf("after the snapshot %+v", got)
 	}
 
@@ -396,7 +396,7 @@ func TestFinishWorkThroughTheAPI(t *testing.T) {
 	points := decode[struct {
 		SavePoints []SavePoint `json:"save_points"`
 	}](t, rec).SavePoints
-	if len(points) != 1 || points[0].Kind != Auto || points[0].Note != "end of day" {
+	if len(points) != 1 || points[0].Kind != SavePointKindAuto || points[0].Note != "end of day" {
 		t.Errorf("save points after finishing with none named allowed: %+v", points)
 	}
 	if rec := sendJSONKeyed(s, base+"/finish", "", `{}`, alice); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "busy" {

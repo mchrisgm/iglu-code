@@ -547,10 +547,17 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 14f | Signed forensic bundle written to `IGLU_FORENSIC_EXPORT_PATH` (D-328) | §15.2 | in review |
 | 14g | Read-only, audited file viewer for security (D-329) | §15.2 | in review |
 | 15 | Download approval | §16 | |
-| 16 | AI assistant control | §12.11 | in review (templates thread, D-453 to D-457; extension allowlist #301) |
+| 16 | AI assistant control | §12.11 | done (#303, D-453 to D-457; extension allowlist #301) |
 | 17 | Secret scanning | §12.12 | done (#286, D-449 to D-452) |
 | 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |
-| 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | |
+| 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | in review #308 |
+| 19a | Pending people: store, directory lookup (delegated `User.ReadBasic.All` or the app permission), admin API with scoped reach, barrier and role checks, change approval for roles (D-458, D-459) | §4.2 | done |
+| 19b | Claim at first sign-in in the same transaction: oid, member email in the firm's domains, GitHub login, verified GitHub email when allowed; access applied on the start date (D-460) | §4.2 | done |
+| 19c | Invitations pages, invite form with directory badge, Copy invite message, group owners' invites, "Not signed in yet", start-date notice (D-461) | §4.2 | done |
+| 19d | CSV import with a validation preview, all or nothing (D-462) | §4.2 | done |
+| 19e | Daily lookup retry, expiry after `identity.pending_expiry_days`, flag at 60 days, access reviews | §4.2, §13.3 | done (D-463) |
+| 19f | Group persona, welcome message and onboarding tutorials; Preview first day | §4.2, §29 | done (D-464; path ordering #307) |
+| 19g | Config export and import of pending users | §4.2, §13.4 | done (D-465) |
 | 20 | Languages and runtimes managed from the dashboard | §12.22 | done (#271, #278; D-412) |
 | 20a | Runtime catalogue: table, list and publish/block API, mock catalogue | §12.22 | done (#271) |
 | 20b | Runtime store and import (D-413) | §12.22 | done (#271, #278) |

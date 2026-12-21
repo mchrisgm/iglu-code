@@ -18,6 +18,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -117,9 +118,16 @@ var governedOperations = map[string]governedOp{
 	"RemoveGroupLink": {kind: "group", target: 4, view: first(4)},
 	"PutGroupQuotas":  {kind: "group_quota", target: 4, view: own, pick: withoutUsage},
 	// Members are in scope only with admins.membership_changes_need_approval.
-	"AddGroupMembers":    {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
-	"ImportGroupMembers": {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
-	"RemoveGroupMember":  {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
+	"AddGroupMembers":     {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
+	"InvitePendingMember": {kind: "pending_user", when: membershipNeedsApproval},
+	"ImportPendingUsers":  {kind: "pending_user", when: importNeedsApproval},
+	"ImportGroupMembers":  {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
+	"RemoveGroupMember":   {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
+
+	// An invitation is in scope when it gives roles, or groups while
+	// membership changes need approval (spec §4.2).
+	"CreatePendingUser": {kind: "pending_user", when: invitationNeedsApproval},
+	"ChangePendingUser": {kind: "pending_user", target: 4, view: own, when: invitationNeedsApproval},
 
 	"CreateBarrier":   {kind: "barrier"},
 	"ChangeBarrier":   {kind: "barrier", target: 4, view: own},
@@ -196,6 +204,8 @@ var ungoverned = map[string]string{
 	"ReinstateUser":               "the undo of suspending",
 	"MergeUser":                   "joins two accounts of one person; minimum-admin rules still apply",
 	"CheckAccess":                 "a question asked with POST; it changes nothing",
+	"RevokePendingUser":           "closes an invitation; it gives nobody anything",
+	"LookUpPendingUser":           "asks the directory again; it gives nobody anything",
 	"ExportConfig":                "reads the configuration into a bundle with POST; it changes nothing",
 	"TestPackageRegistry":         "tries a registry's connection; it changes nothing",
 	"TestDataSource":              "tries a data source's connection; it changes nothing",
@@ -292,6 +302,48 @@ func namesParents(ctx context.Context, s *Server, path string, body []byte) (boo
 	slices.Sort(now)
 	slices.Sort(want)
 	return !slices.Equal(now, want), nil
+}
+
+// invitationNeedsApproval reports whether an invitation gives roles, or
+// groups while membership changes need approval.
+func invitationNeedsApproval(ctx context.Context, s *Server, path string, body []byte) (bool, error) {
+	var in struct {
+		Groups []json.RawMessage `json:"groups"`
+		Roles  []json.RawMessage `json:"roles"`
+	}
+	if err := json.Unmarshal(body, &in); err != nil {
+		return false, nil //nolint:nilerr // not an invitation: the operation refuses it
+	}
+	if len(in.Roles) > 0 {
+		return true, nil
+	}
+	if len(in.Groups) == 0 {
+		return false, nil
+	}
+	return membershipNeedsApproval(ctx, s, path, body)
+}
+
+// importNeedsApproval governs an applied invitation import as one: when a
+// row gives a role, or any groups while membership approval is on (spec
+// §4.2). A check without apply changes nothing.
+func importNeedsApproval(ctx context.Context, s *Server, target string, body []byte) (bool, error) {
+	var b struct {
+		CSV   string `json:"csv"`
+		Apply bool   `json:"apply"`
+	}
+	if json.Unmarshal(body, &b) != nil || !b.Apply {
+		return false, nil
+	}
+	rows, err := pending.ParseCSV(b.CSV)
+	if err != nil {
+		return false, nil //nolint:nilerr // the handler refuses the file itself
+	}
+	for _, r := range rows {
+		if len(r.Roles) > 0 {
+			return true, nil
+		}
+	}
+	return membershipNeedsApproval(ctx, s, target, body)
 }
 
 func membershipNeedsApproval(_ context.Context, s *Server, _ string, _ []byte) (bool, error) {
@@ -609,7 +661,7 @@ var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of obj
 	"policy": "a policy", "group_policies": "a group's policies", "override": "a person's override",
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
 	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members", "group_quota": "a group's quotas",
-	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "ai_provider": "an AI provider", "secret": "a secrets catalogue entry", "data_source": "a data source", "template_version": "a template version",
+	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "pending_user": "an invitation", "ai_provider": "an AI provider", "secret": "a secrets catalogue entry", "data_source": "a data source", "template_version": "a template version",
 	"config_import": "a configuration import",
 }
 

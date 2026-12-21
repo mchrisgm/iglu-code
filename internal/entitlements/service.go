@@ -107,11 +107,19 @@ func (s *Service) For(ctx context.Context, userID string) (map[string]Field, err
 // policies, those of every group above it and Everyone's (spec §5.7, a
 // group's Effective settings). It is not cached.
 func (s *Service) ForGroup(ctx context.Context, groupID string) (map[string]Field, error) {
-	var group pgtype.UUID
-	if err := group.Scan(groupID); err != nil {
-		return nil, fmt.Errorf("entitlements: group id: %w", err)
+	return s.ForGroups(ctx, []string{groupID})
+}
+
+// ForGroups returns what a member of exactly these groups gets, as ForGroup
+// does for one: what an invited person will have (spec §4.2).
+func (s *Service) ForGroups(ctx context.Context, groupIDs []string) (map[string]Field, error) {
+	ids := make([]pgtype.UUID, len(groupIDs))
+	for i, g := range groupIDs {
+		if err := ids[i].Scan(g); err != nil {
+			return nil, fmt.Errorf("entitlements: group id: %w", err)
+		}
 	}
-	rows, err := s.queries.PolicySourcesOfGroup(ctx, group)
+	rows, err := s.queries.PolicySourcesOfGroups(ctx, ids)
 	if err != nil {
 		return nil, fmt.Errorf("entitlements: policies: %w", err)
 	}

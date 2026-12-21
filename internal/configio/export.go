@@ -20,6 +20,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -30,7 +31,7 @@ import (
 
 // Kinds are the object types a bundle can hold, besides settings.
 var Kinds = []string{"policies", "groups", "roles", "role_assignments", "egress_sets", "package_registries", "package_profiles",
-	"ca_bundles", "secrets", "data_sources", "code_quality_profiles", "ai_providers", "templates", "access_reviews", "igloos"}
+	"ca_bundles", "secrets", "data_sources", "code_quality_profiles", "ai_providers", "templates", "access_reviews", "pending_users", "igloos"}
 
 // Selection is what to export.
 type Selection struct {
@@ -55,7 +56,7 @@ type Within func(roles.Resource) bool
 // ScopedKinds are what an export limited to part of the organisation can
 // hold; everything else (settings, policies, roles, the catalogues) belongs
 // to the whole organisation.
-var ScopedKinds = []string{"groups", "role_assignments", "access_reviews", "igloos"}
+var ScopedKinds = []string{"groups", "role_assignments", "access_reviews", "pending_users", "igloos"}
 
 // Outside is an export that reaches beyond the exporter's scope.
 type Outside struct{ Message string }
@@ -86,6 +87,8 @@ type Exporter struct {
 	// DataSources is the data source catalogue (spec §8.1).
 	DataSources *datasources.Catalog
 	Reviews     *accessreviews.Service
+	// Pending is the invitations (spec §4.2); nil exports none.
+	Pending *pending.Service
 	// Entitlements fills in a single group's entitlements.
 	Entitlements *entitlements.Service
 	Version      string // Iglu's version, for the manifest
@@ -170,6 +173,8 @@ func (e *Exporter) files(ctx context.Context, sel Selection, owner string, withi
 				f, err = e.assignmentFiles(ctx, r, "")
 			case "igloos":
 				f, err = e.iglooFiles(ctx, r, "")
+			case "pending_users":
+				f, err = e.pendingFiles(ctx, r, "")
 			case "policies":
 			default:
 				f, err = e.catalogueFiles(ctx, k, r, "")

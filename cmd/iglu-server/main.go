@@ -55,6 +55,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/ops"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
@@ -627,6 +628,18 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	auditLog := audit.New(pool, cfg.keys)
 	notices := notify.New(pool)
 	auditLog.Broken = alertBrokenChain(access, notices)
+	// People set up before their first sign-in claim their invitation in
+	// the sign-in's own transaction; one who signed in before their start
+	// date gets their groups and roles when it comes (spec §4.2).
+	invites := pending.New(pool)
+	invites.Settings = config
+	sessions.Claim = invites.ClaimHook(auditLog)
+	go monitor.Every(ctx, "invitation-starts", time.Hour, nil, func(ctx context.Context) error {
+		if _, err := invites.ApplyDue(ctx, auditLog); err != nil {
+			return err
+		}
+		return invites.Expire(ctx, auditLog)
+	})
 	// Timed notices: roles and grants about to end, requests owners left (spec §22).
 	go monitor.Every(ctx, "reminders", 15*time.Minute, nil, reminders.New(pool, notices, access).Once)
 	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx, cfg.auditRetention) })
@@ -887,6 +900,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// its configuration is complete.
 	providers := map[identity.Provider]identity.Authenticator{}
 	var entraReady api.Check // set when Microsoft sign-in is on
+	var microsoftDirectory *entra.Provider
 	// Where people's repositories are listed from (spec §10).
 	repoSources := map[string]source.Provider{}
 	// The Azure DevOps push app (D-169, 5c); nil when it is off.
@@ -916,6 +930,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			entraCfg.AzureDevOps = len(adoOrgs) > 0
 			microsoft := entra.New(entraCfg)
 			providers[identity.Microsoft] = microsoft
+			microsoftDirectory = microsoft
 			entraReady = cached(5*time.Minute, microsoft.Ready)
 			if entraCfg.AzureDevOps {
 				repoSources[source.AzureDevOps] = source.NewAzureDevOps(source.AzureDevOpsConfig{Orgs: adoOrgs})
@@ -960,6 +975,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	if iglooRecords != nil && iglooRecords.Data != nil {
 		iglooRecords.Data.Tokens = entraTokens{sessions, refreshers}
 	}
+	// Invitations not found in the directory yet are looked up again daily
+	// (spec §4.2).
+	directory := inviteDirectory(cfg.mock, microsoftDirectory, entraTokens{sessions, refreshers}, config)
+	go monitor.Every(ctx, "invitation-lookups", time.Hour, nil, func(ctx context.Context) error {
+		_, err := invites.RetryLookups(ctx, directory, auditLog)
+		return err
+	})
 	refreshCtx, stopRefresh := context.WithCancel(ctx)
 	refreshed := make(chan struct{})
 	go func() {
@@ -1044,7 +1066,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	exporter := &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
 		Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
 		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
-		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), DataSources: dataCatalog, Reviews: reviews, Entitlements: ents}
+		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), DataSources: dataCatalog, Reviews: reviews, Entitlements: ents, Pending: invites}
 	// The nightly configuration backup (spec §13.4), when a folder is set.
 	go monitor.Every(ctx, "config-backup", 15*time.Minute, nil, func(ctx context.Context) error {
 		var dir string
@@ -1119,6 +1141,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Profiles:        packages.NewProfiles(pool),
 		CodeQuality:     codequality.NewProfiles(pool),
 		AIProviders:     aiproviders.New(pool),
+		Pending:         invites,
+		Directory:       directory,
 		Runtimes:        catalogue,
 		Overrides:       overrides.New(pool),
 		Changes:         changeRequests,

@@ -362,3 +362,78 @@ func (im *importer) presets(objects []configio.Object) error {
 	}
 	return nil
 }
+
+// pendingUsers sets up the bundle's invitations through the invitation
+// routes, so every check, the directory lookup and change approval apply
+// (spec §4.2, §13.4). One already open for the email is changed; keep both
+// has nothing to keep beside it, since an email has one open invitation.
+func (im *importer) pendingUsers(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		f := o.Value.(*configio.PendingFile)
+		d := PendingUserDraft{Email: f.Email, GithubLogin: &f.GitHubLogin, WelcomeNote: &f.WelcomeNote, Note: &f.Note, ExpiresAt: f.ExpiresAt}
+		if f.Persona != "" {
+			persona := PendingUserDraftPersona(f.Persona)
+			d.Persona = &persona
+		}
+		if f.ActiveFrom != "" {
+			day, err := time.Parse(time.DateOnly, f.ActiveFrom)
+			if err != nil {
+				return &stepRefused{o.Path, "active_from is not a date (YYYY-MM-DD)."}
+			}
+			d.ActiveFrom = &openapi_types.Date{Time: day}
+		}
+		groups := []PendingMembership{}
+		for _, g := range f.Groups {
+			if id := im.id("groups", g.Group); id != "" {
+				groups = append(groups, PendingMembership{GroupId: uuidOf(id), ExpiresAt: g.ExpiresAt})
+			}
+		}
+		roles := []PendingRole{}
+		for _, r := range f.Roles {
+			role := im.id("roles", r.Role)
+			if role == "" {
+				continue
+			}
+			scope := AssignmentScope{Type: AssignmentScopeType(r.Scope.Type)}
+			var scoped []string
+			for _, g := range r.Scope.Groups {
+				scoped = append(scoped, im.id("groups", g))
+			}
+			if len(scoped) > 0 {
+				scope.GroupIds = uuidsOf(scoped)
+			}
+			if len(r.Scope.CostCentres) > 0 {
+				scope.Values = &r.Scope.CostCentres
+			}
+			if r.Scope.IncludeDescendants {
+				scope.IncludeDescendants = &r.Scope.IncludeDescendants
+			}
+			roles = append(roles, PendingRole{RoleId: uuidOf(role), Scope: scope})
+		}
+		d.Groups, d.Roles = &groups, &roles
+		open, ok, err := im.s.pending.OpenFor(im.ctx, f.Email)
+		if err != nil {
+			return err
+		}
+		if ok {
+			body := map[string]any{"version": open.Version}
+			raw, _ := json.Marshal(d) // our own type
+			_ = json.Unmarshal(raw, &body)
+			body["version"] = open.Version
+			if _, err := im.call(o.Path, "ChangePendingUser", http.MethodPatch, "/api/admin/pending-users/"+open.ID, body); err != nil {
+				return err
+			}
+			im.note(o.Path, ImportResultAppliedActionUpdate)
+			continue
+		}
+		if _, err := im.call(o.Path, "CreatePendingUser", http.MethodPost, "/api/admin/pending-users", d); err != nil {
+			return err
+		}
+		im.note(o.Path, ImportResultAppliedActionCreate)
+	}
+	return nil
+}

@@ -21,6 +21,7 @@ describe('reviewView', () => {
   it('says how the access was given', () => {
     expect(howWords(item({}))).toBe('Added to Quants by hand')
     expect(howWords(item({ subject_type: 'external_member' }))).toContain('linked Entra group')
+    expect(howWords(item({ subject_type: 'pending_member', user_id: undefined }))).toBe('Invited to Quants but never signed in')
     expect(howWords(item({ subject_type: 'role_assignment', user_id: undefined }))).toBe('An admin role given to Quants')
     expect(howWords(item({ subject_type: 'barrier_crossing', crossing_detail: 'Pete Park, across Research and Trading' }))).toBe(
       'A wall crossing to work with Pete Park, across Research and Trading',

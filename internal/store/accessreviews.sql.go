@@ -571,7 +571,7 @@ func (q *Queries) ReviewGroupOwners(ctx context.Context) ([]GroupOwner, error) {
 
 const reviewItems = `-- name: ReviewItems :many
 SELECT i.id, i.campaign_id, i.subject_type, i.subject_id, i.group_id, i.user_id, i.reviewer_id, i.reviewer_pool, i.decision, i.reason, i.decided_by, i.decided_at, i.applied_at, i.apply_error, c.name AS campaign_name, c.due_at, c.status AS campaign_status,
-       coalesce(g.name, '')::text AS group_name, coalesce(u.display_name, '')::text AS user_name,
+       coalesce(g.name, '')::text AS group_name, coalesce(u.display_name, pu.email_normalised, '')::text AS user_name,
        coalesce(r.display_name, '')::text AS reviewer_name, coalesce(d.display_name, '')::text AS decider_name,
        u.last_login_at,
        (SELECT max(gi.last_active_at) FROM igloos gi WHERE gi.owner_id = i.user_id)::timestamptz AS last_igloo_activity_at,
@@ -585,6 +585,7 @@ FROM access_review_items i
 JOIN access_review_campaigns c ON c.id = i.campaign_id
 LEFT JOIN groups g ON g.id = i.group_id
 LEFT JOIN users u ON u.id = i.user_id
+LEFT JOIN pending_users pu ON i.subject_type = 'pending_member' AND pu.id::text = split_part(i.subject_id, ':', 1)
 LEFT JOIN users r ON r.id = i.reviewer_id
 LEFT JOIN users d ON d.id = i.decided_by
 WHERE ($1::uuid IS NULL OR i.campaign_id = $1::uuid)
@@ -755,6 +756,40 @@ func (q *Queries) ReviewOverrides(ctx context.Context) ([]pgtype.UUID, error) {
 			return nil, err
 		}
 		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const reviewPendingMembers = `-- name: ReviewPendingMembers :many
+SELECT m.group_id, m.pending_user_id FROM pending_memberships m
+JOIN pending_users p ON p.id = m.pending_user_id
+JOIN groups g ON g.id = m.group_id
+WHERE p.status = 'pending' AND ($1::uuid[] IS NULL OR m.group_id = ANY ($1::uuid[]))
+ORDER BY g.name, p.email_normalised
+`
+
+type ReviewPendingMembersRow struct {
+	GroupID       pgtype.UUID
+	PendingUserID pgtype.UUID
+}
+
+// People invited into the groups a campaign reviews who never signed in.
+func (q *Queries) ReviewPendingMembers(ctx context.Context, groups []pgtype.UUID) ([]ReviewPendingMembersRow, error) {
+	rows, err := q.db.Query(ctx, reviewPendingMembers, groups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReviewPendingMembersRow
+	for rows.Next() {
+		var i ReviewPendingMembersRow
+		if err := rows.Scan(&i.GroupID, &i.PendingUserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
