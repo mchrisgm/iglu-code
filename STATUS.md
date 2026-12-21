@@ -550,7 +550,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 16 | AI assistant control | §12.11 | done (#303, D-453 to D-457; extension allowlist #301) |
 | 17 | Secret scanning | §12.12 | done (#286, D-449 to D-452) |
 | 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |
-| 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | in progress (templates thread, `feat/p1-4.2-preprovisioning`, D-458 onward) |
+| 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | in review #308 |
 | 19a | Pending people: store, directory lookup (delegated `User.ReadBasic.All` or the app permission), admin API with scoped reach, barrier and role checks, change approval for roles (D-458, D-459) | §4.2 | done |
 | 19b | Claim at first sign-in in the same transaction: oid, member email in the firm's domains, GitHub login, verified GitHub email when allowed; access applied on the start date (D-460) | §4.2 | done |
 | 19c | Invitations pages, invite form with directory badge, Copy invite message, group owners' invites, "Not signed in yet", start-date notice (D-461) | §4.2 | done |
