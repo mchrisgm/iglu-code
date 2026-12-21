@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getJSON } from '../api/client'
 import { Button, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
-import { Recommended } from './Onboarding'
+import { Recommended, RequiredTraining } from './Onboarding'
 import type { Onboarding } from './onboardingView'
 import { useTutorialPlayer } from './TutorialPlayer'
 import { progressText, type TutorialSummary } from './tutorialView'
@@ -14,9 +14,9 @@ import { useLoad } from './useLoad'
  */
 export function Learn() {
   const load = useLoad(() => getJSON<{ tutorials: TutorialSummary[] }>('/api/tutorials'))
-  const [path, setPath] = useState<Onboarding['path']>([])
+  const [mine, setMine] = useState<Pick<Onboarding, 'path' | 'required'>>({ path: [], required: [] })
   useEffect(() => {
-    getJSON<Onboarding>('/api/me/onboarding').then((o) => setPath(o.path), () => undefined) // the full list stands alone
+    getJSON<Onboarding>('/api/me/onboarding').then(setMine, () => undefined) // the full list stands alone
   }, [])
   const { start, active } = useTutorialPlayer()
   return (
@@ -33,7 +33,8 @@ export function Learn() {
         <EmptyState title="No tutorials for you yet">Tutorials appear here as your access grows.</EmptyState>
       ) : (
         <>
-        <Recommended path={path} limit={5} />
+        <RequiredTraining required={mine.required ?? []} all />
+        <Recommended path={mine.path ?? []} limit={5} />
         <h2>All your tutorials</h2>
         <ul className="rows" aria-label="Tutorials" data-tour="learn-tutorials">
           {load.data.tutorials.map((t) => {

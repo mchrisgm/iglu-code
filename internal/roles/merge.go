@@ -108,6 +108,7 @@ var mergedColumns = map[string]string{
 	"search_index.owner_id":       "kept current by the search triggers as igloos and sites move",
 	"search_recent.user_id":       "deleted: recent results refill with use",
 	"search_pins.user_id":         "deleted: pins point at what the merged user could see",
+	"training_due.user_id":        "deleted: retake dates are set again from the passes kept",
 }
 
 // mergeMoves runs in order with $1 the merged-away user and $2 the one kept.
@@ -132,6 +133,7 @@ var mergeMoves = []string{
 	"DELETE FROM tutorial_progress p WHERE p.user_id = $1 AND EXISTS (SELECT 1 FROM tutorial_progress k WHERE k.user_id = $2 AND k.tutorial_id = p.tutorial_id)",
 	"UPDATE tutorial_progress SET user_id = $2 WHERE user_id = $1",
 	"DELETE FROM onboarding_progress WHERE user_id = $1",
+	"DELETE FROM training_due WHERE user_id = $1",
 	"DELETE FROM search_recent WHERE user_id = $1",
 	"DELETE FROM search_pins WHERE user_id = $1",
 	"DELETE FROM personal_secrets p WHERE p.user_id = $1 AND EXISTS (SELECT 1 FROM personal_secrets k WHERE k.user_id = $2 AND k.name = p.name)",

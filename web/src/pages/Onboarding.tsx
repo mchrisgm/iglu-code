@@ -195,8 +195,53 @@ export function GettingStarted({ onNewIgloo, firstIgloo }: { onNewIgloo: () => v
           </ol>
         </Card>
       )}
+      <RequiredTraining required={state.required} all={false} />
       <Recommended path={state.path} limit={3} />
     </>
+  )
+}
+
+const dateText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+
+/**
+ * The training the person's policies require (spec §29.3), with due dates:
+ * overdue first. With all, passes too, with when they lapse.
+ */
+export function RequiredTraining({ required, all }: { required: Onboarding['required']; all: boolean }) {
+  const { start, active } = useTutorialPlayer()
+  const shown = required.filter((r) => all || r.status !== 'passed').sort((a, b) => Number(b.status === 'overdue') - Number(a.status === 'overdue'))
+  if (shown.length === 0) return null
+  return (
+    <Card title="Required training" className="required-training" data-tour="required-training">
+      <ul className="rows">
+        {shown.map((r) => (
+          <li key={r.id} className="rows__split">
+            <div>
+              <p className="rows__title">
+                {r.title}
+                {r.status === 'overdue' && <StatusBadge tone="danger">Overdue</StatusBadge>}
+                {r.status === 'passed' && <StatusBadge tone="done">Passed</StatusBadge>}
+              </p>
+              <p className="rows__meta">
+                <span>{r.duration_min} min</span>
+                <span>
+                  {r.status === 'passed'
+                    ? r.retake_at
+                      ? `Retake by ${dateText(r.retake_at)}`
+                      : `Passed ${dateText(r.due_at)}`
+                    : `${r.status === 'overdue' ? 'Was due' : 'Due'} ${dateText(r.due_at)}`}
+                </span>
+              </p>
+            </div>
+            {r.status !== 'passed' && (
+              <Button variant={r.status === 'overdue' ? 'primary' : 'secondary'} disabled={active === r.id} onClick={() => start(r.id, true)} data-tour={`required-start-${r.id}`}>
+                {active === r.id ? 'In progress' : 'Start'}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Card>
   )
 }
 

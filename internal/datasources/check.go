@@ -23,6 +23,9 @@ type Checker struct {
 	Fields  Fields
 	Decode  func(key string, into any) error
 	Now     func() time.Time // time.Now when nil
+	// Passed lists the tutorials whose pass still counts for a person, for
+	// require_tutorials (spec §29.3); none pass when it is nil.
+	Passed func(ctx context.Context, userID string) ([]string, error)
 }
 
 // View is what a person's rules give them over the catalogue (§8.3).
@@ -104,8 +107,13 @@ func (c *Checker) For(ctx context.Context, owner, iglooID, template string, sett
 	var cmdAudit string
 	_ = json.Unmarshal(settings["audit.command_audit"], &cmdAudit)
 	ig.CommandAudit = cmdAudit == "commands"
-	// shortcut: no hosted sites (row 24) or tutorials (§29.3) yet, so their
-	// conditions see none; read them here when those rows land.
+	// shortcut: no hosted sites (row 24) yet, so max_site_exposure sees
+	// none; read them here with that row.
+	if c.Passed != nil {
+		if ig.Tutorials, err = c.Passed(ctx, owner); err != nil {
+			return Check{}, err
+		}
+	}
 	practice := false
 	if iglooID != "" && c.Access != nil {
 		if practice, err = c.Access.Practice(ctx, iglooID); err != nil {

@@ -1246,6 +1246,13 @@ type Template struct {
 	Apps                []string
 }
 
+type TrainingDue struct {
+	UserID     pgtype.UUID
+	TutorialID string
+	DueAt      pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+}
+
 type TutorialProgress struct {
 	UserID        pgtype.UUID
 	TutorialID    string

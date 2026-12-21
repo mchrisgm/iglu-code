@@ -31,3 +31,23 @@ WHERE user_id = @user_id RETURNING *;
 -- name: SetPersona :exec
 -- The welcome's persona question (spec §4.2, §29.1).
 UPDATE users SET persona = @persona WHERE id = @user_id;
+
+-- name: TrainingBasis :one
+-- When the person first signed in, which required training is due from.
+SELECT created_at FROM users WHERE id = @user_id;
+
+-- name: TrainingDueOf :many
+SELECT tutorial_id, due_at FROM training_due WHERE user_id = @user_id;
+
+-- name: PutTrainingDue :one
+-- Keeps the first date set for a lapsed pass.
+INSERT INTO training_due (user_id, tutorial_id, due_at) VALUES (@user_id, @tutorial_id, @due_at)
+ON CONFLICT (user_id, tutorial_id) DO UPDATE SET due_at = training_due.due_at
+RETURNING due_at;
+
+-- name: DropTrainingDue :exec
+DELETE FROM training_due WHERE user_id = @user_id AND tutorial_id = @tutorial_id;
+
+-- name: ActiveUserIDs :many
+-- Everyone who can sign in, for the training reminders.
+SELECT id FROM users WHERE status = 'active' AND merged_into IS NULL ORDER BY id;

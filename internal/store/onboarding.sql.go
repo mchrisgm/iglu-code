@@ -11,6 +11,45 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activeUserIDs = `-- name: ActiveUserIDs :many
+SELECT id FROM users WHERE status = 'active' AND merged_into IS NULL ORDER BY id
+`
+
+// Everyone who can sign in, for the training reminders.
+func (q *Queries) ActiveUserIDs(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, activeUserIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const dropTrainingDue = `-- name: DropTrainingDue :exec
+DELETE FROM training_due WHERE user_id = $1 AND tutorial_id = $2
+`
+
+type DropTrainingDueParams struct {
+	UserID     pgtype.UUID
+	TutorialID string
+}
+
+func (q *Queries) DropTrainingDue(ctx context.Context, arg DropTrainingDueParams) error {
+	_, err := q.db.Exec(ctx, dropTrainingDue, arg.UserID, arg.TutorialID)
+	return err
+}
+
 const markOnboardingSteps = `-- name: MarkOnboardingSteps :one
 UPDATE onboarding_progress SET steps = $1::jsonb || steps, updated_at = now()
 WHERE user_id = $2 RETURNING user_id, welcome, welcome_at, steps, checklist_dismissed_at, whats_new_seen, created_at, updated_at
@@ -96,6 +135,26 @@ func (q *Queries) OnboardingOf(ctx context.Context, arg OnboardingOfParams) (Onb
 	return i, err
 }
 
+const putTrainingDue = `-- name: PutTrainingDue :one
+INSERT INTO training_due (user_id, tutorial_id, due_at) VALUES ($1, $2, $3)
+ON CONFLICT (user_id, tutorial_id) DO UPDATE SET due_at = training_due.due_at
+RETURNING due_at
+`
+
+type PutTrainingDueParams struct {
+	UserID     pgtype.UUID
+	TutorialID string
+	DueAt      pgtype.Timestamptz
+}
+
+// Keeps the first date set for a lapsed pass.
+func (q *Queries) PutTrainingDue(ctx context.Context, arg PutTrainingDueParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, putTrainingDue, arg.UserID, arg.TutorialID, arg.DueAt)
+	var due_at pgtype.Timestamptz
+	err := row.Scan(&due_at)
+	return due_at, err
+}
+
 const saveOnboarding = `-- name: SaveOnboarding :one
 UPDATE onboarding_progress SET
     welcome = coalesce($1::text, welcome),
@@ -148,4 +207,45 @@ type SetPersonaParams struct {
 func (q *Queries) SetPersona(ctx context.Context, arg SetPersonaParams) error {
 	_, err := q.db.Exec(ctx, setPersona, arg.Persona, arg.UserID)
 	return err
+}
+
+const trainingBasis = `-- name: TrainingBasis :one
+SELECT created_at FROM users WHERE id = $1
+`
+
+// When the person first signed in, which required training is due from.
+func (q *Queries) TrainingBasis(ctx context.Context, userID pgtype.UUID) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, trainingBasis, userID)
+	var created_at pgtype.Timestamptz
+	err := row.Scan(&created_at)
+	return created_at, err
+}
+
+const trainingDueOf = `-- name: TrainingDueOf :many
+SELECT tutorial_id, due_at FROM training_due WHERE user_id = $1
+`
+
+type TrainingDueOfRow struct {
+	TutorialID string
+	DueAt      pgtype.Timestamptz
+}
+
+func (q *Queries) TrainingDueOf(ctx context.Context, userID pgtype.UUID) ([]TrainingDueOfRow, error) {
+	rows, err := q.db.Query(ctx, trainingDueOf, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TrainingDueOfRow
+	for rows.Next() {
+		var i TrainingDueOfRow
+		if err := rows.Scan(&i.TutorialID, &i.DueAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

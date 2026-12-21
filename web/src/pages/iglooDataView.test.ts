@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askable, attachable, kindOf, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource } from './iglooDataView'
+import { askable, attachable, kindOf, lockedBy, modeText, notesOf, optionFor, statusTone, unmetBy, viaText, type Attachment, type MySource } from './iglooDataView'
 
 const source = (slug: string, more: Partial<MySource> = {}): MySource => ({
   slug, name: slug, description: '', type: 'postgres', environment: 'uat', classification: 'internal', owners: [], tags: [], docs_url: '', options: [], ...more,
@@ -64,5 +64,10 @@ describe('the dialog’s data', () => {
   })
   it('says the conditions it cannot check', () => {
     expect(notesOf([{ hours: 'Mon-Fri 07:00-20:00', max_attached_igloos: 1 }])).toEqual(['Usable only Mon-Fri 07:00-20:00.', 'On at most 1 of your igloos at once.'])
+    const tutorials = [{ id: 'handling-firm-data', title: 'Handling firm data in Iglu', passed: false }, { id: 'welcome', title: 'Welcome tour', passed: true }]
+    expect(lockedBy([{ require_tutorials: ['handling-firm-data', 'welcome'] }, { require_tutorials: ['handling-firm-data', 'gone'] }], tutorials)).toEqual([
+      tutorials[0],
+      { id: 'gone', title: 'gone', passed: false },
+    ])
   })
 })

@@ -646,6 +646,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	})
 	// Timed notices: roles and grants about to end, requests owners left (spec §22).
 	go monitor.Every(ctx, "reminders", 15*time.Minute, nil, reminders.New(pool, notices, access).Once)
+	// Required training due again or overdue (spec §29.3).
+	go monitor.Every(ctx, "training-reminders", time.Hour, nil, (&learning.Reminders{Progress: learning.NewProgress(pool), Fields: ents,
+		Groups: groups.New(pool), Notify: notices, Now: time.Now}).Once)
 	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx, cfg.auditRetention) })
 	// Change approval (spec §13.1): four-eyes unless switched off, bootstrap
 	// mode until two people can approve, and requests that expire unanswered.
@@ -699,7 +702,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	var dataBroker *datasources.Broker // the igloos' data broker, once they are set up
 	var liveConsole *live.Sampler
 	dataCatalog, dataAccess := datasources.NewCatalog(pool, dataNetworks(config)), datasources.NewAccess(pool)
-	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode}
+	tutorialProgress := learning.NewProgress(pool)
+	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode, Passed: tutorialProgress.PassedNow(ents)}
 	// One instance: credentials kept for a session live in its memory, for the broker.
 	dataCreds := datasources.NewCredentials(pool, cfg.keys)
 	// startIgloos starts the igloo workers once the service is complete
@@ -1153,7 +1157,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Profiles:        packages.NewProfiles(pool),
 		CodeQuality:     codequality.NewProfiles(pool),
 		AIProviders:     aiproviders.New(pool),
-		Learning:        learning.NewProgress(pool),
+		Learning:        tutorialProgress,
 		Search:          search.New(pool),
 		Pending:         invites,
 		Directory:       directory,

@@ -9964,12 +9964,20 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [sources]
+                required: [sources, tutorials]
                 properties:
                   sources:
                     type: array
                     items:
                       $ref: "#/components/schemas/MyDataSource"
+                  tutorials:
+                    type: array
+                    description: |
+                      The tutorials the sources' `require_tutorials`
+                      conditions name, with whether the person's pass counts
+                      now, so a locked option can say what unlocks it (spec §29.3).
+                    items:
+                      $ref: "#/components/schemas/GateTutorial"
         "401":
           $ref: "#/components/responses/Error"
   /api/data-access-requests:
@@ -13424,7 +13432,7 @@ components:
         completed_at: {type: string, format: date-time}
     Onboarding:
       type: object
-      required: [welcome, tour_mandatory, steps, checklist_dismissed, whats_new, persona, group_welcomes, welcome_note, path]
+      required: [welcome, tour_mandatory, steps, checklist_dismissed, whats_new, persona, group_welcomes, welcome_note, path, required]
       properties:
         welcome:
           type: string
@@ -13456,6 +13464,11 @@ components:
             yet passed. The Learn page and Dashboard recommend from it.
           items:
             $ref: "#/components/schemas/PathTutorial"
+        required:
+          type: array
+          description: The tutorials the person's policies require (`learning.required_tutorials`), with where they are in each (spec §29.3).
+          items:
+            $ref: "#/components/schemas/RequiredTraining"
         steps:
           type: array
           description: The getting-started checklist in order, for this person.
@@ -13468,6 +13481,38 @@ components:
           description: Notes of releases newer than the person last saw, newest first.
           items:
             $ref: "#/components/schemas/ReleaseNote"
+    GateTutorial:
+      type: object
+      required: [id, title, passed]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+          description: The tutorial's title, or its id when it is not in the library.
+        passed:
+          type: boolean
+    RequiredTraining:
+      type: object
+      required: [id, title, duration_min, status, due_at]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        duration_min:
+          type: integer
+        status:
+          type: string
+          enum: [passed, due, overdue]
+        due_at:
+          type: string
+          format: date-time
+          description: When it is or was due; for a pass, when it was passed.
+        retake_at:
+          type: string
+          format: date-time
+          description: When a pass lapses under `learning.recert_days`.
     PathTutorial:
       type: object
       required: [id, title, duration_min, reason]

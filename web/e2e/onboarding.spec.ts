@@ -76,8 +76,12 @@ test('a newcomer is welcomed, finds help and gets started', async ({ page }, tes
   await expect(checklist).toHaveCount(0)
 })
 
-test('after an upgrade the Dashboard says what is new', async ({ page }, testInfo) => {
+test('after an upgrade the Dashboard says what is new, and what training is due', async ({ page }, testInfo) => {
   const project = testInfo.project.name
+  const required = [
+    { id: 'get-help', title: 'Get help and report a problem', duration_min: 2, status: 'due', due_at: '2027-01-04T09:00:00Z' },
+    { id: 'handling-firm-data', title: 'Handling firm data in Iglu', duration_min: 6, status: 'overdue', due_at: '2026-12-01T09:00:00Z' },
+  ]
   // What an upgrade brings depends on the release; this shows a known one.
   await page.route('**/api/me/onboarding', (route) =>
     route.request().method() === 'GET'
@@ -100,9 +104,10 @@ test('after an upgrade the Dashboard says what is new', async ({ page }, testInf
             group_welcomes: [],
             welcome_note: '',
             path: [],
+            required,
           },
         })
-      : route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: false, steps: [], whats_new: [], persona: 'developer', group_welcomes: [], welcome_note: '', path: [] } }),
+      : route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: false, steps: [], whats_new: [], persona: 'developer', group_welcomes: [], welcome_note: '', path: [], required } }),
   )
   await signInAs(page, 'Microsoft', newcomer[project])
   const news = page.locator('[data-tour="whats-new"]')
@@ -112,4 +117,12 @@ test('after an upgrade the Dashboard says what is new', async ({ page }, testInf
   await shoot(page, 'whats-new', project)
   await news.getByRole('button', { name: 'Got it' }).click()
   await expect(news).toHaveCount(0)
+
+  // Required training: overdue first, with its date and a way to start (spec §29.3).
+  const training = page.locator('[data-tour="required-training"]')
+  await expect(training.getByRole('listitem').first()).toContainText('Overdue')
+  await expect(training.getByText(/Was due (1 December|December 1,) 2026/)).toBeVisible()
+  await expect(training.getByText('Handling firm data in Iglu')).toBeVisible()
+  await checked(page)
+  await shoot(page, 'required-training', project)
 })

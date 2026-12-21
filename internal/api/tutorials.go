@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -134,6 +137,11 @@ func (s *Server) SaveTutorialProgress(ctx context.Context, req SaveTutorialProgr
 	if err != nil {
 		return nil, err
 	}
+	if p.Passed {
+		if err := s.auditPass(ctx, session, t, row, progress[t.ID], facts); err != nil {
+			return nil, err
+		}
+	}
 	return SaveTutorialProgress200JSONResponse(tutorialProgress(row)), nil
 }
 
@@ -231,4 +239,42 @@ func timeOf(t pgtype.Timestamptz) *time.Time {
 		return nil
 	}
 	return &t.Time
+}
+
+// auditPass records a pass of required training, with its version and
+// score, and the data it unlocks when it is the first pass that counts
+// (spec §29.3 Audit).
+//
+// shortcut: written just after the progress, not in its transaction; a
+// crash between the two loses the entry, not the pass.
+func (s *Server) auditPass(ctx context.Context, session identity.Session, t learning.Tutorial, row, was store.TutorialProgress, facts learning.Facts) error {
+	actor := s.auditActor(ctx, session)
+	var events []audit.Event
+	if slices.ContainsFunc(learning.RequiredOf(facts), func(r learning.Required) bool { return r.ID == t.ID }) {
+		events = append(events, audit.Event{Actor: actor, Action: "tutorial.passed", Outcome: audit.Success, RequestID: RequestID(ctx),
+			TargetType: "tutorial", TargetID: t.ID, Details: map[string]any{"version": row.PassedVersion.Int32, "score": row.Score.Int32, "required": true}})
+	}
+	if s.dataCheck != nil && !learning.Current(t, was, learning.RecertOf(facts), time.Now()) {
+		v, err := s.dataViewOf(ctx, session.UserID)
+		if err != nil {
+			return err
+		}
+		var sources []string
+		for slug, opts := range v.Options {
+			if slices.ContainsFunc(opts, func(o datasources.Option) bool {
+				return slices.ContainsFunc(o.All, func(c datasources.Conditions) bool { return slices.Contains(c.RequireTutorials, t.ID) })
+			}) {
+				sources = append(sources, slug)
+			}
+		}
+		if len(sources) > 0 {
+			slices.Sort(sources)
+			events = append(events, audit.Event{Actor: actor, Action: "tutorial.gate_unlocked", Outcome: audit.Success, RequestID: RequestID(ctx),
+				TargetType: "tutorial", TargetID: t.ID, Details: map[string]any{"version": row.PassedVersion.Int32, "data_sources": sources}})
+		}
+	}
+	if len(events) == 0 {
+		return nil
+	}
+	return s.audit.Write(ctx, events...)
 }

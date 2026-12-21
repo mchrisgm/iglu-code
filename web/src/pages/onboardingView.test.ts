@@ -10,6 +10,7 @@ const base: Onboarding = {
   group_welcomes: [],
   welcome_note: '',
   path: [],
+  required: [],
   steps: [
     { id: 'create', done: true, done_at: '2026-12-21T10:00:00Z' },
     { id: 'open', done: false },

@@ -2721,6 +2721,27 @@ func (e RepoTemplateDraftSource) Valid() bool {
 	}
 }
 
+// Defines values for RequiredTrainingStatus.
+const (
+	Due     RequiredTrainingStatus = "due"
+	Overdue RequiredTrainingStatus = "overdue"
+	Passed  RequiredTrainingStatus = "passed"
+)
+
+// Valid indicates whether the value is a known member of the RequiredTrainingStatus enum.
+func (e RequiredTrainingStatus) Valid() bool {
+	switch e {
+	case Due:
+		return true
+	case Overdue:
+		return true
+	case Passed:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RoleAssignmentStatus.
 const (
 	RoleAssignmentStatusActive   RoleAssignmentStatus = "active"
@@ -6760,6 +6781,15 @@ type FreezeDraft struct {
 // FreezeDraftScope defines model for FreezeDraft.Scope.
 type FreezeDraftScope string
 
+// GateTutorial defines model for GateTutorial.
+type GateTutorial struct {
+	Id     string `json:"id"`
+	Passed bool   `json:"passed"`
+
+	// Title The tutorial's title, or its id when it is not in the library.
+	Title string `json:"title"`
+}
+
 // GitCredentialAnswer defines model for GitCredentialAnswer.
 type GitCredentialAnswer struct {
 	// ExpiresAt When git must ask again, at most 60 minutes on.
@@ -8107,6 +8137,9 @@ type Onboarding struct {
 	// Persona The person's persona (spec §4.2); empty asks them in the welcome.
 	Persona OnboardingPersona `json:"persona"`
 
+	// Required The tutorials the person's policies require (`learning.required_tutorials`), with where they are in each (spec §29.3).
+	Required []RequiredTraining `json:"required"`
+
 	// Steps The getting-started checklist in order, for this person.
 	Steps []OnboardingStep `json:"steps"`
 
@@ -8918,6 +8951,22 @@ type RepoTemplateDraft struct {
 
 // RepoTemplateDraftSource Kept on change.
 type RepoTemplateDraftSource string
+
+// RequiredTraining defines model for RequiredTraining.
+type RequiredTraining struct {
+	// DueAt When it is or was due; for a pass, when it was passed.
+	DueAt       time.Time `json:"due_at"`
+	DurationMin int       `json:"duration_min"`
+	Id          string    `json:"id"`
+
+	// RetakeAt When a pass lapses under `learning.recert_days`.
+	RetakeAt *time.Time             `json:"retake_at,omitempty"`
+	Status   RequiredTrainingStatus `json:"status"`
+	Title    string                 `json:"title"`
+}
+
+// RequiredTrainingStatus defines model for RequiredTraining.Status.
+type RequiredTrainingStatus string
 
 // Role defines model for Role.
 type Role struct {
@@ -47083,6 +47132,11 @@ type ListMyDataSourcesResponseObject interface {
 
 type ListMyDataSources200JSONResponse struct {
 	Sources []MyDataSource `json:"sources"`
+
+	// Tutorials The tutorials the sources' `require_tutorials`
+	// conditions name, with whether the person's pass counts
+	// now, so a locked option can say what unlocks it (spec §29.3).
+	Tutorials []GateTutorial `json:"tutorials"`
 }
 
 func (response ListMyDataSources200JSONResponse) VisitListMyDataSourcesResponse(w http.ResponseWriter) error {

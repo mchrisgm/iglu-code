@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -106,7 +107,11 @@ func (s *Server) onboardingOf(ctx context.Context, session identity.Session) (On
 	out := Onboarding{Welcome: OnboardingWelcome(row.Welcome), WelcomeMessage: optional(message), TourMandatory: mandatory,
 		ChecklistDismissed: row.ChecklistDismissedAt.Valid, Steps: []OnboardingStep{}, WhatsNew: []ReleaseNote{},
 		GroupWelcomes: []FirstDayWelcome{}, Path: []PathTutorial{}}
+	out.Required = []RequiredTraining{}
 	if err := s.firstDayInto(ctx, session, facts, &out); err != nil {
+		return Onboarding{}, err
+	}
+	if err := s.trainingInto(ctx, session.UserID, facts, &out); err != nil {
 		return Onboarding{}, err
 	}
 	for _, st := range row.Steps {
@@ -179,6 +184,32 @@ func (s *Server) firstDayInto(ctx context.Context, session identity.Session, fac
 		if t, ok := cat[p.ID]; ok && p.Included {
 			out.Path = append(out.Path, PathTutorial{Id: t.ID, Title: t.Title, DurationMin: t.DurationMin, Reason: p.Reason})
 		}
+	}
+	return nil
+}
+
+// trainingInto adds where the person is with the training their policies
+// require (spec §29.3).
+func (s *Server) trainingInto(ctx context.Context, userID string, facts learning.Facts, out *Onboarding) error {
+	cat, err := learning.Builtins()
+	if err != nil {
+		return err
+	}
+	progress, err := s.learning.Of(ctx, userID)
+	if err != nil {
+		return err
+	}
+	standing, err := s.learning.Training(ctx, userID, cat, facts, progress, time.Now())
+	if err != nil {
+		return err
+	}
+	for _, st := range standing {
+		t := cat[st.ID]
+		r := RequiredTraining{Id: t.ID, Title: t.Title, DurationMin: t.DurationMin, Status: RequiredTrainingStatus(st.Status), DueAt: st.DueAt}
+		if !st.RetakeAt.IsZero() {
+			r.RetakeAt = &st.RetakeAt
+		}
+		out.Required = append(out.Required, r)
 	}
 	return nil
 }

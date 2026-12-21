@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/learning"
@@ -72,7 +73,9 @@ func (s *Server) firstDayPath(ctx context.Context, facts learning.Facts, audienc
 	for i, p := range pinned {
 		pins[i] = learning.PathStep{ID: p.ID, Reason: p.Reason}
 	}
-	return cat.Path(facts, audiences, pins, func(id string) bool { return progress[id].PassedAt.Valid }), nil
+	// A pass that has lapsed puts the tutorial back on the path.
+	recert, now := learning.RecertOf(facts), time.Now()
+	return cat.Path(facts, audiences, pins, func(id string) bool { return learning.Current(cat[id], progress[id], recert, now) }), nil
 }
 
 // ownsAnyGroup is whether someone owns a group, which puts the group-owner

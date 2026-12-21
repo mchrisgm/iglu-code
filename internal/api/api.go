@@ -374,6 +374,9 @@ func New(cfg Config) *Server {
 	s.handler = s.chain(s.mux)
 	if s.dataAccess != nil {
 		s.dataCheck = &datasources.Checker{Catalog: s.dataSources, Access: s.dataAccess, Fields: s.entitlements, Decode: s.settings.Decode}
+		if s.learning != nil {
+			s.dataCheck.Passed = s.learning.PassedNow(s.entitlements)
+		}
 	}
 	return s
 }

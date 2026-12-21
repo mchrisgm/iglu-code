@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -13,6 +14,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 )
 
@@ -53,8 +55,18 @@ func (s *Server) ListMyDataSources(ctx context.Context, _ ListMyDataSourcesReque
 		return nil, err
 	}
 	out := []MyDataSource{}
+	gates := []string{}
 	for _, src := range v.Sources {
 		opts := v.Options[src.Slug]
+		for _, o := range opts {
+			for _, c := range o.All {
+				for _, t := range c.RequireTutorials {
+					if !slices.Contains(gates, t) {
+						gates = append(gates, t)
+					}
+				}
+			}
+		}
 		g, granted := v.Grants[src.Slug]
 		if !src.Enabled || (len(opts) == 0 && !granted && !src.Discoverable) {
 			continue
@@ -74,7 +86,11 @@ func (s *Server) ListMyDataSources(ctx context.Context, _ ListMyDataSourcesReque
 		}
 		out = append(out, row)
 	}
-	return ListMyDataSources200JSONResponse{Sources: out}, nil
+	tutorials, err := s.gateTutorials(ctx, session.UserID, gates)
+	if err != nil {
+		return nil, err
+	}
+	return ListMyDataSources200JSONResponse{Sources: out, Tutorials: tutorials}, nil
 }
 
 func dataOption(o datasources.Option) DataOption {
@@ -385,4 +401,31 @@ func (s *Server) attachApproved(ctx context.Context, r datasources.Request) erro
 		}
 	}
 	return nil
+}
+
+// gateTutorials says, for each tutorial a data condition names, its title
+// and whether the person's pass counts now (spec §29.3).
+func (s *Server) gateTutorials(ctx context.Context, userID string, ids []string) ([]GateTutorial, error) {
+	out := []GateTutorial{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	cat, err := learning.Builtins()
+	if err != nil {
+		return nil, err
+	}
+	var passed []string
+	if s.dataCheck.Passed != nil {
+		if passed, err = s.dataCheck.Passed(ctx, userID); err != nil {
+			return nil, err
+		}
+	}
+	for _, id := range ids {
+		title := id
+		if t, ok := cat[id]; ok {
+			title = t.Title
+		}
+		out = append(out, GateTutorial{Id: id, Title: title, Passed: slices.Contains(passed, id)})
+	}
+	return out, nil
 }

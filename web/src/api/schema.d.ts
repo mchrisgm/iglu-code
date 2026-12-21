@@ -7771,11 +7771,36 @@ export interface components {
              *     yet passed. The Learn page and Dashboard recommend from it.
              */
             path: components["schemas"]["PathTutorial"][];
+            /** @description The tutorials the person's policies require (`learning.required_tutorials`), with where they are in each (spec §29.3). */
+            required: components["schemas"]["RequiredTraining"][];
             /** @description The getting-started checklist in order, for this person. */
             steps: components["schemas"]["OnboardingStep"][];
             checklist_dismissed: boolean;
             /** @description Notes of releases newer than the person last saw, newest first. */
             whats_new: components["schemas"]["ReleaseNote"][];
+        };
+        GateTutorial: {
+            id: string;
+            /** @description The tutorial's title, or its id when it is not in the library. */
+            title: string;
+            passed: boolean;
+        };
+        RequiredTraining: {
+            id: string;
+            title: string;
+            duration_min: number;
+            /** @enum {string} */
+            status: "passed" | "due" | "overdue";
+            /**
+             * Format: date-time
+             * @description When it is or was due; for a pass, when it was passed.
+             */
+            due_at: string;
+            /**
+             * Format: date-time
+             * @description When a pass lapses under `learning.recert_days`.
+             */
+            retake_at?: string;
         };
         PathTutorial: {
             id: string;
@@ -21188,6 +21213,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         sources: components["schemas"]["MyDataSource"][];
+                        /**
+                         * @description The tutorials the sources' `require_tutorials`
+                         *     conditions name, with whether the person's pass counts
+                         *     now, so a locked option can say what unlocks it (spec §29.3).
+                         */
+                        tutorials: components["schemas"]["GateTutorial"][];
                     };
                 };
             };

@@ -26,7 +26,7 @@ export const test = base.extend<{ onboarding: boolean }>({
     if (!onboarding) {
       await page.route('**/api/me/onboarding', (route) =>
         route.request().method() === 'GET'
-          ? route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: true, steps: [], whats_new: [], persona: 'developer', group_welcomes: [], welcome_note: '', path: [] } })
+          ? route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: true, steps: [], whats_new: [], persona: 'developer', group_welcomes: [], welcome_note: '', path: [], required: [] } })
           : route.continue(),
       )
     }

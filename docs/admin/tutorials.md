@@ -89,3 +89,24 @@ The help panel shows `docs/user-guide.md`, built into Iglu, opening at the secti
 the page the person is on. "What's new" comes from the release notes built into each
 release (`releasenotes/notes.yaml`): after an upgrade, each person sees the notes for
 features they are entitled to, once.
+
+## First-day path and required training
+
+Each person's first-day path lists, in order, the tutorials their policies require
+(`learning.required_tutorials`), the ones their groups pin (Admin → Groups →
+Onboarding), then the rest written for their persona and roles that their access
+offers. Admin → Users → a person → First day, and the same preview on an
+invitation, show the whole path with a reason for each tutorial, including those
+skipped. The welcome asks for a persona only when neither the invitation nor a
+group sets one.
+
+Required training is due `due_days` after a person's first sign-in. Set
+`learning.recert_days` to have passes lapse; a new version of a tutorial also
+makes it due again. People are reminded when a pass lapses, and they and their
+groups' owners are told when it is overdue. Overdue training does not stop
+anyone's work unless a data access rule requires it (`require_tutorials`), in
+which case the locked source says which tutorial unlocks it and the pass unlocks
+it straight away. Passes of required tutorials and the unlocks are audited.
+
+`learning.practice_before_start` (Settings → General → Learning) lets people
+invited with a later start date use practice igloos before then.

@@ -8864,3 +8864,35 @@ Checked against the REST references (stored copies of December 2026):
   has not started use practice igloos; otherwise `POST /api/practice-igloo`
   answers 403 `not_started`. It is global because before the start date the
   person is in no group for a policy to reach.
+
+## D-259: Required training, retakes, overdue notices and data gates (§29.3)
+
+- **Due dates:** a tutorial in `learning.required_tutorials` is due
+  `due_days` after the person's first sign-in (`users.created_at`). A pass
+  counts while it is of the tutorial's current version (the integer
+  `version` is the major version; wording fixes do not bump it) and, with
+  `learning.recert_days` above 0, until that many days after it. A pass that
+  stops counting is due again `due_days` after Iglu first sees it lapse; that
+  date is kept in `training_due` (migration `00122`) so it does not move, and
+  is removed at the next pass. A policy naming a tutorial that is not in the
+  library requires nothing.
+- **Where it shows:** `GET /api/me/onboarding` carries `required` (passed,
+  due or overdue, with dates). The Dashboard lists what is due, overdue
+  first, with Start; the Learn page lists all of it, passes with their retake
+  date. A lapsed pass also returns the tutorial to the first-day path.
+- **Notices:** an hourly pass (`learning.Reminders`) tells the person when a
+  pass has lapsed (`training.due`), and the person and the owners of their
+  groups when training is overdue (`training.overdue`), once per due date
+  however many instances run it. Overdue training blocks nothing by itself.
+- **Gates:** the data checker's `require_tutorials` condition now reads the
+  person's passes that count (`learning.Progress.PassedNow`), so a pass, or a
+  lapse, takes effect at the next check with no admin action: attach checks
+  run live, and the reconcile that re-checks attachments uses the same
+  checker. `GET /api/data-sources` names the gating tutorials with their
+  titles and whether the person has passed, and the New igloo dialog shows
+  "Complete <title> to unlock." with Start. Gates on firm hosting, team
+  templates and collaboration follow (#319).
+- **Audit:** a pass of a required tutorial is `tutorial.passed` (version,
+  score); a first counting pass of a tutorial a data option needs is
+  `tutorial.gate_unlocked` with the sources. Both are written just after the
+  progress, not in its transaction (`shortcut:` in `auditPass`).

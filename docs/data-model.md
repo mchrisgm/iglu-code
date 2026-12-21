@@ -1007,6 +1007,12 @@ person's own audit entries; `checklist_dismissed_at` is set when they hide the c
 `whats_new_seen` is the newest release whose notes they have seen, set to the newest
 release when the row is made.
 
+### `training_due`
+
+When a required tutorial someone passed is due again (migration `00122`, spec §29.3,
+D-259): set the first time Iglu sees the pass lapse, after a new tutorial version or
+`learning.recert_days`, and removed when they pass again.
+
 ### `search_index`, `search_recent`, `search_pins`
 
 Global search (migration `00499`, spec §29.2, D-257). `search_index` holds one row per
