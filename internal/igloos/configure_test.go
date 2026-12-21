@@ -28,6 +28,9 @@ type dialled struct {
 	pin, control  string
 	down          bool
 	statusAnswers int
+	editor        []agentapi.EditorInfo
+	editorHash    string
+	keptWorking   *time.Time
 	applied       []agentapi.Config
 	synced        int
 	cloned        []agentapi.CloneRequest
@@ -117,7 +120,13 @@ func (d *dialled) Status(context.Context) (agentapi.Status, error) {
 	d.statusAnswers++
 	drift := d.drift
 	d.drift = nil
-	return agentapi.Status{Version: "2026.12.1", Repos: d.repos, PackageDrift: drift}, nil
+	return agentapi.Status{Version: "2026.12.1", Repos: d.repos, PackageDrift: drift, EditorHash: d.editorHash, KeptWorkingAt: d.keptWorking}, nil
+}
+
+func (d *dialled) SetEditor(_ context.Context, info agentapi.EditorInfo) error {
+	d.editor = append(d.editor, info)
+	d.editorHash = agentapi.EditorHash(info)
+	return nil
 }
 
 // enrolled builds an igloo, enrols it and returns its credentials and a

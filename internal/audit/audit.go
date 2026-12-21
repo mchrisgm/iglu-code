@@ -106,7 +106,7 @@ func (l *Log) Record(ctx context.Context, tx pgx.Tx, events ...Event) error {
 		return fmt.Errorf("audit: read the last hash: %w", err)
 	}
 	for _, e := range events {
-		row, err := l.row(ctx, q, e)
+		row, err := l.row(ctx, q, tagged(ctx, e))
 		if err != nil {
 			return err
 		}

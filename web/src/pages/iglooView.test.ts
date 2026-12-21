@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actions, blockedText, busy, deletable, lifetimeText, moveName, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText } from './iglooView'
+import { actions, blockedText, busy, editorAction, editorActionOpen, editorActionRefused, deletable, lifetimeText, moveName, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText } from './iglooView'
 
 describe('status', () => {
   it('words every status and marks running warm, error red', () => {
@@ -106,5 +106,21 @@ describe('moveName', () => {
     const long = 'a'.repeat(63) + 'b'
     expect(moveName(long, [])).toHaveLength(64)
     expect(moveName(long, []).endsWith('-2')).toBe(true)
+  })
+})
+
+describe('editor deep links', () => {
+  it('opens only the dialogs it knows, and only from an editor', () => {
+    expect(editorAction(new URLSearchParams('igloo=a&action=finish&source=editor'))).toEqual({ igloo: 'a', action: 'finish' })
+    expect(editorAction(new URLSearchParams('igloo=a&action=save-points&source=editor'))).toEqual({ igloo: 'a', action: 'save-points' })
+    expect(editorAction(new URLSearchParams('igloo=a&action=delete&source=editor'))).toBeUndefined()
+    expect(editorAction(new URLSearchParams('igloo=a&action=finish'))).toBeUndefined()
+    expect(editorAction(new URLSearchParams('action=finish&source=editor'))).toBeUndefined()
+  })
+  it('follows the card buttons and says why not', () => {
+    expect(editorActionOpen('finish', actions('running'))).toBe(true)
+    expect(editorActionOpen('finish', actions('stopped'))).toBe(false)
+    expect(editorActionOpen('settings', actions('stopped'))).toBe(true)
+    expect(editorActionRefused('finish', 'risk-model', 'stopped')).toBe('You can’t finish work on risk-model while it is stopped.')
   })
 })

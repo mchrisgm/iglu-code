@@ -41,10 +41,26 @@ export function handleChangeApproval(ask: () => Promise<ChangeReason | undefined
   }
 }
 
-const fetched = (path: string, init?: RequestInit) =>
-  fetch(path, init).catch(() => {
+let source: string | undefined
+
+/**
+ * Tags the changes sent until the undo with where the action came from, such
+ * as an editor's deep link (spec §12.20): the server adds it to their audit
+ * events. Returns the undo.
+ */
+export function tagSource(from: string): () => void {
+  source = from
+  return () => {
+    source = undefined
+  }
+}
+
+const fetched = (path: string, init?: RequestInit) => {
+  const tagged = source && init?.method && init.method !== 'GET' ? { ...init, headers: { ...(init.headers as Record<string, string> | undefined), 'Iglu-Source': source } } : init
+  return fetch(path, tagged).catch(() => {
     throw new ApiError(0)
   })
+}
 
 async function call(path: string, init?: RequestInit): Promise<Response> {
   let res = await fetched(path, init)

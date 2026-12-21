@@ -646,6 +646,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords.Settings = config
 		iglooRecords.Frozen = controls.Frozen
 		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
+		iglooRecords.BaseURL = cfg.baseURL
 		liveConsole = liveSampler(pool, pve, monitor)
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents

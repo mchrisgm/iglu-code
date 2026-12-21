@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useOutletContext } from 'react-router'
-import { ApiError, deleteJSON, getJSON, postJSON, sendJSON, type Me } from '../api/client'
+import { Link, useOutletContext, useSearchParams } from 'react-router'
+import { ApiError, deleteJSON, getJSON, postJSON, sendJSON, tagSource, type Me } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { NewIgloo } from './NewIgloo'
 import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { actions, appName, blockedText, busy, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, underReview, type Igloo } from './iglooView'
+import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, busy, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, underReview, type Igloo } from './iglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
@@ -25,6 +25,12 @@ export function Dashboard() {
   const [said, setSaid] = useState('')
   const [making, setMaking] = useState(false)
   const known = useRef(new Map<string, Igloo['status']>())
+  // An editor's deep link (spec §12.20) opens one dialog once; the address is cleared so a reload does not.
+  const [params, setParams] = useSearchParams()
+  const [deep] = useState(() => editorAction(params))
+  useEffect(() => {
+    if (deep) setParams({}, { replace: true })
+  }, [])
 
   const load = () =>
     getJSON<{ igloos: Igloo[] }>('/api/igloos').then(
@@ -91,6 +97,7 @@ export function Dashboard() {
                 taken={igloos.map((o) => o.name)}
                 onChanged={changed}
                 onMoved={() => load()}
+                deepLink={deep?.igloo === i.id ? deep.action : undefined}
               />
             </li>
           ))}
@@ -112,9 +119,11 @@ type CardProps = {
   taken: string[]
   onChanged: (i: Igloo) => void
   onMoved: () => void
+  /** The dialog an editor's deep link asks this card to open. */
+  deepLink?: EditorAction
 }
 
-function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved }: CardProps) {
+function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: CardProps) {
   const [doing, setDoing] = useState<Action>()
   const [problem, setProblem] = useState('')
   const [done, setDone] = useState('')
@@ -129,6 +138,25 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved }: CardProps) {
   const size = sizeText(igloo.settings)
   const chosenSecrets = igloo.settings['secrets.secret_names']
   const hasSecrets = Array.isArray(chosenSecrets) && chosenSecrets.length > 0
+  const [fromEditor, setFromEditor] = useState(false)
+
+  useEffect(() => {
+    if (!deepLink) return
+    if (!editorActionOpen(deepLink, can)) {
+      setProblem(editorActionRefused(deepLink, igloo.name, igloo.status))
+      return
+    }
+    setFromEditor(true)
+    if (deepLink === 'finish') setFinishing(true)
+    else if (deepLink === 'settings') setEditing(true)
+    else setPoints(true)
+  }, [])
+  // What the deep-linked dialog sends is audited as coming from the editor, until it closes.
+  const open = fromEditor && (finishing || editing || points)
+  useEffect(() => (open ? tagSource('editor') : undefined), [open])
+  useEffect(() => {
+    if (fromEditor && !open) setFromEditor(false)
+  }, [open])
 
   const act = (what: Action) => {
     setDoing(what)

@@ -194,6 +194,9 @@ func (f Fake) ApplyRuntimes(_ context.Context, req RuntimesRequest) (RuntimesApp
 	return out, nil
 }
 
+// SetEditor accepts the editor information and keeps none of it (spec §30).
+func (Fake) SetEditor(context.Context, EditorInfo) error { return nil }
+
 // ApplyApps reports every requested app running (spec §30).
 func (f Fake) ApplyApps(_ context.Context, req AppsRequest) (AppsApplied, error) {
 	out := AppsApplied{Apps: []AppState{}}

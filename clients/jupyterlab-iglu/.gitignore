@@ -1,0 +1,6 @@
+lib/
+node_modules/
+jupyterlab_iglu/labextension/
+dist/
+*.tsbuildinfo
+__pycache__/

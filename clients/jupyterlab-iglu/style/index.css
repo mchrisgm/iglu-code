@@ -1,0 +1,15 @@
+/* Follows the JupyterLab theme: only its variables, no colours of our own. */
+.iglu-Sidebar { padding: 8px 12px; overflow-y: auto; color: var(--jp-ui-font-color1); background: var(--jp-layout-color1); font-size: var(--jp-ui-font-size1); }
+.iglu-Sidebar h2 { font-size: var(--jp-ui-font-size3); margin: 4px 0 2px; }
+.iglu-Sidebar h3 { font-size: var(--jp-ui-font-size1); text-transform: uppercase; letter-spacing: 0.04em; color: var(--jp-ui-font-color2); margin: 16px 0 6px; }
+.iglu-Idle { margin: 0; color: var(--jp-warn-color1); }
+.iglu-Facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0; }
+.iglu-Facts dt { color: var(--jp-ui-font-color2); }
+.iglu-Facts dd { margin: 0; }
+.iglu-Actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.iglu-Button { min-height: 24px; }
+.iglu-Button:focus-visible { outline: 2px solid var(--jp-brand-color1); outline-offset: 1px; }
+.iglu-List { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.iglu-Name { display: block; font-weight: 600; }
+.iglu-Meta { display: block; color: var(--jp-ui-font-color2); }
+.iglu-Empty { color: var(--jp-ui-font-color2); margin: 0; }

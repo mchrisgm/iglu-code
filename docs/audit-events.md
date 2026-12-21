@@ -13,6 +13,8 @@ else, and a renamed action keeps its old name working in filters.
   `details_json` names people by user ID only and never holds tokens, secret values,
   prompts, command text or file contents.
 - Events from one request are written in one transaction with the change they record.
+- An action taken from a page an editor's deep link opened (spec §12.20) carries
+  `source: editor` in its details, unless the event names a `source` of its own.
 
 ## Actions
 

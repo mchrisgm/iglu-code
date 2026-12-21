@@ -46,7 +46,9 @@ type Reconciler struct {
 	ents    Entitlements
 	// rollouts is the active patch rollouts, read once per pass.
 	rollouts rolloutPlan
-	notices  *notify.Service
+	// notes says what is new about template versions, read once per pass.
+	notes   func(template, version string) TemplateNote
+	notices *notify.Service
 	// Workers is how many igloos are reconciled at once (spec: 8).
 	Workers int
 	wake    chan struct{}
@@ -85,6 +87,9 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 			return err
 		}
 		if r.rollouts, err = r.svc.rolloutPlan(ctx); err != nil {
+			return err
+		}
+		if r.notes, err = r.svc.TemplateNotes(ctx); err != nil {
 			return err
 		}
 		work := make(chan store.ReconcileTargetsRow)
@@ -209,6 +214,9 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	}
 	// Apps added or removed in Edit settings change live, with no restart (spec §12.15).
 	if err := r.svc.applyApps(ctx, t.ID, agent, settings, false, st); err != nil {
+		return err
+	}
+	if err := r.editor(ctx, t, agent, settings, st); err != nil {
 		return err
 	}
 	if cfg.PackagesLocked && len(st.PackageDrift) > 0 {
