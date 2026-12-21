@@ -104,3 +104,39 @@ func TestPublishingAndBlockingAVersion(t *testing.T) {
 		t.Error("Kind")
 	}
 }
+
+// Change approval tries a change in a transaction and rolls it back, so
+// SetStatus must follow the transaction in the context.
+func TestSetStatusFollowsACallersTransaction(t *testing.T) {
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.New(pool).UpsertRuntime(ctx, store.UpsertRuntimeParams{Lang: "python", Version: "3.12.8"}); err != nil {
+		t.Fatal(err)
+	}
+	s := New(pool)
+	was, err := s.List(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetStatus(store.WithTx(ctx, tx), "python", "3.12.8", "blocked", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	now, err := s.List(ctx)
+	if err != nil || now[0].Status != was[0].Status {
+		t.Errorf("status after a rolled-back change: %q, was %q (%v)", now[0].Status, was[0].Status, err)
+	}
+}
