@@ -42,6 +42,10 @@ var catalogueRoutes = map[string]catalogueRoute{
 		p, err := im.s.codeQuality.Get(im.ctx, id)
 		return p.Version, err
 	}, "", http.MethodPatch},
+	"ai_providers": {"ai-providers", "CreateAIProvider", "ChangeAIProvider", func(im *importer, id string) (int, error) {
+		p, err := im.s.aiProviders.Get(im.ctx, id)
+		return p.Version, err
+	}, "", http.MethodPatch},
 	"egress_sets": {"egress-sets", "CreateEgressSet", "ChangeEgressSet", func(im *importer, id string) (int, error) {
 		e, err := im.s.egressSets.Get(im.ctx, id)
 		return e.Version, err
@@ -96,6 +100,9 @@ func (im *importer) catalogueBody(o configio.Object) any {
 	case *configio.CodeQualityFile:
 		return CreateCodeQualityProfileJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, Hooks: f.Hooks,
 			MaxFileKb: &f.MaxFileKB, RuffToml: &f.RuffTOML, Prettierrc: &f.Prettierrc}
+	case *configio.AIProviderFile:
+		return CreateAIProviderJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, EgressDomains: f.EgressDomains,
+			ExtensionIds: &f.ExtensionIDs, ViaGateway: f.ViaGateway, DataTermsUrl: &f.DataTermsURL, Enabled: f.Enabled}
 	case *configio.EgressSetFile:
 		b := CreateEgressSetJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, Domains: f.Domains,
 			Owner: mustUUID(im.owners([]string{f.Owner})[0])}

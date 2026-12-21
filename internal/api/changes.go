@@ -180,6 +180,8 @@ var governedOperations = map[string]governedOp{
 	}},
 	"CreateCodeQualityProfile": {kind: "code_quality_profile"},
 	"ChangeCodeQualityProfile": {kind: "code_quality_profile", target: 4, view: own},
+	"CreateAIProvider":         {kind: "ai_provider"},
+	"ChangeAIProvider":         {kind: "ai_provider", target: 4, view: own},
 	"CreatePackageProfile":     {kind: "package_profile"},
 	"ChangePackageProfile":     {kind: "package_profile", target: 4, view: own},
 	"DeletePackageProfile":     {kind: "package_profile", target: 4, view: own},
@@ -602,7 +604,7 @@ var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of obj
 	"policy": "a policy", "group_policies": "a group's policies", "override": "a person's override",
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
 	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members", "group_quota": "a group's quotas",
-	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "secret": "a secrets catalogue entry", "data_source": "a data source", "template_version": "a template version",
+	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "ai_provider": "an AI provider", "secret": "a secrets catalogue entry", "data_source": "a data source", "template_version": "a template version",
 	"config_import": "a configuration import",
 }
 

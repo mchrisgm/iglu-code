@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -54,6 +55,17 @@ type codeQualityFile struct {
 	MaxFileKB   int      `json:"max_file_kb" yaml:"max_file_kb"`
 	RuffTOML    string   `json:"ruff_toml" yaml:"ruff_toml"`
 	Prettierrc  string   `json:"prettierrc" yaml:"prettierrc"`
+}
+
+type aiProviderFile struct {
+	ID            string   `json:"id" yaml:"id"`
+	Name          string   `json:"name" yaml:"name"`
+	Description   string   `json:"description,omitempty" yaml:"description,omitempty"`
+	EgressDomains []string `json:"egress_domains" yaml:"egress_domains"`
+	ExtensionIDs  []string `json:"extension_ids,omitempty" yaml:"extension_ids,omitempty"`
+	ViaGateway    bool     `json:"via_gateway" yaml:"via_gateway"`
+	DataTermsURL  string   `json:"data_terms_url,omitempty" yaml:"data_terms_url,omitempty"`
+	Enabled       bool     `json:"enabled" yaml:"enabled"`
 }
 
 type caBundleFile struct {
@@ -250,6 +262,18 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only
 			}
 			add("code-quality-profiles", p.ID, &codeQualityFile{ID: p.ID, Name: p.Name, Description: p.Description, Hooks: p.Hooks,
 				MaxFileKB: p.MaxFileKB, RuffTOML: p.RuffTOML, Prettierrc: p.Prettierrc})
+		}
+	case "ai_providers":
+		list, err := aiproviders.New(e.Pool).List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range list {
+			if skip(p.ID) {
+				continue
+			}
+			add("ai-providers", p.ID, &aiProviderFile{ID: p.ID, Name: p.Name, Description: p.Description, EgressDomains: p.EgressDomains,
+				ExtensionIDs: p.ExtensionIDs, ViaGateway: p.ViaGateway, DataTermsURL: p.DataTermsURL, Enabled: p.Enabled})
 		}
 	case "templates":
 		rows, err := store.New(e.Pool).TemplateMetadata(ctx)

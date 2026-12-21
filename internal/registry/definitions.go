@@ -484,6 +484,33 @@ var globalSettings = []Definition{
 		Since:       "0.1.0",
 	},
 	{
+		Key:   "ai.gateway_url",
+		Label: "Firm AI gateway address",
+		Help: "The address of the firm's AI gateway, such as https://ai.firm.example. With it set and gateway-only mode on, " +
+			"igloos reach AI providers only through the gateway.",
+		Type: TypeString, Pattern: `^(https://[^\s/?#]+(/[^\s?#]*)?)?$`, Default: "",
+		Category: "ai_assistants", Subcategory: "Gateway", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, EnvSeed: "AI_GATEWAY_URL", Since: "0.1.0",
+	},
+	{
+		Key:   "ai.gateway_only",
+		Label: "Only through the AI gateway",
+		Help: "When on and the gateway address is set, every AI provider that does not go through the gateway is blocked " +
+			"at the egress proxy, whatever policies allow, and only gateway providers can be chosen.",
+		Type: TypeBool, Default: false,
+		Category: "ai_assistants", Subcategory: "Gateway", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, FourEyes: &yes, // it opens or closes every AI provider at once
+		Since: "0.1.0",
+	},
+	{
+		Key:   "ai.usage_ack_text",
+		Label: "AI usage acknowledgement",
+		Help:  "What people tick, once for each AI provider, before they first choose it for an igloo.",
+		Type:  TypeString, Pattern: `^[^\x00-\x1f]{1,500}$`, Default: "I've read the firm's AI usage policy",
+		Category: "ai_assistants", Subcategory: "Usage policy", Scopes: []Scope{ScopeGlobal},
+		Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
 		Key:         "templates.vuln_block_severity",
 		Label:       "Severity that deprecates a template version",
 		Help:        "When a vulnerability scan finds something of this severity or worse that has a fix available, the template version is marked deprecated and admins are told. People can still make igloos from a deprecated version; blocking it stays an admin's decision. Choose none to switch this off.",

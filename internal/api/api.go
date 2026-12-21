@@ -15,6 +15,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/capacity"
@@ -120,6 +121,8 @@ type Config struct {
 	Runtimes *runtimes.Service
 	// CodeQuality reads and changes code-quality profiles (§12.21).
 	CodeQuality *codequality.Profiles
+	// AIProviders reads and changes the AI provider catalogue (§12.11).
+	AIProviders *aiproviders.Providers
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
 	// Changes keeps change requests (spec §13.1). Nil means governed
@@ -213,6 +216,7 @@ type Server struct {
 	personal       *secrets.Personal
 	profiles       *packages.Profiles
 	codeQuality    *codequality.Profiles
+	aiProviders    *aiproviders.Providers
 	runtimes       *runtimes.Service
 	overrides      *overrides.Service
 	changes        *changes.Service
@@ -283,6 +287,7 @@ func New(cfg Config) *Server {
 		personal:       cfg.PersonalSecrets,
 		profiles:       cfg.Profiles,
 		codeQuality:    cfg.CodeQuality,
+		aiProviders:    cfg.AIProviders,
 		runtimes:       cfg.Runtimes,
 		overrides:      cfg.Overrides,
 		changes:        cfg.Changes,

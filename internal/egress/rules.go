@@ -17,6 +17,7 @@ const (
 	DenyPublicRegistry = "public_registry_blocked"
 	DenyNotAllowed     = "not_allowed"
 	DenyMode           = "unknown_mode"
+	DenyAIProvider     = "ai_provider_not_chosen"
 )
 
 // SCMHosts are the source-control hosts every mode allows, so cloning works
@@ -40,6 +41,10 @@ type Rules struct {
 	Blocklist        []string // global: refused in every mode, before anything else
 	Registries       []string // global: the public package registries
 	PublicRegistries bool     // packages.allow_public_registries
+	// AIOpen are the domains of the AI providers the igloo reaches, allowed
+	// in every mode; AIClosed every other catalogue provider's, refused in
+	// every mode (spec §12.11).
+	AIOpen, AIClosed []string
 	// Data is the HTTPS targets of the igloo's attached data sources
 	// (§8.6), allowed in every mode; they may resolve to internal addresses
 	// inside DataNetworks (DATA_ALLOWED_CIDRS).
@@ -60,6 +65,12 @@ func (r Rules) Allows(host string, port int) (bool, string) {
 	}
 	if matchAny(r.Blocklist, host, port, true) {
 		return false, DenyBlocklist
+	}
+	if matchAny(r.AIOpen, host, port, false) {
+		return true, ""
+	}
+	if matchAny(r.AIClosed, host, port, true) {
+		return false, DenyAIProvider
 	}
 	if !r.PublicRegistries && matchAny(r.Registries, host, port, true) {
 		return false, DenyPublicRegistry
