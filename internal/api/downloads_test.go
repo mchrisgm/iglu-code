@@ -97,7 +97,7 @@ func TestTheOwnerBrowsesTheWorkFolderAndAsksForFiles(t *testing.T) {
 	if f := got.Files[1]; f.Path != "results/summary.csv" || f.Size != 65 || len(f.Sha256) != 64 || f.Mime != "text/plain; charset=utf-8" {
 		t.Errorf("staged file %+v", f)
 	}
-	if body, err := os.ReadFile(filepath.Join(staging, got.Id.String(), "1")); err != nil || !strings.HasPrefix(string(body), "desk,trades,pnl") {
+	if body, err := os.ReadFile(filepath.Join(staging, got.Id.String(), "1")); err != nil || !strings.HasPrefix(string(body), "desk,trades,pnl") { //nolint:gosec // G304: the test's own temporary folder
 		t.Errorf("staging store holds %q %v", body, err)
 	}
 	if info, err := os.Stat(filepath.Join(staging, got.Id.String(), "0")); err != nil || info.Mode().Perm() != 0o600 {

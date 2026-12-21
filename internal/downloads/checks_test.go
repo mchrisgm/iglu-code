@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -38,7 +39,7 @@ func TestChecksLookInsideArchivesAndScanText(t *testing.T) {
 	dir := t.TempDir()
 	write := func(i int, body []byte) {
 		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, string(rune('0'+i))), body, 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, strconv.Itoa(i)), body, 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
