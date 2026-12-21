@@ -25,8 +25,10 @@ func TestTheReconcileLoopFindsStuckIgloos(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)
 	_, _, r := f.running(t, generous)
-	stuck := f.igloo(t, "stuck", "starting", 0, 20*time.Minute)
+	stuck := f.igloo(t, "stuck", "starting", 0, 25*time.Minute)
 	busy := f.igloo(t, "busy", "saving", 0, 5*time.Minute)
+	// The longest single step: the agent may take 20 minutes to install languages.
+	installing := f.igloo(t, "installing", "configuring", 0, 19*time.Minute)
 	// Enrolled and waiting for a free worker, however long that takes.
 	waiting := f.igloo(t, "waiting", "configuring", 0, time.Hour)
 	f.exec(t, `UPDATE igloos SET status_detail = 'Waiting for the agent' WHERE id = $1`, waiting)
@@ -35,9 +37,10 @@ func TestTheReconcileLoopFindsStuckIgloos(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, c := range map[string]struct{ got, want string }{
-		"stuck":   {first(f.statusOf(t, stuck)), "error"},
-		"busy":    {first(f.statusOf(t, busy)), "saving"},
-		"waiting": {first(f.statusOf(t, waiting)), "configuring"},
+		"stuck":      {first(f.statusOf(t, stuck)), "error"},
+		"busy":       {first(f.statusOf(t, busy)), "saving"},
+		"installing": {first(f.statusOf(t, installing)), "configuring"},
+		"waiting":    {first(f.statusOf(t, waiting)), "configuring"},
 	} {
 		if c.got != c.want {
 			t.Errorf("%s: %s, want %s", name, c.got, c.want)

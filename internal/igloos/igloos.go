@@ -237,11 +237,16 @@ func (s *Service) Recover(ctx context.Context) (Report, error) {
 	return r, err
 }
 
+// stuckLimit is how long an igloo may sit in a transitional state with no
+// progress before nothing can still be working on it: the longest single
+// step, an action's StuckAfter or the agent installing languages during a
+// build, and a minute for that work to record its own outcome first.
+const stuckLimit = max(StuckAfter, agentapi.RuntimesTimeout) + time.Minute
+
 // failStuck puts in error the igloos that sat in a transitional state for over
-// StuckAfter: nothing is working on them any more. It waits a minute longer, so
-// an action that used all its time records its own outcome first.
+// stuckLimit.
 func (s *Service) failStuck(ctx context.Context) ([]string, error) {
-	stuck, err := store.New(s.pool).StuckIgloos(ctx, pgtype.Timestamptz{Time: s.Now().Add(-StuckAfter - time.Minute), Valid: true})
+	stuck, err := store.New(s.pool).StuckIgloos(ctx, pgtype.Timestamptz{Time: s.Now().Add(-stuckLimit), Valid: true})
 	if err != nil {
 		return nil, err
 	}

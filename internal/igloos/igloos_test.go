@@ -152,7 +152,7 @@ func TestRecoveryReportsOrphansAndFailsWhatIsBroken(t *testing.T) {
 	f.container(t, 20002, "web")                           // not Iglu's
 	healthy := f.igloo(t, "healthy", "running", 20000, time.Hour)
 	missing := f.igloo(t, "missing", "stopped", 20005, time.Hour)
-	stuck := f.igloo(t, "stuck", "starting", 0, 20*time.Minute)
+	stuck := f.igloo(t, "stuck", "starting", 0, 25*time.Minute)
 	busy := f.igloo(t, "busy", "starting", 0, 5*time.Minute)
 	queued := f.igloo(t, "queued", "queued", 0, time.Hour)
 

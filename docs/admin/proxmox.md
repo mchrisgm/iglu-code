@@ -76,6 +76,8 @@ answers (it tries again every minute until then):
 - An igloo whose container is gone is put in error with "container missing".
 - An igloo stuck in a transitional state (creating, starting, stopping and so on) for
   over 15 minutes is put in error. This one is also checked every minute while Iglu runs.
+  The check waits until 21 minutes have passed with no progress, because one build step
+  (installing languages) may take 20.
 
 Each change is in the igloo's event log and the audit log (`igloo.recover`).
 
