@@ -99,7 +99,7 @@ func (s *Service) enqueue(ctx context.Context, q *store.Queries, id pgtype.UUID,
 	}
 	ig, err = q.WaitIgloo(ctx, p)
 	if errors.Is(err, pgx.ErrNoRows) {
-		ig, err = q.IglooByID(ctx, id)
+		ig, err = q.UpdateIglooWait(ctx, store.UpdateIglooWaitParams{ID: id, WaitGroupID: w.group, WaitReason: w.reason})
 		return ig, false, err
 	}
 	return ig, err == nil, err
@@ -187,7 +187,7 @@ func (s *Service) admitOne(ctx context.Context, w store.IglooWaitsRow) (bool, er
 		} else if err != nil {
 			return err
 		}
-		wt, err := admitTeam(ctx, q, ig.BillingGroupID, needOf(ig.SettingsJson, nil, true))
+		wt, err := s.admit(ctx, q, ig.ID, ig.BillingGroupID, needOf(ig.SettingsJson, nil, true))
 		if err != nil || wt != nil {
 			still = wt != nil
 			return err
@@ -225,4 +225,83 @@ func (s *Service) endWait(ctx context.Context, id pgtype.UUID, why string) error
 		Title: ig.Name + " did not get capacity", Body: why,
 	})
 	return err
+}
+
+// admit reports a wait when n does not fit now: past a pooled quota up the
+// billing group's chain (spec §5.8), or past the cluster's capacity (spec
+// §12.9). It locks the quotas, then the node rows, for the rest of q's
+// transaction, always in that order. self is the igloo asking, if it exists.
+func (s *Service) admit(ctx context.Context, q *store.Queries, self, group pgtype.UUID, n need) (*wait, error) {
+	if w, err := admitTeam(ctx, q, group, n); w != nil || err != nil {
+		return w, err
+	}
+	return s.admitHost(ctx, q, self, n)
+}
+
+// admitHost reports a wait when n would take the cluster past its limits:
+// committed cores or memory over the overcommit ratios, disk over the disk
+// ceiling, or the global running cap, or when earlier requests wait for
+// capacity. Until the sampler has seen a node, only the running cap applies.
+// shortcut: the cluster is checked as a whole, not node by node; placement
+// (§15.3, STATUS P1 row 12) picks a node and narrows this to it.
+func (s *Service) admitHost(ctx context.Context, q *store.Queries, self pgtype.UUID, n need) (*wait, error) {
+	nodes, err := q.LockCapacityNodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ahead, err := q.CountHostWaitsAhead(ctx, self)
+	if err != nil {
+		return nil, err
+	}
+	if ahead > 0 {
+		return &wait{reason: "Waiting for capacity: requests made earlier go first."}, nil
+	}
+	used, err := q.ClusterCommitment(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cpu, mem, disk, running := 3.0, 1.0, 85, 0
+	if s.Settings != nil { // the registry's defaults on a miss
+		_ = s.Settings.Decode("capacity.cpu_overcommit", &cpu)
+		_ = s.Settings.Decode("capacity.mem_overcommit", &mem)
+		_ = s.Settings.Decode("capacity.disk_ceiling_pct", &disk)
+		_ = s.Settings.Decode("capacity.max_running_igloos_global", &running)
+	}
+	if running > 0 && n.igloos > 0 && int(used.RunningIgloos)+n.igloos > running {
+		return &wait{reason: fmt.Sprintf("Waiting for capacity: %d of %d igloos are running.", used.RunningIgloos, running)}, nil
+	}
+	if len(nodes) == 0 {
+		return nil, nil
+	}
+	var cores, memMB, diskGB int64
+	for _, nd := range nodes {
+		cores, memMB, diskGB = cores+int64(nd.Cores), memMB+nd.MemoryMb, diskGB+nd.StorageGb
+	}
+	for _, r := range []struct {
+		used, adds, limit int64
+		unit              string
+	}{
+		{int64(used.Cores), int64(n.cores), int64(float64(cores) * cpu), "cores"},
+		{(used.MemoryMb + 1023) / 1024, (int64(n.memoryMB) + 1023) / 1024, int64(float64(memMB)*mem) / 1024, "GB of memory"},
+		{used.DiskGb, int64(n.diskGB), diskGB * int64(disk) / 100, "GB of disk"},
+	} {
+		if r.adds > 0 && r.used+r.adds > r.limit {
+			return &wait{reason: fmt.Sprintf("Waiting for capacity: the cluster has %d of %d %s committed.", r.used, r.limit, r.unit)}, nil
+		}
+	}
+	return nil, nil
+}
+
+// Positions gives each waiting igloo's place in the admission queue,
+// counted from 1 (spec §12.9 "Waiting for capacity (position N)").
+func (s *Service) Positions(ctx context.Context) (map[string]int, error) {
+	waits, err := store.New(s.pool).IglooWaits(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]int, len(waits))
+	for i, w := range waits {
+		out[w.ID.String()] = i + 1
+	}
+	return out, nil
 }

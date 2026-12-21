@@ -6,7 +6,7 @@ import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skele
 import { NewIgloo } from './NewIgloo'
 import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, busy, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, type Igloo } from './iglooView'
+import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, busy, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, waitText, type Igloo } from './iglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
@@ -242,7 +242,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
       {igloo.waiting && (
         <div className="notice igloo__waiting" role="status" data-tour="igloo-waiting">
           <p>
-            {igloo.waiting.reason} It gives up at {new Date(igloo.waiting.until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} if no room frees up.
+            {igloo.waiting.reason} {waitText(igloo.waiting.position, igloo.waiting.until)}
           </p>
           <Button loading={doing === 'cancel-wait'} onClick={() => act('cancel-wait')} data-tour="igloo-cancel-wait">
             {igloo.waiting.action === 'create' ? 'Cancel' : 'Stop waiting'}

@@ -60,7 +60,24 @@ func (s *Server) ListIgloos(ctx context.Context, _ ListIgloosRequestObject) (Lis
 	for _, ig := range got {
 		out.Igloos = append(out.Igloos, noted(igloo(ig), note))
 	}
-	return out, nil
+	return out, s.placeInQueue(ctx, out.Igloos)
+}
+
+// placeInQueue fills in each waiting igloo's position in the admission queue.
+func (s *Server) placeInQueue(ctx context.Context, igs []Igloo) error {
+	if !slices.ContainsFunc(igs, func(i Igloo) bool { return i.Waiting != nil }) {
+		return nil
+	}
+	at, err := s.igloos.Positions(ctx)
+	if err != nil {
+		return err
+	}
+	for i := range igs {
+		if igs[i].Waiting != nil {
+			igs[i].Waiting.Position = at[igs[i].Id.String()]
+		}
+	}
+	return nil
 }
 
 // GetIgloo returns one igloo to its owner, or to whoever may see every
@@ -82,6 +99,11 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 		return nil, err
 	}
 	out := noted(igloo(ig), note)
+	one := []Igloo{out}
+	if err := s.placeInQueue(ctx, one); err != nil {
+		return nil, err
+	}
+	out = one[0]
 	if s.barriers != nil && ig.OwnerID.String() != session.UserID {
 		c, err := s.barriers.Between(ctx, session.UserID, ig.OwnerID.String())
 		if err != nil {

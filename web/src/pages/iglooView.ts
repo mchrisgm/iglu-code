@@ -157,3 +157,9 @@ const actionNames: Record<EditorAction, string> = { finish: 'finish work on', se
 /** Why the deep link's dialog did not open. */
 export const editorActionRefused = (action: EditorAction, name: string, status: IglooStatus) =>
   `You can’t ${actionNames[action]} ${name} while it is ${statusLabel(status).toLowerCase()}.`
+
+/** "Position 2 in the queue. It gives up at 14:30 if no room frees up." (spec §12.9). */
+export function waitText(position: number, until: string): string {
+  const at = new Date(until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  return `${position > 0 ? `Position ${position} in the queue. ` : ''}It gives up at ${at} if no room frees up.`
+}

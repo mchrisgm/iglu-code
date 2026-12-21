@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actions, blockedText, busy, editorAction, editorActionOpen, editorActionRefused, deletable, lifetimeText, moveName, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText } from './iglooView'
+import { actions, blockedText, busy, editorAction, editorActionOpen, editorActionRefused, deletable, lifetimeText, moveName, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText, waitText } from './iglooView'
 
 describe('status', () => {
   it('words every status and marks running warm, error red', () => {
@@ -121,5 +121,13 @@ describe('editor deep links', () => {
     expect(editorActionOpen('finish', actions('stopped'))).toBe(false)
     expect(editorActionOpen('settings', actions('stopped'))).toBe(true)
     expect(editorActionRefused('finish', 'risk-model', 'stopped')).toBe('You can’t finish work on risk-model while it is stopped.')
+  })
+})
+
+describe('waiting', () => {
+  it('says its place in the queue and when it gives up', () => {
+    const until = new Date(2026, 11, 21, 14, 30).toISOString()
+    expect(waitText(2, until)).toBe('Position 2 in the queue. It gives up at 14:30 if no room frees up.')
+    expect(waitText(0, until)).toBe('It gives up at 14:30 if no room frees up.')
   })
 })

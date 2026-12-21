@@ -39,3 +39,17 @@ RETURNING *;
 -- name: DeleteWaitingCreate :one
 -- A cancelled create: nothing was made for it, so its record goes.
 DELETE FROM igloos WHERE id = @id AND status = 'waiting' RETURNING *;
+
+-- name: UpdateIglooWait :one
+-- A request still waiting, for a new reason: it keeps its place and timeout.
+UPDATE igloos SET wait_group_id = sqlc.narg(wait_group_id), wait_reason = @wait_reason
+WHERE id = @id AND wait_action IS NOT NULL
+RETURNING *;
+
+-- name: CountHostWaitsAhead :one
+-- Requests waiting for the cluster's capacity (no group) that came before
+-- @id, or all of them when @id is not waiting: a new request queues behind
+-- them, so the queue stays first in, first out (spec §12.9).
+SELECT count(*)::int FROM igloos i
+WHERE i.wait_action IS NOT NULL AND i.wait_group_id IS NULL AND i.id IS DISTINCT FROM sqlc.arg(id)::uuid
+  AND i.wait_since < coalesce((SELECT w.wait_since FROM igloos w WHERE w.id = sqlc.arg(id)::uuid AND w.wait_action IS NOT NULL), 'infinity');

@@ -33,6 +33,22 @@ func (q *Queries) ClearIglooWait(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const countHostWaitsAhead = `-- name: CountHostWaitsAhead :one
+SELECT count(*)::int FROM igloos i
+WHERE i.wait_action IS NOT NULL AND i.wait_group_id IS NULL AND i.id IS DISTINCT FROM $1::uuid
+  AND i.wait_since < coalesce((SELECT w.wait_since FROM igloos w WHERE w.id = $1::uuid AND w.wait_action IS NOT NULL), 'infinity')
+`
+
+// Requests waiting for the cluster's capacity (no group) that came before
+// @id, or all of them when @id is not waiting: a new request queues behind
+// them, so the queue stays first in, first out (spec §12.9).
+func (q *Queries) CountHostWaitsAhead(ctx context.Context, id pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countHostWaitsAhead, id)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteWaitingCreate = `-- name: DeleteWaitingCreate :one
 DELETE FROM igloos WHERE id = $1 AND status = 'waiting' RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, moved_from, runtimes_json
 `
@@ -205,6 +221,72 @@ SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, g
 
 func (q *Queries) LockWaitingCreate(ctx context.Context, id pgtype.UUID) (Igloo, error) {
 	row := q.db.QueryRow(ctx, lockWaitingCreate, id)
+	var i Igloo
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Description,
+		&i.Kind,
+		&i.WorkspaceKind,
+		&i.Node,
+		&i.AppsJson,
+		&i.GpuJson,
+		&i.PrRefJson,
+		&i.TemplateID,
+		&i.TemplateVersion,
+		&i.Vmid,
+		&i.Ip,
+		&i.Mac,
+		&i.Status,
+		&i.StatusAt,
+		&i.StatusDetail,
+		&i.Error,
+		&i.SettingsJson,
+		&i.SettingsHash,
+		&i.BillingGroupID,
+		&i.AgentTokenHash,
+		&i.AgentCertFingerprint,
+		&i.AgentVersion,
+		&i.RepoRefsJson,
+		&i.LegalHold,
+		&i.QuarantineJson,
+		&i.SavedAt,
+		&i.ArchiveRef,
+		&i.CreatedAt,
+		&i.LastActiveAt,
+		&i.ExpiresAt,
+		&i.AgentControlSealed,
+		&i.ShortID,
+		&i.DeliveredSecrets,
+		&i.PolicyVersionsJson,
+		&i.WaitAction,
+		&i.WaitSavePoint,
+		&i.WaitGroupID,
+		&i.WaitReason,
+		&i.WaitSince,
+		&i.WaitUntil,
+		&i.MovedFrom,
+		&i.RuntimesJson,
+	)
+	return i, err
+}
+
+const updateIglooWait = `-- name: UpdateIglooWait :one
+UPDATE igloos SET wait_group_id = $1, wait_reason = $2
+WHERE id = $3 AND wait_action IS NOT NULL
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, moved_from, runtimes_json
+`
+
+type UpdateIglooWaitParams struct {
+	WaitGroupID pgtype.UUID
+	WaitReason  string
+	ID          pgtype.UUID
+}
+
+// A request still waiting, for a new reason: it keeps its place and timeout.
+func (q *Queries) UpdateIglooWait(ctx context.Context, arg UpdateIglooWaitParams) (Igloo, error) {
+	row := q.db.QueryRow(ctx, updateIglooWait, arg.WaitGroupID, arg.WaitReason, arg.ID)
 	var i Igloo
 	err := row.Scan(
 		&i.ID,

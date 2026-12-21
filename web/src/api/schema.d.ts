@@ -5750,9 +5750,11 @@ export interface components {
         };
         /** @description A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait. */
         IglooWait: {
+            /** @description Its place in the admission queue, counted from 1 ("Waiting for capacity (position N)", spec §12.9). 0 where it is not worked out, as in an action's answer. */
+            position: number;
             /** @enum {string} */
             action: "create" | "start" | "resume";
-            /** @description What it waits for, as its owner reads it ("Waiting for team capacity: Quant Developers is using 62 of 64 cores."). */
+            /** @description What it waits for, as its owner reads it ("Waiting for team capacity: Quant Developers is using 62 of 64 cores." or "Waiting for capacity: the cluster has 94 of 96 cores committed."). */
             reason: string;
             /** Format: date-time */
             since: string;

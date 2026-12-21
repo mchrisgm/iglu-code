@@ -9854,14 +9854,17 @@ components:
     IglooWait:
       type: object
       description: A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
-      required: [action, reason, since, until]
+      required: [action, reason, since, until, position]
       properties:
+        position:
+          type: integer
+          description: Its place in the admission queue, counted from 1 ("Waiting for capacity (position N)", spec §12.9). 0 where it is not worked out, as in an action's answer.
         action:
           type: string
           enum: [create, start, resume]
         reason:
           type: string
-          description: "What it waits for, as its owner reads it (\"Waiting for team capacity: Quant Developers is using 62 of 64 cores.\")."
+          description: "What it waits for, as its owner reads it (\"Waiting for team capacity: Quant Developers is using 62 of 64 cores.\" or \"Waiting for capacity: the cluster has 94 of 96 cores committed.\")."
         since:
           type: string
           format: date-time

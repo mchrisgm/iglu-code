@@ -476,7 +476,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 10f | Usage samples and 30-day history API, `iglu_group_quota_used_ratio`, the 90% rule, mock quotas (D-238) | §5.8 | done |
 | 11 | Capacity and admission control | §12.9 | in progress (approval thread, D-240) |
 | 11a | Capacity settings (overcommit, disk ceiling, global running cap, priority groups); the 60 s sampler, `capacity_nodes` and `capacity_samples` (90 days, hourly after 7) (D-240) | §12.9 | done |
-| 11b | Host admission in the same transaction as team quotas: locked node rows, committed CPU, memory, disk and the global cap; "Waiting for capacity (position N)" (D-241) | §12.9 | |
+| 11b | Host admission in the same transaction as team quotas: locked node rows, committed CPU, memory, disk and the global cap; "Waiting for capacity (position N)" (D-241) | §12.9 | done |
 | 11c | Priority groups jump the queue; admins see, cancel and promote waiting requests (D-242) | §12.9 | |
 | 11d | `GET /api/admin/capacity` (gauges, history, queue, top consumers, idle igloos, 14-day forecast) and `GET /api/capacity/estimate` (D-243) | §12.9 | |
 | 11e | Admin capacity page and the dialog's estimate; mock data, docs, e2e (D-244) | §12.9 | |

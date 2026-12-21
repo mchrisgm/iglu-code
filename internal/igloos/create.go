@@ -135,7 +135,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		case count.Running >= int64(n.MaxRunning):
 			return &Refusal{Code: "running_limit", Message: "You have as many running igloos as you may. Stop one first, or ask for more."}
 		}
-		wt, err := admitTeam(ctx, q, billing, needOf(settings, nil, true))
+		wt, err := s.admit(ctx, q, pgtype.UUID{}, billing, needOf(settings, nil, true))
 		if err != nil {
 			return err
 		}

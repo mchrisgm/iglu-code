@@ -7055,3 +7055,27 @@ Slice 9g.
   spec gives no default) and `capacity.priority_groups` (group names, so the setting
   reads well in Settings and exports cleanly between installations).
 
+## D-241: Host admission and the queue position (§12.9)
+
+- **One check, one transaction.** Creating, starting and resuming run the team check
+  (D-235) and then the host check in the same transaction. The host check locks the
+  online `capacity_nodes` rows after the quota rows, always in that order, so two
+  requests cannot both take the last slot and cannot deadlock.
+- **What it compares:** committed cores against cores × `capacity.cpu_overcommit`,
+  committed memory against memory × `capacity.mem_overcommit`, committed disk against
+  the igloo storage × `capacity.disk_ceiling_pct`, and running igloos against
+  `capacity.max_running_igloos_global` when that is above 0. Until the sampler has
+  seen a node, only the running cap applies, so a fresh install is not blocked.
+- **Whole cluster for now.** Placement (§15.3, row 12) picks a node; until then the
+  template's node takes every igloo and the cluster is checked as one pool. Row 12
+  narrows the check to the chosen node's row.
+- **First in, first out.** A new request that fits still waits while earlier requests
+  wait for the cluster ("Waiting for capacity: requests made earlier go first."), so a
+  small request cannot overtake a large one for ever. Team waits hold back only their
+  own group (D-236).
+- **Position** is the igloo's place in the whole queue, counted from 1, worked out when
+  the owner's igloos are read. The card says "Position 2 in the queue" under the
+  reason, rather than folding a changing number into the stored reason.
+- **A wait's reason is kept current:** a request that moves from a team wait to a
+  cluster wait keeps its place and timeout and gets the new reason.
+

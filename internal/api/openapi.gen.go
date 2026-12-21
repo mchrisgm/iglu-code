@@ -3915,7 +3915,10 @@ type IglooTimeline struct {
 type IglooWait struct {
 	Action IglooWaitAction `json:"action"`
 
-	// Reason What it waits for, as its owner reads it ("Waiting for team capacity: Quant Developers is using 62 of 64 cores.").
+	// Position Its place in the admission queue, counted from 1 ("Waiting for capacity (position N)", spec §12.9). 0 where it is not worked out, as in an action's answer.
+	Position int `json:"position"`
+
+	// Reason What it waits for, as its owner reads it ("Waiting for team capacity: Quant Developers is using 62 of 64 cores." or "Waiting for capacity: the cluster has 94 of 96 cores committed.").
 	Reason string    `json:"reason"`
 	Since  time.Time `json:"since"`
 
