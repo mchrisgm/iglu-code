@@ -11,6 +11,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Iglu installs as an app from Chrome or Edge (§29.4). It has a manifest and icons from the
+  igloo mark, a service worker that keeps only the app shell (never API answers or user
+  data), a "You're offline" page, a "New version available" toast with Reload, and it
+  clears its caches on sign-out.
 - Download approval (§16). When a policy says downloads need approval, owners ask for up to
   20 files from an igloo's Downloads tab with a reason. Iglu checks file types (inside
   archives too), size and secrets, plus the firm's DLP patterns, then sends the request to
