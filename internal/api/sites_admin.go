@@ -31,7 +31,7 @@ func (s *Server) ListAdminSites(ctx context.Context, request ListAdminSitesReque
 	}
 	out := ListAdminSites200JSONResponse{Sites: []AdminSite{}}
 	for _, a := range all {
-		if barred[a.Site.OwnerID.String()] { // admin inspection needs a crossing (spec §5.9)
+		if barred[a.OwnerID.String()] { // admin inspection needs a crossing (spec §5.9)
 			continue
 		}
 		out.Sites = append(out.Sites, s.adminSite(ctx, a))
