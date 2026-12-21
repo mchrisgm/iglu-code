@@ -5,7 +5,7 @@ import { getJSON, type Group, type GroupDetail, type GroupMember, type Me, type 
 import { Button, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import { AddPeople, InviteByEmail, RemoveMember } from './GroupMembers'
 import { GroupPolicies } from './GroupPolicies'
-import { groupMatches, linkName, memberSources } from './groupView'
+import { addedText, groupMatches, linkName, memberSources } from './groupView'
 import './shell.css'
 import { useLoad } from './useLoad'
 import { dayText } from './pendingView'
@@ -244,9 +244,9 @@ function GroupView({ id }: { id: string }) {
         <AddPeople
           group={group}
           onClose={() => setAdding(false)}
-          onAdded={(added) => {
+          onAdded={(added, invited) => {
             setAdding(false)
-            setDone(added === 1 ? 'Added 1 person.' : `Added ${added} people.`)
+            setDone(addedText(added, invited))
             loaded.retry()
           }}
         />

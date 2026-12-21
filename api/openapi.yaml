@@ -19251,11 +19251,14 @@ components:
           $ref: "#/components/schemas/GroupOnboarding"
     GroupImport:
       type: object
-      required: [rows, added]
+      required: [rows, added, invited]
       properties:
         added:
           type: integer
           description: How many people were added or given the new end; 0 for a preview.
+        invited:
+          type: integer
+          description: How many people who have not signed in yet became pending members; 0 for a preview.
         rows:
           type: array
           items:
@@ -19272,9 +19275,16 @@ components:
           description: |
             `ok` will be added; `already_member` is a member by hand already
             and gets the new end; `duplicate` names someone an earlier entry
-            names; `not_found` matches nobody who has signed in to Iglu;
+            names; `will_invite` is an email nobody has signed in with, which
+            becomes a pending member (spec §4.2); `cannot_invite` is one that
+            may not be invited, for the reason in `message`; `not_found`
+            matches nobody who has signed in to Iglu and is not invited (not an
+            email, or the caller may not pre-provision into the group);
             `ambiguous` matches more than one person.
-          enum: [ok, already_member, duplicate, not_found, ambiguous]
+          enum: [ok, already_member, duplicate, not_found, ambiguous, will_invite, cannot_invite]
+        message:
+          type: string
+          description: Why an email cannot be invited.
         user:
           $ref: "#/components/schemas/NamedRef"
     GroupLink:

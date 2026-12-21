@@ -103,7 +103,7 @@ test('an admin previews a pasted list, adds the people who match, and removes on
   const dialog = page.getByRole('dialog', { name: `Add people to ${team}` })
   await dialog.getByRole('button', { name: 'Preview' }).click()
   await expect(dialog.getByText('Enter at least one sign-in name, email address or GitHub login.')).toBeVisible()
-  await dialog.getByRole('textbox', { name: 'People' }).fill('dave@firm.example, ERIN@firm.example\nnobody@firm.example\ndave@firm.example')
+  await dialog.getByRole('textbox', { name: 'People' }).fill('dave@firm.example, ERIN@firm.example\nnobody-by-this-name\ndave@firm.example')
   await dialog.getByRole('button', { name: 'Preview' }).click()
   const entries = dialog.getByRole('list', { name: 'Entries' })
   await expect(entries.getByRole('listitem')).toHaveCount(4)

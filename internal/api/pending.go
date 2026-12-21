@@ -465,22 +465,28 @@ func (s *Server) InvitePendingMember(ctx context.Context, request InvitePendingM
 	return InvitePendingMember201JSONResponse(pendingRow(p)), nil
 }
 
-func (s *Server) inviteInto(ctx context.Context, user string, held roles.Permissions, d pending.Draft) (pending.Person, error) {
+// checkInto is every refusal inviteInto would give for d, without changing
+// anything, and the open invitation d would join, if there is one.
+func (s *Server) checkInto(ctx context.Context, user string, held roles.Permissions, d pending.Draft) (pending.Person, bool, error) {
 	email, _ := pending.NormaliseEmail(d.Email)
 	was, open, err := s.pending.OpenFor(ctx, email)
-	if err != nil || !open {
-		if err != nil {
-			return was, err
-		}
-		return s.invite(ctx, user, held, d)
+	if err != nil {
+		return was, open, err
 	}
 	// Already invited: this group joins the invitation, checked on its own
 	// and, for barriers, with the groups it already holds.
 	if refusal, err := s.checkInvite(ctx, user, held, pending.Draft{Email: email, Groups: d.Groups}); err != nil || refusal != nil {
 		if refusal != nil {
-			return was, refusal
+			return was, open, refusal
 		}
-		return was, err
+		return was, open, err
+	}
+	if !open {
+		taken, err := s.pending.UserWithEmail(ctx, email)
+		if err == nil && taken {
+			err = pending.ErrSignedIn
+		}
+		return was, open, err
 	}
 	ids := []string{d.Groups[0].GroupID}
 	for _, m := range was.Groups {
@@ -489,11 +495,22 @@ func (s *Server) inviteInto(ctx context.Context, user string, held roles.Permiss
 	if s.barriers != nil {
 		split, err := s.barriers.Splits(ctx, ids)
 		if err != nil {
-			return was, err
+			return was, open, err
 		}
 		if len(split) > 0 {
-			return was, &pending.Problem{Code: "barrier", Message: "With the groups they are already invited into, this would put the person on both sides of the information barrier " + strings.Join(split, ", ") + ".", Field: "groups"}
+			return was, open, &pending.Problem{Code: "barrier", Message: "With the groups they are already invited into, this would put the person on both sides of the information barrier " + strings.Join(split, ", ") + ".", Field: "groups"}
 		}
+	}
+	return was, open, nil
+}
+
+func (s *Server) inviteInto(ctx context.Context, user string, held roles.Permissions, d pending.Draft) (pending.Person, error) {
+	was, open, err := s.checkInto(ctx, user, held, d)
+	if err != nil {
+		return was, err
+	}
+	if !open {
+		return s.invite(ctx, user, held, d)
 	}
 	p, err := s.pending.AddGroup(ctx, was.ID, d.Groups[0].GroupID, d.Groups[0].ExpiresAt)
 	if err != nil {

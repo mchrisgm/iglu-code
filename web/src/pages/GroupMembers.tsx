@@ -9,7 +9,7 @@ import { StepUp } from './StepUp'
 // draft across the step-up (as Give role does) if people find that a chore.
 
 /** Adding people from a pasted list or a CSV file: preview first, then add (spec §5.1). */
-export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onClose: () => void; onAdded: (added: number) => void }) {
+export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onClose: () => void; onAdded: (added: number, invited: number) => void }) {
   const [text, setText] = useState('')
   const [format, setFormat] = useState<'list' | 'csv'>('list')
   const [ends, setEnds] = useState('')
@@ -37,7 +37,7 @@ export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onC
     sendJSON<GroupImport>('POST', `/api/admin/groups/${group.id}/members/import`, { format, text, expires_at: endOfDay(ends), apply }).then(
       (answer) => {
         setBusy(false)
-        if (apply) onAdded(answer.added)
+        if (apply) onAdded(answer.added, answer.invited)
         else setPreview(answer.rows)
       },
       (error: unknown) => {
@@ -94,7 +94,7 @@ export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onC
           </p>
         ) : (
           <p id={`${textId}-note`} className="field__help">
-            Sign-in names, email addresses or GitHub logins, one per line or separated by commas. Only people who have signed in to Iglu can be added.
+            Sign-in names, email addresses or GitHub logins, one per line or separated by commas. An email address nobody has signed in with is invited, and joins at their first sign-in.
           </p>
         )}
       </div>

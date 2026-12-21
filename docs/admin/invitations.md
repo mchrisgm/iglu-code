@@ -14,6 +14,8 @@ first page they see already reflects their access.
 - A group owner, for their own group only: **Groups → the group → Invite by email**
   (`POST /api/groups/{id}/pending-members`). If the person already has an invitation,
   the group is added to it.
+- The same people can paste or upload many addresses at once with **Add people** on the
+  group's page: addresses nobody has signed in with are invited into the group.
 
 An invitation that gives roles goes through change approval when it is made. One that
 gives only groups does too while **Membership changes need approval** is on. The

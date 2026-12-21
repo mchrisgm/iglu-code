@@ -11395,6 +11395,8 @@ export interface components {
         GroupImport: {
             /** @description How many people were added or given the new end; 0 for a preview. */
             added: number;
+            /** @description How many people who have not signed in yet became pending members; 0 for a preview. */
+            invited: number;
             rows: components["schemas"]["GroupImportRow"][];
         };
         GroupImportRow: {
@@ -11403,11 +11405,17 @@ export interface components {
             /**
              * @description `ok` will be added; `already_member` is a member by hand already
              *     and gets the new end; `duplicate` names someone an earlier entry
-             *     names; `not_found` matches nobody who has signed in to Iglu;
+             *     names; `will_invite` is an email nobody has signed in with, which
+             *     becomes a pending member (spec §4.2); `cannot_invite` is one that
+             *     may not be invited, for the reason in `message`; `not_found`
+             *     matches nobody who has signed in to Iglu and is not invited (not an
+             *     email, or the caller may not pre-provision into the group);
              *     `ambiguous` matches more than one person.
              * @enum {string}
              */
-            status: "ok" | "already_member" | "duplicate" | "not_found" | "ambiguous";
+            status: "ok" | "already_member" | "duplicate" | "not_found" | "ambiguous" | "will_invite" | "cannot_invite";
+            /** @description Why an email cannot be invited. */
+            message?: string;
             user?: components["schemas"]["NamedRef"];
         };
         /**

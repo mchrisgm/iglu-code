@@ -1510,9 +1510,11 @@ func (e FreezeDraftScope) Valid() bool {
 const (
 	GroupImportRowStatusAlreadyMember GroupImportRowStatus = "already_member"
 	GroupImportRowStatusAmbiguous     GroupImportRowStatus = "ambiguous"
+	GroupImportRowStatusCannotInvite  GroupImportRowStatus = "cannot_invite"
 	GroupImportRowStatusDuplicate     GroupImportRowStatus = "duplicate"
 	GroupImportRowStatusNotFound      GroupImportRowStatus = "not_found"
 	GroupImportRowStatusOk            GroupImportRowStatus = "ok"
+	GroupImportRowStatusWillInvite    GroupImportRowStatus = "will_invite"
 )
 
 // Valid indicates whether the value is a known member of the GroupImportRowStatus enum.
@@ -1522,11 +1524,15 @@ func (e GroupImportRowStatus) Valid() bool {
 		return true
 	case GroupImportRowStatusAmbiguous:
 		return true
+	case GroupImportRowStatusCannotInvite:
+		return true
 	case GroupImportRowStatusDuplicate:
 		return true
 	case GroupImportRowStatusNotFound:
 		return true
 	case GroupImportRowStatusOk:
+		return true
+	case GroupImportRowStatusWillInvite:
 		return true
 	default:
 		return false
@@ -7420,8 +7426,11 @@ type GroupDraft struct {
 // GroupImport defines model for GroupImport.
 type GroupImport struct {
 	// Added How many people were added or given the new end; 0 for a preview.
-	Added int              `json:"added"`
-	Rows  []GroupImportRow `json:"rows"`
+	Added int `json:"added"`
+
+	// Invited How many people who have not signed in yet became pending members; 0 for a preview.
+	Invited int              `json:"invited"`
+	Rows    []GroupImportRow `json:"rows"`
 }
 
 // GroupImportRow defines model for GroupImportRow.
@@ -7429,9 +7438,16 @@ type GroupImportRow struct {
 	// Input The entry as it was given.
 	Input string `json:"input"`
 
+	// Message Why an email cannot be invited.
+	Message *string `json:"message,omitempty"`
+
 	// Status `ok` will be added; `already_member` is a member by hand already
 	// and gets the new end; `duplicate` names someone an earlier entry
-	// names; `not_found` matches nobody who has signed in to Iglu;
+	// names; `will_invite` is an email nobody has signed in with, which
+	// becomes a pending member (spec §4.2); `cannot_invite` is one that
+	// may not be invited, for the reason in `message`; `not_found`
+	// matches nobody who has signed in to Iglu and is not invited (not an
+	// email, or the caller may not pre-provision into the group);
 	// `ambiguous` matches more than one person.
 	Status GroupImportRowStatus `json:"status"`
 
@@ -7441,7 +7457,11 @@ type GroupImportRow struct {
 
 // GroupImportRowStatus `ok` will be added; `already_member` is a member by hand already
 // and gets the new end; `duplicate` names someone an earlier entry
-// names; `not_found` matches nobody who has signed in to Iglu;
+// names; `will_invite` is an email nobody has signed in with, which
+// becomes a pending member (spec §4.2); `cannot_invite` is one that
+// may not be invited, for the reason in `message`; `not_found`
+// matches nobody who has signed in to Iglu and is not invited (not an
+// email, or the caller may not pre-provision into the group);
 // `ambiguous` matches more than one person.
 type GroupImportRowStatus string
 

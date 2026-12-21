@@ -475,3 +475,54 @@ func TestAScopedHelperCannotUndoWhatTheyDoNotReach(t *testing.T) {
 		}
 	}
 }
+
+// Spec §4.2, §5.1: Add people on a group takes the emails of people who have
+// not signed in yet and makes them pending members, under the invite's checks.
+func TestAddPeopleInvitesThoseWhoHaveNotSignedIn(t *testing.T) {
+	s, pool := authServer(t)
+	quinn := signIn(t, s, "microsoft", "quinn") // compliance
+	carol := signIn(t, s, "microsoft", "carol")
+	dave := signIn(t, s, "microsoft", "dave") // no role
+	research, trading := twoGroups(t, pool)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)`, research, userID(t, pool, "Dave Diaz")); err != nil {
+		t.Fatal(err)
+	}
+	barrier := `{"name":"Research and Trading","mode":"block","owner":"` + userID(t, pool, "Quinn Quist") + `","enabled":true,"side_a":["` + research + `"],"side_b":["` + trading + `"]}`
+	if rec := send(s, http.MethodPost, "/api/admin/barriers", barrier, quinn); rec.Code != http.StatusCreated {
+		t.Fatalf("barrier = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, "/api/groups/"+trading+"/pending-members", `{"email":"wes@firm.example"}`, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("Carol invites Wes = %d %s", rec.Code, rec.Body)
+	}
+	add := func(apply bool) (GroupImport, []string) {
+		body, _ := json.Marshal(map[string]any{"format": "list", "apply": apply, "expires_at": "2099-06-30T23:59:59Z",
+			"text": "Sam@firm.example, sam@firm.example, wes@firm.example, carol@firm.example, nobody"})
+		rec := send(s, http.MethodPost, "/api/admin/groups/"+research+"/members/import", string(body), dave)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("import = %d %s", rec.Code, rec.Body)
+		}
+		out := decode[GroupImport](t, rec)
+		var got []string
+		for _, r := range out.Rows {
+			got = append(got, string(r.Status))
+		}
+		return out, got
+	}
+	want := "[will_invite duplicate cannot_invite ok not_found]"
+	if out, got := add(false); fmt.Sprint(got) != want || out.Invited != 0 || deref(out.Rows[2].Message) == "" {
+		t.Errorf("preview %v, invited %d, message %q", got, out.Invited, deref(out.Rows[2].Message))
+	}
+	if list, _ := s.pending.List(t.Context()); len(list) != 1 {
+		t.Fatalf("a preview invited: %d", len(list))
+	}
+	if out, got := add(true); fmt.Sprint(got) != want || out.Invited != 1 || out.Added != 1 {
+		t.Fatalf("apply %v, invited %d, added %d", got, out.Invited, out.Added)
+	}
+	sam, open, err := s.pending.OpenFor(t.Context(), "sam@firm.example")
+	if err != nil || !open || len(sam.Groups) != 1 || sam.Groups[0].GroupID != research || sam.Groups[0].ExpiresAt == nil || sam.DisplayName != "Sam Singh" {
+		t.Errorf("Sam = %+v (%v)", sam, err)
+	}
+	if wes, _, _ := s.pending.OpenFor(t.Context(), "wes@firm.example"); len(wes.Groups) != 1 {
+		t.Errorf("the barrier was crossed: %+v", wes.Groups)
+	}
+}

@@ -81,10 +81,16 @@ line or separated by commas), or pick a CSV file whose first column holds them;
 a header row is skipped. Choose an end date if the memberships should stop.
 
 **Preview** shows each entry and what will happen to it: who it adds, who is a
-member already (they get the new end date), and what is skipped because it
-names someone twice, matches nobody who has signed in to Iglu, or matches more
-than one person. **Add** then adds the people who matched. Adding people to a
-group that holds a role also needs what giving that role needs.
+member already (they get the new end date), who is invited, and what is skipped
+because it names someone twice, matches nobody who has signed in to Iglu, or
+matches more than one person. **Add** then adds the people who matched. Adding
+people to a group that holds a role also needs what giving that role needs.
+
+An email address nobody has signed in with becomes a
+[pending member](invitations.md), with the end date you chose, under the same
+checks as **Invite by email**: you must own the group or hold
+`users.preprovision` for it (without either, the address is skipped), and an
+address that would cross an information barrier is skipped with the reason.
 
 **Remove** on a member added by hand ends that membership at once. People who
 are members through a link or a group below are removed there, not here.

@@ -6,11 +6,13 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
@@ -460,6 +462,9 @@ func (s *Server) ImportGroupMembers(ctx context.Context, request ImportGroupMemb
 			out.Rows[i].User = &user
 		}
 	}
+	if out.Invited, err = s.invitePeople(ctx, request.Group.String(), body.ExpiresAt, deref(body.Apply), out.Rows); err != nil {
+		return nil, err
+	}
 	if added > 0 {
 		var users []string
 		for _, row := range rows {
@@ -471,6 +476,55 @@ func (s *Server) ImportGroupMembers(ctx context.Context, request ImportGroupMemb
 			Details: map[string]any{"users": users, "expires_at": body.ExpiresAt, "import": string(body.Format)}})
 	}
 	return out, nil
+}
+
+// invitePeople turns the emails of an import that nobody has signed in with
+// into pending members of the group (spec §4.2), each through the same checks
+// as InvitePendingMember, and with apply says how many it invited.
+func (s *Server) invitePeople(ctx context.Context, group string, expiresAt *time.Time, apply bool, rows []GroupImportRow) (int, error) {
+	if s.pending == nil {
+		return 0, nil
+	}
+	session, held, err := s.actor(ctx)
+	if err != nil {
+		return 0, err
+	}
+	// Someone who may not pre-provision into this group at all sees what
+	// they saw before: nobody who has signed in matches.
+	reach, err := s.preprovisionReach(ctx, session.UserID, held)
+	if err != nil || (!reach.everywhere && !reach.groups[group]) {
+		return 0, err
+	}
+	seen, invited := map[string]bool{}, 0
+	for i := range rows {
+		email, ok := pending.NormaliseEmail(rows[i].Input)
+		if !ok || rows[i].Status != GroupImportRowStatusNotFound {
+			continue
+		}
+		if seen[email] {
+			rows[i].Status = GroupImportRowStatusDuplicate
+			continue
+		}
+		seen[email] = true
+		rows[i].Status = GroupImportRowStatusWillInvite
+		d := pending.Draft{Email: email, Groups: []pending.Membership{{GroupID: group, ExpiresAt: expiresAt}}}
+		if apply {
+			_, err = s.inviteInto(ctx, session.UserID, held, d)
+		} else {
+			_, _, err = s.checkInto(ctx, session.UserID, held, d)
+		}
+		if problem, refused := pendingRefusal(err); refused {
+			rows[i].Status, rows[i].Message = GroupImportRowStatusCannotInvite, &problem.body.Message
+			continue
+		}
+		if err != nil {
+			return invited, err
+		}
+		if apply {
+			invited++
+		}
+	}
+	return invited, nil
 }
 
 // RemoveGroupMember takes away a membership that was added by hand.
