@@ -19,7 +19,7 @@ const stateTimeout = 5 * time.Second
 // no igloo is in, and a graph of it has no gaps.
 var Statuses = []string{
 	"waiting", "queued", "creating", "starting", "configuring", "cloning", "running", "stopping", "stopped",
-	"saving", "saved", "restoring", "archived", "quarantined", "error", "deleting",
+	"saving", "saved", "restoring", "moving", "archived", "quarantined", "error", "deleting",
 }
 
 // TemplateCount is how many igloos were made from one template version.

@@ -57,10 +57,32 @@ func (s *Server) ListIgloos(ctx context.Context, _ ListIgloosRequestObject) (Lis
 	if err != nil {
 		return nil, err
 	}
+	down, err := s.hostsDown(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for _, ig := range got {
-		out.Igloos = append(out.Igloos, noted(igloo(ig), note))
+		o := noted(igloo(ig), note)
+		if down[ig.Node] {
+			o.HostUnavailable = new(true)
+		}
+		out.Igloos = append(out.Igloos, o)
 	}
 	return out, s.placeInQueue(ctx, out.Igloos)
+}
+
+// hostsDown are the nodes not seen online for 2 minutes, whose igloos show
+// "Host unavailable" (spec §15.3).
+func (s *Server) hostsDown(ctx context.Context) (map[string]bool, error) {
+	down := map[string]bool{}
+	if s.capacity == nil {
+		return down, nil
+	}
+	rows, err := s.capacity.Nodes(ctx, time.Now())
+	for _, r := range rows {
+		down[r.Node] = r.State == "offline"
+	}
+	return down, err
 }
 
 // placeInQueue fills in each waiting igloo's position in the admission queue.
@@ -99,6 +121,13 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 		return nil, err
 	}
 	out := noted(igloo(ig), note)
+	down, err := s.hostsDown(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if down[ig.Node] {
+		out.HostUnavailable = new(true)
+	}
 	one := []Igloo{out}
 	if err := s.placeInQueue(ctx, one); err != nil {
 		return nil, err

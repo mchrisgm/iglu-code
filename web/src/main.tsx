@@ -33,6 +33,8 @@ import { SecretPage, Secrets } from './pages/Secrets'
 import { StatusAdmin } from './pages/StatusAdmin'
 import { Operations } from './pages/Operations'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
+import { AIProviderPage, AIProviders } from './pages/AIProviders'
+import { AIUsage } from './pages/AIUsage'
 import { CodeQualityProfilePage, CodeQualityProfiles } from './pages/CodeQualityProfiles'
 import { RuntimeReport } from './pages/RuntimeReport'
 import { CodeQualityReport } from './pages/CodeQualityReport'
@@ -43,6 +45,7 @@ import { OverridePage, Overrides } from './pages/Overrides'
 import { Audit } from './pages/Audit'
 import { Live } from './pages/Live'
 import { Capacity } from './pages/Capacity'
+import { Cluster } from './pages/Cluster'
 import { SystemStatus } from './pages/SystemStatus'
 import { Settings } from './pages/Settings'
 import { Dashboard } from './pages/Dashboard'
@@ -121,6 +124,10 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/code-quality/report" element={<CodeQualityReport />} />
           <Route path="admin/code-quality/:id" element={<CodeQualityProfilePage />} />
           <Route path="admin/code-quality/:id/history" element={<HistoryPage kind="code_quality_profile" />} />
+          <Route path="admin/ai-providers" element={<AIProviders />} />
+          <Route path="admin/ai-providers/usage" element={<AIUsage />} />
+          <Route path="admin/ai-providers/:id" element={<AIProviderPage />} />
+          <Route path="admin/ai-providers/:id/history" element={<HistoryPage kind="ai_provider" />} />
           <Route path="admin/runtimes/report" element={<RuntimeReport />} />
           <Route path="admin/overrides" element={<Overrides />} />
           <Route path="admin/overrides/:user" element={<OverridePage />} />
@@ -129,6 +136,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/system" element={<SystemStatus />} />
           <Route path="admin/live" element={<Live />} />
           <Route path="admin/capacity" element={<Capacity />} />
+          <Route path="admin/cluster" element={<Cluster />} />
           <Route path="admin/hosting" element={<AdminHosting />} />
           <Route path="admin/settings" element={<Settings />} />
           <Route path="admin/settings/:category" element={<Settings />} />

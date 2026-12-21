@@ -175,9 +175,11 @@ Recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 **Azure DevOps scope.** Iglu reads Azure DevOps as the signed-in person with the
 delegated scope `499b84ac-1321-427f-aa17-267ca6975798/vso.code` (Code, read), the scope
-Microsoft documents for listing repositories and branches and for cloning. The write
-scope `vso.code_write` will be asked for only when pushing from igloos (`git_push`)
-arrives with the credential broker (D-132).
+Microsoft documents for listing repositories and branches and for cloning. Pushing from
+igloos uses `vso.code_write` through a second app registration, the push app
+(`identity.entra_push_client_id`), which only people allowed to push link. Microsoft
+puts every scope a person consented to into each token for a resource, so asking the
+sign-in app for write would make everyone's tokens writable (D-132, D-169).
 
 ## Hard and advisory controls
 
@@ -330,6 +332,13 @@ and the check that proves an igloo cannot reach an internal address it was not g
   a code host or a package registry, can be used to send data the firm did not mean to
   share. Keep allowlists short, and use the audit log and the per-minute traffic
   counts to look for unusual use.
+
+## Patching Proxmox nodes
+
+Patch one node at a time: drain it in Admin → Cluster, run `scripts/patch-node.sh` on it
+once it is in maintenance, then return it to service. Running igloos get 10 minutes'
+notice and restart on another node. The full runbook is in
+[docs/admin/cluster.md](docs/admin/cluster.md#kernel-patching-runbook).
 
 ## Not implemented
 

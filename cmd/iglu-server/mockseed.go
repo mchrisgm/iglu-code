@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
@@ -56,7 +57,7 @@ var mockPolicies = []struct {
 		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
 		"features.terminal": true, "features.sudo": true, "features.docker": true, "features.snapshots": true, "features.reset": true,
 		"features.file_upload": "on", "features.file_download": "on", "saving.save_points_max": 5,
-		"source.providers":  []string{"github", "azure_devops"},
+		"source.providers": []string{"github", "azure_devops"}, "source.git_push": true,
 		"runtimes.allowed":  map[string][]string{"python": {"3.12.*", "3.13.*"}, "node": {"22", "20"}, "ruff": {"0.8.*"}},
 		"runtimes.defaults": map[string]string{"python": "3.12", "node": "22", "ruff": "0.8"}, "secrets.personal": true,
 		"data.data_access": []map[string]any{
@@ -65,7 +66,8 @@ var mockPolicies = []struct {
 			{"source": "slug:risk-azure-sql", "mode": "read", "auth_mode": "entra_token"},
 			{"source": "slug:research-bucket", "mode": "read", "auth_mode": "service"},
 			{"source": "slug:market-data-api", "mode": "read", "auth_mode": "service"}},
-		"workspace.apps": []string{"vscode", "terminal"}, "code_quality.mode": "enforce", "hygiene.secret_scanning": "block"}},
+		"workspace.apps": []string{"vscode", "terminal"}, "code_quality.mode": "enforce", "hygiene.secret_scanning": "block",
+		"backup.schedule": "daily", "backup.retention": map[string]int{"keep_daily": 7, "keep_weekly": 4}}},
 	{"AI-Pilot", "The AI assistant pilot.", policies.Grant, map[string]any{"ai.ai_providers": []string{"firm-gateway"}}},
 	{"Jobs-Scheduled", "Scheduled jobs.", policies.Grant, map[string]any{"jobs.jobs": "scheduled", "jobs.max_schedules": 5}},
 	{"Hosting-Firm", "Sites visible across the firm.", policies.Grant, map[string]any{"hosting.enabled": true, "hosting.max_exposure": "firm",
@@ -86,12 +88,27 @@ var mockPolicies = []struct {
 		"hosting.enabled": true, "hosting.max_exposure": "iglu_users", "hosting.site_types": []string{"live_port", "static_snapshot"},
 		"hosting.ports": []string{"1024-65535"}, "hosting.max_sites": 2, "hosting.max_days": map[string]int{"iglu_users": 30},
 		"workspace.apps": []string{"jupyterlab", "rstudio", "vscode"}, "workspace.default_app": "jupyterlab",
-		"code_quality.profile": "analysts", "code_quality.mode": "warn", "hygiene.secret_scanning": "warn"}},
+		"code_quality.profile": "analysts", "code_quality.mode": "warn", "hygiene.secret_scanning": "warn",
+		"backup.schedule": "weekly", "backup.retention": map[string]int{"keep_weekly": 4}}},
 	{"Contractor-Basic", "A small igloo for contractors.", policies.Grant, map[string]any{
 		"igloos.max_igloos": 1, "igloos.max_running_igloos": 1, "igloos.cores": 2, "igloos.memory_mb": 4096, "igloos.disk_gb": 20,
 		"igloos.allowed_templates": []string{"base"}, "features.terminal": true, "source.providers": []string{"github"}}},
 	{"No-Download-No-AI", "Contractors take nothing out and use no AI assistant.", policies.Restrict, map[string]any{
 		"features.file_download": "off", "ai.ai_providers": []string{}}},
+}
+
+// mockAIProviders is the seed AI provider catalogue: the firm's gateway,
+// which AI-Pilot allows, and a direct provider no policy allows yet.
+var mockAIProviders = []struct {
+	id string
+	d  aiproviders.Draft
+}{
+	{"firm-gateway", aiproviders.Draft{Name: "Firm AI gateway", Description: "The firm's own gateway to approved models, logged and filtered.",
+		EgressDomains: []string{"ai-gateway.firm.example"}, ExtensionIDs: []string{"continue.continue"}, ViaGateway: true, Enabled: true,
+		DataTermsURL: "https://intranet.firm.example/ai/terms"}},
+	{"github-copilot", aiproviders.Draft{Name: "GitHub Copilot", Description: "Code completion and chat from GitHub.",
+		EgressDomains: []string{"*.githubcopilot.com", "copilot-proxy.githubusercontent.com"}, ExtensionIDs: []string{"github.copilot", "github.copilot-chat"},
+		Enabled: true, DataTermsURL: "https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features"}},
 }
 
 // mockVault is mock mode's Key Vault (spec §30), holding the values of the
@@ -151,7 +168,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			for _, e := range existing {
 				ids[e.Name] = e.ID
 			}
-			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids))
+			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids), seedMockBackups(ctx, pool))
 		}
 	}
 	// Analysts' lighter code-quality profile (spec §30): notebooks stripped and
@@ -195,6 +212,13 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			return fmt.Errorf("mock data source %s: %w", ms.slug, err)
 		}
 	}
+	// Two AI providers, one through the firm's gateway (spec §30, §12.11).
+	ai := aiproviders.New(pool)
+	for _, p := range mockAIProviders {
+		if _, err := ai.Create(ctx, p.id, p.d); err != nil {
+			return fmt.Errorf("mock AI provider %s: %w", p.id, err)
+		}
+	}
 	// Alice's own key (spec §30): what Profile → My secrets looks like in use.
 	alice, err := mockPerson(ctx, pool, "alice")
 	if err != nil {
@@ -204,6 +228,13 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 	if _, err := pool.Exec(ctx, `INSERT INTO code_quality_blocks (igloo_id, owner_id, day, blocks)
 		SELECT '00000000-0000-4000-8000-00000000c0de', $1, current_date - d, (d % 3) + 1 FROM generate_series(0, 20, 2) AS d`, alice); err != nil {
 		return fmt.Errorf("mock code-quality blocks: %w", err)
+	}
+	// Two weeks of AI gateway traffic from the same igloo (spec §12.11 usage).
+	if _, err := pool.Exec(ctx, `INSERT INTO egress_usage (igloo_id, user_id, host, minute, connections, bytes_up, bytes_down)
+		SELECT '00000000-0000-4000-8000-00000000c0de', $1, 'ai-gateway.firm.example', date_trunc('day', now()) - d * interval '1 day' + interval '9 hours',
+			20 + (d * 7) % 31, (40 + (d * 13) % 50) * 1024, (900 + (d * 37) % 400) * 1024
+		FROM generate_series(0, 13) AS d`, alice); err != nil {
+		return fmt.Errorf("mock AI usage: %w", err)
 	}
 	if _, err := secrets.NewPersonal(pool, keys).Create(ctx, alice, 10, secrets.PersonalDraft{
 		Name: "OPENAI_API_KEY", Value: "mock-personal-key", Description: "My own key for model experiments.", Delivery: "env"}); err != nil {
@@ -239,7 +270,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			return fmt.Errorf("mock group %s link: %w", t.Name, err)
 		}
 	}
-	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs))
+	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockBackups(ctx, pool))
 }
 
 // seedMockQuotas is spec §30's pooled quotas: 40 cores for Technology and
@@ -313,6 +344,17 @@ func mockPerson(ctx context.Context, pool *pgxpool.Pool, code string) (string, e
 		return id, err
 	}
 	return "", fmt.Errorf("no mock person %s", code)
+}
+
+// seedMockBackups points igloo backups at the Fake's backup storage and labels its second node (spec
+// §15.3, §30), once: after that both are the admin's.
+func seedMockBackups(ctx context.Context, pool *pgxpool.Pool) error {
+	// The fake's second node carries labels and a GPU (spec §15.3); the
+	// capacity sampler fills in the rest a minute later.
+	_, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('backup.storage', '"pbs-mock"') ON CONFLICT (key) DO NOTHING;
+		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, labels, gpus)
+		VALUES ('pve-mock-2', true, 16, 65536, 2048, 100, now(), '{gpu,fast-disk}', 1) ON CONFLICT (node) DO NOTHING`)
+	return err
 }
 
 // mockResolve stands in for the gateway resolver in mock mode: every name

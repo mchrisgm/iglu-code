@@ -248,7 +248,7 @@ func (p *Provider) addAzureDevOps(ctx context.Context, now *identity.Refreshed, 
 	}
 	got, err := p.ResourceToken(ctx, rt, AzureDevOpsScope)
 	if err != nil {
-		slog.Warn("entra: no Azure DevOps token", "event", "entra.ado_token_failed", "err", err)
+		slog.Warn("entra: no Azure DevOps token", "event", "entra.ado_token_failed", "error", err.Error())
 		return
 	}
 	now.AccessToken, now.AccessExpiry = got.AccessToken, got.AccessExpiry
@@ -258,9 +258,11 @@ func (p *Provider) addAzureDevOps(ctx context.Context, now *identity.Refreshed, 
 }
 
 // ResourceToken redeems the refresh token for an access token to another
-// resource the person consented to, such as Azure SQL for a data source
-// (spec §8.2 entra_token). The answer's RefreshToken, when not empty,
-// replaces the one held. An error keeps only Microsoft's error number.
+// resource the person consented to, such as Azure DevOps or Azure SQL for a
+// data source (spec §8.2 entra_token, §10). The answer's RefreshToken, when
+// not empty, replaces the one held. Microsoft's invalid_grant is
+// identity.ErrRevoked; only its error number is kept, as the rest of the
+// text is Microsoft's.
 func (p *Provider) ResourceToken(ctx context.Context, refreshToken, scope string) (identity.Refreshed, error) {
 	form := url.Values{
 		"grant_type": {"refresh_token"}, "refresh_token": {refreshToken}, "scope": {scope + " " + oidc.ScopeOfflineAccess},
@@ -283,8 +285,11 @@ func (p *Provider) ResourceToken(ctx context.Context, refreshToken, scope string
 		Error        string `json:"error"`
 		Description  string `json:"error_description"`
 	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&got); err != nil || res.StatusCode != http.StatusOK || got.AccessToken == "" {
-		// Only the error number is kept: the rest of the text is Microsoft's.
+	err = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&got)
+	switch {
+	case got.Error == "invalid_grant":
+		return identity.Refreshed{}, fmt.Errorf("entra: token for %s refused (invalid_grant %s): %w", scope, stsCode.FindString(got.Description), identity.ErrRevoked)
+	case err != nil || res.StatusCode != http.StatusOK || got.AccessToken == "":
 		return identity.Refreshed{}, fmt.Errorf("entra: no token for %s: status %d, error %q %s", scope, res.StatusCode, got.Error, stsCode.FindString(got.Description))
 	}
 	return identity.Refreshed{AccessToken: got.AccessToken, AccessExpiry: time.Now().Add(time.Duration(got.ExpiresIn) * time.Second), RefreshToken: got.RefreshToken}, nil

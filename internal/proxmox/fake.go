@@ -28,12 +28,21 @@ type Fake struct {
 	containers map[int]*FakeContainer
 	tasks      map[string]fakeTask
 	seq        int
-	ipsets     map[string][]IPSetEntry
+	jobs       map[string]url.Values
+	backups    []fakeBackup
+	// more are nodes beyond the first, added with AddNode.
+	more []Resource
+	// Migrated lists the containers moved by Migrate, as "vmid:from>to".
+	Migrated []string
+	ipsets   map[string][]IPSetEntry
+	// ha holds the HA resources, by container.
+	ha map[int]HAResource
 }
 
 // FakeContainer is what the Fake knows of one container.
 type FakeContainer struct {
 	VMID      int
+	Node      string
 	Name      string
 	Pool      string
 	Status    string // running or stopped
@@ -76,11 +85,90 @@ func NewFake(templates ...int) *Fake {
 		},
 		containers: map[int]*FakeContainer{},
 		tasks:      map[string]fakeTask{},
+		jobs:       map[string]url.Values{},
 	}
 	for _, id := range templates {
-		f.containers[id] = &FakeContainer{VMID: id, Name: "template-" + strconv.Itoa(id), Status: "stopped", Template: true, Config: url.Values{"unprivileged": {"1"}}, Disks: map[string]string{"rootfs": "8G"}}
+		f.containers[id] = &FakeContainer{VMID: id, Node: FakeNode, Name: "template-" + strconv.Itoa(id), Status: "stopped", Template: true, Config: url.Values{"unprivileged": {"1"}}, Disks: map[string]string{"rootfs": "8G"}}
 	}
 	return f
+}
+
+// AddNode adds a node with the same storages as the first, holding no
+// containers, so mock mode and tests have a cluster of more than one node.
+func (f *Fake) AddNode(name string, cores int, memGiB int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.more = append(f.more, Resource{ID: "node/" + name, Type: "node", Node: name, Status: "online",
+		CPU: 0.05, MaxCPU: float64(cores), Mem: memGiB << 28, MaxMem: memGiB << 30, Uptime: 432000})
+	f.storages = append(f.storages,
+		Resource{ID: "storage/" + name + "/" + FakeStorage, Type: "storage", Node: name, Storage: FakeStorage, PluginType: "zfspool", MaxDisk: 2 << 40, Disk: 100 << 30, Shared: f.storages[0].Shared},
+		Resource{ID: "storage/" + name + "/local", Type: "storage", Node: name, Storage: "local", PluginType: "dir"})
+}
+
+// ShareStorage makes the igloo storage shared, as Ceph would be, so
+// templates clone to any node and containers move without copying.
+func (f *Fake) ShareStorage() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.storages {
+		if f.storages[i].Storage == FakeStorage {
+			f.storages[i].Shared = true
+		}
+	}
+}
+
+// online says whether a node exists and is online. Call with mu held.
+func (f *Fake) online(node string) bool {
+	if node == f.node {
+		return true
+	}
+	i := slices.IndexFunc(f.more, func(r Resource) bool { return r.Node == node })
+	return i >= 0 && f.more[i].Status == "online"
+}
+
+// Migrate implements API: like pct migrate, a running container moves only
+// with restart, and the target must be another online node.
+func (f *Fake) Migrate(_ context.Context, req MigrateRequest) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	op := "POST migrate"
+	c, err := f.container(op, req.Node, req.VMID)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case req.Target == req.Node || !f.online(req.Target):
+		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("target node '%s' is not online", req.Target)}
+	case c.Status == "running":
+		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: "CT is running - use online migration or restart mode"}
+	}
+	c.Node = req.Target
+	f.Migrated = append(f.Migrated, fmt.Sprintf("%d:%s>%s", req.VMID, req.Node, req.Target))
+	return f.startTask("vzmigrate", req.VMID, ""), nil
+}
+
+// Adopt moves a container's configuration to node, as moving its file in
+// /etc/pve does after its node failed (spec §15.3): it ends up stopped there.
+func (f *Fake) Adopt(vmid int, node string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	c, ok := f.containers[vmid]
+	if !ok {
+		return fmt.Errorf("CT %d does not exist", vmid)
+	}
+	c.Node, c.Status = node, "stopped"
+	return nil
+}
+
+// SetNodeStatus sets an added node's status: online or offline.
+func (f *Fake) SetNodeStatus(name, status string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.more {
+		if f.more[i].Node == name {
+			f.more[i].Status = status
+		}
+	}
 }
 
 // Container returns a copy of one container, if it exists.
@@ -119,14 +207,14 @@ func (f *Fake) Resources(_ context.Context, kind string) ([]Resource, error) {
 	case "storage":
 		return append([]Resource(nil), f.storages...), nil
 	case "node":
-		return []Resource{{ID: "node/" + f.node, Type: "node", Node: f.node, Status: "online",
+		return append([]Resource{{ID: "node/" + f.node, Type: "node", Node: f.node, Status: "online",
 			CPU: 0.2 + 0.1*fakeWave(time.Now().Unix(), 300, 0), MaxCPU: 32, Mem: 40 << 30, MaxMem: 128 << 30,
-			Disk: 300 << 30, MaxDisk: 2 << 40, Uptime: 864000}}, nil
+			Disk: 300 << 30, MaxDisk: 2 << 40, Uptime: 864000}}, f.more...), nil
 	case "vm":
 		out := make([]Resource, 0, len(f.containers))
 		now := time.Now()
 		for _, c := range f.containers {
-			r := Resource{ID: "lxc/" + strconv.Itoa(c.VMID), Type: "lxc", Node: f.node, VMID: c.VMID, Name: c.Name, Status: c.Status, Tags: c.Config.Get("tags"), Pool: c.Pool}
+			r := Resource{ID: "lxc/" + strconv.Itoa(c.VMID), Type: "lxc", Node: c.Node, VMID: c.VMID, Name: c.Name, Status: c.Status, Tags: c.Config.Get("tags"), Pool: c.Pool, Template: Flag(c.Template)}
 			r.MaxCPU, _ = strconv.ParseFloat(c.Config.Get("cores"), 64)
 			memMiB, _ := strconv.ParseInt(c.Config.Get("memory"), 10, 64)
 			diskGiB, _ := strconv.ParseInt(strings.TrimSuffix(c.Disks["rootfs"], "G"), 10, 64)
@@ -150,10 +238,10 @@ func (f *Fake) Resources(_ context.Context, kind string) ([]Resource, error) {
 	return nil, &Error{Kind: Invalid, Op: "GET /cluster/resources", Fields: map[string]string{"type": "unknown kind " + kind}}
 }
 
-// container finds a container on the Fake's node. Call with mu held.
+// container finds a container on node. Call with mu held.
 func (f *Fake) container(op, node string, vmid int) (*FakeContainer, error) {
 	c, ok := f.containers[vmid]
-	if node != f.node || !ok {
+	if !ok || node != c.Node {
 		return nil, &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("Configuration file 'nodes/%s/lxc/%d.conf' does not exist", node, vmid)}
 	}
 	return c, nil
@@ -189,7 +277,7 @@ func (f *Fake) Clone(_ context.Context, req CloneRequest) (string, error) {
 	for k, v := range tpl.Disks {
 		disks[k] = v
 	}
-	f.containers[req.NewID] = &FakeContainer{VMID: req.NewID, Name: req.Hostname, Pool: req.Pool, Status: "stopped", Config: cfg, Disks: disks}
+	f.containers[req.NewID] = &FakeContainer{VMID: req.NewID, Node: tpl.Node, Name: req.Hostname, Pool: req.Pool, Status: "stopped", Config: cfg, Disks: disks}
 	return f.startTask("vzclone", req.Template, ""), nil
 }
 
@@ -374,6 +462,7 @@ func (f *Fake) Delete(_ context.Context, node string, vmid int) (string, error) 
 		return "", &Error{Kind: Failed, Op: "DELETE", Status: http.StatusInternalServerError, Message: fmt.Sprintf("CT %d is running - destroy failed", vmid)}
 	}
 	delete(f.containers, vmid)
+	delete(f.ha, vmid) // purge=1 also drops its HA resource
 	return f.startTask("vzdestroy", vmid, ""), nil
 }
 

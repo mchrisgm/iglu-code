@@ -60,6 +60,34 @@ type AccessReviewItem struct {
 	ApplyError   string
 }
 
+type AdoPushLink struct {
+	UserID       pgtype.UUID
+	Subject      string
+	RefreshToken []byte
+	LinkedAt     pgtype.Timestamptz
+}
+
+type AiPolicyAck struct {
+	UserID         pgtype.UUID
+	ProviderID     string
+	Text           string
+	AcknowledgedAt pgtype.Timestamptz
+}
+
+type AiProvider struct {
+	ID            string
+	Name          string
+	Description   string
+	EgressDomains []string
+	ExtensionIds  []string
+	ViaGateway    bool
+	DataTermsUrl  string
+	Enabled       bool
+	Version       int32
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+}
+
 type AuditEvent struct {
 	ID              int64
 	Ts              pgtype.Timestamptz
@@ -143,13 +171,25 @@ type CaBundle struct {
 }
 
 type CapacityNode struct {
-	Node          string
-	Online        bool
-	Cores         int32
-	MemoryMb      int64
-	StorageGb     int64
-	StorageUsedGb int64
-	SampledAt     pgtype.Timestamptz
+	Node             string
+	Online           bool
+	Cores            int32
+	MemoryMb         int64
+	StorageGb        int64
+	StorageUsedGb    int64
+	SampledAt        pgtype.Timestamptz
+	State            string
+	StateReason      string
+	StateAt          pgtype.Timestamptz
+	Labels           []string
+	Gpus             int32
+	StorageIds       []string
+	SharedStorageIds []string
+	TemplateVmids    []int32
+	LastSeen         pgtype.Timestamptz
+	DrainAt          pgtype.Timestamptz
+	DrainNote        string
+	RecoverAt        pgtype.Timestamptz
 }
 
 type CapacitySample struct {
@@ -386,6 +426,11 @@ type FirstStartImport struct {
 	ImportedAt pgtype.Timestamptz
 }
 
+type GitCredentialIssue struct {
+	IglooID  pgtype.UUID
+	IssuedAt pgtype.Timestamptz
+}
+
 type Grant struct {
 	ID        pgtype.UUID
 	UserID    pgtype.UUID
@@ -529,6 +574,7 @@ type Igloo struct {
 	WaitSince            pgtype.Timestamptz
 	WaitUntil            pgtype.Timestamptz
 	WaitPriority         int16
+	RestoreFrom          pgtype.Text
 	NetworkCutAt         pgtype.Timestamptz
 	MovedFrom            pgtype.UUID
 	RuntimesJson         []byte
@@ -1103,6 +1149,7 @@ type Template struct {
 	MinRole             string
 	EnrolKeyHash        []byte
 	BlockedAt           pgtype.Timestamptz
+	NodeLabels          []string
 	SbomJson            []byte
 	Apps                []string
 }

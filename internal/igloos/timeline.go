@@ -17,7 +17,7 @@ var TimelineKinds = []string{
 	"action.start", "action.stop", "action.restart", "action.finish", "action.park", "action.autosave",
 	"action.snapshot", "action.save_point.delete", "action.restore", "action.reset", "action.clone", "action.delete",
 	"action.done", "action.failed", "provision.failed", "agent.enrolled", "settings.edited", "reconcile.fixed",
-	"clone.done", "clone.failed", "recovery.error", "action.runtime.upgrade",
+	"clone.done", "clone.failed", "recovery.error", "action.runtime.upgrade", "placement", "moved", "action.move_off",
 }
 
 // TimelineEntry is one event on an igloo's timeline. Only the fields its

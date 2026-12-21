@@ -1,9 +1,14 @@
 -- name: UpsertCapacityNode :exec
--- A node's size as the capacity sampler read it (spec §12.9).
-INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at)
-VALUES (@node, @online, @cores, @memory_mb, @storage_gb, @storage_used_gb, @sampled_at)
+-- A node's size as the capacity sampler read it (spec §12.9), its storages
+-- and, when online, that it was seen (spec §15.3).
+INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, storage_ids,
+    shared_storage_ids, template_vmids, last_seen)
+VALUES (@node, @online, @cores, @memory_mb, @storage_gb, @storage_used_gb, @sampled_at, @storage_ids::text[],
+    @shared_storage_ids::text[], @template_vmids::int[], CASE WHEN @online::boolean THEN @sampled_at::timestamptz END)
 ON CONFLICT (node) DO UPDATE SET online = excluded.online, cores = excluded.cores, memory_mb = excluded.memory_mb,
-    storage_gb = excluded.storage_gb, storage_used_gb = excluded.storage_used_gb, sampled_at = excluded.sampled_at;
+    storage_gb = excluded.storage_gb, storage_used_gb = excluded.storage_used_gb, sampled_at = excluded.sampled_at,
+    storage_ids = excluded.storage_ids, shared_storage_ids = excluded.shared_storage_ids,
+    template_vmids = excluded.template_vmids, last_seen = coalesce(excluded.last_seen, capacity_nodes.last_seen);
 
 -- name: DeleteCapacityNodesBefore :exec
 -- Nodes the cluster no longer lists.
@@ -117,3 +122,108 @@ SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.settings_json,
 FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.status = 'running' AND greatest(i.last_active_at, i.status_at) < @before
 ORDER BY active_at, i.id LIMIT @top;
+
+-- name: ClusterNodes :many
+-- Admin → Cluster (spec §15.3): every node with what its igloos have
+-- committed. Offline is a node not seen online since @offline_before.
+SELECT n.node, n.cores, n.memory_mb, n.storage_gb, n.storage_used_gb, n.labels, n.gpus, n.storage_ids, n.last_seen,
+       n.state_reason, n.state_at, n.drain_at, n.drain_note, n.recover_at,
+       (count(i.id) FILTER (WHERE i.status IN ('running', 'stopped', 'saved', 'moving', 'starting', 'configuring', 'stopping', 'saving', 'restoring')))::int AS to_move,
+       (CASE WHEN n.last_seen IS NULL OR n.last_seen < @offline_before THEN 'offline' ELSE n.state END)::text AS state,
+       count(i.id)::int AS igloos,
+       count(i.id) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined'))::int AS running,
+       coalesce(sum((i.settings_json->>'igloos.cores')::int) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')), 0)::int AS cores_committed,
+       coalesce(sum((i.settings_json->>'igloos.memory_mb')::bigint) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')), 0)::bigint AS memory_committed_mb
+FROM capacity_nodes n LEFT JOIN igloos i ON i.node = n.node AND i.status NOT IN ('archived', 'deleting')
+GROUP BY n.node ORDER BY n.node;
+
+-- name: SetClusterNodeLabels :one
+-- What an admin sets on a node (spec §15.3): its labels and GPU count.
+UPDATE capacity_nodes SET labels = @labels::text[], gpus = @gpus WHERE node = @node
+RETURNING node;
+
+-- name: NodeCommitments :many
+-- What running igloos have taken of each node, and how many of @owner's
+-- igloos each holds, for placement (spec §15.3).
+SELECT node,
+       coalesce(sum((settings_json->>'igloos.cores')::int) FILTER (WHERE running), 0)::int AS cores,
+       coalesce(sum((settings_json->>'igloos.memory_mb')::bigint) FILTER (WHERE running), 0)::bigint AS memory_mb,
+       coalesce(sum((gpu_json->>'count')::int) FILTER (WHERE running), 0)::int AS gpus,
+       (count(*) FILTER (WHERE owner_id = @owner))::int AS mine
+FROM (SELECT node, settings_json, gpu_json, owner_id,
+             status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') AS running
+      FROM igloos WHERE node <> '' AND status NOT IN ('archived', 'deleting')) i
+GROUP BY node;
+
+-- name: TemplatePlacement :one
+-- The labels a node needs for igloos of this template version, and its
+-- container, for placement (spec §15.3).
+SELECT node_labels, vmid FROM templates WHERE id = @id AND version = @version;
+
+-- name: DrainNode :one
+-- Starts draining a node (spec §15.3): igloos move off it, running ones not
+-- before drain_at. Draining again can only bring drain_at forward.
+UPDATE capacity_nodes
+SET state = 'draining', state_reason = @reason, state_at = now(), drain_note = '',
+    drain_at = CASE WHEN state = 'draining' THEN least(drain_at, @drain_at) ELSE @drain_at END
+WHERE node = @node AND state IN ('active', 'draining')
+RETURNING node, drain_at;
+
+-- name: ReturnNode :one
+-- Returns a draining or maintenance node to service (spec §15.3).
+UPDATE capacity_nodes SET state = 'active', state_reason = '', state_at = now(), drain_at = NULL, drain_note = ''
+WHERE node = @node AND state IN ('draining', 'maintenance')
+RETURNING node;
+
+-- name: DrainingNodes :many
+SELECT node, drain_at FROM capacity_nodes WHERE state = 'draining' ORDER BY node;
+
+-- name: SetDrainNote :exec
+-- Why a drain or recovery cannot move its next igloo, for Admin → Cluster.
+UPDATE capacity_nodes SET drain_note = @note WHERE node = @node AND (state = 'draining' OR recover_at IS NOT NULL);
+
+-- name: SetNodeMaintenance :exec
+-- A drained node (spec §15.3): nothing left to move, ready for its updates.
+UPDATE capacity_nodes SET state = 'maintenance', state_at = now(), drain_at = NULL, drain_note = ''
+WHERE node = @node AND state = 'draining';
+
+-- name: IgloosOnNode :many
+-- The igloos a drain must move off @node: saved and stopped first, then the
+-- running ones, oldest first.
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.node = @node AND i.status NOT IN ('archived', 'deleting')
+ORDER BY i.status = 'running', i.created_at, i.id;
+
+-- name: IglooHasDrives :one
+-- Whether an igloo has network drives attached, which only nodes with
+-- iglu-hostd can mount (spec §15.3 placement).
+SELECT EXISTS (SELECT 1 FROM data_attachments a JOIN data_sources s ON s.id = a.source_id
+               WHERE a.igloo_id = @id AND s.type IN ('smb', 'nfs'))::bool;
+
+-- name: RecoverNode :one
+-- An admin confirmed a failed node is powered off (spec §15.3): its igloos
+-- are recovered on other nodes, one by one.
+UPDATE capacity_nodes SET recover_at = coalesce(recover_at, now()), state_reason = @reason, state_at = now()
+WHERE node = @node
+RETURNING node;
+
+-- name: RecoveringNodes :many
+SELECT node, last_seen FROM capacity_nodes WHERE recover_at IS NOT NULL ORDER BY node;
+
+-- name: EndRecovery :exec
+UPDATE capacity_nodes SET recover_at = NULL, drain_note = '' WHERE node = @node;
+
+-- name: HAIgloos :many
+-- Igloos with a container on the cluster, for Proxmox HA (spec §15.3,
+-- D-252): the same set a backup job may name.
+SELECT id, vmid::int AS vmid, node, status
+FROM igloos
+WHERE vmid IS NOT NULL AND node <> ''
+  AND status IN ('starting', 'configuring', 'cloning', 'running', 'stopping', 'stopped', 'saving', 'saved', 'restoring', 'moving')
+ORDER BY vmid;
+
+-- name: FollowIglooNode :execrows
+-- Records a node Proxmox moved an igloo to on its own, such as an HA
+-- recovery, unless Iglu changed the igloo meanwhile.
+UPDATE igloos SET node = @node
+WHERE id = @id AND node = @was AND status = @status;

@@ -31,6 +31,8 @@ type Server struct {
 	MountInfo string
 	// Root stands in for hostapi.DrivesRoot in tests; empty outside them.
 	Root string
+	// PVE stands in for /etc/pve in tests; empty outside them.
+	PVE string
 	// Run runs mount and umount (exec outside tests).
 	Run func(ctx context.Context, name string, args ...string) error
 	// Output runs pct config and returns what it printed (Output outside tests).
@@ -57,6 +59,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /suspend_mount", s.suspendMount)
 	mux.HandleFunc("POST /resume_mount", s.resumeMount)
 	mux.HandleFunc("POST /flow_counts", s.flowCounts)
+	mux.HandleFunc("POST /adopt_guest", s.adoptGuest)
 	return mux
 }
 

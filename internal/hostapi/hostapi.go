@@ -135,6 +135,25 @@ func (h Hold) Check() error {
 	return nil
 }
 
+// Adopt is adopt_guest: the node's iglu-hostd takes over a container whose
+// node has failed, by moving its configuration in /etc/pve to its own node
+// (spec §15.3; Proxmox's manual recovery for guests on shared storage).
+type Adopt struct {
+	VMID int    `json:"vmid"`
+	From string `json:"from"`
+}
+
+// Check says what cannot be used in a, if anything.
+func (a Adopt) Check() error {
+	switch {
+	case a.VMID < 100 || a.VMID > 999999999:
+		return errors.New("the vmid must be a Proxmox container id")
+	case !nodeName.MatchString(a.From):
+		return errors.New("from must be a Proxmox node name")
+	}
+	return nil
+}
+
 // FlowCount is what the igloo gateway counted from one igloo to one data
 // service port (spec §8.7). The counts only grow, until the gateway forgets
 // a flow idle for three hours and starts it again from zero.
@@ -309,6 +328,12 @@ func (c *Client) Bind(ctx context.Context, b Binds) (bool, error) {
 // closed is fine.
 func (c *Client) Suspend(ctx context.Context, h Hold) error {
 	return c.call(ctx, "suspend_mount", h, nil)
+}
+
+// AdoptGuest takes over a container from a failed node (spec §15.3); one
+// already on this node is fine.
+func (c *Client) AdoptGuest(ctx context.Context, a Adopt) error {
+	return c.call(ctx, "adopt_guest", a, nil)
 }
 
 // Resume opens a closed drive mount point again; one that is open is fine.

@@ -16,6 +16,8 @@ export function MockSignIn() {
   const [params] = useSearchParams()
   const provider = params.get('provider') ?? ''
   const state = params.get('state') ?? ''
+  // The mock Azure DevOps push app borrows this picker for its consent page.
+  const callback = params.get('consent') === 'ado-push' ? '/auth/ado-push/callback' : `/auth/callback/${provider}`
   const known = provider in names
   const people = useLoad(() =>
     known ? getJSON<{ people: MockPerson[] }>(`/api/mock/people?provider=${provider}`) : Promise.reject(new ApiError(404)),
@@ -36,7 +38,7 @@ export function MockSignIn() {
         <ul className="people" data-tour="mock-people">
           {people.data.people.map((p) => (
             <li key={p.code}>
-              <a href={`/auth/callback/${provider}?code=${encodeURIComponent(p.code)}&state=${encodeURIComponent(state)}`}>
+              <a href={`${callback}?code=${encodeURIComponent(p.code)}&state=${encodeURIComponent(state)}`}>
                 <span className="people__name">{p.name}</span>
                 <span className="people__login">{p.login}</span>
                 <span className="people__note">{p.note}</span>

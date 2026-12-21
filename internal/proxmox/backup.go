@@ -1,0 +1,99 @@
+package proxmox
+
+import (
+	"context"
+	"net/http"
+	"net/url"
+	"strconv"
+	"time"
+)
+
+// BackupJob is one vzdump job of the cluster's backup schedule
+// (/cluster/backup). Iglu reads back only the id and the comment, where it
+// keeps a digest of what it asked for.
+type BackupJob struct {
+	ID      string `json:"id"`
+	Comment string `json:"comment"`
+}
+
+// Backup is one backup of a guest on a backup storage.
+type Backup struct {
+	// Volid names the backup on its storage, such as
+	// "pbs:backup/ct/20001/2026-12-17T02:14:00Z".
+	Volid string
+	VMID  int
+	Time  time.Time
+	Size  int64
+	Notes string
+}
+
+// RestoreRequest restores a container backup onto VMID (spec §15.3). With
+// Force an existing stopped container of that id is replaced; with Unique
+// the restored container gets a new MAC address.
+type RestoreRequest struct {
+	Node, Volid, Storage, Pool string
+	VMID                       int
+	Force, Unique              bool
+}
+
+// BackupJobs implements API.
+func (c *Client) BackupJobs(ctx context.Context) ([]BackupJob, error) {
+	var out []BackupJob
+	return out, c.call(ctx, http.MethodGet, "/cluster/backup", nil, &out)
+}
+
+// SetBackupJob implements API: it creates the job, or replaces the settings
+// of the one that exists.
+func (c *Client) SetBackupJob(ctx context.Context, id string, values url.Values, exists bool) error {
+	form := url.Values{}
+	for k, v := range values {
+		form[k] = v
+	}
+	if exists {
+		return c.call(ctx, http.MethodPut, "/cluster/backup/"+url.PathEscape(id), form, nil)
+	}
+	form.Set("id", id)
+	return c.call(ctx, http.MethodPost, "/cluster/backup", form, nil)
+}
+
+// DeleteBackupJob implements API.
+func (c *Client) DeleteBackupJob(ctx context.Context, id string) error {
+	return c.call(ctx, http.MethodDelete, "/cluster/backup/"+url.PathEscape(id), nil, nil)
+}
+
+// Backups implements API.
+func (c *Client) Backups(ctx context.Context, node, storage string, vmid int) ([]Backup, error) {
+	var listed []struct {
+		Volid string `json:"volid"`
+		VMID  int    `json:"vmid"`
+		Ctime int64  `json:"ctime"`
+		Size  int64  `json:"size"`
+		Notes string `json:"notes"`
+	}
+	path := "/nodes/" + url.PathEscape(node) + "/storage/" + url.PathEscape(storage) + "/content"
+	if err := c.call(ctx, http.MethodGet, path, url.Values{"content": {"backup"}, "vmid": {strconv.Itoa(vmid)}}, &listed); err != nil {
+		return nil, err
+	}
+	out := make([]Backup, 0, len(listed))
+	for _, l := range listed {
+		out = append(out, Backup{Volid: l.Volid, VMID: l.VMID, Time: time.Unix(l.Ctime, 0).UTC(), Size: l.Size, Notes: l.Notes})
+	}
+	return out, nil
+}
+
+// Restore implements API.
+func (c *Client) Restore(ctx context.Context, req RestoreRequest) (string, error) {
+	form := url.Values{"vmid": {strconv.Itoa(req.VMID)}, "ostemplate": {req.Volid}, "restore": {"1"}}
+	for k, v := range map[string]string{"storage": req.Storage, "pool": req.Pool} {
+		if v != "" {
+			form.Set(k, v)
+		}
+	}
+	if req.Force {
+		form.Set("force", "1")
+	}
+	if req.Unique {
+		form.Set("unique", "1")
+	}
+	return c.task(ctx, http.MethodPost, "/nodes/"+url.PathEscape(req.Node)+"/lxc", form)
+}

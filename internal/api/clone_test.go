@@ -22,6 +22,10 @@ func (oneRepo) Repo(_ context.Context, _, provider, fullName string) (source.Rep
 
 func (oneRepo) Authorization(context.Context, string, string) (string, error) { return "Basic x", nil }
 
+func (oneRepo) GitToken(context.Context, string, source.Repo, bool) (source.GitToken, error) {
+	return source.GitToken{}, nil
+}
+
 func TestCloningIntoAnIglooIsForItsOwnerAlone(t *testing.T) {
 	s, pool := authServer(t)
 	alice := signIn(t, s, "microsoft", "alice")

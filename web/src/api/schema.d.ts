@@ -213,6 +213,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/ado-push/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Microsoft sends the browser back here after consenting to the Azure DevOps push app.
+         * @description Always answers with a redirect to `/profile?push_linked=1` or
+         *     `/profile?push_error=<code>` (`failed`, `denied`, `other_account`,
+         *     `not_allowed`). It links only for the session that started at
+         *     `POST /api/me/azure-devops-push`, and only the person's own Microsoft
+         *     account (D-169, 5c).
+         */
+        get: operations["finishAdoPush"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/logout": {
         parameters: {
             query?: never;
@@ -1025,6 +1049,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An igloo's backups, newest first.
+         * @description The igloo's backups on the backup storage (spec §15.3), and how often
+         *     its owner's policy backs it up. Empty when no backup storage is set
+         *     (`backup.storage`) or the igloo has no container. Who may, as for save
+         *     points.
+         */
+        get: operations["listIglooBackups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/backups/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace an igloo's disk with one of its backups.
+         * @description Restore in place (spec §15.3). The container is replaced, so every
+         *     change since the backup and every save point is lost: without
+         *     `confirm: true` the answer is 400 `confirmation_required` with
+         *     `details.discards` listing the save points. With it, 202 and the
+         *     igloo in `restoring`; a running igloo is stopped first, and the
+         *     restored igloo starts and enrols again (the backup holds no agent
+         *     credentials), ending `running` through `starting` and `configuring`.
+         *     Refused as start is (409 `running_limit`, `owner_suspended`,
+         *     `expired`, `template_blocked`), 409 `kept` if a save point is one Iglu
+         *     keeps, and 409 `no_backup` for a backup that is not this igloo's.
+         *     Who may, and `Idempotency-Key`, as for start.
+         */
+        post: operations["restoreIglooBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/backups/restore-as-new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a new igloo from one of an igloo's backups.
+         * @description Restore as new igloo (spec §15.3). Only the owner may: the new igloo
+         *     is theirs. It has the igloo's template version, settings and language
+         *     versions, checked again against the owner's entitlements and limits
+         *     as a create is (422, 409 `name_taken`, `igloo_limit`, `running_limit`,
+         *     `waiting`), and its disk is the backup's, so it clones nothing. 409
+         *     `template_blocked` when the backup's template version is blocked,
+         *     `no_backup` for a backup that is not this igloo's. 202 and the new
+         *     igloo, queued. `Idempotency-Key` as for create.
+         */
+        post: operations["restoreIglooBackupAsNew"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/reset": {
         parameters: {
             query?: never;
@@ -1397,6 +1501,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/azure-devops-push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the signed-in person has linked the Azure DevOps push app.
+         * @description Azure DevOps pushes from igloos need a second Iglu app registration
+         *     that only people allowed to push consent to (spec §10, D-169 5c).
+         *     `available` says the app is configured; `allowed` that the person's
+         *     policies give them Azure DevOps and `source.git_push`.
+         */
+        get: operations["getAdoPush"];
+        put?: never;
+        /**
+         * Start linking the Azure DevOps push app.
+         * @description Answers with Microsoft's consent address for the page to open. 403
+         *     `not_allowed` unless the person may push to Azure DevOps; 404 when
+         *     the push app is not configured. Shares the sign-in limit.
+         */
+        post: operations["startAdoPush"];
+        /** Forget the Azure DevOps push app's token. Igloos can still read. */
+        delete: operations["unlinkAdoPush"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/identities/{id}": {
         parameters: {
             query?: never;
@@ -1737,6 +1871,35 @@ export interface paths {
          *     reason is logged and audited.
          */
         post: operations["enrolIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/git-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An igloo's git credential helper asks for a short-lived token.
+         * @description Served only on the internal listener (spec §10, the credential
+         *     broker). The igloo's agent token comes as a bearer token, and the
+         *     calling address must be the igloo's. The igloo must be running, its
+         *     owner active, and the repository one the owner may clone; the token
+         *     can push only when `source.git_push` allows it and the provider
+         *     does. git is told it expires within 60 minutes. At most 60 an hour
+         *     per igloo. Every issuance and refusal is audited as
+         *     `igloo.git_credential`. 401 when no igloo has the token at that
+         *     address; 403 with `not_running`, `owner_suspended`, `not_provider`,
+         *     `no_repo` or `sign_in`; 429 `rate_limited`.
+         */
+        post: operations["gitCredential"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2592,6 +2755,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/ai-providers/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export an AI provider as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportAIProvider"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/ca-bundles/{slug}/export": {
         parameters: {
             query?: never;
@@ -2791,6 +2975,170 @@ export interface paths {
          *     409 `builtin_group` for a built-in group.
          */
         patch: operations["changeGroup"];
+        trace?: never;
+    };
+    "/api/admin/cluster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The cluster's nodes.
+         * @description Every Proxmox node Iglu has seen, with its state, labels, size,
+         *     storages and what its igloos have committed (spec §15.3). A node not
+         *     seen online for 2 minutes is `offline`. Needs `ops.live.view`;
+         *     `can_manage` says whether the caller holds `cluster.manage`.
+         */
+        get: operations["listClusterNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/cluster/nodes/{node}/drain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Drain a node for maintenance.
+         * @description Starts moving every igloo off the node (spec §15.3). Stopped and
+         *     saved igloos move at once; owners of running igloos are told now and
+         *     their igloos stop, move and start again 10 minutes later, or at once
+         *     when `urgent`. New igloos are not placed on it. Once nothing is left
+         *     to move the node is in `maintenance`. Draining a draining node again
+         *     can only bring the moves forward. Needs `cluster.manage`, a recent
+         *     sign-in and a reason. Recorded as `cluster.node.drain`.
+         */
+        post: operations["drainClusterNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/cluster/nodes/{node}/igloos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The igloos on one node.
+         * @description What a failed node's recovery would bring back (spec §15.3): each
+         *     igloo on the node with its owner and last known status. Needs
+         *     `cluster.manage`.
+         */
+        get: operations["listClusterNodeIgloos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/cluster/nodes/{node}/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recover a failed node's igloos on other nodes.
+         * @description For a node offline for 2 minutes or more (spec §15.3). The admin
+         *     confirms it is powered off, since a node that is only cut off would
+         *     still run its igloos. Its igloos are then recovered one at a time:
+         *     another node's iglu-hostd adopts each container; on shared storage it
+         *     starts from its disk as it was, on local storage from its newest
+         *     backup. Anything since is lost. Needs `cluster.manage`, a recent
+         *     sign-in and a reason. Recorded as `cluster.node.recover`.
+         */
+        post: operations["recoverClusterNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{id}/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recover one igloo from a failed node.
+         * @description As recovering a node, for one igloo (spec §15.3). Recorded as
+         *     `igloo.recover`.
+         */
+        post: operations["recoverIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/cluster/nodes/{node}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return a node to service.
+         * @description Makes a draining or maintenance node active again, so placement may
+         *     use it (spec §15.3). Igloos already moved stay where they are.
+         *     Needs `cluster.manage` and a recent sign-in. Recorded as
+         *     `cluster.node.return`.
+         */
+        post: operations["returnClusterNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/cluster/nodes/{node}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set a node's labels and GPU count.
+         * @description Labels such as `gpu`, `windows` or `fast-disk` steer placement
+         *     (spec §15.3): lowercase letters, digits and dashes, up to 32
+         *     characters, at most 20. Needs `cluster.manage`. Recorded as
+         *     `cluster.node.change`.
+         */
+        patch: operations["changeClusterNode"];
         trace?: never;
     };
     "/api/admin/capacity": {
@@ -3391,6 +3739,84 @@ export interface paths {
          *     `version` was read; 422 `invalid` as for create.
          */
         patch: operations["changeCodeQualityProfile"];
+        trace?: never;
+    };
+    "/api/admin/ai-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the AI provider catalogue.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can name providers (spec §12.11). By name.
+         */
+        get: operations["listAIProviders"];
+        put?: never;
+        /**
+         * Add an AI provider.
+         * @description Needs `settings.manage` and a sign-in from the last few minutes, and
+         *     goes through change approval. 422 `invalid` names the field in
+         *     `details.field`; 409 `id_taken` or `name_taken`.
+         */
+        post: operations["createAIProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ai-providers/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * AI provider usage per igloo and day.
+         * @description Needs `igloos.read_all` for any part of the organisation, and covers
+         *     the igloos of the owners that role reaches (spec §12.11): per provider,
+         *     igloo and UTC day, the connections the egress proxy let through to the
+         *     provider's domains (`requests`) and the bytes each way. Never what the
+         *     connections carried. Newest day first.
+         */
+        get: operations["getAIUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ai-providers/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One AI provider.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getAIProvider"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Replace an AI provider.
+         * @description Needs `settings.manage` and a sign-in from the last few minutes, and
+         *     goes through change approval. Turning a provider off, or removing a
+         *     domain, closes it for igloos at once. 409 `stale` when it changed
+         *     since `version` was read; 422 `invalid` as for create.
+         */
+        patch: operations["changeAIProvider"];
         trace?: never;
     };
     "/api/admin/ca-bundles": {
@@ -4599,6 +5025,29 @@ export interface paths {
          * @description 404 `no_preset` when the person has no preset with that id.
          */
         delete: operations["deleteIglooPreset"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/ai-acknowledgements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tick the firm's AI usage policy for a provider.
+         * @description Once per person and provider (spec §12.11), before the provider can
+         *     be chosen for an igloo; recorded with the words ticked and audited
+         *     as `ai_policy.acknowledge`. Ticking again changes nothing. 404
+         *     `not_found` when the provider is not one the person may choose.
+         */
+        post: operations["acknowledgeAIPolicy"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -6844,7 +7293,7 @@ export interface components {
             /** Format: date-time */
             at: string;
             /** @enum {string} */
-            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade";
+            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off";
             /** @description Who asked, for an action or a settings edit. */
             by?: string;
             /** @description The action that a done or failed event ends. */
@@ -7402,6 +7851,14 @@ export interface components {
             };
         };
         IglooChoices: {
+            /**
+             * @description The AI providers the person may give an igloo (spec §12.11):
+             *     enabled, allowed by their policies and, in gateway-only mode,
+             *     through the gateway. By name.
+             */
+            ai_providers: components["schemas"]["AIProviderChoice"][];
+            /** @description What the person ticks, once per provider, before choosing it. */
+            ai_ack_text: string;
             /** @description The languages and versions the person may give an igloo (spec §12.22), in catalogue order. */
             languages: components["schemas"]["LanguageChoice"][];
             /**
@@ -7434,6 +7891,17 @@ export interface components {
                 cores_used: number;
                 cores_limit: number;
             };
+        };
+        AIProviderChoice: {
+            id: string;
+            name: string;
+            description: string;
+            /** @description The domains choosing it opens. */
+            egress_domains: string[];
+            via_gateway: boolean;
+            data_terms_url: string;
+            /** @description The person has already ticked the AI usage policy for it. */
+            acknowledged: boolean;
         };
         EgressSetChoice: {
             id: string;
@@ -7699,6 +8167,14 @@ export interface components {
             /** @description The first 20 changed files, as git status names them. */
             files: string[];
         };
+        IglooBackup: {
+            /** @description The backup's volume id on the backup storage, which a restore names. */
+            volid: string;
+            /** Format: date-time */
+            taken_at: string;
+            /** Format: int64 */
+            size_bytes: number;
+        };
         SavePoint: {
             name: string;
             note: string;
@@ -7741,6 +8217,12 @@ export interface components {
              */
             project_id?: string;
             /**
+             * @description On the igloo lists and pages: its Proxmox node has not been seen
+             *     online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
+             *     the last one Iglu knew.
+             */
+            host_unavailable?: boolean;
+            /**
              * @description On one igloo read by someone other than its owner: the wall crossing
              *     (spec §5.9) that lets them reach it across an information barrier,
              *     shown as a badge.
@@ -7769,7 +8251,7 @@ export interface components {
              * @description `waiting` is a new igloo waiting for capacity (see `waiting`).
              * @enum {string}
              */
-            status: "waiting" | "queued" | "creating" | "starting" | "configuring" | "cloning" | "running" | "stopping" | "stopped" | "saving" | "saved" | "restoring" | "archived" | "quarantined" | "error" | "deleting";
+            status: "waiting" | "queued" | "creating" | "starting" | "configuring" | "cloning" | "running" | "stopping" | "stopped" | "saving" | "saved" | "restoring" | "moving" | "archived" | "quarantined" | "error" | "deleting";
             waiting?: components["schemas"]["IglooWait"];
             /** @description What the igloo is doing within its status; empty when nothing. */
             status_detail: string;
@@ -7935,7 +8417,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "naming_rules" | "repo_locations" | "repo_templates" | "templates" | "access_reviews" | "igloos")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "access_reviews" | "igloos")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /**
@@ -8929,6 +9411,65 @@ export interface components {
             memory_mb: number;
             idle_minutes: number;
         };
+        /** @description A Proxmox node as Admin → Cluster shows it (spec §15.3). */
+        ClusterNode: {
+            name: string;
+            /** @enum {string} */
+            state: "active" | "draining" | "maintenance" | "offline";
+            /** @description Why an admin drained it, if they did. */
+            state_reason: string;
+            /** Format: date-time */
+            state_at?: string;
+            labels: string[];
+            cores: number;
+            /** Format: int64 */
+            memory_mb: number;
+            /**
+             * Format: int64
+             * @description The igloo storage on this node.
+             */
+            storage_gb: number;
+            /** Format: int64 */
+            storage_used_gb: number;
+            gpus: number;
+            storage_ids: string[];
+            /**
+             * Format: date-time
+             * @description When the node was last seen online.
+             */
+            last_seen?: string;
+            /** @description Igloos whose container is on this node. */
+            igloos: number;
+            running: number;
+            cores_committed: number;
+            /** Format: int64 */
+            memory_committed_mb: number;
+            /** @description Running, stopped, saved and busy igloos a drain still has to move off. */
+            to_move: number;
+            /**
+             * Format: date-time
+             * @description While draining, when running igloos start moving.
+             */
+            drain_at?: string;
+            /** @description While draining or recovering, why the next igloo could not move. */
+            drain_note: string;
+            /** @description An admin started recovering this failed node's igloos. */
+            recovering?: boolean;
+        };
+        /** @description An igloo on a node, as recovery lists it (spec §15.3). */
+        NodeIgloo: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            owner_name: string;
+            /** @description The last status Iglu knew. */
+            status: string;
+        };
+        RecoverRequest: {
+            /** @description The admin has checked the node is powered off. Must be true. */
+            powered_off: boolean;
+            reason: string;
+        };
         CapacityReport: {
             /**
              * Format: date-time
@@ -9464,6 +10005,56 @@ export interface components {
             /** @description A JSON object; `{}` when left out. */
             prettierrc?: string;
         };
+        /** @description One AI provider's traffic from one igloo on one UTC day (spec §12.11). */
+        AIUsage: {
+            provider: string;
+            /** Format: uuid */
+            igloo_id: string;
+            /** @description Empty once the igloo is deleted. */
+            igloo_name: string;
+            /** Format: uuid */
+            owner_id: string;
+            /** @description Empty once the account is deleted. */
+            owner_name: string;
+            /** Format: date */
+            day: string;
+            /** Format: int64 */
+            requests: number;
+            /** Format: int64 */
+            bytes_up: number;
+            /** Format: int64 */
+            bytes_down: number;
+        };
+        /** @description An AI assistant igloos may reach (spec §12.11). */
+        AIProvider: {
+            id: string;
+            name: string;
+            description: string;
+            /** @description Domains or wildcards, with an optional port (443 otherwise), that choosing the provider opens. */
+            egress_domains: string[];
+            /** @description Editor extensions (publisher.name) that choosing the provider allows. */
+            extension_ids: string[];
+            /** @description It goes through the firm's AI gateway. */
+            via_gateway: boolean;
+            /** @description The provider's data terms, shown when people choose it; empty when none. */
+            data_terms_url: string;
+            /** @description Off, no igloo reaches it and nobody can choose it. */
+            enabled: boolean;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AIProviderDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            egress_domains: string[];
+            extension_ids?: string[];
+            via_gateway: boolean;
+            /** @description An https address, or empty. */
+            data_terms_url?: string;
+            enabled: boolean;
+        };
         CodeQualityBlockCount: {
             /** Format: uuid */
             group_id: string;
@@ -9922,6 +10513,30 @@ export interface components {
             login: string;
             /** @description What this person demonstrates. */
             note: string;
+        };
+        /** @description What git asks its credential helper for, as git's credential protocol names it. */
+        GitCredentialRequest: {
+            protocol: string;
+            host: string;
+            /** @description The repository's path; git sends it when credential.useHttpPath is set. */
+            path: string;
+        };
+        AdoPushLink: {
+            available: boolean;
+            allowed: boolean;
+            linked: boolean;
+            /** Format: date-time */
+            linked_at?: string;
+        };
+        GitCredentialAnswer: {
+            username: string;
+            /** @description The token, sent by git as the password of basic authentication. Never logged or stored by Iglu. */
+            password: string;
+            /**
+             * Format: date-time
+             * @description When git must ask again, at most 60 minutes on.
+             */
+            expires_at: string;
         };
         EnrolRequest: {
             /** @description The igloo's MAC address, as the agent reads it. */
@@ -10472,13 +11087,15 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
-        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "role" | "group" | "override" | "secret" | "data_source" | "setting";
+        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting";
         /** @description The object's id (for an override, the person's; for a setting, its key). */
         VersionedObject: string;
         VersionNumber: number;
         ChangeRequestId: string;
         SiteId: string;
         IglooId: string;
+        /** @description A Proxmox node's name. */
+        NodeName: string;
         SavePointName: string;
         /**
          * @description Any value up to 255 printable ASCII characters, new for each action
@@ -10733,6 +11350,29 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Signed in, or back to the sign-in page with an error code. */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    finishAdoPush: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Back to the Profile page. */
             302: {
                 headers: {
                     Location?: string;
@@ -11813,6 +12453,121 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    listIglooBackups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The backups. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        backups: components["schemas"]["IglooBackup"][];
+                        /**
+                         * @description The owner's backup.schedule; "off" too when no backup storage is set.
+                         * @enum {string}
+                         */
+                        schedule: "off" | "daily" | "weekly";
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    restoreIglooBackup: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    volid: string;
+                    confirm?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    restoreIglooBackupAsNew: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    volid: string;
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The new igloo, queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     resetIgloo: {
         parameters: {
             query?: never;
@@ -12291,6 +13046,73 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             429: components["responses"]["Error"];
+        };
+    };
+    getAdoPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link's state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdoPushLink"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    startAdoPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where to send the browser. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        location: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    unlinkAdoPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unlinked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     unlinkIdentity: {
@@ -12871,6 +13693,37 @@ export interface operations {
                 };
             };
             400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    gitCredential: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Bearer and the igloo's agent token. */
+                Authorization: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitCredentialRequest"];
+            };
+        };
+        responses: {
+            /** @description The credential, for git to use and forget. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitCredentialAnswer"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             429: components["responses"]["Error"];
         };
@@ -13842,6 +14695,32 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    exportAIProvider: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     exportCABundle: {
         parameters: {
             query?: {
@@ -14187,6 +15066,218 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listClusterNodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The nodes, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        nodes: components["schemas"]["ClusterNode"][];
+                        can_manage: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    drainClusterNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Proxmox node's name. */
+                node: components["parameters"]["NodeName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                    /** @description Move running igloos now, without the 10-minute notice. */
+                    urgent?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The node as it now is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterNode"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listClusterNodeIgloos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Proxmox node's name. */
+                node: components["parameters"]["NodeName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloos, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        igloos: components["schemas"]["NodeIgloo"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    recoverClusterNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Proxmox node's name. */
+                node: components["parameters"]["NodeName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoverRequest"];
+            };
+        };
+        responses: {
+            /** @description The node as it now is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterNode"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    recoverIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoverRequest"];
+            };
+        };
+        responses: {
+            /** @description The igloo, now moving. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    returnClusterNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Proxmox node's name. */
+                node: components["parameters"]["NodeName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The node as it now is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterNode"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    changeClusterNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Proxmox node's name. */
+                node: components["parameters"]["NodeName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    labels: string[];
+                    gpus: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The node as it now is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterNode"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getCapacity: {
@@ -15317,6 +16408,183 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CodeQualityProfile"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listAIProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The providers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        providers: components["schemas"]["AIProvider"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createAIProvider: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIProviderDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; policies name the provider by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The provider. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProvider"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getAIUsage: {
+        parameters: {
+            query?: {
+                /** @description How many days back, today included. 30 by default. */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The usage. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        days: number;
+                        usage: components["schemas"]["AIUsage"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getAIProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The provider. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProvider"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeAIProvider: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIProviderDraft"] & {
+                    /** @description The version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The provider after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProvider"];
                 };
             };
             202: components["responses"]["ChangeProposed"];
@@ -17988,6 +19256,32 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    acknowledgeAIPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    provider: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Recorded. */
             204: {
                 headers: {
                     [name: string]: unknown;

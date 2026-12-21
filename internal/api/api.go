@@ -15,6 +15,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/capacity"
@@ -130,6 +131,8 @@ type Config struct {
 	Runtimes *runtimes.Service
 	// CodeQuality reads and changes code-quality profiles (§12.21).
 	CodeQuality *codequality.Profiles
+	// AIProviders reads and changes the AI provider catalogue (§12.11).
+	AIProviders *aiproviders.Providers
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
 	// Changes keeps change requests (spec §13.1). Nil means governed
@@ -160,6 +163,9 @@ type Config struct {
 	Igloos *igloos.Service
 	// Source lists the repositories people may clone (spec §10).
 	Source *source.Service
+	// PushApp is the Azure DevOps push app (D-169, 5c); nil when it is not
+	// configured.
+	PushApp PushApp
 	// Environment says which bootstrap values the server was started with
 	// (see Environment). Their values never reach this package.
 	Environment map[string]bool
@@ -224,6 +230,7 @@ type Server struct {
 	personal       *secrets.Personal
 	profiles       *packages.Profiles
 	codeQuality    *codequality.Profiles
+	aiProviders    *aiproviders.Providers
 	runtimes       *runtimes.Service
 	overrides      *overrides.Service
 	changes        *changes.Service
@@ -238,6 +245,7 @@ type Server struct {
 	egressLogs     *platformlog.Ring
 	igloos         *igloos.Service
 	source         *source.Service
+	pushApp        PushApp
 	workspace      *workspace.Service
 	hosting        *hosting.Service
 	live           *live.Sampler
@@ -297,6 +305,7 @@ func New(cfg Config) *Server {
 		personal:       cfg.PersonalSecrets,
 		profiles:       cfg.Profiles,
 		codeQuality:    cfg.CodeQuality,
+		aiProviders:    cfg.AIProviders,
 		runtimes:       cfg.Runtimes,
 		overrides:      cfg.Overrides,
 		changes:        cfg.Changes,
@@ -310,6 +319,7 @@ func New(cfg Config) *Server {
 		egressLogs:     cfg.EgressLogs,
 		igloos:         cfg.Igloos,
 		source:         cfg.Source,
+		pushApp:        cfg.PushApp,
 		workspace:      cfg.Workspace,
 		hosting:        cfg.Hosting,
 		live:           cfg.Live,

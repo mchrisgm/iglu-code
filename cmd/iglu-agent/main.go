@@ -23,6 +23,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"os/user"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -38,6 +39,14 @@ var version = "dev"
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if len(os.Args) == 3 && os.Args[1] == "git-credential" {
+		// git-credential-iglu (spec §10), run by git as the igloo's user.
+		if err := agent.GitCredential(ctx, os.Args[2], os.Stdin, os.Stdout, os.Stderr, agent.GitSocket); err != nil {
+			fmt.Fprintln(os.Stderr, "iglu:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil))) // journald keeps stdout
 	if err := run(ctx, os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		slog.Error("the agent stopped", "error", err.Error())
@@ -103,6 +112,16 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}},
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	gitLn, err := listenGitSocket(agent.GitSocket)
+	if err != nil {
+		return err
+	}
+	gs := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: &agent.GitRelay{
+		Iglu: *iglu, TokenFile: filepath.Join(*state, "token"),
+		// The internal CA is in the template's system trust store (spec §12.3).
+		Client: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}},
+	}}
+	go func() { _ = gs.Serve(gitLn) }()
 	go func() { // locked package settings are rechecked every five minutes (spec §9.3)
 		for t := time.NewTicker(5 * time.Minute); ; {
 			select {
@@ -121,6 +140,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		shut, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		_ = hs.Shutdown(shut)
+		_ = gs.Shutdown(shut)
 		if sock != nil {
 			_ = sock.Shutdown(shut)
 		}
@@ -190,4 +210,32 @@ func enrol(ctx context.Context, iglu, buildID, keyFile, iface, state, pin string
 		case <-time.After(10 * time.Second):
 		}
 	}
+}
+
+// listenGitSocket makes the socket git-credential-iglu asks on, readable and
+// writable by root and the dev group alone.
+func listenGitSocket(path string) (net.Listener, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil { //nolint:gosec // /run/iglu holds other files dev reads
+		return nil, err
+	}
+	_ = os.Remove(path) // left by the last run
+	ln, err := net.Listen("unix", path)
+	if err != nil {
+		return nil, err
+	}
+	dev, err := user.LookupGroup("dev")
+	if err == nil {
+		var gid int
+		if gid, err = strconv.Atoi(dev.Gid); err == nil {
+			err = os.Chown(path, 0, gid)
+		}
+	}
+	if err == nil {
+		err = os.Chmod(path, 0o660) //nolint:gosec // G302: the dev group must reach the socket; nobody else can
+	}
+	if err != nil {
+		_ = ln.Close()
+		return nil, fmt.Errorf("the git credential socket cannot be given to dev: %w", err)
+	}
+	return ln, nil
 }
