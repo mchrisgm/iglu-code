@@ -2,6 +2,7 @@ package hosting
 
 import (
 	"context"
+	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
@@ -74,6 +75,31 @@ func (s *Service) checkAudience(ctx context.Context, owner string, l Limits, exp
 		}
 	}
 	return out, err
+}
+
+// barredAdditions refuses an audience that newly names someone across an
+// information barrier from the owner (spec §5.9). Those old already names
+// stay: MayView refuses them, and taking them out would end the site's
+// sharing when a barrier goes up. The words do not say why.
+func (s *Service) barredAdditions(ctx context.Context, owner string, old store.Site, a Audience) error {
+	if s.Barred == nil {
+		return nil
+	}
+	var had Audience
+	_ = json.Unmarshal(old.AudienceJson, &had) // written by check; empty for a new site
+	for _, u := range a.Users {
+		if slices.Contains(had.Users, u) {
+			continue
+		}
+		barred, err := s.Barred(ctx, owner, u)
+		if err != nil {
+			return err
+		}
+		if barred {
+			return refuse("audience", "The audience names someone you cannot share with.")
+		}
+	}
+	return nil
 }
 
 var audienceWords = map[string]string{"same_group": "people in your own groups", "groups": "the groups your policies list", "any_user": "anyone who uses Iglu"}
@@ -161,9 +187,17 @@ func (s *Service) Candidates(ctx context.Context, iglooID pgtype.UUID, q string,
 		return nil, err
 	}
 	for _, p := range people {
-		if p.ID != ig.OwnerID {
-			out = append(out, Candidate{ID: p.ID.String(), Name: p.DisplayName, Kind: "person"})
+		if p.ID == ig.OwnerID {
+			continue
 		}
+		if s.Barred != nil { // hidden, not refused: finding someone is no attempt (D-228)
+			if barred, err := s.Barred(ctx, ig.OwnerID.String(), p.ID.String()); err != nil {
+				return nil, err
+			} else if barred {
+				continue
+			}
+		}
+		out = append(out, Candidate{ID: p.ID.String(), Name: p.DisplayName, Kind: "person"})
 	}
 	if ids := uuids(named); len(ids) > 0 {
 		// shortcut: reads every user's name; add a by-ids query past some 50,000 users.

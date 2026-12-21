@@ -481,6 +481,9 @@ func (s *Service) check(ctx context.Context, q *store.Queries, ig store.Igloo, l
 	if err != nil {
 		return store.Site{}, err
 	}
+	if err := s.barredAdditions(ctx, ig.OwnerID.String(), old, aud); err != nil {
+		return store.Site{}, err
+	}
 	row.AudienceJson, _ = json.Marshal(aud)
 	now := s.Now()
 	latest := l.latestEnd(row.Exposure, now)
