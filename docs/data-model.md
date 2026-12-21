@@ -820,7 +820,7 @@ One access to keep or remove, listed when its review starts.
 |---|---|---|---|
 | `id` | `uuid` | no | Primary key. |
 | `campaign_id` | `uuid` | no | References `access_review_campaigns`, deleted with it. |
-| `subject_type` | `text` | no | `membership`, `external_member` (for information: a linked group makes them a member), `override`, `grant` or `role_assignment`. |
+| `subject_type` | `text` | no | `membership`, `external_member` (for information: a linked group makes them a member), `override`, `grant`, `role_assignment` or `barrier_crossing` (a wall crossing in force; migration `00110`, D-233). |
 | `subject_id` | `text` | no | The group of a membership, the person of an override, the grant, or the role assignment. |
 | `group_id` | `uuid` | yes | The group it is listed under. |
 | `user_id` | `uuid` | yes | Whose access; null for a role given to a group. |
@@ -879,6 +879,27 @@ their post.
 One row per component and UTC day: `minutes` measured, and how many were `degraded`,
 `outage` or `maintenance` (migration `00202`). `name` is the component's shown name. Rows
 older than 90 days are deleted as new minutes are recorded.
+
+### `barriers`, `barrier_sides`
+
+Information barriers (migration `00109`, spec §5.9, D-227). A barrier has a `name`
+(unique whatever the case), `description`, `mode` (`block` or `crossing_required`),
+`owner_id` (null once that user is deleted), `enabled` and `version`. `barrier_sides`
+holds one row per group on side `a` or `b`; its `group_id` restricts deleting the group,
+and the rows go with their barrier.
+
+### `barrier_crossings`
+
+Time-boxed crossings of a barrier (migration `00109`): who asked (`user_id`), the person
+or resource on the other side (`counterpart_json`), `reason`, `days` (1 to 30),
+`status` (`pending`, `approved`, `rejected`, `revoked`), who decided (`approved_by`),
+`decided_at`, `decision_note` and `expires_at`, set on approval.
+
+### `barrier_events`
+
+Each attempt a barrier stopped (migration `00109`): `barrier_id`, `actor_id`,
+`other_id`, `purpose` and `created_at`, for the barriers page's last 30 days and the
+anomaly rule.
 
 ## Internal
 

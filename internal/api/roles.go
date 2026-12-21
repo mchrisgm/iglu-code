@@ -147,11 +147,21 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ExportAccessReview":     "config.export",
 
 	// Policy editors choose egress sets, which hold only domain names.
-	"ListEgressSets":  "policies.read",
-	"GetEgressSet":    "policies.read",
-	"CreateEgressSet": "catalog.egress.manage",
-	"ChangeEgressSet": "catalog.egress.manage",
-	"DeleteEgressSet": "catalog.egress.manage",
+	"ListBarrierCrossings":   "barriers.cross_approve",
+	"ExportBarrierCrossings": "barriers.cross_approve",
+	"DecideBarrierCrossing":  "barriers.cross_approve",
+	"CreateBarrierCrossing":  "barriers.manage",
+	"ListBarriers":           "barriers.manage",
+	"GetBarrier":             "barriers.manage",
+	"GetBarrierMembers":      "barriers.manage",
+	"ListBarrierEvents":      "barriers.manage",
+	"CreateBarrier":          "barriers.manage",
+	"ChangeBarrier":          "barriers.manage",
+	"ListEgressSets":         "policies.read",
+	"GetEgressSet":           "policies.read",
+	"CreateEgressSet":        "catalog.egress.manage",
+	"ChangeEgressSet":        "catalog.egress.manage",
+	"DeleteEgressSet":        "catalog.egress.manage",
 
 	// Policy editors choose templates; a version's row holds no key.
 	"ListTemplates":     "policies.read",
@@ -696,7 +706,14 @@ func (s *Server) FindPeopleForRoles(ctx context.Context, request FindPeopleForRo
 	if err != nil {
 		return nil, err
 	}
+	session, _ := currentSession(ctx)
 	for _, p := range people {
+		// People across an information barrier are hidden (spec §5.9).
+		if stop, err := s.barrierBetween(ctx, session, p.ID); err != nil {
+			return nil, err
+		} else if stop != nil {
+			continue
+		}
 		person := Person{Name: p.Name, Login: p.Login}
 		if err := person.Id.UnmarshalText([]byte(p.ID)); err != nil {
 			return nil, err

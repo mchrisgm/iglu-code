@@ -19,6 +19,8 @@ export function howWords(item: ReviewItem): string {
       return 'Temporary access from a request'
     case 'role_assignment':
       return item.user_id ? 'An admin role' : `An admin role given to ${item.group_name ?? 'a group'}`
+    case 'barrier_crossing':
+      return `A wall crossing to work with ${item.crossing_detail ?? 'someone across a barrier'}`
   }
 }
 

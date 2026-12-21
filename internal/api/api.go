@@ -16,6 +16,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/egress"
@@ -85,6 +86,8 @@ type Config struct {
 	Policies *policies.Service
 	// EgressSets reads and changes the egress set catalogue (spec §7.6).
 	EgressSets *egress.Sets
+	// Barriers keeps information barriers (spec §5.9).
+	Barriers *barriers.Service
 	// Registries reads and changes the package registry catalogue (§9.1).
 	Registries *packages.Registries
 	// CABundles reads and changes the CA bundle catalogue (§9.1).
@@ -168,6 +171,7 @@ type Server struct {
 	quotas         *quotas.Service
 	policies       *policies.Service
 	egressSets     *egress.Sets
+	barriers       *barriers.Service
 	registries     *packages.Registries
 	caBundles      *packages.CABundles
 	secretsCatalog *secrets.Catalog
@@ -227,6 +231,7 @@ func New(cfg Config) *Server {
 		quotas:         cfg.Quotas,
 		policies:       cfg.Policies,
 		egressSets:     cfg.EgressSets,
+		barriers:       cfg.Barriers,
 		registries:     cfg.Registries,
 		caBundles:      cfg.CABundles,
 		secretsCatalog: cfg.SecretsCatalog,

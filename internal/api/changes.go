@@ -112,6 +112,8 @@ var governedOperations = map[string]governedOp{
 	"ImportGroupMembers": {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
 	"RemoveGroupMember":  {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
 
+	"CreateBarrier":   {kind: "barrier"},
+	"ChangeBarrier":   {kind: "barrier", target: 4, view: own},
 	"CreateEgressSet": {kind: "egress_set"},
 	"ChangeEgressSet": {kind: "egress_set", target: 4, view: own},
 	"DeleteEgressSet": {kind: "egress_set", target: 4, view: own},
@@ -197,6 +199,8 @@ var ungoverned = map[string]string{
 	"WithdrawChangeRequest": "the author taking a request back",
 	"ReviewChangeRequest":   "the retrospective approval itself",
 	"RollBackObjectVersion": "sends the old content to the object's change route, which is governed",
+	"CreateBarrierCrossing": "a crossing request, which waits for its own approval (§5.9)",
+	"DecideBarrierCrossing": "the crossing's own approval by barriers.cross_approve (§5.9)",
 	"CreateAccessReview":    "a review checks access; its removals are the reviewers' decisions (§13.3)",
 }
 

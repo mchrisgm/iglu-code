@@ -114,6 +114,12 @@ func (s *Server) ListUsers(ctx context.Context, request ListUsersRequestObject) 
 	}
 	out.More = more
 	for _, u := range users {
+		// Support and admin inspection across a barrier needs a crossing (§5.9).
+		if stop, err := s.barrierBetween(ctx, me, u.ID); err != nil {
+			return nil, err
+		} else if stop != nil {
+			continue
+		}
 		row := AdminUser{
 			Name: u.Name, Status: AdminUserStatus(u.Status), LastLoginAt: u.LastLoginAt, Accounts: make([]Identity, len(u.Accounts)),
 			Department: optional(u.Department), JobTitle: optional(u.JobTitle), CostCentre: optional(u.CostCentre),
