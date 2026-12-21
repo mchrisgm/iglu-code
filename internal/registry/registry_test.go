@@ -150,6 +150,9 @@ func TestValidate(t *testing.T) {
 		{"domain", Definition{Type: TypeDomain},
 			[]string{`"example.com"`, `"a.b-c.example"`, `"*.example.com"`},
 			[]string{`"http://example.com"`, `"exa mple.com"`, `"10.0.0.1"`, `"-bad.example"`, `"example.com/path"`, `""`, `"*.*.example.com"`}},
+		{"web zone, never .local", mustLookup("hosting.web_zone"),
+			[]string{`""`, `"apps.iglu.firm.internal"`, `"apps.localhost"`},
+			[]string{`"apps.local"`, `"local"`, `"Apps.firm"`, `"apps"`, `"*.apps.firm"`}},
 		{"list of cidr", Definition{Type: TypeList, Elem: TypeCIDR},
 			[]string{`[]`, `["10.0.0.0/8","192.168.0.0/16"]`},
 			[]string{`["10.0.0.0/8","nope"]`, `"10.0.0.0/8"`, `null`, `[1]`}},
@@ -294,4 +297,12 @@ func TestOnlyNumbersAndEnumsSetInPoliciesHaveCeilings(t *testing.T) {
 			t.Errorf("%s: HasCeiling = %v, want %v", key, def.HasCeiling(), want)
 		}
 	}
+}
+
+func mustLookup(key string) Definition {
+	d, ok := Lookup(key)
+	if !ok {
+		panic(key)
+	}
+	return d
 }

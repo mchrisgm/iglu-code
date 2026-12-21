@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -186,6 +187,19 @@ func (s *Service) Open(ctx context.Context, session identity.Session, iglooID, u
 	at := site(ig.ShortID.String, app)
 	return s.origin(at) + s.prefix(at) + authPath + "?ticket=" + url.QueryEscape(ticket), nil
 }
+
+// Preview opens the igloo's code-server at its proxy for port, so the owner
+// sees a server before naming it (spec §24.6). The workspace still refuses
+// the proxy to an owner without hosting.
+func (s *Service) Preview(ctx context.Context, session identity.Session, iglooID, userAgent string, port int) (string, error) {
+	link, err := s.Open(ctx, session, iglooID, userAgent, "vscode")
+	if err != nil {
+		return "", err
+	}
+	return link + "&next=" + url.QueryEscape(previewPath(port)), nil
+}
+
+func previewPath(port int) string { return "/proxy/" + strconv.Itoa(port) + "/" }
 
 // origin is the scheme and host an app's site is served from.
 func (s *Service) origin(at string) string {

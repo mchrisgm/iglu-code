@@ -23,6 +23,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/live"
@@ -145,6 +146,8 @@ type Config struct {
 	// Workspace opens igloos' workspaces (spec §20). Nil means none can be
 	// opened.
 	Workspace *workspace.Service
+	// Hosting keeps hosted sites (spec §24). Nil hosts nothing.
+	Hosting *hosting.Service
 	// Live samples what the live operations console shows (spec §19.5). Nil
 	// while Proxmox is not connected.
 	Live *live.Sampler
@@ -195,6 +198,7 @@ type Server struct {
 	igloos         *igloos.Service
 	source         *source.Service
 	workspace      *workspace.Service
+	hosting        *hosting.Service
 	live           *live.Sampler
 	liveOpened     openedConsoles
 	liveSeats      live.Seats
@@ -256,6 +260,7 @@ func New(cfg Config) *Server {
 		igloos:         cfg.Igloos,
 		source:         cfg.Source,
 		workspace:      cfg.Workspace,
+		hosting:        cfg.Hosting,
 		live:           cfg.Live,
 		liveDone:       cfg.Done,
 		environment:    cfg.Environment,

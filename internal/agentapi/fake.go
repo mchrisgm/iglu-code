@@ -186,3 +186,40 @@ func (f Fake) ApplyApps(_ context.Context, req AppsRequest) (AppsApplied, error)
 func (Fake) Pins(context.Context) (Pins, error) {
 	return Pins{Repos: map[string]map[string]string{}}, nil
 }
+
+// ListeningPorts reports a made-up Streamlit app beside code-server and the
+// agent (spec §30).
+func (f Fake) ListeningPorts(context.Context) (Ports, error) {
+	return Ports{Ports: []Listener{{Port: 8080, Address: "127.0.0.1", PID: 188, Process: "node"}, {Port: 8081, Address: "::", PID: 97, Process: "iglu-agent"},
+		{Port: 8501, Address: "0.0.0.0", PID: 412, Process: "streamlit"}}}, nil
+}
+
+// ApplySites reports every site up (spec §30).
+func (f Fake) ApplySites(_ context.Context, req SitesRequest) (SitesApplied, error) {
+	out := SitesApplied{Sites: []SiteState{}}
+	for _, s := range req.Sites {
+		out.Sites = append(out.Sites, SiteState{ID: s.ID, Up: true})
+	}
+	return out, nil
+}
+
+// SnapshotFolder sends a small made-up site (spec §30).
+func (f Fake) SnapshotFolder(context.Context, SnapshotRequest) (io.ReadCloser, error) {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	for name, body := range map[string]string{
+		"index.html": "<!doctype html><title>Ops docs</title><link rel=stylesheet href=style.css><h1>Ops docs</h1><p>Runbooks for the desk.</p>",
+		"style.css":  "body{font-family:system-ui;margin:2rem}",
+	} {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
+			return nil, err
+		}
+		if _, err := tw.Write([]byte(body)); err != nil {
+			return nil, err
+		}
+	}
+	if err := tw.Close(); err != nil {
+		return nil, err
+	}
+	return io.NopCloser(&buf), nil
+}

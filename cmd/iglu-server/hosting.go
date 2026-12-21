@@ -1,0 +1,101 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net"
+	"net/url"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/hosting"
+	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/settings"
+	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/workers"
+)
+
+// siteRatePerMinute caps requests per address to hosted sites, as generous
+// as workspaces: a site's page can load many files.
+const siteRatePerMinute = 3000
+
+// newEdge is the edge router for hosted sites (spec §24.1), with its
+// background work: route and WebSocket re-checks, and traffic counts.
+func newEdge(ctx context.Context, cfg config, sites *hosting.Service, sessions *identity.Service, records *igloos.Service, monitor *workers.Monitor) *hosting.Edge {
+	// On a plain-HTTP address (mock mode, local development) sites share
+	// its scheme and port: http://<name>.<zone>:8787.
+	if u, err := url.Parse(cfg.baseURL); err == nil && u.Scheme == "http" {
+		sites.Plain, sites.Port = true, u.Port()
+	}
+	e := &hosting.Edge{Sites: sites, Sessions: sessions, BaseURL: cfg.baseURL}
+	if records != nil {
+		e.Wake = func(ctx context.Context, site store.Site) error {
+			_, err := records.Start(ctx, site.IglooID.String(), audit.Event{Actor: audit.Actor{Display: "Iglu (wake on request)"},
+				Details: map[string]any{"site_id": site.ID.String(), "reason": "wake_on_request"}})
+			return err
+		}
+	}
+	if records != nil {
+		records.EndSites = sites.EndIgloo
+	}
+	if cfg.mock {
+		// Mock igloos answer through the mock upstream, so their health holds.
+		e.Upstream = hosting.Mock
+		sites.Health = func(context.Context, store.Site, store.Igloo) error { return nil }
+	}
+	go e.Run(ctx)
+	go monitor.Every(ctx, "site-traffic", time.Minute, nil, sites.Flush)
+	go monitor.Every(ctx, "site-lifecycle", time.Minute, nil, sites.Tend)
+	// Every 10 s, the shortest hosting.health_check_interval; CheckHealth skips passes not yet due.
+	go monitor.Every(ctx, "site-health", 10*time.Second, nil, sites.CheckHealth)
+	go monitor.Every(ctx, "site-access-summary", 24*time.Hour, nil, sites.Summarize)
+	return e
+}
+
+// listenShortNames serves bare site names on plain HTTP until ctx ends.
+func listenShortNames(ctx context.Context, addr string, e *hosting.Edge) error {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return err
+	}
+	slog.Info("listening for short names", "event", "hosting.short_names_listening", "addr", ln.Addr().String())
+	return serve(ctx, ln, e.ShortNames())
+}
+
+// newSites keeps hosted sites (spec §24) with people's entitlements and
+// groups, the audit log and notices.
+func newSites(pool *pgxpool.Pool, keys *keyring.Keyring, config *settings.Service, ents *entitlements.Service, log *audit.Log, notices *notify.Service) *hosting.Service {
+	sites := hosting.New(pool, config)
+	sites.Audit, sites.Keys = log, keys
+	sites.Entitlements = func(ctx context.Context, user string) (map[string]json.RawMessage, error) {
+		held, err := ents.For(ctx, user)
+		out := make(map[string]json.RawMessage, len(held))
+		for k, f := range held {
+			out[k] = f.Value
+		}
+		return out, err
+	}
+	memberships := groups.New(pool)
+	sites.Groups = func(ctx context.Context, user string) ([]hosting.GroupRef, error) {
+		refs, err := memberships.Of(ctx, user)
+		out := make([]hosting.GroupRef, 0, len(refs))
+		for _, r := range refs {
+			out = append(out, hosting.GroupRef{ID: r.ID, Name: r.Name})
+		}
+		return out, err
+	}
+	sites.Notify = func(ctx context.Context, users []string, n hosting.Notice) {
+		if _, err := notices.Send(ctx, users, notify.Notice{Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link}); err != nil {
+			slog.ErrorContext(ctx, "a site notice was not sent", "event", "hosting.notice_failed", "kind", n.Kind, "error", err.Error())
+		}
+	}
+	return sites
+}

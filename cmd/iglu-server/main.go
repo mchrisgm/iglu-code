@@ -206,6 +206,9 @@ type config struct {
 	egressBytesPerSecond float64
 	// metrics says who may read /metrics (spec §19.2).
 	metrics api.MetricsAccess
+	// shortNameAddr, when set, is the plain-HTTP listener that sends bare
+	// site names to their full HTTPS names (spec §2, §24.4).
+	shortNameAddr string
 	// keyVaultURL is the Key Vault Iglu reads secrets from (spec §12.10);
 	// empty when none is configured.
 	keyVaultURL string
@@ -243,6 +246,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		problems = append(problems, "IGLU_BASE_URL is not set (the address people open Iglu at, such as https://iglu.firm.example)")
 	}
 	problems = append(problems, workspaceConfig(&cfg, getenv)...)
+	cfg.shortNameAddr = getenv("IGLU_SHORT_NAME_ADDR")
 	switch spec := getenv("IGLU_ENC_KEYS"); {
 	case spec != "":
 		keys, err := keyring.Parse(spec)
@@ -483,6 +487,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 		if err := seedMockOrganisation(ctx, pool, cfg.keys); err != nil {
+			return err
+		}
+		// Browsers resolve every *.localhost name to this computer (RFC 6761).
+		if err := store.New(pool).SeedSetting(ctx, store.SeedSettingParams{Key: "hosting.web_zone", ValueJson: []byte(`"apps.localhost"`)}); err != nil {
 			return err
 		}
 	}
@@ -867,6 +875,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return string(held["hosting.enabled"].Value) == "true"
 	}
+	sites := newSites(pool, cfg.keys, config, ents, auditLog, notices)
+	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor)
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime
 	if cfg.mock {
@@ -970,6 +980,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return allowed
 		},
 		Workspace: workspaces,
+		Hosting:   sites,
 		Live:      liveConsole,
 		Done:      ctx.Done(),
 		Mock:      cfg.mock,
@@ -977,9 +988,22 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// Workspace hosts never reach the API's routes, only the edge of its
 	// middleware: request ID, access log, recovery, rate limit (spec §20).
 	edge := api.Edge(workspaces, workspaceRatePerMinute, func() []netip.Prefix { return trustedProxies(config) })
+	// Sites come in on the same listener and go by Host header (spec §24.1).
+	sitesEdge := api.Edge(siteEdge, siteRatePerMinute, func() []netip.Prefix { return trustedProxies(config) })
+	if cfg.shortNameAddr != "" {
+		go func() {
+			if err := listenShortNames(ctx, cfg.shortNameAddr, siteEdge); err != nil {
+				slog.Error("the short-name listener stopped", "event", "hosting.short_names_failed", "error", err.Error())
+			}
+		}()
+	}
 	return serve(ctx, ln, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if _, _, _, ok := workspaces.Route(r); ok {
 			edge.ServeHTTP(w, r)
+			return
+		}
+		if siteEdge.Owns(r) {
+			sitesEdge.ServeHTTP(w, r)
 			return
 		}
 		app.ServeHTTP(w, r)
