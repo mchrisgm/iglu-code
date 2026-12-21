@@ -1,0 +1,52 @@
+#!/bin/sh
+# Iglu's commit hook dispatcher (spec §12.12, §12.21). The template installs
+# it root-owned in /usr/local/lib/iglu/hooks and sets that folder as
+# core.hooksPath in /etc/gitconfig, so it runs for every repository.
+#
+# It runs the firm's code-quality checks first, as the agent wrote them in
+# /etc/iglu/code-quality: in warn mode it reports what failed, in enforce
+# mode it stops the commit. Then it runs the repository's own
+# .pre-commit-config.yaml, if there is one. git commit --no-verify skips all
+# of it, which is why the CI checks are the hard control.
+#
+# IGLU_CODE_QUALITY and IGLU_HOOKS_SPOOL move the folders, for tests; a user
+# who sets them gains nothing --no-verify doesn't give.
+set -u
+
+dir=${IGLU_CODE_QUALITY:-/etc/iglu/code-quality}
+spool=${IGLU_HOOKS_SPOOL:-/var/spool/iglu-hooks}
+mode=$(cat "$dir/mode" 2>/dev/null || echo off)
+
+if [ "$mode" != off ] && [ -s "$dir/pre-commit-config.yaml" ]; then
+	if ! pre-commit run --config "$dir/pre-commit-config.yaml"; then
+		echo >&2
+		if [ "$mode" = enforce ]; then
+			echo "Iglu: the firm's code-quality checks stopped this commit. Fix what is listed above, then commit again." >&2
+		else
+			echo "Iglu: the firm's code-quality checks found problems (listed above). The commit goes ahead; please fix them." >&2
+		fi
+		if [ -s "$dir/fixes" ]; then
+			echo "What fixes each check:" >&2
+			sed 's/^/  /' "$dir/fixes" >&2
+		fi
+		if [ "$mode" = enforce ]; then
+			# Counted for the weekly report: when, and nothing about the code.
+			date -u +%Y-%m-%dT%H:%M:%SZ >>"$spool/blocks" 2>/dev/null || true
+			exit 1
+		fi
+	fi
+fi
+
+top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+[ -f "$top/.pre-commit-config.yaml" ] || exit 0
+out=$(mktemp) || exit 1
+trap 'rm -f "$out"' EXIT
+pre-commit run --config "$top/.pre-commit-config.yaml" >"$out" 2>&1
+status=$?
+cat "$out" >&2
+if [ $status -ne 0 ] && grep -qiE 'git clone|could not resolve host|failed to connect|unable to access' "$out"; then
+	echo >&2
+	echo "Iglu: a hook in this repository's .pre-commit-config.yaml tried to download its code from outside the firm's registries, which igloos cannot reach." >&2
+	echo "Ask for its repository to be mirrored in the firm's registries and point the config at the mirror, or make it a local hook (repo: local)." >&2
+fi
+exit $status

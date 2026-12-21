@@ -74,6 +74,9 @@ type Status struct {
 	// EditorHash is the EditorHash of the editor information the agent
 	// holds; empty before Iglu first sends it, as after the agent restarts.
 	EditorHash string `json:"editor_hash,omitempty"`
+	// HooksHash is the HooksHash of the code-quality checks the agent last
+	// wrote (spec §12.21); empty before any.
+	HooksHash string `json:"hooks_hash,omitempty"`
 }
 
 // DiskUsage is GET /disk-usage (spec §19.3): how much of the disk the work

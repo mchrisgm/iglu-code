@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"slices"
+	"strings"
 
 	"go.yaml.in/yaml/v3"
 
@@ -88,4 +89,16 @@ func PreCommitConfig(p Profile) string {
 	doc := map[string]any{"repos": []any{map[string]any{"repo": "local", "hooks": hooks}}}
 	out, _ := yaml.Marshal(doc) // plain strings and lists always marshal
 	return "# The firm's code-quality checks (Iglu, spec §12.21). Iglu writes this file.\n" + string(out)
+}
+
+// Fixes is what the commit hook prints when p's checks fail: each check's
+// name and what fixes it, one a line.
+func Fixes(p Profile) string {
+	var b strings.Builder
+	for _, h := range Hooks {
+		if slices.Contains(p.Hooks, h.ID) {
+			b.WriteString(h.Name + ": " + h.Fix + "\n")
+		}
+	}
+	return b.String()
 }

@@ -1,7 +1,44 @@
 package agentapi
 
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+)
+
 // CodeQualityDir is where the agent writes the firm's code-quality files
 // (spec §12.21): the pre-commit config, ruff.toml and prettierrc.json.
 // It is root-owned and readable by everyone, so the hook dispatcher reads
 // the firm's rules and the igloo's user cannot change them.
 const CodeQualityDir = "/etc/iglu/code-quality"
+
+// CodeQualityModes (spec §12.21): off runs nothing, warn reports, enforce
+// stops the commit.
+var CodeQualityModes = []string{"off", "warn", "enforce"}
+
+// HooksRequest is POST /hooks/apply: the firm's checks for the igloo's
+// commit hook dispatcher, as Iglu generated them from the igloo's profile.
+type HooksRequest struct {
+	Mode            string `json:"mode"`
+	PreCommitConfig string `json:"pre_commit_config"`
+	RuffTOML        string `json:"ruff_toml"`
+	Prettierrc      string `json:"prettierrc"`
+	// Fixes is what the dispatcher prints when a check fails: one line per
+	// check, its name and the command that fixes it.
+	Fixes string `json:"fixes"`
+}
+
+// HooksHash names r's content, so Iglu sends it again only when the
+// agent's copy differs (GET /status reports the agent's HooksHash).
+func HooksHash(r HooksRequest) string {
+	b, _ := json.Marshal(r)
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// ApplyHooks implements POST /hooks/apply.
+func (c *Client) ApplyHooks(ctx context.Context, r HooksRequest) error {
+	return c.do(ctx, http.MethodPost, "/hooks/apply", r, nil)
+}
