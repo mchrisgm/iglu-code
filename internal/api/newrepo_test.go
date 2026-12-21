@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -188,5 +189,63 @@ func TestALockedNamingRuleTakesItsSuggestedName(t *testing.T) {
 	prev := decode[PreviewName200JSONResponse](t, send(s, http.MethodPost, "/api/naming/preview", `{"rule":"quant","project":"P","location":"firm","edited":"quant-004"}`, alice))
 	if len(prev.Violations) != 0 || prev.Name != "quant-004" {
 		t.Errorf("preview of a suggested name = %+v", prev)
+	}
+}
+
+// hangUp closes the request as the repository is made, and records whether
+// the setup row is there when the team is added.
+type hangUp struct {
+	source.MockProvider
+	hangUp  context.CancelFunc
+	rowThen func()
+}
+
+func (h hangUp) Create(ctx context.Context, token string, r source.NewRepo) (source.Repo, error) {
+	repo, err := h.MockProvider.Create(ctx, token, r)
+	h.hangUp()
+	return repo, err
+}
+
+func (h hangUp) AddTeam(ctx context.Context, token, org, team, name string) error {
+	h.rowThen()
+	return h.MockProvider.AddTeam(ctx, token, org, team, name)
+}
+
+// A request dropped once the repository exists still records it, and the
+// setup row is saved before the team step so Retry has something to read
+// (spec §10.1: nothing is silently half-done).
+func TestARequestDroppedAfterTheRepositoryIsMadeIsStillRecorded(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	ctx, cancel := context.WithCancel(t.Context())
+	var early string
+	provider := hangUp{MockProvider: source.MockProvider{Name: source.GitHub, Prefix: "tok", Made: &source.MockMade{}}, hangUp: cancel,
+		rowThen: func() {
+			_ = pool.QueryRow(t.Context(), `SELECT team_step FROM project_setups`).Scan(&early)
+		}}
+	tokens := func(context.Context, string, string) (string, error) { return "tok", nil }
+	s.source = source.New(map[string]source.Provider{source.GitHub: provider}, tokens, sourceEnts{})
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO naming_rules (id, name, applies_to, template) VALUES ('lab', 'Lab', 'repo', '{project|kebab}');
+		INSERT INTO repo_locations (id, name, provider, org, github_team_slug, allowed_visibilities) VALUES ('ds', 'DS', 'github', 'firm', 'data-science', '{private}');
+		INSERT INTO policies (name, kind, fields) VALUES ('Proj', 'grant', '{"projects.enabled": true, "projects.max_projects": 3, "projects.create_repos": true,
+			"projects.repo_locations": ["ds"], "projects.naming_rules": ["lab"], "projects.repo_templates": ["blank"]}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Proj'`); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/api/projects", strings.NewReader(`{"name":"Lab","new_repo":{"location":"ds"}}`))
+	req.Host = "iglu.firm.example"
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(alice)
+	s.ServeHTTP(httptest.NewRecorder(), req)
+
+	var repos int
+	var team string
+	if err := pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM project_repos), coalesce((SELECT team_step FROM project_setups), '')`).Scan(&repos, &team); err != nil {
+		t.Fatal(err)
+	}
+	if repos != 1 || team != "done" || early != "failed" {
+		t.Errorf("repos %d, team step %q then %q; want 1, done, and failed while being added", repos, early, team)
 	}
 }

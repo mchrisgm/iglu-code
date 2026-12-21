@@ -190,6 +190,9 @@ func (s *Server) createRepo(ctx context.Context, userID string, p projects.Proje
 		err = source.ErrRepoTaken
 	}
 	if err == nil {
+		// From here a dropped request must not stop the record of what was
+		// made at the provider (spec §10.1). Its client has its own timeout.
+		ctx = context.WithoutCancel(ctx)
 		repo, err = s.source.CreateRepo(ctx, userID, loc.Provider, nr)
 	}
 	details := map[string]any{"provider": loc.Provider, "location": loc.ID, "name": plan.name, "visibility": plan.visibility}
@@ -221,10 +224,17 @@ func (s *Server) createRepo(ctx context.Context, userID string, p projects.Proje
 			st.CommitStep = projects.StepPending
 		}
 	}
-	if loc.Provider == source.GitHub && loc.GitHubTeam != "" {
-		st.TeamStep = s.addTeam(ctx, userID, p.ID, loc, repo.Name, &st.Problem)
+	team := loc.Provider == source.GitHub && loc.GitHubTeam != ""
+	if team {
+		// Saved as failed first, so Retry has the row if the server stops here.
+		st.TeamStep, st.Problem = projects.StepFailed, "Repository created; the team "+loc.GitHubTeam+" has not been added."
 	}
-	return nil, s.projects.SaveSetup(ctx, p.ID, st)
+	if err := s.projects.SaveSetup(ctx, p.ID, st); err != nil || !team {
+		return nil, err
+	}
+	st.Problem = ""
+	st.TeamStep = s.addTeam(ctx, userID, p.ID, loc, repo.Name, &st.Problem)
+	return nil, s.projects.SetSteps(ctx, p.ID, st)
 }
 
 // addTeam gives the location's team the repository, audits it, and
