@@ -152,7 +152,7 @@ func (im *importer) run(objects []configio.Object) error {
 		apply func([]configio.Object) error
 	}{{"ca_bundles", im.catalogues("ca_bundles")}, {"package_registries", im.catalogues("package_registries")},
 		{"package_profiles", im.catalogues("package_profiles")}, {"egress_sets", im.catalogues("egress_sets")}, {"secrets", im.catalogues("secrets")},
-		{"code_quality_profiles", im.catalogues("code_quality_profiles")},
+		{"code_quality_profiles", im.catalogues("code_quality_profiles")}, {"ai_providers", im.catalogues("ai_providers")},
 		{"settings", im.settings}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups}, {"role_assignments", im.assignments},
 		{"templates", im.templates}, {"access_reviews", im.accessReviews}, {"igloos", im.igloos}, {"presets", im.presets}} {
 		if err := step.apply(byKind[step.kind]); err != nil {

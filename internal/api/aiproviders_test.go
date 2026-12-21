@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -36,6 +37,9 @@ func TestAIProvidersAreManagedBySettingsAdmins(t *testing.T) {
 	}
 	if rec := send(s, http.MethodGet, path+"/gone", "", erin); rec.Code != http.StatusNotFound {
 		t.Errorf("no provider = %d", rec.Code)
+	}
+	if rec := send(s, http.MethodGet, path+"/firm-gateway/export", "", carol); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "via_gateway: true") {
+		t.Errorf("Export as YAML = %d %s", rec.Code, rec.Body)
 	}
 	var actions string
 	if err := pool.QueryRow(t.Context(), `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE action LIKE 'ai_provider.%'`).Scan(&actions); err != nil {

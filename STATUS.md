@@ -560,7 +560,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 17c | Detections reach Iglu's audit log through the agent; README advisory note; mock | §12.12, §30 | done (D-451) |
 | 17d | Personal secrets' values are flagged if committed (§12.10 rule): the agent writes a per-user gitleaks config on tmpfs | §12.10, §12.12 | done (D-452) |
 | 16a | AI provider catalogue (`/api/admin/ai-providers`, governed `ai_provider`), settings `ai.gateway_url` (seed `AI_GATEWAY_URL`), `ai.gateway_only`, `ai.usage_ack_text`; mock providers | §12.11, §30 | done (D-453) |
-| 16b | Admin → AI providers page; config export of the catalogue | §12.11, §13.4 | |
+| 16b | Admin → AI providers page; config export of the catalogue | §12.11, §13.4 | done (D-454) |
 | 16c | Egress: catalogue domains blocked unless the igloo chose the provider, in every mode; gateway-only; extension allowlist gains the chosen providers' extensions | §12.11 | |
 | 16d | New-igloo dialog AI step: domains, gateway badge, data terms, the once-per-provider acknowledgement (`ai_policy_acks`, audited) | §12.11 | |
 | 16e | Per-provider usage aggregates (requests and bytes per igloo per day) from the egress counts | §12.11, §14 | |

@@ -188,6 +188,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ExportPackageProfile":     "config.export",
 	"ExportCABundle":           "config.export",
 	"ExportCodeQualityProfile": "config.export",
+	"ExportAIProvider":         "config.export",
 	"ExportCatalogSecret":      "config.export",
 	"ExportTemplate":           "config.export",
 	"ExportAccessReview":       "config.export",
@@ -275,7 +276,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	// Capacity lists only the people the role reaches; queue actions check the igloo's owner.
 	"GetCapacity": true, "CancelQueuedIgloo": true, "PromoteQueuedIgloo": true,
 	"ExportConfig":           true,
-	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
+	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportAIProvider": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the

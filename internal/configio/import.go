@@ -24,14 +24,14 @@ import (
 // folders maps a bundle's folders to the kind of object each file holds.
 var folders = map[string]string{"settings": "settings", "policies": "policies", "groups": "groups", "roles": "roles",
 	"role-assignments": "role_assignments", "egress-sets": "egress_sets", "package-registries": "package_registries",
-	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "code-quality-profiles": "code_quality_profiles", "templates": "templates",
+	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "code-quality-profiles": "code_quality_profiles", "ai-providers": "ai_providers", "templates": "templates",
 	"access-reviews": "access_reviews", "igloos": "igloos", "presets": "presets"}
 
 // kept are the kinds mirror mode never deletes: settings always have a
 // value, templates are built images, access reviews are records once
 // created, and igloos carry disks (spec §13.4: imports never touch igloo
 // disks).
-var kept = []string{"settings", "code_quality_profiles", "templates", "access_reviews", "igloos", "presets"}
+var kept = []string{"settings", "code_quality_profiles", "ai_providers", "templates", "access_reviews", "igloos", "presets"}
 
 // Signature says whether a bundle can be trusted: "trusted" is signed by one
 // of Iglu's own keys, "foreign" by a key Iglu does not hold, and "unsigned"
@@ -224,6 +224,9 @@ type ProfileFile = profileFile
 // CodeQualityFile is a bundle's codeQualityFile.
 type CodeQualityFile = codeQualityFile
 
+// AIProviderFile is a bundle's aiProviderFile.
+type AIProviderFile = aiProviderFile
+
 // CABundleFile is a bundle's caBundleFile.
 type CABundleFile = caBundleFile
 
@@ -284,6 +287,8 @@ func newObject(kind string) any {
 		return &caBundleFile{}
 	case "code_quality_profiles":
 		return &codeQualityFile{}
+	case "ai_providers":
+		return &aiProviderFile{}
 	case "secrets":
 		return &secretFile{}
 	case "templates":

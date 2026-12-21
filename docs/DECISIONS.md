@@ -7506,3 +7506,13 @@ Slice 9g.
   default "I've read the firm's AI usage policy".
 - Mock mode seeds the firm gateway (through the gateway, allowed by AI-Pilot) and GitHub
   Copilot (direct, allowed by no policy).
+
+## D-454: Admin → AI providers and the catalogue in configuration bundles (§12.11, §13.4)
+
+- Admin → AI providers lists the catalogue (gateway or direct, domains, turned off) and
+  edits a provider with the domains and extensions as one entry per line. Same shape,
+  step-up and change-approval handling as the other catalogue pages; History and Export
+  as YAML through the shared object tabs.
+- Bundles carry AI providers in `ai-providers/`, imported after code-quality profiles
+  and before policies (which name them). Mirror mode never deletes them, as the
+  catalogue has no delete; an import can turn one off.

@@ -765,6 +765,7 @@ func (e ExportSelectionFormat) Valid() bool {
 // Defines values for ExportSelectionKinds.
 const (
 	ExportSelectionKindsAccessReviews       ExportSelectionKinds = "access_reviews"
+	ExportSelectionKindsAiProviders         ExportSelectionKinds = "ai_providers"
 	ExportSelectionKindsCaBundles           ExportSelectionKinds = "ca_bundles"
 	ExportSelectionKindsCodeQualityProfiles ExportSelectionKinds = "code_quality_profiles"
 	ExportSelectionKindsEgressSets          ExportSelectionKinds = "egress_sets"
@@ -783,6 +784,8 @@ const (
 func (e ExportSelectionKinds) Valid() bool {
 	switch e {
 	case ExportSelectionKindsAccessReviews:
+		return true
+	case ExportSelectionKindsAiProviders:
 		return true
 	case ExportSelectionKindsCaBundles:
 		return true
@@ -2076,6 +2079,24 @@ func (e ExportAccessReviewParamsFormat) Valid() bool {
 	case ExportAccessReviewParamsFormatJson:
 		return true
 	case ExportAccessReviewParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportAIProviderParamsFormat.
+const (
+	ExportAIProviderParamsFormatJson ExportAIProviderParamsFormat = "json"
+	ExportAIProviderParamsFormatYaml ExportAIProviderParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportAIProviderParamsFormat enum.
+func (e ExportAIProviderParamsFormat) Valid() bool {
+	switch e {
+	case ExportAIProviderParamsFormatJson:
+		return true
+	case ExportAIProviderParamsFormatYaml:
 		return true
 	default:
 		return false
@@ -6494,6 +6515,14 @@ type ChangeAIProviderParams struct {
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
 
+// ExportAIProviderParams defines parameters for ExportAIProvider.
+type ExportAIProviderParams struct {
+	Format *ExportAIProviderParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportAIProviderParamsFormat defines parameters for ExportAIProvider.
+type ExportAIProviderParamsFormat string
+
 // ListAuditEventsParams defines parameters for ListAuditEvents.
 type ListAuditEventsParams struct {
 	// Actor The user ID of the person who acted.
@@ -8655,6 +8684,9 @@ type ServerInterface interface {
 	// ChangeAIProvider Replace an AI provider.
 	// (PATCH /api/admin/ai-providers/{provider})
 	ChangeAIProvider(w http.ResponseWriter, r *http.Request, provider string, params ChangeAIProviderParams)
+	// ExportAIProvider Export an AI provider as YAML.
+	// (GET /api/admin/ai-providers/{slug}/export)
+	ExportAIProvider(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportAIProviderParams)
 	// ListAuditEvents Search the audit log.
 	// (GET /api/admin/audit)
 	ListAuditEvents(w http.ResponseWriter, r *http.Request, params ListAuditEventsParams)
@@ -9887,6 +9919,48 @@ func (siw *ServerInterfaceWrapper) ChangeAIProvider(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeAIProvider(w, r, provider, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportAIProvider operation middleware
+func (siw *ServerInterfaceWrapper) ExportAIProvider(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportAIProviderParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportAIProvider(w, r, slug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19882,6 +19956,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries/{slug}/export", wrapper.ExportPackageRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{slug}/export", wrapper.ExportPackageProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{slug}/export", wrapper.ExportCodeQualityProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ai-providers/{slug}/export", wrapper.ExportAIProvider)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles/{slug}/export", wrapper.ExportCABundle)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/secrets-catalog/{slug}/export", wrapper.ExportCatalogSecret)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates/{slug}/export", wrapper.ExportTemplate)
@@ -21076,6 +21151,122 @@ func (response ChangeAIProvider409JSONResponse) VisitChangeAIProviderResponse(w 
 type ChangeAIProvider422JSONResponse Error
 
 func (response ChangeAIProvider422JSONResponse) VisitChangeAIProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAIProviderRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportAIProviderParams
+}
+
+type ExportAIProviderResponseObject interface {
+	VisitExportAIProviderResponse(w http.ResponseWriter) error
+}
+
+type ExportAIProvider200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportAIProvider200JSONResponse) VisitExportAIProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAIProvider200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportAIProvider200ApplicationyamlResponse) VisitExportAIProviderResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportAIProvider401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportAIProvider401JSONResponse) VisitExportAIProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAIProvider403JSONResponse Error
+
+func (response ExportAIProvider403JSONResponse) VisitExportAIProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAIProvider404JSONResponse Error
+
+func (response ExportAIProvider404JSONResponse) VisitExportAIProviderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportAIProvider422JSONResponse Error
+
+func (response ExportAIProvider422JSONResponse) VisitExportAIProviderResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -41592,6 +41783,9 @@ type StrictServerInterface interface {
 	// ChangeAIProvider Replace an AI provider.
 	// (PATCH /api/admin/ai-providers/{provider})
 	ChangeAIProvider(ctx context.Context, request ChangeAIProviderRequestObject) (ChangeAIProviderResponseObject, error)
+	// ExportAIProvider Export an AI provider as YAML.
+	// (GET /api/admin/ai-providers/{slug}/export)
+	ExportAIProvider(ctx context.Context, request ExportAIProviderRequestObject) (ExportAIProviderResponseObject, error)
 	// ListAuditEvents Search the audit log.
 	// (GET /api/admin/audit)
 	ListAuditEvents(ctx context.Context, request ListAuditEventsRequestObject) (ListAuditEventsResponseObject, error)
@@ -42831,6 +43025,33 @@ func (sh *strictHandler) ChangeAIProvider(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangeAIProviderResponseObject); ok {
 		if err := validResponse.VisitChangeAIProviderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportAIProvider operation middleware
+func (sh *strictHandler) ExportAIProvider(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportAIProviderParams) {
+	var request ExportAIProviderRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportAIProvider(ctx, request.(ExportAIProviderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportAIProvider")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportAIProviderResponseObject); ok {
+		if err := validResponse.VisitExportAIProviderResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
