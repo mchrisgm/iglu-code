@@ -274,10 +274,19 @@ func (e *Edge) proxy(w http.ResponseWriter, r *http.Request, site store.Site, v 
 			return
 		}
 		out = &hijacker{recorder: rec, edge: e, key: key, site: site.ID}
+	} else {
+		// An answer can stream for hours, so it is re-checked like a socket.
+		cut, cancel := context.WithCancel(ctx)
+		defer cancel()
+		defer e.watch(key, site.ID, cancel)()
+		r = r.WithContext(cut)
 	}
+	// Deferred: a cut or abandoned answer ends in a panic (http.ErrAbortHandler).
+	defer func() {
+		e.Sites.Count(site.ID, v.user, Request{At: start, Method: r.Method, Path: truncate(r.URL.Path, 300), Status: rec.status,
+			Ms: int(e.now().Sub(start).Milliseconds()), Viewer: v.user.String()})
+	}()
 	next.ServeHTTP(out, r)
-	e.Sites.Count(site.ID, v.user, Request{At: start, Method: r.Method, Path: truncate(r.URL.Path, 300), Status: rec.status,
-		Ms: int(e.now().Sub(start).Milliseconds()), Viewer: v.user.String()})
 }
 
 // Proxy proxies to a live site in its igloo: the relay port for a live port,
@@ -542,7 +551,7 @@ func truncate(s string, n int) string {
 	return s[:n]
 }
 
-// Run re-checks open WebSockets every minute, so one whose viewer no longer
+// Run re-checks open WebSockets and unfinished answers every minute, so one whose viewer no longer
 // qualifies closes (spec §24.6, step 3), until ctx ends.
 func (e *Edge) Run(ctx context.Context) {
 	tick := time.NewTicker(time.Minute)

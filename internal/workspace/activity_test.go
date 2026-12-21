@@ -409,3 +409,46 @@ func TestTheSweepForgetsOldActivity(t *testing.T) {
 		t.Errorf("activity kept after the sweep: %v", s.active)
 	}
 }
+
+// An answer still streaming is cut like a socket (spec §15.2).
+func TestAQuarantineCutsAnAnswerStillStreaming(t *testing.T) {
+	f := newFixture(t, Config{Domain: "ws.example", BaseURL: "https://iglu.example"})
+	f.liveRecheck = 50 * time.Millisecond
+	ada, id, short := f.person(t, "Ada")
+	cookie := f.enter(t, ada, id)
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("hello"))
+		http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+	}))
+	defer backend.Close()
+	target, _ := url.Parse(backend.URL)
+	f.Upstream = func(ig store.Igloo, _ string) http.Handler { return proxyTo(target, ig) }
+	front := httptest.NewServer(f.Service)
+	defer front.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, front.URL+"/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = short + ".ws.example"
+	req.Header.Set("User-Agent", browser)
+	req.AddCookie(cookie)
+	res, err := front.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if _, err := io.ReadFull(res.Body, make([]byte, 5)); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond) // re-checks pass while nothing changed
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = 'quarantined' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadAll(res.Body); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("after quarantine: %v, want the answer cut off", err)
+	}
+}

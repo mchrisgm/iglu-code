@@ -540,3 +540,50 @@ func TestAnAudienceChangeReachesAnotherServersEdge(t *testing.T) {
 		t.Errorf("Bob after he was removed on another server: %d, want 404", code)
 	}
 }
+
+// An answer still streaming is cut like a socket (spec §15.2, §24.6).
+func TestAHaltCutsAnAnswerStillStreaming(t *testing.T) {
+	for _, halt := range []string{`UPDATE igloos SET status = 'quarantined'`, `UPDATE igloos SET network_cut_at = now()`, `DELETE FROM sessions`} {
+		t.Run(halt, func(t *testing.T) {
+			f := newShared(t)
+			e := f.edge(f.svc, rawBackend(t, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n"))
+			front := httptest.NewServer(e)
+			defer front.Close()
+			conn, rd := ask(t, front.URL, f.bob(t, e), "")
+			defer func() { _ = conn.Close() }() // before front.Close, which waits for the request
+			res, err := http.ReadResponse(rd, nil)
+			if err != nil || res.StatusCode != http.StatusOK {
+				t.Fatalf("answer: %v %v", res, err)
+			}
+			defer func() { _ = res.Body.Close() }()
+			first := make([]byte, 5)
+			if _, err := io.ReadFull(res.Body, first); err != nil {
+				t.Fatal(err)
+			}
+			e.recheckConns(t.Context())
+			_ = conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+			if _, err := rd.Peek(1); !errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Fatalf("before the halt the answer ended: %v", err)
+			}
+			// A read that timed out stays failed in the body's reader, so
+			// watch the connection itself.
+			if _, err := f.pool.Exec(t.Context(), halt); err != nil {
+				t.Fatal(err)
+			}
+			if strings.HasPrefix(halt, "DELETE") {
+				delete(f.sessions, "bob-session")
+			}
+			e.recheckConns(t.Context())
+			_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+			if _, err := io.ReadAll(rd); err != nil {
+				t.Errorf("after the halt: %v, want the answer cut off", err)
+			}
+			// The request it cut is still in the access log.
+			for deadline := time.Now().Add(2 * time.Second); len(f.svc.Tail(f.site.ID, 1)) == 0; time.Sleep(10 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("the cut request was not logged")
+				}
+			}
+		})
+	}
+}

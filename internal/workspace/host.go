@@ -77,6 +77,14 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case !polls(rest):
 		s.touch(r.Context(), ig)
 	}
+	if !isUpgrade(r) {
+		// An answer can stream for hours, so it is re-checked like a socket.
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		check := context.WithoutCancel(ctx)
+		go keepChecking(ctx.Done(), s.liveRecheck, func() bool { return s.stillOpen(check, key) }, cancel)
+		r = r.WithContext(ctx)
+	}
 	r.URL.Path, r.URL.RawPath = rest, ""
 	s.Upstream(ig, app).ServeHTTP(w, r)
 }

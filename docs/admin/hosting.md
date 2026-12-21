@@ -66,8 +66,8 @@ a rule keep their names.
 - The cookie is checked again every 5 minutes, and at once after any change to a site
   (within 15 seconds when the change was made through another Iglu server).
   It stops working when the viewer signs out of Iglu, their session ends, or the site
-  stops being shared with them. Open WebSocket connections are checked each minute and
-  closed then, and also when the site is paused or suspended or its igloo is
+  stops being shared with them. Open WebSocket connections and answers still streaming
+  (server-sent events, long polls, downloads) are checked each minute and closed then, and also when the site is paused or suspended or its igloo is
   quarantined or has its network cut.
 
 ## Inside the igloo
