@@ -1,11 +1,12 @@
 import { expect, overflow, scan, settled, signInAs, test } from './helpers'
 
-// Neither is used by other specs' writes; neither is erased (the dialog is cancelled).
+// Runs after the other specs (playwright.config.ts), as Rita, in projects
+// privacy-desktop and privacy-phone-360. Nobody is erased: each dialog is cancelled.
 const people: Record<string, { person: string; blocked: string }> = {
-  desktop: { person: 'Dave Diaz', blocked: 'Carol Clark' },
-  'phone-360': { person: 'Nina Nash', blocked: 'Jane Jones' },
+  'privacy-desktop': { person: 'Dave Diaz', blocked: 'Carol Clark' },
+  'privacy-phone-360': { person: 'Nina Nash', blocked: 'Jane Jones' },
 }
-const shot = (name: string, project: string) => `../docs/screenshots/privacy-${name}-${project}.png`
+const shot = (name: string, project: string) => `../docs/screenshots/${project.replace('privacy-', 'privacy-' + name + '-')}.png`
 
 test('My data shows a person what Iglu holds, how long and where, and downloads it', async ({ page }, testInfo) => {
   const { person } = people[testInfo.project.name]
