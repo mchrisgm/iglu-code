@@ -131,33 +131,44 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetObjectVersion":      "policies.read",
 	"RollBackObjectVersion": "policies.read",
 
-	"ListAccessReviews":      "reviews.manage",
-	"CreateAccessReview":     "reviews.manage",
-	"GetAccessReview":        "reviews.manage",
-	"GetAccessReviewReport":  "reviews.manage",
-	"ExportConfig":           "config.export",
-	"ValidateConfigImport":   "config.import",
-	"ImportConfig":           "config.import",
-	"GetConfigBackups":       "config.export",
-	"ExportSettingsCategory": "config.export",
-	"ExportPolicy":           "config.export",
-	"ExportGroup":            "config.export",
-	"ExportRole":             "config.export",
-	"ExportRoleAssignments":  "config.export",
-	"ExportEgressSet":        "config.export",
-	"ExportPackageRegistry":  "config.export",
-	"ExportPackageProfile":   "config.export",
-	"ExportCABundle":         "config.export",
-	"ExportCatalogSecret":    "config.export",
-	"ExportTemplate":         "config.export",
-	"ExportAccessReview":     "config.export",
+	"ListAccessReviews":        "reviews.manage",
+	"CreateAccessReview":       "reviews.manage",
+	"GetAccessReview":          "reviews.manage",
+	"GetAccessReviewReport":    "reviews.manage",
+	"ExportConfig":             "config.export",
+	"ValidateConfigImport":     "config.import",
+	"ImportConfig":             "config.import",
+	"GetConfigBackups":         "config.export",
+	"ExportSettingsCategory":   "config.export",
+	"ExportPolicy":             "config.export",
+	"ExportGroup":              "config.export",
+	"ExportRole":               "config.export",
+	"ExportRoleAssignments":    "config.export",
+	"ExportEgressSet":          "config.export",
+	"ExportPackageRegistry":    "config.export",
+	"ExportPackageProfile":     "config.export",
+	"ExportCABundle":           "config.export",
+	"ExportCodeQualityProfile": "config.export",
+	"ExportCatalogSecret":      "config.export",
+	"ExportTemplate":           "config.export",
+	"ExportAccessReview":       "config.export",
 
 	// Policy editors choose egress sets, which hold only domain names.
-	"ListEgressSets":  "policies.read",
-	"GetEgressSet":    "policies.read",
-	"CreateEgressSet": "catalog.egress.manage",
-	"ChangeEgressSet": "catalog.egress.manage",
-	"DeleteEgressSet": "catalog.egress.manage",
+	"ListBarrierCrossings":   "barriers.cross_approve",
+	"ExportBarrierCrossings": "barriers.cross_approve",
+	"DecideBarrierCrossing":  "barriers.cross_approve",
+	"CreateBarrierCrossing":  "barriers.manage",
+	"ListBarriers":           "barriers.manage",
+	"GetBarrier":             "barriers.manage",
+	"GetBarrierMembers":      "barriers.manage",
+	"ListBarrierEvents":      "barriers.manage",
+	"CreateBarrier":          "barriers.manage",
+	"ChangeBarrier":          "barriers.manage",
+	"ListEgressSets":         "policies.read",
+	"GetEgressSet":           "policies.read",
+	"CreateEgressSet":        "catalog.egress.manage",
+	"ChangeEgressSet":        "catalog.egress.manage",
+	"DeleteEgressSet":        "catalog.egress.manage",
 
 	// Policy editors choose templates; a version's row holds no key.
 	"ListTemplates":     "policies.read",
@@ -169,33 +180,38 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ImportRuntime":        "settings.manage",
 	"CheckRuntimeUpdates":  "settings.manage",
 	"GetRuntimeReport":     "igloos.read_all",
+	"GetCodeQualityReport": "igloos.read_all",
 	"ListRuntimeRollouts":  "policies.read",
 	"PauseRuntimeRollout":  "settings.manage",
 	"ResumeRuntimeRollout": "settings.manage",
 
 	// Registries hold addresses and Key Vault secret names, never secrets.
-	"ListPackageRegistries":  "policies.read",
-	"GetPackageRegistry":     "policies.read",
-	"CreatePackageRegistry":  "catalog.registries.manage",
-	"ChangePackageRegistry":  "catalog.registries.manage",
-	"DeletePackageRegistry":  "catalog.registries.manage",
-	"TestPackageRegistry":    "catalog.registries.manage",
-	"ListCABundles":          "policies.read",
-	"GetCABundle":            "policies.read",
-	"CreateCABundle":         "catalog.registries.manage",
-	"ChangeCABundle":         "catalog.registries.manage",
-	"DeleteCABundle":         "catalog.registries.manage",
-	"ListCatalogSecrets":     "policies.read",
-	"GetCatalogSecret":       "policies.read",
-	"CreateCatalogSecret":    "catalog.secrets.manage",
-	"ChangeCatalogSecret":    "catalog.secrets.manage",
-	"DeleteCatalogSecret":    "catalog.secrets.manage",
-	"ListPackageProfiles":    "policies.read",
-	"GetPackageProfile":      "policies.read",
-	"GetPackageProfileFiles": "policies.read",
-	"CreatePackageProfile":   "catalog.registries.manage",
-	"ChangePackageProfile":   "catalog.registries.manage",
-	"DeletePackageProfile":   "catalog.registries.manage",
+	"ListPackageRegistries":    "policies.read",
+	"GetPackageRegistry":       "policies.read",
+	"CreatePackageRegistry":    "catalog.registries.manage",
+	"ChangePackageRegistry":    "catalog.registries.manage",
+	"DeletePackageRegistry":    "catalog.registries.manage",
+	"TestPackageRegistry":      "catalog.registries.manage",
+	"ListCABundles":            "policies.read",
+	"GetCABundle":              "policies.read",
+	"CreateCABundle":           "catalog.registries.manage",
+	"ChangeCABundle":           "catalog.registries.manage",
+	"DeleteCABundle":           "catalog.registries.manage",
+	"ListCatalogSecrets":       "policies.read",
+	"GetCatalogSecret":         "policies.read",
+	"CreateCatalogSecret":      "catalog.secrets.manage",
+	"ChangeCatalogSecret":      "catalog.secrets.manage",
+	"DeleteCatalogSecret":      "catalog.secrets.manage",
+	"ListPackageProfiles":      "policies.read",
+	"GetPackageProfile":        "policies.read",
+	"GetPackageProfileFiles":   "policies.read",
+	"CreatePackageProfile":     "catalog.registries.manage",
+	"ChangePackageProfile":     "catalog.registries.manage",
+	"DeletePackageProfile":     "catalog.registries.manage",
+	"ListCodeQualityProfiles":  "policies.read",
+	"GetCodeQualityProfile":    "policies.read",
+	"CreateCodeQualityProfile": "settings.manage",
+	"ChangeCodeQualityProfile": "settings.manage",
 }
 
 // reachLists are the lists that show each caller what their role reaches,
@@ -209,11 +225,12 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListCatalogSecrets": true, "GetCatalogSecret": true,
 	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true, "ListRuntimeRollouts": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
+	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "GetCodeQualityReport": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,
 	"ExportConfig":           true,
-	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
+	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the
@@ -700,7 +717,14 @@ func (s *Server) FindPeopleForRoles(ctx context.Context, request FindPeopleForRo
 	if err != nil {
 		return nil, err
 	}
+	session, _ := currentSession(ctx)
 	for _, p := range people {
+		// People across an information barrier are hidden (spec §5.9).
+		if stop, err := s.barrierBetween(ctx, session, p.ID); err != nil {
+			return nil, err
+		} else if stop != nil {
+			continue
+		}
 		person := Person{Name: p.Name, Login: p.Login}
 		if err := person.Id.UnmarshalText([]byte(p.ID)); err != nil {
 			return nil, err

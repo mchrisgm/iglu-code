@@ -51,6 +51,10 @@ const (
 	SiteChanged          = "site.changed"
 	SiteExpiring         = "site.expiring"
 	SiteInspected        = "site.inspected"
+	CrossingPending      = "barrier.crossing_pending"
+	CrossingDecided      = "barrier.crossing_decided"
+	BarrierAttempts      = "alert.barrier_attempts"
+	BarrierReport        = "barrier.report"
 )
 
 // Kind describes one kind of notice for the mute settings.
@@ -91,6 +95,10 @@ var Kinds = []Kind{
 	{SiteChanged, "A hosted site narrowed, suspended or taken offline", false},
 	{SiteExpiring, "A hosted site about to end", false},
 	{SiteInspected, "An administrator opening your hosted site", true},
+	{CrossingPending, "Barrier crossings waiting for your decision", false},
+	{CrossingDecided, "Decisions on your barrier crossings", false},
+	{BarrierAttempts, "Someone stopped by information barriers more than 3 times in a day", false},
+	{BarrierReport, "People on both sides of a barrier when it is switched on", false},
 	{TemplateVulnerable, "A template version deprecated after a vulnerability scan", false},
 	{AuditChainBroken, "A broken audit chain", true},
 	{BreakGlassUsed, "The break-glass account switched on or used", true},

@@ -327,3 +327,26 @@ func (s *Service) Of(ctx context.Context, user string) ([]Ref, error) {
 	}
 	return out, nil
 }
+
+// Above lists a group and every group above it: the groups a person added to
+// it counts as a member of. A group that does not exist gives none.
+func (s *Service) Above(ctx context.Context, group string) ([]string, error) {
+	all, err := load(ctx, store.New(s.pool))
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	seen := map[string]bool{}
+	for todo := []string{group}; len(todo) > 0; todo = todo[1:] {
+		g, ok := all[todo[0]]
+		if !ok || seen[g.ID] {
+			continue
+		}
+		seen[g.ID] = true
+		out = append(out, g.ID)
+		for _, parent := range g.Parents {
+			todo = append(todo, parent.ID)
+		}
+	}
+	return out, nil
+}

@@ -162,6 +162,8 @@
       ]
     },
     "configurationDefaults": {
+      "ruff.configuration": "/etc/iglu/code-quality/ruff.toml",
+      "prettier.configPath": "/etc/iglu/code-quality/prettierrc.json",
       "[python]": {
         "editor.defaultFormatter": "charliermarsh.ruff"
       },

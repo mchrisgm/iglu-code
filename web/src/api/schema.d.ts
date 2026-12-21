@@ -2239,6 +2239,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/code-quality-profiles/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a code-quality profile as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportCodeQualityProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/ca-bundles/{slug}/export": {
         parameters: {
             query?: never;
@@ -2531,6 +2552,9 @@ export interface paths {
          *     Someone who is a member already gets the new end. 422
          *     `unknown_member` when one of them is not a person in Iglu, 409
          *     `builtin_group` for a built-in group.
+         *     409 `barrier_conflict` when it would put someone on both sides of an
+         *     information barrier (spec §5.9): `details.conflicts` names each person
+         *     and barrier.
          */
         post: operations["addGroupMembers"];
         delete?: never;
@@ -2558,6 +2582,7 @@ export interface paths {
          *     the answer is the preview: every entry with the person it matched
          *     or why it will be skipped. With `apply`, the entries that matched
          *     are added and the rest are skipped. At most 1,000 entries.
+         *     Applying answers 409 `barrier_conflict` as adding does.
          */
         post: operations["importGroupMembers"];
         delete?: never;
@@ -2738,6 +2763,85 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/admin/code-quality/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report commits the firm's code-quality checks blocked, by group and week.
+         * @description Needs `igloos.read_all` for any part of the organisation, and covers
+         *     the owners that role reaches (spec §12.21): commits stopped in
+         *     enforce mode in the last 12 weeks, per week (starting Monday, UTC)
+         *     and group of the igloo's owner (a block counts in each group the
+         *     owner belongs to now). Counts only, never code or file names.
+         */
+        get: operations["getCodeQualityReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/code-quality-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List code-quality profiles.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can choose one (spec §12.21). By name; `firm` is the firm
+         *     default, which policies naming no profile get. `hooks` lists the
+         *     checks a profile may name, in the order they run.
+         */
+        get: operations["listCodeQualityProfiles"];
+        put?: never;
+        /**
+         * Create a code-quality profile.
+         * @description Needs `settings.manage` and a sign-in from the last few minutes, and
+         *     goes through change approval. 422 `invalid` names the field in
+         *     `details.field`; 409 `id_taken` or `name_taken`.
+         */
+        post: operations["createCodeQualityProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/code-quality-profiles/{profile}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One code-quality profile, with the pre-commit config Iglu writes for it.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getCodeQualityProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Replace a code-quality profile.
+         * @description Needs `settings.manage` and a sign-in from the last few minutes, and
+         *     goes through change approval. 409 `stale` when it changed since
+         *     `version` was read; 422 `invalid` as for create.
+         */
+        patch: operations["changeCodeQualityProfile"];
         trace?: never;
     };
     "/api/admin/ca-bundles": {
@@ -2937,6 +3041,180 @@ export interface paths {
          *     minutes. 409 `in_use` while a registry profile uses it.
          */
         delete: operations["deletePackageRegistry"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/barrier-crossings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The crossings register.
+         * @description Needs `barriers.cross_approve` (spec §5.9). Every crossing, newest
+         *     first, at most 500: waiting, approved (until `expires_at`), expired,
+         *     rejected and revoked.
+         */
+        get: operations["listBarrierCrossings"];
+        put?: never;
+        /**
+         * Ask for a crossing on someone's behalf.
+         * @description Needs `barriers.manage` and a recent sign-in. The crossing waits for a
+         *     `barriers.cross_approve` holder who is neither of the two people.
+         *     409 `not_needed` when no barrier stands between them,
+         *     `not_crossable` when the barrier blocks outright, `duplicate` when a
+         *     crossing between them is already waiting or in force; 422 `invalid`
+         *     names the field.
+         */
+        post: operations["createBarrierCrossing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/barrier-crossings/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the crossings register as CSV.
+         * @description Needs `barriers.cross_approve`. The register as `GET /api/admin/barrier-crossings` lists it.
+         */
+        get: operations["exportBarrierCrossings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/barrier-crossings/{id}/{decision}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve, reject or revoke a crossing.
+         * @description Needs `barriers.cross_approve` and a recent sign-in. `approve` and
+         *     `reject` decide a waiting crossing; an approved one runs for its days
+         *     from now and ends by itself. `revoke` ends one waiting or in force.
+         *     Neither person in the crossing may decide it (403 `own_crossing`).
+         *     409 `decided` when it is no longer open.
+         */
+        post: operations["decideBarrierCrossing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/barrier-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Attempts information barriers stopped.
+         * @description Needs `barriers.manage` (spec §5.9). The attempts of the last 30 days
+         *     that a barrier stopped, newest first, at most 500; with `barrier`,
+         *     only that barrier's.
+         */
+        get: operations["listBarrierEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/barriers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List information barriers.
+         * @description Needs `barriers.manage` (spec §5.9). Every barrier with the groups on
+         *     each side, by name.
+         */
+        get: operations["listBarriers"];
+        put?: never;
+        /**
+         * Create an information barrier.
+         * @description Needs `barriers.manage` and a sign-in from the last few minutes; goes
+         *     through change approval (spec §13.1). 422 `invalid` names the field in
+         *     `details.field`; 409 `name_taken` when another barrier has the name.
+         */
+        post: operations["createBarrier"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/barriers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One information barrier.
+         * @description Needs `barriers.manage`.
+         */
+        get: operations["getBarrier"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change an information barrier.
+         * @description Needs `barriers.manage` and a sign-in from the last few minutes; goes
+         *     through change approval. The body is the whole barrier as it should
+         *     be, with the version read; switch a barrier off with `enabled: false`.
+         *     409 `stale` when it changed since `version` was read; 422 `invalid` as
+         *     for create.
+         */
+        patch: operations["changeBarrier"];
+        trace?: never;
+    };
+    "/api/admin/barriers/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who is on each side of a barrier.
+         * @description Needs `barriers.manage` (spec §5.9). The people in each side's groups,
+         *     the groups below them and their links, and those on both sides, who
+         *     can share with neither side until their groups change.
+         */
+        get: operations["getBarrierMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3451,6 +3729,34 @@ export interface paths {
          * @description 404 `no_preset` when the person has no preset with that id.
          */
         delete: operations["deleteIglooPreset"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/barrier-crossings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The crossings the signed-in person is part of.
+         * @description Spec §5.9. Newest first, whoever asked for them.
+         */
+        get: operations["listMyBarrierCrossings"];
+        put?: never;
+        /**
+         * Ask to cross an information barrier to work with someone.
+         * @description Spec §5.9. `counterpart` is the other person's email address, UPN or
+         *     sign-in name, since people across a barrier are hidden from pickers.
+         *     The crossing waits for a `barriers.cross_approve` holder. 409
+         *     `not_needed`, `not_crossable` or `duplicate` as for the admin route;
+         *     422 `invalid` names the field.
+         */
+        post: operations["requestBarrierCrossing"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4980,9 +5286,11 @@ export interface components {
              * @description How the person has the access. `external_member` is for information only.
              * @enum {string}
              */
-            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment";
-            /** @description The group of a membership, the person of an override, or the grant or role assignment. */
+            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment" | "barrier_crossing";
+            /** @description The group of a membership, the person of an override, or the grant, role assignment or wall crossing. */
             subject_id: string;
+            /** @description For a wall crossing (spec §5.9), with whom and across which barrier. */
+            crossing_detail?: string;
             /** Format: uuid */
             group_id?: string;
             group_name?: string;
@@ -5731,6 +6039,12 @@ export interface components {
         };
         Igloo: {
             /**
+             * @description On one igloo read by someone other than its owner: the wall crossing
+             *     (spec §5.9) that lets them reach it across an information barrier,
+             *     shown as a badge.
+             */
+            crossing?: components["schemas"]["BarrierCrossing"];
+            /**
              * @description The workspace apps the igloo runs, its default first (spec
              *     §12.15), as its agent was last asked: code-server before the
              *     first push. `state` is what systemd last reported in the igloo:
@@ -5915,7 +6229,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "templates" | "access_reviews" | "igloos")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "code_quality_profiles" | "templates" | "access_reviews" | "igloos")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /**
@@ -6867,6 +7181,52 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @description The firm's ruff and prettier configs and the checks igloos run on commit (spec §12.21). */
+        CodeQualityProfile: {
+            id: string;
+            name: string;
+            description: string;
+            /** @description Check ids from the catalogue; they run in catalogue order. */
+            hooks: string[];
+            /** @description The large-file guard's limit in KB. */
+            max_file_kb: number;
+            ruff_toml: string;
+            /** @description A JSON object. */
+            prettierrc: string;
+            /** @description The .pre-commit-config.yaml Iglu writes for it, every check a local system hook. */
+            pre_commit_config: string;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CodeQualityProfileDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            hooks: string[];
+            /** @description 1 to 1048576; 5120 (5 MB) when left out. */
+            max_file_kb?: number;
+            ruff_toml?: string;
+            /** @description A JSON object; `{}` when left out. */
+            prettierrc?: string;
+        };
+        CodeQualityBlockCount: {
+            /** Format: uuid */
+            group_id: string;
+            group_name: string;
+            /**
+             * Format: date
+             * @description The Monday the week starts on.
+             */
+            week: string;
+            blocks: number;
+        };
+        CodeQualityHook: {
+            id: string;
+            name: string;
+            /** @description What fixes its findings, as the commit message says. */
+            fix: string;
+        };
         PackageProfileDraft: {
             /** @description 1 to 100 characters, unique whatever the case. */
             name: string;
@@ -7031,6 +7391,70 @@ export interface components {
         PackageEcosystem: "pip" | "npm" | "apt" | "conda" | "maven" | "gradle" | "nuget" | "go" | "cargo" | "cran" | "openvsx";
         /** @enum {string} */
         PackageRegistryAuth: "none" | "basic" | "bearer" | "netrc";
+        /** @description An attempt an information barrier stopped (spec §5.9). */
+        BarrierEvent: {
+            /** Format: int64 */
+            id: number;
+            barrier: components["schemas"]["NamedRef"];
+            actor: components["schemas"]["NamedRef"];
+            other: components["schemas"]["NamedRef"];
+            /** @enum {string} */
+            purpose: "inspect" | "approve" | "find" | "membership";
+            /** Format: date-time */
+            at: string;
+        };
+        /** @description A time-boxed crossing of an information barrier between two people (spec §5.9). */
+        BarrierCrossing: {
+            /** Format: uuid */
+            id: string;
+            barrier: components["schemas"]["NamedRef"];
+            user: components["schemas"]["NamedRef"];
+            counterpart: components["schemas"]["NamedRef"];
+            reason: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "expired" | "rejected" | "revoked";
+            days: number;
+            /** Format: date-time */
+            created_at: string;
+            decided_by?: components["schemas"]["NamedRef"];
+            /** Format: date-time */
+            decided_at?: string;
+            note: string;
+            /** Format: date-time */
+            expires_at?: string;
+        };
+        /** @description An information barrier (spec §5.9) keeping two sides of groups apart. */
+        Barrier: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            description: string;
+            /**
+             * @description block denies outright; crossing_required denies unless an approved crossing is active.
+             * @enum {string}
+             */
+            mode: "block" | "crossing_required";
+            owner?: components["schemas"]["NamedRef"];
+            enabled: boolean;
+            side_a: components["schemas"]["NamedRef"][];
+            side_b: components["schemas"]["NamedRef"][];
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        BarrierDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            /** @enum {string} */
+            mode: "block" | "crossing_required";
+            /** Format: uuid */
+            owner: string;
+            enabled: boolean;
+            /** @description Group ids, 1 to 50; members of nested and linked groups count. */
+            side_a: string[];
+            side_b: string[];
+        };
         /** @description A named list of destinations policies give igloos in allowlist mode (spec §7.6). */
         EgressSet: {
             id: string;
@@ -7495,7 +7919,7 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
-        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "role" | "group" | "override" | "secret" | "setting";
+        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "role" | "group" | "override" | "secret" | "setting";
         /** @description The object's id (for an override, the person's; for a setting, its key). */
         VersionedObject: string;
         VersionNumber: number;
@@ -10372,6 +10796,32 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    exportCodeQualityProfile: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     exportCABundle: {
         parameters: {
             query?: {
@@ -10904,6 +11354,12 @@ export interface operations {
                      * @description When the memberships end. Left out, they do not end.
                      */
                     expires_at?: string;
+                    /**
+                     * @description Only with `barriers.manage`: add people even though it puts them on
+                     *     both sides of an information barrier, for this reason (10 to 500
+                     *     characters). They can then share with neither side.
+                     */
+                    barrier_override_reason?: string;
                 };
             };
         };
@@ -10961,6 +11417,12 @@ export interface operations {
                     expires_at?: string;
                     /** @description Add the people that matched. Left out or false, only preview. */
                     apply?: boolean;
+                    /**
+                     * @description Only with `barriers.manage`: add people even though it puts them on
+                     *     both sides of an information barrier, for this reason (10 to 500
+                     *     characters). They can then share with neither side.
+                     */
+                    barrier_override_reason?: string;
                 };
             };
         };
@@ -11376,6 +11838,184 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    getCodeQualityReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report, newest week first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: date
+                         * @description The first day counted.
+                         */
+                        since: string;
+                        rows: components["schemas"]["CodeQualityBlockCount"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listCodeQualityProfiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profiles and the checks they can name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        profiles: components["schemas"]["CodeQualityProfile"][];
+                        hooks: components["schemas"]["CodeQualityHook"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createCodeQualityProfile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeQualityProfileDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; policies name the profile by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The profile. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeQualityProfile"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getCodeQualityProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeQualityProfile"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeCodeQualityProfile: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                profile: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeQualityProfileDraft"] & {
+                    /** @description The version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The profile after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeQualityProfile"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listCABundles: {
@@ -11968,6 +12608,322 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listBarrierCrossings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The crossings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        crossings: components["schemas"]["BarrierCrossing"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createBarrierCrossing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    user: string;
+                    /** Format: uuid */
+                    counterpart: string;
+                    reason: string;
+                    days: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The crossing, waiting. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BarrierCrossing"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportBarrierCrossings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The register. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    decideBarrierCrossing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                decision: "approve" | "reject" | "revoke";
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The crossing after the decision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BarrierCrossing"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listBarrierEvents: {
+        parameters: {
+            query?: {
+                barrier?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The attempts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        events: components["schemas"]["BarrierEvent"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listBarriers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The barriers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        barriers: components["schemas"]["Barrier"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createBarrier: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BarrierDraft"];
+            };
+        };
+        responses: {
+            /** @description The barrier. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Barrier"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getBarrier: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The barrier. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Barrier"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeBarrier: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BarrierDraft"] & {
+                    /** @description The barrier's version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The barrier after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Barrier"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getBarrierMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people by side. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        side_a: components["schemas"]["NamedRef"][];
+                        side_b: components["schemas"]["NamedRef"][];
+                        both: components["schemas"]["NamedRef"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listEgressSets: {
@@ -12881,6 +13837,60 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listMyBarrierCrossings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The crossings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        crossings: components["schemas"]["BarrierCrossing"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    requestBarrierCrossing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    counterpart: string;
+                    reason: string;
+                    days: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The crossing, waiting. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BarrierCrossing"];
+                };
+            };
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listPersonalSecrets: {

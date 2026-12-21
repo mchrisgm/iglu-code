@@ -167,6 +167,9 @@ func (f Fake) ApplyRuntimes(_ context.Context, req RuntimesRequest) (RuntimesApp
 	return out, nil
 }
 
+// ApplyHooks accepts the code-quality checks and keeps none of them (spec §30).
+func (Fake) ApplyHooks(context.Context, HooksRequest) error { return nil }
+
 // SetEditor accepts the editor information and keeps none of it (spec §30).
 func (Fake) SetEditor(context.Context, EditorInfo) error { return nil }
 

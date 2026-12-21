@@ -30,7 +30,9 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
@@ -936,11 +938,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Groups:          groups.New(pool),
 		Policies:        policies.New(pool),
 		EgressSets:      egress.NewSets(pool),
+		Barriers:        barriers.New(pool, groups.New(pool)),
 		Registries:      packages.NewRegistries(pool),
 		CABundles:       packages.NewCABundles(pool),
 		SecretsCatalog:  secrets.NewCatalog(pool),
 		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),
 		Profiles:        packages.NewProfiles(pool),
+		CodeQuality:     codequality.NewProfiles(pool),
 		Runtimes:        catalogue,
 		Overrides:       overrides.New(pool),
 		Changes:         changeRequests,

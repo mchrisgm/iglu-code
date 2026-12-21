@@ -170,7 +170,7 @@ func groupLinks(links []groups.Link) []GroupLink {
 // groupRefusals are the answers to what the groups package refuses.
 var groupRefusals = map[string]int{
 	"not_found": http.StatusNotFound,
-	"conflict":  http.StatusConflict, "builtin": http.StatusConflict, "name_taken": http.StatusConflict, "has_children": http.StatusConflict, "has_roles": http.StatusConflict,
+	"conflict":  http.StatusConflict, "builtin": http.StatusConflict, "name_taken": http.StatusConflict, "has_children": http.StatusConflict, "has_roles": http.StatusConflict, "in_barrier": http.StatusConflict,
 	"invalid": http.StatusUnprocessableEntity, "no_owner": http.StatusUnprocessableEntity, "unknown_owner": http.StatusUnprocessableEntity,
 	"unknown_parent": http.StatusUnprocessableEntity, "builtin_parent": http.StatusUnprocessableEntity,
 	"cycle": http.StatusUnprocessableEntity, "too_deep": http.StatusUnprocessableEntity,
@@ -368,6 +368,11 @@ func (s *Server) AddGroupMembers(ctx context.Context, request AddGroupMembersReq
 	} else if no {
 		return r, nil
 	}
+	if r, no, err := s.barrierJoin(ctx, request.Group.String(), *ids(&request.Body.Users), request.Body.BarrierOverrideReason); err != nil {
+		return nil, err
+	} else if no {
+		return r, nil
+	}
 	err := s.groups.AddMembers(ctx, request.Group.String(), session.UserID, *ids(&request.Body.Users), request.Body.ExpiresAt)
 	if r, ok := groupRefusal(err); ok {
 		return r, nil
@@ -396,6 +401,11 @@ func (s *Server) ImportGroupMembers(ctx context.Context, request ImportGroupMemb
 		}
 		if err == nil && len(joining.Users) > 0 {
 			if r, no, err := s.mayJoin(ctx, []string{request.Group.String()}, joining); err != nil {
+				return nil, err
+			} else if no {
+				return r, nil
+			}
+			if r, no, err := s.barrierJoin(ctx, request.Group.String(), joining.Users, body.BarrierOverrideReason); err != nil {
 				return nil, err
 			} else if no {
 				return r, nil

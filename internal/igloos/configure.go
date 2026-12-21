@@ -44,6 +44,8 @@ type Agent interface {
 	ApplyApps(ctx context.Context, req agentapi.AppsRequest) (agentapi.AppsApplied, error)
 	// SetEditor tells the editor extensions about the igloo (spec §12.20).
 	SetEditor(ctx context.Context, info agentapi.EditorInfo) error
+	// ApplyHooks writes the firm's code-quality checks (spec §12.21).
+	ApplyHooks(ctx context.Context, req agentapi.HooksRequest) error
 	// Pins reads every repository's pins again (spec §12.22).
 	Pins(ctx context.Context) (agentapi.Pins, error)
 	StatsStream(ctx context.Context, fn func(agentapi.StatsSample) error) error

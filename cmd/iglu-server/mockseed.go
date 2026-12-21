@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
@@ -52,7 +54,7 @@ var mockPolicies = []struct {
 		"source.providers":  []string{"github", "azure_devops"},
 		"runtimes.allowed":  map[string][]string{"python": {"3.12.*", "3.13.*"}, "node": {"22", "20"}, "ruff": {"0.8.*"}},
 		"runtimes.defaults": map[string]string{"python": "3.12", "node": "22", "ruff": "0.8"}, "secrets.personal": true,
-		"workspace.apps": []string{"vscode", "terminal"}}},
+		"workspace.apps": []string{"vscode", "terminal"}, "code_quality.mode": "enforce"}},
 	{"AI-Pilot", "The AI assistant pilot.", policies.Grant, map[string]any{"ai.ai_providers": []string{"firm-gateway"}}},
 	{"Jobs-Scheduled", "Scheduled jobs.", policies.Grant, map[string]any{"jobs.jobs": "scheduled", "jobs.max_schedules": 5}},
 	{"Hosting-Firm", "Sites visible across the firm.", policies.Grant, map[string]any{"hosting.enabled": true, "hosting.max_exposure": "firm",
@@ -68,7 +70,8 @@ var mockPolicies = []struct {
 		"secrets.secret_names": []string{"market-*"},
 		"hosting.enabled":      true, "hosting.max_exposure": "iglu_users", "hosting.site_types": []string{"live_port", "static_snapshot"},
 		"hosting.ports": []string{"1024-65535"}, "hosting.max_sites": 2, "hosting.max_days": map[string]int{"iglu_users": 30},
-		"workspace.apps": []string{"jupyterlab", "rstudio", "vscode"}, "workspace.default_app": "jupyterlab"}},
+		"workspace.apps": []string{"jupyterlab", "rstudio", "vscode"}, "workspace.default_app": "jupyterlab",
+		"code_quality.profile": "analysts", "code_quality.mode": "warn"}},
 	{"Contractor-Basic", "A small igloo for contractors.", policies.Grant, map[string]any{
 		"igloos.max_igloos": 1, "igloos.max_running_igloos": 1, "igloos.cores": 2, "igloos.memory_mb": 4096, "igloos.disk_gb": 20,
 		"igloos.allowed_templates": []string{"base"}, "features.terminal": true, "source.providers": []string{"github"}}},
@@ -100,8 +103,20 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 	}
 	for _, e := range existing {
 		if e.Name == "All Staff" {
-			return nil
+			// Seeded before barriers existed: add the barrier to that organisation.
+			ids := map[string]string{}
+			for _, e := range existing {
+				ids[e.Name] = e.ID
+			}
+			return seedMockBarrier(ctx, pool, g, ids)
 		}
+	}
+	// Analysts' lighter code-quality profile (spec §30): notebooks stripped and
+	// a smaller large-file limit; developers keep the firm default, enforced.
+	if _, err := codequality.NewProfiles(pool).Create(ctx, "analysts", codequality.Draft{Name: "Analysts",
+		Description: "Notebooks without outputs, no secrets, no large files.", Hooks: []string{"nbstripout", "gitleaks", "check-added-large-files"},
+		MaxFileKB: 2048}); err != nil {
+		return fmt.Errorf("mock code-quality profile: %w", err)
 	}
 	policyIDs := map[string]string{}
 	for _, mp := range mockPolicies {
@@ -129,6 +144,11 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 	alice, err := mockPerson(ctx, pool, "alice")
 	if err != nil {
 		return err
+	}
+	// A few weeks of commits the firm's checks stopped (spec §12.21 report).
+	if _, err := pool.Exec(ctx, `INSERT INTO code_quality_blocks (igloo_id, owner_id, day, blocks)
+		SELECT '00000000-0000-4000-8000-00000000c0de', $1, current_date - d, (d % 3) + 1 FROM generate_series(0, 20, 2) AS d`, alice); err != nil {
+		return fmt.Errorf("mock code-quality blocks: %w", err)
 	}
 	if _, err := secrets.NewPersonal(pool, keys).Create(ctx, alice, 10, secrets.PersonalDraft{
 		Name: "OPENAI_API_KEY", Value: "mock-personal-key", Description: "My own key for model experiments.", Delivery: "env"}); err != nil {
@@ -163,6 +183,41 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 		if err := g.AddLink(ctx, groupIDs[t.Name], l); err != nil {
 			return fmt.Errorf("mock group %s link: %w", t.Name, err)
 		}
+	}
+	return seedMockBarrier(ctx, pool, g, groupIDs)
+}
+
+// seedMockBarrier is spec §30's information barrier between Research and
+// Trading, owned by quinn, with one active wall crossing: bob works with
+// pete for two weeks, approved by quinn.
+func seedMockBarrier(ctx context.Context, pool *pgxpool.Pool, g *groups.Service, groupIDs map[string]string) error {
+	var seeded bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM barriers)`).Scan(&seeded); err != nil || seeded {
+		return err
+	}
+	if groupIDs["Research"] == "" || groupIDs["Trading"] == "" {
+		return nil // the admin has reshaped the seed organisation
+	}
+	people := map[string]string{}
+	for _, code := range []string{"quinn", "bob", "pete"} {
+		id, err := mockPerson(ctx, pool, code)
+		if err != nil {
+			return err
+		}
+		people[code] = id
+	}
+	b, err := barriers.New(pool, g).Create(ctx, barriers.Draft{Name: "Research and Trading", Mode: "crossing_required", Owner: people["quinn"], Enabled: true,
+		Description: "Research keeps its views from the trading desk until they are published.",
+		SideA:       []string{groupIDs["Research"]}, SideB: []string{groupIDs["Trading"]}})
+	if err != nil {
+		return fmt.Errorf("mock barrier: %w", err)
+	}
+	// Written directly: bob and pete have no memberships until they first sign in.
+	_, err = pool.Exec(ctx, `INSERT INTO barrier_crossings (barrier_id, user_id, counterpart_json, reason, status, days, approved_by, decided_at, decision_note, expires_at)
+		VALUES ($1, $2, jsonb_build_object('type', 'user', 'id', $3::text), 'Reviewing the published rates model with the desk.', 'approved', 14, $4, now(), 'Published material only.', now() + interval '14 days')`,
+		b.ID, people["bob"], people["pete"], people["quinn"])
+	if err != nil {
+		return fmt.Errorf("mock crossing: %w", err)
 	}
 	return nil
 }

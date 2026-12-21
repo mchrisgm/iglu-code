@@ -443,7 +443,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 7g1 | Campaigns, items, reviewer rules, decisions, removals at close or at once, the recurring schedule and reminders, API (D-211) | §13.3 | done (#270) |
 | 7g2 | "My reviews" and the Access reviews admin page: context per item (last sign-in, last igloo use, what the group gives), filters, bulk actions, progress (D-212) | §13.3, §28 | done (#270) |
 | 7g3 | Campaign report (completion, removals, overdue reviewers) as CSV and HTML, kept with the audit log (D-213) | §13.3 | done (#270) |
-| 8 | Configuration export and import (not config-as-code) | §13.4 | in progress (D-214) |
+| 8 | Configuration export and import (not config-as-code) | §13.4 | done (#270, #277) |
 | 8a | Signed bundle (zip of YAML or JSON per object, manifest with SHA-256s, Ed25519 signature); settings and policies; `GET /api/admin/config/export` (D-214) | §13.4 | done (#270) |
 | 8b | Groups (owners, parents, external links, policies, optional members), roles and role assignments (D-215) | §13.4 | done (#270) |
 | 8c | Catalogues (egress sets, registries, profiles, CA bundles, secrets catalogue, template metadata) and access review definitions; each later row adds its own kinds (D-216) | §13.4 | done (#270) |
@@ -451,15 +451,22 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 8d2 | Scoped admins export only objects inside their scope: groups, role assignments and access reviews (D-218) | §13.4 | done (#270) |
 | 8d3 | Igloo configurations and presets: kind `igloos` in bundles, an igloo's settings as a starting `.iglu.yml` (`GET /api/igloos/{id}/export-settings`), a person's own bundle (`GET /api/me/export`); projects join when row 21's projects land (D-219) | §13.4 | done (#270) |
 | 8d4 | Export routes as §28 names them (`POST /api/admin/export`, `GET /api/admin/{type}/{slug}/export`, by slug or id); every bundle kept in `config_exports` (D-220) | §13.4, §27, §28 | done (#270) |
-| 8e | Import validate: signature, schema, references, mapping of external references, diff per object (`POST /api/admin/import/validate`); bundles kept in `config_imports` (D-221) | §13.4, §27 | in review (#277) |
-| 8f | Import as one change request, applied in one transaction; conflict strategies, mirror mode | §13.4 | in review (#277) |
-| 8f1 | `POST /api/admin/import`: one change request (always four-eyes), applied through the admin routes in one transaction; skip, overwrite, keep both; mirror mode; mappings; settings, policies, roles, groups, role assignments (D-222) | §13.4 | in review (#277) |
-| 8f2 | Import of the catalogues, template version statuses and access review definitions; CA bundles and template statuses join the request's transaction (D-223) | §13.4 | in review (#277) |
-| 8f3 | Igloo configurations and presets as saved definitions; `POST /api/igloos/import-settings`; provision or delete a definition (D-224) | §13.4 | in review (#277) |
-| 8g | Admin → Settings → Configuration export & import page: export picker, upload, dry-run review, mappings, strategy, mirror mode, propose (D-225) | §13.4 | in review (#277) |
-| 8g2 | Saved definitions on the Dashboard (provision, delete) and "Import an igloo file" on Profile (D-224) | §13.4 | in review (#277) |
-| 8h | Nightly signed backup bundle to `configio.backup_path`, pruned after `configio.backup_retention_days` (D-226) | §13.4 | in review (#277) |
-| 9 | Information barriers | §5.9 | |
+| 8e | Import validate: signature, schema, references, mapping of external references, diff per object (`POST /api/admin/import/validate`); bundles kept in `config_imports` (D-221) | §13.4, §27 | done (#277) |
+| 8f | Import as one change request, applied in one transaction; conflict strategies, mirror mode | §13.4 | done (#277) |
+| 8f1 | `POST /api/admin/import`: one change request (always four-eyes), applied through the admin routes in one transaction; skip, overwrite, keep both; mirror mode; mappings; settings, policies, roles, groups, role assignments (D-222) | §13.4 | done (#277) |
+| 8f2 | Import of the catalogues, template version statuses and access review definitions; CA bundles and template statuses join the request's transaction (D-223) | §13.4 | done (#277) |
+| 8f3 | Igloo configurations and presets as saved definitions; `POST /api/igloos/import-settings`; provision or delete a definition (D-224) | §13.4 | done (#277) |
+| 8g | Admin → Settings → Configuration export & import page: export picker, upload, dry-run review, mappings, strategy, mirror mode, propose (D-225) | §13.4 | done (#277) |
+| 8g2 | Saved definitions on the Dashboard (provision, delete) and "Import an igloo file" on Profile (D-224) | §13.4 | done (#277) |
+| 8h | Nightly signed backup bundle to `configio.backup_path`, pruned after `configio.backup_retention_days` (D-226) | §13.4 | done (#277) |
+| 9 | Information barriers | §5.9 | in review (approval thread, D-227 to D-233) |
+| 9a | Barrier definitions: `barriers`, sides, crossings and events tables; `GET/POST/PATCH /api/admin/barriers`; governed with history (D-227) | §5.9 | done (row-9 branch) |
+| 9b | `barrier_check` in authorization: approvals routing, people pickers, admin inspection; blocked attempts audited (D-228) | §5.9 | done (row-9 branch) |
+| 9c | Group conflicts refused with the barrier named; compliance override with a reason (D-229) | §5.9 | done (row-9 branch) |
+| 9d | Wall crossings: request, approve, reject, revoke, expiry, register export (D-230) | §5.9 | done (row-9 branch) |
+| 9e | Anomaly rule (more than 3 blocked a day), reconcile of existing objects with a report | §5.9 | done (D-231) |
+| 9f | Admin → Barriers & crossings page; crossing request UI; crossing badge; mock barrier and crossing | §5.9 | done (D-232) |
+| 9g | Active wall crossings as access review items, reviewed by compliance | §5.9, §13.3 | done (D-233) |
 | 10 | Pooled team quotas | §5.8 | |
 | 11 | Capacity and admission control | §12.9 | |
 | 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | |
@@ -516,14 +523,20 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 21c | `https://<short>--<app>.ws…/` with the ticket handshake; Open menu on the card; app sessions audited | §12.15, §20 | done (#279, D-434) |
 | 21d | Per-app download and upload controls (JupyterLab ContentsManager hook and proxy blocking, RStudio `rsession.conf`) | §12.15 | done (#279, D-435) |
 | 21e | Templates ship JupyterLab with collaboration, RStudio Server and ttyd; mock, docs and screenshots | §12.15 | done (#279, D-436); not yet run on a real Proxmox build |
-| 22 | Iglu VS Code extension and JupyterLab sidebar | §12.20 | in progress (D-437) |
-| 22a | Agent socket `/run/iglu/agent.sock` (0660, group dev): read-only igloo information Iglu sends, Keep working | §12.20 | built on the row branch (D-437) |
-| 22b | Deep links `?action=…&source=editor` on the igloo page; actions audited with `source=editor` | §12.20 | built on the row branch (D-438) |
-| 22c | VS Code extension `clients/vscode-iglu`: status bar, idle warning, Iglu view panels, commands, ruff and prettier defaults | §12.20, §12.21 | built on the row branch (D-439). Gap: Test connection, Request access, Name this port, Run now, Report a problem and the iglu-data and sites walkthroughs wait on rows 6, 24, jobs and §13.5 |
-| 22d | JupyterLab extension `clients/jupyterlab-iglu`: sidebar, Insert data snippet, `%iglu` magic, idle notification | §12.20 |built on the row branch (D-440). Same gaps as 22c |
-| 22e | RStudio addin `igluaddin`: Insert data snippet, Finish | §12.20 |built on the row branch (D-441). `R CMD check` OK; its checks skip in CI, which has no R |
-| 22f | Templates install the extensions; pushed with agent updates | §12.20, §15.4 |built on the row branch (D-442): `make clients`, build-template.sh and provision.sh install all three; the agent adds the addin to each R. Gap: pushing to running igloos waits on the P2 agent rollout (§15.4); not yet built on a real Proxmox node |
-| 23 | Firm code-quality hooks | §12.21 | |
+| 22 | Iglu VS Code extension and JupyterLab sidebar | §12.20 | done (#283, D-437 to D-442) |
+| 22a | Agent socket `/run/iglu/agent.sock` (0660, group dev): read-only igloo information Iglu sends, Keep working | §12.20 | done (D-437) |
+| 22b | Deep links `?action=…&source=editor` on the igloo page; actions audited with `source=editor` | §12.20 | done (D-438) |
+| 22c | VS Code extension `clients/vscode-iglu`: status bar, idle warning, Iglu view panels, commands, ruff and prettier defaults | §12.20, §12.21 | done (D-439). Gap: Test connection, Request access, Name this port, Run now, Report a problem and the iglu-data and sites walkthroughs wait on rows 6, 24, jobs and §13.5 |
+| 22d | JupyterLab extension `clients/jupyterlab-iglu`: sidebar, Insert data snippet, `%iglu` magic, idle notification | §12.20 | done (D-440). Same gaps as 22c |
+| 22e | RStudio addin `igluaddin`: Insert data snippet, Finish | §12.20 | done (D-441). `R CMD check` OK; its checks skip in CI, which has no R |
+| 22f | Templates install the extensions; pushed with agent updates | §12.20, §15.4 | done (D-442): `make clients`, build-template.sh and provision.sh install all three; the agent adds the addin to each R. Gap: pushing to running igloos waits on the P2 agent rollout (§15.4); not yet built on a real Proxmox node |
+| 23 | Firm code-quality hooks | §12.21 | PR open (D-443 to D-448) |
+| 23a | Code-quality profiles: store, firm default, governed admin API, generated local-hook config | §12.21, §13.1 | built on the row branch (D-443) |
+| 23b | Admin page: Settings → Languages, tools & code quality → Code quality profiles | §12.21 | built on the row branch (D-443): Admin → Code quality, with history |
+| 23c | Agent `POST /hooks/apply` and the root-owned commit hook dispatcher: firm profile first (warn or enforce), then the repo's own config | §12.21, §12.12 | done (D-444) |
+| 23d | Templates ship pre-commit, ruff, prettier, nbstripout, pre-commit-hooks, jupyterlab-code-formatter; editor formatters read the firm configs | §12.21 | done (D-445) |
+| 23e | CI templates `ci/github-actions.yml` and `ci/azure-pipelines.yml` | §12.21 | done (D-446) |
+| 23f | Weekly per-group report of enforce-mode blocks (counts only); mock seed; config export | §12.21, §13.4, §30 | done (D-447, D-448) |
 | 24 | LAN hosting with web names (not the CLI) | §24 | built on `feat/p1-24-lan-hosting` (D-330–D-335) |
 | 24a | Sites, web names, cooldowns, reserved names, hosting settings and the sites API | §24.3–24.5 | built on the row branch (D-330) |
 | 24b | Edge router on Iglu's listener: Host routing, ticket handshake, re-checks, pass identity, short-name listener, inspect | §24.1, §24.4, §24.8 | built on the row branch (D-331) |
@@ -575,6 +588,9 @@ Admin UI for each feature lands in that feature's row.
 
 ## Known gaps
 
+- Configuration export (§13.4) does not carry the runtime catalogue yet (metadata and
+  checksums); code-quality profiles travel since row 23 (D-447). Repo starters writing the
+  firm's code-quality files come with row 18.
 - Network control (§7) parts that wait for their features: per-igloo data source rules,
   `iglu_services` filled from the catalogue, internal names re-resolved every 5 minutes
   and data source hosts in `no_proxy` (§8, row 6); egress set changes through change

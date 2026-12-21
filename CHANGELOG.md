@@ -17,6 +17,23 @@ Iglu has no release yet. Progress towards the first one is tracked in
   Iglu keeps sites in step with their igloo and policies, checks their health, and ends
   them on time. Admins see, narrow, suspend, revoke and inspect every site and reserve
   names under Admin → Hosting.
+- Information barriers (§5.9): compliance defines barriers between two sides of
+  groups, in block or crossing-required mode, through change approval with history.
+  Admins across a barrier cannot open each other's igloos or find each other, and
+  access requests are never routed across one. Adding someone to both sides is refused
+  unless compliance overrides it with a reason. People can ask for a time-boxed wall
+  crossing, which compliance approves; the register downloads as CSV. Stopped
+  attempts are listed for 30 days, a fourth in a day alerts compliance, and people
+  on both sides of a barrier coming into force are reported. Compliance works from
+  Admin → Barriers & crossings; people ask for a crossing on Profile, and an igloo
+  reached through one shows a badge. Access reviews over everything list the
+  crossings in force for compliance to keep or revoke.
+
+- Code-quality profiles (`/api/admin/code-quality-profiles`): the firm's ruff and prettier configs and the commit checks igloos run, with a firm default, four-eyes approval and an Admin → Code quality page.
+- Igloos run the firm's code-quality checks on commit through a root-owned hook dispatcher: warn or enforce by policy, then the repository's own pre-commit config.
+- Igloo templates ship pre-commit, ruff, prettier and nbstripout, and VS Code and JupyterLab format with the firm's configs.
+- CI templates (`ci/github-actions.yml`, `ci/azure-pipelines.yml`) run the firm's code-quality checks on pull requests.
+- Code-quality profiles travel in configuration bundles, and Admin → Code quality → Blocked commits counts enforce-mode blocks by group and week.
 - Templates ship Iglu's editor integrations: `make clients` builds them and the template build installs them.
 - Iglu's RStudio addin (`clients/igluaddin`): Insert data snippet and Finish in the Addins menu.
 - Iglu's JupyterLab extension (`clients/jupyterlab-iglu`): an Iglu sidebar with the igloo and

@@ -405,6 +405,10 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 		return &Problem{"has_roles", fmt.Sprintf("%s holds a role. Take its roles away first.", all[key.String()].Name)}
 	}
 	if err := q.DeleteGroup(ctx, key); err != nil {
+		// A barrier's side names the group with a restricting foreign key (§5.9).
+		if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.ConstraintName == "barrier_sides_group_id_fkey" {
+			return &Problem{"in_barrier", fmt.Sprintf("%s is on a side of an information barrier. Take it out of the barrier first.", all[key.String()].Name)}
+		}
 		return fmt.Errorf("groups: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {

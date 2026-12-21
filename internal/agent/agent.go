@@ -56,6 +56,12 @@ type Server struct {
 	Apps Apps
 	// Sites serves hosted sites (spec §24).
 	Sites *Sites
+	// CodeQuality is where the firm's code-quality checks are written
+	// (agentapi.CodeQualityDir outside tests).
+	CodeQuality string
+	// HooksSpool is where the dispatcher notes blocked commits
+	// (agentapi.HooksSpool outside tests).
+	HooksSpool string
 	// ProcRoot and CgroupRoot are where /proc and the container's cgroup
 	// are mounted ("/proc" and "/sys/fs/cgroup" when empty; tests set them).
 	ProcRoot, CgroupRoot string
@@ -87,6 +93,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /runtimes/apply", s.applyRuntimes)
 	mux.HandleFunc("POST /apps/apply", s.applyApps)
 	mux.HandleFunc("POST /editor", s.setEditor)
+	mux.HandleFunc("POST /hooks/apply", s.applyHooks)
 	mux.HandleFunc("GET /work-archive", s.archive)
 	mux.HandleFunc("POST /work-archive", s.restore)
 	mux.HandleFunc("GET /stats/stream", s.statsStream)
@@ -110,7 +117,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 		st.Repos = s.Git.status(r.Context())
 	}
 	st.Apps = s.Apps.lastStates(r.Context())
-	st.KeptWorkingAt, st.EditorHash = s.keptWorking(), s.editorHash()
+	st.KeptWorkingAt, st.EditorHash, st.HooksHash, st.HookBlocks = s.keptWorking(), s.editorHash(), s.hooksHash(), s.hookBlocks()
 	var fs syscall.Statfs_t
 	if err := syscall.Statfs(s.Root, &fs); err == nil {
 		bsize := uint64(fs.Bsize) //nolint:gosec // block sizes are positive
