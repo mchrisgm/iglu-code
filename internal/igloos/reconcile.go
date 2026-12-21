@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"slices"
 	"strconv"
 	"sync"
@@ -63,6 +64,66 @@ type Reconciler struct {
 	// allows, through iglu-hostd on the igloo's node (§8.6).
 	// shortcut: nil until iglu-hostd is wired in (row 6h); flows already open stay open until then.
 	Flush func(ctx context.Context, node string, f hostapi.Flows) error
+	// services is the data addresses igloos reach this pass.
+	services services
+}
+
+// ServicesIPSet is the cluster IPSet of data source addresses the igloo
+// gateway forwards to (spec §7.2, §8.6).
+const ServicesIPSet = "iglu_services"
+
+// servicesComment marks the entries Iglu keeps; others are left alone.
+const servicesComment = "iglu:data"
+
+// services gathers the addresses attached data reaches, across a pass.
+type services struct {
+	mu         sync.Mutex
+	at         map[netip.Addr]bool
+	incomplete bool // an igloo failed, so its addresses may be missing
+}
+
+func (s *services) add(to []netip.AddrPort) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, a := range to {
+		s.at[a.Addr()] = true
+	}
+}
+
+func (s *services) failed() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.incomplete = true
+}
+
+// syncServices makes Iglu's entries in iglu_services the addresses attached
+// data reaches now. After a pass where an igloo failed it only adds, so a
+// failure elsewhere never cuts an igloo off.
+func (r *Reconciler) syncServices(ctx context.Context) error {
+	have, err := r.svc.pve.IPSet(ctx, ServicesIPSet)
+	if err != nil {
+		return err
+	}
+	listed := map[string]bool{}
+	for _, e := range have {
+		listed[e.CIDR] = true
+		a, err := netip.ParseAddr(e.CIDR)
+		if e.Comment != servicesComment || r.services.incomplete || (err == nil && r.services.at[a]) {
+			continue
+		}
+		if err := r.svc.pve.DeleteFromIPSet(ctx, ServicesIPSet, e.CIDR); err != nil {
+			return err
+		}
+	}
+	for a := range r.services.at {
+		if listed[a.String()] {
+			continue
+		}
+		if err := r.svc.pve.AddToIPSet(ctx, ServicesIPSet, proxmox.IPSetEntry{CIDR: a.String(), Comment: servicesComment}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // NewReconciler returns a Reconciler with eight workers.
@@ -103,12 +164,14 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		if r.notes, err = r.svc.TemplateNotes(ctx); err != nil {
 			return err
 		}
+		r.services = services{at: map[netip.Addr]bool{}}
 		work := make(chan store.ReconcileTargetsRow)
 		var wg sync.WaitGroup
 		for range max(r.Workers, 1) {
 			wg.Go(func() {
 				for t := range work {
 					if err := r.one(ctx, t); err != nil {
+						r.services.failed()
 						slog.Error("an igloo could not be reconciled", "event", "reconcile.failed", "igloo_id", t.ID.String(), "error", err.Error())
 					}
 				}
@@ -119,6 +182,11 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		}
 		close(work)
 		wg.Wait()
+		if r.Data != nil {
+			if err := r.syncServices(ctx); err != nil {
+				slog.ErrorContext(ctx, "the iglu_services IPSet could not be updated", "event", "reconcile.ipset_failed", "error", err.Error())
+			}
+		}
 		r.updateNotices(ctx)
 		if err := r.svc.advanceRollouts(ctx); err != nil {
 			slog.ErrorContext(ctx, "patch rollouts could not be advanced", "event", "runtime.rollout_advance_failed", "error", err.Error())
@@ -191,7 +259,8 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 		if err == nil {
 			_, err = r.svc.Autosave(ctx, t.ID.String())
 		}
-		return err // the rest waits for the next pass, once it is running again
+		r.services.failed() // its data addresses are not gathered this pass
+		return err          // the rest waits for the next pass, once it is running again
 	}
 	ents, err := r.ents.For(ctx, t.OwnerID.String())
 	if err != nil {
@@ -257,6 +326,7 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 		}
 		for _, x := range reach {
 			want = append(want, network.Data(t.ID, x.Slug, x.To)...)
+			r.services.add(x.To)
 		}
 		for _, c := range changed {
 			if err := r.dataChanged(ctx, t, c); err != nil {

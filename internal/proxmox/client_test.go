@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -255,6 +256,40 @@ func TestFirewallRulesRoundTrip(t *testing.T) {
 	}
 	if err := c.DeleteFirewallRule(ctx, "pve1", 20001, 3); err != nil || deleted != "/api2/json/nodes/pve1/lxc/20001/firewall/rules/3" {
 		t.Errorf("deleted %q, %v", deleted, err)
+	}
+}
+
+func TestIPSetEntriesRoundTrip(t *testing.T) {
+	var posted url.Values
+	var paths []string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.EscapedPath())
+		switch r.Method {
+		case http.MethodGet:
+			_, _ = io.WriteString(w, `{"data":[{"cidr":"10.20.1.5","comment":"iglu:data","nomatch":0}]}`)
+		case http.MethodPost:
+			_ = r.ParseForm()
+			posted = r.PostForm
+			_, _ = io.WriteString(w, `{"data":null}`)
+		default:
+			_, _ = io.WriteString(w, `{"data":null}`)
+		}
+	})
+	ctx := context.Background()
+	got, err := c.IPSet(ctx, "iglu_services")
+	if err != nil || len(got) != 1 || got[0] != (IPSetEntry{CIDR: "10.20.1.5", Comment: "iglu:data"}) {
+		t.Fatalf("entries = %+v, %v", got, err)
+	}
+	if err := c.AddToIPSet(ctx, "iglu_services", IPSetEntry{CIDR: "10.20.1.6", Comment: "iglu:data"}); err != nil || posted.Get("cidr") != "10.20.1.6" || posted.Get("comment") != "iglu:data" {
+		t.Errorf("posted %v, %v", posted, err)
+	}
+	if err := c.DeleteFromIPSet(ctx, "iglu_services", "10.20.1.5"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"GET /api2/json/cluster/firewall/ipset/iglu_services", "POST /api2/json/cluster/firewall/ipset/iglu_services",
+		"DELETE /api2/json/cluster/firewall/ipset/iglu_services/10.20.1.5"}
+	if !slices.Equal(paths, want) {
+		t.Errorf("paths %q", paths)
 	}
 }
 

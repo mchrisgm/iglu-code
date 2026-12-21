@@ -124,3 +124,10 @@ attachment as an error with the reason. When access ends (detached, expired,
 a rule or condition gone, outside its hours, or the source disabled) the
 rule goes within a minute and the owner is told. Connections already open
 are ended through `iglu-hostd` once it is installed on the nodes.
+
+Sources reached over HTTPS (Snowflake, Databricks, Azure storage, HTTPS
+APIs) open no firewall rule: the igloo's egress proxy allows their hosts in
+every network mode, and lets them answer with an internal address only inside
+the data networks. Iglu also keeps its own entries of the cluster IPSet
+`iglu_services`, which the igloo gateway forwards to: create the IPSet once
+(see the network guide) and leave entries marked `iglu:data` to Iglu.

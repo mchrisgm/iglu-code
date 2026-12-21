@@ -402,7 +402,8 @@ func (d dataRules) For(context.Context, string) (map[string]entitlements.Field, 
 		return nil, nil
 	}
 	return map[string]entitlements.Field{"data.data_access": {Steps: []entitlements.Step{{Layer: entitlements.LayerGrant, Policy: "Data",
-		Value: json.RawMessage(`[{"source": "slug:warehouse", "mode": "read", "auth_mode": "user_password"}]`)}}}}, nil
+		Value: json.RawMessage(`[{"source": "slug:warehouse", "mode": "read", "auth_mode": "user_password"},
+			{"source": "slug:prices", "mode": "read", "auth_mode": "anonymous"}]`)}}}}, nil
 }
 
 func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *testing.T) {
@@ -418,6 +419,15 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 		t.Fatal(err)
 	}
 	if _, err := access.Attach(ctx, id.String(), src, datasources.Use{Mode: "read", AuthMode: "user_password"}); err != nil {
+		t.Fatal(err)
+	}
+	prices, err := catalog.Create(ctx, "prices", datasources.Draft{Name: "Prices", Type: "http_api", Environment: "uat", Classification: "internal",
+		Owners: []string{f.owner}, Config: datasources.Config{BaseURLs: []string{"https://prices.firm.example/v1", "https://ticks.firm.example:8443/"}, AuthStyle: "none"},
+		AuthModes: []string{"anonymous"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := access.Attach(ctx, id.String(), prices, datasources.Use{Mode: "read", AuthMode: "anonymous"}); err != nil {
 		t.Fatal(err)
 	}
 	on := true
@@ -441,8 +451,19 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	if x := dataRule(); x == nil || x.Dest != "10.20.1.5" || x.Dport != "5432" || x.Type != "out" {
 		t.Fatalf("the data rule %+v", x)
 	}
+	// An HTTPS API goes through the egress proxy, not the firewall.
+	if hosts, err := r.Data.Checker.Proxied(ctx, id.String()); err != nil || !slices.Equal(hosts, []string{"prices.firm.example", "ticks.firm.example:8443"}) {
+		t.Errorf("proxied %v %v", hosts, err)
+	}
 	if got := f.fixes(t, id); slices.Contains(got, "firewall") || slices.Contains(got, "data") {
 		t.Errorf("opening attached data is not drift: %v", got)
+	}
+	// The gateway forwards to the address; an entry added by hand stays.
+	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 1 || set[0] != (proxmox.IPSetEntry{CIDR: "10.20.1.5", Comment: "iglu:data"}) {
+		t.Errorf("iglu_services %+v", set)
+	}
+	if err := f.fake.AddToIPSet(ctx, ServicesIPSet, proxmox.IPSetEntry{CIDR: "10.30.0.0/24", Comment: "by hand"}); err != nil {
+		t.Fatal(err)
 	}
 
 	on = false // the rule behind the attachment is gone
@@ -452,6 +473,12 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	if x := dataRule(); x != nil {
 		t.Errorf("the rule stayed: %+v", x)
 	}
+	if hosts, err := r.Data.Checker.Proxied(ctx, id.String()); err != nil || len(hosts) != 0 {
+		t.Errorf("proxied after %v %v", hosts, err)
+	}
+	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 1 || set[0].CIDR != "10.30.0.0/24" {
+		t.Errorf("iglu_services after %+v", set)
+	}
 	if len(flushed) != 1 || flushed[0].Target != "10.20.1.5" || flushed[0].Port != 5432 || flushed[0].Protocol != "tcp" {
 		t.Errorf("flows ended %+v", flushed)
 	}
@@ -459,7 +486,7 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 		t.Errorf("fixes %v", got)
 	}
 	at, err := access.Attachments(ctx, id.String())
-	if err != nil || len(at) != 1 || at[0].Status != "expired" {
+	if err != nil || len(at) != 2 || at[0].Status != "expired" || at[1].Status != "expired" {
 		t.Errorf("attachment %+v %v", at, err)
 	}
 }

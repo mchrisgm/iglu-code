@@ -607,6 +607,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	var iglooRecords *igloos.Service
 	var liveConsole *live.Sampler
 	dataCatalog, dataAccess := datasources.NewCatalog(pool, dataNetworks(config)), datasources.NewAccess(pool)
+	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode}
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
 	startIgloos := func() {}
@@ -675,7 +676,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 		usage := &egress.Usage{}
-		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents), Denied: egress.AuditDenied(auditLog), Usage: usage,
+		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents, dataCheck.Proxied), Denied: egress.AuditDenied(auditLog), Usage: usage,
 			Decided:  egress.DecisionLog(api.NewLogger(egressLogs), egressLogRate),
 			MaxConns: cfg.egressMaxConns, BytesPerSecond: cfg.egressBytesPerSecond}
 		flushUsage := usage.Flush(egress.WriteUsage(store.New(pool)))
@@ -705,8 +706,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		// Running igloos follow their settings and their owners' entitlements
 		// (spec §12.5): every minute, and at once when entitlements change.
 		reconciler := igloos.NewReconciler(iglooRecords, iglooNet, ents, notices)
-		reconciler.Data = &datasources.Delivery{Checker: &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode},
-			Allowed: dataNetworks(config)}
+		reconciler.Data = &datasources.Delivery{Checker: dataCheck, Allowed: dataNetworks(config)}
 		if cfg.mock {
 			reconciler.Data.Resolve = mockResolve
 		}

@@ -103,7 +103,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.refuse(ctx, w, ig, host, port, reason)
 		return
 	}
-	addrs, reason := p.publicAddrs(ctx, host)
+	addrs, reason := p.publicAddrs(ctx, ig.Rules, host, port)
 	if reason != "" {
 		p.refuse(ctx, w, ig, host, port, reason)
 		return
@@ -132,8 +132,9 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // publicAddrs resolves host and refuses it when any answer is not a public
-// address, so that no name (or rebinding trick) leads into the firm.
-func (p *Proxy) publicAddrs(ctx context.Context, host string) ([]netip.Addr, string) {
+// address, so that no name (or rebinding trick) leads into the firm. An
+// attached data source's target may answer inside the data networks.
+func (p *Proxy) publicAddrs(ctx context.Context, rules Rules, host string, port int) ([]netip.Addr, string) {
 	resolve := p.Resolve
 	if resolve == nil {
 		resolve = func(ctx context.Context, host string) ([]netip.Addr, error) {
@@ -145,8 +146,7 @@ func (p *Proxy) publicAddrs(ctx context.Context, host string) ([]netip.Addr, str
 		return nil, DenyUnresolved
 	}
 	for _, a := range addrs {
-		if !Public(a) {
-			// shortcut: attached HTTPS data sources (§8) are internal and will need an allowed set here.
+		if !Public(a) && !rules.internalAllowed(host, port, a) {
 			return nil, DenyInternal
 		}
 	}

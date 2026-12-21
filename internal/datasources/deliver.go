@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -167,4 +168,38 @@ func (a *Access) setStatus(ctx context.Context, iglooID, sourceID, status, reaso
 		return fmt.Errorf("datasources: attachment status: %w", err)
 	}
 	return nil
+}
+
+// Proxied lists the HTTPS targets of the igloo's attached sources as egress
+// allowlist entries: the host, with its port when that is not 443. It goes
+// by the status the reconcile loop last recorded, so an attachment that
+// ended stops working within a pass.
+func (c *Checker) Proxied(ctx context.Context, iglooID string) ([]string, error) {
+	attached, err := c.Access.Attachments(ctx, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, at := range attached {
+		if at.Status != "attached" {
+			continue
+		}
+		src, err := c.Catalog.Get(ctx, at.Source)
+		if errors.Is(err, errNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, t := range src.Targets {
+			switch {
+			case !src.Enabled || !t.Proxied:
+			case t.Port == 443:
+				out = append(out, t.Host)
+			default:
+				out = append(out, net.JoinHostPort(t.Host, strconv.Itoa(t.Port)))
+			}
+		}
+	}
+	return out, nil
 }

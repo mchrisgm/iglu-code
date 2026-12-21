@@ -6012,6 +6012,18 @@ reporting and activity; 6j the admin pages.
   entries (`cidr`, `comment`, `nomatch`), POST adds `cidr` (with
   `comment`), and DELETE `/cluster/firewall/ipset/{name}/{cidr}` removes one
   (checked against the PVE API schema as published in the `pve` crate).
+- **6f2, HTTPS sources go through the egress proxy.** The proxy's lookup adds
+  the HTTPS targets (Snowflake, Databricks, Azure storage, HTTPS APIs) of the
+  igloo's attachments the reconcile loop last saw as attached, allowed in
+  every network mode after the block list. Such a name may resolve to an
+  internal address only inside `DATA_ALLOWED_CIDRS`, and only for that host
+  and port; every other name still has to resolve to public addresses. Open
+  tunnels end at the next recheck (30 s) once the attachment ends.
+- **6f2, `iglu_services`.** After each pass Iglu makes its own entries in the
+  cluster IPSet (comment `iglu:data`, one plain address each) the addresses
+  attached data reaches, and leaves other entries alone. After a pass in which
+  an igloo failed or was autosaving it only adds, so a failure never cuts
+  another igloo off. The IPSet itself is still created by hand (D-162).
 
 ## D-408: Patch now (§12.7)
 
