@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -178,5 +179,70 @@ func TestOnceAnswersARepeatedKeyWithTheFirstAnswer(t *testing.T) {
 	}
 	if _, _, err := f.Once(ctx, f.owner, "k1", "start", "igloo-a", do); err != nil || calls != 4 {
 		t.Errorf("an expired key = %v after %d calls", err, calls)
+	}
+}
+
+// Two starts of one waiting igloo at once (two instances' queue workers, or a
+// double click) start it once and leave no wait on it.
+func TestTwoStartsAtOnceLeaveNoWaitOnTheStartedIgloo(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id := f.built(t, &dialled{})
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	if _, err := f.Stop(ctx, id.String(), by); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	// Room for exactly one of 4 cores, and the igloo waits for it.
+	f.exec(t, `WITH g AS (INSERT INTO groups (name) VALUES ('Technology') RETURNING id),
+		q AS (INSERT INTO group_quotas (group_id, running_cores) SELECT id, 4 FROM g)
+		UPDATE igloos SET billing_group_id = g.id, settings_json = settings_json || '{"igloos.cores": 4}',
+			wait_action = 'start', wait_group_id = g.id, wait_since = now(), wait_until = now() + interval '30 minutes'
+		FROM g WHERE igloos.id = $1`, id)
+
+	// Holding the team's quota keeps both calls inside admission, each having
+	// read the igloo as stopped.
+	hold, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hold.Rollback(ctx) }()
+	if _, err := hold.Exec(ctx, `SELECT 1 FROM group_quotas FOR UPDATE`); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := f.Start(ctx, id.String(), by)
+			done <- err
+		}()
+	}
+	for blocked, until := 0, time.Now().Add(10*time.Second); blocked < 2; {
+		if time.Now().After(until) {
+			t.Fatalf("%d of 2 starts are held", blocked)
+		}
+		time.Sleep(10 * time.Millisecond)
+		if _, err := hold.Exec(ctx, `SELECT pg_stat_clear_snapshot()`); err != nil {
+			t.Fatal(err)
+		}
+		if err := hold.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&blocked); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := hold.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := <-done; err != nil {
+			t.Errorf("start = %v", err)
+		}
+	}
+	f.actions.Wait()
+	ig, _ := f.Get(ctx, id.String())
+	if ig.Status != "running" || ig.WaitAction.Valid {
+		t.Errorf("after two starts: %s, waiting to %q", ig.Status, ig.WaitAction.String)
+	}
+	if n := f.audits(t, "igloo.start", audit.Success); n != 1 {
+		t.Errorf("%d starts", n)
 	}
 }

@@ -205,6 +205,11 @@ SELECT * FROM igloos WHERE id = @id;
 -- A person's igloos, newest first.
 SELECT * FROM igloos WHERE owner_id = @owner_id ORDER BY created_at DESC, id;
 
+-- name: LockIglooStatus :one
+-- An action holds the igloo's row from before admission, so two calls at once
+-- cannot both act on the status they read (spec §12.9 "No races").
+SELECT status FROM igloos WHERE id = @id FOR NO KEY UPDATE;
+
 -- name: BeginIglooAction :one
 -- Moves an igloo into an action's transitional status, unless its status is
 -- not the one the action starts from. The status is the igloo's lock: one

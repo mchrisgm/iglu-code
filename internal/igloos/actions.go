@@ -304,6 +304,14 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 	waited := false
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		// The row first, then admission's quota and node locks: a second call
+		// waits here rather than counting this igloo and queueing it.
+		now, err := q.LockIglooStatus(ctx, ig.ID)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && now != was {
+			return &Busy{Status: was}
+		} else if err != nil {
+			return err
+		}
 		// Starting or resuming takes from the team's pools and the cluster, and
 		// so does a restore that starts an igloo that was not running.
 		if a.done == "running" || a.done == "starting" && was != "running" {

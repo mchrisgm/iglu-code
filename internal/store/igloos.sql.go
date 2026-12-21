@@ -1231,6 +1231,19 @@ func (q *Queries) LockIglooForGit(ctx context.Context, iglooID pgtype.UUID) erro
 	return err
 }
 
+const lockIglooStatus = `-- name: LockIglooStatus :one
+SELECT status FROM igloos WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// An action holds the igloo's row from before admission, so two calls at once
+// cannot both act on the status they read (spec §12.9 "No races").
+func (q *Queries) LockIglooStatus(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, lockIglooStatus, id)
+	var status string
+	err := row.Scan(&status)
+	return status, err
+}
+
 const lockOwnerIgloos = `-- name: LockOwnerIgloos :exec
 SELECT pg_advisory_xact_lock(hashtextextended('igloos.create:' || $1::text, 0))
 `
