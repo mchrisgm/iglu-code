@@ -36,7 +36,7 @@ export function applyDelta(snap: Snapshot, d: Delta): Snapshot {
   return { sampledAt: d.sampledAt, header: { ...snap.header, ...d.header }, igloos, history }
 }
 
-export type SortKey = 'status' | 'name' | 'owner' | 'kind' | 'template' | 'node' | 'uptime' | 'idle' | 'cpu' | 'memory' | 'netIn' | 'netOut' | 'disk'
+export type SortKey = 'status' | 'name' | 'owner' | 'kind' | 'apps' | 'template' | 'node' | 'uptime' | 'idle' | 'cpu' | 'memory' | 'netIn' | 'netOut' | 'disk' | 'gpus' | 'sessions' | 'data' | 'sites'
 
 export type Filters = {
   q: string
@@ -47,9 +47,10 @@ export type Filters = {
   node: string
   hot: boolean // CPU above 80%
   idle: boolean // idle for more than two hours
+  firm: boolean // hosts a site the whole firm can open
 }
 
-export const noFilters: Filters = { q: '', status: '', group: '', owner: '', template: '', node: '', hot: false, idle: false }
+export const noFilters: Filters = { q: '', status: '', group: '', owner: '', template: '', node: '', hot: false, idle: false, firm: false }
 
 const templateOf = (ig: LiveIgloo) => (ig.template ? `${ig.template} ${ig.version}` : '')
 
@@ -65,13 +66,20 @@ export function filterIgloos(igloos: LiveIgloo[], f: Filters): LiveIgloo[] {
       (!f.node || ig.node === f.node) &&
       (!f.hot || (ig.cpu ?? 0) > 0.8) &&
       (!f.idle || (ig.status === 'running' && ig.idle > 2 * 3600)) &&
-      (!q || [ig.name, ig.owner, ig.ip, templateOf(ig), ig.node].some((v) => v.toLowerCase().includes(q))),
+      (!f.firm || ig.sites.some((s) => s.exposure === 'firm')) &&
+      (!q || [ig.name, ig.owner, ig.ip, templateOf(ig), ig.node, ...ig.apps, ...ig.sites.map((s) => s.name)].some((v) => v.toLowerCase().includes(q))),
   )
 }
 
 /** Sorted copy; missing values (a stopped igloo's CPU) always last. */
 export function sortIgloos(igloos: LiveIgloo[], key: SortKey, descending: boolean): LiveIgloo[] {
-  const value = (ig: LiveIgloo): string | number | null => (key === 'template' ? templateOf(ig) : (ig[key] ?? null))
+  const value = (ig: LiveIgloo): string | number | null => {
+    if (key === 'template') return templateOf(ig)
+    if (key === 'apps') return ig.apps.join(', ')
+    if (key === 'sessions' || key === 'sites') return ig[key].length
+    if (key === 'data') return ig.dataSources.length
+    return ig[key] ?? null
+  }
   return [...igloos].sort((a, b) => {
     const x = value(a)
     const y = value(b)
@@ -118,6 +126,21 @@ export const memoryText = (ig: LiveIgloo) => (ig.memory == null ? '–' : ig.mem
 export const netText = (n: number | null | undefined) => (n == null ? '–' : rateText(n))
 export const diskText = (ig: LiveIgloo) => (ig.disk == null ? '–' : percentText(ig.disk))
 
+/** Who is in the igloo and in which apps: "Bob Brown in vscode, jupyter". */
+export function sessionText(ig: LiveIgloo): string {
+  const apps = new Map<string, string[]>()
+  for (const s of ig.sessions) apps.set(s.user, [...(apps.get(s.user) ?? []), s.app])
+  return [...apps].map(([user, list]) => `${user} in ${list.join(', ')}`).join('; ')
+}
+
+const flagNames = { quarantined: 'Quarantined', legalHold: 'Legal hold', updateAvailable: 'Update available', templateBlocked: 'Blocked template', setupFailed: 'Setup failed' } as const
+
+/** The flags a row shows beside its name, worst first (spec §19.5). */
+export function flags(ig: LiveIgloo): { label: string; tone: 'danger' | 'neutral' | 'info' }[] {
+  const tones = { quarantined: 'danger', templateBlocked: 'danger', setupFailed: 'danger', legalHold: 'neutral', updateAvailable: 'info' } as const
+  return (Object.keys(tones) as (keyof typeof tones)[]).filter((k) => ig[k]).map((k) => ({ label: flagNames[k], tone: tones[k] }))
+}
+
 /** The points of a sparkline in a width × height box, oldest on the left; empty under two samples. */
 export function sparkline(values: number[] | null | undefined, max: number, width: number, height: number): string {
   if (!values || values.length < 2 || max <= 0) return ''
@@ -154,9 +177,10 @@ const share = (v: number | null | undefined) => (v == null ? null : Math.round(v
 
 export const columns: Column[] = [
   { key: 'status', label: 'Status', width: '8rem', min: 8, csv: [['Status', (ig) => liveStatus(ig.status)]] },
-  { key: 'name', label: 'Name', width: 'minmax(10rem, 1.4fr)', min: 10, csv: [['Name', (ig) => ig.name], ['Quarantined', (ig) => (ig.quarantined ? 'yes' : 'no')], ['Legal hold', (ig) => (ig.legalHold ? 'yes' : 'no')]] },
+  { key: 'name', label: 'Name', width: 'minmax(16rem, 1.6fr)', min: 16, csv: [['Name', (ig) => ig.name], ...(['quarantined', 'legalHold', 'updateAvailable', 'templateBlocked', 'setupFailed'] as const).map((k): CSVField => [flagNames[k], (ig) => (ig[k] ? 'yes' : 'no')])] },
   { key: 'owner', label: 'Owner', width: 'minmax(9rem, 1fr)', min: 9, csv: [['Owner', (ig) => ig.owner], ['Primary group', primaryGroup], ['Groups', (ig) => ig.groups.map((g) => g.name).join('; ')]] },
   { key: 'kind', label: 'Kind', width: '6rem', min: 6, csv: [['Kind', (ig) => kindText(ig.kind)]] },
+  { key: 'apps', label: 'Apps', width: 'minmax(7rem, 1fr)', min: 7, csv: [['Apps', (ig) => ig.apps.join('; ')]] },
   { key: 'template', label: 'Template', width: 'minmax(7rem, 1fr)', min: 7, csv: [['Template', (ig) => ig.template], ['Version', (ig) => ig.version]] },
   { key: 'node', label: 'Node', width: 'minmax(8rem, 1fr)', min: 8, csv: [['Node', (ig) => ig.node], ['IP', (ig) => ig.ip]] },
   { key: 'uptime', label: 'Up for', numeric: true, width: '5.5rem', min: 5.5, csv: [['Up for (s)', (ig) => (ig.status === 'running' ? ig.uptime : null)]] },
@@ -166,6 +190,10 @@ export const columns: Column[] = [
   { key: 'netIn', label: 'Net in', numeric: true, width: '6rem', min: 6, csv: [['Net in (bytes/s)', (ig) => (ig.netIn == null ? null : Math.round(ig.netIn))]] },
   { key: 'netOut', label: 'Net out', numeric: true, width: '6rem', min: 6, csv: [['Net out (bytes/s)', (ig) => (ig.netOut == null ? null : Math.round(ig.netOut))]] },
   { key: 'disk', label: 'Disk', numeric: true, width: '4.5rem', min: 4.5, csv: [['Disk (%)', (ig) => share(ig.disk)]] },
+  { key: 'gpus', label: 'GPUs', numeric: true, width: '4.5rem', min: 4.5, csv: [['GPUs', (ig) => ig.gpus]] },
+  { key: 'sessions', label: 'Sessions', width: 'minmax(9rem, 1fr)', min: 9, csv: [['Sessions', (ig) => ig.sessions.length], ['In the igloo', sessionText]] },
+  { key: 'data', label: 'Data', width: 'minmax(8rem, 1fr)', min: 8, csv: [['Data sources', (ig) => ig.dataSources.map((d) => (d.prod ? `${d.name} (PROD)` : d.name)).join('; ')]] },
+  { key: 'sites', label: 'Sites', width: 'minmax(10rem, 1.2fr)', min: 10, csv: [['Sites', (ig) => ig.sites.map((s) => `${s.name} (${s.exposure}, ${s.state})`).join('; ')]] },
 ]
 
 /** Columns that cannot be hidden: a row needs its name. */
@@ -214,7 +242,7 @@ export function parseViews(raw: string | null): View[] {
     const key = sortKeys.has(v.sort?.key) ? (v.sort.key as SortKey) : 'name'
     out.push({
       name: v.name.trim().slice(0, 60),
-      filters: { q: str(f.q), status: str(f.status), group: str(f.group), owner: str(f.owner), template: str(f.template), node: str(f.node), hot: f.hot === true, idle: f.idle === true },
+      filters: { q: str(f.q), status: str(f.status), group: str(f.group), owner: str(f.owner), template: str(f.template), node: str(f.node), hot: f.hot === true, idle: f.idle === true, firm: f.firm === true },
       sort: { key, descending: v.sort?.descending === true },
       hidden: Array.isArray(v.hidden) ? v.hidden.filter((k: unknown): k is SortKey => typeof k === 'string' && sortKeys.has(k) && !fixedColumns.includes(k as SortKey)) : [],
     })

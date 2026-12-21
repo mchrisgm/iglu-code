@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { applyDelta, columns, csvField, durationText, eventText, filterIgloos, groups, historyLength, noFilters, parseViews, sortIgloos, sparkline, toCSV, windowed, withView, type LiveIgloo, type Snapshot } from './liveView'
+import { applyDelta, columns, csvField, durationText, eventText, filterIgloos, flags, groups, historyLength, noFilters, parseViews, sessionText, sortIgloos, sparkline, toCSV, windowed, withView, type LiveIgloo, type Snapshot } from './liveView'
 
 const igloo = (over: Partial<LiveIgloo>): LiveIgloo => ({
   id: 'a', name: 'alpha', status: 'running', kind: 'lxc', owner: 'Alice Adams', ownerId: 'u1', groups: [], template: 'python', version: '1',
   node: 'pve1', ip: '10.0.0.2', uptime: 60, idle: 0, cpu: 0.1, memory: 100, memoryMax: 400, netIn: null, netOut: null, disk: 0.2,
+  apps: [], gpus: 0, dataSources: [], sites: [], sessions: [], updateAvailable: false, templateBlocked: false, setupFailed: false,
   quarantined: false, legalHold: false, ...over,
 })
 
@@ -108,9 +109,9 @@ describe('CSV', () => {
     const shown = columns.filter((c) => ['name', 'owner', 'cpu'].includes(c.key))
     const csv = toCSV([igloo({ cpu: 0.256, groups: [{ id: 'g1', name: 'Rates' }, { id: 'g2', name: 'Quants' }] }), igloo({ id: 'b', name: 'beta', status: 'stopped', cpu: null })], shown)
     expect(csv.split('\r\n')).toEqual([
-      'Name,Quarantined,Legal hold,Owner,Primary group,Groups,CPU (%)',
-      'alpha,no,no,Alice Adams,Rates,Rates; Quants,25.6',
-      'beta,no,no,Alice Adams,,,',
+      'Name,Quarantined,Legal hold,Update available,Blocked template,Setup failed,Owner,Primary group,Groups,CPU (%)',
+      'alpha,no,no,no,no,no,Alice Adams,Rates,Rates; Quants,25.6',
+      'beta,no,no,no,no,no,Alice Adams,,,',
       '',
     ])
   })
@@ -136,5 +137,25 @@ describe('saved views', () => {
     const a = { name: 'A', filters: noFilters, sort: { key: 'name' as const, descending: false }, hidden: [] }
     const b = { ...a, name: 'B' }
     expect(withView([a, b], { ...b, hidden: ['kind'] }).map((v) => [v.name, v.hidden])).toEqual([['B', ['kind']], ['A', []]])
+  })
+})
+
+describe('sessions, sites and flags', () => {
+  const site = (exposure: 'private' | 'iglu_users' | 'firm', name = 'app') => ({ id: name, name, exposure, state: 'live', address: '' })
+  it('filters to igloos with a firm-wide site and finds sites and apps by search', () => {
+    const rows = [igloo({ id: 'a', sites: [site('firm', 'riskapp')], apps: ['vscode'] }), igloo({ id: 'b', name: 'beta', sites: [site('iglu_users')], apps: ['jupyter'] })]
+    expect(filterIgloos(rows, { ...noFilters, firm: true }).map((ig) => ig.id)).toEqual(['a'])
+    expect(filterIgloos(rows, { ...noFilters, q: 'riskapp' }).map((ig) => ig.id)).toEqual(['a'])
+    expect(filterIgloos(rows, { ...noFilters, q: 'jupyter' }).map((ig) => ig.id)).toEqual(['b'])
+  })
+  it('sorts by how many sessions an igloo has', () => {
+    const s = { kind: 'browser' as const, userId: 'u1', user: 'Alice Adams', since: '2026-12-21T10:00:00Z' }
+    const rows = [igloo({ id: 'a', sessions: [] }), igloo({ id: 'b', name: 'beta', sessions: [{ ...s, app: 'vscode' }, { ...s, app: 'jupyter' }] })]
+    expect(sortIgloos(rows, 'sessions', true).map((ig) => ig.id)).toEqual(['b', 'a'])
+    expect(sessionText(rows[1])).toBe('Alice Adams in vscode, jupyter')
+  })
+  it('lists flags worst first and keeps saved views’ firm filter', () => {
+    expect(flags(igloo({ updateAvailable: true, quarantined: true, setupFailed: true })).map((f) => f.label)).toEqual(['Quarantined', 'Setup failed', 'Update available'])
+    expect(parseViews(JSON.stringify([{ name: 'firm', filters: { firm: true } }]))[0].filters.firm).toBe(true)
   })
 })

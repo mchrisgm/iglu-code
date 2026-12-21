@@ -17,7 +17,20 @@ SELECT i.id, i.name, i.status, i.workspace_kind, i.template_id, i.template_versi
                  FROM member_groups_of(i.owner_id) AS mg(id)
                  JOIN groups g ON g.id = mg.id AND NOT g.is_builtin
                  LEFT JOIN group_members m ON m.group_id = g.id AND m.user_id = i.owner_id),
-                '{}')::text[] AS group_names
+                '{}')::text[] AS group_names,
+       -- The columns that came with later rows (26g): apps, GPUs, data
+       -- sources (PROD shown red), live sites, and the template and setup flags.
+       i.apps_json, coalesce((i.gpu_json->>'count')::int, 0)::int AS gpus,
+       coalesce((SELECT json_agg(json_build_object('slug', d.slug, 'name', d.name, 'prod', d.environment = 'prod') ORDER BY d.name)
+                 FROM data_attachments a JOIN data_sources d ON d.id = a.source_id WHERE a.igloo_id = i.id), '[]')::jsonb AS data_sources,
+       coalesce((SELECT json_agg(json_build_object('id', s.id, 'name', s.name, 'exposure', s.exposure, 'state', s.state) ORDER BY s.name)
+                 FROM sites s WHERE s.igloo_id = i.id AND s.ended_at IS NULL), '[]')::jsonb AS sites,
+       EXISTS (SELECT 1 FROM templates mine JOIN templates n ON n.id = mine.id AND n.status = 'current' AND n.built_at > mine.built_at
+               WHERE mine.id = i.template_id AND mine.version = i.template_version)::bool AS update_available,
+       EXISTS (SELECT 1 FROM templates t WHERE t.id = i.template_id AND t.version = i.template_version AND t.status = 'blocked')::bool AS template_blocked,
+       -- Setup failed: the igloo's latest clone ended in failure.
+       coalesce((SELECT e.kind = 'clone.failed' FROM igloo_events e WHERE e.igloo_id = i.id AND e.kind IN ('clone.done', 'clone.failed')
+                 ORDER BY e.ts DESC, e.id DESC LIMIT 1), false)::bool AS setup_failed
 FROM igloos i
 JOIN users u ON u.id = i.owner_id
 ORDER BY i.name, i.id;
@@ -35,3 +48,19 @@ WHERE @everywhere::bool OR u.cost_centre = ANY(@cost_centres::text[])
 -- Successful sign-ins since a time, for the live console's header.
 SELECT count(*)::int FROM audit_events
 WHERE action IN ('auth.login', 'auth.break_glass') AND outcome = 'success' AND ts >= @since::timestamptz;
+
+-- name: LiveIglooData :many
+SELECT d.slug, d.name, (d.environment = 'prod')::bool AS prod, a.mode,
+       coalesce((SELECT sum(u.connections) FROM data_usage u
+                 WHERE u.igloo_id = a.igloo_id AND u.source_id = a.source_id AND u.hour >= @since), 0)::bigint AS connections
+FROM data_attachments a JOIN data_sources d ON d.id = a.source_id
+WHERE a.igloo_id = @igloo_id
+ORDER BY d.name;
+
+-- name: LiveIglooSites :many
+SELECT s.id, s.name, s.exposure, s.state,
+       coalesce(sum(h.requests), 0)::bigint AS requests, coalesce(sum(h.errors), 0)::bigint AS errors
+FROM sites s LEFT JOIN site_request_hours h ON h.site_id = s.id AND h.hour >= @since
+WHERE s.igloo_id = @igloo_id AND s.ended_at IS NULL
+GROUP BY s.id
+ORDER BY s.name;

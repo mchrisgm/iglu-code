@@ -90,10 +90,16 @@ type watched struct {
 	active func()
 	closed chan struct{}
 	once   sync.Once
+	gone   func() // forgets the socket once it closes; may be nil
 }
 
 func (c *watched) Close() error {
-	c.once.Do(func() { close(c.closed) })
+	c.once.Do(func() {
+		close(c.closed)
+		if c.gone != nil {
+			c.gone()
+		}
+	})
 	return c.Conn.Close()
 }
 
@@ -135,6 +141,7 @@ type hijackWatch struct {
 	active func()
 	still  func() bool // whether the cookie still lets the browser in
 	every  time.Duration
+	open   func(c *watched) (gone func()) // records the open socket; may be nil
 }
 
 func (w hijackWatch) Hijack() (net.Conn, *bufio.ReadWriter, error) {
@@ -143,6 +150,9 @@ func (w hijackWatch) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 		return nil, nil, err
 	}
 	wc := &watched{Conn: c, active: w.active, closed: make(chan struct{})}
+	if w.open != nil {
+		wc.gone = w.open(wc)
+	}
 	go wc.keepChecking(w.every, w.still)
 	return wc, brw, nil
 }

@@ -155,3 +155,10 @@ func diff(before, after []byte) (added, changed, removed int) {
 	}
 	return added, changed, len(old)
 }
+
+// Tail is a site's last n requests this instance saw, newest first, for the
+// live console drawer (spec §19.5).
+func (s *Service) Tail(site pgtype.UUID, n int) []Request {
+	t := s.logs.tail(site)
+	return t[:min(n, len(t))]
+}

@@ -9363,3 +9363,22 @@ Checked against the REST references (stored copies of December 2026):
   The audit log keeps both, pseudonymised. `approver_id` is part of the decisions' key,
   so it cannot become NULL the way `decided_by` columns do elsewhere.
 - Subject access exports and My data show the person's requests and decisions.
+
+## D-508: Live console sessions, data and site counts (§19.5)
+
+- Browser sessions are the workspace WebSockets open on this Iglu instance, one per igloo
+  and app since its earliest socket. Only the owner's cookie opens a workspace, so the
+  person shown is the owner. Two tabs on the same app read as one session.
+  `shortcut:` in `workspace.OpenSessions`; tell tabs apart once the console kills sessions.
+- "Live connection counts" for data sources are the broker's connections counted this
+  hour (`data_usage`), and site rates are this hour's requests and errors (≥ 500) from
+  `site_request_hours`. Both are hourly rows already kept for metering; a per-second
+  count would need a new counter for a number that changes slowly.
+- The access-log tail in the drawer is the last 20 requests from the edge's in-memory log
+  (paths only), and needs `ops.logs.read`, as the Edge log source does. The rest of the
+  drawer needs `ops.live.view` for the owner (`GET /api/admin/igloos/{id}/live`).
+- Site chips open the site's address with the admin's own viewer rights; "Inspect as
+  admin" and "Revoke" in the drawer reuse Admin → Hosting's dialogs and endpoints. Legal
+  hold reuses the Operations endpoints, so removing one still waits for a second admin.
+- Jobs, SSH/tunnel/desktop/collaboration sessions, alerts, GPU utilisation and support
+  access wait for their features (#322).

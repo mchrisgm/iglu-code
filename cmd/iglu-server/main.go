@@ -44,6 +44,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/github"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
+	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/internalapi"
@@ -468,7 +469,7 @@ func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api
 // liveSampler reads what the live operations console shows (spec §19.5):
 // containers from Proxmox, igloos and sign-ins from the database, workers
 // and egress denials from this process's memory.
-func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor) *live.Sampler {
+func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor, siteAddress func(string) string, open func() []workspace.OpenSession) *live.Sampler {
 	return live.NewSampler(live.Sources{
 		Resources: pve.Resources,
 		Workers: func() []live.Worker {
@@ -480,6 +481,14 @@ func liveSampler(pool *pgxpool.Pool, pve proxmox.API, monitor *workers.Monitor) 
 			return out
 		},
 		EgressDenies: func() float64 { return metrics.Sum(metrics.EgressRequests, "decision", "deny") },
+		SiteAddress:  siteAddress,
+		Sessions: func() map[string][]live.Session {
+			by := map[string][]live.Session{}
+			for _, o := range open() {
+				by[o.IglooID] = append(by[o.IglooID], live.Session{Kind: "browser", App: o.App, Since: o.Since})
+			}
+			return by
+		},
 	}.WithDatabase(store.New(pool)))
 }
 
@@ -701,6 +710,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	var iglooRecords *igloos.Service
 	var dataBroker *datasources.Broker // the igloos' data broker, once they are set up
 	var liveConsole *live.Sampler
+	// sites and workspaces are made further down; the console asks them for
+	// addresses and sessions only once the HTTP server, started after, serves it.
+	var sites *hosting.Service
+	var workspaces *workspace.Service
 	dataCatalog, dataAccess := datasources.NewCatalog(pool, dataNetworks(config)), datasources.NewAccess(pool)
 	tutorialProgress := learning.NewProgress(pool)
 	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode, Passed: tutorialProgress.PassedNow(ents)}
@@ -740,7 +753,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
 		iglooRecords.BaseURL = cfg.baseURL
-		liveConsole = liveSampler(pool, pve, monitor)
+		liveConsole = liveSampler(pool, pve, monitor, func(name string) string { return sites.Address(name) }, func() []workspace.OpenSession { return workspaces.OpenSessions() })
 		iglooRecords.Internal = iglooNet.Internal
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
@@ -1058,7 +1071,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		checks["entra"] = entraReady
 	}
 	checks["workers"] = monitor.Check
-	workspaces := workspace.New(pool, sessions, cfg.workspace)
+	workspaces = workspace.New(pool, sessions, cfg.workspace)
 	workspaces.Record = func(ctx context.Context, e audit.Event) {
 		if ip := api.ClientIP(ctx); ip.IsValid() {
 			e.Actor.IP = ip.String()
@@ -1075,7 +1088,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return string(held["hosting.enabled"].Value) == "true"
 	}
-	sites := newSites(pool, cfg.keys, config, ents, auditLog, notices)
+	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices)
 	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor)
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime

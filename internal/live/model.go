@@ -36,9 +36,49 @@ type Igloo struct {
 	NetIn     *float64 `json:"netIn"`
 	NetOut    *float64 `json:"netOut"`
 	Disk      *float64 `json:"disk"`
+	// Apps are the workspace apps it runs; GPUs how many it has.
+	Apps []string `json:"apps"`
+	GPUs int      `json:"gpus"`
+	// DataSources are the data sources attached to it.
+	DataSources []DataSource `json:"dataSources"`
+	// Sites are the sites it hosts that have not ended.
+	Sites []Site `json:"sites"`
+	// Sessions are the people using it now.
+	Sessions []Session `json:"sessions"`
 	// Flags.
-	Quarantined bool `json:"quarantined"`
-	LegalHold   bool `json:"legalHold"`
+	Quarantined     bool `json:"quarantined"`
+	LegalHold       bool `json:"legalHold"`
+	UpdateAvailable bool `json:"updateAvailable"`
+	TemplateBlocked bool `json:"templateBlocked"`
+	SetupFailed     bool `json:"setupFailed"`
+}
+
+// DataSource is a data source attached to an igloo; Prod ones show red.
+type DataSource struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+	Prod bool   `json:"prod"`
+}
+
+// Site is a site an igloo hosts, for its chip: exposure icon, state dot and
+// name, opening Address (spec §19.5, §24).
+type Site struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Exposure string `json:"exposure"`
+	State    string `json:"state"`
+	Address  string `json:"address"`
+}
+
+// Session is someone using an igloo now: Kind is browser (the only kind Iglu
+// has until the SSH gateway, CLI tunnels, desktops and collaboration land),
+// App the workspace app, Since when the oldest of their connections opened.
+type Session struct {
+	Kind   string    `json:"kind"`
+	UserID string    `json:"userId"`
+	User   string    `json:"user"`
+	App    string    `json:"app"`
+	Since  time.Time `json:"since"`
 }
 
 // Group is one of an igloo owner's groups.

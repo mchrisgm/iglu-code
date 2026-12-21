@@ -2290,6 +2290,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/igloos/{id}/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The live console drawer's data attachments and hosted sites.
+         * @description Spec §19.5. Needs `ops.live.view` for the owner's part of the
+         *     organisation. Each attached data source carries the connections
+         *     the broker counted this hour; each live site its address, requests
+         *     and errors this hour. The last 20 requests the edge saw (paths
+         *     only, never query strings) come with `ops.logs.read`, as for the
+         *     Edge log source.
+         */
+        get: operations["getIglooLiveDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/{id}/workspace-logs": {
         parameters: {
             query?: never;
@@ -9053,8 +9078,89 @@ export interface components {
              * @description Share of the disk in use, 0 to 1.
              */
             disk: number | null;
+            /** @description The workspace apps it runs (spec §12.15). */
+            apps: string[];
+            /** @description How many GPUs it has. */
+            gpus: number;
+            /** @description The data sources attached to it (spec §8); PROD ones show red. */
+            dataSources: {
+                slug: string;
+                name: string;
+                prod: boolean;
+            }[];
+            /** @description The sites it hosts that have not ended (spec §24). */
+            sites: components["schemas"]["LiveSite"][];
+            /**
+             * @description The people using it now. Only browser sessions exist until the SSH
+             *     gateway, CLI tunnels, desktops and collaboration are built.
+             */
+            sessions: components["schemas"]["LiveSession"][];
             quarantined: boolean;
             legalHold: boolean;
+            /** @description A newer current version of its template exists (spec §12.7). */
+            updateAvailable: boolean;
+            /** @description Its template version is blocked (spec §12.8). */
+            templateBlocked: boolean;
+            /** @description Its latest repository clone failed. */
+            setupFailed: boolean;
+        };
+        LiveIglooDetail: {
+            data: components["schemas"]["LiveIglooData"][];
+            sites: components["schemas"]["LiveIglooSite"][];
+        };
+        LiveIglooData: {
+            slug: string;
+            name: string;
+            prod: boolean;
+            /** @description read or write. */
+            mode: string;
+            /**
+             * Format: int64
+             * @description Connections counted this hour.
+             */
+            connections: number;
+        };
+        LiveIglooSite: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            exposure: "private" | "iglu_users" | "firm";
+            state: string;
+            address: string;
+            /**
+             * Format: int64
+             * @description Requests this hour.
+             */
+            requests: number;
+            /**
+             * Format: int64
+             * @description Answers of 500 or more this hour.
+             */
+            errors: number;
+            /** @description The last 20 requests, newest first; only with ops.logs.read. */
+            recent?: components["schemas"]["SiteRequest"][];
+        };
+        /** @description A site's chip in the live console (spec §19.5). */
+        LiveSite: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            exposure: "private" | "iglu_users" | "firm";
+            state: string;
+            address: string;
+        };
+        /** @description Someone using an igloo now. */
+        LiveSession: {
+            /** @enum {string} */
+            kind: "browser";
+            /** Format: uuid */
+            userId: string;
+            user: string;
+            app: string;
+            /** Format: date-time */
+            since: string;
         };
         /** @description One sample, averaged over its period. Null where nothing was recorded. */
         GraphPoint: {
@@ -16106,6 +16212,31 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             502: components["responses"]["Error"];
+        };
+    };
+    getIglooLiveDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo's data and sites. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveIglooDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     streamWorkspaceLogs: {
