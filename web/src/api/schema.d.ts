@@ -3039,7 +3039,10 @@ export interface paths {
          *     credentials; other types are tested for TCP reachability. A direct
          *     target is tested only at an address inside the data networks, and one
          *     through the egress proxy only at a public address, checked on the
-         *     address dialled. Audited as `data_source.test`.
+         *     address dialled. With `sign_in`, Iglu also signs in with the service
+         *     account (Postgres, S3 with a signed HEAD bucket, HTTP APIs; other
+         *     types are reported as skipped); the credential never leaves the
+         *     server. Audited as `data_source.test`.
          */
         post: operations["testDataSource"];
         delete?: never;
@@ -7246,6 +7249,8 @@ export interface components {
             check: string;
             detail: string;
             latency_ms: number;
+            /** @description A check Iglu does not run for this type. */
+            skipped?: boolean;
         };
         DataAccessHolder: {
             person: components["schemas"]["PersonRef"];
@@ -12272,7 +12277,14 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Also sign in with the service account. */
+                    sign_in?: boolean;
+                };
+            };
+        };
         responses: {
             /** @description What the test found; a failed test is still a 200. */
             200: {

@@ -609,6 +609,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return access.Holders(ctx, roles.Permission(p))
 	}}.Once)
 	var iglooRecords *igloos.Service
+	var dataBroker *datasources.Broker // the igloos' data broker, once they are set up
 	var liveConsole *live.Sampler
 	dataCatalog, dataAccess := datasources.NewCatalog(pool, dataNetworks(config)), datasources.NewAccess(pool)
 	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode}
@@ -651,6 +652,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			iglooRecords.Data.Roles = mockRoles{}
 			iglooRecords.Data.AWS = mockAWS
 		}
+		dataBroker = iglooRecords.Data
 		var pvePool, storage string
 		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
 			return err
@@ -952,6 +954,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		DataSources:     dataCatalog,
 		DataAccess:      dataAccess,
 		DataCredentials: dataCreds,
+		DataBroker:      dataBroker,
 		CABundles:       packages.NewCABundles(pool),
 		SecretsCatalog:  secrets.NewCatalog(pool),
 		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),

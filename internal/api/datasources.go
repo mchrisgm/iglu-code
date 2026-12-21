@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
@@ -164,17 +165,44 @@ func (s *Server) TestDataSource(ctx context.Context, request TestDataSourceReque
 		}
 		roots.AppendCertsFromPEM([]byte(b.PEM))
 	}
-	got := s.dataSources.Prober(roots).Test(ctx, src)
+	prober := s.dataSources.Prober(roots)
+	got := prober.Test(ctx, src)
+	if request.Body != nil && request.Body.SignIn != nil && *request.Body.SignIn {
+		got = append(got, s.signIn(ctx, prober, src))
+	}
 	out := make([]DataSourceProbe, len(got))
 	outcome := audit.Success
 	for i, p := range got {
 		out[i] = DataSourceProbe{Target: p.Target, Ok: p.OK, Check: p.Check, Detail: p.Detail, LatencyMs: int(p.Latency.Milliseconds())}
-		if !p.OK {
+		if p.Skipped {
+			out[i].Skipped = &p.Skipped
+		}
+		if !p.OK && !p.Skipped {
 			outcome = audit.Failure
 		}
 	}
 	s.record(ctx, audit.Event{Action: "data_source.test", TargetType: "data_source", TargetID: src.ID, Outcome: outcome, Details: map[string]any{"results": got}})
 	return TestDataSource200JSONResponse{Results: out}, nil
+}
+
+// signIn signs in with src's service account, when it has one.
+func (s *Server) signIn(ctx context.Context, prober datasources.Prober, src datasources.Source) datasources.Probe {
+	res := datasources.Probe{Check: "Sign in with the service account"}
+	if !slices.Contains(src.AuthModes, "service") || s.dataBroker == nil {
+		res.Skipped, res.Detail = true, "The source has no service account to sign in with."
+		return res
+	}
+	cred, err := s.dataBroker.Service(ctx, src)
+	var p *datasources.Problem
+	if errors.As(err, &p) {
+		res.Detail = p.Message
+		return res
+	}
+	if err != nil {
+		res.Detail = "Iglu could not read the service account."
+		return res
+	}
+	return prober.SignIn(ctx, src, cred)
 }
 
 func (r refused) VisitTestDataSourceResponse(w http.ResponseWriter) error { return r.write(w) }

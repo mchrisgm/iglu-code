@@ -6137,6 +6137,17 @@ reporting and activity; 6j the admin pages.
   Databricks connectors, and `read()` for pandas, which the editor snippets
   use. Templates install it in `/usr/local/lib/iglu/python`, on PYTHONPATH,
   so every mise Python finds it.
+- **6g5, Test connection can sign in.** `POST /api/admin/data-sources/{slug}/test`
+  takes `{"sign_in": true}`: after the handshakes, Iglu asks the broker for
+  the service credential (owner `iglu-connection-test`, so the issuance and
+  any STS session name say what it was) and signs in once. Postgres signs in
+  with pgconn through the same Allowed-checked dialer and the source's CA
+  bundle; S3 sends a SigV4-signed HEAD bucket; HTTP APIs send the bearer or
+  header credential to the base URL. Other types report `skipped` with the
+  reason instead of guessing a protocol we would have to add a driver for
+  (shortcut: SQL Server, MySQL, Oracle, SMB and Snowflake sign-ins come with
+  their drivers, when a deployment asks). A skipped probe does not fail the
+  test. Errors keep the server's words, never the secret.
 
 ## D-408: Patch now (§12.7)
 

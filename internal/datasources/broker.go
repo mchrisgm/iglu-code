@@ -249,3 +249,12 @@ func (b *Broker) entra(ctx context.Context, owner string, src Source, c *Issue) 
 	c.Token, c.Expires = token, expires
 	return nil
 }
+
+// Service returns src's read service credential for Test connection's
+// signed-in check (spec §8.1). It goes no further than the server and is
+// not an issuance, so nothing is recorded but the test itself.
+func (b *Broker) Service(ctx context.Context, src Source) (Issue, error) {
+	c := Issue{Source: src.Slug, Type: src.Type, Mode: "read", AuthMode: "service"}
+	err := b.service(ctx, src, "read", "iglu-connection-test", &c)
+	return c, err
+}

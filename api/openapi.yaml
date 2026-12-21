@@ -5050,10 +5050,21 @@ paths:
         credentials; other types are tested for TCP reachability. A direct
         target is tested only at an address inside the data networks, and one
         through the egress proxy only at a public address, checked on the
-        address dialled. Audited as `data_source.test`.
+        address dialled. With `sign_in`, Iglu also signs in with the service
+        account (Postgres, S3 with a signed HEAD bucket, HTTP APIs; other
+        types are reported as skipped); the credential never leaves the
+        server. Audited as `data_source.test`.
       tags: [admin]
       parameters:
         - {name: source, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sign_in: {type: boolean, description: Also sign in with the service account.}
       responses:
         "200":
           description: What the test found; a failed test is still a 200.
@@ -12037,6 +12048,7 @@ components:
         check: {type: string, description: "What was tried, such as Postgres SSLRequest."}
         detail: {type: string}
         latency_ms: {type: integer}
+        skipped: {type: boolean, description: A check Iglu does not run for this type.}
     DataAccessHolder:
       type: object
       required: [person, via, mode, auth_mode, approved_by, igloos]

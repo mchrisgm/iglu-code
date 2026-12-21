@@ -16,8 +16,11 @@ import (
 	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/mchrisgm/iglu-code/internal/egress"
 )
@@ -26,10 +29,12 @@ import (
 // connection): whether it is reachable, and whether it answers like the
 // kind of server the source says it is.
 type Probe struct {
-	Target  string        `json:"target"`
-	OK      bool          `json:"ok"`
-	Check   string        `json:"check"` // what was tried, such as "Postgres SSLRequest"
-	Detail  string        `json:"detail"`
+	Target string `json:"target"`
+	OK     bool   `json:"ok"`
+	Check  string `json:"check"` // what was tried, such as "Postgres SSLRequest"
+	Detail string `json:"detail"`
+	// Skipped is a check Iglu does not run for this type.
+	Skipped bool          `json:"skipped,omitempty"`
 	Latency time.Duration `json:"-"`
 }
 
@@ -83,13 +88,7 @@ func (p Prober) one(ctx context.Context, src Source, t Target) Probe {
 	}
 	ctx, cancel := context.WithTimeout(ctx, cmpDuration(p.Timeout, 5*time.Second))
 	defer cancel()
-	d := net.Dialer{Control: func(_, address string, _ syscall.RawConn) error {
-		ap, err := netip.ParseAddrPort(address)
-		if err != nil || p.Allowed == nil || !p.Allowed(ap.Addr().Unmap(), t.Proxied) {
-			return errNotAllowed
-		}
-		return nil
-	}}
+	d := p.dialer(t)
 	start := time.Now()
 	conn, err := d.DialContext(ctx, "tcp", addr)
 	if err != nil {
@@ -111,6 +110,157 @@ func (p Prober) one(ctx context.Context, src Source, t Target) Probe {
 }
 
 var errNotAllowed = errors.New("address not allowed")
+
+// dialer connects only to addresses Allowed accepts for t, checked on the
+// address dialled.
+func (p Prober) dialer(t Target) *net.Dialer {
+	return &net.Dialer{Control: func(_, address string, _ syscall.RawConn) error {
+		ap, err := netip.ParseAddrPort(address)
+		if err != nil || p.Allowed == nil || !p.Allowed(ap.Addr().Unmap(), t.Proxied) {
+			return errNotAllowed
+		}
+		return nil
+	}}
+}
+
+// SignIn is Test connection's optional signed-in check (spec §8.1): it signs
+// in at src's first target with the service credential c. Iglu signs in to
+// Postgres, S3 and HTTP APIs from the server; other types need their
+// drivers, so the check is skipped there and done from an igloo with
+// iglu-data.
+func (p Prober) SignIn(ctx context.Context, src Source, c Issue) Probe {
+	res := Probe{Check: "Sign in with the service account"}
+	if len(src.Targets) == 0 {
+		res.Detail = "The source has no address to sign in at."
+		return res
+	}
+	t := src.Targets[0]
+	res.Target = net.JoinHostPort(t.Host, strconv.Itoa(t.Port))
+	ctx, cancel := context.WithTimeout(ctx, cmpDuration(p.Timeout, 5*time.Second))
+	defer cancel()
+	start := time.Now()
+	var err error
+	switch src.Type {
+	case "postgres":
+		err = p.postgresSignIn(ctx, src, t, c)
+	case "s3":
+		err = p.httpSignIn(ctx, t, http.MethodHead, strings.TrimSuffix(src.Config.Endpoint, "/")+"/"+url.PathEscape(src.Config.Bucket), func(r *http.Request) {
+			if c.SessionToken != "" {
+				r.Header.Set("X-Amz-Security-Token", c.SessionToken)
+			}
+			signV4(r, nil, AWSKeys{AccessKeyID: c.AccessKeyID, SecretAccessKey: c.SecretKey}, signingRegion(src.Config.Region), "s3", time.Now())
+		})
+	case "http_api":
+		if len(src.Config.BaseURLs) == 0 {
+			err = errors.New("it has no base address")
+			break
+		}
+		err = p.httpSignIn(ctx, t, http.MethodGet, src.Config.BaseURLs[0], func(r *http.Request) {
+			switch src.Config.AuthStyle {
+			case "header":
+				r.Header.Set(src.Config.Header, c.Token)
+			case "bearer":
+				r.Header.Set("Authorization", "Bearer "+c.Token)
+			}
+		})
+	default:
+		res.Skipped, res.Detail = true, "Iglu signs in to Postgres, S3 and HTTP APIs itself. Test this source from an igloo with iglu-data."
+		return res
+	}
+	res.Latency = time.Since(start)
+	var whole sentence
+	switch {
+	case errors.As(err, &whole):
+		res.Detail = string(whole)
+		return res
+	case err != nil:
+		res.Detail = "Could not sign in: " + err.Error() + "."
+		return res
+	}
+	res.OK, res.Detail = true, fmt.Sprintf("Signed in, in %d ms.", res.Latency.Milliseconds())
+	return res
+}
+
+// signingRegion is the region requests are signed for: us-east-1 when the
+// source names none, as AWS and MinIO expect.
+func signingRegion(r string) string {
+	if r == "" {
+		return "us-east-1"
+	}
+	return r
+}
+
+// sentence is an error already worded as a whole sentence for the admin.
+type sentence string
+
+func (s sentence) Error() string { return string(s) }
+
+var errRefusedCredential = errors.New("the server refused the credential")
+
+func (p Prober) postgresSignIn(ctx context.Context, src Source, t Target, c Issue) error {
+	q := func(v string) string { return "'" + strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(v) + "'" }
+	cfg, err := pgconn.ParseConfig(strings.Join([]string{"host=" + q(t.Host), "port=" + strconv.Itoa(t.Port), "dbname=" + q(src.Config.Database),
+		"user=" + q(c.Username), "password=" + q(c.Password), "sslmode=" + q(src.Config.SSLMode), "connect_timeout=5"}, " "))
+	if err != nil {
+		return errors.New("its settings are not ones Postgres takes")
+	}
+	cfg.DialFunc = p.dialer(t).DialContext
+	for _, tc := range append([]*tls.Config{cfg.TLSConfig}, fallbackTLS(cfg)...) {
+		if tc != nil && p.Roots != nil {
+			tc.RootCAs = p.Roots
+		}
+	}
+	conn, err := pgconn.ConnectConfig(ctx, cfg)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && (pgErr.Code == "28P01" || pgErr.Code == "28000") {
+			return errRefusedCredential
+		}
+		return sentence(dialWords(err))
+	}
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	_, err = conn.Exec(ctx, "SELECT 1").ReadAll()
+	if err != nil {
+		return errors.New("it signed in but could not run SELECT 1")
+	}
+	return nil
+}
+
+func fallbackTLS(cfg *pgconn.Config) []*tls.Config {
+	var out []*tls.Config
+	for _, f := range cfg.Fallbacks {
+		out = append(out, f.TLSConfig)
+	}
+	return out
+}
+
+func (p Prober) httpSignIn(ctx context.Context, t Target, method, address string, sign func(*http.Request)) error {
+	hc := &http.Client{Timeout: cmpDuration(p.Timeout, 5*time.Second), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Transport: &http.Transport{DialContext: p.dialer(t).DialContext, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: p.Roots}}}
+	req, err := http.NewRequestWithContext(ctx, method, address, nil)
+	if err != nil {
+		return errors.New("its address is not one Iglu can call")
+	}
+	sign(req)
+	resp, err := hc.Do(req)
+	if err != nil {
+		var cert *tls.CertificateVerificationError
+		if errors.As(err, &cert) {
+			return errors.New("the TLS certificate is not trusted")
+		}
+		return sentence(dialWords(err))
+	}
+	_ = resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return errRefusedCredential
+	case resp.StatusCode == http.StatusNotFound && method == http.MethodHead:
+		return errors.New("the bucket does not exist there")
+	case resp.StatusCode >= 500:
+		return fmt.Errorf("the server answered %d", resp.StatusCode)
+	}
+	return nil
+}
 
 func dialWords(err error) string {
 	var dns *net.DNSError

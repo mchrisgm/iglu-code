@@ -126,8 +126,14 @@ func TestATestConnectionRunsTheTypesHandshake(t *testing.T) {
 	if rec.Code != http.StatusOK || len(got.Results) != 1 || !got.Results[0].Ok || got.Results[0].Check != "Postgres SSLRequest" {
 		t.Fatalf("test = %d %s", rec.Code, rec.Body)
 	}
+	// Signing in needs a service account: this source has none, so it is skipped, not failed.
+	rec = send(s, http.MethodPost, "/api/admin/data-sources/local/test", `{"sign_in":true}`, frank)
+	got = decode[TestDataSource200JSONResponse](t, rec)
+	if rec.Code != http.StatusOK || len(got.Results) != 2 || got.Results[1].Skipped == nil || !*got.Results[1].Skipped || got.Results[1].Ok {
+		t.Fatalf("test with sign-in = %d %s", rec.Code, rec.Body)
+	}
 	var n int
-	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'data_source.test' AND outcome = 'success'`).Scan(&n); err != nil || n != 1 {
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'data_source.test' AND outcome = 'success'`).Scan(&n); err != nil || n != 2 {
 		t.Errorf("audited %d (%v)", n, err)
 	}
 }

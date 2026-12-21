@@ -64,9 +64,7 @@ func (s STS) AssumeRole(ctx context.Context, src Source, caller AWSKeys, session
 	default:
 		endpoint = "https://sts." + region + ".amazonaws.com"
 	}
-	if region == "" {
-		region = "us-east-1"
-	}
+	region = signingRegion(region)
 	body := url.Values{"Action": {"AssumeRole"}, "Version": {"2011-06-15"}, "RoleArn": {src.Config.RoleARN},
 		"RoleSessionName": {SessionName(sessionName)}, "DurationSeconds": {fmt.Sprint(stsSeconds)}}.Encode()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimSuffix(endpoint, "/")+"/", strings.NewReader(body))

@@ -92,8 +92,14 @@ handshake for its type: a Postgres SSLRequest, the MySQL greeting, a SQL Server
 prelogin, an SMB 3 negotiate, a TLS handshake for HTTPS sources, or an S3
 HEAD bucket. Other types are checked for TCP reachability. It reports, per
 target, whether it answered, how long it took and what went wrong. Addresses
-outside the data networks are never tried. A test that signs in with the
-service account is not available yet.
+outside the data networks are never tried.
+
+Send `{"sign_in": true}` to also sign in with the source's service
+credential, fetched from the broker as the owner `iglu-connection-test` (it
+shows in the credential issuance log under that name). Postgres sources sign
+in, S3 sources sign a HEAD bucket request, and HTTP APIs send the credential to
+the base URL. Other types are reported as skipped, which does not fail the
+test.
 
 ## Attaching data to igloos
 

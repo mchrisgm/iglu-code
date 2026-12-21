@@ -140,3 +140,77 @@ func cmpText(a, b string) string {
 	}
 	return b
 }
+
+func TestSignInUsesTheServiceCredential(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodHead && r.URL.Path == "/research":
+			if strings.HasPrefix(r.Header.Get("Authorization"), "AWS4-HMAC-SHA256 Credential=AKIA1/") && r.Header.Get("X-Amz-Security-Token") == "" {
+				return
+			}
+			w.WriteHeader(http.StatusForbidden)
+		case r.URL.Path == "/v1":
+			if r.Header.Get("Authorization") == "Bearer tok" || r.Header.Get("X-Api-Key") == "tok" {
+				return
+			}
+			w.WriteHeader(http.StatusUnauthorized)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	u, _ := url.Parse(srv.URL)
+	port, _ := strconv.Atoi(u.Port())
+	p := loopback
+	p.Roots = srv.Client().Transport.(*http.Transport).TLSClientConfig.RootCAs
+	target := []Target{{Host: "127.0.0.1", Port: port}}
+	bucket := Source{Type: "s3", Config: Config{Endpoint: srv.URL, Bucket: "research", Region: "eu-west-2"}, Targets: target}
+	api := Source{Type: "http_api", Config: Config{BaseURLs: []string{srv.URL + "/v1"}, AuthStyle: "bearer"}, Targets: target}
+	keyed := api
+	keyed.Config.AuthStyle, keyed.Config.Header = "header", "X-Api-Key"
+	for _, c := range []struct {
+		what   string
+		src    Source
+		cred   Issue
+		ok     bool
+		detail string
+	}{
+		{"s3 signed", bucket, Issue{AccessKeyID: "AKIA1", SecretKey: "s"}, true, "Signed in"},
+		{"s3 wrong key", bucket, Issue{AccessKeyID: "AKIA2", SecretKey: "s"}, false, "refused"},
+		{"api bearer", api, Issue{Token: "tok"}, true, "Signed in"},
+		{"api header", keyed, Issue{Token: "tok"}, true, "Signed in"},
+		{"api wrong token", api, Issue{Token: "nope"}, false, "refused"},
+	} {
+		if got := p.SignIn(context.Background(), c.src, c.cred); got.OK != c.ok || got.Skipped || !strings.Contains(got.Detail, c.detail) {
+			t.Errorf("%s: %+v", c.what, got)
+		}
+	}
+	if got := p.SignIn(context.Background(), Source{Type: "mssql", Targets: target}, Issue{Password: "x"}); !got.Skipped || got.OK {
+		t.Errorf("a type Iglu cannot sign in to from the server: %+v", got)
+	}
+	if got := loopback.SignIn(context.Background(), api, Issue{Token: "tok"}); got.OK || !strings.Contains(got.Detail, "TLS") {
+		t.Errorf("an untrusted certificate: %+v", got)
+	}
+	blocked := Prober{Allowed: func(netip.Addr, bool) bool { return false }, Timeout: time.Second}
+	if got := blocked.SignIn(context.Background(), api, Issue{Token: "tok"}); got.OK {
+		t.Errorf("an address outside the data networks: %+v", got)
+	}
+}
+
+// Signing in to the real Postgres the tests use, which has no TLS.
+func TestSignInToPostgres(t *testing.T) {
+	u, err := url.Parse(os.Getenv("IGLU_TEST_DATABASE_URL"))
+	if err != nil || u.Host == "" {
+		t.Skip("IGLU_TEST_DATABASE_URL is not set")
+	}
+	port, _ := strconv.Atoi(cmpText(u.Port(), "5432"))
+	pw, _ := u.User.Password()
+	src := Source{Type: "postgres", Config: Config{Host: u.Hostname(), Port: port, Database: strings.TrimPrefix(u.Path, "/"), SSLMode: "disable"},
+		Targets: []Target{{Host: u.Hostname(), Port: port}}}
+	if got := loopback.SignIn(context.Background(), src, Issue{Username: u.User.Username(), Password: pw}); !got.OK {
+		t.Errorf("the right password: %+v", got)
+	}
+	if got := loopback.SignIn(context.Background(), src, Issue{Username: u.User.Username(), Password: "wrong' x"}); got.OK || !strings.Contains(got.Detail, "refused") {
+		t.Errorf("a wrong password: %+v", got)
+	}
+}

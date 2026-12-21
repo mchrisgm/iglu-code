@@ -3963,6 +3963,9 @@ type DataSourceProbe struct {
 	LatencyMs int    `json:"latency_ms"`
 	Ok        bool   `json:"ok"`
 
+	// Skipped A check Iglu does not run for this type.
+	Skipped *bool `json:"skipped,omitempty"`
+
 	// Target host:port
 	Target string `json:"target"`
 }
@@ -6544,6 +6547,12 @@ type ChangeDataSourceJSONBodyClassification string
 // ChangeDataSourceJSONBodyEnvironment defines model for ChangeDataSourceJSONBody.Environment.
 type ChangeDataSourceJSONBodyEnvironment string
 
+// TestDataSourceJSONBody defines body for TestDataSource for application/json ContentType.
+type TestDataSourceJSONBody struct {
+	// SignIn Also sign in with the service account.
+	SignIn *bool `json:"sign_in,omitempty"`
+}
+
 // CreateEgressSetJSONBody defines body for CreateEgressSet for application/json ContentType.
 type CreateEgressSetJSONBody struct {
 	Description *string  `json:"description,omitempty"`
@@ -7941,6 +7950,9 @@ type CreateDataSourceJSONRequestBody CreateDataSourceJSONBody
 
 // ChangeDataSourceJSONRequestBody defines body for ChangeDataSource for application/json ContentType.
 type ChangeDataSourceJSONRequestBody ChangeDataSourceJSONBody
+
+// TestDataSourceJSONRequestBody defines body for TestDataSource for application/json ContentType.
+type TestDataSourceJSONRequestBody TestDataSourceJSONBody
 
 // CreateEgressSetJSONRequestBody defines body for CreateEgressSet for application/json ContentType.
 type CreateEgressSetJSONRequestBody CreateEgressSetJSONBody
@@ -20075,6 +20087,7 @@ func (response ChangeDataSource422JSONResponse) VisitChangeDataSourceResponse(w 
 
 type TestDataSourceRequestObject struct {
 	Source string `json:"source"`
+	Body   *TestDataSourceJSONRequestBody
 }
 
 type TestDataSourceResponseObject interface {
@@ -36715,6 +36728,16 @@ func (sh *strictHandler) TestDataSource(w http.ResponseWriter, r *http.Request, 
 	var request TestDataSourceRequestObject
 
 	request.Source = source
+
+	var body TestDataSourceJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.TestDataSource(ctx, request.(TestDataSourceRequestObject))
