@@ -38,10 +38,17 @@ func (s *Server) EditIglooSettings(ctx context.Context, request EditIglooSetting
 	if ig.Practice {
 		ents = igloos.PracticeEntitlements(ents)
 	}
-	// A setting the dialog does not draw keeps its stored value, not the default.
-	asked := igloo(ig).Settings
+	// A setting the dialog does not draw keeps its stored value, not the
+	// default, cut back to today's rights: only what was sent can be tampering.
+	asked, err := withinRights(ents, igloo(ig).Settings)
+	if err != nil {
+		return nil, err
+	}
 	maps.Copy(asked, b.Settings)
-	settings, refusal, err := s.checkSettings(ctx, session.UserID, ents, asked)
+	settings, refusal, err := s.checkSettings(ctx, session.UserID, ents, asked, func(field string) bool {
+		_, sent := b.Settings[field]
+		return sent
+	})
 	if refusal != nil || err != nil {
 		return *refusal, err
 	}
