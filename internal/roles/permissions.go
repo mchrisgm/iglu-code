@@ -127,7 +127,7 @@ var catalogue = []Info{
 
 	{"barriers.manage", "define information barriers", "Compliance", global},
 	{"barriers.cross_approve", "approve a crossing of an information barrier", "Compliance", global},
-	{"barriers.exempt", "work across information barriers without a crossing", "Compliance", global},
+	{"barriers.exempt", "work across information barriers without a crossing; it does not open data sources that have a barrier side", "Compliance", global},
 	{"privacy.manage", "export and erase a person's data", "Compliance", global},
 
 	{"cluster.manage", "manage the Proxmox cluster Iglu runs igloos on", "Platform", global},

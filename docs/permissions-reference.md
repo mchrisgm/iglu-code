@@ -146,7 +146,7 @@ only when its role is assigned for the whole organisation.
 |---|---|---|
 | `barriers.manage` | define information barriers | no |
 | `barriers.cross_approve` | approve a crossing of an information barrier | no |
-| `barriers.exempt` | work across information barriers without a crossing | no |
+| `barriers.exempt` | work across information barriers without a crossing; it does not open data sources that have a barrier side | no |
 | `privacy.manage` | export and erase a person's data | no |
 
 ### Platform
