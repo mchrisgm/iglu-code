@@ -10,8 +10,10 @@ import (
 
 func uiServer() *Server {
 	return New(Config{UI: fstest.MapFS{
-		"index.html":          {Data: []byte("<!doctype html><title>Iglu</title>")},
-		"assets/app-abc12.js": {Data: []byte("console.log('iglu')")},
+		"index.html":           {Data: []byte("<!doctype html><title>Iglu</title>")},
+		"assets/app-abc12.js":  {Data: []byte("console.log('iglu')")},
+		"manifest.webmanifest": {Data: []byte(`{"name":"Iglu"}`)},
+		"sw.js":                {Data: []byte("self.addEventListener('fetch', () => {})")},
 	}})
 }
 
@@ -102,5 +104,18 @@ func TestUIKeepsAPIRoutesAndTheir405(t *testing.T) {
 	}
 	if rec := do(t, uiServer(), http.MethodPost, "/healthz"); rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST /healthz = %d, want 405", rec.Code)
+	}
+}
+
+func TestTheManifestAndServiceWorkerAreServedForInstalling(t *testing.T) {
+	// Spec §29.4: browsers want the manifest's own type, and a worker that is
+	// always checked with the server, so a release reaches every page.
+	rec := do(t, uiServer(), http.MethodGet, "/manifest.webmanifest")
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/manifest+json" {
+		t.Errorf("manifest = %d %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+	rec = do(t, uiServer(), http.MethodGet, "/sw.js")
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") || rec.Header().Get("Cache-Control") != "no-cache" {
+		t.Errorf("sw.js = %d %q %q", rec.Code, rec.Header().Get("Content-Type"), rec.Header().Get("Cache-Control"))
 	}
 }
