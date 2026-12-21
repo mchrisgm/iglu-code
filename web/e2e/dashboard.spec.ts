@@ -65,6 +65,15 @@ test('an igloo shows as a card that can be stopped, started and deleted', async 
   await editor.close()
   await card.getByText('Other apps').click()
 
+  // An editor's deep link to Finish opens the dialog on the card, then leaves the address clean (spec §12.20).
+  const id = (await card.getByRole('link', { name: 'risk-model', exact: true }).getAttribute('href'))!.split('/').pop()
+  await page.goto(`/igloos/${id}?action=finish&source=editor`)
+  const fromEditor = page.getByRole('dialog', { name: 'Finish work on risk-model?' })
+  await expect(fromEditor).toBeVisible()
+  await expect(page).toHaveURL(/\/$/)
+  await fromEditor.getByRole('button', { name: 'Cancel' }).click()
+  await expect(fromEditor).toBeHidden()
+
   await card.getByRole('button', { name: 'Stop' }).click()
   await expect(card).toContainText('Stopped', { timeout: 20_000 })
   // The workspace tab says so, and offers the way back.

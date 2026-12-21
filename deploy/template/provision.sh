@@ -129,6 +129,12 @@ WantedBy=multi-user.target
 UNIT
 systemctl enable iglu-agent.service code-server.service
 
+# Iglu's editor integrations (spec §12.20), pinned to this build. The agent
+# installs the RStudio addin into each R version it applies (runtimes.go).
+install -d -m 0755 /opt/iglu/clients
+install -m 0644 "$BUILD/iglu.vsix" "$BUILD/igluaddin.tar.gz" /opt/iglu/clients/
+su - dev -c 'code-server --install-extension /opt/iglu/clients/iglu.vsix'
+
 for f in proxy packages; do
 	printf 'set -a; [ -r /etc/iglu/%s.env ] && . /etc/iglu/%s.env; set +a\n' "$f" "$f" >/etc/profile.d/iglu-$f.sh
 done
@@ -148,7 +154,10 @@ if [ "$FLAVOUR" != base ]; then
 	export UV_PYTHON_INSTALL_DIR=/opt/iglu/python
 	uv python install "$PYTHON_VERSION"
 	uv venv --python "$PYTHON_VERSION" "$VENV"
-	uv pip install --python "$VENV" jupyterlab jupyter-collaboration ipykernel pandas papermill
+	uv pip install --python "$VENV" jupyterlab jupyter-collaboration ipykernel pandas papermill "$BUILD"/jupyterlab_iglu-*.whl
+	# %iglu in every IPython kernel of this Python: IPython reads sys.prefix/etc/ipython.
+	install -d "$VENV/etc/ipython"
+	echo 'c.InteractiveShellApp.extensions = ["jupyterlab_iglu"]' >"$VENV/etc/ipython/ipython_config.py"
 	"$VENV/bin/python" -m ipykernel install --prefix /usr/local --name python3 --display-name "Python $PYTHON_VERSION"
 	ln -sf "$VENV/bin/jupyter" "$VENV/bin/papermill" /usr/local/bin/
 	printf 'PATH="%s/bin:$PATH"\n' "$VENV" >/etc/profile.d/iglu-python.sh

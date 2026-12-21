@@ -1,0 +1,207 @@
+import { JupyterFrontEnd, JupyterFrontEndPlugin } from '@jupyterlab/application'
+import { ICommandPalette, InputDialog, Notification } from '@jupyterlab/apputils'
+import { INotebookTracker, NotebookActions } from '@jupyterlab/notebook'
+import { ServerConnection } from '@jupyterlab/services'
+import { LabIcon } from '@jupyterlab/ui-components'
+import { Widget } from '@lumino/widgets'
+import { appsText, idleText, shouldWarn, sizeText, templateText, type EditorInfo } from './view'
+
+const igluIcon = new LabIcon({
+  name: 'jupyterlab-iglu:igloo',
+  svgstr:
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16"><g fill="none" class="jp-icon3" stroke="#616161" stroke-width="1.6" stroke-linejoin="round"><path d="M2 19h20M4 19a8 8 0 0 1 16 0"/><path d="M9.5 19v-3.2a2.5 2.5 0 0 1 5 0V19M5.2 14h3.6M15.2 14h3.6M8 9.8l1.6 2M16 9.8l-1.6 2M12 11V8"/></g></svg>',
+})
+
+/** How often the sidebar asks again. */
+const every = 30_000
+
+const settings = ServerConnection.makeSettings()
+const url = (path: string) => `${settings.baseUrl.replace(/\/$/, '')}/iglu/${path}`
+
+/** The igloo from the server extension, or undefined while Iglu has not told the agent yet. */
+async function readIgloo(): Promise<EditorInfo | undefined> {
+  const res = await ServerConnection.makeRequest(url('igloo'), {}, settings)
+  if (res.status === 503) return undefined
+  if (!res.ok) throw new Error(`the server answered ${res.status}`)
+  return (await res.json()) as EditorInfo
+}
+
+async function keepWorking(): Promise<void> {
+  const res = await ServerConnection.makeRequest(url('keep-working'), { method: 'POST' }, settings)
+  if (!res.ok) throw new Error(`the server answered ${res.status}`)
+}
+
+/** Builds an element; text always goes in as text, never as markup. */
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> & { className?: string } = {}, ...children: (Node | string)[]) {
+  const node = Object.assign(document.createElement(tag), props)
+  node.append(...children)
+  return node
+}
+
+/** Opens a deep link into Iglu: the action runs there, under the person's own session. */
+const openLink = (href: string) => window.open(href, '_blank', 'noopener,noreferrer')
+
+const button = (label: string, onClick: () => void, title?: string) => el('button', { className: 'jp-Button jp-mod-styled iglu-Button', type: 'button', onclick: onClick, title: title ?? '' }, label)
+
+const section = (title: string, ...body: Node[]) => el('section', { className: 'iglu-Section' }, el('h3', {}, title), ...body)
+
+const empty = (text: string) => el('p', { className: 'iglu-Empty' }, text)
+
+const facts = (pairs: [string, string][]) =>
+  el('dl', { className: 'iglu-Facts' }, ...pairs.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))
+
+/** The Iglu sidebar (spec §12.20): the same panels as the VS Code extension. */
+class Sidebar extends Widget {
+  info: EditorInfo | undefined
+  constructor(private readonly insert: (code: string) => void) {
+    super()
+    this.id = 'iglu-sidebar'
+    this.title.icon = igluIcon
+    this.title.caption = 'Iglu'
+    this.addClass('iglu-Sidebar')
+    this.node.setAttribute('role', 'region')
+    this.node.setAttribute('aria-label', 'Iglu')
+  }
+
+  render() {
+    const i = this.info
+    if (!i) {
+      this.node.replaceChildren(el('h2', {}, 'Iglu'), empty('Iglu can’t be reached from JupyterLab yet. It appears here once the igloo has started.'))
+      return
+    }
+    const idle = idleText(i, Date.now())
+    this.node.replaceChildren(
+      el('h2', {}, i.name),
+      ...(idle ? [el('p', { className: 'iglu-Idle' }, idle)] : []),
+      section(
+        'Igloo',
+        facts([
+          ['Apps', appsText(i)],
+          ['Size', sizeText(i)],
+          ['Template', templateText(i)],
+        ]),
+        el(
+          'div',
+          { className: 'iglu-Actions' },
+          button('Finish…', () => openLink(i.links.finish), 'Save the igloo and stop it, in Iglu'),
+          button('Settings', () => openLink(i.links.settings)),
+          button('Save points', () => openLink(i.links.save_points)),
+        ),
+      ),
+      section(
+        'Data',
+        ...(i.sources.length === 0
+          ? [empty('No data sources are attached to this igloo.')]
+          : [
+              el(
+                'ul',
+                { className: 'iglu-List' },
+                ...i.sources.map((s) =>
+                  el(
+                    'li',
+                    {},
+                    el('span', { className: 'iglu-Name' }, s.name),
+                    el('span', { className: 'iglu-Meta' }, `${s.environment} · ${s.mode} · ${s.status}`),
+                    el(
+                      'div',
+                      { className: 'iglu-Actions' },
+                      ...(s.snippets.python ? [button('Insert snippet', () => this.insert(s.snippets.python), `Add a cell that reads ${s.name} with iglu_data`)] : []),
+                      button('Copy variable names', () => void navigator.clipboard.writeText(s.env_vars.join('\n'))),
+                    ),
+                  ),
+                ),
+              ),
+            ]),
+      ),
+      section(
+        'Hosting',
+        ...(i.ports.length + i.sites.length === 0
+          ? [empty('Nothing is listening and the igloo has no sites.')]
+          : [
+              el(
+                'ul',
+                { className: 'iglu-List' },
+                ...i.ports.map((p) => el('li', {}, el('span', { className: 'iglu-Name' }, `Port ${p.port}`), el('span', { className: 'iglu-Meta' }, p.process))),
+                ...i.sites.map((s) =>
+                  el('li', {}, s.url.startsWith('https://') ? el('a', { href: s.url, target: '_blank', rel: 'noopener noreferrer', className: 'iglu-Name' }, s.name) : el('span', { className: 'iglu-Name' }, s.name), el('span', { className: 'iglu-Meta' }, s.state)),
+                ),
+              ),
+            ]),
+      ),
+      section(
+        'Jobs',
+        ...(i.jobs.length === 0
+          ? [empty('This igloo has no jobs.')]
+          : [el('ul', { className: 'iglu-List' }, ...i.jobs.map((j) => el('li', {}, el('span', { className: 'iglu-Name' }, j.name), el('span', { className: 'iglu-Meta' }, [j.next_run && `next ${new Date(j.next_run).toLocaleString()}`, j.last_result && `last: ${j.last_result}`].filter(Boolean).join(' · ')))))]),
+      ),
+      section(
+        'Learn',
+        ...(i.tutorials.length === 0
+          ? [empty('The tutorial notebooks are in ~/tutorials.')]
+          : [el('ul', { className: 'iglu-List' }, ...[...i.tutorials].sort((a, b) => Number(b.required) - Number(a.required)).map((t) => el('li', {}, el('span', { className: 'iglu-Name' }, t.title), el('span', { className: 'iglu-Meta' }, [t.required && 'required', t.done && 'done'].filter(Boolean).join(' · ')))))]),
+      ),
+      section('Help', el('div', { className: 'iglu-Actions' }, button('Open the igloo in Iglu', () => openLink(i.links.igloo)))),
+    )
+  }
+}
+
+const plugin: JupyterFrontEndPlugin<void> = {
+  id: 'jupyterlab-iglu:plugin',
+  description: 'Iglu inside JupyterLab: the igloo, data snippets and the idle-stop warning.',
+  autoStart: true,
+  optional: [INotebookTracker, ICommandPalette],
+  activate: (app: JupyterFrontEnd, notebooks: INotebookTracker | null, palette: ICommandPalette | null) => {
+    const insert = (code: string) => {
+      const panel = notebooks?.currentWidget
+      if (!panel) {
+        void navigator.clipboard.writeText(code)
+        Notification.info('No notebook is open, so the snippet was copied.', { autoClose: 5000 })
+        return
+      }
+      NotebookActions.insertBelow(panel.content)
+      const cell = panel.content.activeCell
+      if (cell) cell.model.sharedModel.setSource(code)
+    }
+    const sidebar = new Sidebar(insert)
+    app.shell.add(sidebar, 'left', { rank: 900 })
+
+    app.commands.addCommand('iglu:insert-snippet', {
+      label: 'Iglu: Insert data snippet',
+      execute: async () => {
+        const sources = (sidebar.info?.sources ?? []).filter((s) => s.snippets.python)
+        if (sources.length === 0) return void Notification.info('No data sources are attached to this igloo.', { autoClose: 5000 })
+        const picked = await InputDialog.getItem({ title: 'Insert a snippet for which data source?', items: sources.map((s) => s.name) })
+        const s = sources.find((x) => x.name === picked.value)
+        if (picked.button.accept && s) insert(s.snippets.python)
+      },
+    })
+    app.commands.addCommand('iglu:keep-working', {
+      label: 'Iglu: Keep working',
+      execute: () => keepWorking().catch(() => Notification.error('Iglu could not be told. Open the igloo in Iglu to keep it running.')),
+    })
+    palette?.addItem({ command: 'iglu:insert-snippet', category: 'Iglu' })
+    palette?.addItem({ command: 'iglu:keep-working', category: 'Iglu' })
+
+    let warnedFor: string | undefined
+    const refresh = async () => {
+      try {
+        sidebar.info = await readIgloo()
+      } catch {
+        sidebar.info = undefined
+      }
+      sidebar.render()
+      const i = sidebar.info
+      if (i && shouldWarn(i, Date.now(), warnedFor)) {
+        warnedFor = i.idle_stop_at
+        Notification.warning(`${i.name} stops soon because nobody has used it for a while. Iglu saves it first.`, {
+          autoClose: false,
+          actions: [{ label: 'Keep working', callback: () => void app.commands.execute('iglu:keep-working') }],
+        })
+      }
+    }
+    void refresh()
+    setInterval(() => void refresh(), every)
+  },
+}
+
+export default plugin
