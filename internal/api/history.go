@@ -44,6 +44,7 @@ var versionedKinds = map[string]versionedKind{
 	"ca_bundle":            {path: under("/api/admin/ca-bundles/"), method: http.MethodPut, body: rollbackAs[ChangeCABundleJSONRequestBody]()},
 	"package_profile":      {path: under("/api/admin/package-profiles/"), method: http.MethodPut, body: rollbackAs[ChangePackageProfileJSONRequestBody]()},
 	"code_quality_profile": {path: under("/api/admin/code-quality-profiles/"), method: http.MethodPatch, body: rollbackAs[ChangeCodeQualityProfileJSONRequestBody]()},
+	"ai_provider":          {path: under("/api/admin/ai-providers/"), method: http.MethodPatch, body: rollbackAs[ChangeAIProviderJSONRequestBody]()},
 	"role":                 {path: under("/api/admin/roles/"), method: http.MethodPatch, body: rollbackAs[ChangeRoleJSONRequestBody]("parents")},
 	"group":                {path: under("/api/admin/groups/"), method: http.MethodPatch, body: rollbackAs[ChangeGroupJSONRequestBody]("parents", "owners")},
 	"override":             {path: under("/api/admin/overrides/"), method: http.MethodPut, body: rollbackAs[PutOverrideJSONRequestBody]()},

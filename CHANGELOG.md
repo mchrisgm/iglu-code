@@ -24,6 +24,13 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Igloo backups (§15.3): with `backup.storage` set, Iglu keeps Proxmox backup jobs in step
   with each person's backup policy, spread over the backup window. Owners restore a backup
   in place, or as a new igloo, from the Save points dialog.
+- AI assistant control (§12.11). Admin → AI providers keeps the catalogue of AI
+  assistants the firm allows (domains, editor extensions, gateway or direct, data terms),
+  with change approval, history and config export. Policies say who may use each; the
+  new-igloo dialog shows what each opens and asks people to tick the AI usage policy once
+  per provider. The egress proxy opens only the providers an igloo chose and blocks every
+  other provider's domains in every network mode; gateway-only mode leaves only gateway
+  providers. Admin → AI providers → Usage shows requests and bytes per igloo and day.
 - Capacity and admission control (§12.9): a new or starting igloo waits in one queue when
   the cluster has committed its CPU, memory or disk limit or the global running cap, with
   priority groups first. Admin → Capacity shows the gauges, trend, a 14-day forecast, the

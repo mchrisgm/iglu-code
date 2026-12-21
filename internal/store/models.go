@@ -60,6 +60,27 @@ type AccessReviewItem struct {
 	ApplyError   string
 }
 
+type AiPolicyAck struct {
+	UserID         pgtype.UUID
+	ProviderID     string
+	Text           string
+	AcknowledgedAt pgtype.Timestamptz
+}
+
+type AiProvider struct {
+	ID            string
+	Name          string
+	Description   string
+	EgressDomains []string
+	ExtensionIds  []string
+	ViaGateway    bool
+	DataTermsUrl  string
+	Enabled       bool
+	Version       int32
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+}
+
 type AuditEvent struct {
 	ID              int64
 	Ts              pgtype.Timestamptz

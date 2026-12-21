@@ -171,3 +171,66 @@ func TestTheIgloosProfilesOpenTheirRegistryHosts(t *testing.T) {
 		}
 	}
 }
+
+type aiEnts []string
+
+func (e aiEnts) For(context.Context, string) (map[string]entitlements.Field, error) {
+	v, _ := json.Marshal([]string(e))
+	return map[string]entitlements.Field{"ai.ai_providers": {Value: v}}, nil
+}
+
+// Spec §12.11: a provider the igloo did not choose, or may no longer use, is
+// blocked in every mode, open included; gateway-only closes direct ones.
+func TestAIProvidersAreOpenOnlyWhereChosenAndAllowed(t *testing.T) {
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	var owner string
+	if err := pool.QueryRow(ctx, `INSERT INTO users (display_name) VALUES ('Olga') RETURNING id::text`).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO ai_providers (id, name, egress_domains, via_gateway, enabled) VALUES
+			('gw', 'Gateway', '{ai.firm.example}', true, true),
+			('copilot', 'Copilot', '{*.githubcopilot.com,copilot-proxy.githubusercontent.com}', false, true),
+			('off', 'Off', '{off.example}', true, false)`,
+		`INSERT INTO igloos (id, owner_id, name, status, settings_json) VALUES ('00000000-0000-4000-8000-000000000a11', '` + owner + `', 'igloo-ai', 'running',
+			'{"network.network_mode": "open", "ai.ai_providers": ["gw", "copilot", "off"]}')`,
+		`INSERT INTO ip_allocations (ip, igloo_id) VALUES ('10.77.0.30', '00000000-0000-4000-8000-000000000a11')`,
+	} {
+		if _, err := pool.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	global := settings.New(pool)
+	check := func(entitled aiEnts, want map[string]string) {
+		t.Helper()
+		ig, err := Lookup(store.New(pool), global, entitled, nil)(ctx, netip.MustParseAddr("10.77.0.30"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for host, reason := range want {
+			if ok, why := ig.Rules.Allows(host, 443); ok != (reason == "") || why != reason {
+				t.Errorf("%s: %v %q, want %q", host, ok, why, reason)
+			}
+		}
+	}
+	check(aiEnts{"gw", "copilot", "off"}, map[string]string{"ai.firm.example": "", "x.githubcopilot.com": "", "off.example": DenyAIProvider, "example.org": ""})
+	// The policy no longer allows Copilot: it closes at once, even its host under the always-open *.githubusercontent.com.
+	check(aiEnts{"gw"}, map[string]string{"ai.firm.example": "", "x.githubcopilot.com": DenyAIProvider, "copilot-proxy.githubusercontent.com": DenyAIProvider})
+	// Gateway-only needs the gateway's address too.
+	if err := global.Set(ctx, "ai.gateway_only", json.RawMessage(`true`)); err != nil {
+		t.Fatal(err)
+	}
+	check(aiEnts{"gw", "copilot"}, map[string]string{"x.githubcopilot.com": ""})
+	if err := global.Set(ctx, "ai.gateway_url", json.RawMessage(`"https://ai.firm.example"`)); err != nil {
+		t.Fatal(err)
+	}
+	check(aiEnts{"gw", "copilot"}, map[string]string{"ai.firm.example": "", "x.githubcopilot.com": DenyAIProvider})
+}

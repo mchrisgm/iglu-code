@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
@@ -94,6 +95,20 @@ var mockPolicies = []struct {
 		"igloos.allowed_templates": []string{"base"}, "features.terminal": true, "source.providers": []string{"github"}}},
 	{"No-Download-No-AI", "Contractors take nothing out and use no AI assistant.", policies.Restrict, map[string]any{
 		"features.file_download": "off", "ai.ai_providers": []string{}}},
+}
+
+// mockAIProviders is the seed AI provider catalogue: the firm's gateway,
+// which AI-Pilot allows, and a direct provider no policy allows yet.
+var mockAIProviders = []struct {
+	id string
+	d  aiproviders.Draft
+}{
+	{"firm-gateway", aiproviders.Draft{Name: "Firm AI gateway", Description: "The firm's own gateway to approved models, logged and filtered.",
+		EgressDomains: []string{"ai-gateway.firm.example"}, ExtensionIDs: []string{"continue.continue"}, ViaGateway: true, Enabled: true,
+		DataTermsURL: "https://intranet.firm.example/ai/terms"}},
+	{"github-copilot", aiproviders.Draft{Name: "GitHub Copilot", Description: "Code completion and chat from GitHub.",
+		EgressDomains: []string{"*.githubcopilot.com", "copilot-proxy.githubusercontent.com"}, ExtensionIDs: []string{"github.copilot", "github.copilot-chat"},
+		Enabled: true, DataTermsURL: "https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features"}},
 }
 
 // mockVault is mock mode's Key Vault (spec §30), holding the values of the
@@ -197,6 +212,13 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			return fmt.Errorf("mock data source %s: %w", ms.slug, err)
 		}
 	}
+	// Two AI providers, one through the firm's gateway (spec §30, §12.11).
+	ai := aiproviders.New(pool)
+	for _, p := range mockAIProviders {
+		if _, err := ai.Create(ctx, p.id, p.d); err != nil {
+			return fmt.Errorf("mock AI provider %s: %w", p.id, err)
+		}
+	}
 	// Alice's own key (spec §30): what Profile → My secrets looks like in use.
 	alice, err := mockPerson(ctx, pool, "alice")
 	if err != nil {
@@ -206,6 +228,13 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 	if _, err := pool.Exec(ctx, `INSERT INTO code_quality_blocks (igloo_id, owner_id, day, blocks)
 		SELECT '00000000-0000-4000-8000-00000000c0de', $1, current_date - d, (d % 3) + 1 FROM generate_series(0, 20, 2) AS d`, alice); err != nil {
 		return fmt.Errorf("mock code-quality blocks: %w", err)
+	}
+	// Two weeks of AI gateway traffic from the same igloo (spec §12.11 usage).
+	if _, err := pool.Exec(ctx, `INSERT INTO egress_usage (igloo_id, user_id, host, minute, connections, bytes_up, bytes_down)
+		SELECT '00000000-0000-4000-8000-00000000c0de', $1, 'ai-gateway.firm.example', date_trunc('day', now()) - d * interval '1 day' + interval '9 hours',
+			20 + (d * 7) % 31, (40 + (d * 13) % 50) * 1024, (900 + (d * 37) % 400) * 1024
+		FROM generate_series(0, 13) AS d`, alice); err != nil {
+		return fmt.Errorf("mock AI usage: %w", err)
 	}
 	if _, err := secrets.NewPersonal(pool, keys).Create(ctx, alice, 10, secrets.PersonalDraft{
 		Name: "OPENAI_API_KEY", Value: "mock-personal-key", Description: "My own key for model experiments.", Delivery: "env"}); err != nil {

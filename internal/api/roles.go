@@ -193,6 +193,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ExportPackageProfile":     "config.export",
 	"ExportCABundle":           "config.export",
 	"ExportCodeQualityProfile": "config.export",
+	"ExportAIProvider":         "config.export",
 	"ExportCatalogSecret":      "config.export",
 	"ExportTemplate":           "config.export",
 	"ExportAccessReview":       "config.export",
@@ -266,6 +267,11 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetCodeQualityProfile":    "policies.read",
 	"CreateCodeQualityProfile": "settings.manage",
 	"ChangeCodeQualityProfile": "settings.manage",
+	"ListAIProviders":          "policies.read",
+	"GetAIProvider":            "policies.read",
+	"GetAIUsage":               "igloos.read_all",
+	"CreateAIProvider":         "settings.manage",
+	"ChangeAIProvider":         "settings.manage",
 }
 
 // reachLists are the lists that show each caller what their role reaches,
@@ -280,14 +286,14 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListDataSources": true, "GetDataSource": true,
 	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true, "ListRuntimeRollouts": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
-	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "GetCodeQualityReport": true,
+	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "ListAIProviders": true, "GetAIProvider": true, "GetAIUsage": true, "GetCodeQualityReport": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,
 	// Capacity lists only the people the role reaches; queue actions check the igloo's owner.
 	"GetCapacity": true, "CancelQueuedIgloo": true, "PromoteQueuedIgloo": true,
 	"ExportConfig":           true,
-	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportDataSource": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
+	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportDataSource": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportAIProvider": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the

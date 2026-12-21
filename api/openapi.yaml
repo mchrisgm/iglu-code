@@ -3746,6 +3746,28 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/ai-providers/{slug}/export:
+    get:
+      operationId: exportAIProvider
+      summary: Export an AI provider as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/ca-bundles/{slug}/export:
     get:
       operationId: exportCABundle
@@ -5398,6 +5420,186 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CodeQualityProfile"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/ai-providers:
+    get:
+      operationId: listAIProviders
+      summary: List the AI provider catalogue.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can name providers (spec §12.11). By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The providers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [providers]
+                properties:
+                  providers:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AIProvider"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createAIProvider
+      summary: Add an AI provider.
+      description: |
+        Needs `settings.manage` and a sign-in from the last few minutes, and
+        goes through change approval. 422 `invalid` names the field in
+        `details.field`; 409 `id_taken` or `name_taken`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/AIProviderDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes; policies name the provider by it.
+      responses:
+        "201":
+          description: The provider.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIProvider"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/ai-providers/usage:
+    get:
+      operationId: getAIUsage
+      summary: AI provider usage per igloo and day.
+      description: |
+        Needs `igloos.read_all` for any part of the organisation, and covers
+        the igloos of the owners that role reaches (spec §12.11): per provider,
+        igloo and UTC day, the connections the egress proxy let through to the
+        provider's domains (`requests`) and the bytes each way. Never what the
+        connections carried. Newest day first.
+      tags: [admin]
+      parameters:
+        - name: days
+          in: query
+          description: How many days back, today included. 30 by default.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 395
+      responses:
+        "200":
+          description: The usage.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [days, usage]
+                properties:
+                  days:
+                    type: integer
+                  usage:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AIUsage"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/ai-providers/{provider}:
+    get:
+      operationId: getAIProvider
+      summary: One AI provider.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The provider.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIProvider"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: changeAIProvider
+      summary: Replace an AI provider.
+      description: |
+        Needs `settings.manage` and a sign-in from the last few minutes, and
+        goes through change approval. Turning a provider off, or removing a
+        domain, closes it for igloos at once. 409 `stale` when it changed
+        since `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/AIProviderDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read.
+      responses:
+        "200":
+          description: The provider after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIProvider"
         "202":
           $ref: "#/components/responses/ChangeProposed"
         "401":
@@ -7491,6 +7693,33 @@ paths:
       responses:
         "204":
           description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/me/ai-acknowledgements:
+    post:
+      operationId: acknowledgeAIPolicy
+      summary: Tick the firm's AI usage policy for a provider.
+      description: |
+        Once per person and provider (spec §12.11), before the provider can
+        be chosen for an igloo; recorded with the words ticked and audited
+        as `ai_policy.acknowledge`. Ticking again changes nothing. 404
+        `not_found` when the provider is not one the person may choose.
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider]
+              properties:
+                provider:
+                  type: string
+      responses:
+        "204":
+          description: Recorded.
         "401":
           $ref: "#/components/responses/Error"
         "404":
@@ -11014,7 +11243,7 @@ components:
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, code_quality_profile, role, group, override, secret, data_source, setting]
+        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, code_quality_profile, ai_provider, role, group, override, secret, data_source, setting]
     VersionedObject:
       name: object
       in: path
@@ -12182,8 +12411,19 @@ components:
           additionalProperties: true
     IglooChoices:
       type: object
-      required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, counts]
+      required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, ai_providers, ai_ack_text, counts]
       properties:
+        ai_providers:
+          type: array
+          description: |
+            The AI providers the person may give an igloo (spec §12.11):
+            enabled, allowed by their policies and, in gateway-only mode,
+            through the gateway. By name.
+          items:
+            $ref: "#/components/schemas/AIProviderChoice"
+        ai_ack_text:
+          type: string
+          description: What the person ticks, once per provider, before choosing it.
         languages:
           type: array
           description: The languages and versions the person may give an igloo (spec §12.22), in catalogue order.
@@ -12246,6 +12486,28 @@ components:
               type: integer
             cores_limit:
               type: integer
+    AIProviderChoice:
+      type: object
+      required: [id, name, description, egress_domains, via_gateway, data_terms_url, acknowledged]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        egress_domains:
+          type: array
+          description: The domains choosing it opens.
+          items:
+            type: string
+        via_gateway:
+          type: boolean
+        data_terms_url:
+          type: string
+        acknowledged:
+          type: boolean
+          description: The person has already ticked the AI usage policy for it.
     EgressSetChoice:
       type: object
       required: [id, name, description]
@@ -12920,7 +13182,7 @@ components:
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, templates, access_reviews, igloos]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, ai_providers, templates, access_reviews, igloos]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.
@@ -15165,6 +15427,99 @@ components:
           type: string
           maxLength: 65536
           description: A JSON object; `{}` when left out.
+    AIUsage:
+      type: object
+      description: One AI provider's traffic from one igloo on one UTC day (spec §12.11).
+      required: [provider, igloo_id, igloo_name, owner_id, owner_name, day, requests, bytes_up, bytes_down]
+      properties:
+        provider:
+          type: string
+        igloo_id:
+          type: string
+          format: uuid
+        igloo_name:
+          type: string
+          description: Empty once the igloo is deleted.
+        owner_id:
+          type: string
+          format: uuid
+        owner_name:
+          type: string
+          description: Empty once the account is deleted.
+        day:
+          type: string
+          format: date
+        requests:
+          type: integer
+          format: int64
+        bytes_up:
+          type: integer
+          format: int64
+        bytes_down:
+          type: integer
+          format: int64
+    AIProvider:
+      type: object
+      description: An AI assistant igloos may reach (spec §12.11).
+      required: [id, name, description, egress_domains, extension_ids, via_gateway, data_terms_url, enabled, version, updated_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        egress_domains:
+          type: array
+          description: Domains or wildcards, with an optional port (443 otherwise), that choosing the provider opens.
+          items:
+            type: string
+        extension_ids:
+          type: array
+          description: Editor extensions (publisher.name) that choosing the provider allows.
+          items:
+            type: string
+        via_gateway:
+          type: boolean
+          description: It goes through the firm's AI gateway.
+        data_terms_url:
+          type: string
+          description: The provider's data terms, shown when people choose it; empty when none.
+        enabled:
+          type: boolean
+          description: Off, no igloo reaches it and nobody can choose it.
+        version:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    AIProviderDraft:
+      type: object
+      required: [name, egress_domains, via_gateway, enabled]
+      properties:
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        description:
+          type: string
+          maxLength: 500
+        egress_domains:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        extension_ids:
+          type: array
+          items:
+            type: string
+        via_gateway:
+          type: boolean
+        data_terms_url:
+          type: string
+          maxLength: 500
+          description: An https address, or empty.
+        enabled:
+          type: boolean
     CodeQualityBlockCount:
       type: object
       required: [group_id, group_name, week, blocks]
