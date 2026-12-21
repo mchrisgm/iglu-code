@@ -506,6 +506,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 15c | Checks: blocked and allowed types, size, archive contents, gitleaks and library patterns with masked matches (D-502) | §16.2 | done |
 | 15d | Approvers resolved per request (line manager, granting group owners, groups, roles, people), auto-approval, My approvals API, `download.pending` notices (D-503) | §16.2 | done |
 | 15e | Decisions (no self-approval, two distinct approvers, reasoned rejection), the download link (requester only, expiry and uses, attachment and nosniff, zip for several), sweep of expired and spent files (D-504) | §16.2 | done |
+| 15f | Safe preview: 200 text lines, CSV and first XLSX sheet as 100-row tables, re-drawn image thumbnails, PDF page count (D-505) | §16.2 | done |
 | 16 | AI assistant control | §12.11 | |
 | 17 | Secret scanning | §12.12 | in review (templates thread, D-449..D-452) |
 | 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |

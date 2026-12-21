@@ -5597,6 +5597,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/downloads/{download}/files/{n}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A safe preview of one file of a download request.
+         * @description For the request's requester and approvers (spec §16.2 step 6). Text
+         *     as its first 200 lines; CSV and the first sheet of an XLSX as a table
+         *     of up to 100 rows; PNG, JPEG and GIF as a thumbnail Iglu draws again;
+         *     PDFs as their page count only; anything else as `none`. Never the
+         *     file's own bytes. 410 `unstaged` once the files are deleted.
+         */
+        get: operations["previewDownloadFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/downloads/{download}/file": {
         parameters: {
             query?: never;
@@ -8125,6 +8149,18 @@ export interface components {
             comment: string;
             /** Format: date-time */
             decided_at: string;
+        };
+        DownloadPreview: {
+            /** @enum {string} */
+            kind: "text" | "table" | "image" | "pdf" | "none";
+            lines?: string[];
+            rows?: string[][];
+            /** @description A `data:image/png;base64,` URL of a thumbnail Iglu drew. */
+            thumbnail?: string;
+            pages?: number;
+            /** @description More lines or rows follow than the preview shows. */
+            truncated: boolean;
+            note?: string;
         };
         DownloadFinding: {
             file: string;
@@ -17723,6 +17759,33 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    previewDownloadFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                download: components["parameters"]["DownloadId"];
+                /** @description The file's position in the request, from 0. */
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The preview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadPreview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
         };
     };
     getDownloadFile: {

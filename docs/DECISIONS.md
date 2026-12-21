@@ -7490,3 +7490,17 @@ Slice 9g.
   (with a notice), and deletes staged files of expired requests, used-up or expired
   links, and requests rejected 7 days ago. The last use deletes its files at once. Rows
   stay, with `staged` false.
+
+## D-505: Safe previews are drawn by Iglu, never served (§16.2 step 6)
+
+- `GET /api/downloads/{id}/files/{n}/preview` returns JSON for the requester and the
+  approvers: text as its first 200 lines (of at most 256 KB read); `.csv` and `.tsv` as a
+  table of up to 100 rows; the first sheet of an `.xlsx` (by extension and zip content)
+  as a table, read with `encoding/xml` from `workbook.xml`, its relationships, shared
+  strings and the sheet, each part capped at 32 MB decompressed; PNG, JPEG and GIF
+  decoded within 16 million pixels and drawn again as a PNG at most 320 px on a side,
+  sent as a `data:` URL, so no byte of the original image reaches the browser; PDFs as
+  their page count only; anything else as `none`. Tables are clipped to 50 columns and
+  200 characters a cell. The browser renders text and cells as text, never HTML.
+- Shortcut, marked in the code: the page count reads uncompressed objects only, so a PDF
+  whose page tree is in compressed object streams shows 0.

@@ -9487,6 +9487,40 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/downloads/{download}/files/{n}/preview:
+    get:
+      operationId: previewDownloadFile
+      summary: A safe preview of one file of a download request.
+      description: |
+        For the request's requester and approvers (spec §16.2 step 6). Text
+        as its first 200 lines; CSV and the first sheet of an XLSX as a table
+        of up to 100 rows; PNG, JPEG and GIF as a thumbnail Iglu draws again;
+        PDFs as their page count only; anything else as `none`. Never the
+        file's own bytes. 410 `unstaged` once the files are deleted.
+      tags: [downloads]
+      parameters:
+        - $ref: "#/components/parameters/DownloadId"
+        - name: n
+          in: path
+          required: true
+          description: The file's position in the request, from 0.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 19
+      responses:
+        "200":
+          description: The preview.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadPreview"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "410":
+          $ref: "#/components/responses/Error"
   /api/downloads/{download}/file:
     get:
       operationId: getDownloadFile
@@ -13775,6 +13809,33 @@ components:
         decided_at:
           type: string
           format: date-time
+    DownloadPreview:
+      type: object
+      required: [kind, truncated]
+      properties:
+        kind:
+          type: string
+          enum: [text, table, image, pdf, none]
+        lines:
+          type: array
+          items:
+            type: string
+        rows:
+          type: array
+          items:
+            type: array
+            items:
+              type: string
+        thumbnail:
+          type: string
+          description: A `data:image/png;base64,` URL of a thumbnail Iglu drew.
+        pages:
+          type: integer
+        truncated:
+          type: boolean
+          description: More lines or rows follow than the preview shows.
+        note:
+          type: string
     DownloadFinding:
       type: object
       required: [file, rule, line, masked]

@@ -504,6 +504,33 @@ func (e ChangeRequestStatus) Valid() bool {
 	}
 }
 
+// Defines values for DownloadPreviewKind.
+const (
+	DownloadPreviewKindImage DownloadPreviewKind = "image"
+	DownloadPreviewKindNone  DownloadPreviewKind = "none"
+	DownloadPreviewKindPdf   DownloadPreviewKind = "pdf"
+	DownloadPreviewKindTable DownloadPreviewKind = "table"
+	DownloadPreviewKindText  DownloadPreviewKind = "text"
+)
+
+// Valid indicates whether the value is a known member of the DownloadPreviewKind enum.
+func (e DownloadPreviewKind) Valid() bool {
+	switch e {
+	case DownloadPreviewKindImage:
+		return true
+	case DownloadPreviewKindNone:
+		return true
+	case DownloadPreviewKindPdf:
+		return true
+	case DownloadPreviewKindTable:
+		return true
+	case DownloadPreviewKindText:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DownloadRequestStatus.
 const (
 	DownloadRequestStatusApproved DownloadRequestStatus = "approved"
@@ -3583,6 +3610,24 @@ type DownloadFinding struct {
 	// Rule A gitleaks rule id, or `pattern:<id>` for a DLP library pattern.
 	Rule string `json:"rule"`
 }
+
+// DownloadPreview defines model for DownloadPreview.
+type DownloadPreview struct {
+	Kind  DownloadPreviewKind `json:"kind"`
+	Lines *[]string           `json:"lines,omitempty"`
+	Note  *string             `json:"note,omitempty"`
+	Pages *int                `json:"pages,omitempty"`
+	Rows  *[][]string         `json:"rows,omitempty"`
+
+	// Thumbnail A `data:image/png;base64,` URL of a thumbnail Iglu drew.
+	Thumbnail *string `json:"thumbnail,omitempty"`
+
+	// Truncated More lines or rows follow than the preview shows.
+	Truncated bool `json:"truncated"`
+}
+
+// DownloadPreviewKind defines model for DownloadPreview.Kind.
+type DownloadPreviewKind string
 
 // DownloadRequest defines model for DownloadRequest.
 type DownloadRequest struct {
@@ -9080,6 +9125,9 @@ type ServerInterface interface {
 	// GetDownloadFile Downloads an approved request's files.
 	// (GET /api/downloads/{download}/file)
 	GetDownloadFile(w http.ResponseWriter, r *http.Request, download DownloadId)
+	// PreviewDownloadFile A safe preview of one file of a download request.
+	// (GET /api/downloads/{download}/files/{n}/preview)
+	PreviewDownloadFile(w http.ResponseWriter, r *http.Request, download DownloadId, n int)
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(w http.ResponseWriter, r *http.Request)
@@ -16871,6 +16919,41 @@ func (siw *ServerInterfaceWrapper) GetDownloadFile(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// PreviewDownloadFile operation middleware
+func (siw *ServerInterfaceWrapper) PreviewDownloadFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "download" -------------
+	var download DownloadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "download", r.PathValue("download"), &download, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "download", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "n" -------------
+	var n int
+
+	err = runtime.BindStyledParameterWithOptions("simple", "n", r.PathValue("n"), &n, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "n", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewDownloadFile(w, r, download, n)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetEntitlements operation middleware
 func (siw *ServerInterfaceWrapper) GetEntitlements(w http.ResponseWriter, r *http.Request) {
 
@@ -19999,6 +20082,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads", wrapper.ListMyDownloads)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}", wrapper.GetDownloadRequest)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/downloads/{download}/decision", wrapper.DecideDownloadRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}/files/{n}/preview", wrapper.PreviewDownloadFile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}/file", wrapper.GetDownloadFile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.ListIglooSites)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.CreateIglooSite)
@@ -35777,6 +35861,71 @@ func (response GetDownloadFile410JSONResponse) VisitGetDownloadFileResponse(w ht
 	return err
 }
 
+type PreviewDownloadFileRequestObject struct {
+	Download DownloadId `json:"download"`
+	N        int        `json:"n"`
+}
+
+type PreviewDownloadFileResponseObject interface {
+	VisitPreviewDownloadFileResponse(w http.ResponseWriter) error
+}
+
+type PreviewDownloadFile200JSONResponse DownloadPreview
+
+func (response PreviewDownloadFile200JSONResponse) VisitPreviewDownloadFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewDownloadFile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PreviewDownloadFile401JSONResponse) VisitPreviewDownloadFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewDownloadFile404JSONResponse Error
+
+func (response PreviewDownloadFile404JSONResponse) VisitPreviewDownloadFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewDownloadFile410JSONResponse Error
+
+func (response PreviewDownloadFile410JSONResponse) VisitPreviewDownloadFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(410)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetEntitlementsRequestObject struct {
 }
 
@@ -42466,6 +42615,9 @@ type StrictServerInterface interface {
 	// GetDownloadFile Downloads an approved request's files.
 	// (GET /api/downloads/{download}/file)
 	GetDownloadFile(ctx context.Context, request GetDownloadFileRequestObject) (GetDownloadFileResponseObject, error)
+	// PreviewDownloadFile A safe preview of one file of a download request.
+	// (GET /api/downloads/{download}/files/{n}/preview)
+	PreviewDownloadFile(ctx context.Context, request PreviewDownloadFileRequestObject) (PreviewDownloadFileResponseObject, error)
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(ctx context.Context, request GetEntitlementsRequestObject) (GetEntitlementsResponseObject, error)
@@ -48524,6 +48676,33 @@ func (sh *strictHandler) GetDownloadFile(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetDownloadFileResponseObject); ok {
 		if err := validResponse.VisitGetDownloadFileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewDownloadFile operation middleware
+func (sh *strictHandler) PreviewDownloadFile(w http.ResponseWriter, r *http.Request, download DownloadId, n int) {
+	var request PreviewDownloadFileRequestObject
+
+	request.Download = download
+	request.N = n
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewDownloadFile(ctx, request.(PreviewDownloadFileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewDownloadFile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewDownloadFileResponseObject); ok {
+		if err := validResponse.VisitPreviewDownloadFileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

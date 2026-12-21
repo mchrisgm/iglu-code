@@ -191,6 +191,15 @@ func TestApproversDecideAndTheLinkWorksOnceForTheRequester(t *testing.T) {
 	if rec := call(s, http.MethodGet, at+"/file", bob); rec.Code != http.StatusGone {
 		t.Errorf("a pending link = %d", rec.Code)
 	}
+	if pv := decode[DownloadPreview](t, call(s, http.MethodGet, at+"/files/1/preview", dave)); pv.Kind != "table" || pv.Rows == nil || len(*pv.Rows) != 4 || (*pv.Rows)[1][0] != "Rates" {
+		t.Errorf("an approver's preview %+v", pv)
+	}
+	if rec := call(s, http.MethodGet, at+"/files/1/preview", signIn(t, s, "microsoft", "carol")); rec.Code != http.StatusNotFound {
+		t.Errorf("a stranger's preview = %d", rec.Code)
+	}
+	if rec := call(s, http.MethodGet, at+"/files/7/preview", dave); rec.Code != http.StatusNotFound {
+		t.Errorf("no such file = %d", rec.Code)
+	}
 	first := decode[DownloadRequest](t, send(s, http.MethodPost, at+"/decision", `{"approve":true,"comment":"fine"}`, dave))
 	if first.Status != "pending" || first.Decisions == nil || len(*first.Decisions) != 1 {
 		t.Errorf("one of two approvals %+v", first)
@@ -218,6 +227,9 @@ func TestApproversDecideAndTheLinkWorksOnceForTheRequester(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(staging, req.Id.String())); !os.IsNotExist(err) {
 		t.Errorf("staged files kept after the last use: %v", err)
+	}
+	if rec := call(s, http.MethodGet, at+"/files/0/preview", dave); rec.Code != http.StatusGone {
+		t.Errorf("a preview after the files went = %d", rec.Code)
 	}
 
 	// A rejection needs a reason and settles the request; files go after 7 days.

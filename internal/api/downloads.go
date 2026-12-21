@@ -223,6 +223,48 @@ func (s *Server) DecideDownloadRequest(ctx context.Context, request DecideDownlo
 	return DecideDownloadRequest200JSONResponse(row), nil
 }
 
+// PreviewDownloadFile previews one file for the requester or an approver.
+func (s *Server) PreviewDownloadFile(ctx context.Context, request PreviewDownloadFileRequestObject) (PreviewDownloadFileResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return notSignedIn, nil
+	}
+	if s.downloads == nil {
+		return noDownload, nil
+	}
+	req, may, err := s.readableDownload(ctx, session.UserID, request.Download.String())
+	if err != nil {
+		return nil, err
+	}
+	if !may {
+		return noDownload, nil
+	}
+	p, err := s.downloads.Preview(ctx, req, request.N)
+	if r, ok := downloadRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := PreviewDownloadFile200JSONResponse{Kind: DownloadPreviewKind(p.Kind), Truncated: p.Truncated}
+	if p.Lines != nil {
+		out.Lines = &p.Lines
+	}
+	if p.Rows != nil {
+		out.Rows = &p.Rows
+	}
+	if p.Thumbnail != "" {
+		out.Thumbnail = &p.Thumbnail
+	}
+	if p.Kind == "pdf" {
+		out.Pages = &p.Pages
+	}
+	if p.Note != "" {
+		out.Note = &p.Note
+	}
+	return out, nil
+}
+
 // downloadFile streams an approved request's files as an attachment.
 type downloadFile struct {
 	taken downloads.Taken
@@ -316,7 +358,7 @@ func downloadAgentRefusal(ctx context.Context, err error) (refused, bool) {
 
 var downloadStatuses = map[string]int{"not_found": http.StatusNotFound, "download_off": http.StatusConflict, "unavailable": http.StatusConflict,
 	"invalid": http.StatusUnprocessableEntity, "blocked": http.StatusUnprocessableEntity, "no_approvers": http.StatusConflict,
-	"decided": http.StatusConflict, "self_approval": http.StatusConflict, "link_spent": http.StatusGone}
+	"decided": http.StatusConflict, "self_approval": http.StatusConflict, "link_spent": http.StatusGone, "unstaged": http.StatusGone}
 
 func downloadRefusal(err error) (refused, bool) {
 	p, ok := errors.AsType[*downloads.Problem](err)
@@ -366,3 +408,4 @@ func (r refused) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error
 func (r refused) VisitGetDownloadRequestResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitDecideDownloadRequestResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitGetDownloadFileResponse(w http.ResponseWriter) error       { return r.write(w) }
+func (r refused) VisitPreviewDownloadFileResponse(w http.ResponseWriter) error   { return r.write(w) }
