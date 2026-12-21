@@ -439,7 +439,9 @@ paths:
         person already has an igloo of that name, `igloo_limit` or
         `running_limit` at their count limits, `template_blocked`, and
         `app_not_shipped` when `workspace.apps` names an app the template
-        does not ship (spec §12.15). The
+        does not ship (spec §12.15). An igloo that would take its billing group
+        past a pooled quota (spec §5.8) is answered `waiting` and queued when
+        there is room. The
         chosen `runtimes` must be among the choices' `languages`; the first
         configure installs them.
         Repeating a request with the same `Idempotency-Key` returns the
@@ -1127,10 +1129,44 @@ paths:
         an igloo that is starting or running changes nothing. An igloo whose
         owner is suspended (`owner_suspended`) or that has reached its
         maximum lifetime (`expired`) stays stopped: 409, as does one whose
-        owner already runs as many igloos as they may (`running_limit`). Open to the owner and to holders of
+        owner already runs as many igloos as they may (`running_limit`). One that would take its billing group past a pooled quota (spec §5.8) answers 202 still stopped or saved, with `waiting` set, and starts when there is room. Open to the owner and to holders of
         `igloos.control` (with a fresh sign-in) for the owner's part of the
         organisation. Repeating a request with the same `Idempotency-Key`
         returns the first answer.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/cancel-wait:
+    post:
+      operationId: cancelIglooWait
+      summary: Stop waiting for capacity.
+      description: |
+        Takes the igloo out of the admission queue (spec §5.8, §12.9). A new
+        igloo still waiting is deleted, as nothing was made for it, and comes
+        back as `deleting`; a start or resume that waits is dropped and the
+        igloo stays stopped or saved. 409 `not_waiting` when it does not wait.
+        Open to whoever may start it. Repeating a request with the same
+        `Idempotency-Key` returns the first answer.
       tags: [igloos]
       parameters:
         - $ref: "#/components/parameters/IglooId"
@@ -3723,6 +3759,260 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/quotas:
+    get:
+      operationId: listGroupQuotas
+      summary: Every pooled team quota, with what each group uses now.
+      description: |
+        Needs `groups.read` (spec §5.8). Admin → Settings → Igloos & resources
+        → Team quotas lists these.
+      tags: [admin]
+      responses:
+        "200":
+          description: The quotas, by group name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [quotas]
+                properties:
+                  quotas:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GroupQuota"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/igloos:
+    get:
+      operationId: listGroupIgloos
+      summary: A team's running igloos, longest idle first.
+      description: |
+        The group owners' view (spec §5.8): running igloos billed to the group
+        or a group below it, with how long each has been idle. Needs
+        `groups.read` for the group, or owning it or a group above it.
+        `can_stop_idle` and `stop_after_minutes` are the settings that decide
+        which ones Save & stop may take.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The running igloos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamIgloos"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/igloos/{id}/ask-to-finish:
+    post:
+      operationId: askToFinishGroupIgloo
+      summary: Ask an igloo's owner to finish their work.
+      description: |
+        Sends the owner an in-app message from you, with your note if any
+        (spec §5.8). Needs `groups.manage` for the group, or owning it or a
+        group above it. 404 when the igloo is not one of the team's running
+        igloos.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+      responses:
+        "200":
+          description: Whether the message reached the owner (they may have muted it).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [delivered]
+                properties:
+                  delivered:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/igloos/{id}/save-stop:
+    post:
+      operationId: saveStopGroupIgloo
+      summary: Save and stop a team igloo that has been idle too long.
+      description: |
+        Saves and stops one of the team's running igloos, as idle stop does,
+        and tells its owner (spec §5.8). Only while
+        `quotas.group_owner_can_stop_idle` is on (409 `not_allowed`), and only
+        for an igloo idle longer than `quotas.group_owner_stop_after_minutes`
+        (409 `not_idle`). Needs `groups.manage` for the group, or owning it or
+        a group above it, and a sign-in from the last few minutes.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "202":
+          description: The igloo, saving.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/quotas:
+    get:
+      operationId: getGroupQuotas
+      summary: A group's pooled quotas and what it uses now.
+      description: |
+        Needs `groups.read` for the group, or owning it or a group above it
+        (spec §5.8). Usage counts the group and every group below it. A group
+        with no quotas answers version 0 and no limits.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The quotas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupQuota"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: putGroupQuotas
+      summary: Set a group's pooled quotas.
+      description: |
+        Needs `groups.manage` for the group, or owning it, and a sign-in from
+        the last few minutes; goes through change approval (spec §5.8,
+        §13.1). The body is every limit; a limit left out or null means no
+        pooled limit. `version` is the one read (0 for a group with none).
+        409 `stale` when they changed since; 422 `invalid` names the field.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/QuotaLimits"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      minimum: 0
+      responses:
+        "200":
+          description: The quotas after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupQuota"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/quotas/history:
+    get:
+      operationId: getGroupQuotaHistory
+      summary: A group's use over the last 30 days.
+      description: |
+        The highest use in each hour of the last 30 days, sampled every five
+        minutes, for the usage bars' history (spec §5.8). Only groups with
+        quotas are sampled. Needs `groups.read` for the group, or owning it or
+        a group above it.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Hourly use, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [points]
+                properties:
+                  points:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/QuotaUsagePoint"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/admin/groups/{group}/owners:
     put:
@@ -10073,6 +10363,20 @@ components:
               description: Running, or on the way to running.
             max_running:
               type: integer
+        team:
+          description: |
+            The pooled cores quota with the least room up the group your
+            igloos are billed to (spec §5.8), shown beside the sliders as
+            "Team: 48 of 64 cores in use". Absent when no group caps cores.
+          type: object
+          required: [group, cores_used, cores_limit]
+          properties:
+            group:
+              $ref: "#/components/schemas/NamedRef"
+            cores_used:
+              type: integer
+            cores_limit:
+              type: integer
     EgressSetChoice:
       type: object
       required: [id, name, description]
@@ -10292,6 +10596,25 @@ components:
         error:
           type: string
           description: Why it is down, in the agent's words.
+    IglooWait:
+      type: object
+      description: A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
+      required: [action, reason, since, until]
+      properties:
+        action:
+          type: string
+          enum: [create, start, resume]
+        reason:
+          type: string
+          description: "What it waits for, as its owner reads it (\"Waiting for team capacity: Quant Developers is using 62 of 64 cores.\")."
+        since:
+          type: string
+          format: date-time
+        until:
+          type: string
+          format: date-time
+          description: When it gives up (capacity.queue_timeout_minutes).
+
     Igloo:
       type: object
       required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions, apps]
@@ -10332,7 +10655,10 @@ components:
           type: string
         status:
           type: string
-          enum: [queued, creating, starting, configuring, cloning, running, stopping, stopped, saving, saved, restoring, archived, quarantined, error, deleting]
+          enum: [waiting, queued, creating, starting, configuring, cloning, running, stopping, stopped, saving, saved, restoring, archived, quarantined, error, deleting]
+          description: "`waiting` is a new igloo waiting for capacity (see `waiting`)."
+        waiting:
+          $ref: "#/components/schemas/IglooWait"
         status_detail:
           type: string
           description: What the igloo is doing within its status; empty when nothing.
@@ -11947,6 +12273,137 @@ components:
           type: array
           items:
             type: string
+    QuotaLimits:
+      type: object
+      description: A group's pooled limits (spec §5.8); null means no pooled limit.
+      properties:
+        running_cores:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000000
+        running_memory_gb:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000000
+        running_igloos:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000000
+        total_disk_gb:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000000
+        gpus:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000000
+        team_templates:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000000
+        sites:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000000
+    QuotaUsage:
+      type: object
+      description: |
+        What a group and every group below it use now. Cores, memory, igloos
+        and GPUs count igloos holding host resources; disk counts every igloo
+        that still has a disk, at its allocated size.
+      required: [running_cores, running_memory_gb, running_igloos, total_disk_gb, gpus]
+      properties:
+        running_cores:
+          type: integer
+        running_memory_gb:
+          type: number
+        running_igloos:
+          type: integer
+        total_disk_gb:
+          type: integer
+        gpus:
+          type: integer
+    GroupQuota:
+      allOf:
+        - $ref: "#/components/schemas/QuotaLimits"
+        - type: object
+          required: [group, version, usage]
+          properties:
+            group:
+              $ref: "#/components/schemas/NamedRef"
+            version:
+              type: integer
+              description: 0 while the group has no quotas.
+            updated_at:
+              type: string
+              format: date-time
+            change_request:
+              type: string
+              format: uuid
+              description: The change request that last set them.
+            usage:
+              $ref: "#/components/schemas/QuotaUsage"
+            can_manage:
+              type: boolean
+              description: Whether you may change them (groups.manage, or owning the group or one above it). Only on a single group's quotas.
+    TeamIgloos:
+      type: object
+      required: [igloos, can_stop_idle, stop_after_minutes, can_manage]
+      properties:
+        can_manage:
+          type: boolean
+          description: Whether you may ask owners to finish and save & stop (groups.manage, or owning the group or one above it).
+        igloos:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamIgloo"
+        can_stop_idle:
+          type: boolean
+          description: quotas.group_owner_can_stop_idle.
+        stop_after_minutes:
+          type: integer
+          description: quotas.group_owner_stop_after_minutes.
+    TeamIgloo:
+      type: object
+      required: [id, name, owner, cores, memory_mb, idle_minutes, active_at, can_save_stop]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner:
+          $ref: "#/components/schemas/NamedRef"
+        cores:
+          type: integer
+        memory_mb:
+          type: integer
+        active_at:
+          type: string
+          format: date-time
+          description: When it was last used, or started if later.
+        idle_minutes:
+          type: integer
+        can_save_stop:
+          type: boolean
+          description: Save & stop may take it now.
+    QuotaUsagePoint:
+      type: object
+      required: [at, usage]
+      properties:
+        at:
+          type: string
+          format: date-time
+          description: The start of the hour.
+        usage:
+          $ref: "#/components/schemas/QuotaUsage"
     NamedRef:
       type: object
       description: A group or a person, by id and name.

@@ -489,13 +489,18 @@ those whose feature is not built yet keep an empty default.
 | `template_id`, `template_version` | `text` | no | The template it was cloned from. |
 | `moved_from` | `uuid` | yes | "Move to new template" (migration `00301`, §12.7): the igloo whose work folder this one copies at its first configure. References `igloos`, set null when that igloo is deleted; cleared if the copy fails. |
 | `runtimes_json` | `jsonb` | no | The language versions chosen in the dialog (migration `00304`, §12.22): `{lang: {"version", "source": "policy"\|"user"}}`. The first configure installs them and records each in `igloo_runtimes`. Default `{}`. |
+| `wait_action` | `text` | yes | Waiting for capacity (migration `00112`, §5.8, §12.9, D-236): `create` (the igloo is `waiting`), `start` or `resume` (it stays stopped or saved). Null when it does not wait. The queue is every igloo with one, oldest `wait_since` first. |
+| `wait_save_point` | `text` | yes | The save point a waiting resume restores. |
+| `wait_group_id` | `uuid` | yes | The group whose pooled quota it waits for. References `groups`, set null on delete. |
+| `wait_reason` | `text` | no | The words its owner sees, such as "Waiting for team capacity: Quant Developers is using 62 of 64 cores." |
+| `wait_since`, `wait_until` | `timestamptz` | yes | When it started waiting, and when it gives up (`capacity.queue_timeout_minutes`). Set exactly when `wait_action` is. |
 | `vmid` | `integer` | yes | The Proxmox container id, unique, given from `cluster.pve_vmid_range` under an advisory lock. |
 | `ip`, `mac` | `inet`, `macaddr` | yes | Its static address (§7). |
-| `status` | `text` | no | `queued`, `creating`, `starting`, `configuring`, `cloning`, `running`, `stopping`, `stopped`, `saving`, `saved`, `restoring`, `archived`, `quarantined`, `error` or `deleting`. |
+| `status` | `text` | no | `waiting` (a new igloo waiting for capacity, D-236), `queued`, `creating`, `starting`, `configuring`, `cloning`, `running`, `stopping`, `stopped`, `saving`, `saved`, `restoring`, `archived`, `quarantined`, `error` or `deleting`. |
 | `status_at` | `timestamptz` | no | When `status` last changed; finds igloos stuck in a transitional state. |
 | `status_detail`, `error` | `text` | no | The step in progress; the readable reason for `error`. |
 | `settings_hash` | `text` | no | Hash of the agent configuration last applied (§12.4); the reconcile loop compares it (§12.5). |
-| `billing_group_id` | `uuid` | yes | Billing group (§17). |
+| `billing_group_id` | `uuid` | yes | Billing group (§5.8, §14.2): the group whose grant gave the most cores, set at create (D-235). |
 | `agent_token_hash` | `bytea` | yes | Hash of the agent's token (§12.3). |
 | `agent_control_sealed` | `bytea` | yes | The token Iglu presents to the agent, sealed with `IGLU_ENC_KEYS` (§12.4; the agent keeps only its hash). |
 | `agent_cert_fingerprint`, `agent_version` | `text` | no | The agent's pinned certificate and version. |
@@ -829,6 +834,35 @@ One access to keep or remove, listed when its review starts.
 | `decision` | `text` | yes | `keep` or `remove`. A removal decided by a person has a reason. |
 | `reason`, `decided_by`, `decided_at` | | | `decided_by` is null for a decision the review's rule made. |
 | `applied_at`, `apply_error` | `timestamptz`, `text` | | When a removal took effect, or why it could not. |
+### `group_quotas`
+
+A group's pooled quotas (migration `00111`, spec §5.8, D-234). A group with no
+row has no pooled limits. An igloo counts against its billing group and every
+group above it.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `group_id` | `uuid` | no | Primary key; references `groups`, deleted with it. |
+| `running_cores`, `running_memory_gb`, `running_igloos` | `integer` | yes | Limits on running igloos; null means no limit. |
+| `total_disk_gb` | `integer` | yes | Disk of every igloo that is not archived or being deleted. |
+| `gpus` | `integer` | yes | GPUs of running igloos. |
+| `team_templates`, `sites` | `integer` | yes | Stored now; counted once team templates and hosted sites are. |
+| `version` | `integer` | no | Starts at 1; a change names the version it replaces. |
+| `updated_by` | `uuid` | yes | References `users`. |
+| `change_request_id` | `uuid` | yes | The change request that made the current values. |
+| `updated_at` | `timestamptz` | no | |
+
+### `group_quota_samples`
+
+What each group with quotas used, every five minutes (migration `00113`, §5.8,
+D-238), for the group page's 30-day history and the 90% rule. Kept 30 days.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `group_id` | `uuid` | no | References `groups`, deleted with it. With `at`, the primary key. |
+| `at` | `timestamptz` | no | The minute it was taken. |
+| `running_cores`, `running_memory_mb`, `running_igloos`, `total_disk_gb`, `gpus` | `integer` | no | Use counted over the group and every group below it. |
+
 ## Status page
 
 ### `status_overrides`

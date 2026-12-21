@@ -31,6 +31,16 @@ groups:
           summary: The provisioning queue has not moved for 15 minutes
           description: "{{ $value }} igloos are queued and none was taken in 15 minutes. Check cluster capacity and the provisioning workers."
 
+      - alert: IgluGroupQuotaNearlyFull
+        # Iglu also tells the group's owners in the app (spec §5.8).
+        expr: iglu_group_quota_used_ratio >= 0.9
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.group }} has used 90% or more of its {{ $labels.resource }} quota for an hour"
+          description: New igloos and starts for the team wait once the pool is full. Ask the team to finish idle igloos, or raise the quota.
+
       - alert: IgluProxmoxErrors
         expr: |
           sum by (instance) (rate(iglu_external_errors_total{system="proxmox"}[5m]))

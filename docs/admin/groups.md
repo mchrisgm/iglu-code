@@ -27,6 +27,51 @@ linked to. **Members** lists every person in the group and how they are in it:
 
 One person can be in a group in more than one way; each way is listed.
 
+## Quotas
+
+Per-person limits stop one person taking too much; a group's **pooled quotas**
+stop one team taking too much. Each is a cap on the group's running cores,
+running memory, running igloos, total disk and GPUs, plus team templates and
+hosted sites. An empty field means no pooled limit.
+
+An igloo counts against its billing group and **every group above it**, so a
+200-core limit on Technology also caps Quant Developers and Technology's other
+groups. Running cores, memory and GPUs count running igloos only; disk counts
+every igloo that is not archived.
+
+An igloo's billing group is the group whose policy gave its owner the most
+cores. Creating, starting or resuming an igloo that would take any group up that
+chain past a quota waits instead, and its owner sees "Waiting for team capacity:
+Technology is using 62 of 64 cores". Waiting requests get in first come, first
+served as the team's igloos stop. The owner can cancel; a request still waiting
+after **Capacity & queue → Queue timeout** (30 minutes unless changed) fails and
+the owner is told.
+
+**Running igloos** on the group's page lists the team's running igloos, longest
+idle first, for its owners and people with `groups.read`. **Ask to finish** sends
+the igloo's owner an in-app message with an optional note. When an admin turns on
+**Settings → Igloos & resources → Team quotas → Group owners may stop idle team
+igloos**, **Save & stop** saves and stops an igloo idle for longer than the time
+set there (two hours unless changed), and tells its owner.
+
+When a group has used 90% or more of a limit for an hour, its owners get a
+notice, once a day for each limit. Iglu samples use every five minutes and keeps
+30 days of it for the group page's history.
+
+People with `groups.manage`, and the group's owners, set a group's quotas.
+Changes go through change approval like any other admin change and keep a
+version you can roll back to. Reading them needs `groups.read`, or owning the
+group. `GET /api/admin/quotas` lists every group with quotas and its use now.
+
+Open a group and choose the **Quotas** tab to see a bar for each limit, the
+highest use in each hour over the last 30 days, and the running igloos.
+**Change quotas** edits them, and **Changes to these quotas** shows their
+versions. **Settings → Igloos & resources** lists every group with quotas. The
+new-igloo dialog shows "Team: 48 of 64 cores in use" for the pool with the least
+room, and a waiting igloo's card says what it waits for, with **Cancel** (a new
+igloo) or **Stop waiting** (a start or resume). The Live console's **Group**
+filter narrows it to one group's igloos.
+
 ## Adding and removing members
 
 If you hold `groups.members.manage` for the group, or own it, its page has

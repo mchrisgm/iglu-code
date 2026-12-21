@@ -43,6 +43,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `group.members.add` | group | People are added by hand or by import. | `users` (IDs), `expires_at`, `import` (`list` or `csv`) |
 | `group.members.remove` | group | A hand-added member is removed. | `users` |
 | `group.owners.change` | group | A group's owners are replaced. | `owners` (IDs), `version` |
+| `group.quotas_change` | group | A group's pooled quotas are set (§5.8). | `limits` (the whole set; a missing limit is none), `version` |
 | `group.link.add`, `group.link.remove` | group | A group is linked to, or unlinked from, an Entra group or GitHub team. | `provider`, `ref` |
 | `policy.create`, `policy.change` | policy | A policy is made or replaced. | `name`, `kind`, `version`, `fields` (the whole policy) |
 | `policy.delete` | policy | A policy is deleted. | |
@@ -88,7 +89,11 @@ changes nothing and records nothing, except a refused sign-in.
 | `igloo.secret_detected` | igloo | A commit or push in the igloo matched a secret-scanning rule (spec §12.12): `denied` when block mode stopped it, `success` when warn mode let it through. The actor is the igloo's owner. Never the secret. | `hook` (`pre-commit` or `pre-push`), `outcome` (`blocked` or `warned`), `repo`, `rule`, `file`, `line`, `commit` (pushes), `at` |
 | `igloo.enrol` | igloo | An igloo's agent enrols (`success`) or its enrolment is refused (`denied`). The actor is the agent's address. | `source`, `build_id`, `reason` on a refusal |
 | `igloo.reconcile` | igloo | The reconcile loop fixes drift: settings lowered to the owner's entitlements, the agent configuration pushed, or the firewall put back; or it finds that smaller processors, memory or docker wait for a restart and tells the owner (once for each change). No actor. | `what` (`settings`, `agent_config`, `firewall` or `restart_needed`), `changes` |
-| `igloo.create` | igloo | Someone makes an igloo from the new-igloo dialog, or by moving an igloo to a newer template version; it is queued. | `name`, `template`, `version`, `repos` (how many), `moved_from` (the old igloo, for a move) |
+| `igloo.create` | igloo | Someone makes an igloo from the new-igloo dialog, or by moving an igloo to a newer template version; it is queued, or waits for capacity. | `name`, `template`, `version`, `repos` (how many), `moved_from` (the old igloo, for a move), `waiting` (the reason, when it waits) |
+| `igloo.wait` | igloo | A start or resume does not fit a pooled quota and waits (§5.8). | `owner`, `action`, `reason` |
+| `igloo.admit` | igloo | A waiting new igloo fits now and joins the provision queue. No actor. A waiting start or resume that gets in is recorded as `igloo.start` or `igloo.restore` with `admitted_after_wait`. | `owner`, `action` |
+| `igloo.wait_cancel` | igloo | Someone stops an igloo waiting; a waiting new igloo is deleted. | `owner` |
+| `igloo.wait_fail` | igloo | A wait passes `capacity.queue_timeout_minutes`, or the action is refused when its turn comes (`failure`). No actor. | `owner`, `reason` |
 | `settings.tamper` | user | A request to make an igloo asks for settings or a template beyond the person's entitlement, which the dialog never offers (`denied`, answered 422). The one refusal recorded, as the spec asks. | `fields` (the refused setting keys; `template_id` for the template) |
 | `igloo.settings` | igloo | The owner edits a running, stopped or saved igloo's settings (spec §5.4). Not recorded when nothing changed. | `owner`, `status`, `changes` (each key with `before` and `after`) |
 | `igloo.app.add` | igloo | A workspace app is started in an igloo because its settings now name it (spec §12.15). Not recorded for the apps an igloo is built with. | `app`, `owner` |
@@ -115,11 +120,12 @@ changes nothing and records nothing, except a refused sign-in.
 | `igloo.finish` | igloo | Someone finishes work on a running igloo: it saves (a named save point, or an autosave when the policy allows none) and stops. Who may, as for start. | `owner`, `from`, `save_point`, `replaced` (the named save point it took the place of, if any) |
 | `igloo.open` | igloo | The igloo's owner opens its workspace: Iglu mints a one-time ticket and sends them to the workspace host. | `app` |
 | `igloo.autosave` | igloo | Iglu takes the live autosave of a running igloo every `saving.autosave_interval_hours`. No actor. | `owner`, `from`, `save_point` |
-| `igloo.park` | igloo | Iglu saves and stops a running igloo because a rule says so: its owner is suspended, it reached its maximum lifetime, its blocked template's grace period ended, or nobody used it for `igloos.idle_stop_minutes`. No actor. | `owner`, `from`, `reason`, `save_point` (the autosave) |
+| `igloo.park` | igloo | Iglu saves and stops a running igloo because a rule says so: its owner is suspended, it reached its maximum lifetime, its blocked template's grace period ended, or nobody used it for `igloos.idle_stop_minutes`. No actor, except when a group's owner saves and stops an idle team igloo (§5.8). | `owner`, `from`, `reason`, `save_point` (the autosave), `group` (for a group owner's stop) |
 | `igloo.save_point.prune` | igloo | Iglu deletes an autosave beyond the newest three. No actor. | `owner`, `save_point` |
 | `igloo.delete` | igloo | Someone deletes an igloo, having typed its name: the owner, or an admin with `igloos.delete_any`. Iglu also deletes, with no actor and a `reason`, the igloos of people suspended longer than `identity.suspended_delete_days`. Recorded when the delete begins; the igloo's record and events go once the container is gone. | `owner`, `from` |
 | `live.open` | live_console | Someone opens the live operations console. Once per session; watching it is not logged. | `everywhere`, or `cost_centres` and `groups` (what their role reaches) |
 | `workspace_logs.open` | igloo | An admin opens a session on the logs inside a running igloo, before any line is read. | `owner`, `unit`, `reason`, `security_investigation`, `notified` (whether the owner was told), `since` (when the session read from a time) |
+| `igloo.ask_to_finish` | igloo | A group's owner asks a team igloo's owner to finish their work (§5.8). | `owner`, `group`, `note`, `delivered` |
 | `igloo.message` | igloo | An admin sends an igloo's owner an in-app message from the live console. | `owner`, `text` (as sent), `delivered` (false when the owner muted these messages or cannot sign in) |
 | `status.override_set` | status_component | Someone with `status.manage` sets a component's state on the status page by hand. | `state`, `message`, `expires_at` when set |
 | `status.override_cleared` | status_component | They clear it, and the page goes back to the worked-out state. | |

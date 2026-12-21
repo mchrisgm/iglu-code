@@ -17,6 +17,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   Iglu keeps sites in step with their igloo and policies, checks their health, and ends
   them on time. Admins see, narrow, suspend, revoke and inspect every site and reserve
   names under Admin → Hosting.
+- Pooled team quotas: admins and group owners cap a group's running cores, memory, igloos,
+  disk and GPUs, counted over the group and every group below it, through change approval.
 - Information barriers (§5.9): compliance defines barriers between two sides of
   groups, in block or crossing-required mode, through change approval with history.
   Admins across a barrier cannot open each other's igloos or find each other, and

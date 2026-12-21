@@ -56,6 +56,7 @@ Iglu ships both, ready to load:
 |---|---|
 | `IgluDown` | Prometheus cannot scrape Iglu for 2 minutes. |
 | `IgluNotReady` | A readiness check has failed for 5 minutes. The alert names the check. |
+| `IgluGroupQuotaNearlyFull` | A group has used 90% or more of a pooled limit for an hour. Iglu also tells the group's owners in the app. |
 | `IgluQueueStuck` | Igloos are queued and none has left the queue in 15 minutes. |
 | `IgluProxmoxErrors` | More than 5% of requests to Proxmox fail for 10 minutes. |
 | `IgluWorkerStale` | A background worker has not finished a pass in over an hour. |
@@ -83,6 +84,7 @@ per person are in Iglu itself.
 | `iglu_igloos_by_template{template,version}` | gauge | Igloos made from each template version. |
 | `iglu_agent_versions{version}` | gauge | Igloos running each agent version. |
 | `iglu_queue_length` | gauge | Igloos waiting to be provisioned. |
+| `iglu_group_quota_used_ratio{group,resource}` | gauge | How much of each pooled limit a group uses (spec §5.8), from 0, and above 1 when over. Only groups with quotas get a series; `resource` is `running_cores`, `running_memory_gb`, `running_igloos`, `total_disk_gb` or `gpus`. |
 | `iglu_worker_last_run_timestamp{worker}` | gauge | When each background worker last finished a pass without error, in Unix seconds; 0 if it never has. `time() - iglu_worker_last_run_timestamp` is how stale it is. |
 | `iglu_ready{check}` | gauge | Each check of `/readyz` (`database`, `migrations`, `proxmox`, `entra`, `workers`, as configured): 1 passing, 0 failing. The cause is in the server log. |
 | `iglu_queue_wait_seconds` | histogram | How long igloos waited in the provisioning queue before a worker took them. |

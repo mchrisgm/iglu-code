@@ -383,6 +383,38 @@ Longest temporary grant. How many days a person can ask for when they request ac
 
 ## Igloos & resources
 
+### `quotas.group_owner_can_stop_idle`
+
+Group owners may stop idle team igloos. Lets a group's owners save and stop the team's running igloos that have been idle longer than the time below, from the group's page. Owners can always ask a person to finish.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Team quotas |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `quotas.group_owner_stop_after_minutes`
+
+Idle time before group owners may stop an igloo. How long a team igloo must go unused before its group's owners may save and stop it.
+
+| | |
+|---|---|
+| Type | int, min 15, max 1440, in minutes |
+| Default | `120` |
+| Subcategory | Team quotas |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `igloos.blocked_template_grace_days`
 
 Grace period for blocked templates. How many days igloos built from a blocked template version may keep running. Their owners are warned when the version is blocked; at the end the igloos are saved and stopped, and cannot start until they move to a newer version.
@@ -1075,6 +1107,24 @@ Team templates. How many team templates a person may publish.
 | Subcategory | Team templates |
 | Scopes | global, policy, user_override |
 | Policy merge | max |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+## Capacity & queue
+
+### `capacity.queue_timeout_minutes`
+
+Queue timeout. How long a create, start or resume may wait for capacity, including a team's pooled quota, before it fails with a message to its owner.
+
+| | |
+|---|---|
+| Type | int, min 1, max 1440, in minutes |
+| Default | `30` |
+| Subcategory | Queue |
+| Scopes | global |
 | Control | hard |
 | Restart needed | none |
 | Needs a second approver | no |

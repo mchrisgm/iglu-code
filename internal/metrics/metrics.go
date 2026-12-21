@@ -18,7 +18,7 @@ const stateTimeout = 5 * time.Second
 // Statuses are the igloo statuses, so iglu_igloos reports a zero for a status
 // no igloo is in, and a graph of it has no gaps.
 var Statuses = []string{
-	"queued", "creating", "starting", "configuring", "cloning", "running", "stopping", "stopped",
+	"waiting", "queued", "creating", "starting", "configuring", "cloning", "running", "stopping", "stopped",
 	"saving", "saved", "restoring", "archived", "quarantined", "error", "deleting",
 }
 
@@ -38,6 +38,9 @@ type State struct {
 	Workers map[string]time.Time
 	// Ready is the outcome of each readiness check of /readyz (spec §19.1).
 	Ready map[string]bool
+	// GroupQuotas is how much of each pooled limit each group with quotas
+	// uses, by group name and resource (spec §5.8).
+	GroupQuotas map[string]map[string]float64
 }
 
 // Metrics is Iglu's metric registry.
@@ -67,6 +70,9 @@ var (
 	workersDesc   = prometheus.NewDesc("iglu_worker_last_run_timestamp",
 		"When each background worker last finished a pass without error, in Unix seconds; 0 if never.", []string{"worker"}, nil)
 	readyDesc = prometheus.NewDesc("iglu_ready", "Each readiness check of /readyz: 1 passing, 0 failing.", []string{"check"}, nil)
+	// Only groups with quotas get a series, which bounds the group label.
+	groupQuotaDesc = prometheus.NewDesc("iglu_group_quota_used_ratio",
+		"How much of each pooled limit a group with quotas uses, 0 to 1 and more when over (spec §5.8).", []string{"group", "resource"}, nil)
 )
 
 type stateCollector struct {
@@ -74,7 +80,7 @@ type stateCollector struct {
 }
 
 func (stateCollector) Describe(ch chan<- *prometheus.Desc) {
-	for _, d := range []*prometheus.Desc{igloosDesc, templatesDesc, agentsDesc, queueDesc, workersDesc, readyDesc} {
+	for _, d := range []*prometheus.Desc{igloosDesc, templatesDesc, agentsDesc, queueDesc, workersDesc, readyDesc, groupQuotaDesc} {
 		ch <- d
 	}
 }
@@ -107,6 +113,11 @@ func (c stateCollector) Collect(ch chan<- prometheus.Metric) {
 			v = float64(at.Unix())
 		}
 		gauge(workersDesc, v, worker)
+	}
+	for group, ratios := range s.GroupQuotas {
+		for resource, v := range ratios {
+			gauge(groupQuotaDesc, v, group, resource)
+		}
 	}
 	for check, ok := range s.Ready {
 		v := 0.0

@@ -68,18 +68,25 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetSystemSettings":   "system.read",
 	"ChangeSettings":      "settings.manage",
 
-	"ListGroups":         "groups.read",
-	"GetGroup":           "groups.read",
-	"ListGroupMembers":   "groups.read",
-	"CreateGroup":        "groups.manage",
-	"ChangeGroup":        "groups.manage",
-	"DeleteGroup":        "groups.manage",
-	"AddGroupMembers":    "groups.members.manage",
-	"ImportGroupMembers": "groups.members.manage",
-	"RemoveGroupMember":  "groups.members.manage",
-	"SetGroupOwners":     "groups.manage",
-	"AddGroupLink":       "groups.manage",
-	"RemoveGroupLink":    "groups.manage",
+	"ListGroups":            "groups.read",
+	"GetGroup":              "groups.read",
+	"ListGroupMembers":      "groups.read",
+	"CreateGroup":           "groups.manage",
+	"ChangeGroup":           "groups.manage",
+	"DeleteGroup":           "groups.manage",
+	"AddGroupMembers":       "groups.members.manage",
+	"ImportGroupMembers":    "groups.members.manage",
+	"RemoveGroupMember":     "groups.members.manage",
+	"SetGroupOwners":        "groups.manage",
+	"GetGroupQuotas":        "groups.read",
+	"PutGroupQuotas":        "groups.manage",
+	"ListGroupQuotas":       "groups.read",
+	"ListGroupIgloos":       "groups.read",
+	"GetGroupQuotaHistory":  "groups.read",
+	"AskToFinishGroupIgloo": "groups.manage",
+	"SaveStopGroupIgloo":    "groups.manage",
+	"AddGroupLink":          "groups.manage",
+	"RemoveGroupLink":       "groups.manage",
 
 	// A policy is the same wherever it is attached, so reading one needs
 	// policies.read anywhere and writing one needs policies.propose for the
@@ -238,6 +245,9 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 var ownerOperations = map[string]bool{
 	"ListGroups": false, "GetGroup": false, "ListGroupMembers": false,
 	"AddGroupMembers": true, "ImportGroupMembers": true, "RemoveGroupMember": true,
+	// Owners manage their team's quotas (spec §5.8), through change approval.
+	"GetGroupQuotas": false, "PutGroupQuotas": true,
+	"ListGroupIgloos": false, "GetGroupQuotaHistory": false, "AskToFinishGroupIgloo": true, "SaveStopGroupIgloo": true,
 }
 
 // owns says whether owning groups opens the operation on the group (empty
