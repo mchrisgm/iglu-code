@@ -15,7 +15,9 @@ import (
 // control token are written in a transaction that commits only once the
 // agent has taken them, so a refusal leaves both sides on the old pair. An
 // answer that was lost proves nothing, so the agent is then asked with the
-// new control token. It returns the agent dialled with it.
+// new control token. The agent itself keeps accepting the old control token
+// until the new one is used, so a start that still fails here is healed by
+// the next one. It returns the agent dialled with the new control token.
 func (s *Service) rotateAgent(ctx context.Context, ig Igloo, agent Agent) (Agent, error) {
 	creds := agentapi.Credentials{Token: randomToken(), Control: randomToken()}
 	sealed, err := s.keys.Seal([]byte(creds.Control), controlContext(ig.ID))
@@ -48,9 +50,9 @@ func (s *Service) rotateAgent(ctx context.Context, ig Igloo, agent Agent) (Agent
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		// The agent now accepts only the new control token, which is lost
-		// with the transaction: only a rebuild gets back in.
-		return nil, fmt.Errorf("the agent took new tokens that were not saved, so Iglu can no longer reach it; rebuild the igloo: %w", err)
+		// The next start heals this, unless the agent was asked with the new
+		// token above or is older than the one that keeps the old token.
+		return nil, fmt.Errorf("the agent took new tokens that were not saved; stop and start the igloo, and rebuild it if its agent still refuses Iglu: %w", err)
 	}
 	return next, nil
 }

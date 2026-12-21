@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
@@ -141,5 +143,40 @@ func TestHaltStopsTheRunningContainerOfAnIglooInError(t *testing.T) {
 		if did, err := f.Halt(ctx, id.String(), mode, by); err != nil || did {
 			t.Errorf("%s: a stopped container has nothing to stop: %v %v", mode, did, err)
 		}
+	}
+}
+
+// A stop's list leaves out an igloo still being built, so the build worker
+// asks about the freeze itself (spec §15.1).
+func TestABuildStopsAtAFreeze(t *testing.T) {
+	for name, after := range map[string]int{"frozen when claimed": 0, "frozen while it is built": 1} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			f := newFixture(t, 20000, 20099)
+			p := f.provisioning(t)
+			id := f.queue(t, "next", "2026.12.1", size(1, 2048, 10, false))
+			asked := 0
+			f.Frozen = func(context.Context, pgtype.UUID, string) (string, error) {
+				if asked++; asked > after {
+					return "stop all", nil
+				}
+				return "", nil
+			}
+			if _, err := p.Next(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if status, reason := f.statusOf(t, id); status != "error" || reason != "Iglu is frozen: stop all" {
+				t.Errorf("status %s (%s)", status, reason)
+			}
+			guests, err := f.fake.Resources(ctx, "vm")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, g := range guests {
+				if g.VMID != 9000 && g.Status == "running" {
+					t.Errorf("container %d runs", g.VMID)
+				}
+			}
+		})
 	}
 }

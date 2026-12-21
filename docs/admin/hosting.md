@@ -107,7 +107,9 @@ the igloo, each with **Preview** (the port through the owner's own workspace ses
 `/proxy/<port>/`, before anyone else can see it) and **Name it…**, the sites the igloo
 already has, and **Host a folder**. The host dialog only offers the site types, ports,
 audiences and end dates the owner's hosting settings allow, and says in one sentence who
-will be able to open the site.
+will be able to open the site. An owner can't find or newly name someone across an
+information barrier from them, and anyone already named who comes to stand across one
+can't open the site.
 
 Each site has its own page: the address with Copy and a QR code for a phone on the firm
 network, Change, Publish (snapshots), Pause or Resume, Revoke, the last 24 hours of

@@ -65,7 +65,9 @@ marks the request applied in one transaction, so both happen or neither does.
 Rejecting needs a comment for the author.
 
 - **Nobody approves their own change**, and nobody approves a role assignment for
-  themselves, whoever proposed it. Iglu enforces this on the server.
+  themselves, whoever proposed it: directly, through a group they are in, or by
+  bringing them into a group that holds a role (a Microsoft group link, nesting a group
+  of theirs under it, or adding them). Iglu enforces this on the server.
 - **Conflicting requests go stale.** When a change to an object applies, the other
   open requests on that object are marked "stale, rebase needed". A request also goes
   stale when Iglu would now refuse it, or when its author's account is no longer

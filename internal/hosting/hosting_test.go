@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -280,6 +281,20 @@ func TestAViewerAcrossABarrierFromTheOwnerMayNotView(t *testing.T) {
 	}
 	if ok, err := f.svc.MayView(ctx, site, f.other); err != nil || ok {
 		t.Errorf("a viewer across a barrier: %v, %v", ok, err)
+	}
+	// Nor can the owner name them anew, or find them in the picker. Someone
+	// already named stays: the edge refuses them, and the site can still be saved.
+	draft := Draft{Name: "second", Type: "live_port", Port: 8502, Exposure: "iglu_users", Audience: Audience{Users: []string{f.other}}}
+	if _, err := f.svc.Create(ctx, alice, f.igloo, draft); code(err) != "audience" {
+		t.Errorf("naming someone across a barrier: %v", err)
+	}
+	found, err := f.svc.Candidates(ctx, f.igloo, "", nil)
+	if err != nil || slices.ContainsFunc(found, func(c Candidate) bool { return c.ID == f.other }) {
+		t.Errorf("the picker offers someone across a barrier: %+v, %v", found, err)
+	}
+	keep := Draft{Name: "myapp", Port: int(site.Port.Int32), Exposure: "iglu_users", Audience: Audience{Users: []string{f.other}}}
+	if _, err := f.svc.Update(ctx, alice, site.ID.String(), keep); err != nil {
+		t.Errorf("saving a site that already names them: %v", err)
 	}
 }
 

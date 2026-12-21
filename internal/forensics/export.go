@@ -209,10 +209,17 @@ func (e *Exporter) evidence(ctx context.Context, ig igloos.Igloo) ([]file, []Mis
 	if e.EgressLog == nil {
 		return files, append(missing, Missing{What: "connection log", Why: "the egress proxy is not running in this Iglu"}), nil
 	}
-	// shortcut: only the decisions still in the proxy's in-memory ring (the
-	// newest few thousand, all igloos); keep them on disk if investigations need more.
+	// shortcut: only the decisions still in the proxy's in-memory ring (one
+	// server's newest, all igloos), which the manifest says; keep them in the
+	// database if investigations need more.
 	conns := []platformlog.Line{}
 	lines, _, _ := e.EgressLog.Since(-1, 1<<20)
+	since := "it has none yet"
+	if len(lines) > 0 {
+		since = "the oldest is from " + lines[0].TS.UTC().Format("2006-01-02 15:04 UTC")
+	}
+	missing = append(missing, Missing{What: "connection log", Why: "connections.json is partial: it holds only the newest proxy decisions this one server keeps in memory for all igloos (" +
+		since + "), and none from other servers; egress.json has the allowed connections per minute"})
 	for _, l := range lines {
 		var who struct {
 			Igloo string `json:"igloo_id"`

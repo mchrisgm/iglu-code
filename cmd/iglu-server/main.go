@@ -886,6 +886,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				recoverIgloos(ctx, iglooRecords)
 				// A stop a restart interrupted carries on (spec §15.1).
 				go controls.Resume(ctx)
+				// And one whose server never came back is taken over.
+				go controls.Watch(ctx)
 				// Requests waiting for capacity get in as it frees (spec §5.8, §12.9).
 				go monitor.Every(ctx, "admission", 15*time.Second, nil, iglooRecords.AdmitWaiting)
 				// Draining nodes move their igloos off one at a time (spec §15.3).

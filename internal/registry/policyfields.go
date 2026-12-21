@@ -246,7 +246,7 @@ var policyFields = []Definition{
 		}, Default: map[string]any{}, Category: "igloos_resources", Subcategory: "Size", Merge: MergeFieldwise, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
 	policy(Definition{Key: "hosting.ports", Label: "Site ports", Help: "The ports a live site may use, as single ports or ranges such as 1024-65535. Iglu's own ports are always excluded.",
 		Type: TypeList, Elem: TypeString, Pattern: "^" + port + "(-" + port + ")?$", Default: []string{}, Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeUnion, Control: ControlHard}),
-	policy(Definition{Key: "hosting.max_days", Label: "Longest share", Help: "How long a site may stay shared with each audience before it must be renewed. 0 means no end.",
+	policy(Definition{Key: "hosting.max_days", Label: "Longest share", Help: "How long a site may stay shared with each audience before it must be renewed. 0, or an audience left out, means no end.",
 		Type: TypeObject, Fields: []Definition{
 			{Key: "private", Label: "Only the owner", Type: TypeInt, Min: zero, Unit: "days", ZeroIsUnlimited: true, Merge: MergeMax},
 			{Key: "iglu_users", Label: "People who use Iglu", Type: TypeInt, Min: zero, Unit: "days", ZeroIsUnlimited: true, Merge: MergeMax},

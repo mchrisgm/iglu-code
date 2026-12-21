@@ -22,6 +22,10 @@ var movable = []string{"running", "stopped", "saved"}
 // gb is a gigabyte, as the igloos.migrate_max_gb cap counts.
 const gb = 1 << 30
 
+// tarSlack is what a tar's headers and padding may add to a work folder at
+// the cap: about 1 KB for each of the agent's most entries.
+var tarSlack int64 = 2 << 30
+
 // MoveTimeout bounds the copy of a work folder, so a stalled agent cannot
 // hold a provisioning worker for ever: 20 GB at a slow 5 MB/s fits.
 const MoveTimeout = 2 * time.Hour
@@ -142,10 +146,13 @@ func (s *Service) copyWork(ctx context.Context, old Igloo, to Agent, detail func
 		return agentapi.Restored{}, err
 	}
 	defer func() { _ = tarball.Close() }()
-	if limit := s.days("igloos.migrate_max_gb"); size > int64(limit)*gb {
+	limit := s.days("igloos.migrate_max_gb")
+	if size > int64(limit)*gb {
 		return agentapi.Restored{}, fmt.Errorf("the work folder holds %s, over the %d GB a move carries", amount(size), limit)
 	}
-	return to.RestoreWork(ctx, &progress{r: tarball, total: size, detail: detail, every: 2 * time.Second})
+	// The header was counted before the tar's own walk, so the stream is
+	// capped too (spec §31).
+	return to.RestoreWork(ctx, &progress{r: tarball, total: size, detail: detail, every: 2 * time.Second, most: int64(limit)*gb + tarSlack})
 }
 
 // wake starts a stopped igloo's container for a move's copy. The igloo shows
@@ -206,11 +213,15 @@ type progress struct {
 	detail func(string) error
 	every  time.Duration
 	last   time.Time
+	most   int64 // the most bytes that may pass; 0 is no limit
 }
 
 func (p *progress) Read(b []byte) (int, error) {
 	n, err := p.r.Read(b)
 	p.done += int64(n)
+	if p.most > 0 && p.done > p.most {
+		return 0, fmt.Errorf("the work folder grew over the %d GB a move carries while it was being copied", (p.most-tarSlack)/gb)
+	}
 	if now := time.Now(); now.Sub(p.last) >= p.every {
 		p.last = now
 		// The tar's headers make done run a little past total.
