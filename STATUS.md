@@ -582,6 +582,9 @@ Admin UI for each feature lands in that feature's row.
 
 ## Known gaps
 
+- Configuration export (§13.4) does not carry the runtime catalogue yet (metadata and
+  checksums); code-quality profiles travel since row 23 (D-447). Repo starters writing the
+  firm's code-quality files come with row 18.
 - Network control (§7) parts that wait for their features: per-igloo data source rules,
   `iglu_services` filled from the catalogue, internal names re-resolved every 5 minutes
   and data source hosts in `no_proxy` (§8, row 6); egress set changes through change
