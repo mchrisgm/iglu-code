@@ -24,6 +24,9 @@ the link, when the link expires, when the request expires
 (`IGLU_DOWNLOAD_REQUEST_TTL_HOURS`, default 72), and 7 days after a rejection. Without it,
 requests are refused.
 
+Staged files live on the server instance that staged them, so with several instances the
+staging folder must be on storage they all share.
+
 ## How a request goes
 
 1. The owner opens the igloo's **Downloads** tab (or the card's Downloads link), browses

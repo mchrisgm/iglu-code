@@ -277,3 +277,57 @@ func TestApproversDecideAndTheLinkWorksOnceForTheRequester(t *testing.T) {
 		t.Errorf("audited %q %v", events, err)
 	}
 }
+
+// Staged files live on the instance that staged them. An instance that does
+// not have them must not spend the link (spec §16.2 step 7).
+func TestAMissingStagedFileDoesNotSpendTheLink(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	dave := signIn(t, s, "microsoft", "dave")
+	id, staging := downloadIgloo(t, s, pool, "approval", approvalRules)
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET manager_user_id = (SELECT id FROM users WHERE display_name LIKE 'Dave%') WHERE display_name = 'Bob Brown'`); err != nil {
+		t.Fatal(err)
+	}
+	req := decode[DownloadRequest](t, send(s, http.MethodPost, "/api/igloos/"+id+"/downloads", `{"paths":["notes.md"],"justification":"Board pack"}`, bob))
+	at := "/api/downloads/" + req.Id.String()
+	if rec := send(s, http.MethodPost, at+"/decision", `{"approve":true}`, dave); rec.Code != http.StatusOK {
+		t.Fatalf("approve = %d %s", rec.Code, rec.Body)
+	}
+	here, away := filepath.Join(staging, req.Id.String()), filepath.Join(staging, "elsewhere")
+	if err := os.Rename(here, away); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(s, http.MethodGet, at+"/file", bob); rec.Code == http.StatusOK {
+		t.Errorf("a download without its files = %d", rec.Code)
+	}
+	if got := decode[DownloadRequest](t, call(s, http.MethodGet, at, bob)); got.UsesLeft == nil || *got.UsesLeft != 1 {
+		t.Errorf("the link was spent: %+v", got.UsesLeft)
+	}
+	if err := os.Rename(away, here); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(s, http.MethodGet, at+"/file", bob); rec.Code != http.StatusOK || rec.Body.Len() == 0 {
+		t.Errorf("the link on the right instance = %d", rec.Code)
+	}
+}
+
+// Approvers are fixed when a request is made, so a barrier set up since keeps
+// the approver from deciding it (spec §5.9).
+func TestAnApproverAcrossABarrierSinceCannotDecide(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	dave := signIn(t, s, "microsoft", "dave")
+	id, _ := downloadIgloo(t, s, pool, "approval", approvalRules)
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET manager_user_id = (SELECT id FROM users WHERE display_name LIKE 'Dave%') WHERE display_name = 'Bob Brown'`); err != nil {
+		t.Fatal(err)
+	}
+	req := decode[DownloadRequest](t, send(s, http.MethodPost, "/api/igloos/"+id+"/downloads", `{"paths":["notes.md"],"justification":"Board pack"}`, bob))
+	s.downloads.Across = func(context.Context, string, string) (bool, error) { return true, nil }
+	if rec := send(s, http.MethodPost, "/api/downloads/"+req.Id.String()+"/decision", `{"approve":true}`, dave); rec.Code != http.StatusNotFound {
+		t.Errorf("a barred approver decides: %d %s", rec.Code, rec.Body)
+	}
+	s.downloads.Across = nil
+	if rec := send(s, http.MethodPost, "/api/downloads/"+req.Id.String()+"/decision", `{"approve":true}`, dave); rec.Code != http.StatusOK {
+		t.Errorf("the same approver without a barrier: %d %s", rec.Code, rec.Body)
+	}
+}

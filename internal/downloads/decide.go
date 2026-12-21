@@ -75,6 +75,14 @@ func (s *Service) Decide(ctx context.Context, id, approver string, approve bool,
 		case row.Status != "pending":
 			return &Problem{Code: "decided", Message: "This request is already " + row.Status + "."}
 		}
+		// Approvers are fixed when the request is made; a barrier may stand since.
+		if s.Across != nil {
+			if across, err := s.Across(ctx, row.RequesterID.String(), approver); err != nil {
+				return err
+			} else if across {
+				return errNoRequest
+			}
+		}
 		n, err := q.InsertDownloadDecision(ctx, store.InsertDownloadDecisionParams{RequestID: row.ID, ApproverID: pgUUID(approver), Approve: approve, Comment: comment})
 		if err != nil {
 			return err
@@ -101,6 +109,8 @@ func (s *Service) Decide(ctx context.Context, id, approver string, approve bool,
 	if err != nil {
 		return Request{}, err
 	}
+	// The decision is saved; the rest must not depend on the caller staying connected.
+	ctx = context.WithoutCancel(ctx)
 	req, err := s.Get(ctx, id)
 	if err == nil && settled != "" && s.Notify != nil {
 		n := notify.Notice{Kind: notify.DownloadDecided, Title: "Your download from " + req.IglooName + " was approved", Link: "/downloads", Body: comment}
@@ -129,25 +139,49 @@ type Taken struct {
 	Name string
 	// Last says this was the link's last use.
 	Last bool
-	dir  string
+	open []*os.File
 }
 
 // Take uses a request's link once for its requester (spec §16.2 step 7): it
-// must be approved, unexpired and have uses left.
+// must be approved, unexpired and have uses left. The files are opened first,
+// so an instance without them (staged files live on the instance that staged
+// them) fails without spending the link.
 func (s *Service) Take(ctx context.Context, id, user string) (Taken, error) {
-	row, err := store.New(s.pool).TakeDownload(ctx, store.TakeDownloadParams{ID: pgUUID(id), RequesterID: pgUUID(user),
-		Now: pgtype.Timestamptz{Time: s.Now(), Valid: true}})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Taken{}, &Problem{Code: "link_spent", Message: "This download link has expired or been used. Ask for the files again."}
-	}
-	if err != nil {
-		return Taken{}, fmt.Errorf("downloads: take: %w", err)
-	}
 	req, err := s.Get(ctx, id)
 	if err != nil {
 		return Taken{}, err
 	}
-	t := Taken{Request: req, Last: row.UsesLeft.Int32 == 0, dir: filepath.Join(s.Dir, id)}
+	var open []*os.File
+	closeAll := func() {
+		for _, f := range open {
+			_ = f.Close()
+		}
+	}
+	if req.Staged {
+		for i := range req.Files {
+			f, err := os.Open(filepath.Join(s.Dir, id, strconv.Itoa(i))) //nolint:gosec // G304: a name Iglu made
+			if err != nil {
+				closeAll()
+				return Taken{}, fmt.Errorf("downloads: open staged file: %w", err)
+			}
+			open = append(open, f)
+		}
+	}
+	row, err := store.New(s.pool).TakeDownload(ctx, store.TakeDownloadParams{ID: pgUUID(id), RequesterID: pgUUID(user),
+		Now: pgtype.Timestamptz{Time: s.Now(), Valid: true}})
+	if errors.Is(err, pgx.ErrNoRows) {
+		closeAll()
+		return Taken{}, &Problem{Code: "link_spent", Message: "This download link has expired or been used. Ask for the files again."}
+	}
+	if err != nil {
+		closeAll()
+		return Taken{}, fmt.Errorf("downloads: take: %w", err)
+	}
+	if req, err = s.Get(ctx, id); err != nil {
+		closeAll()
+		return Taken{}, err
+	}
+	t := Taken{Request: req, Last: row.UsesLeft.Int32 == 0, open: open}
 	if len(req.Files) == 1 {
 		t.Name = path.Base(req.Files[0].Path)
 	} else {
@@ -163,27 +197,22 @@ func (s *Service) Take(ctx context.Context, id, user string) (Taken, error) {
 }
 
 // WriteTo sends the files: the one file as it is, several as a zip under
-// their work-folder paths.
+// their work-folder paths. It closes them.
 func (t Taken) WriteTo(w io.Writer) (int64, error) {
-	if len(t.Files) == 1 {
-		f, err := os.Open(filepath.Join(t.dir, "0")) //nolint:gosec // G304: a name Iglu made
-		if err != nil {
-			return 0, err
+	defer func() {
+		for _, f := range t.open {
+			_ = f.Close()
 		}
-		defer func() { _ = f.Close() }()
-		return io.Copy(w, f)
+	}()
+	if len(t.open) == 1 {
+		return io.Copy(w, t.open[0])
 	}
 	zw := zip.NewWriter(w)
 	for i, file := range t.Files {
-		f, err := os.Open(filepath.Join(t.dir, strconv.Itoa(i))) //nolint:gosec // G304: a name Iglu made
-		if err != nil {
-			return 0, err
-		}
 		out, err := zw.CreateHeader(&zip.FileHeader{Name: file.Path, Method: zip.Deflate})
 		if err == nil {
-			_, err = io.Copy(out, f)
+			_, err = io.Copy(out, t.open[i])
 		}
-		_ = f.Close()
 		if err != nil {
 			return 0, err
 		}
