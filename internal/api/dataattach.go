@@ -5,72 +5,22 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"slices"
 	"strings"
-	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 )
 
-// displayZone is IGLU_DISPLAY_TZ, which hours windows are read in; UTC when
-// it is unset or unknown.
-func (s *Server) displayZone() *time.Location {
-	var name string
-	if s.settings.Decode("system.display_tz", &name) != nil {
-		return time.UTC
-	}
-	loc, err := time.LoadLocation(name)
-	if err != nil {
-		return time.UTC
-	}
-	return loc
-}
-
 // dataUse is everything an attachment check needs about a person and an
 // igloo: their options and grants, and the igloo's settings as conditions.
-type dataUse struct {
-	view  dataView
-	ig    datasources.Igloo
-	owner string
-	igloo string // empty for an igloo still being made
-}
+type dataUse = datasources.Check
 
 func (s *Server) dataUseOf(ctx context.Context, owner, iglooID, template string, settings map[string]json.RawMessage) (dataUse, error) {
-	v, err := s.dataViewOf(ctx, owner)
-	if err != nil {
-		return dataUse{}, err
-	}
-	ig := datasources.Igloo{Template: template, Now: time.Now().In(s.displayZone())}
-	_ = json.Unmarshal(settings["network.network_mode"], &ig.NetworkMode)
-	_ = json.Unmarshal(settings["features.file_download"], &ig.FileDownload)
-	var cmdAudit string
-	_ = json.Unmarshal(settings["audit.command_audit"], &cmdAudit)
-	ig.CommandAudit = cmdAudit == "commands"
-	// shortcut: no hosted sites (row 24) or tutorials (§29.3) yet, so their
-	// conditions see none; read them here when those rows land.
-	return dataUse{view: v, ig: ig, owner: owner, igloo: iglooID}, nil
+	return s.dataCheck.For(ctx, owner, iglooID, template, settings)
 }
 
-// choose checks one source for the igloo, counting the owner's other igloos
-// that have it for max_attached_igloos.
 func (s *Server) choose(ctx context.Context, u dataUse, slug, mode string) (datasources.Source, datasources.Use, *datasources.Refusal, error) {
-	i := slices.IndexFunc(u.view.sources, func(x datasources.Source) bool { return x.Slug == slug && x.Enabled })
-	if i < 0 {
-		return datasources.Source{}, datasources.Use{}, &datasources.Refusal{Code: "not_found"}, nil
-	}
-	src := u.view.sources[i]
-	ig := u.ig
-	var err error
-	if ig.Attached, err = s.dataAccess.AttachedElsewhere(ctx, src, u.owner, cmpOr(u.igloo, "00000000-0000-0000-0000-000000000000")); err != nil {
-		return src, datasources.Use{}, nil, err
-	}
-	var grants []datasources.Grant
-	if g, ok := u.view.grants[slug]; ok {
-		grants = append(grants, g)
-	}
-	use, no := datasources.Choose(src, mode, u.view.options[slug], grants, datasources.GuardrailsFrom(s.settings.Decode), ig)
-	return src, use, no, nil
+	return s.dataCheck.Choose(ctx, u, slug, mode)
 }
 
 func cmpOr(a, b string) string {
@@ -141,8 +91,7 @@ func (s *Server) ListIglooData(ctx context.Context, request ListIglooDataRequest
 func attachmentRow(src datasources.Source, at datasources.Attachment, use datasources.Use, no *datasources.Refusal) IglooDataAttachment {
 	row := IglooDataAttachment{Source: at.Source, Name: cmpOr(src.Name, at.Source), Type: DataSourceType(src.Type), Environment: src.Environment,
 		Mode: IglooDataAttachmentMode(at.Mode), AuthMode: DataAuthMode(at.AuthMode), Via: "rule", Status: "attached", AttachedAt: at.AttachedAt}
-	switch {
-	case no == nil:
+	if no == nil {
 		row.AuthMode = DataAuthMode(use.AuthMode)
 		if use.Grant != nil {
 			row.Via, row.ExpiresAt = "request", &use.Grant.ExpiresAt
@@ -150,15 +99,12 @@ func attachmentRow(src datasources.Source, at datasources.Attachment, use dataso
 				row.Via = "owner_grant"
 			}
 		}
-	case no.Code == "blocked" && !slices.ContainsFunc(no.Unmet, func(r string) bool { return !strings.HasPrefix(r, "Only during ") }):
-		row.Status, row.Reason = "outside_hours", strings.Join(no.Unmet, ". ")+"."
-	case no.Code == "blocked":
-		row.Status, row.Reason = "blocked", strings.Join(no.Unmet, ". ")+"."
-	case no.Code == "not_found":
-		row.Status, row.Reason = "expired", "This source is disabled or no longer in the catalogue."
-	default:
-		row.Status, row.Reason = "expired", "Your access to this source has ended. Ask for it again."
 	}
+	status, reason := datasources.StatusOf(no)
+	if no == nil && at.Status == "error" { // the reconcile loop could not deliver it
+		status, reason = at.Status, at.StatusReason
+	}
+	row.Status, row.Reason = IglooDataAttachmentStatus(status), reason
 	if r := cmpRule(use, at); r != nil {
 		row.Rule = &DataRuleOrigin{Policy: r.Policy, Version: r.Version, PolicyId: optional(r.PolicyID), Group: optional(r.Group)}
 	}
@@ -222,7 +168,7 @@ func (s *Server) attach(ctx context.Context, u dataUse, slug, mode string) (Iglo
 	if no != nil {
 		return IglooDataAttachment{}, refusedErr{dataChoiceRefused(no)}
 	}
-	at, err := s.dataAccess.Attach(ctx, u.igloo, src, use)
+	at, err := s.dataAccess.Attach(ctx, u.IglooID, src, use)
 	if err != nil {
 		return IglooDataAttachment{}, err
 	}
@@ -232,7 +178,7 @@ func (s *Server) attach(ctx context.Context, u dataUse, slug, mode string) (Iglo
 	} else if use.Rule != nil {
 		details["rule"] = use.Rule
 	}
-	s.record(ctx, audit.Event{Action: "data.attach", TargetType: "igloo", TargetID: u.igloo, Outcome: audit.Success, Details: details})
+	s.record(ctx, audit.Event{Action: "data.attach", TargetType: "igloo", TargetID: u.IglooID, Outcome: audit.Success, Details: details})
 	return attachmentRow(src, at, use, nil), nil
 }
 

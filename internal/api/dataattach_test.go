@@ -1,10 +1,14 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"net/netip"
+	"strings"
 	"testing"
 
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
@@ -65,6 +69,32 @@ func TestDataIsAttachedToIgloosOnlyAsRulesAndGrantsAllow(t *testing.T) {
 	got := decode[ListIglooData200JSONResponse](t, send(s, http.MethodGet, data, "", dave))
 	if len(got.Attachments) != 1 || got.Attachments[0].Source != "trades-uat" || got.Attachments[0].Via != "rule" || got.Attachments[0].Status != "attached" {
 		t.Fatalf("after create %+v", got)
+	}
+
+	// The reconcile loop resolves what it reaches, inside the allowed networks only.
+	allowed := []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")}
+	deliver := &datasources.Delivery{Checker: s.dataCheck, Allowed: func() []netip.Prefix { return allowed },
+		Resolve: func(_ context.Context, host string) ([]netip.Addr, error) {
+			return []netip.Addr{netip.MustParseAddr("10.20.1.5")}, nil
+		}}
+	reach, changed, err := deliver.Deliver(t.Context(), made.Id.String(), made.OwnerId.String(), "base", nil)
+	if err != nil || len(changed) != 0 || len(reach) != 1 || reach[0].Slug != "trades-uat" || len(reach[0].To) != 1 || reach[0].To[0].String() != "10.20.1.5:5432" {
+		t.Fatalf("delivery = %+v %+v %v", reach, changed, err)
+	}
+	allowed = nil
+	deliver.Resolve = nil // the first answer is still used
+	if reach, changed, err = deliver.Deliver(t.Context(), made.Id.String(), made.OwnerId.String(), "base", nil); err != nil || len(reach) != 0 ||
+		len(changed) != 1 || changed[0].To != "error" || !strings.Contains(changed[0].Reason, "outside the networks") {
+		t.Fatalf("outside the allowed networks = %+v %+v %v", reach, changed, err)
+	}
+	got = decode[ListIglooData200JSONResponse](t, send(s, http.MethodGet, data, "", dave))
+	if got.Attachments[0].Status != "error" || !strings.Contains(got.Attachments[0].Reason, "10.20.1.5") {
+		t.Errorf("an undeliverable source %+v", got.Attachments[0])
+	}
+	allowed = []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")}
+	if reach, changed, err = deliver.Deliver(t.Context(), made.Id.String(), made.OwnerId.String(), "base", nil); err != nil || len(reach) != 1 ||
+		len(changed) != 1 || changed[0].From != "error" || changed[0].To != "attached" {
+		t.Fatalf("back inside = %+v %+v %v", reach, changed, err)
 	}
 	expect("blocked by a condition", http.MethodPost, data, `{"source":"risk-uat","mode":"read"}`, dave, http.StatusConflict, "blocked")
 	expect("more than the rule allows", http.MethodPost, data, `{"source":"trades-uat","mode":"read_write"}`, dave, http.StatusUnprocessableEntity, "not_entitled")

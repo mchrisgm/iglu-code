@@ -819,6 +819,28 @@ func (q *Queries) RevokeDataGrant(ctx context.Context, arg RevokeDataGrantParams
 	return i, err
 }
 
+const setDataAttachmentStatus = `-- name: SetDataAttachmentStatus :exec
+UPDATE data_attachments SET status = $1, status_reason = $2 WHERE igloo_id = $3 AND source_id = $4
+`
+
+type SetDataAttachmentStatusParams struct {
+	Status       string
+	StatusReason string
+	IglooID      pgtype.UUID
+	SourceID     pgtype.UUID
+}
+
+// The reconcile loop's verdict on one attachment (spec §8.4).
+func (q *Queries) SetDataAttachmentStatus(ctx context.Context, arg SetDataAttachmentStatusParams) error {
+	_, err := q.db.Exec(ctx, setDataAttachmentStatus,
+		arg.Status,
+		arg.StatusReason,
+		arg.IglooID,
+		arg.SourceID,
+	)
+	return err
+}
+
 const updateDataSource = `-- name: UpdateDataSource :one
 UPDATE data_sources SET name = $1, description = $2, owner_user_ids = $3,
     steward_group_id = $4, environment = $5, classification = $6,

@@ -5962,7 +5962,7 @@ reporting and activity; 6j the admin pages.
   6g); drive mount paths for 6h.
 - **6e2, mock data sources** are the eight of §30, owned by fiona (research,
   trades) and carol (technology). Their hosts are names under
-  `firm.example` that resolve nowhere: mock mode delivers nothing. Analysts
+  `firm.example` (6f1 resolves them in mock mode). Analysts
   get the research drive (auto-attach, read), Trades UAT (service, read) and
   Trades PROD (own sign-in, owner approval, 30 days); Developers the team
   share (read-write), reference data, risk Azure SQL (Entra), the research
@@ -5988,6 +5988,30 @@ reporting and activity; 6j the admin pages.
   withdraw one still open. `Me.data_requests` counts what waits for the
   person or is theirs, so the page's link shows for a requester who decides
   nothing else; the settings queue shows only to people who decide those.
+- **6f1, the reconcile loop delivers the network.** Each pass re-checks every
+  attachment with the same `datasources.Checker` the API uses (rules, grants,
+  guardrails, the igloo's settings, hours) and records its status. For each
+  one still attached it resolves the source's direct targets (re-resolved
+  after 5 minutes) and adds an OUT rule per address and port, with comment
+  `iglu:<igloo>:data-<slug>`. A name that does not resolve, or an address
+  outside `DATA_ALLOWED_CIDRS`, opens nothing and puts the attachment in
+  `error` with the reason, shown on the Data section. Rules of attachments
+  that end (detach, expiry, a rule or condition gone, outside hours, a
+  disabled source) go in the same pass, and their established flows are
+  ended through `iglu-hostd conntrack_flush`, wired with hostd in 6h.
+- **A disabled source stays listed as expired** rather than being deleted
+  from igloos: its rules go at once, the owner is told, and enabling it
+  again brings it back without re-attaching. Data rules are not drift: only
+  baseline rules put back count as a `firewall` correction; status changes
+  are their own `data` correction, and the owner gets a
+  `data_attachment.changed` notice when data stops or starts working.
+- **Mock mode resolves names under `firm.example`** to fixed addresses in
+  `10.20.0.0/16`, and the demo and browser tests seed `DATA_ALLOWED_CIDRS`
+  with that network, so the mock firewall shows the data rules.
+- **Proxmox cluster IPSets** are `/cluster/firewall/ipset/{name}`: GET lists
+  entries (`cidr`, `comment`, `nomatch`), POST adds `cidr` (with
+  `comment`), and DELETE `/cluster/firewall/ipset/{name}/{cidr}` removes one
+  (checked against the PVE API schema as published in the `pve` crate).
 
 ## D-408: Patch now (§12.7)
 

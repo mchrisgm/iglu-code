@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -230,4 +232,15 @@ func mockPerson(ctx context.Context, pool *pgxpool.Pool, code string) (string, e
 		return id, err
 	}
 	return "", fmt.Errorf("no mock person %s", code)
+}
+
+// mockResolve stands in for the gateway resolver in mock mode: every name
+// under firm.example gets a fixed address in 10.20.0.0/16, the network the
+// demo allows data sources in (DATA_ALLOWED_CIDRS), and other names none.
+func mockResolve(_ context.Context, host string) ([]netip.Addr, error) {
+	if !strings.HasSuffix(strings.ToLower(host), ".firm.example") {
+		return nil, fmt.Errorf("mock mode resolves only names under firm.example, not %q", host)
+	}
+	sum := sha256.Sum256([]byte(strings.ToLower(host)))
+	return []netip.Addr{netip.AddrFrom4([4]byte{10, 20, sum[0], sum[1]%254 + 1})}, nil
 }

@@ -606,6 +606,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}}.Once)
 	var iglooRecords *igloos.Service
 	var liveConsole *live.Sampler
+	dataCatalog, dataAccess := datasources.NewCatalog(pool, dataNetworks(config)), datasources.NewAccess(pool)
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
 	startIgloos := func() {}
@@ -704,6 +705,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		// Running igloos follow their settings and their owners' entitlements
 		// (spec §12.5): every minute, and at once when entitlements change.
 		reconciler := igloos.NewReconciler(iglooRecords, iglooNet, ents, notices)
+		reconciler.Data = &datasources.Delivery{Checker: &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode},
+			Allowed: dataNetworks(config)}
+		if cfg.mock {
+			reconciler.Data.Resolve = mockResolve
+		}
 		ents.Changed = reconciler.Wake
 		if cfg.mock {
 			iglooRecords.Dial = mockDial
@@ -928,8 +934,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Policies:        policies.New(pool),
 		EgressSets:      egress.NewSets(pool),
 		Registries:      packages.NewRegistries(pool),
-		DataSources:     datasources.NewCatalog(pool, dataNetworks(config)),
-		DataAccess:      datasources.NewAccess(pool),
+		DataSources:     dataCatalog,
+		DataAccess:      dataAccess,
 		CABundles:       packages.NewCABundles(pool),
 		SecretsCatalog:  secrets.NewCatalog(pool),
 		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),

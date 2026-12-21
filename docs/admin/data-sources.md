@@ -112,3 +112,15 @@ instead: the request goes to its owners (and the person's manager when the
 rule says so). Asked from an igloo's page, it attaches there once approved. Owners
 and managers decide on the **Requests** page, where people also follow their
 own requests and can withdraw one still open.
+
+## How attached data reaches an igloo
+
+Every minute the reconcile loop checks each attachment again and opens the
+igloo's firewall to the source's servers: one outgoing rule per address and
+port, marked `iglu:<igloo>:data-<slug>`. Host names are resolved and looked
+up again every five minutes. A name that does not resolve, or an address
+outside the **data networks**, opens nothing: the Data section shows the
+attachment as an error with the reason. When access ends (detached, expired,
+a rule or condition gone, outside its hours, or the source disabled) the
+rule goes within a minute and the owner is told. Connections already open
+are ended through `iglu-hostd` once it is installed on the nodes.

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"net/netip"
 	"reflect"
 	"slices"
 	"strings"
@@ -14,10 +15,14 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/metrics/metricstest"
+	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 )
 
@@ -385,5 +390,76 @@ func TestReconcileTellsTheOwnerOnceOfANewerTemplate(t *testing.T) {
 	}
 	if count() != 1 {
 		t.Errorf("%d update notices, want 1", count())
+	}
+}
+
+// dataRules lets the owner read the "warehouse" source without asking, or
+// nothing once it is false.
+type dataRules struct{ on *bool }
+
+func (d dataRules) For(context.Context, string) (map[string]entitlements.Field, error) {
+	if !*d.on {
+		return nil, nil
+	}
+	return map[string]entitlements.Field{"data.data_access": {Steps: []entitlements.Step{{Layer: entitlements.LayerGrant, Policy: "Data",
+		Value: json.RawMessage(`[{"source": "slug:warehouse", "mode": "read", "auth_mode": "user_password"}]`)}}}}, nil
+}
+
+func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, r := f.running(t, generous)
+	vmid := f.vmidOf(t, id)
+	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
+	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
+	src, err := catalog.Create(ctx, "warehouse", datasources.Draft{Name: "Warehouse", Type: "postgres", Environment: "uat", Classification: "internal",
+		Owners: []string{f.owner}, Config: datasources.Config{Host: "10.20.1.5", Database: "w"}, AuthModes: []string{"user_password"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := access.Attach(ctx, id.String(), src, datasources.Use{Mode: "read", AuthMode: "user_password"}); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	r.Data = &datasources.Delivery{Allowed: allowed,
+		Checker: &datasources.Checker{Catalog: catalog, Access: access, Fields: dataRules{&on}, Decode: func(string, any) error { return nil }}}
+	var flushed []hostapi.Flows
+	r.Flush = func(_ context.Context, _ string, fl hostapi.Flows) error { flushed = append(flushed, fl); return nil }
+	dataRule := func() *proxmox.Rule {
+		rules, _ := f.fake.FirewallRules(ctx, "pve-mock", vmid)
+		for _, x := range rules {
+			if network.IsData(x) {
+				return &x
+			}
+		}
+		return nil
+	}
+
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if x := dataRule(); x == nil || x.Dest != "10.20.1.5" || x.Dport != "5432" || x.Type != "out" {
+		t.Fatalf("the data rule %+v", x)
+	}
+	if got := f.fixes(t, id); slices.Contains(got, "firewall") || slices.Contains(got, "data") {
+		t.Errorf("opening attached data is not drift: %v", got)
+	}
+
+	on = false // the rule behind the attachment is gone
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if x := dataRule(); x != nil {
+		t.Errorf("the rule stayed: %+v", x)
+	}
+	if len(flushed) != 1 || flushed[0].Target != "10.20.1.5" || flushed[0].Port != 5432 || flushed[0].Protocol != "tcp" {
+		t.Errorf("flows ended %+v", flushed)
+	}
+	if got := f.fixes(t, id); !slices.Contains(got, "data") {
+		t.Errorf("fixes %v", got)
+	}
+	at, err := access.Attachments(ctx, id.String())
+	if err != nil || len(at) != 1 || at[0].Status != "expired" {
+		t.Errorf("attachment %+v %v", at, err)
 	}
 }

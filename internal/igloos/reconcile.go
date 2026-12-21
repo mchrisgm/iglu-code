@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -15,10 +16,13 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -52,6 +56,13 @@ type Reconciler struct {
 	// Workers is how many igloos are reconciled at once (spec: 8).
 	Workers int
 	wake    chan struct{}
+	// Data re-checks attached data sources and says what they may reach
+	// (spec §8.6); igloos get only the baseline firewall when it is nil.
+	Data *datasources.Delivery
+	// Flush ends the established flows a removed data rule no longer
+	// allows, through iglu-hostd on the igloo's node (§8.6).
+	// shortcut: nil until iglu-hostd is wired in (row 6h); flows already open stay open until then.
+	Flush func(ctx context.Context, node string, f hostapi.Flows) error
 }
 
 // NewReconciler returns a Reconciler with eight workers.
@@ -224,16 +235,87 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 			return err
 		}
 	}
-	changed, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), network.Baseline(r.network, t.ID))
+	if err := r.firewall(ctx, t, settings); err != nil {
+		return err
+	}
+	return r.restartNeeded(ctx, t, settings)
+}
+
+// firewall keeps the igloo's rules to the baseline plus what its attached
+// data sources may reach, records data attachments whose status changed,
+// and ends the flows of rules it removed.
+func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) error {
+	want := network.Baseline(r.network, t.ID)
+	if r.Data != nil {
+		var stored map[string]json.RawMessage
+		if err := json.Unmarshal(settings, &stored); err != nil {
+			return err
+		}
+		reach, changed, err := r.Data.Deliver(ctx, t.ID.String(), t.OwnerID.String(), t.TemplateID, stored)
+		if err != nil {
+			return fmt.Errorf("data: %w", err)
+		}
+		for _, x := range reach {
+			want = append(want, network.Data(t.ID, x.Slug, x.To)...)
+		}
+		for _, c := range changed {
+			if err := r.dataChanged(ctx, t, c); err != nil {
+				return err
+			}
+		}
+	}
+	done, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), want)
+	r.flush(ctx, t, done.Dropped)
 	if err != nil {
 		return fmt.Errorf("firewall: %w", err)
 	}
-	if changed {
-		if err := r.fixed(ctx, t, "firewall", map[string]any{"rules": "the baseline firewall was restored"}); err != nil {
-			return err
+	if slices.ContainsFunc(slices.Concat(done.Added, done.Dropped), func(x proxmox.Rule) bool { return !network.IsData(x) }) {
+		return r.fixed(ctx, t, "firewall", map[string]any{"rules": "the baseline firewall was restored"})
+	}
+	return nil
+}
+
+// flush ends the flows of removed data rules; a failure is logged, as the
+// rule itself is already gone.
+func (r *Reconciler) flush(ctx context.Context, t store.ReconcileTargetsRow, dropped []proxmox.Rule) {
+	if r.Flush == nil || t.Ip == nil {
+		return
+	}
+	for _, x := range dropped {
+		if !network.IsData(x) {
+			continue
+		}
+		port, _ := strconv.Atoi(x.Dport)
+		if err := r.Flush(ctx, t.Node, hostapi.Flows{Igloo: t.Ip.String(), Target: x.Dest, Protocol: x.Proto, Port: port}); err != nil {
+			slog.ErrorContext(ctx, "flows to a removed data source could not be ended", "event", "igloo.data_flush_failed", "igloo_id", t.ID.String(),
+				"target", x.Dest, "error", err.Error())
 		}
 	}
-	return r.restartNeeded(ctx, t, settings)
+}
+
+// dataChanged records an attachment the loop took off or put back, and
+// tells the owner when their data stops or starts working (spec §8.1, §8.4).
+func (r *Reconciler) dataChanged(ctx context.Context, t store.ReconcileTargetsRow, c datasources.Changed) error {
+	if err := r.fixed(ctx, t, "data", map[string]any{"source": c.Source, "from": c.From, "to": c.To, "reason": c.Reason}); err != nil {
+		return err
+	}
+	if r.notices == nil || (c.From != "attached" && c.To != "attached") {
+		return nil
+	}
+	name := c.Name
+	if name == "" {
+		name = c.Source
+	}
+	n := notify.Notice{Kind: notify.DataAttachmentChanged, Severity: "warning", Link: "/?igloo=" + t.ID.String(),
+		Title: name + " is no longer reachable from " + t.Name, Body: c.Reason}
+	if c.To == "attached" {
+		n.Severity, n.Title, n.Body = "info", name+" works again in "+t.Name, "Its connection is back in place."
+	}
+	key := "igloo:" + t.ID.String() + "/data:" + c.Source + "/" + c.To + ":" + r.svc.Now().UTC().Format(time.RFC3339)
+	if _, err := r.notices.SendOnce(ctx, key, []string{t.OwnerID.String()}, n); err != nil {
+		slog.ErrorContext(ctx, "a data notice could not be sent", "event", "igloo.data_notice_failed", "igloo_id", t.ID.String(), "error", err.Error())
+	}
+	return nil
 }
 
 // restartNeeded tells the owner, once for each new set of limits, that the

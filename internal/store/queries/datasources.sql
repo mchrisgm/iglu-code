@@ -109,3 +109,7 @@ WHERE a.source_id = @source_id AND i.owner_id = @owner_id AND a.igloo_id <> @igl
 -- name: OpenDataRequestsFor :many
 -- The person's open requests that name the igloo.
 SELECT * FROM data_access_requests WHERE user_id = @user_id AND status = 'pending' AND @igloo_id::uuid = ANY(igloo_ids) ORDER BY created_at;
+
+-- name: SetDataAttachmentStatus :exec
+-- The reconcile loop's verdict on one attachment (spec §8.4).
+UPDATE data_attachments SET status = @status, status_reason = @status_reason WHERE igloo_id = @igloo_id AND source_id = @source_id;

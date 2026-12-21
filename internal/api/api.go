@@ -172,6 +172,7 @@ type Server struct {
 	registries     *packages.Registries
 	dataSources    *datasources.Catalog
 	dataAccess     *datasources.Access
+	dataCheck      *datasources.Checker
 	caBundles      *packages.CABundles
 	secretsCatalog *secrets.Catalog
 	personal       *secrets.Personal
@@ -277,6 +278,9 @@ func New(cfg Config) *Server {
 	})
 	s.mux.HandleFunc("/", s.fallback)
 	s.handler = s.chain(s.mux)
+	if s.dataAccess != nil {
+		s.dataCheck = &datasources.Checker{Catalog: s.dataSources, Access: s.dataAccess, Fields: s.entitlements, Decode: s.settings.Decode}
+	}
 	return s
 }
 

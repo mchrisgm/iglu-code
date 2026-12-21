@@ -17,44 +17,11 @@ import (
 )
 
 // dataView is what a person's rules give them over the catalogue (§8.3).
-type dataView struct {
-	sources []datasources.Source
-	options map[string][]datasources.Option
-	grants  map[string]datasources.Grant // in force and still usable, by slug
-}
+type dataView = datasources.View
 
 // dataViewOf works out userID's data options and grants now.
 func (s *Server) dataViewOf(ctx context.Context, userID string) (dataView, error) {
-	var v dataView
-	fields, err := s.entitlements.For(ctx, userID)
-	if err != nil {
-		return v, err
-	}
-	rules, err := datasources.RulesOf(fields["data.data_access"])
-	if err != nil {
-		return v, err
-	}
-	limits, err := datasources.LimitsOf(fields["data.data_access_restrict"])
-	if err != nil {
-		return v, err
-	}
-	if v.sources, err = s.dataSources.List(ctx); err != nil {
-		return v, err
-	}
-	v.options = datasources.Options(v.sources, rules, limits, datasources.GuardrailsFrom(s.settings.Decode))
-	grants, err := s.dataAccess.Grants(ctx, userID)
-	if err != nil {
-		return v, err
-	}
-	v.grants = map[string]datasources.Grant{}
-	for _, src := range v.sources {
-		for _, g := range grants {
-			if g.Source == src.Slug && src.Enabled && datasources.Usable(g, src, v.options[src.Slug]) {
-				v.grants[src.Slug] = g
-			}
-		}
-	}
-	return v, nil
+	return s.dataCheck.View(ctx, userID)
 }
 
 // ListMyDataSources lists the sources the person may use or ask for.
@@ -78,7 +45,7 @@ func (s *Server) ListMyDataSources(ctx context.Context, _ ListMyDataSourcesReque
 		}
 	}
 	var owners []string
-	for _, src := range v.sources {
+	for _, src := range v.Sources {
 		owners = append(owners, src.Owners...)
 	}
 	names, err := s.dataAccess.Names(ctx, owners)
@@ -86,9 +53,9 @@ func (s *Server) ListMyDataSources(ctx context.Context, _ ListMyDataSourcesReque
 		return nil, err
 	}
 	out := []MyDataSource{}
-	for _, src := range v.sources {
-		opts := v.options[src.Slug]
-		g, granted := v.grants[src.Slug]
+	for _, src := range v.Sources {
+		opts := v.Options[src.Slug]
+		g, granted := v.Grants[src.Slug]
 		if !src.Enabled || (len(opts) == 0 && !granted && !src.Discoverable) {
 			continue
 		}
@@ -236,9 +203,9 @@ func (s *Server) CreateDataAccessRequest(ctx context.Context, request CreateData
 		return nil, err
 	}
 	var src *datasources.Source
-	for i := range v.sources {
-		if v.sources[i].Slug == b.Source && v.sources[i].Enabled {
-			src = &v.sources[i]
+	for i := range v.Sources {
+		if v.Sources[i].Slug == b.Source && v.Sources[i].Enabled {
+			src = &v.Sources[i]
 		}
 	}
 	if src == nil {
@@ -266,7 +233,7 @@ func (s *Server) CreateDataAccessRequest(ctx context.Context, request CreateData
 			d.Igloos = append(d.Igloos, id.String())
 		}
 	}
-	r, err := s.dataAccess.Request(ctx, session.UserID, d, *src, v.options[src.Slug])
+	r, err := s.dataAccess.Request(ctx, session.UserID, d, *src, v.Options[src.Slug])
 	if ref, ok := dataRequestRefusal(err); ok {
 		return ref, nil
 	}

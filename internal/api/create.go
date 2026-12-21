@@ -259,7 +259,7 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	if err != nil {
 		return answer{}, err
 	}
-	use.igloo = ig.ID.String()
+	use.IglooID = ig.ID.String()
 	for _, d := range data {
 		if _, err := s.attach(ctx, use, d.Source, string(d.Mode)); err != nil && !errors.As(err, new(refusedErr)) {
 			return answer{}, err
