@@ -13,10 +13,12 @@ FROM barrier_sides s JOIN groups g ON g.id = s.group_id
 WHERE s.barrier_id = ANY(@barriers::uuid[]) ORDER BY s.side, lower(g.name);
 
 -- name: EnabledBarrierSides :many
--- The sides of every barrier in force, for checking two people.
+-- The sides of every barrier in force, for checking two people. Block
+-- barriers come first: one of them stops the pair whatever is crossed.
 SELECT b.id AS barrier_id, b.name, b.mode, s.side, s.group_id
 FROM barriers b JOIN barrier_sides s ON s.barrier_id = b.id
-WHERE b.enabled;
+WHERE b.enabled
+ORDER BY b.mode <> 'block', b.id;
 
 -- name: InsertBarrier :one
 INSERT INTO barriers (name, description, mode, owner_id, enabled)

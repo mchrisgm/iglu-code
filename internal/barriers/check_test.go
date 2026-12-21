@@ -2,6 +2,7 @@ package barriers
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/groups"
@@ -144,4 +145,45 @@ func TestASwitchedOffBarrierStopsNothingAndSidesReachDownTheGroups(t *testing.T)
 	f.expect("Quinn", "Tom", "wall")
 	f.id(`UPDATE barriers SET enabled = false RETURNING id::text`)
 	f.expect("Quinn", "Tom", "")
+}
+
+func TestEveryBarrierBetweenTwoPeopleCanBeAskedFor(t *testing.T) {
+	f := newFirm(t)
+	f.barrier("research wall", CrossingRequired, "Research", "Trading")
+	f.barrier("deal wall", CrossingRequired, "Deal team", "Trading")
+	f.join("Bob", "Research", "Deal team")
+	f.join("Pete", "Trading")
+	f.join("Cora")
+	var asked []string
+	for range 2 {
+		c, err := f.s.Request(f.t.Context(), f.ids["Bob"], f.ids["Pete"], "a joint review", 7)
+		if err != nil {
+			t.Fatalf("after %v: %v", asked, err)
+		}
+		if _, err := f.s.Decide(t.Context(), c.ID, f.ids["Cora"], true, ""); err != nil {
+			t.Fatal(err)
+		}
+		asked = append(asked, c.Barrier)
+	}
+	f.expect("Bob", "Pete", "")
+	_, err := f.s.Request(f.t.Context(), f.ids["Bob"], f.ids["Pete"], "a joint review", 7)
+	if p, ok := errors.AsType[*Problem](err); !ok || p.Code != "duplicate" {
+		t.Fatalf("with both crossed = %v", err)
+	}
+}
+
+// A block barrier cannot be crossed, so no crossing of another is worth
+// approving, whichever barrier was made first.
+func TestABlockBarrierComesBeforeACrossableOne(t *testing.T) {
+	for range 4 { // the ids, and so the order without the rule, are random
+		f := newFirm(t)
+		f.barrier("crossable", CrossingRequired, "Research", "Trading")
+		f.barrier("blocked", Block, "Deal team", "Trading")
+		f.join("Bob", "Research", "Deal team")
+		f.join("Pete", "Trading")
+		_, err := f.s.Request(t.Context(), f.ids["Bob"], f.ids["Pete"], "a joint review", 7)
+		if p, ok := errors.AsType[*Problem](err); !ok || p.Code != "not_crossable" {
+			t.Fatalf("request = %v", err)
+		}
+	}
 }

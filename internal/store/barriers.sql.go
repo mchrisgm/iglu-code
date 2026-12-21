@@ -355,6 +355,7 @@ const enabledBarrierSides = `-- name: EnabledBarrierSides :many
 SELECT b.id AS barrier_id, b.name, b.mode, s.side, s.group_id
 FROM barriers b JOIN barrier_sides s ON s.barrier_id = b.id
 WHERE b.enabled
+ORDER BY b.mode <> 'block', b.id
 `
 
 type EnabledBarrierSidesRow struct {
@@ -365,7 +366,8 @@ type EnabledBarrierSidesRow struct {
 	GroupID   pgtype.UUID
 }
 
-// The sides of every barrier in force, for checking two people.
+// The sides of every barrier in force, for checking two people. Block
+// barriers come first: one of them stops the pair whatever is crossed.
 func (q *Queries) EnabledBarrierSides(ctx context.Context) ([]EnabledBarrierSidesRow, error) {
 	rows, err := q.db.Query(ctx, enabledBarrierSides)
 	if err != nil {
