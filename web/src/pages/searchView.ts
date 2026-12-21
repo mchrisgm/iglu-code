@@ -10,6 +10,8 @@ export type SearchType = components['schemas']['SearchType']
 /** Each type's group heading (spec §29.2). */
 export const groupName: Record<SearchType, string> = {
   igloo: 'Your igloos',
+  project: 'Projects',
+  repo: 'Repositories',
   site: 'Your sites',
   site_name: 'Reserved names',
   data_source: 'Data sources',
@@ -71,6 +73,7 @@ export function resultOptions(r: SearchResult): Option[] {
 export function staticOptions(me: Me): Option[] {
   const pages: [string, string][] = [
     ['Dashboard', '/'],
+    ['Projects', '/projects'],
     ['Learn', '/learn'],
     ['Profile', '/profile'],
     ['Notifications', '/notifications'],
@@ -80,6 +83,7 @@ export function staticOptions(me: Me): Option[] {
   ]
   return [
     { key: 'new-igloo', label: 'New igloo', act: { kind: 'new-igloo' } },
+    { key: 'new-project', label: 'New project', act: { kind: 'go', to: '/projects/new' } },
     { key: 'finish-all', label: 'Finish all my running igloos', act: { kind: 'finish-all' } },
     ...pages.map(([name, to]): Option => ({ key: `page:${to}`, label: `Go to ${name}`, act: { kind: 'go', to } })),
   ]

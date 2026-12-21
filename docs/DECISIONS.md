@@ -8569,8 +8569,9 @@ Slice 9g.
 - **Index upkeep by triggers:** the spec asks for `search_index` to follow every
   create, update and delete. Rather than add a call to each of the dozens of
   write paths (and miss the next one), Postgres triggers on the source tables
-  (igloos, sites, site names, data sources, users and group members, groups,
-  policies and group policies, roles, templates, change requests) rewrite the
+  (igloos, projects and their repos, sites, site names, data sources, users and
+  group members, groups, policies and group policies, roles, templates, change
+  requests) rewrite the
   object's row in the same transaction as the change, so the index can never
   disagree with a committed write. Update triggers on the busiest tables fire
   only on the indexed columns. Help sections and settings come from the binary,
@@ -8580,7 +8581,9 @@ Slice 9g.
   their admin reach per type (everywhere, groups, cost centres). One predicate
   decides each row: help for everyone; people unless barred (barrier-exempt
   callers bar no one); igloos, sites, change requests and site names by
-  ownership, reserved names also by the caller's groups; data sources by
+  ownership, reserved names also by the caller's groups; projects and their
+  repos by ownership or membership (a repo's id starts with its project's id;
+  archived projects and their repos leave the index); data sources by
   entitlement; admin objects by the permission that reads them (settings by
   `system.read`, groups by `groups.read`, policies, templates, data sources and
   change requests by `policies.read`, people by `users.read`, roles by
@@ -8611,8 +8614,11 @@ Slice 9g.
   query from the URL.
 - **Migration number:** `00499` because the triggers need `sites` (`00205`)
   and the 00400 block's owner has stopped.
-- Gaps: projects, repos, jobs and alerts (#315); scoped hosting admins, held
-  names, suspended people (#316).
+- **Repos** are the repositories linked to the caller's projects: Iglu keeps no
+  other cached provider list yet. "New project" opens the New project page,
+  which says when projects are off.
+- Gaps: jobs and alerts (#315); scoped hosting admins, held names, suspended
+  people (#316).
 
 ## D-171: Naming rules and the name preview (§10.1)
 

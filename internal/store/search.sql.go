@@ -126,6 +126,8 @@ FROM (
       AND (s.object_type = 'help'
            OR (s.object_type = 'person' AND NOT (s.object_id = ANY($8::text[])))
            OR (s.object_type IN ('igloo', 'site', 'site_name', 'change_request') AND s.owner_id = $1)
+           OR (s.object_type IN ('project', 'repo') AND (s.owner_id = $1 OR EXISTS (SELECT 1 FROM project_members m
+                   WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = $1)))
            OR (s.object_type = 'site_name' AND s.scope_group_ids && $9::uuid[])
            OR (s.object_type = 'data_source' AND s.object_id = ANY($10::text[]))
            OR s.object_type = ANY($2::text[])
@@ -220,6 +222,8 @@ FROM (
       AND (s.object_type = 'help'
            OR (s.object_type = 'person' AND NOT (s.object_id = ANY($7::text[])))
            OR (s.object_type IN ('igloo', 'site', 'site_name', 'change_request') AND s.owner_id = $1)
+           OR (s.object_type IN ('project', 'repo') AND (s.owner_id = $1 OR EXISTS (SELECT 1 FROM project_members m
+                   WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = $1)))
            OR (s.object_type = 'site_name' AND s.scope_group_ids && $8::uuid[])
            OR (s.object_type = 'data_source' AND s.object_id = ANY($9::text[]))
            OR s.object_type = ANY($2::text[])
@@ -324,6 +328,8 @@ JOIN search_index s ON s.object_type = m.object_type AND s.object_id = m.object_
 WHERE (s.object_type = 'help'
            OR (s.object_type = 'person' AND NOT (s.object_id = ANY($5::text[])))
            OR (s.object_type IN ('igloo', 'site', 'site_name', 'change_request') AND s.owner_id = $4)
+           OR (s.object_type IN ('project', 'repo') AND (s.owner_id = $4 OR EXISTS (SELECT 1 FROM project_members m
+                   WHERE m.project_id = split_part(s.object_id, ' ', 1)::uuid AND m.user_id = $4)))
            OR (s.object_type = 'site_name' AND s.scope_group_ids && $6::uuid[])
            OR (s.object_type = 'data_source' AND s.object_id = ANY($7::text[]))
            OR s.object_type = ANY($1::text[])

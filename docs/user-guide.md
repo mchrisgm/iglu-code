@@ -72,8 +72,8 @@ person to approve them before they take effect.
 <!-- routes: /search -->
 
 Press **Ctrl+K** (or **Cmd+K** on a Mac), or the Search box at the top, to find your
-igloos, sites, data sources, people, help and, if you are an admin, settings and the
-things you manage. Results only ever include what you are allowed to see. Use the arrow
+igloos, projects and their repositories, sites, data sources, people, help and, if you
+are an admin, settings and the things you manage. Results only ever include what you are allowed to see. Use the arrow
 keys and **Enter** to open a result or run an action such as **New igloo**. Before you
 type, your pinned and recent results are listed. **Show all results** opens the search
 page, where you can filter by kind and pin up to 20 results.

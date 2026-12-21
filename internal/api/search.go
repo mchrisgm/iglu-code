@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/registry"
@@ -223,6 +224,11 @@ func searchLink(h search.Hit) string {
 		return "/igloos/" + esc(h.ID)
 	case search.Site:
 		return "/sites/" + esc(h.ID)
+	case search.Project:
+		return "/projects/" + esc(h.ID)
+	case search.Repo:
+		project, _, _ := strings.Cut(h.ID, " ")
+		return "/projects/" + esc(project)
 	case search.SettingCategory:
 		return "/admin/settings/" + esc(h.ID)
 	case search.Setting:

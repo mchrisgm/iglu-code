@@ -13523,7 +13523,7 @@ components:
             text, never as HTML.
     SearchType:
       type: string
-      enum: [igloo, site, site_name, data_source, person, help, setting, setting_category, group, policy, role, template, change_request]
+      enum: [igloo, project, repo, site, site_name, data_source, person, help, setting, setting_category, group, policy, role, template, change_request]
     SearchRef:
       type: object
       additionalProperties: false

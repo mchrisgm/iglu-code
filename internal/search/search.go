@@ -24,6 +24,8 @@ import (
 // Types of object in the index.
 const (
 	Igloo           = "igloo"
+	Project         = "project"
+	Repo            = "repo"
 	Site            = "site"
 	SiteName        = "site_name"
 	DataSource      = "data_source"

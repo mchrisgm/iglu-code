@@ -121,6 +121,23 @@ BEGIN
         IF TG_OP = 'DELETE' OR NEW.kind <> 'reserved' THEN PERFORM search_drop('site_name', coalesce(NEW.name, OLD.name)); RETURN NULL; END IF;
         PERFORM search_put('site_name', NEW.name, NEW.created_by,
             CASE WHEN NEW.owner_group IS NOT NULL THEN ARRAY[NEW.owner_group] END, NULL, NEW.name, 'Reserved name', NEW.reason);
+    WHEN 'projects' THEN
+        -- Its repos carry the project's owner and name, so they follow it.
+        IF TG_OP = 'DELETE' OR NEW.archived_at IS NOT NULL THEN
+            DELETE FROM search_index WHERE (object_type = 'project' AND object_id = coalesce(NEW.id, OLD.id)::text)
+                OR (object_type = 'repo' AND split_part(object_id, ' ', 1) = coalesce(NEW.id, OLD.id)::text);
+            RETURN NULL;
+        END IF;
+        PERFORM search_put('project', NEW.id::text, NEW.owner_id, NULL, NULL, NEW.name, NEW.description, NEW.slug);
+        PERFORM search_put('repo', concat_ws(' ', r.project_id, r.provider, r.full_name), NEW.owner_id, NULL, NULL,
+            r.full_name, 'Repository of ' || NEW.name, r.provider) FROM project_repos r WHERE r.project_id = NEW.id;
+    WHEN 'project_repos' THEN
+        -- A repo's id starts with its project's, which decides who sees it.
+        IF TG_OP <> 'INSERT' THEN PERFORM search_drop('repo', concat_ws(' ', OLD.project_id, OLD.provider, OLD.full_name)); END IF;
+        IF TG_OP <> 'DELETE' THEN
+            PERFORM search_put('repo', concat_ws(' ', NEW.project_id, NEW.provider, NEW.full_name), p.owner_id, NULL, NULL,
+                NEW.full_name, 'Repository of ' || p.name, NEW.provider) FROM projects p WHERE p.id = NEW.project_id AND p.archived_at IS NULL;
+        END IF;
     WHEN 'data_sources' THEN
         IF TG_OP = 'DELETE' THEN PERFORM search_drop('data_source', OLD.slug); RETURN NULL; END IF;
         IF TG_OP = 'UPDATE' AND OLD.slug <> NEW.slug THEN PERFORM search_drop('data_source', OLD.slug); END IF;
@@ -165,6 +182,8 @@ CREATE TRIGGER search_index_update AFTER UPDATE OF owner_id, name, description, 
 CREATE TRIGGER search_index AFTER INSERT OR DELETE ON sites FOR EACH ROW EXECUTE FUNCTION search_index_row();
 CREATE TRIGGER search_index_update AFTER UPDATE OF owner_id, name, type, exposure, ended_at ON sites FOR EACH ROW EXECUTE FUNCTION search_index_row();
 CREATE TRIGGER search_index AFTER INSERT OR UPDATE OR DELETE ON site_names FOR EACH ROW EXECUTE FUNCTION search_index_row();
+CREATE TRIGGER search_index AFTER INSERT OR UPDATE OR DELETE ON projects FOR EACH ROW EXECUTE FUNCTION search_index_row();
+CREATE TRIGGER search_index AFTER INSERT OR UPDATE OR DELETE ON project_repos FOR EACH ROW EXECUTE FUNCTION search_index_row();
 CREATE TRIGGER search_index AFTER INSERT OR UPDATE OR DELETE ON data_sources FOR EACH ROW EXECUTE FUNCTION search_index_row();
 CREATE TRIGGER search_index AFTER INSERT OR DELETE ON users FOR EACH ROW EXECUTE FUNCTION search_index_row();
 CREATE TRIGGER search_index_update AFTER UPDATE OF display_name, email, status, merged_into, job_title, department, cost_centre ON users FOR EACH ROW EXECUTE FUNCTION search_index_row();
@@ -182,6 +201,9 @@ SELECT search_put('igloo', id::text, owner_id, NULL, NULL, name, description,
 SELECT search_put('site', id::text, owner_id, NULL, NULL, name, type || ' site', exposure) FROM sites WHERE ended_at IS NULL;
 SELECT search_put('site_name', name, created_by, CASE WHEN owner_group IS NOT NULL THEN ARRAY[owner_group] END, NULL, name, 'Reserved name', reason)
     FROM site_names WHERE kind = 'reserved';
+SELECT search_put('project', id::text, owner_id, NULL, NULL, name, description, slug) FROM projects WHERE archived_at IS NULL;
+SELECT search_put('repo', concat_ws(' ', r.project_id, r.provider, r.full_name), p.owner_id, NULL, NULL, r.full_name, 'Repository of ' || p.name, r.provider)
+    FROM project_repos r JOIN projects p ON p.id = r.project_id WHERE p.archived_at IS NULL;
 SELECT search_put('data_source', slug, NULL, NULL, NULL, name, description,
     concat_ws(' ', slug, type, environment, classification, array_to_string(tags, ' '))) FROM data_sources;
 SELECT search_user(id) FROM users;
@@ -193,6 +215,8 @@ SELECT search_put('change_request', id::text, author_id, NULL, NULL, initcap(rep
     concat_ws(' ', target_id, reason)) FROM change_requests;
 
 -- +goose Down
+DROP TRIGGER search_index ON projects;
+DROP TRIGGER search_index ON project_repos;
 DROP TRIGGER search_index ON igloos;
 DROP TRIGGER search_index_update ON igloos;
 DROP TRIGGER search_index ON sites;

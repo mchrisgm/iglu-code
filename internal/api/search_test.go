@@ -46,6 +46,29 @@ func TestSearchFindsOnlyWhatTheCallerMaySee(t *testing.T) {
 	if got := find(dave, "rsk%20modl")["igloo"]; len(got) != 1 {
 		t.Errorf("a close spelling finds the igloo: %+v", got)
 	}
+	// Projects and their repos: Dave's as a member, not Pete's own.
+	var shared, own string
+	if err := pool.QueryRow(ctx, `INSERT INTO projects (name, slug, owner_id) VALUES ('Pricing engine', 'pricing-engine', $1) RETURNING id::text`, peteID).Scan(&shared); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO projects (name, slug, owner_id) VALUES ('Pricing secret', 'pricing-secret', $1) RETURNING id::text`, peteID).Scan(&own); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)`, shared, daveID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO project_repos (project_id, provider, full_name) VALUES ($1, 'github', 'acme/pricing'), ($2, 'github', 'acme/pricing-secret')`, shared, own); err != nil {
+		t.Fatal(err)
+	}
+	if got := find(dave, "pricing"); len(got["project"]) != 1 || got["project"][0].Id != shared || len(got["repo"]) != 1 || *got["repo"][0].Link != "/projects/"+shared {
+		t.Errorf("Dave's projects and repos for pricing = %+v", got)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE projects SET archived_at = now() WHERE id = $1`, shared); err != nil {
+		t.Fatal(err)
+	}
+	if got := find(dave, "pricing"); len(got["project"])+len(got["repo"]) != 0 {
+		t.Errorf("an archived project and its repos are still found: %+v", got)
+	}
 	if got := find(dave, "dashboard")["help"]; len(got) == 0 {
 		t.Error("help is searched")
 	}

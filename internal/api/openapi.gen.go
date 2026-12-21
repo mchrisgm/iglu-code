@@ -2796,6 +2796,8 @@ const (
 	SearchTypeIgloo           SearchType = "igloo"
 	SearchTypePerson          SearchType = "person"
 	SearchTypePolicy          SearchType = "policy"
+	SearchTypeProject         SearchType = "project"
+	SearchTypeRepo            SearchType = "repo"
 	SearchTypeRole            SearchType = "role"
 	SearchTypeSetting         SearchType = "setting"
 	SearchTypeSettingCategory SearchType = "setting_category"
@@ -2820,6 +2822,10 @@ func (e SearchType) Valid() bool {
 	case SearchTypePerson:
 		return true
 	case SearchTypePolicy:
+		return true
+	case SearchTypeProject:
+		return true
+	case SearchTypeRepo:
 		return true
 	case SearchTypeRole:
 		return true

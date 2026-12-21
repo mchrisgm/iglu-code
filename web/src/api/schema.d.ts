@@ -7805,7 +7805,7 @@ export interface components {
             body: string;
         };
         /** @enum {string} */
-        SearchType: "igloo" | "site" | "site_name" | "data_source" | "person" | "help" | "setting" | "setting_category" | "group" | "policy" | "role" | "template" | "change_request";
+        SearchType: "igloo" | "project" | "repo" | "site" | "site_name" | "data_source" | "person" | "help" | "setting" | "setting_category" | "group" | "policy" | "role" | "template" | "change_request";
         SearchRef: {
             type: components["schemas"]["SearchType"];
             id: string;
