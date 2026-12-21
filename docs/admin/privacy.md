@@ -72,3 +72,13 @@ writes a certificate of erasure to the audit log (`privacy.erase`). The certific
 lists what was deleted and what is kept under a retention obligation: the
 pseudonymised audit log, and usage counts that carry only the bare user id. You cannot
 erase yourself.
+
+## What each person sees
+
+Every signed-in person has **Profile → Your data → My data** (`/my-data`). It shows how
+many records Iglu holds about them in each section, the monitoring on each of their
+igloos (command audit, session recording, and how often someone opened its workspace
+logs), the retention periods above, and the data locations and privacy notice from
+Settings → Privacy & records (`privacy.data_locations`, `privacy.notice_url`). **Download
+my data** gives them the same zip as a subject access export, audited as
+`privacy.export` with `self: true`.
