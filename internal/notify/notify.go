@@ -237,12 +237,22 @@ func send(ctx context.Context, q *store.Queries, users []string, n Notice) (int,
 		return 0, err
 	}
 	sent, err := q.InsertNotifications(ctx, store.InsertNotificationsParams{
-		Kind: n.Kind, Title: n.Title, Body: n.Body, Link: n.Link, Severity: severity, UserIds: ids,
+		Kind: n.Kind, Title: cut(n.Title, 200), Body: cut(n.Body, 2000), Link: n.Link, Severity: severity, UserIds: ids,
 	})
 	if err != nil {
 		return 0, fmt.Errorf("notify: send %s: %w", n.Kind, err)
 	}
 	return int(sent), nil
+}
+
+// cut shortens text to limit characters, the most the notifications table
+// takes: senders build notices from what people typed, and one refused row
+// would lose the notice for everyone.
+func cut(text string, limit int) string {
+	if r := []rune(text); len(r) > limit {
+		return string(r[:limit-1]) + "…"
+	}
+	return text
 }
 
 // List returns up to limit of a person's notices, newest first, older than
