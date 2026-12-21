@@ -184,3 +184,13 @@ func TestTheMockPickerCountsAsAuthenticatingNow(t *testing.T) {
 		t.Errorf("AuthenticatedAt = %v, want now", got.AuthenticatedAt)
 	}
 }
+
+func TestIdPRedeemsMicrosoftTokensForAResource(t *testing.T) {
+	got, err := IdP(identity.Microsoft).ResourceToken(context.Background(), "mock-refresh-maya", "https://database.windows.net/.default")
+	if err != nil || got.AccessToken != "mock-entra-maya-for-https://database.windows.net/.default" || time.Until(got.AccessExpiry) < 50*time.Minute {
+		t.Errorf("ResourceToken = %+v, %v", got, err)
+	}
+	if _, err := IdP(identity.GitHub).ResourceToken(context.Background(), "mock-refresh-maya", "x"); err == nil {
+		t.Error("GitHub redeemed a Microsoft resource token")
+	}
+}

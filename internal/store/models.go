@@ -261,6 +261,108 @@ type ConfigSigningKey struct {
 	RetiredAt        pgtype.Timestamptz
 }
 
+type DataAccessGrant struct {
+	ID         pgtype.UUID
+	UserID     pgtype.UUID
+	SourceID   pgtype.UUID
+	Mode       string
+	AuthMode   string
+	Subpaths   []string
+	ApprovedBy []pgtype.UUID
+	ApprovedAt pgtype.Timestamptz
+	ExpiresAt  pgtype.Timestamptz
+	RequestID  pgtype.UUID
+	RuleRef    []byte
+	RevokedAt  pgtype.Timestamptz
+	RevokedBy  pgtype.UUID
+}
+
+type DataAccessRequest struct {
+	ID               pgtype.UUID
+	UserID           pgtype.UUID
+	SourceID         pgtype.UUID
+	Mode             string
+	AuthMode         string
+	Subpaths         []string
+	Justification    string
+	Days             int32
+	IglooIds         []pgtype.UUID
+	Approval         string
+	ManagerID        pgtype.UUID
+	RuleRef          []byte
+	Status           string
+	OwnerDecidedBy   pgtype.UUID
+	ManagerDecidedBy pgtype.UUID
+	DecidedAt        pgtype.Timestamptz
+	Note             string
+	CreatedAt        pgtype.Timestamptz
+}
+
+type DataAttachment struct {
+	IglooID      pgtype.UUID
+	SourceID     pgtype.UUID
+	Mode         string
+	AuthMode     string
+	GrantID      pgtype.UUID
+	RuleRef      []byte
+	Status       string
+	StatusReason string
+	AttachedAt   pgtype.Timestamptz
+}
+
+type DataCredential struct {
+	UserID    pgtype.UUID
+	SourceID  pgtype.UUID
+	Username  string
+	SecretEnc []byte
+	UpdatedAt pgtype.Timestamptz
+}
+
+type DataCredentialIssue struct {
+	ID       int64
+	IglooID  pgtype.UUID
+	SourceID pgtype.UUID
+	UserID   pgtype.UUID
+	AuthMode string
+	Purpose  string
+	IssuedAt pgtype.Timestamptz
+}
+
+type DataSource struct {
+	ID                    pgtype.UUID
+	Slug                  string
+	Name                  string
+	Description           string
+	Type                  string
+	OwnerUserIds          []pgtype.UUID
+	StewardGroupID        pgtype.UUID
+	Environment           string
+	Classification        string
+	ConfigJson            []byte
+	AuthModesAllowed      []string
+	SecretRefsJson        []byte
+	Discoverable          bool
+	BarrierSide           string
+	Tags                  []string
+	DocsUrl               string
+	ReviewDueAt           pgtype.Timestamptz
+	OwnerCanGrantDirectly bool
+	Enabled               bool
+	Version               int32
+	CreatedAt             pgtype.Timestamptz
+	UpdatedAt             pgtype.Timestamptz
+}
+
+type DataUsage struct {
+	IglooID     pgtype.UUID
+	UserID      pgtype.UUID
+	SourceID    pgtype.UUID
+	Hour        pgtype.Timestamptz
+	Connections int64
+	BytesUp     int64
+	BytesDown   int64
+}
+
 type EgressSet struct {
 	ID          string
 	Name        string
@@ -452,6 +554,7 @@ type IglooDefinition struct {
 	SettingsJson []byte
 	CreatedBy    pgtype.UUID
 	CreatedAt    pgtype.Timestamptz
+	DataJson     []byte
 }
 
 type IglooEvent struct {

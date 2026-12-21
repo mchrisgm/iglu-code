@@ -35,11 +35,13 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/github"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/internalapi"
@@ -188,6 +190,8 @@ type config struct {
 	githubClientSecret string
 	// pveTokenSecret is the Proxmox API token's secret (spec §12.1).
 	pveTokenSecret string
+	// dataAWS is Iglu's own AWS key for S3 sources' roles (spec §8.6).
+	dataAWS datasources.AWSKeys
 	// roleMap gives built-in roles to Entra groups at the first start
 	// (spec §4.1).
 	roleMap []roles.RoleMapEntry
@@ -208,12 +212,45 @@ type config struct {
 	egressBytesPerSecond float64
 	// metrics says who may read /metrics (spec §19.2).
 	metrics api.MetricsAccess
+	// hosts finds each Proxmox node's iglu-hostd (spec §8.5); nil when none
+	// is configured.
+	hosts hostapi.Hosts
+	// hostFake is mock mode's in-memory helper, so its binds reach the
+	// mock Proxmox configuration.
+	hostFake *hostapi.Fake
 	// shortNameAddr, when set, is the plain-HTTP listener that sends bare
 	// site names to their full HTTPS names (spec §2, §24.4).
 	shortNameAddr string
 	// keyVaultURL is the Key Vault Iglu reads secrets from (spec §12.10);
 	// empty when none is configured.
 	keyVaultURL string
+}
+
+// hostdConfig reads where each node's iglu-hostd listens and the certificates
+// Iglu calls it with (spec §8.5). Mock mode uses an in-memory helper.
+func hostdConfig(cfg *config, getenv func(string) string) []string {
+	if cfg.mock {
+		cfg.hostFake = hostapi.NewFake()
+		cfg.hosts = cfg.hostFake.Hosts()
+		return nil
+	}
+	nodes, err := hostapi.ParseNodes(getenv("IGLU_HOSTD_NODES"))
+	if err != nil {
+		return []string{"IGLU_HOSTD_NODES: " + err.Error() + " (use node=management IP pairs such as pve1=10.0.10.11, separated by commas)"}
+	}
+	if len(nodes) == 0 {
+		return nil
+	}
+	ca, cert, key := getenv("IGLU_HOSTD_CA"), getenv("IGLU_HOSTD_CERT"), getenv("IGLU_HOSTD_KEY")
+	if ca == "" || cert == "" || key == "" {
+		return []string{"IGLU_HOSTD_CA, IGLU_HOSTD_CERT and IGLU_HOSTD_KEY must name ca.crt, iglu.crt and iglu.key from scripts/install-hostd.sh when IGLU_HOSTD_NODES is set"}
+	}
+	pool, pair, err := hostapi.LoadTLS(ca, cert, key)
+	if err != nil {
+		return []string{"iglu-hostd certificates: " + err.Error()}
+	}
+	cfg.hosts = hostapi.Dial(nodes, pool, pair)
+	return nil
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
@@ -235,6 +272,8 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	cfg.entraClientSecret = getenv("IGLU_ENTRA_CLIENT_SECRET")
 	cfg.githubClientSecret = getenv("IGLU_GITHUB_CLIENT_SECRET")
 	cfg.pveTokenSecret = getenv("IGLU_PVE_TOKEN_SECRET")
+	// Iglu's own AWS key, which assumes S3 sources' roles (spec §8.6).
+	cfg.dataAWS = datasources.AWSKeys{AccessKeyID: getenv("IGLU_DATA_AWS_ACCESS_KEY_ID"), SecretAccessKey: getenv("IGLU_DATA_AWS_SECRET_ACCESS_KEY")}
 	switch raw := getenv("IGLU_BASE_URL"); {
 	case raw != "":
 		origin, err := baseOrigin(raw, cfg.mock || cfg.insecureDev)
@@ -325,6 +364,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		}
 		cfg.keyVaultURL = u
 	}
+	problems = append(problems, hostdConfig(&cfg, getenv)...)
 	cfg.metrics.Token = getenv("METRICS_TOKEN")
 	if t := cfg.metrics.Token; t != "" && len(t) < 32 {
 		problems = append(problems, "METRICS_TOKEN must be at least 32 characters (make one with: openssl rand -hex 32)")
@@ -635,7 +675,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return access.Holders(ctx, roles.Permission(p))
 	}}.Once)
 	var iglooRecords *igloos.Service
+	var dataBroker *datasources.Broker // the igloos' data broker, once they are set up
 	var liveConsole *live.Sampler
+	dataCatalog, dataAccess := datasources.NewCatalog(pool, dataNetworks(config)), datasources.NewAccess(pool)
+	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode}
+	// One instance: credentials kept for a session live in its memory, for the broker.
+	dataCreds := datasources.NewCredentials(pool, cfg.keys)
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
 	startIgloos := func() {}
@@ -671,6 +716,19 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
 		iglooRecords.Personal = secrets.NewPersonal(pool, cfg.keys)
+		iglooRecords.Data = &datasources.Broker{Checker: dataCheck, Credentials: dataCreds, Vault: vault,
+			Roles: datasources.STS{Client: &http.Client{Timeout: 15 * time.Second}}, AWS: cfg.dataAWS}
+		if cfg.mock {
+			iglooRecords.Data.Roles = mockRoles{}
+			iglooRecords.Data.AWS = mockAWS
+		}
+		dataBroker = iglooRecords.Data
+		if cfg.hosts != nil {
+			iglooRecords.Drives = &datasources.Drives{Hosts: cfg.hosts, Broker: dataBroker}
+			if fake, ok := pve.(*proxmox.Fake); ok && cfg.hostFake != nil {
+				cfg.hostFake.OnBind = mockBinds(fake)
+			}
+		}
 		var pvePool, storage string
 		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
 			return err
@@ -708,10 +766,17 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 		usage := &egress.Usage{}
-		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents), Denied: egress.AuditDenied(auditLog), Usage: usage,
+		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents, dataCheck.Proxied), Denied: egress.AuditDenied(auditLog), Usage: usage,
 			Decided:  egress.DecisionLog(api.NewLogger(egressLogs), egressLogRate),
 			MaxConns: cfg.egressMaxConns, BytesPerSecond: cfg.egressBytesPerSecond}
-		flushUsage := usage.Flush(egress.WriteUsage(store.New(pool)))
+		dataActivity := datasources.NewActivity(pool, dataCheck)
+		writeUsage := egress.WriteUsage(store.New(pool))
+		flushUsage := usage.Flush(func(ctx context.Context, rows []egress.UsageRow) error {
+			if err := writeUsage(ctx, rows); err != nil {
+				return err
+			}
+			return dataActivity.FromProxy(ctx, rows) // what went to proxied data sources (§8.7)
+		})
 		go func() {
 			monitor.Every(ctx, "egress-usage", time.Minute, nil, flushUsage)
 			// shortcut: the last minute's counts on the way out, best effort: nothing waits for it, so the pool may close first and lose them.
@@ -738,6 +803,21 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		// Running igloos follow their settings and their owners' entitlements
 		// (spec §12.5): every minute, and at once when entitlements change.
 		reconciler := igloos.NewReconciler(iglooRecords, iglooNet, ents, notices)
+		reconciler.Data = &datasources.Delivery{Checker: dataCheck, Allowed: dataNetworks(config)}
+		if cfg.mock {
+			reconciler.Data.Resolve = mockResolve
+		}
+		reconciler.Hosts = cfg.hosts
+		reconciler.Activity = dataActivity
+		if cfg.hosts != nil {
+			reconciler.Flush = func(ctx context.Context, node string, f hostapi.Flows) error {
+				h, err := cfg.hosts.For(node)
+				if err != nil {
+					return err
+				}
+				return h.FlushFlows(ctx, f)
+			}
+		}
 		ents.Changed = reconciler.Wake
 		if cfg.mock {
 			iglooRecords.Dial = mockDial
@@ -849,6 +929,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			refreshers[name] = r
 		}
 	}
+	if iglooRecords != nil && iglooRecords.Data != nil {
+		iglooRecords.Data.Tokens = entraTokens{sessions, refreshers}
+	}
 	refreshCtx, stopRefresh := context.WithCancel(ctx)
 	refreshed := make(chan struct{})
 	go func() {
@@ -924,7 +1007,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	exporter := &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
 		Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
 		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
-		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: reviews, Entitlements: ents}
+		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), DataSources: dataCatalog, Reviews: reviews, Entitlements: ents}
 	// The nightly configuration backup (spec §13.4), when a folder is set.
 	go monitor.Every(ctx, "config-backup", 15*time.Minute, nil, func(ctx context.Context) error {
 		var dir string
@@ -989,6 +1072,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		EgressSets:      egress.NewSets(pool),
 		Barriers:        barriers.New(pool, groups.New(pool)),
 		Registries:      packages.NewRegistries(pool),
+		DataSources:     dataCatalog,
+		DataAccess:      dataAccess,
+		DataCredentials: dataCreds,
+		DataBroker:      dataBroker,
 		CABundles:       packages.NewCABundles(pool),
 		SecretsCatalog:  secrets.NewCatalog(pool),
 		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),
@@ -1175,6 +1262,25 @@ func signingKeys(pool *pgxpool.Pool, ring *keyring.Keyring, config *settings.Ser
 		return ref
 	}
 	return keys
+}
+
+// dataNetworks reads data.allowed_cidrs as it is now (spec §8.1). The
+// settings check refuses a value that is not a CIDR, so none is skipped in
+// practice; an unreadable setting allows no address.
+func dataNetworks(config *settings.Service) func() []netip.Prefix {
+	return func() []netip.Prefix {
+		var raw []string
+		if err := config.Decode("data.allowed_cidrs", &raw); err != nil {
+			return nil
+		}
+		out := make([]netip.Prefix, 0, len(raw))
+		for _, r := range raw {
+			if p, err := netip.ParsePrefix(r); err == nil {
+				out = append(out, p.Masked())
+			}
+		}
+		return out
+	}
 }
 
 // forensicDir is where forensic bundles go (spec §15.2): IGLU_FORENSIC_EXPORT_PATH,

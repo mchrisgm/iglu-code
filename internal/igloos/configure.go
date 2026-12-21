@@ -29,6 +29,8 @@ type Agent interface {
 	Sync(ctx context.Context) error
 	Clone(ctx context.Context, req agentapi.CloneRequest) (agentapi.Cloned, error)
 	ApplySecrets(ctx context.Context, s agentapi.Secrets) error
+	// ApplyData writes the attached data sources' connection files (spec §8.6).
+	ApplyData(ctx context.Context, d agentapi.Data) error
 	DiskUsage(ctx context.Context) (agentapi.DiskUsage, error)
 	LogStream(ctx context.Context, unit string, since time.Time, follow bool, fn func(agentapi.LogLine) error) error
 	// Patch runs the security upgrade (spec §12.7).

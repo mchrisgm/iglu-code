@@ -347,8 +347,14 @@ func (b *build) run(ctx context.Context) error {
 		return err
 	}
 
-	// shortcut: no drive mounts yet; iglu-hostd and attached drives (§8.5)
-	// come with data sources in P1, and add their mounts in this step.
+	if svc.Drives != nil {
+		err = b.do(ctx, "drives", "Mounting drives", func() error {
+			return svc.prepareDrives(ctx, b.id, plan.OwnerID, plan.TemplateID, plan.SettingsJson, node, vmid)
+		})
+		if err != nil {
+			return err
+		}
+	}
 	err = b.do(ctx, "firewall", "Closing the firewall", func() error {
 		_, err := network.Apply(ctx, pve, node, vmid, network.Baseline(b.p.network, b.id))
 		return err
@@ -370,6 +376,7 @@ func (b *build) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	svc.Drives.Started(ctx, node, vmid, b.id.String())
 	// The igloo now enrols itself (§12.3); until it does it stays starting.
 	return q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: b.id, Status: b.status, Detail: "Waiting for the igloo to check in"})
 }

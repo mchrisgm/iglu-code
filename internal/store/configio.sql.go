@@ -161,8 +161,41 @@ func (q *Queries) IglooConfigurations(ctx context.Context, ownerID pgtype.UUID) 
 	return items, nil
 }
 
+const iglooDataConfigurations = `-- name: IglooDataConfigurations :many
+SELECT a.igloo_id, s.slug, a.mode FROM data_attachments a JOIN data_sources s ON s.id = a.source_id
+WHERE $1::uuid IS NULL OR a.igloo_id IN (SELECT id FROM igloos WHERE owner_id = $1)
+ORDER BY a.igloo_id, s.slug
+`
+
+type IglooDataConfigurationsRow struct {
+	IglooID pgtype.UUID
+	Slug    string
+	Mode    string
+}
+
+// The data sources attached to each igloo, everyone's or one person's.
+func (q *Queries) IglooDataConfigurations(ctx context.Context, ownerID pgtype.UUID) ([]IglooDataConfigurationsRow, error) {
+	rows, err := q.db.Query(ctx, iglooDataConfigurations, ownerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IglooDataConfigurationsRow
+	for rows.Next() {
+		var i IglooDataConfigurationsRow
+		if err := rows.Scan(&i.IglooID, &i.Slug, &i.Mode); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const iglooDefinition = `-- name: IglooDefinition :one
-SELECT id, owner_id, name, description, template_id, settings_json, created_by, created_at FROM igloo_definitions WHERE id = $1 AND owner_id = $2
+SELECT id, owner_id, name, description, template_id, settings_json, created_by, created_at, data_json FROM igloo_definitions WHERE id = $1 AND owner_id = $2
 `
 
 type IglooDefinitionParams struct {
@@ -182,12 +215,13 @@ func (q *Queries) IglooDefinition(ctx context.Context, arg IglooDefinitionParams
 		&i.SettingsJson,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.DataJson,
 	)
 	return i, err
 }
 
 const iglooDefinitionsOf = `-- name: IglooDefinitionsOf :many
-SELECT id, owner_id, name, description, template_id, settings_json, created_by, created_at FROM igloo_definitions WHERE owner_id = $1 ORDER BY name
+SELECT id, owner_id, name, description, template_id, settings_json, created_by, created_at, data_json FROM igloo_definitions WHERE owner_id = $1 ORDER BY name
 `
 
 func (q *Queries) IglooDefinitionsOf(ctx context.Context, ownerID pgtype.UUID) ([]IglooDefinition, error) {
@@ -208,6 +242,7 @@ func (q *Queries) IglooDefinitionsOf(ctx context.Context, ownerID pgtype.UUID) (
 			&i.SettingsJson,
 			&i.CreatedBy,
 			&i.CreatedAt,
+			&i.DataJson,
 		); err != nil {
 			return nil, err
 		}
@@ -381,11 +416,11 @@ func (q *Queries) ProposeConfigImport(ctx context.Context, arg ProposeConfigImpo
 }
 
 const saveIglooDefinition = `-- name: SaveIglooDefinition :one
-INSERT INTO igloo_definitions (owner_id, name, description, template_id, settings_json, created_by)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO igloo_definitions (owner_id, name, description, template_id, settings_json, data_json, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (owner_id, name) DO UPDATE SET description = excluded.description, template_id = excluded.template_id,
-    settings_json = excluded.settings_json, created_by = excluded.created_by, created_at = now()
-RETURNING id, owner_id, name, description, template_id, settings_json, created_by, created_at
+    settings_json = excluded.settings_json, data_json = excluded.data_json, created_by = excluded.created_by, created_at = now()
+RETURNING id, owner_id, name, description, template_id, settings_json, created_by, created_at, data_json
 `
 
 type SaveIglooDefinitionParams struct {
@@ -394,6 +429,7 @@ type SaveIglooDefinitionParams struct {
 	Description  string
 	TemplateID   string
 	SettingsJson []byte
+	DataJson     []byte
 	CreatedBy    pgtype.UUID
 }
 
@@ -404,6 +440,7 @@ func (q *Queries) SaveIglooDefinition(ctx context.Context, arg SaveIglooDefiniti
 		arg.Description,
 		arg.TemplateID,
 		arg.SettingsJson,
+		arg.DataJson,
 		arg.CreatedBy,
 	)
 	var i IglooDefinition
@@ -416,6 +453,7 @@ func (q *Queries) SaveIglooDefinition(ctx context.Context, arg SaveIglooDefiniti
 		&i.SettingsJson,
 		&i.CreatedBy,
 		&i.CreatedAt,
+		&i.DataJson,
 	)
 	return i, err
 }

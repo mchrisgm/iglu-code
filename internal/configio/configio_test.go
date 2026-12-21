@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
@@ -56,6 +58,7 @@ func newExporter(t *testing.T) (*Exporter, *policies.Service) {
 		Groups: groups.New(pool), Roles: roles.New(pool), Pool: pool, Now: func() time.Time { return at },
 		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
 		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: accessreviews.New(pool),
+		DataSources:  datasources.NewCatalog(pool, func() []netip.Prefix { return nil }),
 		Entitlements: entitlements.NewService(pool, cfg)}, p
 }
 

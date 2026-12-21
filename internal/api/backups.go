@@ -127,7 +127,7 @@ func (s *Server) RestoreIglooBackupAsNew(ctx context.Context, request RestoreIgl
 			versions[lang] = c.Version
 		}
 		n.Settings, n.Runtimes = nil, map[string]runtimes.Choice{}
-		a, err := s.createIgloo(ctx, n, settings, versions)
+		a, err := s.createIgloo(ctx, n, settings, versions, nil) // data sources are attached again by hand, as on any new igloo
 		return a.status, a.body, err
 	})
 }

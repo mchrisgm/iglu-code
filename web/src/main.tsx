@@ -25,6 +25,8 @@ import { RolePage, Roles } from './pages/Roles'
 import { Policies, PolicyPage } from './pages/Policies'
 import { ChangeRequestPage, ChangeRequests } from './pages/ChangeRequests'
 import { HistoryPage } from './pages/History'
+import { DataSourcePage, DataSources } from './pages/DataSources'
+import { DataAccessReport } from './pages/DataAccessReport'
 import { EgressSetPage, EgressSets } from './pages/EgressSets'
 import { CABundlePage, CABundles } from './pages/CABundles'
 import { SecretPage, Secrets } from './pages/Secrets'
@@ -94,6 +96,10 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/barriers/:id" element={<BarrierPage />} />
           <Route path="admin/barriers/:id/history" element={<HistoryPage kind="barrier" />} />
           <Route path="admin/changes/:id" element={<ChangeRequestPage />} />
+          <Route path="admin/data-sources" element={<DataSources />} />
+          <Route path="admin/data-sources/report" element={<DataAccessReport />} />
+          <Route path="admin/data-sources/:slug" element={<DataSourcePage />} />
+          <Route path="admin/data-sources/:slug/history" element={<HistoryPage kind="data_source" />} />
           <Route path="admin/egress-sets" element={<EgressSets />} />
           <Route path="admin/egress-sets/:id" element={<EgressSetPage />} />
           <Route path="admin/egress-sets/:id/history" element={<HistoryPage kind="egress_set" />} />

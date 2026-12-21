@@ -193,3 +193,69 @@
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+
+/* Data (spec §8.6): one row per attached source, then the attach form. */
+.igloo-page__data {
+  margin-top: var(--space-3);
+}
+
+.data-body {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.data-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.data-list__item {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.data-list__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* The environment in capitals; PROD in red, as the spec asks (§8.6), and in words too. */
+.env {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+}
+
+.env--prod {
+  border-color: var(--color-border-danger);
+  color: var(--color-danger-text);
+}
+
+.data-attach {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+/* A condition the new igloo's settings miss, with its fix beside it. */
+.data-unmet {
+  margin: 0;
+  color: var(--color-danger-text);
+  font-size: var(--text-sm);
+}
+
+.data-ask h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+}

@@ -22,7 +22,21 @@ func iglooDefinition(d igloos.Definition) IglooDefinition {
 		_ = json.Unmarshal(raw, &v) // stored as JSON
 		settings[key] = v
 	}
-	return IglooDefinition{Id: mustUUID(d.ID), Name: d.Name, Description: d.Description, TemplateId: d.Template, Settings: settings, CreatedAt: d.CreatedAt}
+	data := make([]IglooDataChoice, len(d.Data))
+	for i, c := range d.Data {
+		data[i] = IglooDataChoice{Source: c.Source, Mode: IglooDataChoiceMode(c.Mode)}
+	}
+	return IglooDefinition{Id: mustUUID(d.ID), Name: d.Name, Description: d.Description, TemplateId: d.Template, Settings: settings, Data: data,
+		CreatedAt: d.CreatedAt}
+}
+
+// definitionData is what an igloo file attaches, as a definition keeps it.
+func definitionData(f *configio.IglooFile) []igloos.DataChoice {
+	var out []igloos.DataChoice
+	for _, d := range f.Data {
+		out = append(out, igloos.DataChoice{Source: d.Source, Mode: d.Mode})
+	}
+	return out
 }
 
 func definitionEvent(action string, d igloos.Definition) audit.Event {
@@ -91,7 +105,12 @@ func (s *Server) ProvisionIglooDefinition(ctx context.Context, request Provision
 	if err != nil {
 		return nil, err
 	}
-	body, err := json.Marshal(NewIgloo{Name: d.Name, Description: &d.Description, TemplateId: d.Template, Settings: iglooDefinition(d).Settings})
+	def := iglooDefinition(d)
+	ig := NewIgloo{Name: d.Name, Description: &d.Description, TemplateId: d.Template, Settings: def.Settings}
+	if len(def.Data) > 0 {
+		ig.Data = &def.Data
+	}
+	body, err := json.Marshal(ig)
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +153,7 @@ func (s *Server) ImportIglooSettings(ctx context.Context, request ImportIglooSet
 		return nil, err
 	}
 	d, err := s.igloos.SaveDefinition(ctx, session.UserID, igloos.Definition{Owner: session.UserID, Name: f.Name, Description: f.Description,
-		Template: f.Template, Settings: settings})
+		Template: f.Template, Settings: settings, Data: definitionData(f)})
 	if no := (*igloos.Refusal)(nil); errors.As(err, &no) {
 		return ImportIglooSettings400JSONResponse{ErrorJSONResponse{Error: no.Code, Message: no.Message}}, nil
 	}

@@ -70,3 +70,18 @@ func TestPublicRegistriesCanBeAllowed(t *testing.T) {
 		t.Error("the blocklist does not win over the mandatory defaults")
 	}
 }
+
+func TestAttachedDataIsAllowedInEveryMode(t *testing.T) {
+	for _, mode := range []string{"none", "allowlist", "open"} {
+		r := Rules{Mode: mode, Data: []string{"api.firm.example", "warehouse.firm.example:8443"}, Blocklist: []string{"warehouse.firm.example"}}
+		if ok, why := r.Allows("api.firm.example", 443); !ok {
+			t.Errorf("%s: an attached source refused: %s", mode, why)
+		}
+		if ok, _ := r.Allows("api.firm.example", 8080); ok && mode != "open" {
+			t.Errorf("%s: another port allowed", mode)
+		}
+		if ok, why := r.Allows("warehouse.firm.example", 8443); ok || why != DenyBlocklist {
+			t.Errorf("%s: the block list comes first, got %v %s", mode, ok, why)
+		}
+	}
+}

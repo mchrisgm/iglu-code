@@ -18,7 +18,9 @@ import (
 type Definition struct {
 	ID, Owner, Name, Description, Template string
 	Settings                               map[string]json.RawMessage
-	CreatedAt                              time.Time
+	// Data are the sources it attaches once provisioned, checked then.
+	Data      []DataChoice
+	CreatedAt time.Time
 }
 
 var errNoDefinition = &Refusal{Code: "not_found", Message: "There is no such saved definition."}
@@ -26,7 +28,16 @@ var errNoDefinition = &Refusal{Code: "not_found", Message: "There is no such sav
 func definition(r store.IglooDefinition) (Definition, error) {
 	d := Definition{ID: r.ID.String(), Owner: r.OwnerID.String(), Name: r.Name, Description: r.Description, Template: r.TemplateID,
 		CreatedAt: r.CreatedAt.Time}
-	return d, json.Unmarshal(r.SettingsJson, &d.Settings)
+	if err := json.Unmarshal(r.SettingsJson, &d.Settings); err != nil {
+		return d, err
+	}
+	return d, json.Unmarshal(r.DataJson, &d.Data)
+}
+
+// DataChoice is a data source to attach, by slug (spec §8.4).
+type DataChoice struct {
+	Source string `json:"source"`
+	Mode   string `json:"mode"`
 }
 
 // SaveDefinition keeps d for its owner, replacing one of the same name; by
@@ -42,8 +53,20 @@ func (s *Service) SaveDefinition(ctx context.Context, by string, d Definition) (
 		return Definition{}, &Refusal{Code: "bad_name", Message: "Use 3 to 64 lower-case letters, digits and hyphens, starting and ending with a letter or digit."}
 	case len(d.Description) > 500:
 		return Definition{}, &Refusal{Code: "bad_description", Message: "Keep the description to 500 characters."}
-	case len(d.Template) > 63 || len(d.Settings) > 200:
-		return Definition{}, &Refusal{Code: "invalid", Message: "A definition names a template of up to 63 characters and at most 200 settings."}
+	case len(d.Template) > 63 || len(d.Settings) > 200 || len(d.Data) > 50:
+		return Definition{}, &Refusal{Code: "invalid", Message: "A definition names a template of up to 63 characters, at most 200 settings and at most 50 data sources."}
+	}
+	for _, c := range d.Data {
+		if len(c.Source) > 48 || (c.Mode != "read" && c.Mode != "read_write") {
+			return Definition{}, &Refusal{Code: "invalid", Message: "Each data source needs its slug and a mode of read or read_write."}
+		}
+	}
+	data, err := json.Marshal(d.Data)
+	if err != nil {
+		return Definition{}, err
+	}
+	if d.Data == nil {
+		data = []byte("[]")
 	}
 	settings, err := json.Marshal(d.Settings)
 	if err != nil {
@@ -53,7 +76,7 @@ func (s *Service) SaveDefinition(ctx context.Context, by string, d Definition) (
 		settings = []byte("{}")
 	}
 	row, err := store.New(store.Route(s.pool)).SaveIglooDefinition(ctx, store.SaveIglooDefinitionParams{OwnerID: owner, Name: d.Name,
-		Description: d.Description, TemplateID: d.Template, SettingsJson: settings, CreatedBy: creator})
+		Description: d.Description, TemplateID: d.Template, SettingsJson: settings, DataJson: data, CreatedBy: creator})
 	if err != nil {
 		return Definition{}, err
 	}

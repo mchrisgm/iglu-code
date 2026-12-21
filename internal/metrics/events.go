@@ -52,6 +52,11 @@ var (
 	externalErrors = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "iglu_external_errors_total", Help: "Requests to external systems that got no answer or a 5xx answer.",
 	}, []string{"system"})
+	// DataCredentialsIssued counts the data broker's issuances by source type
+	// and auth mode (spec §8.6).
+	DataCredentialsIssued = prometheus.NewCounterVec(prometheus.CounterOpts{
+		Name: "iglu_data_credentials_issued_total", Help: "Credentials the data broker gave igloos, by source type and auth mode.",
+	}, []string{"type", "auth_mode"})
 	// Logins counts sign-in attempts by provider and outcome.
 	Logins = prometheus.NewCounterVec(prometheus.CounterOpts{
 		Name: "iglu_logins_total", Help: "Sign-in attempts by provider and outcome (success, denied, failure).",
@@ -60,7 +65,7 @@ var (
 
 func events() []prometheus.Collector {
 	return []prometheus.Collector{ProvisionDuration, QueueWait, EgressRequests, egressBytes, ReconcileCorrections,
-		ReconcileDuration, externalDuration, externalErrors, Logins}
+		ReconcileDuration, externalDuration, externalErrors, Logins, DataCredentialsIssued}
 }
 
 // The external systems of spec §19.2.

@@ -128,9 +128,13 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 			return err
 		}
 	}
+	if err := s.prepareDrives(ctx, ig.ID, ig.OwnerID, ig.TemplateID, ig.SettingsJson, ig.Node, int(ig.Vmid.Int32)); err != nil {
+		return err
+	}
 	if err := s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) }); err != nil {
 		return fmt.Errorf("the container did not start: %w", err)
 	}
+	s.Drives.Started(ctx, ig.Node, int(ig.Vmid.Int32), ig.ID.String())
 	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
 	if err != nil {
 		return err
@@ -223,6 +227,7 @@ func (s *Service) stopWork(ctx context.Context, ig Igloo) error {
 	}); err != nil {
 		return fmt.Errorf("the container did not stop: %w", err)
 	}
+	s.releaseDrives(ctx, ig)
 	return nil
 }
 

@@ -29,8 +29,10 @@ func Exec(ctx context.Context, name string, args ...string) error {
 
 var (
 	// Host names and share or export paths, with no commas (the option
-	// separator), spaces, control characters or dot-dot segments.
-	smbRemote = regexp.MustCompile(`^//[A-Za-z0-9.-]+/[A-Za-z0-9._$/-]+$`)
+	// separator), control characters or dot-dot segments. SMB paths may
+	// hold spaces, as Windows shares often do: mount takes the remote as
+	// its own argument, never inside -o.
+	smbRemote = regexp.MustCompile(`^//[A-Za-z0-9.-]+/[A-Za-z0-9._$/-][A-Za-z0-9._$/ -]*$`)
 	nfsRemote = regexp.MustCompile(`^[A-Za-z0-9.-]+:/[A-Za-z0-9._/-]*$`)
 	// SMB 3 only; vers=3 means 3.0 or newer.
 	smbVersions = []string{"3", "3.0", "3.02", "3.1.1"}
