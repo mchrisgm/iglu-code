@@ -37,7 +37,7 @@ func (s *Server) StartPracticeIgloo(ctx context.Context, req StartPracticeIglooR
 	}
 	// Before the start date the invited groups' apps go into the practice
 	// igloo; its own limits (no network, secrets or AI) hold either way.
-	ents, err := s.learnerEntitlements(ctx, session.UserID)
+	ents, _, err := s.learnerEntitlements(ctx, session.UserID)
 	if err != nil {
 		return nil, err
 	}

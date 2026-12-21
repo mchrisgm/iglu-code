@@ -583,3 +583,39 @@ func TestAWaitingJoinerLearnsWhatTheirGroupsWillGive(t *testing.T) {
 		t.Errorf("members before the start date = %d (%v)", n, err)
 	}
 }
+
+// Spec §4.2: the preview of an invitation shows the tutorials their roles and
+// their groups' data sources will give, and so does a waiting joiner's path.
+func TestThePreviewCountsInvitedRolesAndDataSources(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	frank := signIn(t, s, "microsoft", "frank") // manages the data catalogue
+	group, _ := twoGroups(t, pool)
+	src := fmt.Sprintf(`{"slug":"research","name":"Research share","type":"nfs","environment":"uat","classification":"internal",
+		"owners":[%q],"config":{"server":"files.firm.example","export":"/exports/research"},"auth_modes":["anonymous"]}`, userID(t, pool, "Carol Clark"))
+	if rec := send(s, http.MethodPost, "/api/admin/data-sources", src, frank); rec.Code != http.StatusCreated {
+		t.Fatalf("source = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(t.Context(), `
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Share', 'grant',
+			'{"data.data_access": [{"source": "env:uat", "mode": "read"}]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT $1, p.id FROM p`, group); err != nil {
+		t.Fatal(err)
+	}
+	included := func(day FirstDay, id string) bool {
+		return slices.ContainsFunc(day.Tutorials, func(x FirstDayStep) bool { return x.Id == id && x.Included })
+	}
+	rec := send(s, http.MethodPost, "/api/admin/pending-users", fmt.Sprintf(`{"email":"sam@firm.example","active_from":"2099-01-06","persona":"analyst",
+		"groups":[{"group_id":%q}],"roles":[{"role_id":%q,"scope":{"type":"global"}}]}`, group, roleNamed(t, s, carol, "helpdesk").Id.String()), carol)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("invite = %d %s", rec.Code, rec.Body)
+	}
+	preview := decode[FirstDay](t, call(s, http.MethodGet, "/api/admin/pending-users/"+decode[PendingUser](t, rec).Id.String()+"/first-day", carol))
+	if !included(preview, "live-console") || !included(preview, "open-network-drive") {
+		t.Errorf("preview = %+v", preview.Tutorials)
+	}
+	sam := signIn(t, s, "microsoft", "sam")
+	if day := decode[FirstDay](t, call(s, http.MethodGet, "/api/me/first-day", sam)); !included(day, "open-network-drive") || included(day, "live-console") {
+		t.Errorf("waiting = %+v", day.Tutorials)
+	}
+}

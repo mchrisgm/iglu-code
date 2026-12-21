@@ -46,13 +46,11 @@ type Check struct {
 	IglooID string // empty for an igloo still being made
 }
 
-// View works out userID's data options and grants now.
-func (c *Checker) View(ctx context.Context, userID string) (View, error) {
+// ViewOf is the options these rule fields give someone with no grants: what
+// an invited person will be offered (spec §4.2). Barriers are not applied,
+// there being no person yet to stand on a side.
+func (c *Checker) ViewOf(ctx context.Context, fields map[string]entitlements.Field) (View, error) {
 	var v View
-	fields, err := c.Fields.For(ctx, userID)
-	if err != nil {
-		return v, err
-	}
 	rules, err := RulesOf(fields["data.data_access"])
 	if err != nil {
 		return v, err
@@ -65,6 +63,19 @@ func (c *Checker) View(ctx context.Context, userID string) (View, error) {
 		return v, err
 	}
 	v.Options = Options(v.Sources, rules, limits, GuardrailsFrom(c.Decode))
+	return v, nil
+}
+
+// View works out userID's data options and grants now.
+func (c *Checker) View(ctx context.Context, userID string) (View, error) {
+	fields, err := c.Fields.For(ctx, userID)
+	if err != nil {
+		return View{}, err
+	}
+	v, err := c.ViewOf(ctx, fields)
+	if err != nil {
+		return v, err
+	}
 	if v.Barred, err = c.Access.Barred(ctx, userID, v.Sources...); err != nil {
 		return v, err
 	}

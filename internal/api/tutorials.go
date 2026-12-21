@@ -12,6 +12,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -187,14 +188,11 @@ func (s *Server) tutorialsFor(ctx context.Context, session identity.Session) (le
 // expressions (spec §29.3).
 func (s *Server) learningFacts(ctx context.Context, session identity.Session) (learning.Facts, error) {
 	userID := session.UserID
-	ents, err := s.learnerEntitlements(ctx, userID)
+	ents, waiting, err := s.learnerEntitlements(ctx, userID)
 	if err != nil {
 		return learning.Facts{}, err
 	}
-	f := learning.Facts{Entitlements: map[string]json.RawMessage{}}
-	for k, v := range ents {
-		f.Entitlements[k] = v.Value
-	}
+	f := factsOf(ents)
 	if s.roles != nil {
 		held, err := s.roles.Effective(ctx, userID, session.Admin())
 		if err != nil {
@@ -205,16 +203,37 @@ func (s *Server) learningFacts(ctx context.Context, session identity.Session) (l
 	if s.dataCheck == nil {
 		return f, nil
 	}
-	v, err := s.dataViewOf(ctx, userID)
+	var v datasources.View
+	if waiting {
+		v, err = s.dataCheck.ViewOf(ctx, ents)
+	} else {
+		v, err = s.dataViewOf(ctx, userID)
+	}
 	if err != nil {
 		return learning.Facts{}, errors.Join(errors.New("tutorials: data sources"), err)
 	}
+	f.DataAccess = dataSourcesOf(v)
+	return f, nil
+}
+
+// factsOf are the facts entitlements give on their own.
+func factsOf(ents map[string]entitlements.Field) learning.Facts {
+	f := learning.Facts{Entitlements: map[string]json.RawMessage{}}
+	for k, v := range ents {
+		f.Entitlements[k] = v.Value
+	}
+	return f
+}
+
+// dataSourcesOf are the sources a view lets a person use, for data_access.
+func dataSourcesOf(v datasources.View) []learning.DataSource {
+	var out []learning.DataSource
 	for _, src := range v.Sources {
 		if _, granted := v.Grants[src.Slug]; src.Enabled && (granted || len(v.Options[src.Slug]) > 0) {
-			f.DataAccess = append(f.DataAccess, learning.DataSource{Slug: src.Slug, Classification: src.Classification, Environment: src.Environment, Type: src.Type, Tags: src.Tags})
+			out = append(out, learning.DataSource{Slug: src.Slug, Classification: src.Classification, Environment: src.Environment, Type: src.Type, Tags: src.Tags})
 		}
 	}
-	return f, nil
+	return out
 }
 
 func tutorialSummary(t learning.Tutorial, steps []learning.IndexedStep, p store.TutorialProgress) TutorialSummary {
