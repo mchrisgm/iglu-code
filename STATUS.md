@@ -500,7 +500,8 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 14e | Agent tokens rotated on every start, the agent token revoked on quarantine (D-327) | §12.3, §15.2 | in review |
 | 14f | Signed forensic bundle written to `IGLU_FORENSIC_EXPORT_PATH` (D-328) | §15.2 | in review |
 | 14g | Read-only, audited file viewer for security (D-329) | §15.2 | in review |
-| 15 | Download approval | §16 | |
+| 15 | Download approval | §16 | in progress (this thread, `feat/p1-16-download-approval`; 00400-00499, D-500 onward) |
+| 15a | DLP pattern library: governed catalogue, export and import (D-500) | §16.1, §5.7 | in progress |
 | 16 | AI assistant control | §12.11 | |
 | 17 | Secret scanning | §12.12 | in review (templates thread, D-449..D-452) |
 | 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |
