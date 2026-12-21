@@ -29,6 +29,8 @@ var blockerText = map[string]string{
 	"active_igloo":  "An igloo of theirs is in use. Its owner or an admin saves, transfers or stops it first.",
 	"break_glass":   "This is the break-glass account. Remove it from break-glass first.",
 	"group_owner":   "They own a group. Give the group another owner first.",
+	// shortcut: projects have no owner transfer yet (https://github.com/mchrisgm/iglu-code/issues/317), so this blocks until one lands.
+	"project_owner": "They own a project. Projects cannot change owner yet, so this erasure waits until they can.",
 }
 
 // Blocked is the answer to an erasure that something stops.

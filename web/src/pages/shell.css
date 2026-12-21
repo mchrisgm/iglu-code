@@ -194,6 +194,12 @@
   font-weight: var(--weight-medium);
 }
 
+/* A repository's full name or similar unbroken text: wraps at 360 px. */
+.rows__long {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .rows__meta {
   display: flex;
   flex-wrap: wrap;

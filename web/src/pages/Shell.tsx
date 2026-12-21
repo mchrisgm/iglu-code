@@ -48,8 +48,11 @@ export function Shell() {
           <Logo title="" />
           <span className="topbar__name">Iglu</span>
         </Link>
-        {me.status === 'ready' && (adminHome(me.data) || seesRequests(me.data) || me.data.review_items > 0) && (
+        {me.status === 'ready' && (
           <nav aria-label="Main">
+            <Link to="/projects" className="topbar__link" aria-current={pathname.startsWith('/projects') ? 'page' : undefined} data-tour="projects-link">
+              Projects
+            </Link>
             {seesRequests(me.data) && (
               <Link to="/requests" className="topbar__link" aria-current={pathname === '/requests' ? 'page' : undefined} data-tour="requests-link">
                 Requests
@@ -284,6 +287,9 @@ const adminSections = [
   { name: 'Runtimes', to: '/admin/runtimes', needs: 'policies.read', under: '/admin/runtimes' },
   { name: 'Code quality', to: '/admin/code-quality', needs: 'policies.read', under: '/admin/code-quality' },
   { name: 'AI providers', to: '/admin/ai-providers', needs: 'policies.read', under: '/admin/ai-providers' },
+  { name: 'Naming rules', to: '/admin/naming-rules', needs: 'policies.read', under: '/admin/naming-rules' },
+  { name: 'Repository locations', to: '/admin/repo-locations', needs: 'policies.read', under: '/admin/repo-locations' },
+  { name: 'Repository templates', to: '/admin/repo-templates', needs: 'policies.read', under: '/admin/repo-templates' },
   { name: 'Overrides', to: '/admin/overrides', needs: 'policies.read', under: '/admin/overrides' },
   { name: 'Change requests', to: '/admin/changes', needs: 'policies.read', under: '/admin/changes' },
   { name: 'Access reviews', to: '/admin/access-reviews', needs: 'reviews.manage', under: '/admin/access-reviews' },

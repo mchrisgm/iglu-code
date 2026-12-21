@@ -13,6 +13,8 @@ type MockProvider struct {
 	Name string
 	// Prefix starts every access token it accepts.
 	Prefix string
+	// Made, when set, keeps the repositories Create makes.
+	Made *MockMade
 }
 
 // Repos implements Provider.
@@ -32,9 +34,9 @@ func (m MockProvider) Repos(_ context.Context, token string) ([]Repo, error) {
 		}
 	}
 	if m.Name == AzureDevOps {
-		return []Repo{repo("firm", "QuantResearch", "risk-models", true), repo("firm", "QuantResearch", "pricing", false)}, nil
+		return append([]Repo{repo("firm", "QuantResearch", "risk-models", true), repo("firm", "QuantResearch", "pricing", false)}, m.made()...), nil
 	}
-	return []Repo{repo("firm", "", "iglu-demo", true), repo("firm", "", "risk-dashboard", true), repo("firm-ds", "", "notebooks", false)}, nil
+	return append([]Repo{repo("firm", "", "iglu-demo", true), repo("firm", "", "risk-dashboard", true), repo("firm-ds", "", "notebooks", false)}, m.made()...), nil
 }
 
 // Branches implements Provider.

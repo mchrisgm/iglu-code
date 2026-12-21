@@ -72,9 +72,14 @@ var Tables = map[string]Table{
 	"pending_role_assignments": {"linked to an invitation", "Invited people's roles", "Admins", "identity.pending_expiry_days"},
 	"pending_users":            {"email, directory id, name, department, notes", "Invitations before first sign-in", "Admins, owners, Entra ID", "identity.pending_expiry_days"},
 	"personal_secrets":         {"user id, secret (encrypted)", "A person's own secrets", "The person", withAccount},
+	"project_members":          {"user ids", "Project collaborators", "Project owners", withAccount},
+	"project_repos":            {actorOnly + " (who added it)", "Repositories linked to projects", "Project owners", withObject},
+	"project_setups":           {"linked to a project, so its owner", "New-project setup steps", "Iglu", "Kept with the project"},
+	"projects":                 {"owner id, name, description", "Projects", "The person", "Kept with the project, archived or not"},
 	"policies":                 {"values of settings listed below can name people", "Policies", "Admins", withObject},
 	"platform_logs":            {"log lines can hold user and igloo ids", "Iglu's own logs for the live console", "Iglu", "privacy.retention_platform_logs_days"},
 	"privacy_erasures":         {"user ids, certificate", "Erasure requests and certificates", "Privacy officers", "Kept as the record of erasure"},
+	"repo_template_archives":   {actorOnly + " (uploader)", "Uploaded repository starters", "Admins", withObject},
 	"role_activations":         {"user id, reason", "Eligible role activations", "The person", withAccount},
 	"role_assignments":         {"user ids", "Roles", "Admins", withAccount},
 	"runtime_rollout_igloos":   {"linked to an igloo, so its owner", "Runtime rollout results", "Iglu", withIgloo},
@@ -106,8 +111,8 @@ var Tables = map[string]Table{
 var Impersonal = []string{
 	"ai_providers", "barrier_sides", "ca_bundles", "capacity_nodes", "capacity_samples", "change_approval_state",
 	"code_quality_profiles", "config_signing_keys", "external_groups", "first_start_imports", "group_external_links",
-	"group_parents", "group_policies", "group_quota_samples", "igloo_orphans", "internal_ca", "package_profiles",
-	"package_registries", "privacy_purge_runs", "role_parents", "roles", "runtime_rollouts", "server_keys",
+	"group_parents", "group_policies", "group_quota_samples", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
+	"package_registries", "privacy_purge_runs", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "server_keys",
 	"status_days", "templates",
 }
 

@@ -1,0 +1,136 @@
+import { describe, expect, it } from 'vitest'
+import { activityText, byProject, newProjectBody, setupSummary, stepText, type ProjectSetup } from './projectView'
+
+const setup = (patch: Partial<ProjectSetup>): ProjectSetup => ({
+  location: 'firm-github',
+  provider: 'github',
+  full_name: 'firm/risk-lab',
+  visibility: 'private',
+  default_branch: 'main',
+  repo_step: 'done',
+  team_step: 'skipped',
+  commit_step: 'done',
+  problem: '',
+  updated_at: '2026-12-21T10:00:00Z',
+  ...patch,
+})
+
+describe('project setup', () => {
+  it('says each step in words', () => {
+    expect(stepText('pending')).toBe('Waiting for an igloo')
+    expect(stepText('failed')).toBe('Failed')
+  })
+  it('names the half-done state the spec names, with Retry', () => {
+    expect(
+      setupSummary(
+        setup({
+          commit_step: 'failed',
+          problem: 'Repository created; initial commit failed: x',
+        }),
+      ),
+    ).toEqual({
+      tone: 'error',
+      text: 'Repository created; initial commit failed: x',
+      retry: true,
+    })
+    expect(setupSummary(setup({ team_step: 'failed', problem: '' }))).toEqual({
+      tone: 'error',
+      text: 'Repository created; the team was not added.',
+      retry: true,
+    })
+  })
+  it('asks for an igloo while the initial commit waits', () => {
+    expect(setupSummary(setup({ commit_step: 'pending' }))).toEqual({
+      tone: 'waiting',
+      text: 'Repository created. The starter is committed when an igloo for this project first runs.',
+      retry: false,
+    })
+    expect(setupSummary(setup({}))).toEqual({
+      tone: 'done',
+      text: 'Repository created and set up.',
+      retry: false,
+    })
+  })
+})
+
+describe('the new project body', () => {
+  it('sends only what the person chose', () => {
+    expect(
+      newProjectBody({
+        name: ' Risk Lab ',
+        description: '',
+        from: 'blank',
+        location: 'x',
+        rule: '',
+        name_edit: '',
+        template: '',
+        visibility: '',
+        repos: [],
+      }),
+    ).toEqual({ name: 'Risk Lab' })
+    expect(
+      newProjectBody({
+        name: 'Risk Lab',
+        description: 'Desk tools',
+        from: 'new',
+        location: 'firm-github',
+        rule: 'team',
+        name_edit: 'risk-lab-2',
+        template: 'blank',
+        visibility: 'internal',
+        repos: [],
+      }),
+    ).toEqual({
+      name: 'Risk Lab',
+      description: 'Desk tools',
+      new_repo: {
+        location: 'firm-github',
+        naming_rule: 'team',
+        name: 'risk-lab-2',
+        template: 'blank',
+        visibility: 'internal',
+      },
+    })
+    expect(
+      newProjectBody({
+        name: 'A',
+        description: '',
+        from: 'existing',
+        location: '',
+        rule: '',
+        name_edit: '',
+        template: '',
+        visibility: '',
+        repos: [{ provider: 'github', full_name: 'firm/app' }],
+      }),
+    ).toEqual({
+      name: 'A',
+      repos: [{ provider: 'github', full_name: 'firm/app' }],
+    })
+  })
+})
+
+describe('the dashboard by project', () => {
+  it('groups igloos under their project, with the rest last', () => {
+    const igloos: { id: string; project_id?: string }[] = [{ id: '1', project_id: 'p2' }, { id: '2' }, { id: '3', project_id: 'p1' }, { id: '4', project_id: 'gone' }]
+    const projects = [
+      { id: 'p1', name: 'Alpha' },
+      { id: 'p2', name: 'Beta' },
+    ]
+    expect(byProject(igloos, projects)).toEqual([
+      { project: { id: 'p1', name: 'Alpha' }, igloos: [igloos[2]] },
+      { project: { id: 'p2', name: 'Beta' }, igloos: [igloos[0]] },
+      { igloos: [igloos[1], igloos[3]] },
+    ])
+  })
+  it('keeps one plain list when no igloo has a project', () => {
+    expect(byProject<{ id: string; project_id?: string }>([{ id: '1' }], [])).toEqual([{ igloos: [{ id: '1' }] }])
+  })
+})
+
+describe('activityText', () => {
+  it('reads known actions and keeps unknown ones', () => {
+    expect(activityText('project.repo_add')).toBe('Added a repository')
+    expect(activityText('project.future')).toBe('project.future')
+  })
+})

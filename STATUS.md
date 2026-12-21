@@ -549,7 +549,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 15 | Download approval | §16 | |
 | 16 | AI assistant control | §12.11 | done (#303, D-453 to D-457; extension allowlist #301) |
 | 17 | Secret scanning | §12.12 | done (#286, D-449 to D-452) |
-| 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |
+| 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | in progress on `feat/p1-10.1-projects`: 18a naming rules and preview (D-171), 18b repo locations and starter templates (D-172), 18c projects, linked repos, collaborators (D-173), 18d creating the repository at GitHub or Azure DevOps with recorded steps and Retry (D-174), 18g1 export and import of the projects catalogues (D-175), 18e starter content committed and pushed through the broker by the first running igloo (D-176), 18g2 encrypted starter uploads (D-177), igloos linked to projects and `GET /api/projects/choices`, 18f Projects pages, Admin → Naming rules, Repository locations and Repository templates, dashboard grouping and collaborator search (D-178). Guide: docs/admin/projects.md. Follow-ups in #309 |
 | 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | in review #308 |
 | 19a | Pending people: store, directory lookup (delegated `User.ReadBasic.All` or the app permission), admin API with scoped reach, barrier and role checks, change approval for roles (D-458, D-459) | §4.2 | done |
 | 19b | Claim at first sign-in in the same transaction: oid, member email in the firm's domains, GitHub login, verified GitHub email when allowed; access applied on the start date (D-460) | §4.2 | done |
@@ -649,7 +649,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 27a | Component states from readiness checks, worker heartbeats, external error rates and compute nodes ("Compute node N"); `/status` and `/status.json`; `status.public_on_lan`; admin overrides (`status.manage`) | §19.6 | done (#274) |
 | 27b | Incidents and scheduled maintenance (sanitised markdown, affected components, updates, resolution), 90 days of history with uptime per component, the admin screen for overrides (D-322) | §19.6 | done (#274) |
 | 27c | `/status/feed.atom`, `status.static_export_path` written every minute, `iglu-admin status post`, the header dot and incident banner; freeze and kill switch set states when row 14 adds them (D-323) | §19.6 | done (#274) |
-| 28 | Privacy and retention tooling | §21.1 | in review (branch `feat/p1-21.1-privacy`, migration 00316, D-466 to D-470) |
+| 28 | Privacy and retention tooling | §21.1 | in review (branch `feat/p1-21.1-privacy`, migration 00316, D-466 to D-471) |
 | 28a | Retention per data type in Settings → Privacy & records; one nightly purge job, batched, skipping legal holds, reporting counts; inactive viewers deleted and suspended people pseudonymised | §21.1 | in review (D-466) |
 | 28b | Subject access export: one zip of JSON and a readable summary, audited | §21.1 | in review (D-467; staging delivery [#314](https://github.com/mchrisgm/iglu-code/issues/314)) |
 | 28c | Erasure: blockers listed, suspend, igloos deleted, account deleted and data key destroyed, certificate in the audit log | §21.1 | in review (D-468) |
@@ -673,7 +673,8 @@ Admin UI for each feature lands in that feature's row.
   store (row 15, #300) merges ([#314](https://github.com/mchrisgm/iglu-code/issues/314)).
   Command events, session recordings and download tickets show "not stored yet" until
   their rows build those stores; the command auditor's co-approval for command logs in an
-  export comes with P2 command audit.
+  export comes with P2 command audit. Owning a project blocks erasure until projects can
+  change owner ([#317](https://github.com/mchrisgm/iglu-code/issues/317)).
 - Configuration export (§13.4) does not carry the runtime catalogue yet (metadata and
   checksums); code-quality profiles travel since row 23 (D-447). Repo starters writing the
   firm's code-quality files come with row 18.

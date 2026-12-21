@@ -320,6 +320,210 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My projects and those shared with me.
+         * @description The projects the signed-in person owns or collaborates on (spec
+         *     §10.1), open ones first. With `all`, holders of
+         *     `catalog.projects.manage` see every project.
+         */
+        get: operations["listProjects"];
+        put?: never;
+        /**
+         * Make a project.
+         * @description Needs `projects.enabled`; refused with 409 `limit` at
+         *     `projects.max_projects` open projects. `repos` links existing
+         *     repositories the person can already clone ("New project from an
+         *     existing repository"); 422 `invalid` names the field.
+         *
+         *     `new_repo` also creates a repository at the provider as the person
+         *     ("New project + new repository"). It needs `projects.create_repos`,
+         *     a location in `projects.repo_locations`, a rule in
+         *     `projects.naming_rules` (the first when none is named) and a
+         *     template in `projects.repo_templates`. When the name is taken the
+         *     project is not made: 409 `name_taken` with `details.suggestion`.
+         *     When the provider refuses, 403 `provider_refused`; unreachable,
+         *     502. After the repository exists, later steps (adding the team, the
+         *     first commit) are recorded on the project's `setup` and can be
+         *     retried.
+         */
+        post: operations["createProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find people to add as project collaborators.
+         * @description For people whose policies give `projects.collaborators`, or holders of
+         *     `catalog.projects.manage`, so a project's owner can pick its
+         *     collaborators (spec §10.1) without reading the admin user list. Active
+         *     people whose name or sign-in name contains `q`, at most 20, by name;
+         *     only the id and name of each, and never anyone across an information
+         *     barrier from the asker (spec §5.9).
+         */
+        get: operations["findProjectPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the signed-in person may choose when making a project.
+         * @description From their policies (spec §10.1): whether they may make projects and
+         *     repositories, the repository locations, repo naming rules (the first is
+         *     the default) and starters they are given, in policy order and only
+         *     those in use, and their groups. Starters need `source.git_push`, so
+         *     `git_push` says whether the dialog offers them.
+         */
+        get: operations["getProjectChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One project.
+         * @description For its owner, its collaborators and holders of
+         *     `catalog.projects.manage`; 404 for anyone else.
+         */
+        get: operations["getProject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry the failed steps of a project's new repository.
+         * @description For its owner or a holder of `catalog.projects.manage`. Runs each
+         *     failed step again as the person (spec §10.1: Retry). 409
+         *     `nothing_to_retry` when no step failed.
+         */
+        post: operations["retryProjectSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a project.
+         * @description For its owner or a holder of `catalog.projects.manage`. The project
+         *     keeps its links and history and can no longer be changed; repositories
+         *     are not touched. 409 `archived` when it already is.
+         */
+        post: operations["archiveProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/repos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link an existing repository.
+         * @description For the owner or a holder of `catalog.projects.manage`. The
+         *     repository must be one the person can clone now (spec §10, held to
+         *     their providers and patterns); 422 `invalid` otherwise.
+         */
+        post: operations["addProjectRepo"];
+        /**
+         * Unlink a repository.
+         * @description The repository itself stays at the provider.
+         */
+        delete: operations["removeProjectRepo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a project's collaborators.
+         * @description For the owner with `projects.collaborators`, or a holder of
+         *     `catalog.projects.manage`. Collaborators see the project and may make
+         *     igloos from its repositories; the provider still decides access to
+         *     each, so `warnings` names a collaborator Iglu cannot see a repository
+         *     for.
+         */
+        put: operations["setProjectMembers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/repos": {
         parameters: {
             query?: never;
@@ -1945,6 +2149,32 @@ export interface paths {
          *     checks again after downloading.
          */
         get: operations["getRuntimeArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/starter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An igloo's agent downloads the starter its project's new repository waits for.
+         * @description Served only on the internal listener (spec §10.1: "the agent action
+         *     POST /init-repo downloads the starter from Iglu's internal
+         *     endpoint"). The agent sends its token as a bearer token, from its
+         *     igloo's address; anything else is a bare 403. The answer is the
+         *     starter of the igloo's project, as a gzipped tar of its files with
+         *     their placeholders not yet filled, and only while the project's
+         *     initial commit is still owed. Every download is audited.
+         */
+        get: operations["getStarter"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4456,6 +4686,241 @@ export interface paths {
          *     409 `in_use` while a policy or an igloo names the set.
          */
         delete: operations["deleteEgressSet"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/naming-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List naming rules.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can choose rules (spec §10.1). By name.
+         */
+        get: operations["listNamingRules"];
+        put?: never;
+        /**
+         * Create a naming rule.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     422 `invalid` names the field in `details.field`; 409 `id_taken` or
+         *     `name_taken` when another rule has the id or the name.
+         */
+        post: operations["createNamingRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/naming-rules/{rule}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One naming rule.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getNamingRule"];
+        /**
+         * Replace a naming rule.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     Names already made keep their name. 409 `stale` when the rule changed
+         *     since `version` was read; 422 `invalid` as for create.
+         */
+        put: operations["changeNamingRule"];
+        post?: never;
+        /**
+         * Delete a naming rule.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     409 `in_use` while a policy names the rule.
+         */
+        delete: operations["deleteNamingRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/naming/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render and check a name.
+         * @description Renders a naming rule for the signed-in person and says what is wrong
+         *     with the name and whether it is free (spec §10.1). Give `rule` by id;
+         *     a repository or project rule must be among the person's
+         *     `projects.naming_rules`, unless they hold `catalog.projects.manage`.
+         *     Holders of `catalog.projects.manage` may instead send a `draft` rule
+         *     and a `sample_user`, to show examples in the rule editor. With
+         *     `edited`, the person's own change to the name is checked as well.
+         *     Availability is checked against the person's igloo names for an igloo
+         *     rule and live site names for a site rule. A POST that changes nothing.
+         */
+        post: operations["previewName"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/repo-locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List repository locations.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can choose them (spec §10.1). By name.
+         */
+        get: operations["listRepoLocations"];
+        put?: never;
+        /**
+         * Create a repository location.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     422 `invalid` names the field in `details.field`; 409
+         *     `id_taken` or `name_taken` when another has the id or the name.
+         */
+        post: operations["createRepoLocation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/repo-locations/{location}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One repository location.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getRepoLocation"];
+        /**
+         * Replace a repository location.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     Repositories already made are not touched. 409 `stale` when it changed
+         *     since `version` was read; 422 `invalid` as for create.
+         */
+        put: operations["changeRepoLocation"];
+        post?: never;
+        /**
+         * Delete a repository location.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     409 `in_use` while a policy names it.
+         */
+        delete: operations["deleteRepoLocation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/repo-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List repository templates.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can choose them (spec §10.1). By name.
+         */
+        get: operations["listRepoTemplates"];
+        put?: never;
+        /**
+         * Create a repository template.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     Only a template repository (`source: template_repo`) or an uploaded
+         *     starter (`source: upload`, `ref` from
+         *     `POST /api/admin/repo-templates/archives`) is added here.
+         *     422 `invalid` names the field in `details.field`; 409
+         *     `id_taken` or `name_taken` when another has the id or the name.
+         */
+        post: operations["createRepoTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/repo-templates/archives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a starter's files, for an upload template.
+         * @description Needs `catalog.projects.manage` (spec §10.1: "Uploads are tarballs ≤
+         *     20 MB, stored encrypted"). The body is a gzipped tar of at most 20 MB,
+         *     packed and unpacked, with at most 5,000 entries, holding only files
+         *     and folders whose names stay inside the repository and out of
+         *     `.git`; 422 `invalid` says what is wrong, 413 when it is too large.
+         *     It is stored sealed with the platform keyring under its SHA-256,
+         *     which the answer gives as `ref`. Uploading changes no template: an
+         *     upload template names the archive by `ref` when it is created or
+         *     changed, through four-eyes approval like any template change. The
+         *     upload is audited.
+         */
+        post: operations["uploadRepoTemplateArchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/repo-templates/{template}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One repository template.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getRepoTemplate"];
+        /**
+         * Replace a repository template.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     Repositories already made are not touched. 409 `stale` when it changed
+         *     since `version` was read; 422 `invalid` as for create.
+         */
+        put: operations["changeRepoTemplate"];
+        post?: never;
+        /**
+         * Delete a repository template.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     409 `in_use` while a policy names it. 409 `builtin` for a built-in
+         *     starter, which is switched off instead.
+         */
+        delete: operations["deleteRepoTemplate"];
         options?: never;
         head?: never;
         patch?: never;
@@ -7542,6 +8007,13 @@ export interface components {
             name: string;
             description?: string;
             template_id: string;
+            /**
+             * Format: uuid
+             * @description The project the igloo is for ("New igloo for this project", spec
+             *     §10.1): one the person owns or collaborates on, not archived; 422
+             *     `invalid` otherwise.
+             */
+            project?: string;
             /** @description Cloned when the igloo first starts. Leave out for a blank workspace. */
             repos?: components["schemas"]["CloneRequest"][];
             /** @description Igloo setting key → chosen value, as for validate-settings. */
@@ -7984,6 +8456,119 @@ export interface components {
         };
         /** @enum {string} */
         SourceProvider: "github" | "azure_devops";
+        RepoRef: {
+            provider: components["schemas"]["SourceProvider"];
+            /** @description org/repo on GitHub, org/project/repo on Azure DevOps. */
+            full_name: string;
+        };
+        /** @description A light grouping of repositories, igloos and sites (spec §10.1). */
+        Project: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            description: string;
+            owner: components["schemas"]["NamedRef"];
+            group?: components["schemas"]["NamedRef"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            archived_at?: string;
+            repo_count: number;
+            igloo_count: number;
+            /** @description The signed-in person owns it. */
+            mine: boolean;
+        };
+        NewProjectRepo: {
+            /** @description The repository location's id. */
+            location: string;
+            /** @description A repo naming rule's id; empty takes the person's first. */
+            naming_rule?: string;
+            /** @description An edited name, where the rule lets the person edit it; empty takes the generated one. */
+            name?: string;
+            /** @description A repository template's id; empty for no starter. */
+            template?: string;
+            /**
+             * @description Empty takes the location's default.
+             * @enum {string}
+             */
+            visibility?: "private" | "internal";
+            /** @description Empty takes the location's default. */
+            default_branch?: string;
+        };
+        /** @description How the project's new repository was set up, step by step. */
+        ProjectSetup: {
+            location: string;
+            template?: string;
+            provider: components["schemas"]["SourceProvider"];
+            full_name: string;
+            /** @enum {string} */
+            visibility: "private" | "internal";
+            default_branch: string;
+            repo_step: components["schemas"]["SetupStep"];
+            team_step: components["schemas"]["SetupStep"];
+            commit_step: components["schemas"]["SetupStep"];
+            /** @description What went wrong with the last failed step. */
+            problem: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /**
+         * @description pending waits on the first igloo for the project.
+         * @enum {string}
+         */
+        SetupStep: "done" | "failed" | "pending" | "skipped";
+        ProjectDetail: components["schemas"]["Project"] & {
+            setup?: components["schemas"]["ProjectSetup"];
+            repos: {
+                provider: components["schemas"]["SourceProvider"];
+                full_name: string;
+                web_url: string;
+                clone_url: string;
+                /** @description Iglu made the repository for this project. */
+                created: boolean;
+                /** Format: date-time */
+                added_at: string;
+            }[];
+            igloos: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                status: string;
+                owner: components["schemas"]["NamedRef"];
+            }[];
+            sites: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                /** Format: uuid */
+                igloo: string;
+            }[];
+            members: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                email?: string;
+                /** Format: date-time */
+                added_at: string;
+            }[];
+            /** @description The 20 latest audited changes to the project. */
+            activity: {
+                /** Format: date-time */
+                at: string;
+                action: string;
+                /** @description Who did it, by name. */
+                actor: string;
+            }[];
+            /** @description The person may link repositories, archive and (with can_share) set collaborators. */
+            can_manage: boolean;
+            can_share: boolean;
+        };
+        ProjectAccessWarning: {
+            member: components["schemas"]["NamedRef"];
+            repo: string;
+            message: string;
+        };
         Repo: {
             provider: components["schemas"]["SourceProvider"];
             org: string;
@@ -8059,6 +8644,11 @@ export interface components {
             until: string;
         };
         Igloo: {
+            /**
+             * Format: uuid
+             * @description The project the igloo was made for, if any (spec §10.1).
+             */
+            project_id?: string;
             /**
              * @description On the igloo lists and pages: its Proxmox node has not been seen
              *     online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
@@ -8260,7 +8850,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "ai_providers" | "templates" | "access_reviews" | "pending_users" | "igloos")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "access_reviews" | "pending_users" | "igloos")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /**
@@ -10300,6 +10890,143 @@ export interface components {
             side_a: string[];
             side_b: string[];
         };
+        NamingRule: components["schemas"]["NamingRuleDraft"] & {
+            id: string;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description The template's literal leading text, which an edited name must keep. */
+            prefix: string;
+        };
+        /** @description How names are made and checked (spec §10.1). */
+        NamingRuleDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            /** @enum {string} */
+            applies_to: "repo" | "project" | "igloo" | "site";
+            /**
+             * @description Tokens `{project}`, `{name}`, `{user}`, `{group}`, `{costcentre}`,
+             *     `{yyyy}`, `{yy}`, `{mm}`, `{seq}` (`{seq:3}` zero-pads); filters
+             *     `|lower`, `|upper`, `|kebab`, `|snake`, `|trunc:N`, `|ascii`.
+             */
+            template: string;
+            /** @description A regular expression; empty means `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`. */
+            allowed_pattern?: string;
+            min_len?: number;
+            max_len?: number;
+            /** @enum {string} */
+            case?: "lower" | "any";
+            /**
+             * @description Joins the next number to a name that collides when the template has no `{seq}`.
+             * @enum {string}
+             */
+            separator?: "-" | "_" | "." | "";
+            reserved_words?: string[];
+            /** @enum {string} */
+            uniqueness?: "provider_org" | "global";
+            /** @enum {string} */
+            user_editable?: "locked" | "editable_within_rules";
+        };
+        NamePreviewRequest: {
+            /** @description The rule's id. */
+            rule?: string;
+            draft?: components["schemas"]["NamingRuleDraft"];
+            /**
+             * Format: uuid
+             * @description With `draft`, the person whose name, group and cost centre fill the tokens.
+             */
+            sample_user?: string;
+            project?: string;
+            name?: string;
+            /**
+             * Format: uuid
+             * @description The group `{group}` names; one the person is in. Empty takes their first group.
+             */
+            group?: string;
+            /**
+             * @description Also checks that provider's rules for repository names.
+             * @enum {string}
+             */
+            provider?: "github" | "azure_devops";
+            /**
+             * @description A repository location the person is entitled to. Takes its
+             *     provider, and checks the name is free there with `GET` on the
+             *     repository, as the person.
+             */
+            location?: string;
+            edited?: string;
+        };
+        NamePreview: {
+            /** @description The rendered name, or `edited` when it was given. */
+            name: string;
+            /** @description The name the rule renders, before any edit. */
+            generated?: string;
+            violations: components["schemas"]["NameViolation"][];
+            /** @description False when the name is taken. */
+            available: boolean;
+            /** @description The next name to try when this one is taken. */
+            suggestion?: string;
+            /**
+             * @description With `location`: true when the provider was asked. False with
+             *     `provider_message` when it could not be (not signed in with it,
+             *     or unreachable).
+             */
+            provider_checked?: boolean;
+            provider_message?: string;
+            editable: boolean;
+            prefix: string;
+        };
+        NameViolation: {
+            /** @enum {string} */
+            code: "pattern" | "too_short" | "too_long" | "case" | "reserved" | "provider" | "prefix" | "locked";
+            message: string;
+        };
+        RepoLocation: components["schemas"]["RepoLocationDraft"] & {
+            id: string;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description Where new repositories are made (spec §10.1). */
+        RepoLocationDraft: {
+            name: string;
+            description?: string;
+            /** @enum {string} */
+            provider: "azure_devops" | "github";
+            org: string;
+            /** @description Azure DevOps only, and needed there. */
+            ado_project?: string;
+            /** @description GitHub only; added to each new repository. */
+            github_team_slug?: string;
+            /** @enum {string} */
+            default_visibility?: "private" | "internal";
+            allowed_visibilities?: ("private" | "internal")[];
+            default_branch?: string;
+            enabled?: boolean;
+        };
+        RepoTemplate: components["schemas"]["RepoTemplateDraft"] & {
+            id: string;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description A starter new repositories may begin from (spec §10.1). */
+        RepoTemplateDraft: {
+            name: string;
+            description?: string;
+            /**
+             * @description Kept on change.
+             * @enum {string}
+             */
+            source?: "builtin" | "upload" | "template_repo";
+            /** @description A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id; an uploaded starter's SHA-256, from POST /api/admin/repo-templates/archives. */
+            ref?: string;
+            /** @description Names rendered from `{{name}}` in file contents and file names. */
+            placeholders?: string[];
+            suggested_igloo_template?: string;
+            enabled?: boolean;
+        };
         /** @description A named list of destinations policies give igloos in allowlist mode (spec §7.6). */
         EgressSet: {
             id: string;
@@ -10471,8 +11198,8 @@ export interface components {
         /** @description Something that stops an erasure until someone deals with it. */
         ErasureBlocker: {
             /** @enum {string} */
-            code: "legal_hold" | "investigation" | "active_igloo" | "break_glass" | "group_owner";
-            /** @description The igloo or group it concerns. */
+            code: "legal_hold" | "investigation" | "active_igloo" | "break_glass" | "group_owner" | "project_owner";
+            /** @description The igloo, group or project it concerns. */
             name?: string;
             message: string;
         };
@@ -11027,7 +11754,7 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
-        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting";
+        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting";
         /** @description The object's id (for an override, the person's; for a setting, its key). */
         VersionedObject: string;
         VersionNumber: number;
@@ -11406,6 +12133,300 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    listProjects: {
+        parameters: {
+            query?: {
+                all?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The projects. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        projects: components["schemas"]["Project"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    description?: string;
+                    /**
+                     * Format: uuid
+                     * @description One of the person's groups, which the project is made for.
+                     */
+                    group?: string;
+                    repos?: components["schemas"]["RepoRef"][];
+                    new_repo?: components["schemas"]["NewProjectRepo"];
+                };
+            };
+        };
+        responses: {
+            /** @description The project. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    findProjectPeople: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: components["schemas"]["NamedRef"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getProjectChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        enabled: boolean;
+                        create_repos: boolean;
+                        collaborators: boolean;
+                        git_push: boolean;
+                        /** @enum {string} */
+                        allowed_visibility: "private" | "internal";
+                        locations: components["schemas"]["RepoLocation"][];
+                        naming_rules: components["schemas"]["NamingRule"][];
+                        templates: components["schemas"]["RepoTemplate"][];
+                        groups: components["schemas"]["NamedRef"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project with its repositories, igloos, sites, members and recent activity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    retryProjectSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project, with its steps. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    archiveProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archived project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    addProjectRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoRef"];
+            };
+        };
+        responses: {
+            /** @description The project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    removeProjectRepo: {
+        parameters: {
+            query: {
+                provider: components["schemas"]["SourceProvider"];
+                full_name: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setProjectMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    members: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The project, and any access warnings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"] & {
+                        warnings: components["schemas"]["ProjectAccessWarning"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listRepos: {
@@ -13650,6 +14671,28 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             429: components["responses"]["Error"];
+        };
+    };
+    getStarter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The starter, a gzipped tar. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/gzip": string;
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listIglooOrphans: {
@@ -18049,6 +19092,634 @@ export interface operations {
             };
             path: {
                 set: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listNamingRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rules: components["schemas"]["NamingRule"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createNamingRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NamingRuleDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; policies name the rule by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The rule. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamingRule"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getNamingRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamingRule"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeNamingRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NamingRuleDraft"] & {
+                    /** @description The rule's version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The rule after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamingRule"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteNamingRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    previewName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NamePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamePreview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listRepoLocations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repository locations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        locations: components["schemas"]["RepoLocation"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createRepoLocation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoLocationDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; policies name it by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The repository location. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoLocation"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getRepoLocation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repository location. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoLocation"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeRepoLocation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                location: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoLocationDraft"] & {
+                    /** @description The version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The repository location after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoLocation"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteRepoLocation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                location: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listRepoTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repository templates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        templates: components["schemas"]["RepoTemplate"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createRepoTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoTemplateDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; policies name it by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The repository template. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoTemplate"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    uploadRepoTemplateArchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/gzip": string;
+            };
+        };
+        responses: {
+            /** @description The stored archive. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The archive's SHA-256, the ref of an upload template. */
+                        ref: string;
+                        bytes: number;
+                        files: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getRepoTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repository template. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoTemplate"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeRepoTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                template: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoTemplateDraft"] & {
+                    /** @description The version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The repository template after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoTemplate"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteRepoTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                template: string;
             };
             cookie?: never;
         };

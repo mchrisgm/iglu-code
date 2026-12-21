@@ -68,6 +68,7 @@ func TestAnErasureListsEveryBlocker(t *testing.T) {
 	row(t, pool, `INSERT INTO igloos (owner_id, name, status, quarantine_json) VALUES ($1, 'probe', 'quarantined', '{"by":"x"}') RETURNING id::text`, ana)
 	g := row(t, pool, `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`)
 	row(t, pool, `INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2) RETURNING group_id::text`, g, ana)
+	row(t, pool, `INSERT INTO projects (name, slug, owner_id) VALUES ('Alpha', 'alpha', $1) RETURNING id::text`, ana)
 	got, err := New(pool, log, defaults{}).Blockers(ctx, ana)
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +80,7 @@ func TestAnErasureListsEveryBlocker(t *testing.T) {
 		}
 		codes = append(codes, b.Code+":"+b.Name)
 	}
-	if strings.Join(codes, ",") != "group_owner:Quants,investigation:probe,legal_hold:held" {
+	if strings.Join(codes, ",") != "group_owner:Quants,investigation:probe,legal_hold:held,project_owner:Alpha" {
 		t.Errorf("blockers = %v", codes)
 	}
 }

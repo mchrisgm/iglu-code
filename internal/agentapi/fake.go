@@ -60,6 +60,9 @@ func (f Fake) Clone(_ context.Context, req CloneRequest) (Cloned, error) {
 	return Cloned{Dir: req.Dir}, nil
 }
 
+// InitRepo implements the agent's POST /init-repo: it writes nothing.
+func (f Fake) InitRepo(context.Context, InitRepoRequest) error { return nil }
+
 // DiskUsage implements the agent's GET /disk-usage with a made-up work
 // folder (spec §30).
 func (f Fake) DiskUsage(context.Context) (DiskUsage, error) {

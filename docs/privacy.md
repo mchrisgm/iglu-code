@@ -65,6 +65,11 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `platform_logs` | log lines can hold user and igloo ids | Iglu's own logs for the live console | Iglu | `privacy.retention_platform_logs_days` |
 | `policies` | values of settings listed below can name people | Policies | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `privacy_erasures` | user ids, certificate | Erasure requests and certificates | Privacy officers | Kept as the record of erasure |
+| `project_members` | user ids | Project collaborators | Project owners | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `project_repos` | a user id: who made or changed it (who added it) | Repositories linked to projects | Project owners | Until the object is deleted; the id stays a bare id once the person is gone |
+| `project_setups` | linked to a project, so its owner | New-project setup steps | Iglu | Kept with the project |
+| `projects` | owner id, name, description | Projects | The person | Kept with the project, archived or not |
+| `repo_template_archives` | a user id: who made or changed it (uploader) | Uploaded repository starters | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `role_activations` | user id, reason | Eligible role activations | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `role_assignments` | user ids | Roles | Admins | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `runtime_rollout_igloos` | linked to an igloo, so its owner | Runtime rollout results | Iglu | Until the igloo is deleted |
@@ -91,7 +96,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `workspace_sessions` | user id | Open workspace sessions | The person's browser | 8 hours |
 | `workspace_tickets` | user id | Workspace sign-in tickets | Iglu | Minutes; expired rows are dropped |
 
-Tables with no personal data: `ai_providers`, `barrier_sides`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `external_groups`, `first_start_imports`, `group_external_links`, `group_parents`, `group_policies`, `group_quota_samples`, `igloo_orphans`, `internal_ca`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `status_days`, `templates`.
+Tables with no personal data: `ai_providers`, `barrier_sides`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `external_groups`, `first_start_imports`, `group_external_links`, `group_parents`, `group_policies`, `group_quota_samples`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `status_days`, `templates`.
 
 ## Settings whose values can name people
 

@@ -63,7 +63,9 @@ Admin → Privacy → **Erase** first lists anything that stops the erasure:
 - an igloo quarantined for an investigation;
 - an igloo in use (its owner or an admin saves, transfers or stops it first);
 - the break-glass account;
-- groups the person owns (give them another owner).
+- groups the person owns (give them another owner);
+- projects the person owns. Projects cannot change owner yet
+  ([#317](https://github.com/mchrisgm/iglu-code/issues/317)), so such an erasure waits.
 
 With nothing in the way, Iglu suspends the person and deletes their igloos. Within a
 few minutes of the last igloo going, it deletes their account and personal records,

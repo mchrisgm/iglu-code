@@ -28,6 +28,7 @@ type Agent interface {
 	// Sync flushes the igloo's disks, before a stop or a snapshot.
 	Sync(ctx context.Context) error
 	Clone(ctx context.Context, req agentapi.CloneRequest) (agentapi.Cloned, error)
+	InitRepo(ctx context.Context, req agentapi.InitRepoRequest) error
 	ApplySecrets(ctx context.Context, s agentapi.Secrets) error
 	// ApplyData writes the attached data sources' connection files (spec §8.6).
 	ApplyData(ctx context.Context, d agentapi.Data) error
@@ -173,7 +174,11 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 			return err
 		}
 	}
-	return b.move(ctx, "running")
+	if err := b.move(ctx, "running"); err != nil {
+		return err
+	}
+	// After running, so the credential broker serves the push (spec §10.1).
+	return svc.initStarter(ctx, row.ID, row.OwnerID, agent)
 }
 
 // applyRuntimes installs the chosen versions, each the default of its

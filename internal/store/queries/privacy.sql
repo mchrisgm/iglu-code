@@ -66,12 +66,13 @@ DELETE FROM site_viewers WHERE (site_id, user_id) IN (
 -- People whose account has passed its retention: a viewer (no igloos, groups
 -- or roles of their own) whose last sign-in, site visit and creation are all
 -- before @inactive_before, or a person suspended before @suspended_before
--- whose igloos are gone. Never a break-glass account, a group owner, or
+-- whose igloos are gone. Never a break-glass account, a group or project owner, or
 -- anyone with an igloo on legal hold.
 SELECT u.id, (u.status = 'suspended')::bool AS suspended FROM users u
 WHERE NOT EXISTS (SELECT 1 FROM igloos i WHERE i.owner_id = u.id)
   AND NOT EXISTS (SELECT 1 FROM break_glass b WHERE b.user_id = u.id)
   AND NOT EXISTS (SELECT 1 FROM group_owners o WHERE o.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.owner_id = u.id)
   AND (
     (u.status = 'suspended' AND u.suspended_at < @suspended_before)
     OR (u.status = 'active'
@@ -105,6 +106,8 @@ SELECT json_build_object(
       FROM group_members gm JOIN groups g ON g.id = gm.group_id WHERE gm.user_id = @user_id),
   'groups_owned', (SELECT coalesce(json_agg(g.name ORDER BY g.name), '[]')
       FROM group_owners o JOIN groups g ON g.id = o.group_id WHERE o.user_id = @user_id),
+  'projects', (SELECT coalesce(json_agg(json_build_object('project', p.name, 'owner', p.owner_id = @user_id, 'created_at', p.created_at, 'archived_at', p.archived_at) ORDER BY p.name), '[]')
+      FROM projects p WHERE p.owner_id = @user_id OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = @user_id)),
   'roles', (SELECT coalesce(json_agg(json_build_object('role', r.name, 'scope', a.scope_json, 'eligible', a.eligible, 'expires_at', a.expires_at, 'created_at', a.created_at) ORDER BY r.name), '[]')
       FROM role_assignments a JOIN roles r ON r.id = a.role_id WHERE a.principal_type = 'user' AND a.principal_id = cast(@user_id::uuid AS text)),
   'sessions', (SELECT coalesce(json_agg(json_build_object('provider', s.auth_provider, 'ip', s.ip, 'user_agent', s.user_agent, 'created_at', s.created_at, 'last_seen_at', s.last_seen_at, 'expires_at', s.expires_at) ORDER BY s.created_at), '[]')
@@ -136,7 +139,7 @@ SELECT json_build_object(
 -- name: ErasureBlockers :many
 -- What stops a person's erasure (spec §21.1): an igloo on legal hold, one
 -- under investigation (quarantined), one in use (running, queued, busy or
--- archived: its owner saves, transfers or stops it first), a break-glass account, groups they own.
+-- archived: its owner saves, transfers or stops it first), a break-glass account, groups or projects they own.
 SELECT 'legal_hold'::text AS code, i.name FROM igloos i WHERE i.owner_id = @user_id AND i.legal_hold
 UNION ALL
 SELECT 'investigation', i.name FROM igloos i WHERE i.owner_id = @user_id AND i.quarantine_json <> '{}'::jsonb
@@ -147,6 +150,8 @@ UNION ALL
 SELECT 'break_glass', '' FROM break_glass b WHERE b.user_id = @user_id
 UNION ALL
 SELECT 'group_owner', g.name FROM group_owners o JOIN groups g ON g.id = o.group_id WHERE o.user_id = @user_id
+UNION ALL
+SELECT 'project_owner', p.name FROM projects p WHERE p.owner_id = @user_id
 ORDER BY 1, 2;
 
 -- name: StartErasure :execrows

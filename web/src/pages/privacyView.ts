@@ -12,6 +12,7 @@ export const holdLabels: [string, string][] = [
   ['identities', 'Sign-in accounts'],
   ['groups', 'Group memberships'],
   ['groups_owned', 'Groups you own'],
+  ['projects', 'Projects you own or work on'],
   ['roles', 'Roles'],
   ['sessions', 'Signed-in sessions'],
   ['igloos', 'Igloos'],
