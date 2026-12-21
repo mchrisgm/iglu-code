@@ -344,6 +344,26 @@ and the check that proves an igloo cannot reach an internal address it was not g
   share. Keep allowlists short, and use the audit log and the per-minute traffic
   counts to look for unusual use.
 
+## Storage options
+
+Igloo disks need a storage with snapshots and clones, because save points are snapshots.
+
+| Storage | Holds | Moving an igloo (drain) | When a node fails |
+|---|---|---|---|
+| Ceph RBD (recommended) | Igloo disks and templates | Only the configuration moves; a restart of seconds | Recover, or Proxmox HA, restarts it elsewhere with its disk |
+| NFS | Templates' backups and igloo backups, not igloo disks (no snapshots) | Not affected | Backups stay readable from the other nodes |
+| Local ZFS | Igloo disks and templates, on each node | Offline copy of the whole disk; with Proxmox storage replication (`pvesr`), only what changed since the last run | The disk is gone with the node, so Recover restores the newest backup |
+
+Replication is set up in Proxmox, per container (Datacenter → Replication); Iglu neither
+creates nor checks the jobs, and Recover does not use a replica. More in
+[Cluster](docs/admin/cluster.md).
+
+## Backup and restore
+
+Iglu backs up igloos through Proxmox ([Igloo backups](docs/admin/backups.md)). Backing up
+Iglu itself, its database and keys, is yours to set up: [Platform
+backups](docs/admin/platform-backups.md).
+
 ## Patching Proxmox nodes
 
 Patch one node at a time: drain it in Admin → Cluster, run `scripts/patch-node.sh` on it

@@ -22,6 +22,12 @@ approval: labels say where igloos may run, and give nobody access.
 `shortcut:` the GPU count is entered by hand until GPU pass-through reads the cluster's
 PCI mappings (`/cluster/mapping/pci`).
 
+## Storage and network
+
+The [README](../../README.md#storage-options) compares Ceph RBD, NFS and local ZFS. For
+a subnet that reaches every node and a gateway that survives losing one, see [More than
+one node](network.md#more-than-one-node).
+
 ## Draining a node
 
 Before patching or repairing a host, an admin with `cluster.manage` presses **Drain** on
