@@ -91,6 +91,33 @@ per-igloo rules for data sources will refer to them:
 Today you keep both by hand. Iglu will fill `iglu_services` from the data source
 catalogue when data sources arrive (§8).
 
+## More than one node
+
+**One subnet on every node.** Put the igloo network on a Proxmox SDN zone, so a bridge
+of the same name exists on each node and igloos keep their addresses when they move:
+
+1. Datacenter → SDN → Zones: add a **VLAN** zone (your switches carry the VLAN between
+   nodes) or a **VXLAN** or **EVPN** zone (no switch changes; VXLAN lowers the usable
+   MTU by 50 bytes).
+2. Add a **VNet** in that zone, then **Apply** under SDN.
+3. Set `network.igloo_bridge` to the VNet's name and grant the API token `SDN.Use` on
+   `/sdn/zones/<zone>/<vnet>` ([Proxmox](proxmox.md)).
+
+The per-container firewall and IPSets are cluster-wide, so they follow an igloo.
+
+**Two gateways, one address.** A single gateway is lost with its node. Run two small
+router VMs on different nodes, each on the VNet, and let keepalived (VRRP) move the
+gateway address between them:
+
+- Load [`deploy/igloo-gateway.nft`](../../deploy/igloo-gateway.nft) on both and turn on
+  IP forwarding (`net.ipv4.ip_forward = 1`).
+- Install [`deploy/keepalived-gateway.conf`](../../deploy/keepalived-gateway.conf) on
+  both, with a lower `priority` on the second. It moves both `network.igloo_gateway` and
+  the outgoing SNAT address, so service owners' allowlists keep working.
+- Before draining the node that holds the active one, stop keepalived there so the
+  other takes over first. Connections open through the gateway at that moment drop and
+  are made again.
+
 ## Proxy settings inside igloos
 
 When it applies an igloo's settings, the agent writes `/etc/iglu/proxy.env` with
