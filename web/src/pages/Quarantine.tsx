@@ -139,7 +139,11 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
       </div>
       {(security || forensics) && !doing && (
         <div className="page__actions" role="group" aria-label={`Actions for ${q.name}`}>
-          {security && (q.problems ?? []).length > 0 && <Button onClick={() => open('retry')}>Try again</Button>}
+          {security && (q.problems ?? []).length > 0 && (
+            <Button onClick={() => open('retry')} data-tour="ops-quarantine-retry">
+              Try again
+            </Button>
+          )}
           {security && (
             <Button onClick={() => open('release')} data-tour="ops-release">
               Release

@@ -46,7 +46,7 @@ func measure(ctx context.Context, dir string) agentapi.DiskUsage {
 		}
 		size := allocated(info)
 		if info.IsDir() {
-			addUp(ctx, root, name, &size, &out.Complete)
+			addUp(ctx, root, name, maxDepth, &size, &out.Complete)
 			folders = append(folders, agentapi.FolderUsage{Name: name, Bytes: size})
 		} else {
 			out.Rest += size
@@ -65,11 +65,15 @@ func measure(ctx context.Context, dir string) agentapi.DiskUsage {
 	return out
 }
 
-// addUp adds what is in the folder name of parent to size. Each folder is
-// held open as its own root, so an entry costs one lookup however deep it is
-// and nothing is reached by path.
-func addUp(ctx context.Context, parent *os.Root, name string, size *uint64, complete *bool) {
-	if ctx.Err() != nil {
+// maxDepth is how many folders deep disk usage is counted. Every level holds
+// a folder open, and dev can nest folders without end.
+const maxDepth = 256
+
+// addUp adds what is in the folder name of parent to size, at most depth
+// folders down. Each folder is held open as its own root, so an entry costs
+// one lookup however deep it is and nothing is reached by path.
+func addUp(ctx context.Context, parent *os.Root, name string, depth int, size *uint64, complete *bool) {
+	if ctx.Err() != nil || depth == 0 {
 		*complete = false
 		return
 	}
@@ -89,7 +93,7 @@ func addUp(ctx context.Context, parent *os.Root, name string, size *uint64, comp
 		}
 		*size += allocated(info)
 		if info.IsDir() {
-			addUp(ctx, dir, n, size, complete)
+			addUp(ctx, dir, n, depth-1, size, complete)
 		}
 	}
 }
