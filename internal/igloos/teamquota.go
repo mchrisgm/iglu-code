@@ -1,0 +1,232 @@
+package igloos
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// need is what an igloo adds to its billing group's pooled use.
+type need struct{ cores, memoryMB, igloos, diskGB, gpus int }
+
+// needOf reads an igloo's size from its settings and GPU columns; creating
+// adds its disk too, while starting a stopped or saved one does not (its
+// disk is counted already).
+func needOf(settings, gpu []byte, creating bool) need {
+	var s sizes
+	_ = json.Unmarshal(settings, &s) // written by Iglu; a size it lacks counts as 0
+	var g struct {
+		Count int `json:"count"`
+	}
+	if len(gpu) > 0 {
+		_ = json.Unmarshal(gpu, &g)
+	}
+	n := need{cores: s.Cores, memoryMB: s.MemoryMB, igloos: 1, gpus: g.Count}
+	if creating {
+		n.diskGB = s.DiskGB
+	}
+	return n
+}
+
+// wait is why a request does not fit now: the group whose pooled quota it
+// would pass, and the words its owner sees.
+type wait struct {
+	group  pgtype.UUID
+	reason string
+}
+
+// admitTeam reports a wait when n would take any group up the billing
+// group's chain past one of its pooled quotas (spec §5.8). It locks those
+// quotas for the rest of q's transaction, so two admissions cannot both take
+// the last of a pool. A billing group with no quota up its chain admits all.
+func admitTeam(ctx context.Context, q *store.Queries, group pgtype.UUID, n need) (*wait, error) {
+	if !group.Valid {
+		return nil, nil
+	}
+	chain, err := q.QuotaChain(ctx, group)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range chain {
+		used, err := q.GroupQuotaUsage(ctx, c.GroupQuota.GroupID)
+		if err != nil {
+			return nil, err
+		}
+		l := c.GroupQuota
+		for _, r := range []struct {
+			limit      pgtype.Int4
+			used, adds int
+			unit       string
+		}{
+			{l.RunningCores, int(used.RunningCores), n.cores, "cores"},
+			{l.RunningMemoryGb, (int(used.RunningMemoryMb) + 1023) / 1024, (n.memoryMB + 1023) / 1024, "GB of memory"},
+			{l.RunningIgloos, int(used.RunningIgloos), n.igloos, "running igloos"},
+			{l.TotalDiskGb, int(used.TotalDiskGb), n.diskGB, "GB of disk"},
+			{l.Gpus, int(used.Gpus), n.gpus, "GPUs"},
+		} {
+			if r.limit.Valid && r.adds > 0 && r.used+r.adds > int(r.limit.Int32) {
+				return &wait{group: l.GroupID, reason: fmt.Sprintf("Waiting for team capacity: %s is using %d of %d %s.", c.GroupName, r.used, r.limit.Int32, r.unit)}, nil
+			}
+		}
+	}
+	return nil, nil
+}
+
+// queueTimeout is how long a request may wait for admission
+// (capacity.queue_timeout_minutes, spec §12.9).
+func (s *Service) queueTimeout() int {
+	minutes := 30
+	if s.Settings != nil {
+		_ = s.Settings.Decode("capacity.queue_timeout_minutes", &minutes) // the registry's default on a miss
+	}
+	return minutes
+}
+
+// enqueue puts an igloo in the admission queue in q's transaction; one
+// already waiting keeps its place, and fresh is false.
+func (s *Service) enqueue(ctx context.Context, q *store.Queries, id pgtype.UUID, action, savePoint string, w *wait) (ig Igloo, fresh bool, err error) {
+	p := store.WaitIglooParams{ID: id, WaitAction: action, WaitGroupID: w.group, WaitReason: w.reason, TimeoutMinutes: int32(s.queueTimeout())} //nolint:gosec // the setting is bounded
+	if savePoint != "" {
+		p.WaitSavePoint = pgtype.Text{String: savePoint, Valid: true}
+	}
+	ig, err = q.WaitIgloo(ctx, p)
+	if errors.Is(err, pgx.ErrNoRows) {
+		ig, err = q.IglooByID(ctx, id)
+		return ig, false, err
+	}
+	return ig, err == nil, err
+}
+
+// CancelWait takes an igloo out of the admission queue: a waiting create is
+// deleted, as nothing was made for it; a start or resume is dropped.
+func (s *Service) CancelWait(ctx context.Context, id string, by audit.Event) (Igloo, error) {
+	var key pgtype.UUID
+	if err := key.Scan(id); err != nil {
+		return Igloo{}, ErrNotFound
+	}
+	var ig Igloo
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		var err error
+		if ig, err = q.DeleteWaitingCreate(ctx, key); err == nil {
+			ig.Status = "deleting"
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		} else if ig, err = q.EndIglooWait(ctx, store.EndIglooWaitParams{ID: key}); errors.Is(err, pgx.ErrNoRows) {
+			return &Refusal{Code: "not_waiting", Message: "This igloo is not waiting for capacity."}
+		} else if err != nil {
+			return err
+		}
+		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.wait_cancel", "igloo", id, audit.Success
+		by.Details = map[string]any{"owner": ig.OwnerID.String()}
+		return s.audit.Record(ctx, tx, by)
+	})
+	return ig, err
+}
+
+// AdmitWaiting goes through the admission queue, oldest first, letting in
+// what fits now and failing what has waited too long (spec §5.8, §12.9).
+// Once a request for a group does not fit, later ones for it wait too, so
+// the queue stays first in, first out.
+func (s *Service) AdmitWaiting(ctx context.Context) error {
+	waits, err := store.New(s.pool).IglooWaits(ctx)
+	if err != nil {
+		return err
+	}
+	blocked := map[pgtype.UUID]bool{}
+	for _, w := range waits {
+		if w.WaitGroupID.Valid && blocked[w.WaitGroupID] {
+			continue
+		}
+		if !s.Now().Before(w.WaitUntil.Time) {
+			err = errors.Join(err, s.endWait(ctx, w.ID, "Waited too long for capacity, so this was not done. Try again later, or ask the team to stop an igloo."))
+			continue
+		}
+		waiting, admitErr := s.admitOne(ctx, w)
+		var no *Refusal
+		var busy *Busy
+		switch {
+		case errors.As(admitErr, &no):
+			err = errors.Join(err, s.endWait(ctx, w.ID, no.Message))
+		case errors.As(admitErr, &busy):
+			err = errors.Join(err, s.endWait(ctx, w.ID, "The igloo was busy when its turn came, so it was not started."))
+		case admitErr != nil:
+			err = errors.Join(err, admitErr)
+		case waiting:
+			blocked[w.WaitGroupID] = true
+		}
+	}
+	return err
+}
+
+// admitOne tries one waiting request; it reports whether it still waits.
+func (s *Service) admitOne(ctx context.Context, w store.IglooWaitsRow) (bool, error) {
+	by := audit.Event{Details: map[string]any{"admitted_after_wait": true}}
+	switch w.WaitAction.String {
+	case "start":
+		ig, err := s.Start(ctx, w.ID.String(), by)
+		return ig.WaitAction.Valid, err
+	case "resume":
+		ig, err := s.Restore(ctx, w.ID.String(), w.WaitSavePoint.String, by)
+		return ig.WaitAction.Valid, err
+	}
+	still := false
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		ig, err := q.LockWaitingCreate(ctx, w.ID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil // cancelled meanwhile
+		} else if err != nil {
+			return err
+		}
+		// A freeze that began while it waited still refuses the create (spec §15.1).
+		if err := s.frozen(ctx, ig.OwnerID, ig.TemplateID); err != nil {
+			return err
+		}
+		wt, err := admitTeam(ctx, q, ig.BillingGroupID, needOf(ig.SettingsJson, nil, true))
+		if err != nil || wt != nil {
+			still = wt != nil
+			return err
+		}
+		if err := q.AdmitWaitingCreate(ctx, w.ID); err != nil {
+			return err
+		}
+		return s.audit.Record(ctx, tx, audit.Event{Action: "igloo.admit", TargetType: "igloo", TargetID: w.ID.String(), Outcome: audit.Success,
+			Details: map[string]any{"owner": ig.OwnerID.String(), "action": "create"}})
+	})
+	if err == nil && !still && s.Queued != nil {
+		s.Queued()
+	}
+	return still, err
+}
+
+// endWait fails a waiting request with why, and tells its owner.
+func (s *Service) endWait(ctx context.Context, id pgtype.UUID, why string) error {
+	var ig Igloo
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		if ig, err = store.New(tx).EndIglooWait(ctx, store.EndIglooWaitParams{ID: id, Error: why}); errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		return s.audit.Record(ctx, tx, audit.Event{Action: "igloo.wait_fail", TargetType: "igloo", TargetID: id.String(), Outcome: audit.Failure,
+			Details: map[string]any{"owner": ig.OwnerID.String(), "reason": why}})
+	})
+	if err != nil || !ig.ID.Valid || s.Notices == nil {
+		return err
+	}
+	_, err = s.Notices.Send(ctx, []string{ig.OwnerID.String()}, notify.Notice{
+		Kind: notify.IglooAdmission, Severity: "warning", Link: "/?igloo=" + ig.ID.String(),
+		Title: ig.Name + " did not get capacity", Body: why,
+	})
+	return err
+}

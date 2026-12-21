@@ -54,6 +54,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/reminders"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
@@ -342,7 +343,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 }
 
 // metricsState reads what the /metrics gauges show (spec §19.2).
-func metricsState(records *igloos.Service, monitor *workers.Monitor, checks map[string]api.Check) func(context.Context) (metrics.State, error) {
+func metricsState(records *igloos.Service, pools *quotas.Service, monitor *workers.Monitor, checks map[string]api.Check) func(context.Context) (metrics.State, error) {
 	return func(ctx context.Context) (metrics.State, error) {
 		var state metrics.State
 		if records != nil {
@@ -359,7 +360,9 @@ func metricsState(records *igloos.Service, monitor *workers.Monitor, checks map[
 		for name, err := range api.RunChecks(ctx, checks) {
 			state.Ready[name] = err == nil
 		}
-		return state, nil
+		var err error
+		state.GroupQuotas, err = pools.GroupRatios(ctx)
+		return state, err
 	}
 }
 
@@ -740,6 +743,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				recoverIgloos(ctx, iglooRecords)
 				// A stop a restart interrupted carries on (spec §15.1).
 				go controls.Resume(ctx)
+				// Requests waiting for capacity get in as it frees (spec §5.8, §12.9).
+				go monitor.Every(ctx, "admission", 15*time.Second, nil, iglooRecords.AdmitWaiting)
 				provisioner.Run(ctx)
 				monitor.Every(ctx, "reconciler", time.Minute, reconciler.Woken(), reconciler.Pass)
 			}()
@@ -930,13 +935,18 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return status.Export(dir, st, cfg.baseURL)
 	})
+	// Pooled quotas are sampled for the group page's history and the 90% rule (spec §5.8).
+	pools := quotas.New(pool)
+	go monitor.Every(ctx, "quota-samples", 5*time.Minute, nil, func(ctx context.Context) error {
+		return pools.Sample(ctx, time.Now(), notices)
+	})
 	app := api.New(api.Config{
 		Status:          statusNow,
 		StatusStore:     statusStore,
 		Ops:             controls,
 		Checks:          checks,
 		Workers:         monitor,
-		Metrics:         metrics.New(metricsState(iglooRecords, monitor, checks)).Handler(),
+		Metrics:         metrics.New(metricsState(iglooRecords, pools, monitor, checks)).Handler(),
 		MetricsAccess:   cfg.metrics,
 		TrustedProxies:  func() []netip.Prefix { return trustedProxies(config) },
 		UI:              webui.Files(),
@@ -945,6 +955,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Settings:        config,
 		Environment:     api.Environment(os.Getenv),
 		Groups:          groups.New(pool),
+		Quotas:          pools,
 		Policies:        policies.New(pool),
 		EgressSets:      egress.NewSets(pool),
 		Barriers:        barriers.New(pool, groups.New(pool)),

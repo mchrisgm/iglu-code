@@ -23,6 +23,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   releases it to saved; removing the legal hold always needs a second admin. Agent
   tokens are now rotated on every start.
 
+- Pooled team quotas: admins and group owners cap a group's running cores, memory, igloos,
+  disk and GPUs, counted over the group and every group below it, through change approval.
 - Information barriers (§5.9): compliance defines barriers between two sides of
   groups, in block or crossing-required mode, through change approval with history.
   Admins across a barrier cannot open each other's igloos or find each other, and

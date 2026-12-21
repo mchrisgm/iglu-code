@@ -310,6 +310,31 @@ type GroupPolicy struct {
 	PolicyID pgtype.UUID
 }
 
+type GroupQuota struct {
+	GroupID         pgtype.UUID
+	RunningCores    pgtype.Int4
+	RunningMemoryGb pgtype.Int4
+	RunningIgloos   pgtype.Int4
+	TotalDiskGb     pgtype.Int4
+	Gpus            pgtype.Int4
+	TeamTemplates   pgtype.Int4
+	Sites           pgtype.Int4
+	Version         int32
+	UpdatedBy       pgtype.UUID
+	ChangeRequestID pgtype.UUID
+	UpdatedAt       pgtype.Timestamptz
+}
+
+type GroupQuotaSample struct {
+	GroupID         pgtype.UUID
+	At              pgtype.Timestamptz
+	RunningCores    int32
+	RunningMemoryMb int32
+	RunningIgloos   int32
+	TotalDiskGb     int32
+	Gpus            int32
+}
+
 type IdempotencyKey struct {
 	UserID    pgtype.UUID
 	Key       string
@@ -369,6 +394,12 @@ type Igloo struct {
 	ShortID              pgtype.Text
 	DeliveredSecrets     []string
 	PolicyVersionsJson   []byte
+	WaitAction           pgtype.Text
+	WaitSavePoint        pgtype.Text
+	WaitGroupID          pgtype.UUID
+	WaitReason           string
+	WaitSince            pgtype.Timestamptz
+	WaitUntil            pgtype.Timestamptz
 	NetworkCutAt         pgtype.Timestamptz
 	MovedFrom            pgtype.UUID
 	RuntimesJson         []byte

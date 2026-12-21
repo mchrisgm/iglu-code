@@ -35,6 +35,9 @@ type NewIgloo struct {
 	// Runtimes are the language versions chosen in the dialog, which the
 	// first configure installs (spec §12.22).
 	Runtimes map[string]runtimes.Choice
+	// BillingGroup is the group the igloo counts against for pooled quotas
+	// (spec §5.8, §14.2); empty for none.
+	BillingGroup string
 	// MaxIgloos and MaxRunning are the owner's count limits.
 	MaxIgloos, MaxRunning int
 }
@@ -114,6 +117,12 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 	if err != nil {
 		return Igloo{}, err
 	}
+	var billing pgtype.UUID
+	if n.BillingGroup != "" {
+		if err := billing.Scan(n.BillingGroup); err != nil {
+			return Igloo{}, err
+		}
+	}
 	var ig Igloo
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
@@ -129,9 +138,13 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		case count.Running >= int64(n.MaxRunning):
 			return &Refusal{Code: "running_limit", Message: "You have as many running igloos as you may. Stop one first, or ask for more."}
 		}
+		wt, err := admitTeam(ctx, q, billing, needOf(settings, nil, true))
+		if err != nil {
+			return err
+		}
 		id, err := q.InsertIgloo(ctx, store.InsertIglooParams{
 			OwnerID: owner, Name: n.Name, Description: n.Description, TemplateID: template.ID,
-			TemplateVersion: template.Version, SettingsJson: settings, RepoRefsJson: refs, MovedFrom: movedFrom, RuntimesJson: chosen,
+			TemplateVersion: template.Version, SettingsJson: settings, RepoRefsJson: refs, MovedFrom: movedFrom, RuntimesJson: chosen, BillingGroupID: billing,
 		})
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // igloos_owner_name
@@ -140,7 +153,12 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		if err != nil {
 			return err
 		}
-		if ig, err = q.IglooByID(ctx, id); err != nil {
+		if wt != nil { // it waits for its team's capacity (spec §5.8)
+			ig, _, err = s.enqueue(ctx, q, id, "create", "", wt)
+		} else {
+			ig, err = q.IglooByID(ctx, id)
+		}
+		if err != nil {
 			return err
 		}
 		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.create", "igloo", id.String(), audit.Success
@@ -148,12 +166,15 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		if n.MovedFrom != "" {
 			by.Details["moved_from"] = n.MovedFrom
 		}
+		if wt != nil {
+			by.Details["waiting"] = wt.reason
+		}
 		return s.audit.Record(ctx, tx, by)
 	})
 	if err != nil {
 		return Igloo{}, err
 	}
-	if s.Queued != nil {
+	if s.Queued != nil && ig.Status == "queued" {
 		s.Queued()
 	}
 	return ig, nil

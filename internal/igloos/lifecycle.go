@@ -25,7 +25,13 @@ const keptAutosaves = 3
 // autosave auto-<timestamp> of the stopped disk, keeps the newest three
 // autosaves, and is saved. why names the rule for the audit record.
 func (s *Service) Park(ctx context.Context, id, why string) (Igloo, error) {
-	return s.act(ctx, id, audit.Event{}, s.parking(why))
+	return s.ParkAs(ctx, id, why, audit.Event{})
+}
+
+// ParkAs is Park asked by someone, such as a group owner stopping an idle
+// team igloo (spec §5.8); by is recorded with the action.
+func (s *Service) ParkAs(ctx context.Context, id, why string, by audit.Event) (Igloo, error) {
+	return s.act(ctx, id, by, s.parking(why))
 }
 
 func (s *Service) parking(why string) *action {

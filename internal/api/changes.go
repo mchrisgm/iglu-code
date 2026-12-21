@@ -111,6 +111,7 @@ var governedOperations = map[string]governedOp{
 	"DeleteGroup":     {kind: "group", target: 4, view: own},
 	"AddGroupLink":    {kind: "group", target: 4, view: first(4)},
 	"RemoveGroupLink": {kind: "group", target: 4, view: first(4)},
+	"PutGroupQuotas":  {kind: "group_quota", target: 4, view: own, pick: withoutUsage},
 	// Members are in scope only with admins.membership_changes_need_approval.
 	"AddGroupMembers":    {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
 	"ImportGroupMembers": {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
@@ -189,6 +190,8 @@ var ungoverned = map[string]string{
 	"TestPackageRegistry":         "tries a registry's connection; it changes nothing",
 	"SetGroupOwners":              "owners manage members, which access reviews cover (§13.1)",
 	"SendIglooMessage":            "a notice to an igloo's owner; it changes no setting or access",
+	"AskToFinishGroupIgloo":       "a notice to a team igloo's owner; it changes no setting or access",
+	"SaveStopGroupIgloo":          "saves and stops one idle igloo, as idle stop does, under a setting that is itself governed",
 	"CheckRuntimeUpdates":         "reads upstream release indexes; it changes nothing",
 	"ImportRuntime":               "adds an unpublished version no igloo can get until publishing, which is governed",
 	"PauseRuntimeRollout":         "an emergency brake on a rollout already approved with its publish; waiting for a second admin would let it spread",
@@ -580,8 +583,8 @@ func changeEvent(action string, cr changes.Request) audit.Event {
 var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of objects, not credentials
 	"policy": "a policy", "group_policies": "a group's policies", "override": "a person's override",
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
-	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members",
-	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "secret": "a secrets catalogue entry", "template_version": "a template version", "legal_hold": "an igloo's legal hold",
+	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members", "group_quota": "a group's quotas",
+	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "secret": "a secrets catalogue entry", "template_version": "a template version",
 	"config_import": "a configuration import",
 }
 

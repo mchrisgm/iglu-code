@@ -1092,3 +1092,56 @@
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
   gap: var(--space-4);
 }
+
+/* A group's pooled quotas (spec §5.8): one row per limit, a bar where a limit is set. */
+.quota-bars {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-3) var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.quota-bars > li {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.quota-bars__label {
+  color: var(--color-text-secondary);
+}
+
+.quota-bars__value {
+  font-variant-numeric: tabular-nums;
+}
+
+.quota-bars__bar {
+  display: block;
+  block-size: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-subtle);
+  overflow: hidden;
+}
+
+.quota-bars__fill {
+  display: block;
+  block-size: 100%;
+  background: var(--color-chart-1);
+}
+
+.quota-bars__fill--high {
+  background: var(--color-danger-solid);
+}
+
+.quota-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.quota-form {
+  display: grid;
+  gap: var(--space-3);
+}

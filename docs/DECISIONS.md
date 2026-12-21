@@ -5774,6 +5774,9 @@ Slice 8h.
   control that grants nothing. Step-up applies as for every admin change. Audited as
   `ops.freeze` and `ops.freeze_lift`. The routes are §26's: `POST /api/admin/freeze`
   creates, `GET` the same path lists, `POST /api/admin/freeze/{id}/lift` lifts.
+- **Waiting requests.** A create, start or resume waiting for team capacity (§5.8) is
+  checked against freezes again when its turn comes; a freeze in force then ends the wait
+  with its message, as it would have refused the request.
 
 ## D-325: the emergency stop (§15.1)
 
@@ -7023,6 +7026,115 @@ Slice 9g.
   the report. The report groups by the owner's groups at the time it is read (like the
   runtime report) and is limited to the owners the caller's `igloos.read_all` reaches.
 - Profile ids `new` and `report` are refused: they are the admin pages' own addresses.
+## D-234: Pooled team quotas (§5.8)
+
+- **One row per group** in `group_quotas`, with a `version` like policies, so a
+  stale change is refused (409 `stale`) instead of overwriting someone else's. No
+  row means no pooled limits; `GET` answers version 0.
+- **Owners set their own group's quotas.** The spec puts quotas on the group's page;
+  an owner of that group may read and change them, as admins with `groups.manage`
+  may. Every change goes through change approval (`group_quota` kind) and keeps a
+  version for history and rollback.
+- **Usage is shown, not versioned.** `GET` adds the group's use now, counted over the
+  group and every group below it. The version and the change view drop `usage`, so
+  a rollback or a diff shows only the limits.
+- **Disk is the size given to each igloo** (`igloos.disk_gb`), counting every igloo
+  that is not archived or being deleted. Snapshot sizes are not stored yet, so they
+  are not added (a `shortcut:` in the query).
+- **Team templates and sites** are stored and versioned now, and counted once those
+  features exist.
+- **Limits are 0 to 1,000,000**; 0 is a real limit (nothing may run), empty is none.
+
+## D-235: Billing group and team admission (§5.8, §14.2)
+
+- **The billing group is set at create**: the group of the grant that gave the most
+  `igloos.cores`, the first on a tie. Someone whose cores come only from the global
+  policy or an override has no billing group, so no pooled quota applies to them.
+  Choosing another group in the dialog (`allow_billing_group_choice`) comes with
+  cost reporting (§14.2).
+- **One check, three doors.** Create, start and resume (restoring a saved igloo) run
+  the same check inside the transaction that queues or moves the igloo. It locks the
+  quota rows up the billing group's chain (`FOR UPDATE`), so two admissions in the
+  same team wait for each other instead of both taking the last cores.
+- **Running means what the owner's own limit counts**: every status but stopped,
+  saved, archived, error, deleting and quarantined. Memory in use is rounded up to
+  whole GB, as the limit is set in GB. Creating also asks for its disk; starting does
+  not, as a stopped igloo's disk is counted already.
+- **Over a pool, the request waits** with the spec's words ("Waiting for team
+  capacity: Technology is using 4 of 6 cores."), in the waiting room of D-236.
+
+## D-236: The waiting room (§5.8, §12.9)
+
+- **The queue lives on the igloo.** Six `wait_*` columns on `igloos` say what waits,
+  for which group, why and until when; the queue is every igloo with a `wait_action`,
+  oldest first. The Igloo answer carries `waiting`, so the Dashboard needs no second
+  call, and row 11's host-capacity admission can wait the same way.
+- **A new igloo waits as `waiting`**, a status of its own, so the provisioner never
+  takes it and nothing is made for it. A start or resume leaves the igloo stopped or
+  saved with the wait recorded, so nothing else about it changes while it waits.
+- **Waiting requests count against the owner's own running limit**, so nobody queues
+  more starts than they may run. They count against a team's pool only once let in.
+- **First in, first out per group.** A worker goes through the queue every 15 seconds
+  (and the same check runs on every new request). Once a request for a group does
+  not fit, later ones for that group wait their turn even if smaller.
+- **Cancel** (`POST /api/igloos/{id}/cancel-wait`) is open to whoever may start the
+  igloo. A waiting new igloo is deleted outright, as there is no container to remove.
+- **Timeout** is `capacity.queue_timeout_minutes` (default 30, spec §12.9). A new
+  igloo that times out goes to `error` with the reason; a start or resume is dropped
+  with the reason in `error`. The owner gets an `igloo.admission` notice.
+
+## D-237: Group owners' view of running igloos (§5.8)
+
+- **Who sees what.** `GET /api/admin/groups/{group}/igloos` lists running igloos billed
+  to the group or a group below it, longest idle first, to `groups.read` holders and
+  the owners of the group or a group above it. Asking to finish and saving & stopping
+  need `groups.manage` or owning it, the same rule as setting the group's quotas.
+- **Idle** is the time since the later of the igloo's last use (`last_active_at`) and
+  its last status change, as idle stop counts it.
+- **Settings** are `quotas.group_owner_can_stop_idle` (default off) and
+  `quotas.group_owner_stop_after_minutes` (default 120, 15 to 1,440), global, under
+  Igloos & resources → Team quotas. The spec gives the names without a prefix;
+  `quotas.` puts them with the feature.
+- **Save & stop is idle stop by a person**: the same autosave and keep-three rule
+  (`ParkAs`), recorded as `igloo.park` with the group owner as actor, and the owner
+  gets the idle-stopped notice naming who stopped it. It is not governed: one idle
+  igloo stopped under a setting that is itself governed.
+- **Ask to finish** is a notice of its own kind, `igloo.finish_asked`, so people can
+  mute it apart from admin messages.
+
+## D-238: Quota samples, the metric and the 90% rule (§5.8)
+
+- **One sampler for both.** Every five minutes Iglu records each group's use in
+  `group_quota_samples` (kept 30 days). The group page's history reads the highest
+  sample in each hour; the 90% rule reads the last hour.
+- **"Sustained for an hour"** means every sample in the last hour is at 90% or more of
+  the limit, and the samples reach back at least 55 minutes, so a sampler that just
+  started does not alert early. Owners get an `alert.group_quota` notice once a day
+  for each limit (a `SendOnce` key per group, limit and UTC day).
+- **The metric is computed at scrape** from the quotas and live use, so it is exact
+  at that moment. Only groups with quotas get a series, labelled with the group's
+  name, which bounds the label as the spec asks. A limit of 0 reads 1 once anything
+  uses it. The Prometheus rule `IgluGroupQuotaNearlyFull` mirrors the in-app rule for
+  operators.
+- **Mock mode** seeds 40 cores on Technology and 16 on Developers (§30), once, and
+  only while no group has quotas.
+
+## D-239: Where quotas show in the dashboard (§5.8)
+
+- **A Quotas tab on the group page**, beside Details and History, rather than more
+  sections on an already long page. Its version history lives at
+  `/admin/groups/{id}/quotas/changes`, apart from the 30-day usage history on the tab.
+- **Settings → Igloos & resources → Team quotas** is a list of the groups with quotas
+  that links to each tab; quotas are edited in one place, the tab.
+- **The dialog's team line** names the cores pool with the least room up the billing
+  group's chain (`IglooChoices.team`), since that is the one that makes a new igloo
+  wait. It says so when that pool is full.
+- **A waiting start or resume keeps its status** (stopped or saved), so the card hides
+  Start and shows the reason and **Stop waiting**; a waiting create shows **Cancel**.
+  The dashboard keeps polling while anything waits.
+- **The Live console's existing Group filter** covers "filter by group"; nothing new
+  was needed there.
+
 
 ## D-449: The firm's secret-scanning rules are a global setting (§12.12)
 
