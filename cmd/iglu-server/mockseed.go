@@ -36,7 +36,7 @@ type mockGroup struct {
 var mockGroups = []mockGroup{
 	{name: "All Staff", owner: "carol", policies: []string{"Firm-Ceilings"}},
 	{name: "Technology", owner: "carol", parent: "All Staff", costCentre: "CC-300"},
-	{name: "Developers", owner: "carol", parent: "Technology", costCentre: "CC-300", policies: []string{"Dev-Standard", "AI-Pilot", "Jobs-Scheduled", "Hosting-Firm"}},
+	{name: "Developers", owner: "carol", parent: "Technology", costCentre: "CC-300", policies: []string{"Dev-Standard", "AI-Pilot", "Jobs-Scheduled", "Hosting-Firm", "Projects-Dev"}},
 	{name: "Research", owner: "fiona", parent: "All Staff", costCentre: "CC-100"},
 	{name: "Analysts", owner: "jane", parent: "Research", costCentre: "CC-100", policies: []string{"Analyst-Notebook"}},
 	{name: "Trading", owner: "carol", parent: "All Staff", costCentre: "CC-110"},
@@ -68,6 +68,11 @@ var mockPolicies = []struct {
 			{"source": "slug:market-data-api", "mode": "read", "auth_mode": "service"}},
 		"workspace.apps": []string{"vscode", "terminal"}, "code_quality.mode": "enforce", "hygiene.secret_scanning": "block",
 		"backup.schedule": "daily", "backup.retention": map[string]int{"keep_daily": 7, "keep_weekly": 4}}},
+	{"Projects-Dev", "Projects with new repositories (spec §10.1).", policies.Grant, map[string]any{
+		"projects.enabled": true, "projects.max_projects": 5, "projects.create_repos": true, "projects.collaborators": true,
+		"projects.repo_locations": []string{"firm-github", "quant-ado"}, "projects.naming_rules": []string{"team-repos", "personal-repos"},
+		"projects.repo_templates":     []string{"blank", "python-package", "data-analysis", "streamlit-app", "fastapi-service", "react-vite"},
+		"projects.allowed_visibility": "internal"}},
 	{"AI-Pilot", "The AI assistant pilot.", policies.Grant, map[string]any{"ai.ai_providers": []string{"firm-gateway"}}},
 	{"Jobs-Scheduled", "Scheduled jobs.", policies.Grant, map[string]any{"jobs.jobs": "scheduled", "jobs.max_schedules": 5}},
 	{"Hosting-Firm", "Sites visible across the firm.", policies.Grant, map[string]any{"hosting.enabled": true, "hosting.max_exposure": "firm",
@@ -211,6 +216,16 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 		if _, err := sources.Create(ctx, ms.slug, d); err != nil {
 			return fmt.Errorf("mock data source %s: %w", ms.slug, err)
 		}
+	}
+	// Where developers' new repositories go and how they are named (spec §10.1).
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO naming_rules (id, name, description, applies_to, template) VALUES
+			('team-repos', 'Team repositories', 'The group, then the project.', 'repo', '{group|kebab}-{project|kebab}'),
+			('personal-repos', 'Personal repositories', 'Your user name, then the project.', 'repo', '{user}-{project|kebab|trunc:40}');
+		INSERT INTO repo_locations (id, name, description, provider, org, ado_project, allowed_visibilities, enabled) VALUES
+			('firm-github', 'Firm (GitHub: firm)', 'The firm''s GitHub organisation.', 'github', 'firm', '', '{private,internal}', true),
+			('quant-ado', 'Quant Research (ADO: firm / QuantResearch)', 'Quant research code.', 'azure_devops', 'firm', 'QuantResearch', '{private}', true)`); err != nil {
+		return fmt.Errorf("mock naming rules and repository locations: %w", err)
 	}
 	// Two AI providers, one through the firm's gateway (spec §30, §12.11).
 	ai := aiproviders.New(pool)
