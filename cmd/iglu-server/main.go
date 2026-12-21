@@ -1128,6 +1128,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err := config.Decode("configio.backup_retention_days", &keep); err != nil {
 			return err
 		}
+		if err := exporter.DropStaleImports(ctx); err != nil {
+			return err
+		}
 		path, err := exporter.BackUpDaily(ctx, dir, keep)
 		if path != "" {
 			slog.Info("configuration backed up", "event", "config.backup", "path", path)

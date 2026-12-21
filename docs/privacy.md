@@ -27,7 +27,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `change_requests` | author and decider ids, reasons, before and after | Change approval | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `code_quality_blocks` | igloo and owner ids, daily counts | Code-quality hook blocks | Igloos | Until the igloo is deleted |
 | `config_exports` | a user id: who made or changed it | Configuration exports | Admins | `configio.backup_retention_days` for backups; otherwise until deleted |
-| `config_imports` | a user id: who made or changed it; bundles may name people by UPN | Configuration imports | Admins | Until deleted by an admin |
+| `config_imports` | a user id: who made or changed it; bundles may name people by UPN | Configuration imports | Admins | 30 days for a bundle validated and not imported; otherwise kept |
 | `data_access_grants` | user ids, approver ids | Data access grants | Approvers | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `data_access_requests` | user ids, justification, manager and decider ids | Data access requests | The person; approvers | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `data_attachments` | linked to an igloo, so its owner | Data sources attached to igloos | The igloo's owner | Until the igloo is deleted |

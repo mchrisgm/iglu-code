@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -745,4 +746,17 @@ func nameOf(o object) string {
 		}
 	}
 	return slugOf(o.path)
+}
+
+// importKept is how long a dry run waits to be imported.
+const importKept = 30 * 24 * time.Hour
+
+// DropStaleImports removes the dry runs nobody proposed or applied in 30
+// days, bundle included.
+func (e *Exporter) DropStaleImports(ctx context.Context) error {
+	before := pgtype.Timestamptz{Time: e.Now().Add(-importKept), Valid: true}
+	if err := store.New(e.Pool).DeleteStaleConfigImports(ctx, before); err != nil {
+		return fmt.Errorf("configio: drop old imports: %w", err)
+	}
+	return nil
 }

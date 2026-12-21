@@ -186,8 +186,8 @@ which only a global admin holds. It reports:
 - **Redacted**: sensitive settings the bundle could not carry, to fill in.
 
 A bundle that can be read is kept in `config_imports` with these findings;
-its `id` names it for the import. Each dry run is audited as
-`config.import_validate`.
+its `id` names it for the import. One nobody proposes or applies is deleted
+after 30 days. Each dry run is audited as `config.import_validate`.
 
 ## Import
 

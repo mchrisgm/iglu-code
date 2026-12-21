@@ -154,3 +154,22 @@ func TestValidateFindsWhatAnImportCannotUse(t *testing.T) {
 		t.Fatalf("not a zip: %+v, %v", v, err)
 	}
 }
+
+// A dry run nobody imports is not kept for ever; a proposed or applied
+// import is.
+func TestDryRunsNobodyImportedAreDropped(t *testing.T) {
+	e, _ := newExporter(t)
+	ctx := t.Context()
+	if _, err := e.Pool.Exec(ctx, `INSERT INTO config_imports (bundle, manifest_json, diff_json, status, created_at)
+		SELECT 'x', '{}', '{}', s, $1::timestamptz - make_interval(days => d)
+		FROM (VALUES ('validated', 31), ('validated', 29), ('proposed', 31), ('applied', 31)) v(s, d)`, e.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.DropStaleImports(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var left string
+	if err := e.Pool.QueryRow(ctx, `SELECT string_agg(status, ' ' ORDER BY status) FROM config_imports`).Scan(&left); err != nil || left != "applied proposed validated" {
+		t.Fatalf("left %q, %v", left, err)
+	}
+}

@@ -115,6 +115,16 @@ func (q *Queries) DeleteIglooDefinition(ctx context.Context, arg DeleteIglooDefi
 	return result.RowsAffected(), nil
 }
 
+const deleteStaleConfigImports = `-- name: DeleteStaleConfigImports :exec
+DELETE FROM config_imports WHERE status = 'validated' AND created_at < $1
+`
+
+// Dry runs nobody imported: the bundle is large and may name people.
+func (q *Queries) DeleteStaleConfigImports(ctx context.Context, before pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, deleteStaleConfigImports, before)
+	return err
+}
+
 const iglooConfigurations = `-- name: IglooConfigurations :many
 SELECT id, owner_id, name, description, workspace_kind, template_id, settings_json FROM igloos
 WHERE $1::uuid IS NULL OR owner_id = $1
