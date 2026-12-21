@@ -138,9 +138,11 @@ function TutorialPanel({ id, restart, onClose }: { id: string; restart: boolean;
         <p role="status" data-tour="tutorial-result">
           {tutorial.quizzes === 0
             ? 'Done. Well done!'
-            : result.passed
-              ? `Passed with ${result.score}%.`
-              : `${result.score}%: you need ${tutorial.pass_mark}% to pass. You can try again.`}
+            : !result.passed
+              ? `${result.score}%: you need ${tutorial.pass_mark}% to pass. You can try again.`
+              : result.score >= tutorial.pass_mark
+                ? `Passed with ${result.score}%.`
+                : `${result.score}% this time. Your earlier pass still counts.`}
         </p>
         <div className="tutorial__actions">
           {!result.passed && tutorial.quizzes > 0 && (
