@@ -664,7 +664,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 28e | Personal data inventory `docs/privacy.md` generated from annotations; every table classified | §21.1 | in review (D-470) |
 | 28f | My data and Admin → Privacy screens, e2e at desktop and 360 px | §21.1 | in review |
 | 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | |
-| 30 | The installable PWA | §29.4 | |
+| 30 | The installable PWA | §29.4 | in review (D-509): manifest with icons from the igloo mark, a service worker that keeps only the app shell (never API answers), the offline page, the new-version toast, caches cleared on sign-out |
 | 31 | P1 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | |
 
 Admin UI for each feature lands in that feature's row.

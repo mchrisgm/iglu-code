@@ -1,0 +1,44 @@
+/* The offline page (spec §29.4): standalone, cached with the app shell, so it uses no tokens file. */
+:root {
+  color-scheme: light;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #0b1e33;
+  background: #f8fafd;
+}
+body {
+  margin: 0;
+  min-block-size: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  box-sizing: border-box;
+}
+main {
+  max-inline-size: 28rem;
+  text-align: center;
+}
+svg {
+  color: #025b77;
+}
+h1 {
+  margin: 1rem 0 0.5rem;
+  font-size: 1.5rem;
+}
+p {
+  margin: 0 0 1.5rem;
+  color: #475569;
+  line-height: 1.5;
+}
+a {
+  display: inline-block;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  background: #0b1e33;
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+a:focus-visible {
+  outline: 2px solid #0093bf;
+  outline-offset: 2px;
+}
