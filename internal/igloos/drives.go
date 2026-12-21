@@ -184,7 +184,7 @@ func (r *Reconciler) driveAlert(ctx context.Context, node string, m hostapi.Moun
 		return
 	}
 	_, err = r.notices.SendOnce(ctx, fmt.Sprintf("drive-unavailable:%s:%s:%d", node, m.Path, since.Unix()), src.Owners, notify.Notice{
-		Kind: notify.DriveUnavailable, Severity: "warning", Link: "/admin/data-sources",
+		Kind: notify.DriveUnavailable, Severity: "warning", Link: "/admin/data-sources/" + src.Slug,
 		Title: src.Name + " is not answering",
 		Body:  fmt.Sprintf("%s (%s) has not answered on node %s since %s. Igloos using it show Drive unavailable until it is back.", src.Name, m.Source, node, since.UTC().Format(noticeTime)),
 	})

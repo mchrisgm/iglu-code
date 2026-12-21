@@ -6268,6 +6268,11 @@ reporting and activity; 6j the admin pages.
   against the owner's rules at that moment, never at import. The migration is
   numbered 00199, after 00108 which made `igloo_definitions`: this row's own
   range (below 00100) sorts before it, and Iglu runs migrations out of order.
+- **6j2, the admin pages fix the type once made**: the type picker shows only
+  on a new source, as the server refuses a type change. An owner or steward who
+  gets 403 on the admin read sees Who has access instead, so a notice link to
+  `/admin/data-sources/<slug>` works for them too. List and read answers name
+  owners and steward in `people` so the pages need no extra lookups.
 
 ## D-408: Patch now (§12.7)
 

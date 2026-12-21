@@ -2,7 +2,7 @@
 
 IT keeps a catalogue of the firm's data sources: file shares, databases, warehouses,
 storage and APIs (spec §8.1). Policies say who may use which, and Iglu connects
-igloos to them. This page grows as that work lands; today it covers the catalogue.
+igloos to them.
 
 ## The catalogue
 
@@ -13,6 +13,12 @@ create, change and delete needs a recent sign-in, goes through
 (`/api/admin/history/data_source/{slug}`). Changes are audited as
 `data_source.create`, `.change` and `.delete`. To disable a source, change it with
 `enabled: false`.
+
+In the web app the catalogue is **Admin → Data sources**: a list you can search and
+filter by environment, and a page per source with its facts, **Test connection**
+and **Who has access**. Owners and stewards without `policies.read` reach their
+source's page from a request or a notice and see only Who has access. List and
+read answers carry `people`, the names of the owners and steward by id.
 
 | Field | What it is |
 |---|---|

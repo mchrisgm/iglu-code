@@ -12019,6 +12019,10 @@ components:
       properties:
         id: {type: string, format: uuid}
         slug: {type: string}
+        people:
+          type: object
+          description: The owners' and the steward's names by id, filled in when listing and reading.
+          additionalProperties: {type: string}
         name: {type: string}
         description: {type: string}
         type: {$ref: "#/components/schemas/DataSourceType"}

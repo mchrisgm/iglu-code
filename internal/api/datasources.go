@@ -24,7 +24,48 @@ func (s *Server) ListDataSources(ctx context.Context, _ ListDataSourcesRequestOb
 			return nil, err
 		}
 	}
+	if err := s.namePeople(ctx, out); err != nil {
+		return nil, err
+	}
 	return ListDataSources200JSONResponse{Sources: out}, nil
+}
+
+// namePeople fills in each source's owners' and steward's names, so pages
+// show people rather than ids.
+func (s *Server) namePeople(ctx context.Context, rows []DataSource) error {
+	var ids []string
+	stewards := false
+	for _, r := range rows {
+		for _, o := range r.Owners {
+			ids = append(ids, o.String())
+		}
+		stewards = stewards || r.Steward != nil
+	}
+	names, err := s.dataAccess.Names(ctx, ids)
+	if err != nil {
+		return err
+	}
+	if stewards {
+		all, err := s.groups.List(ctx)
+		if err != nil {
+			return err
+		}
+		for _, g := range all {
+			names[g.ID] = g.Name
+		}
+	}
+	for i := range rows {
+		r := &rows[i]
+		people := map[string]string{}
+		for _, o := range r.Owners {
+			people[o.String()] = names[o.String()]
+		}
+		if r.Steward != nil {
+			people[r.Steward.String()] = names[r.Steward.String()]
+		}
+		r.People = &people
+	}
+	return nil
 }
 
 // GetDataSource returns one source.
@@ -37,7 +78,14 @@ func (s *Server) GetDataSource(ctx context.Context, request GetDataSourceRequest
 		return nil, err
 	}
 	row, err := dataSourceRow(d)
-	return GetDataSource200JSONResponse(row), err
+	if err != nil {
+		return nil, err
+	}
+	rows := []DataSource{row}
+	if err := s.namePeople(ctx, rows); err != nil {
+		return nil, err
+	}
+	return GetDataSource200JSONResponse(rows[0]), nil
 }
 
 // CreateDataSource adds a source.

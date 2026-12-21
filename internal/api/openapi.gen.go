@@ -3873,7 +3873,10 @@ type DataSource struct {
 	Name          string               `json:"name"`
 	OwnerCanGrant bool                 `json:"owner_can_grant"`
 	Owners        []openapi_types.UUID `json:"owners"`
-	ReviewDue     *time.Time           `json:"review_due,omitempty"`
+
+	// People The owners' and the steward's names by id, filled in when listing and reading.
+	People    *map[string]string `json:"people,omitempty"`
+	ReviewDue *time.Time         `json:"review_due,omitempty"`
 
 	// Secrets Key Vault secret names of the service account (spec §8.2), never the secrets.
 	Secrets   DataSourceSecrets   `json:"secrets"`

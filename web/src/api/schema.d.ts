@@ -7190,6 +7190,10 @@ export interface components {
             /** Format: uuid */
             id: string;
             slug: string;
+            /** @description The owners' and the steward's names by id, filled in when listing and reading. */
+            people?: {
+                [key: string]: string;
+            };
             name: string;
             description: string;
             type: components["schemas"]["DataSourceType"];

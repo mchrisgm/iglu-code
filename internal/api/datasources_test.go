@@ -56,8 +56,12 @@ func TestDataSourceCatalogueIsManagedByCatalogueAdmins(t *testing.T) {
 		t.Errorf("an address outside the data networks = %d %s", rec.Code, rec.Body)
 	}
 	expect("the same slug", http.MethodPost, path, strings.Replace(draft, "Trades UAT", "Trades again", 1), frank, http.StatusConflict, "slug_taken")
-	if list := decode[ListDataSources200JSONResponse](t, send(s, http.MethodGet, path, "", erin)); len(list.Sources) != 1 {
+	if list := decode[ListDataSources200JSONResponse](t, send(s, http.MethodGet, path, "", erin)); len(list.Sources) != 1 || list.Sources[0].People == nil ||
+		(*list.Sources[0].People)[made.Owners[0].String()] == "" {
 		t.Errorf("an auditor lists %+v", list)
+	}
+	if got := decode[DataSource](t, send(s, http.MethodGet, path+"/trades-uat", "", erin)); got.People == nil || len(*got.People) != len(made.Owners) {
+		t.Errorf("an auditor reads %+v", got)
 	}
 
 	change := fmt.Sprintf(`{"name":"Trades UAT","type":"postgres","environment":"uat","classification":"restricted","owners":[%q],

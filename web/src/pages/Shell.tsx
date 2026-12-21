@@ -246,6 +246,7 @@ const adminSections = [
   { name: 'Users', to: '/admin/users', needs: 'users.read', under: '/admin/users' },
   { name: 'Groups', to: '/admin/groups', needs: 'groups.read', under: '/admin/groups' },
   { name: 'Policies', to: '/admin/policies', needs: 'policies.read', under: '/admin/policies' },
+  { name: 'Data sources', to: '/admin/data-sources', needs: 'policies.read', under: '/admin/data-sources' },
   { name: 'Egress sets', to: '/admin/egress-sets', needs: 'policies.read', under: '/admin/egress-sets' },
   { name: 'Package registries', to: '/admin/package-registries', needs: 'policies.read', under: '/admin/package-registries' },
   { name: 'Registry profiles', to: '/admin/package-profiles', needs: 'policies.read', under: '/admin/package-profiles' },
