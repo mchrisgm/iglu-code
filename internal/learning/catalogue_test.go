@@ -244,7 +244,8 @@ func TestEveryActivityActionIsWritten(t *testing.T) {
 	for action := range activityEvents {
 		// Igloo actions are written as "igloo." and the action's name.
 		verb, igloo := strings.CutPrefix(action, "igloo.")
-		if !strings.Contains(string(src), `"`+action+`"`) && !(igloo && strings.Contains(string(src), `name: "`+verb+`"`)) {
+		written := strings.Contains(string(src), `"`+action+`"`) || igloo && strings.Contains(string(src), `name: "`+verb+`"`)
+		if !written {
 			t.Errorf("no code writes the audit action %q", action)
 		}
 	}

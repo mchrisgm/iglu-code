@@ -418,7 +418,7 @@ func TestAQuarantineCutsAnAnswerStillStreaming(t *testing.T) {
 	cookie := f.enter(t, ada, id)
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("hello"))
-		http.NewResponseController(w).Flush()
+		_ = http.NewResponseController(w).Flush()
 		<-r.Context().Done()
 	}))
 	defer backend.Close()

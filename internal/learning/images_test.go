@@ -51,7 +51,7 @@ func TestAnUploadIsDrawnAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A comment segment right after the start marker, as a camera's notes are.
-	note := append([]byte{0xFF, 0xFE, 0, byte(len(hidden) + 2)}, hidden...)
+	note := append([]byte{0xFF, 0xFE, 0, byte(len(hidden) + 2)}, hidden...) //nolint:gosec // G115: 31 bytes
 	photo := append(append(append([]byte{}, j.Bytes()[:2]...), note...), j.Bytes()[2:]...)
 	if err := gif.Encode(&g, image.NewPaletted(image.Rect(0, 0, 2, 2), color.Palette{color.Black, color.White}), nil); err != nil {
 		t.Fatal(err)

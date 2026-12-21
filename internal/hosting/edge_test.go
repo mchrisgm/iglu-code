@@ -485,6 +485,7 @@ func TestTheHeaderRulesCoverEarlyAndSwitchingAnswers(t *testing.T) {
 		if err != nil || early.StatusCode != http.StatusEarlyHints {
 			t.Fatalf("early answer: %v %v", early, err)
 		}
+		_ = early.Body.Close()
 		if early.Header.Get("Set-Cookie") != "" || early.Header.Get("Server") != "" || early.Header.Get("Link") == "" {
 			t.Errorf("early headers: %v", early.Header)
 		}
