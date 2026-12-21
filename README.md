@@ -74,13 +74,14 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_ENC_KEYS` | none (required, except in mock mode) | Keys that encrypt stored secrets such as sign-in tokens: comma-separated `id:key` entries, newest first, each key 32 random bytes in base64 (`openssl rand -base64 32`). To rotate, follow [Encryption keys](docs/admin/encryption-keys.md). Back these up apart from the database: without them the stored secrets cannot be read. |
 | `IGLU_BASE_URL` | none (required, except in mock mode) | The address people open Iglu at, such as `https://iglu.firm.example`: scheme and host only. It must be HTTPS. Sign-in providers send people back to addresses under it. |
 | `IGLU_ENTRA_CLIENT_SECRET` | none | The client secret of Iglu's Microsoft Entra app registration. See [Sign in with Microsoft](docs/admin/sign-in-microsoft.md). |
+| `IGLU_ENTRA_PUSH_CLIENT_SECRET` | none | The client secret of the push app, the second Microsoft Entra app registration that lets igloos push to Azure DevOps (`identity.entra_push_client_id`). Unset, igloos clone and fetch from Azure DevOps but cannot push. See [Sign in with Microsoft](docs/admin/sign-in-microsoft.md). |
 | `IGLU_GITHUB_CLIENT_SECRET` | none | The client secret of the firm's GitHub App. See [Sign in with GitHub](docs/admin/sign-in-github.md). Your GitHub organisation should require two-factor authentication and SAML single sign-on. |
 | `IGLU_HOSTD_NODES` | none | Each Proxmox node's `iglu-hostd`: `node=management IP` pairs separated by commas, such as `pve1=10.0.10.11,pve2=10.0.10.12`. Needed for network drives and for ending open data connections. See [iglu-hostd](docs/admin/iglu-hostd.md#connecting-iglu). |
 | `IGLU_HOSTD_CA`, `IGLU_HOSTD_CERT`, `IGLU_HOSTD_KEY` | none | Paths to `ca.crt`, `iglu.crt` and `iglu.key` from `scripts/install-hostd.sh`; required with `IGLU_HOSTD_NODES`. |
 | `IGLU_DATA_AWS_ACCESS_KEY_ID`, `IGLU_DATA_AWS_SECRET_ACCESS_KEY` | none | Iglu's own AWS (or S3-compatible) key, used to assume the role of an `s3` data source that names `role_arn` and no service account. See [Data sources](docs/admin/data-sources.md#credentials-for-igloos). |
 | `IGLU_PVE_TOKEN_SECRET` | none | The secret of the Proxmox API token named in `cluster.pve_token_id`. Needed once `cluster.pve_url` is set. See [Proxmox](docs/admin/proxmox.md). |
 | `IGLU_FORENSIC_EXPORT_PATH` | none (mock mode: a folder in the temporary directory) | Where forensic bundles of quarantined igloos are written on the Iglu host. Put it on an encrypted volume. Unset, exports are refused. See [Operations](docs/admin/operations.md#quarantine). |
-| `IGLU_DOWNLOAD_STAGING_PATH` | none (mock mode: a folder in the temporary directory) | The download staging store: files a person asked to download wait here for approval (spec §16.2). Put it on an encrypted volume. Unset, download requests are refused. See [Download approval](docs/admin/downloads.md). |
+| `IGLU_DOWNLOAD_STAGING_PATH` | none (mock mode: a folder in the temporary directory) | The download staging store: files a person asked to download wait here for approval (spec §16.2). Put it on an encrypted volume, and with several Iglu instances on storage they all share. Unset, download requests are refused. See [Download approval](docs/admin/downloads.md). |
 | `IGLU_DOWNLOAD_REQUEST_TTL_HOURS` | `72` | How long a download request waits for a decision before it expires. |
 | `IGLU_SUBNET`, `PVE_BRIDGE`, `IGLU_GATEWAY_IP`, `INTERNAL_LISTENER_IP`, `IGLU_DNS` | see [Igloo network](docs/admin/network.md) | Seed the `network.*` igloo network settings at the first start. |
 | `PVE_URL`, `PVE_TOKEN_ID`, `PVE_VERIFY_TLS`, `PVE_CA_BUNDLE`, `PVE_STORAGE`, `PVE_POOL`, `PVE_VMID_RANGE` | see [Proxmox](docs/admin/proxmox.md) | Seed the `cluster.pve_*` settings at the first start. |
@@ -344,21 +345,9 @@ notice and restart on another node. The full runbook is in
 
 ## Not implemented
 
-Iglu is built in three tiers (spec §0). The core tier (P0) is built; the gaps it
-leaves for later tiers are listed under "Known gaps" in [STATUS.md](STATUS.md).
-
-**Governed use (P1), not started:** pre-provisioning and first-day paths (§4.2),
-projects and new repositories (§10.1), configuration export and import (§13.4), data sources and data access (§8), Key Vault and
-personal secrets (§12.10), package registries and mirrors (§9), the git credential
-broker (§10), change approval, policy history and access reviews (§13.1–13.3), kill
-switch and quarantine (§15), template versions, patching and scanning (§12.7), capacity
-and admission control (§12.9), AI assistant control (§12.11),
-secret scanning (§12.12), metrics and per-igloo graphs (§19.2–19.4), the live operations
-console (§19.5), LAN hosting (§24), pooled team quotas (§5.8), information barriers
-(§5.9), workspace apps (§12.15), cluster placement, node drain and backups (§15.3),
-privacy and retention tooling (§21.1), onboarding, tutorials and search (§29.1–29.3),
-the VS Code extension and JupyterLab sidebar (§12.20), code-quality hooks (§12.21),
-runtimes (§12.22), the status page (§19.6) and the installable app (§29.4).
+Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1) are
+built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
+with its decision or issue.
 
 **Scale and convenience (P2), not started:** `iglu mcp` (§26.4), Packer VM templates
 (§12.7), the user CLI and tunnels (§24.7), branch protection (§10.1), config-as-code

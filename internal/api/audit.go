@@ -17,6 +17,7 @@ import (
 // own, so a crash between the two loses the event; issue #113 moves each
 // event into its change's transaction. A failed write is logged in full.
 func (s *Server) record(ctx context.Context, e audit.Event) {
+	ctx = context.WithoutCancel(ctx) // a dropped connection must not lose the event
 	if e.Action == "auth.login" || e.Action == "auth.break_glass" {
 		provider := e.Actor.Provider
 		// The provider of a refused attempt comes from the address, so only

@@ -2,8 +2,12 @@ package main
 
 import (
 	"context"
+	"io/fs"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -407,5 +411,33 @@ func TestLoadConfigReadsTheNodeHelpers(t *testing.T) {
 	mock := map[string]string{"IGLU_DATABASE_URL": "postgres://iglu@db/iglu", "IGLU_MOCK": "1"}
 	if cfg, _ := loadConfig(func(k string) string { return mock[k] }); cfg.hosts == nil {
 		t.Error("mock mode has no node helpers")
+	}
+}
+
+// Spec §32: the README lists every environment variable. A variable the
+// binaries read and the table leaves out is found here, not by an operator.
+func TestReadmeNamesEveryEnvironmentVariable(t *testing.T) {
+	readme, err := os.ReadFile("../../README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := regexp.MustCompile(`(?:getenv|Getenv|LookupEnv)\("([A-Z][A-Z0-9_]+)"\)`)
+	for _, root := range []string{"..", "../../internal"} {
+		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			src, err := os.ReadFile(path) //nolint:gosec // a test reading this repository's own source
+			for _, m := range read.FindAllSubmatch(src, -1) {
+				// PATH and CI belong to the machine, not to Iglu.
+				if name := string(m[1]); name != "PATH" && name != "CI" && !strings.Contains(string(readme), "`"+name+"`") {
+					t.Errorf("%s reads %s, which the README's Environment table does not name", path, name)
+				}
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 }

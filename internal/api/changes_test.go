@@ -483,3 +483,34 @@ func TestMeSaysWhoMayMakeEmergencyChanges(t *testing.T) {
 		t.Error("Frank, a policy admin, may not")
 	}
 }
+
+// Spec §4.1: an approver is not the beneficiary "directly or through a group
+// they belong to".
+func TestNobodyApprovesARoleForAGroupTheyAreIn(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	fiona := signIn(t, s, "microsoft", "fiona") // approver
+	var group string
+	if err := pool.QueryRow(t.Context(), `INSERT INTO groups (name) VALUES ('Desk') RETURNING id::text`).Scan(&group); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, group, userID(t, pool, "Fiona Fox")); err != nil {
+		t.Fatal(err)
+	}
+	body := `{"role_id":"` + roleNamed(t, s, carol, "approver").Id.String() + `","principal_type":"iglu_group","principal_id":"` + group +
+		`","scope":{"type":"global"},"reason":"Covers approvals"}`
+	rec := propose(s, http.MethodPost, "/api/admin/role-assignments", body, "Desk covers approvals", carol)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("propose = %d %s", rec.Code, rec.Body)
+	}
+	path := "/api/admin/change-requests/" + decode[proposed](t, rec).ChangeRequest.Id.String() + "/approve"
+	if rec := send(s, http.MethodPost, path, `{}`, fiona); rec.Code != http.StatusForbidden || decode[Error](t, rec).Error != "own_change" {
+		t.Errorf("a member approving = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(t.Context(), `DELETE FROM group_members WHERE group_id = $1`, group); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, path, `{}`, fiona); rec.Code != http.StatusOK {
+		t.Errorf("someone outside the group approving = %d %s", rec.Code, rec.Body)
+	}
+}

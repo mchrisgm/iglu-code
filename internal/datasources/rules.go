@@ -154,7 +154,14 @@ func Usable(g Grant, s Source, opts []Option) bool {
 // source is matched only by a selector with its slug, so a broad rule never
 // reaches new sensitive data (spec §8.3).
 func Matches(selector string, s Source) bool {
-	bySlug := false
+	ok, bySlug := selects(selector, s)
+	return ok && (bySlug || s.Classification != "restricted")
+}
+
+// selects reports whether every term of selector names s, and whether a slug
+// term was among them. Limits use it alone: a ceiling must reach restricted
+// sources too.
+func selects(selector string, s Source) (matched, bySlug bool) {
 	for term := range strings.SplitSeq(selector, "&") {
 		key, value, _ := strings.Cut(term, ":")
 		var ok bool
@@ -171,10 +178,10 @@ func Matches(selector string, s Source) bool {
 			ok = value == s.Type
 		}
 		if !ok {
-			return false
+			return false, bySlug
 		}
 	}
-	return bySlug || s.Classification != "restricted"
+	return true, bySlug
 }
 
 // Option is one way a person may use a source: a rule with every matching
@@ -237,7 +244,7 @@ func option(s Source, r Rule, limits []Limit, g Guardrails) (Option, bool) {
 	}
 	o := Option{Rule: r, All: []Conditions{r.Conditions}}
 	for _, l := range limits {
-		if !Matches(l.Source, s) {
+		if ok, _ := selects(l.Source, s); !ok {
 			continue
 		}
 		if l.MaxMode != "" && modeRank[l.MaxMode] < modeRank[o.Mode] {

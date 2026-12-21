@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/projects"
@@ -370,6 +371,25 @@ func (s *Server) SetProjectMembers(ctx context.Context, request SetProjectMember
 	ids := make([]string, len(request.Body.Members))
 	for i, m := range request.Body.Members {
 		ids[i] = m.String()
+	}
+	// A collaborator may not stand across an information barrier from the
+	// owner (spec §5.9); someone already in is not asked again.
+	for _, id := range ids {
+		if slices.ContainsFunc(before, func(m projects.Member) bool { return m.UserID == id }) {
+			continue
+		}
+		var stop *barriers.Stop
+		if session.UserID == p.OwnerID {
+			stop, err = s.barrierStop(ctx, session, id, barriers.Membership)
+		} else if s.barriers != nil { // a manager: the barrier is the owner's, nothing for them to record
+			stop, err = s.barriers.Check(ctx, p.OwnerID, id)
+		}
+		if err != nil {
+			return nil, err
+		}
+		if stop != nil {
+			return projectRefused(http.StatusForbidden, "barrier", "An information barrier ("+stop.Name+") keeps this person from the project."), nil
+		}
 	}
 	if err := s.projects.SetMembers(ctx, p, ids, session.UserID); err != nil {
 		if ref, ok := projectsRefusal(err); ok {

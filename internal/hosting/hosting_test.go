@@ -229,3 +229,26 @@ func TestATeamsReservedName(t *testing.T) {
 		t.Errorf("the team's own: %s", n.Problem)
 	}
 }
+
+func TestAViewerAcrossABarrierFromTheOwnerMayNotView(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	f.ents[f.owner]["hosting.audience"] = json.RawMessage(`"any_user"`)
+	made, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myapp", Type: "live_port", Port: 8501, Exposure: "iglu_users", Audience: Audience{Users: []string{f.other}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	site, err := store.New(f.pool).SiteByID(ctx, made.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := f.svc.MayView(ctx, site, f.other); err != nil || !ok {
+		t.Fatalf("a named viewer with no barrier: %v, %v", ok, err)
+	}
+	f.svc.Barred = func(_ context.Context, owner, viewer string) (bool, error) {
+		return owner == f.owner && viewer == f.other, nil
+	}
+	if ok, err := f.svc.MayView(ctx, site, f.other); err != nil || ok {
+		t.Errorf("a viewer across a barrier: %v, %v", ok, err)
+	}
+}

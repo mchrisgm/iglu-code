@@ -399,7 +399,9 @@ func intersect(def registry.Definition, a, b any) any {
 
 // parts merges two objects part by part. b's parts are applied to a's; a
 // part only a has stays as it is, and a part only b has is added when add
-// is set (a grant) but not by a cap, which must never open anything.
+// is set (a grant) but not by a cap, which must never open anything. The one
+// exception is a part where 0 or missing means no limit: a cap sets it, or it
+// would not cap at all.
 func parts(def registry.Definition, a, b any, add bool, merge func(registry.Definition, any, any) any) any {
 	x, _ := a.(map[string]any)
 	y, _ := b.(map[string]any)
@@ -415,7 +417,7 @@ func parts(def registry.Definition, a, b any, add bool, merge func(registry.Defi
 			continue // a part the registry does not know
 		case had:
 			out[k] = merge(part, old, v)
-		case add:
+		case add || part.ZeroIsUnlimited:
 			out[k] = v
 		}
 	}

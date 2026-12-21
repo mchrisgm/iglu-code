@@ -403,3 +403,30 @@ func TestTheFirstDayFollowsTheGroupsOnboarding(t *testing.T) {
 		t.Errorf("someone without users.read previews = %d", rec.Code)
 	}
 }
+
+// Spec §4.1: an invitation into a group that holds a role gives the role at
+// first sign-in, so it needs what adding a member by hand needs.
+func TestInvitingIntoAGroupThatHoldsARoleNeedsRolesAssign(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	jane := signIn(t, s, "microsoft", "jane") // helpdesk: users.preprovision, no roles.assign
+	rec := send(s, http.MethodPost, "/api/admin/groups", fmt.Sprintf(`{"name":"Desk","owners":[%q]}`, userID(t, pool, "Carol Clark")), carol)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST group = %d %s", rec.Code, rec.Body)
+	}
+	desk := decode[Group](t, rec).Id.String()
+	give := `{"role_id":"` + roleNamed(t, s, carol, "admin").Id.String() + `","principal_type":"iglu_group","principal_id":"` + desk + `","scope":{"type":"global"}}`
+	if rec := send(s, http.MethodPost, "/api/admin/role-assignments", give, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("give role = %d %s", rec.Code, rec.Body)
+	}
+	research, _ := twoGroups(t, pool)
+	invite := func(group, email string) int {
+		return send(s, http.MethodPost, "/api/admin/pending-users", `{"email":"`+email+`","groups":[{"group_id":"`+group+`"}]}`, jane).Code
+	}
+	if code := invite(desk, "sam@firm.example"); code != http.StatusForbidden {
+		t.Errorf("invite into a group that holds a role = %d, want 403", code)
+	}
+	if code := invite(research, "tess@firm.example"); code != http.StatusCreated {
+		t.Errorf("invite into a plain group = %d, want 201", code)
+	}
+}

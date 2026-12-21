@@ -164,3 +164,24 @@ func TestAnOwnerGrantsDirectlyOnlyWhereTheSourceAllowsIt(t *testing.T) {
 		t.Errorf("after revoking %+v", held)
 	}
 }
+
+func TestARequestWithNoFoldersKeepsTheRulesFolders(t *testing.T) {
+	ctx := context.Background()
+	pool, person := accessDB(t)
+	olga, rita := person("olga", ""), person("rita", "")
+	c := NewCatalog(pool, func() []netip.Prefix { return nil })
+	src, err := c.Create(ctx, "trades-prod", Draft{Name: "Trades", Type: "postgres", Environment: "prod", Classification: "confidential",
+		Owners: []string{olga}, Config: Config{Host: "trades.db.firm.example", Database: "t"}, AuthModes: []string{"user_password"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := []Option{{Rule: Rule{Mode: "read", RequiresApproval: "owner", AuthMode: "user_password", MaxGrantDays: 30, Subpaths: []string{`\Public`}}}}
+	a := NewAccess(pool)
+	r, err := a.Request(ctx, rita, RequestDraft{Source: "trades-prod", Mode: "read", Justification: "x", Days: 1}, src, ask)
+	if err != nil || len(r.Subpaths) != 1 || r.Subpaths[0] != `\Public` {
+		t.Fatalf("request %+v (%v)", r, err)
+	}
+	if _, g, err := a.Decide(ctx, r.ID, olga, true, ""); err != nil || g == nil || len(g.Subpaths) != 1 {
+		t.Errorf("grant %+v (%v)", g, err)
+	}
+}

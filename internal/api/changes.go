@@ -14,6 +14,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -982,8 +985,15 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 			return err
 		case !known:
 			stale = "This version of Iglu no longer has the operation it runs."
-		case forSelf(cr, me.UserID):
-			return &changes.Problem{Code: "own_change", Message: "You cannot approve a role for yourself. Another approver has to."}
+		}
+		if stale == "" {
+			self, err := s.forSelf(in, cr, me.UserID)
+			if err != nil {
+				return err
+			}
+			if self {
+				return &changes.Problem{Code: "own_change", Message: "You cannot approve a role for yourself. Another approver has to."}
+			}
 		}
 		if stale != "" {
 			return errStale
@@ -1056,17 +1066,45 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 // cannot apply as written.
 var errStale = errors.New("api: the change request is stale")
 
-// forSelf reports whether a request gives a role to the person userID
-// (spec §4.1: "The approver must not be the beneficiary").
-func forSelf(cr changes.Request, userID string) bool {
+// forSelf reports whether a request gives a role to the person userID,
+// directly or through a group they belong to (spec §4.1: "The approver must
+// not be the beneficiary").
+//
+// shortcut: only role assignments are looked at; a role given through
+// AddGroupLink, a group's parents or a member added under a membership
+// approval is not, and may follow.
+func (s *Server) forSelf(ctx context.Context, cr changes.Request, userID string) (bool, error) {
 	if cr.Operation != "CreateRoleAssignment" {
-		return false
+		return false, nil
 	}
 	var in struct {
 		PrincipalType string `json:"principal_type"`
 		PrincipalID   string `json:"principal_id"`
 	}
-	return json.Unmarshal(cr.Body, &in) == nil && in.PrincipalType == "user" && strings.EqualFold(in.PrincipalID, userID)
+	if json.Unmarshal(cr.Body, &in) != nil {
+		return false, nil
+	}
+	var user, group pgtype.UUID
+	q := store.New(s.export.Pool)
+	switch in.PrincipalType {
+	case "user":
+		return strings.EqualFold(in.PrincipalID, userID), nil
+	case "entra_group":
+		if user.Scan(userID) != nil {
+			return false, nil
+		}
+		return q.HoldsEntraGroup(ctx, store.HoldsEntraGroupParams{UserID: user, GroupID: in.PrincipalID})
+	case "iglu_group":
+		if user.Scan(userID) != nil || group.Scan(in.PrincipalID) != nil {
+			return false, nil
+		}
+		g, err := q.IgluGroupForRoles(ctx, store.IgluGroupForRolesParams{Giver: user, ID: group})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil // the replay refuses a group that is gone
+		}
+		return g.GiverIn, err
+	}
+	return false, nil
 }
 
 // changedSince reports whether someone else changed what a request changes:

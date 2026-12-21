@@ -449,7 +449,7 @@ function DataSourceForm({ draft, isNew, edit, failed, slugTouched, touchSlug }: 
       />
       <TextField label="Tags" value={draft.tags} help="Optional, separated by commas. Rules can choose sources by tag." error={failed('tags')} onChange={(e) => set({ tags: e.target.value })} />
       <TextField label="Documentation link" type="url" value={draft.docs_url} help="Optional." error={failed('docs_url')} onChange={(e) => set({ docs_url: e.target.value })} />
-      <TextField label="Barrier side" value={draft.barrier_side} maxLength={100} help="Optional. Only people on this side of an information barrier can use it." error={failed('barrier_side')} onChange={(e) => set({ barrier_side: e.target.value })} />
+      <TextField label="Barrier side" value={draft.barrier_side} maxLength={100} help="Optional. A label for people and reports. It does not block access yet; set information barriers under Admin, Barriers." error={failed('barrier_side')} onChange={(e) => set({ barrier_side: e.target.value })} />
       <Checkbox label="In use" note="Turning it off takes it out of every igloo within a minute and tells the people who had it." checked={draft.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
     </div>
   )

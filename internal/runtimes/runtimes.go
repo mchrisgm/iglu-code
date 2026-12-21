@@ -44,7 +44,7 @@ func (r *Refusal) Error() string { return r.Message }
 
 // Service reads and changes the catalogue.
 type Service struct {
-	pool *pgxpool.Pool
+	pool *store.DB
 	// Client downloads imports; nil means http.DefaultClient's settings.
 	Client *http.Client
 	// Signers are the upstreams whose signature an import must check, by
@@ -56,7 +56,9 @@ type Service struct {
 }
 
 // New returns a Service on pool.
-func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool, Signers: UpstreamSigners()} }
+func New(pool *pgxpool.Pool) *Service {
+	return &Service{pool: store.Route(pool), Signers: UpstreamSigners()}
+}
 
 // List returns every version, by language in Kind order, newest version
 // first within each.
@@ -96,8 +98,7 @@ type Change struct {
 
 // SetStatus marks a version. Marking an unpublished version current or
 // supported publishes it, by by.
-// shortcut: applies at once; publishing and blocking go through four-eyes
-// change approval once that exists (spec §13.1, STATUS row 7).
+// Under a caller's transaction (change approval's trial) it writes to that.
 func (s *Service) SetStatus(ctx context.Context, lang, version, status, by string) (Change, error) {
 	if !slices.Contains(Statuses, status) {
 		return Change{}, &Refusal{"invalid", "A runtime version is current, supported, deprecated or blocked."}

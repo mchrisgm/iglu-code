@@ -117,6 +117,9 @@ func (a *Access) Request(ctx context.Context, userID string, d RequestDraft, src
 	if p := subpathsWithin(src, chosen.Subpaths, d.Subpaths); p != nil {
 		return Request{}, p
 	}
+	if len(d.Subpaths) == 0 { // asking for none means the rule's folders, not the whole share
+		d.Subpaths = chosen.Subpaths
+	}
 	p := store.InsertDataRequestParams{Mode: d.Mode, AuthMode: chosen.AuthMode, Subpaths: d.Subpaths, Justification: d.Justification,
 		Days: int32(d.Days), Approval: chosen.RequiresApproval} //nolint:gosec // G115: checked against max_grant_days above
 	if p.Subpaths == nil {

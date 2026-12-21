@@ -124,6 +124,9 @@ type Service struct {
 	Policy Policy
 	// Notify tells approvers and requesters.
 	Notify *notify.Service
+	// Across says whether an information barrier stands between the requester
+	// and a candidate approver (spec §5.9); nil means there are no barriers.
+	Across func(ctx context.Context, requester, candidate string) (bool, error)
 }
 
 // New returns a Service staging files in dir.

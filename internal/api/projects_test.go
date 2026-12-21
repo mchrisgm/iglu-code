@@ -123,3 +123,41 @@ func TestFindProjectPeople(t *testing.T) {
 		t.Errorf("a suspended person = %d %s", code, body)
 	}
 }
+
+// A collaborator may not stand across an information barrier from the
+// project's owner (spec §5.9): the save is refused and the attempt recorded.
+func TestProjectMembersAcrossABarrierAreRefused(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	alice := signIn(t, s, "microsoft", "alice")
+	signIn(t, s, "microsoft", "dave")
+	signIn(t, s, "microsoft", "erin")
+	quinn := signIn(t, s, "microsoft", "quinn") // compliance: manages barriers
+	aliceID, daveID, erinID, quinnID := userID(t, pool, "Alice Adams"), userID(t, pool, "Dave Diaz"), userID(t, pool, "Erin Evans"), userID(t, pool, "Quinn Quist")
+	research, trading := twoGroups(t, pool)
+	if _, err := pool.Exec(ctx, `INSERT INTO policies (name, kind, fields) VALUES ('Proj', 'grant', '{"projects.enabled": true, "projects.max_projects": 2, "projects.collaborators": true}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Proj'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $4)`, research, aliceID, trading, daveID); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/barriers", `{"name":"Research and Trading","mode":"block","owner":"`+quinnID+
+		`","enabled":true,"side_a":["`+research+`"],"side_b":["`+trading+`"]}`, quinn); rec.Code != http.StatusCreated {
+		t.Fatalf("barrier = %d %s", rec.Code, rec.Body)
+	}
+	p := decode[ProjectDetail](t, send(s, http.MethodPost, "/api/projects", `{"name":"Desk"}`, alice))
+	path := "/api/projects/" + p.Id.String() + "/members"
+
+	rec := send(s, http.MethodPut, path, `{"members":["`+daveID+`"]}`, alice)
+	if e := decode[Error](t, rec); rec.Code != http.StatusForbidden || e.Error != "barrier" {
+		t.Fatalf("across the barrier: %d %s", rec.Code, rec.Body)
+	}
+	var stops int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM barrier_events WHERE actor_id = $1 AND other_id = $2`, aliceID, daveID).Scan(&stops); err != nil || stops != 1 {
+		t.Errorf("stopped attempts = %d, %v", stops, err)
+	}
+	if rec := send(s, http.MethodPut, path, `{"members":["`+erinID+`"]}`, alice); rec.Code != http.StatusOK {
+		t.Errorf("someone on no side: %d %s", rec.Code, rec.Body)
+	}
+}

@@ -88,7 +88,8 @@ Iglu refuses a merge, with the reason, when:
 - both have an account with the same provider (unlink one first);
 - both have a user override (remove one first, so nothing is dropped unseen);
 - either one was already merged, or is the [break-glass account](break-glass.md);
-- you would merge yourself away.
+- you would merge yourself away, or someone into yourself;
+- the groups that move would give the person kept a role you could not give by hand, or put them on both sides of an information barrier.
 
 The API: `POST /api/admin/users/{id}/merge` with `{"into": "<id of the person kept>"}`.
 

@@ -9421,3 +9421,45 @@ Checked against the REST references (stored copies of December 2026):
   open file (`fchown`), not by name.
 - An igloo with no `/home/dev` now fails a data or package apply instead of skipping the
   home's files: every template has the home, so a missing one is a broken image.
+
+## D-179: The P1 close: what was fixed, what became issues, and why P1 stays open (§31, §33)
+
+- The close audit was stopped early to save model usage (the owner's call, 2026-12-21).
+  It read 8 of 11 code areas and 14 of 18 spec parts. The areas not read and the findings
+  nobody double-checked are one issue (#371), so the gap is a tracked task, not a guess.
+- Only findings a second reader confirmed were fixed in the close, plus one more that a
+  failing test confirmed (backups on a reused container number). The other must-fix
+  findings are claims until traced, so each got its own issue (#328 to #348) instead of a
+  fix written on trust. P1 is therefore not closed: STATUS says so, and the tier closes
+  when those issues are fixed or closed with the reason.
+- Information barriers now also stand between a project's owner and a new collaborator,
+  a hosted site's owner and a viewer, and a download's requester and its approvers
+  (§5.9). Where no session is at hand (site views, approver routing), a person counts as
+  exempt when they hold `barriers.exempt` at all, switched on or not. Naming a barred
+  viewer and listing a request to an approver barred since are still possible (#372).
+- A data source's "Barrier side" stays a label. The form and the guide said it blocked
+  access; they now say it does not. Enforcing it needs a rule for which barrier side a
+  free-text label means, so it is an issue (#327), not a quick fix.
+- A limit in a data rule reaches restricted sources by class, type or tag. Only rules
+  need a restricted source named by slug (§8.3); a ceiling that skipped them capped
+  nothing.
+- A restrict policy or ceiling sets a part of a fieldwise setting when 0 or missing means
+  unlimited for that part (`ZeroIsUnlimited`), even if no grant set it. Otherwise the cap
+  fails open. For every other part a cap still never adds what no grant gave.
+- A merge meets the checks for joining a group: roles the actor could not give by hand,
+  and barriers over both people's groups together. Nobody merges someone into
+  themselves; another admin has to.
+- An approver cannot approve a role for a group they are in (Iglu group or Entra group),
+  as §4.1 says. Roles reached through a group link, a parent group or a membership
+  approval are not checked yet (#372).
+- An igloo's backups are the ones made after it was created. Proxmox keeps a deleted
+  container's backups under its number and Iglu reuses numbers, so the number alone is
+  not ownership. Matching by igloo id, and what Delete does with old backups, is #338.
+- A download opens its staged files before it spends the link. Staged files live on the
+  instance that staged them, so several instances need the staging folder on shared
+  storage; `docs/admin/downloads.md` says so.
+- Audit events and the notice after a download decision are written on a context that
+  does not follow the caller's cancellation: a dropped connection must not lose them.
+- Pages load when first opened (the first script went from 300 kB to 138 kB gzip). A
+  page whose script is gone after an upgrade shows "This page didn't load" with Try
+  again, which reloads, instead of a blank screen.

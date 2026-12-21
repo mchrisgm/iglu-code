@@ -226,6 +226,9 @@ func (s *Service) Merge(ctx context.Context, actorID, from, into string) ([]Rena
 	if actorID == from {
 		return nil, &Problem{"conflict", "You cannot merge yourself into someone else. Ask another admin."}
 	}
+	if actorID == into {
+		return nil, &Problem{"conflict", "You cannot merge someone into yourself. Ask another admin."}
+	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("roles: merge: %w", err)

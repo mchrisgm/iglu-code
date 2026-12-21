@@ -33,7 +33,7 @@ read answers carry `people`, the names of the owners and steward by id.
 | `auth_modes` | How connections authenticate: `service`, `user_password`, `entra_token` or `anonymous`, as the type allows. |
 | `secrets` | With `service`: the Key Vault secret names for read and, optionally, read-write. Iglu never stores the credentials. |
 | `discoverable` | Whether everyone sees it listed. Defaults to no for restricted sources and yes for the rest. |
-| `barrier_side`, `tags`, `docs_url`, `review_due` | For information barriers, search, documentation and review reminders. |
+| `barrier_side`, `tags`, `docs_url`, `review_due` | Barrier side is a label for people and reports; it does not block access yet (set information barriers under Admin, Barriers). Tags, documentation link and review date are for search, documentation and review reminders. |
 | `owner_can_grant` | Owners may grant access directly, without a policy change. |
 | `enabled` | Off stops new connections. |
 

@@ -3,13 +3,15 @@
 The working log for the Iglu build. Read this first in every session. The specification
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
-**Current tier:** P1 (governed use). P0 is closed; see "P0 tier summary".
-**Next task:** P1 row 4f, secrets catalogue pages (§12.10).
+**Current tier:** P1 (governed use). Every P1 feature row is merged, but the close audit
+(row 31) left must-fix issues open, so P1 is not closed yet; see "P1 tier summary".
+**Next task:** row 32, the must-fix issues from the P1 close audit ([#327](https://github.com/mchrisgm/iglu-code/issues/327) to [#348](https://github.com/mchrisgm/iglu-code/issues/348)),
+each to be traced and then fixed or closed with the reason; then row 33. P2 starts when
+P1 is closed, unless the owner decides otherwise.
 
 ## Open pull requests
 
-- [#270](https://github.com/mchrisgm/iglu-code/pull/270) Rows 7 and 8a–8d4: change approval, policy history, access reviews and config export (§13.1–13.4); replaces the 17 stacked PRs #193 to #267.
-- [#273](https://github.com/mchrisgm/iglu-code/pull/273) Row 5: the git credential broker (§10); replaces #259, #265 and #266.
+None.
 
 ## Merged pull requests
 
@@ -181,6 +183,57 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 - [#194](https://github.com/mchrisgm/iglu-code/pull/194) Test connection (§9.1).
 - [#199](https://github.com/mchrisgm/iglu-code/pull/199) The apt signing key (§9.2, §9.3).
 - [#207](https://github.com/mchrisgm/iglu-code/pull/207) The secrets catalogue and its admin API (§12.10).
+- [#178](https://github.com/mchrisgm/iglu-code/pull/178) Apply migrations that land out of number order.
+- [#180](https://github.com/mchrisgm/iglu-code/pull/180) Let a service run inside a caller's transaction.
+- [#181](https://github.com/mchrisgm/iglu-code/pull/181) List template versions and set their status.
+- [#182](https://github.com/mchrisgm/iglu-code/pull/182) Serve Prometheus metrics at /metrics.
+- [#184](https://github.com/mchrisgm/iglu-code/pull/184) Import template vulnerability scans.
+- [#187](https://github.com/mchrisgm/iglu-code/pull/187) Hold control-plane changes for a second approver.
+- [#188](https://github.com/mchrisgm/iglu-code/pull/188) Import template manifests, SBOMs and Grype scans.
+- [#189](https://github.com/mchrisgm/iglu-code/pull/189) Serve an igloo's CPU, memory, disk and network graphs.
+- [#192](https://github.com/mchrisgm/iglu-code/pull/192) List what happened to an igloo on its timeline.
+- [#196](https://github.com/mchrisgm/iglu-code/pull/196) Build and scan igloo templates on the Proxmox node.
+- [#200](https://github.com/mchrisgm/iglu-code/pull/200) Admin Templates page with scan findings and status changes.
+- [#202](https://github.com/mchrisgm/iglu-code/pull/202) Lock user-level package settings and report drift.
+- [#203](https://github.com/mchrisgm/iglu-code/pull/203) Offer the newest unblocked template version with its scan.
+- [#206](https://github.com/mchrisgm/iglu-code/pull/206) Show Update available and the blocked warning on igloo cards.
+- [#209](https://github.com/mchrisgm/iglu-code/pull/209) Notify owners when a newer template version is current.
+- [#212](https://github.com/mchrisgm/iglu-code/pull/212) Read Key Vault and deliver secrets to igloos.
+- [#214](https://github.com/mchrisgm/iglu-code/pull/214) Sample the live console and serve its snapshot.
+- [#223](https://github.com/mchrisgm/iglu-code/pull/223) The live console page.
+- [#228](https://github.com/mchrisgm/iglu-code/pull/228) Saved views, column chooser, CSV and owners' groups.
+- [#234](https://github.com/mchrisgm/iglu-code/pull/234) The detail drawer with row actions and owner messages.
+- [#247](https://github.com/mchrisgm/iglu-code/pull/247) Egress and provisioning log sources.
+- [#251](https://github.com/mchrisgm/iglu-code/pull/251) Stream allowlisted units' logs with secrets masked.
+- [#258](https://github.com/mchrisgm/iglu-code/pull/258) Owners watch their own igloos live.
+- [#263](https://github.com/mchrisgm/iglu-code/pull/263) Stats stream and busiest processes.
+- [#268](https://github.com/mchrisgm/iglu-code/pull/268) The drawer charts at 5 seconds and lists processes.
+- [#271](https://github.com/mchrisgm/iglu-code/pull/271) Template versions and runtimes (rows 13f-13g, 20a-20g1).
+- [#272](https://github.com/mchrisgm/iglu-code/pull/272) Key Vault and personal secrets, row 4 (§12.10).
+- [#274](https://github.com/mchrisgm/iglu-code/pull/274) The status page, its feed, static copy and header dot.
+- [#276](https://github.com/mchrisgm/iglu-code/pull/276) Mark rows 26c2 and 27 merged.
+- [#277](https://github.com/mchrisgm/iglu-code/pull/277) Config import, saved igloo definitions and nightly backups.
+- [#278](https://github.com/mchrisgm/iglu-code/pull/278) Finish row 20: upgrades, staged patch rollouts, R/.NET pins, Artifactory.
+- [#279](https://github.com/mchrisgm/iglu-code/pull/279) Run JupyterLab, RStudio and a terminal as workspace apps.
+- [#281](https://github.com/mchrisgm/iglu-code/pull/281) Information barriers and wall crossings.
+- [#282](https://github.com/mchrisgm/iglu-code/pull/282) Kill switch and quarantine, agent token rotation (row 14).
+- [#283](https://github.com/mchrisgm/iglu-code/pull/283) Iglu inside VS Code, JupyterLab and RStudio.
+- [#284](https://github.com/mchrisgm/iglu-code/pull/284) Firm code-quality hooks, profiles and reports.
+- [#286](https://github.com/mchrisgm/iglu-code/pull/286) Scan igloo commits and pushes for secrets.
+- [#292](https://github.com/mchrisgm/iglu-code/pull/292) Pooled team quotas with a waiting room.
+- [#293](https://github.com/mchrisgm/iglu-code/pull/293) LAN hosting with web names (row 24).
+- [#296](https://github.com/mchrisgm/iglu-code/pull/296) Admit igloos within the cluster's capacity.
+- [#300](https://github.com/mchrisgm/iglu-code/pull/300) Download approval workflow.
+- [#302](https://github.com/mchrisgm/iglu-code/pull/302) Add data sources and data access.
+- [#303](https://github.com/mchrisgm/iglu-code/pull/303) Control which AI assistants igloos reach.
+- [#306](https://github.com/mchrisgm/iglu-code/pull/306) Placement, node drain, failure recovery and igloo backups.
+- [#308](https://github.com/mchrisgm/iglu-code/pull/308) Set people up before their first sign-in.
+- [#313](https://github.com/mchrisgm/iglu-code/pull/313) Projects, new repositories, naming rules and starters.
+- [#318](https://github.com/mchrisgm/iglu-code/pull/318) Retention, subject access, erasure and My data.
+- [#323](https://github.com/mchrisgm/iglu-code/pull/323) Show apps, sessions, data and sites in the live console.
+- [#324](https://github.com/mchrisgm/iglu-code/pull/324) Make Iglu an installable app.
+- [#326](https://github.com/mchrisgm/iglu-code/pull/326) Reach dev's folders only through an os.Root.
+- [#374](https://github.com/mchrisgm/iglu-code/pull/374) P1 close, part 1: the audit, 13 confirmed findings fixed, the ship checklist and the tier summary. P1 stays open.
 
 ## P0 order of work
 
@@ -396,7 +449,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3c | The agent writes each package manager's files, credentials on tmpfs once Key Vault lands (row 4) (D-165) | §9.3 | done (#176, #177); credentials with row 4 |
 | 3c1 | The files rendered on the server, and their admin preview | §9.2, §9.3 | done (#176) |
 | 3c2 | The agent writes and removes the files, kept current at reconcile | §9.3 | done (#177) |
-| 3d | Admin pages for registries and profiles, with the file preview (D-166) | §9.1, §9.2 | in progress |
+| 3d | Admin pages for registries and profiles, with the file preview (D-166) | §9.1, §9.2 | done ([#179](https://github.com/mchrisgm/iglu-code/pull/179), [#183](https://github.com/mchrisgm/iglu-code/pull/183)) |
 | 3d1 | The package registries pages | §9.1 | done (#179) |
 | 3d2 | The registry profiles pages, with the file preview | §9.2 | done (#183) |
 | 3e1 | The CA bundle catalogue and a registry's bundle | §9.1 | done (#186) |
@@ -424,13 +477,13 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 4e3b | Maven and NuGet credentials: their settings in /etc link to the copy on tmpfs | §9.3 | merged (#272) |
 | 4e3c | apt credentials: /etc/apt/auth.conf.d/iglu.conf links to the copy on tmpfs | §9.3 | merged (#272) |
 | 4f | The secrets catalogue pages | §12.10 | merged (#272) |
-| 5 | The credential broker (D-169) | §10 | in review (#273) |
-| 5a | The broker on the server: `POST /internal/git-credential`, its checks, 60 an hour, audit | §10 | in review |
-| 5b | GitHub tokens for the broker: the person's own token, not read-only (D-169) | §10 | in review |
-| 5c | The Azure DevOps write scope for pushing: the push app, a second app registration (D-169) | §10 | in progress |
-| 5c1 | The push app on the server: consent, the stored link, the broker's write token, `/api/me/azure-devops-push`, mock | §10 | in review |
-| 5c2 | Profile page: link and unlink the push app | §10 | in review |
-| 5d | `git-credential-iglu`, git's configuration and the template | §10 | in review |
+| 5 | The credential broker (D-169) | §10 | done ([#273](https://github.com/mchrisgm/iglu-code/pull/273)); #273 |
+| 5a | The broker on the server: `POST /internal/git-credential`, its checks, 60 an hour, audit | §10 | done ([#273](https://github.com/mchrisgm/iglu-code/pull/273)) |
+| 5b | GitHub tokens for the broker: the person's own token, not read-only (D-169) | §10 | done ([#273](https://github.com/mchrisgm/iglu-code/pull/273)) |
+| 5c | The Azure DevOps write scope for pushing: the push app, a second app registration (D-169) | §10 | done ([#273](https://github.com/mchrisgm/iglu-code/pull/273)) |
+| 5c1 | The push app on the server: consent, the stored link, the broker's write token, `/api/me/azure-devops-push`, mock | §10 | done ([#273](https://github.com/mchrisgm/iglu-code/pull/273)) |
+| 5c2 | Profile page: link and unlink the push app | §10 | done ([#273](https://github.com/mchrisgm/iglu-code/pull/273)) |
+| 5d | `git-credential-iglu`, git's configuration and the template | §10 | done ([#273](https://github.com/mchrisgm/iglu-code/pull/273)) |
 | 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) (D-170) | §8 | merged (#302) |
 | 6a | The catalogue: table, checks per type, network targets, `DATA_ALLOWED_CIDRS` | §8.1 | done |
 | 6b | The admin API for data sources, under change approval and versioned | §8.1, §13.1–13.2 | done |
@@ -459,7 +512,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 6j1 | Data sources in configuration export and import (`data-sources/<slug>.yaml`, Export as YAML at `GET /api/admin/data-sources/{slug}/export`); igloo files carry their data attachments, saved definitions keep them and attach them when provisioned | §13.4, §8.1 | done |
 | 6j2 | Admin → Data sources pages: list with search and environment filter, create, edit, delete, Test connection and Who has access (grant, revoke); owners and stewards get Who has access on 403; drive alerts link to the source | §8.1, §8.5 | done |
 | 6j3 | Access report page at `/admin/data-sources/report`: rows grouped by source, filters by owner, classification and environment, Download CSV with the same filters | §8.7 | done |
-| 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |
+| 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | done ([#270](https://github.com/mchrisgm/iglu-code/pull/270)); D-201 |
 | 7a | A change can run inside a caller's transaction, so it can be tried and rolled back, and applied in one piece | §13.1 | merged (#180) |
 | 7b | Change requests: saving proposes, another person approves or rejects, the author withdraws; expiry after 7 days; conflicting requests go stale (D-202) | §13.1 | done (#270) |
 | 7c | Emergency changes with retrospective approval, bootstrap mode and its review queue, `REQUIRE_FOUR_EYES=false` warnings and alerts (D-203) | §13.1 | done (#270) |
@@ -471,7 +524,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 7f2 | The History tab on each versioned object, with a diff between any two versions and "Roll back to this version" (D-208) | §13.2, §28 | done (#270) |
 | 7f3 | Igloos record which policy versions shaped their entitlements at each reconcile; the explanation names "policy Dev-Standard v7" (D-209) | §13.2 | done (#270) |
 | 7f4 | A setting's history (§5.7) from the same versions, with roll back (D-210) | §5.7, §13.2 | done (#270) |
-| 7g | Access reviews: campaigns, items, the reviewer page, outcomes, reminders and reports | §13.3 | in progress (D-211) |
+| 7g | Access reviews: campaigns, items, the reviewer page, outcomes, reminders and reports | §13.3 | done ([#270](https://github.com/mchrisgm/iglu-code/pull/270)); D-211 |
 | 7g1 | Campaigns, items, reviewer rules, decisions, removals at close or at once, the recurring schedule and reminders, API (D-211) | §13.3 | done (#270) |
 | 7g2 | "My reviews" and the Access reviews admin page: context per item (last sign-in, last igloo use, what the group gives), filters, bulk actions, progress (D-212) | §13.3, §28 | done (#270) |
 | 7g3 | Campaign report (completion, removals, overdue reviewers) as CSV and HTML, kept with the audit log (D-213) | §13.3 | done (#270) |
@@ -538,15 +591,15 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 13g2 | "Move to new template": the move and its UI (D-410) | §12.7 | done (#271) |
 | 13g3 | "Move to new template" from a stopped igloo, including one blocked past its grace period (D-411) | §12.7 | done (#271) |
 | 13h | Packer VM templates and `iglu-admin template build` | §12.7 | P2 (spec §0 lists Packer-built VM templates in P2) |
-| 14 | Kill switch and quarantine; agent token rotation and revocation (D-122) | §15 | in review (D-324 to D-329) |
-| 14a | Freezes: scope all, groups, templates or users; scheduled; banner with message and ETA; blocks creates, starts, resumes (D-324) | §15.1 | in review |
-| 14b | Emergency stop: save_and_stop (batches of 10), hard_stop, network_cut; preview, typed confirmation, step-up; live progress; freeze left on; owner notices; one audit event with per-igloo children (D-325) | §15.1 | in review |
-| 14c | `iglu-admin emergency-stop` through the database and Proxmox (D-325) | §15.1 | in review |
-| 14d | Quarantine (one igloo or a person's), release to saved, destroy after the hold, legal hold removal always four-eyes, quota exclusion, owner view (D-326) | §15.2 | in review |
-| 14e | Agent tokens rotated on every start, the agent token revoked on quarantine (D-327) | §12.3, §15.2 | in review |
-| 14f | Signed forensic bundle written to `IGLU_FORENSIC_EXPORT_PATH` (D-328) | §15.2 | in review |
-| 14g | Read-only, audited file viewer for security (D-329) | §15.2 | in review |
-| 15 | Download approval | §16 | in review (#300, `feat/p1-16-download-approval`; D-500..D-507; follow-ups #297, #298, #299) |
+| 14 | Kill switch and quarantine; agent token rotation and revocation (D-122) | §15 | done ([#282](https://github.com/mchrisgm/iglu-code/pull/282)); D-324 to D-329 |
+| 14a | Freezes: scope all, groups, templates or users; scheduled; banner with message and ETA; blocks creates, starts, resumes (D-324) | §15.1 | done ([#282](https://github.com/mchrisgm/iglu-code/pull/282)) |
+| 14b | Emergency stop: save_and_stop (batches of 10), hard_stop, network_cut; preview, typed confirmation, step-up; live progress; freeze left on; owner notices; one audit event with per-igloo children (D-325) | §15.1 | done ([#282](https://github.com/mchrisgm/iglu-code/pull/282)) |
+| 14c | `iglu-admin emergency-stop` through the database and Proxmox (D-325) | §15.1 | done ([#282](https://github.com/mchrisgm/iglu-code/pull/282)) |
+| 14d | Quarantine (one igloo or a person's), release to saved, destroy after the hold, legal hold removal always four-eyes, quota exclusion, owner view (D-326) | §15.2 | done ([#282](https://github.com/mchrisgm/iglu-code/pull/282)) |
+| 14e | Agent tokens rotated on every start, the agent token revoked on quarantine (D-327) | §12.3, §15.2 | done ([#282](https://github.com/mchrisgm/iglu-code/pull/282)) |
+| 14f | Signed forensic bundle written to `IGLU_FORENSIC_EXPORT_PATH` (D-328) | §15.2 | done ([#282](https://github.com/mchrisgm/iglu-code/pull/282)) |
+| 14g | Read-only, audited file viewer for security (D-329) | §15.2 | done ([#282](https://github.com/mchrisgm/iglu-code/pull/282)) |
+| 15 | Download approval | §16 | done ([#300](https://github.com/mchrisgm/iglu-code/pull/300)); D-500..D-507; follow-ups #297, #298, #299 |
 | 15a | DLP pattern library: governed catalogue, export and import (D-500) | §16.1, §5.7 | done |
 | 15b | Downloads panel API: owner browses the work folder (agent `GET /files?root=work`), agent stages 1 to 20 files, staging store with hash, size and sniffed type (D-501) | §16.2 | done |
 | 15c | Checks: blocked and allowed types, size, archive contents, gitleaks and library patterns with masked matches (D-502) | §16.2 | done |
@@ -556,8 +609,8 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 15g | UI: Downloads tab and card link, Approvals, My downloads, Admin → Downloads (report per group, DLP library with history); rules read from the requester's policies; merge users; mock analysts; e2e (D-506) | §16.2, §16.3 | done |
 | 16 | AI assistant control | §12.11 | done (#303, D-453 to D-457; extension allowlist #301) |
 | 17 | Secret scanning | §12.12 | done (#286, D-449 to D-452) |
-| 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | in progress on `feat/p1-10.1-projects`: 18a naming rules and preview (D-171), 18b repo locations and starter templates (D-172), 18c projects, linked repos, collaborators (D-173), 18d creating the repository at GitHub or Azure DevOps with recorded steps and Retry (D-174), 18g1 export and import of the projects catalogues (D-175), 18e starter content committed and pushed through the broker by the first running igloo (D-176), 18g2 encrypted starter uploads (D-177), igloos linked to projects and `GET /api/projects/choices`, 18f Projects pages, Admin → Naming rules, Repository locations and Repository templates, dashboard grouping and collaborator search (D-178). Guide: docs/admin/projects.md. Follow-ups in #309 |
-| 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | in review #308 |
+| 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | done ([#313](https://github.com/mchrisgm/iglu-code/pull/313)); on `feat/p1-10.1-projects`: 18a naming rules and preview (D-171), 18b repo locations and starter templates (D-172), 18c projects, linked repos, collaborators (D-173), 18d creating the repository at GitHub or Azure DevOps with recorded steps and Retry (D-174), 18g1 export and import of the projects catalogues (D-175), 18e starter content committed and pushed through the broker by the first running igloo (D-176), 18g2 encrypted starter uploads (D-177), igloos linked to projects and `GET /api/projects/choices`, 18f Projects pages, Admin → Naming rules, Repository locations and Repository templates, dashboard grouping and collaborator search (D-178). Guide: docs/admin/projects.md. Follow-ups in #309 |
+| 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | done ([#308](https://github.com/mchrisgm/iglu-code/pull/308)) |
 | 19a | Pending people: store, directory lookup (delegated `User.ReadBasic.All` or the app permission), admin API with scoped reach, barrier and role checks, change approval for roles (D-458, D-459) | §4.2 | done |
 | 19b | Claim at first sign-in in the same transaction: oid, member email in the firm's domains, GitHub login, verified GitHub email when allowed; access applied on the start date (D-460) | §4.2 | done |
 | 19c | Invitations pages, invite form with directory badge, Copy invite message, group owners' invites, "Not signed in yet", start-date notice (D-461) | §4.2 | done |
@@ -603,9 +656,9 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 22d | JupyterLab extension `clients/jupyterlab-iglu`: sidebar, Insert data snippet, `%iglu` magic, idle notification | §12.20 | done (D-440). Same gaps as 22c |
 | 22e | RStudio addin `igluaddin`: Insert data snippet, Finish | §12.20 | done (D-441). `R CMD check` OK; its checks skip in CI, which has no R |
 | 22f | Templates install the extensions; pushed with agent updates | §12.20, §15.4 | done (D-442): `make clients`, build-template.sh and provision.sh install all three; the agent adds the addin to each R. Gap: pushing to running igloos waits on the P2 agent rollout (§15.4); not yet built on a real Proxmox node |
-| 23 | Firm code-quality hooks | §12.21 | PR open (D-443 to D-448) |
-| 23a | Code-quality profiles: store, firm default, governed admin API, generated local-hook config | §12.21, §13.1 | built on the row branch (D-443) |
-| 23b | Admin page: Settings → Languages, tools & code quality → Code quality profiles | §12.21 | built on the row branch (D-443): Admin → Code quality, with history |
+| 23 | Firm code-quality hooks | §12.21 | done ([#284](https://github.com/mchrisgm/iglu-code/pull/284)); D-443 to D-448 |
+| 23a | Code-quality profiles: store, firm default, governed admin API, generated local-hook config | §12.21, §13.1 | done ([#284](https://github.com/mchrisgm/iglu-code/pull/284)); D-443 |
+| 23b | Admin page: Settings → Languages, tools & code quality → Code quality profiles | §12.21 | done ([#284](https://github.com/mchrisgm/iglu-code/pull/284)); D-443: Admin → Code quality, with history |
 | 23c | Agent `POST /hooks/apply` and the root-owned commit hook dispatcher: firm profile first (warn or enforce), then the repo's own config | §12.21, §12.12 | done (D-444) |
 | 23d | Templates ship pre-commit, ruff, prettier, nbstripout, pre-commit-hooks, jupyterlab-code-formatter; editor formatters read the firm configs | §12.21 | done (D-445) |
 | 23e | CI templates `ci/github-actions.yml` and `ci/azure-pipelines.yml` | §12.21 | done (D-446) |
@@ -619,13 +672,13 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 16c | Egress: catalogue domains blocked unless the igloo chose the provider, in every mode; gateway-only | §12.11 | done (D-455). Gap: the extension allowlist is not applied in code-server yet ([#301](https://github.com/mchrisgm/iglu-code/issues/301)); `aiproviders.Extensions` gives the providers' ids for it |
 | 16d | New-igloo dialog AI step: domains, gateway badge, data terms, the once-per-provider acknowledgement (`ai_policy_acks`, audited) (D-456) | §12.11 | done |
 | 16e | Per-provider usage aggregates (requests and bytes per igloo per day) from the egress counts (D-457) | §12.11, §14 | done |
-| 24 | LAN hosting with web names (not the CLI) | §24 | built on `feat/p1-24-lan-hosting` (D-330–D-335) |
-| 24a | Sites, web names, cooldowns, reserved names, hosting settings and the sites API | §24.3–24.5 | built on the row branch (D-330) |
-| 24b | Edge router on Iglu's listener: Host routing, ticket handshake, re-checks, pass identity, short-name listener, inspect | §24.1, §24.4, §24.8 | built on the row branch (D-331) |
-| 24c | Agent serves sites in-process (relay, static folder, managed process units); reconciler keeps them | §24.1, §24.2 | built on the row branch (D-332) |
-| 24d | Published snapshots in Postgres, sealed per file, with versions and rollback | §24.2 | built on the row branch (D-333) |
-| 24f | Lifecycle: follows the igloo and policies, expiry and warning, health checks, keep awake, daily access summary | §24.3, §24.5, §24.6 | built on the row branch (D-334) |
-| 24e | Hosting tab, host dialog, site page (QR, traffic, viewers, versions, process logs), port preview, sites in the editor, Admin → Hosting | §24.1, §24.3, §24.6 | built on the row branch (D-335). Gaps: the mock seeds no sites, because it seeds no igloos (as 20g1); naming rules wait on row 18, data `max_site_exposure` on row 6, publish approval on row 15, project collaborators and information-barrier crossings on their rows, budgets and the always-on hard stop on the budgets row; DLP is warn-only for now; the Finish warning for kept-awake sites and live console chips (26g, 26c3) follow; the CLI (§24.7) is a separate row. All tracked in #285 |
+| 24 | LAN hosting with web names (not the CLI) | §24 | done ([#293](https://github.com/mchrisgm/iglu-code/pull/293)); D-330–D-335 |
+| 24a | Sites, web names, cooldowns, reserved names, hosting settings and the sites API | §24.3–24.5 | done ([#293](https://github.com/mchrisgm/iglu-code/pull/293)); D-330 |
+| 24b | Edge router on Iglu's listener: Host routing, ticket handshake, re-checks, pass identity, short-name listener, inspect | §24.1, §24.4, §24.8 | done ([#293](https://github.com/mchrisgm/iglu-code/pull/293)); D-331 |
+| 24c | Agent serves sites in-process (relay, static folder, managed process units); reconciler keeps them | §24.1, §24.2 | done ([#293](https://github.com/mchrisgm/iglu-code/pull/293)); D-332 |
+| 24d | Published snapshots in Postgres, sealed per file, with versions and rollback | §24.2 | done ([#293](https://github.com/mchrisgm/iglu-code/pull/293)); D-333 |
+| 24f | Lifecycle: follows the igloo and policies, expiry and warning, health checks, keep awake, daily access summary | §24.3, §24.5, §24.6 | done ([#293](https://github.com/mchrisgm/iglu-code/pull/293)); D-334 |
+| 24e | Hosting tab, host dialog, site page (QR, traffic, viewers, versions, process logs), port preview, sites in the editor, Admin → Hosting | §24.1, §24.3, §24.6 | done ([#293](https://github.com/mchrisgm/iglu-code/pull/293)); D-335. Gaps: the mock seeds no sites, because it seeds no igloos (as 20g1); naming rules wait on row 18, data `max_site_exposure` on row 6, publish approval on row 15, project collaborators and information-barrier crossings on their rows, budgets and the always-on hard stop on the budgets row; DLP is warn-only for now; the Finish warning for kept-awake sites and live console chips (26g, 26c3) follow; the CLI (§24.7) is a separate row. All tracked in #285 |
 | 25 | Metrics and per-igloo graphs | §19.1–19.4 | done (D-300) |
 | 25a | `GET /metrics` behind `METRICS_TOKEN` or `METRICS_ALLOW_CIDRS`; igloos by status and template, agent versions, queue length, worker last run | §19.2 | done (#182) |
 | 25b | Counters and histograms of what exists: provision steps, queue wait, egress, reconcile, sign-ins, external systems. Metrics of later rows arrive with those rows (D-301) | §19.2 | done |
@@ -636,16 +689,16 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 25d | The igloo page (`/igloos/{id}`, Overview): charts (in-house SVG) for hour, day and week, disk usage with the clean-up hint, events (D-305) | §19.3 | done |
 | 25e1 | `deploy/grafana/iglu-dashboard.json`, `deploy/prometheus/alerts.yml` (with promtool unit tests), `iglu_ready{check}` (D-306) | §19.4 | done |
 | 25e2 | Log fields: `ts`, `level`, `request_id`, `user_id`, `igloo_id`, `event`, `msg` on every line (D-307) | §19.4 | done |
-| 26 | The live operations console | §19.5 | in progress (D-308) |
+| 26 | The live operations console | §19.5 | done (#214 to #268, [#323](https://github.com/mchrisgm/iglu-code/pull/323)); D-308 |
 | 26a1 | The fast sampler (one Proxmox call for every container, only while asked), snapshot and delta model, `GET /api/admin/live/snapshot` (scoped, audited once per session) | §19.5 | done |
 | 26a2 | `wss://…/api/admin/live`: session and Origin checked, snapshot then 2 s deltas, topics, hidden tabs at 15 s, 10 consoles per admin and 100 in all; Server-Sent Events fallback (D-309) | §19.5 | done |
 | 26b1 | The Live page: header strip, virtualised igloos table (sort, filters, search), events feed; WebSocket → SSE → polling (D-310) | §19.5, §29 | done |
 | 26b2 | Saved views, column chooser, CSV export of the current view, owner's primary group and the group filter (D-311) | §19.5, §29 | done |
-| 26g | Table columns and filters that need other rows: workspace apps (row 21), GPU, active sessions, running jobs, data sources, hosted sites and "has firm-wide site" (row 24), alert badge and "has alerts", update-available and blocked-template flags (row 13) | §19.5 | in review (D-508): apps, GPU count, browser sessions, data sources, site chips, firm-wide filter, update/blocked/setup-failed flags. Running jobs, SSH/tunnel/desktop/collaboration sessions, alerts and GPU utilisation wait on their features (#322) |
+| 26g | Table columns and filters that need other rows: workspace apps (row 21), GPU, active sessions, running jobs, data sources, hosted sites and "has firm-wide site" (row 24), alert badge and "has alerts", update-available and blocked-template flags (row 13) | §19.5 | done ([#323](https://github.com/mchrisgm/iglu-code/pull/323)); D-508): apps, GPU count, browser sessions, data sources, site chips, firm-wide filter, update/blocked/setup-failed flags. Running jobs, SSH/tunnel/desktop/collaboration sessions, alerts and GPU utilisation wait on their features (#322 |
 | 26c1 | The detail drawer (facts, Proxmox charts, disk usage, events) with start, stop, save and stop, and messaging the owner (D-312) | §19.5 | done (#234) |
 | 26c2a | The agent's `GET /stats/stream` (5 s samples from the cgroup and network counters) and `GET /ps` (top 15 by CPU, command lines redacted and cut to 120 characters, listening ports with process names) | §19.5, §12.3 | done (#263) |
 | 26c2b | Drawer at 5 s from `/stats/stream` (falling back to Proxmox), processes and ports from `/ps` (`ops.logs.read_workspace`) | §19.5 | done (#268) |
-| 26c3 | Drawer parts and row actions that come with other rows: sessions, data attachments with connection counts, hosted sites with rates and access-log tail (row 24, §6), quarantine and legal hold (row 14), support access (P2, §12.14), revoke a site and kill a tunnel or SSH session (row 24) | §19.5 | in review (D-508): sessions, data connections this hour, site traffic and access-log tail, inspect and revoke, legal hold (quarantine was already there). Support access (P2) and killing tunnels or SSH sessions wait (#322) |
+| 26c3 | Drawer parts and row actions that come with other rows: sessions, data attachments with connection counts, hosted sites with rates and access-log tail (row 24, §6), quarantine and legal hold (row 14), support access (P2, §12.14), revoke a site and kill a tunnel or SSH session (row 24) | §19.5 | done ([#323](https://github.com/mchrisgm/iglu-code/pull/323)); D-508): sessions, data connections this hour, site traffic and access-log tail, inspect and revoke, legal hold (quarantine was already there). Support access (P2) and killing tunnels or SSH sessions wait (#322 |
 | 26d1 | Live logs, platform and audit sources: 50,000-line ring copied to `platform_logs` (7 days), console topics `logs:platform` and `logs:audit` with permission checks, history endpoints | §19.5 | done (#247) |
 | 26d2 | Log viewer on the Live page: follow and pause, level filter, search with highlighting, jump to time, wrap, copy and download only with `audit.export` | §19.5 | done (#247) |
 | 26d3 | Egress (≤200 lines/s) and provisioning log sources; Data and Edge sources come with their rows | §19.5 | done (#247) |
@@ -656,14 +709,14 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 27a | Component states from readiness checks, worker heartbeats, external error rates and compute nodes ("Compute node N"); `/status` and `/status.json`; `status.public_on_lan`; admin overrides (`status.manage`) | §19.6 | done (#274) |
 | 27b | Incidents and scheduled maintenance (sanitised markdown, affected components, updates, resolution), 90 days of history with uptime per component, the admin screen for overrides (D-322) | §19.6 | done (#274) |
 | 27c | `/status/feed.atom`, `status.static_export_path` written every minute, `iglu-admin status post`, the header dot and incident banner; freeze and kill switch set states when row 14 adds them (D-323) | §19.6 | done (#274) |
-| 28 | Privacy and retention tooling | §21.1 | in review (branch `feat/p1-21.1-privacy`, migration 00316, D-466 to D-471) |
-| 28a | Retention per data type in Settings → Privacy & records; one nightly purge job, batched, skipping legal holds, reporting counts; inactive viewers deleted and suspended people pseudonymised | §21.1 | in review (D-466) |
-| 28b | Subject access export: one zip of JSON and a readable summary, audited | §21.1 | in review (D-467; staging delivery [#314](https://github.com/mchrisgm/iglu-code/issues/314)) |
-| 28c | Erasure: blockers listed, suspend, igloos deleted, account deleted and data key destroyed, certificate in the audit log | §21.1 | in review (D-468) |
-| 28d | My data for each person: holdings, monitoring on their igloos, retention, locations, notice, self-download | §21.1 | in review (D-469) |
-| 28e | Personal data inventory `docs/privacy.md` generated from annotations; every table classified | §21.1 | in review (D-470) |
-| 28f | My data and Admin → Privacy screens, e2e at desktop and 360 px | §21.1 | in review |
-| 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | in review ([#325](https://github.com/mchrisgm/iglu-code/pull/325); approval thread, branch `feat/p1-29-onboarding-learning-search`, migrations 00119+, D-253+) |
+| 28 | Privacy and retention tooling | §21.1 | done ([#318](https://github.com/mchrisgm/iglu-code/pull/318)); branch `feat/p1-21.1-privacy`, migration 00316, D-466 to D-471 |
+| 28a | Retention per data type in Settings → Privacy & records; one nightly purge job, batched, skipping legal holds, reporting counts; inactive viewers deleted and suspended people pseudonymised | §21.1 | done ([#318](https://github.com/mchrisgm/iglu-code/pull/318)); D-466 |
+| 28b | Subject access export: one zip of JSON and a readable summary, audited | §21.1 | done ([#318](https://github.com/mchrisgm/iglu-code/pull/318)); D-467; staging delivery [#314](https://github.com/mchrisgm/iglu-code/issues/314) |
+| 28c | Erasure: blockers listed, suspend, igloos deleted, account deleted and data key destroyed, certificate in the audit log | §21.1 | done ([#318](https://github.com/mchrisgm/iglu-code/pull/318)); D-468 |
+| 28d | My data for each person: holdings, monitoring on their igloos, retention, locations, notice, self-download | §21.1 | done ([#318](https://github.com/mchrisgm/iglu-code/pull/318)); D-469 |
+| 28e | Personal data inventory `docs/privacy.md` generated from annotations; every table classified | §21.1 | done ([#318](https://github.com/mchrisgm/iglu-code/pull/318)); D-470 |
+| 28f | My data and Admin → Privacy screens, e2e at desktop and 360 px | §21.1 | done ([#318](https://github.com/mchrisgm/iglu-code/pull/318)) |
+| 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | done ([#325](https://github.com/mchrisgm/iglu-code/pull/325)); [#325](https://github.com/mchrisgm/iglu-code/pull/325); approval thread, branch `feat/p1-29-onboarding-learning-search`, migrations 00119+, D-253+ |
 | 29a | Tutorial catalogue: YAML format, the built-in library, CEL `requires`/`when` over entitlements, progress and quiz marking, `GET /api/tutorials` (D-253) | §29.3 | done |
 | 29b | Tutorial player (panel, spotlight, live events over the `activity` topic, quizzes, pause and resume, "Take me back"), the Learn page, step variables, `permissions` in expressions (D-254) | §29.3 | done |
 | 29c | Practice igloos (pool, no quota, network none, demo data only, 24-hour delete, Practice label, `practice-<user>-` site names) and the demo market-data database (D-255) | §29.3 | done |
@@ -679,10 +732,73 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 29h | Admin first-run setup wizard: eight steps, resumable, skippable but flagged, Iglu-checked where it can see (sign-ins, web zone DNS/TLS test, configuration, admins and approvers, template) and confirmed otherwise; "Setup: 6 of 8 done" card on admin pages; starter set as a signed import; demo data registration (D-265, mig 00126) | §29.3 | done |
 | 29i | In-workspace tutorials: VS Code walkthrough (terminal, git, iglu-data, sites, help) ticked by real actions; read-only `~/tutorials` notebooks and R Markdown written by the agent on each start; steps reported through the agent socket to `POST /internal/tutorial-events` (audited) and shown on Learn under "In your igloo" (D-266). Gap: Windows "Start here" shortcut is §12.18, P2 (#321) | §29.3 | done |
 | 29j | The `data-tour` check: every built-in tutorial's targets must be `data-tour` ids in the built web app (`internal/webui`, read from the embedded bundle; fails in CI when the app is not built) as well as in the source (`internal/learning`); closes the last gate of #1 (D-267) | §29.3, §33 | done |
-| 30 | The installable PWA | §29.4 | in review (D-509): manifest with icons from the igloo mark, a service worker that keeps only the app shell (never API answers), the offline page, the new-version toast, caches cleared on sign-out |
-| 31 | P1 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | |
+| 30 | The installable PWA | §29.4 | done ([#324](https://github.com/mchrisgm/iglu-code/pull/324)); D-509: manifest with icons from the igloo mark, a service worker that keeps only the app shell (never API answers), the offline page, the new-version toast, caches cleared on sign-out |
+| 31 | P1 close, part 1: `ponytail-audit`, ship checklist, fixes for the confirmed findings, tier summary | §31, §33 | done ([#374](https://github.com/mchrisgm/iglu-code/pull/374)); the audit was stopped early and the tier stays open, see "P1 tier summary" |
+| 32 | P1 close, part 2: the must-fix findings nobody double-checked ([#328](https://github.com/mchrisgm/iglu-code/issues/328) to [#348](https://github.com/mchrisgm/iglu-code/issues/348)) and the "Barrier side" label ([#327](https://github.com/mchrisgm/iglu-code/issues/327)): trace each, then fix it or close it with the reason | §31, §33 | not started |
+| 33 | P1 close, part 3: finish the audit ([#371](https://github.com/mchrisgm/iglu-code/issues/371)), then go through the should-fix ([#349](https://github.com/mchrisgm/iglu-code/issues/349) to [#356](https://github.com/mchrisgm/iglu-code/issues/356), [#372](https://github.com/mchrisgm/iglu-code/issues/372), [#373](https://github.com/mchrisgm/iglu-code/issues/373)) and spec-gap issues ([#357](https://github.com/mchrisgm/iglu-code/issues/357) to [#370](https://github.com/mchrisgm/iglu-code/issues/370)); close P1 in the tier summary | §31, §33 | not started |
 
 Admin UI for each feature lands in that feature's row.
+
+## P1 tier summary
+
+P1 (governed use) is built but not closed. Its 30 feature rows merged between 2026-12-18
+and 2026-12-21 in about 75 pull requests (#162 to #326). Each row's feature runs in mock mode
+(`make demo`), with the gaps the close found listed below:
+
+- **Network and packages:** `iglu-hostd` on each node, the egress proxy with per-igloo
+  allowlists and firewall rules, package registries and mirrors (§2, §7, §9).
+- **Secrets, credentials and data:** Key Vault and personal secrets, the credential
+  broker, data sources with access rules, requests and grants, network drives and
+  database connections (§8, §10, §12.10).
+- **Governance:** four-eyes change approval, policy history, access reviews,
+  configuration export and import, information barriers, pooled team quotas, capacity
+  and admission control (§5.8, §5.9, §12.9, §13).
+- **Operations:** placement, node drain and igloo backups; template versions, patching
+  and scanning; freeze, emergency stop and quarantine; download approval; privacy and
+  retention tools (§12.7, §15, §16, §21.1).
+- **Developer tools:** AI assistant control, secret scanning, projects and new
+  repositories with naming rules and starters, managed runtimes, workspace apps, the
+  VS Code extension and JupyterLab sidebar, firm code-quality hooks (§10.1, §12.11,
+  §12.12, §12.15, §12.20 to §12.22).
+- **Hosting and observability:** LAN hosting with web names, metrics and graphs, the
+  live operations console, the status page (§19, §24).
+- **People:** pre-provisioning by email, onboarding, tutorials with practice igloos,
+  global search, the installable app (§4.2, §29).
+- **Quality bar:** the close gate ran golangci-lint (with gosec) clean, 61 Go packages with
+  `-race`, 423 Vitest and 387 Playwright tests (axe scans, desktop and 360 px), the
+  editor client tests, govulncheck and npm audit with nothing found.
+
+How the close went so far (row 31, 2026-12-21):
+
+- **Audit.** `ponytail-audit` read 8 of 11 code areas and reported 89 findings; a second
+  reader checked four of the areas and refuted two findings. A pass of the P1 spec
+  sections against the code covered 14 of 18 parts and reported 266 gaps (9 large, 111
+  medium, 146 small), second-checked for three parts only. Both were stopped early to
+  save model usage, so the rest of the audit is an issue ([#371](https://github.com/mchrisgm/iglu-code/issues/371)).
+- **Fixed in the close.** The 13 findings a second reader or a failing test confirmed, each with a test (D-179):
+  invitations and merges that gave roles or crossed barriers unchecked; approvers
+  approving a role for their own group; barriers not checked for project collaborators,
+  hosted-site viewers and download approvers; runtime publish and block skipping change
+  approval; limits that never reached restricted data sources; requests that dropped
+  their rule's folders; hosting caps that failed open; audit events lost when the caller
+  hung up; download links spent on an instance without the files; and a new igloo
+  listing the backups of a deleted one. What those fixes left open is one issue
+  ([#372](https://github.com/mchrisgm/iglu-code/issues/372)). Two ship-checklist gaps were also fixed: the single large script,
+  and an environment variable missing from the README.
+- **Left open, each with an issue.** 20 must-fix findings nobody has double-checked,
+  and the rest of the backup finding
+  ([#328](https://github.com/mchrisgm/iglu-code/issues/328) to [#348](https://github.com/mchrisgm/iglu-code/issues/348)): the agent following links and pipes that the untrusted `dev` user
+  plants, igloo lifecycle and backup edges, admission and emergency-stop edges, and open
+  connections that outlive quarantine. The data source "Barrier side" field is a label
+  that blocks nothing ([#327](https://github.com/mchrisgm/iglu-code/issues/327)). Should-fix findings are grouped by area
+  ([#349](https://github.com/mchrisgm/iglu-code/issues/349) to [#356](https://github.com/mchrisgm/iglu-code/issues/356)) and the spec gaps by spec part ([#357](https://github.com/mchrisgm/iglu-code/issues/357) to [#370](https://github.com/mchrisgm/iglu-code/issues/370)).
+- **Ship checklist.** Passed for code quality, dependency audits, migrations (every one
+  has a Down), secrets and documentation. The web app was one 300 kB (gzip) script; pages
+  now load when first opened and the first script is 138 kB. Not checked: Core Web
+  Vitals, and anything against a real Entra tenant, GitHub or Proxmox (see Blockers).
+
+To close P1: rows 32 and 33. The audit report and the ship checklist are kept with the
+project's files (`audits/p1-audit.md`, `audits/p1-ship-checklist.md`).
 
 ## Tiers after P1
 
@@ -691,8 +807,20 @@ Admin UI for each feature lands in that feature's row.
 
 ## Known gaps
 
-- Agent hardening ([#320](https://github.com/mchrisgm/iglu-code/issues/320)): fixed on
-  `fix/agent-home-writes` (D-268), waiting for its PR to merge before the P1 close.
+- From the P1 close audit (2026-12-21, see "P1 tier summary"):
+  - Must-fix findings not yet double-checked, one issue each: the agent and node daemon
+    ([#328](https://github.com/mchrisgm/iglu-code/issues/328) to [#335](https://github.com/mchrisgm/iglu-code/issues/335)), hosting and workspace edges ([#336](https://github.com/mchrisgm/iglu-code/issues/336), [#337](https://github.com/mchrisgm/iglu-code/issues/337)), igloo lifecycle
+    and backups ([#338](https://github.com/mchrisgm/iglu-code/issues/338) to [#344](https://github.com/mchrisgm/iglu-code/issues/344)), operations and capacity ([#345](https://github.com/mchrisgm/iglu-code/issues/345) to [#348](https://github.com/mchrisgm/iglu-code/issues/348)).
+  - A data source's "Barrier side" is a label: nothing checks it against information
+    barriers yet ([#327](https://github.com/mchrisgm/iglu-code/issues/327)).
+  - Should-fix findings by area: [#349](https://github.com/mchrisgm/iglu-code/issues/349) to [#356](https://github.com/mchrisgm/iglu-code/issues/356).
+  - Spec gaps by spec part, 266 reported and mostly not double-checked: [#357](https://github.com/mchrisgm/iglu-code/issues/357) to [#370](https://github.com/mchrisgm/iglu-code/issues/370).
+  - What the close's own fixes left open (barrier checks when naming a site viewer or
+    listing a download to approve, roles reached through group links): [#372](https://github.com/mchrisgm/iglu-code/issues/372).
+  - The tutorial quiz browser test passes only once per database, so a second local
+    `make test` fails until `make db-down`; CI is not affected ([#373](https://github.com/mchrisgm/iglu-code/issues/373)).
+  - Audit areas not read or not double-checked: [#371](https://github.com/mchrisgm/iglu-code/issues/371). It also lists entries below
+    that name P1 rows since merged and may be out of date.
 
 - Privacy (§21.1): subject access exports download directly until the download staging
   store (row 15, #300) merges ([#314](https://github.com/mchrisgm/iglu-code/issues/314)).
@@ -708,8 +836,6 @@ Admin UI for each feature lands in that feature's row.
   and data source hosts in `no_proxy` (§8, row 6); egress set changes through change
   approval (§13.1, row 7); quarantine (§15). The cluster IPSets are kept by hand until
   then (D-162).
-- The four-eyes warning (only one person holds `changes.approve`, §4.1) comes with
-  change approval (§13.1, P1) (D-147).
 - Edit settings (D-148) is the owner's alone; admins change someone else's igloo
   through policies and overrides, which the reconciler applies.
 
@@ -726,12 +852,9 @@ Admin UI for each feature lands in that feature's row.
 - `scripts/build-template.sh` builds LXC templates (D-403); mise runtimes, the editor
   integrations, code-quality hooks, the credential helper and the `iglu-data` helpers
   join `deploy/template/provision.sh` with P1 rows 20, 22, 23, 5 and 6.
-- Agent tokens are not yet rotated on resume or revoked on quarantine; the agent has no
-  way to take a new control token yet, so both come with quarantine and agent updates
-  (§15, P1) (D-122, D-140).
 - Finish work (D-140) does not yet warn about running jobs (§23), export settings sync
   (§26) or record the save point's size for metering (§14); those come with their
-  features in P1. Transfer's warning comes with transfer.
+  features in P2. Transfer's warning comes with transfer.
 - Docker igloos get `nesting=1` but not `keyctl=1`, which Proxmox reserves for
   `root@pam`; it needs iglu-hostd ([#128](https://github.com/mchrisgm/iglu-code/issues/128), D-120).
 - Audit events are not written when the keyring cannot open a stored audit key
@@ -752,7 +875,7 @@ Admin UI for each feature lands in that feature's row.
 
 - Mock mode (D-023): `make demo-fresh` arrives with the setup wizard (§29.1, P1).
 
-- Sign-in (D-024): pre-provisioned users are P1 (§4.2). Step-up before linking an
+- Sign-in (D-024): step-up before linking an
   identity, an extra the spec does not ask for, is [#41](https://github.com/mchrisgm/iglu-code/issues/41).
 
 - Linking (D-032): the "Link Microsoft to
@@ -768,9 +891,8 @@ Admin UI for each feature lands in that feature's row.
   The Profile page shows a disabled account but has no "check again" button yet:
   signing in with that account, or unlinking and linking it, turns it back on.
 
-- Settings (D-067): changes apply at once; four-eyes settings go through a change
-  request once change approval exists (§13.1, P1). Changes are not in the audit log
-  until there is one (issue #59).
+- Settings (D-067): four-eyes settings go through a change request (row 7). The other
+  Roles & admins audit follow-ups are issue #59.
 
 - Settings screen (D-068): no per-category catalogue links or "Export this category"
   until the catalogues and configuration export (§13.4, P1) exist.
@@ -786,14 +908,11 @@ Admin UI for each feature lands in that feature's row.
   port preview for hosting (§24, P1).
 - Settings → System (D-070): listener addresses, TLS certificate paths and break-glass
   are not listed until the server reads them from its environment (rows 14, 18 and P1).
-- Settings (D-066): a setting's history comes with §13.2 (P1).
 
-- Roles (D-038): four-eyes approval of role and assignment changes needs change approval (§13.1),
-  which the spec places in P1; until then role changes will apply at once.
-  Effective permissions are read on every check and not cached per session (D-040).
+- Roles (D-038): Effective permissions are read on every check and not cached per session (D-040).
 
-- Directory attributes (D-037): stored but unused until metering (§14) and download
-  approval (§16). Reading the manager with only `User.Read` is untested against a
+- Directory attributes (D-037): the manager routes download approvals (§16); the cost
+  centre waits for metering (§14, P2). Reading the manager with only `User.Read` is untested against a
   real tenant: Graph documents `User.Read.All`; a refusal leaves people without a
   manager and does not stop sign-in.
 

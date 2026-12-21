@@ -139,3 +139,40 @@ func TestTheBackupWindowSpreadsJobsAcrossItsHours(t *testing.T) {
 		t.Error("no retention keeps the newest")
 	}
 }
+
+// Proxmox keeps a deleted container's backups under its number, and Iglu
+// gives a freed number to the next igloo: its owner must not see or restore
+// what the last owner left there.
+func TestANewIglooOnAReusedNumberHasNoneOfTheOldBackups(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Entitlements = ents{"backup.schedule": `"daily"`}
+	f.Settings = settingsMap{"backup.window": "01:00-03:00", "backup.storage": "pbs"}
+	old := f.built(t, &dialled{})
+	vmid := f.vmidOf(t, old)
+	if err := f.SyncBackupJobs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ig, _ := f.Get(ctx, old.String())
+	left, err := f.Backups(ctx, ig)
+	if err != nil || len(left) != 1 {
+		t.Fatalf("the old igloo's backups %+v, %v", left, err)
+	}
+	if _, err := f.Delete(ctx, old.String(), audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+
+	fresh := f.igloo(t, "fresh", "running", vmid, 0)
+	if _, err := f.pool.Exec(ctx, "UPDATE igloos SET node = $1 WHERE id = $2", ig.Node, fresh); err != nil {
+		t.Fatal(err)
+	}
+	ig, _ = f.Get(ctx, fresh.String())
+	if got, err := f.Backups(ctx, ig); err != nil || len(got) != 0 {
+		t.Errorf("the new igloo lists %+v, %v", got, err)
+	}
+	var refused *Refusal
+	if _, err := f.BackupLosses(ctx, ig, left[0].Volid); !errors.As(err, &refused) || refused.Code != "no_backup" {
+		t.Errorf("the last owner's backup on the new igloo = %v", err)
+	}
+}

@@ -77,10 +77,18 @@ func (s *Service) approvers(ctx context.Context, requester string, rules Rules, 
 	seen := map[pgtype.UUID]bool{}
 	out := people[:0]
 	for _, p := range people {
-		if !seen[p] {
-			seen[p] = true
-			out = append(out, p)
+		if seen[p] {
+			continue
 		}
+		seen[p] = true
+		if s.Across != nil {
+			if across, err := s.Across(ctx, requester, p.String()); err != nil {
+				return nil, fmt.Errorf("downloads: approver barriers: %w", err)
+			} else if across {
+				continue // a request is never routed across an information barrier (§5.9)
+			}
+		}
+		out = append(out, p)
 	}
 	return out, nil
 }

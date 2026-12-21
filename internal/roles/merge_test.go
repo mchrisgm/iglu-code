@@ -84,7 +84,7 @@ func TestMergeRefusesWhatWouldLoseSomething(t *testing.T) {
 	ctx := context.Background()
 	for _, name := range []string{
 		"the same user", "two Microsoft accounts", "an override on each", "merging yourself away",
-		"someone already merged", "into someone merged", "the break-glass account", "somebody who is not there",
+		"merging someone into yourself", "someone already merged", "into someone merged", "the break-glass account", "somebody who is not there",
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newAuthFixture(t)
@@ -103,6 +103,8 @@ func TestMergeRefusesWhatWouldLoseSomething(t *testing.T) {
 				}
 			case "merging yourself away":
 				actor = from
+			case "merging someone into yourself":
+				actor = into
 			case "someone already merged":
 				exec(t, f.pool, "UPDATE users SET status = 'suspended', suspended_reason = 'merged', merged_into = $2 WHERE id = $1", from, admin)
 			case "into someone merged":
