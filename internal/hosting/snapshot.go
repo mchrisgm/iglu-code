@@ -206,16 +206,71 @@ func blobContext(site pgtype.UUID, sum []byte) []byte {
 	return append(append([]byte("iglu-site-blob:"), site.Bytes[:]...), sum...)
 }
 
-// snapshots caches the live manifest of each snapshot site.
+// largeFile and up is read and decrypted at most len(largeLoads) at a time.
+const largeFile = 8 << 20
+
+var largeLoads = make(chan struct{}, 2)
+
+// snapshots caches the live manifest of each snapshot site, and holds the
+// files being served now.
 type snapshots struct {
 	mu   sync.Mutex
 	byID map[[16]byte]snapshotFiles
+	open map[string]*sharedBody // by site and content
+}
+
+// sharedBody is one file's content in memory, for every request serving it.
+type sharedBody struct {
+	once  sync.Once
+	data  []byte
+	err   error
+	users int
+}
+
+// body returns a file's content, loading it only if no request is serving it
+// now. Call release once the response is written.
+func (c *snapshots) body(key string, large bool, load func() ([]byte, error)) (data []byte, release func(), err error) {
+	c.mu.Lock()
+	b := c.open[key]
+	if b == nil {
+		if c.open == nil {
+			c.open = map[string]*sharedBody{}
+		}
+		b = &sharedBody{}
+		c.open[key] = b
+	}
+	b.users++
+	c.mu.Unlock()
+	b.once.Do(func() {
+		if large {
+			largeLoads <- struct{}{}
+			defer func() { <-largeLoads }()
+		}
+		b.data, b.err = load()
+	})
+	return b.data, func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if b.users--; b.users == 0 {
+			delete(c.open, key)
+		}
+	}, b.err
+}
+
+// has says whether an If-None-Match header names etag (RFC 9110 §13.1.2).
+func has(ifNoneMatch, etag string) bool {
+	for _, t := range strings.Split(ifNoneMatch, ",") {
+		if t = strings.TrimSpace(t); t == "*" || strings.TrimPrefix(t, "W/") == etag {
+			return true
+		}
+	}
+	return false
 }
 
 type snapshotFiles struct {
 	version int32
 	at      time.Time
-	files   map[string]string // path to SHA-256
+	files   map[string]manifestEntry // by path
 }
 
 // held are the sites with a cached file list.
@@ -266,18 +321,30 @@ func (s *Service) Snapshot(site store.Site) http.Handler {
 			render(w, http.StatusNotFound, pageNotFound, map[string]string{"Name": site.Name})
 			return
 		}
-		sum := files.files[served]
-		raw, _ := hex.DecodeString(sum)
-		sealed, err := store.New(s.pool).SiteBlob(r.Context(), store.SiteBlobParams{SiteID: site.ID, Sha256: raw})
-		var body []byte
-		if err == nil {
-			body, err = s.Keys.Open(sealed, blobContext(site.ID, raw))
+		entry := files.files[served]
+		etag := `"` + entry.SHA256 + `"`
+		w.Header().Set("ETag", etag)
+		// The manifest is enough to answer a browser that has the file.
+		if has(r.Header.Get("If-None-Match"), etag) {
+			w.WriteHeader(http.StatusNotModified)
+			return
 		}
+		raw, _ := hex.DecodeString(entry.SHA256)
+		// Others may wait on this load, so it outlives the request that began it.
+		ctx := context.WithoutCancel(r.Context())
+		body, release, err := s.snaps.body(string(site.ID.Bytes[:])+string(raw), entry.Size >= largeFile, func() ([]byte, error) {
+			sealed, err := store.New(s.pool).SiteBlob(ctx, store.SiteBlobParams{SiteID: site.ID, Sha256: raw})
+			if err != nil {
+				return nil, err
+			}
+			return s.Keys.Open(sealed, blobContext(site.ID, raw))
+		})
+		defer release()
 		if err != nil {
+			w.Header().Del("ETag")
 			render(w, http.StatusBadGateway, pageDown, map[string]string{"Name": site.Name})
 			return
 		}
-		w.Header().Set("ETag", `"`+sum+`"`)
 		http.ServeContent(w, r, path.Base(served), files.at, bytes.NewReader(body))
 	})
 }
@@ -295,9 +362,9 @@ func (s *Service) manifest(ctx context.Context, site store.Site) (snapshotFiles,
 	}
 	var entries []manifestEntry
 	_ = json.Unmarshal(v.Manifest, &entries) // written by store
-	got = snapshotFiles{version: v.Number, at: v.CreatedAt.Time, files: make(map[string]string, len(entries))}
+	got = snapshotFiles{version: v.Number, at: v.CreatedAt.Time, files: make(map[string]manifestEntry, len(entries))}
 	for _, e := range entries {
-		got.files[e.Path] = e.SHA256
+		got.files[e.Path] = e
 	}
 	s.snaps.mu.Lock()
 	if s.snaps.byID == nil {

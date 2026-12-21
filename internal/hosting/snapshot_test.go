@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -109,6 +111,23 @@ func TestAPublishedSnapshotIsServedFromSiteStorage(t *testing.T) {
 	if _, err := f.svc.Rollback(ctx, alice, id, 9); code(err) != "version" {
 		t.Errorf("an unknown version: %v", err)
 	}
+	// A browser that already has the file costs no read of it: it is answered
+	// with the stored file gone.
+	w := httptest.NewRecorder()
+	f.svc.Snapshot(row).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://ops-docs.apps.firm.internal/", nil))
+	etag := w.Header().Get("ETag")
+	if _, err := f.pool.Exec(ctx, `DELETE FROM site_blobs WHERE site_id = $1`, site.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, have := range []string{etag, `"other", W/` + etag} {
+		r := httptest.NewRequest(http.MethodGet, "https://ops-docs.apps.firm.internal/", nil)
+		r.Header.Set("If-None-Match", have)
+		w = httptest.NewRecorder()
+		f.svc.Snapshot(row).ServeHTTP(w, r)
+		if w.Code != http.StatusNotModified || w.Header().Get("ETag") != etag || w.Body.Len() != 0 {
+			t.Errorf("If-None-Match %s: %d %q", have, w.Code, w.Header().Get("ETag"))
+		}
+	}
 	if err := f.svc.Revoke(ctx, alice, id, "done"); err != nil {
 		t.Fatal(err)
 	}
@@ -126,4 +145,40 @@ func mustSite(t *testing.T, f *fixture, id string) store.Site {
 		t.Fatal(err)
 	}
 	return s.Site
+}
+
+// Requests for one large file at the same time hold one copy of it.
+func TestRequestsForOneFileShareItsCopy(t *testing.T) {
+	var c snapshots
+	var loads atomic.Int32
+	going := make(chan struct{})
+	load := func() ([]byte, error) {
+		loads.Add(1)
+		<-going
+		return []byte("big"), nil
+	}
+	got := make(chan func(), 3)
+	for range 3 {
+		go func() {
+			body, release, err := c.body("site/sum", true, load)
+			if err != nil || string(body) != "big" {
+				t.Errorf("%q %v", body, err)
+			}
+			got <- release
+		}()
+	}
+	for joined := 0; joined < 3; time.Sleep(time.Millisecond) {
+		c.mu.Lock()
+		if b := c.open["site/sum"]; b != nil {
+			joined = b.users
+		}
+		c.mu.Unlock()
+	}
+	close(going)
+	for range 3 {
+		(<-got)()
+	}
+	if n := loads.Load(); n != 1 || len(c.open) != 0 {
+		t.Errorf("%d loads, %d copies still held", n, len(c.open))
+	}
 }

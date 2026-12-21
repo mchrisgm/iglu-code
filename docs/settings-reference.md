@@ -2423,7 +2423,7 @@ Largest snapshot. The most a published snapshot may hold, in megabytes. A snapsh
 
 | | |
 |---|---|
-| Type | int, min 1, max 10240, in MB |
+| Type | int, min 1, max 1000, in MB |
 | Default | `100` |
 | Subcategory | Sites |
 | Scopes | global |
