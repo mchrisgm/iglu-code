@@ -56,6 +56,10 @@ SELECT * FROM site_names WHERE name = @name;
 -- name: DeleteSiteName :execrows
 DELETE FROM site_names WHERE name = @name;
 
+-- name: DeleteSiteRedirect :exec
+-- A name taken into use stops redirecting. An admin's reservation stays.
+DELETE FROM site_names WHERE name = @name AND kind = 'redirect';
+
 -- name: DeleteEndedSiteNames :exec
 -- Redirects and cooldowns past their end free the name.
 DELETE FROM site_names WHERE kind <> 'reserved' AND until <= @now;
@@ -64,7 +68,9 @@ DELETE FROM site_names WHERE kind <> 'reserved' AND until <= @now;
 INSERT INTO site_names (name, kind, site_id, owner_group, reason, created_by, until)
 VALUES (@name, @kind, @site_id, @owner_group, @reason, @created_by, @until)
 ON CONFLICT (name) DO UPDATE SET kind = EXCLUDED.kind, site_id = EXCLUDED.site_id, owner_group = EXCLUDED.owner_group,
-    reason = EXCLUDED.reason, created_by = EXCLUDED.created_by, until = EXCLUDED.until, created_at = now();
+    reason = EXCLUDED.reason, created_by = EXCLUDED.created_by, until = EXCLUDED.until, created_at = now()
+-- A site's redirect or cooldown never replaces an admin's reservation.
+WHERE site_names.kind <> 'reserved' OR EXCLUDED.kind = 'reserved';
 
 -- name: ListSiteNames :many
 SELECT n.*, g.name AS group_name FROM site_names n LEFT JOIN groups g ON g.id = n.owner_group

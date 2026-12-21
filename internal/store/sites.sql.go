@@ -230,6 +230,16 @@ func (q *Queries) DeleteSiteName(ctx context.Context, name string) (int64, error
 	return result.RowsAffected(), nil
 }
 
+const deleteSiteRedirect = `-- name: DeleteSiteRedirect :exec
+DELETE FROM site_names WHERE name = $1 AND kind = 'redirect'
+`
+
+// A name taken into use stops redirecting. An admin's reservation stays.
+func (q *Queries) DeleteSiteRedirect(ctx context.Context, name string) error {
+	_, err := q.db.Exec(ctx, deleteSiteRedirect, name)
+	return err
+}
+
 const endSite = `-- name: EndSite :one
 UPDATE sites SET state = $1, state_reason = $2, ended_at = now(), updated_at = now()
 WHERE id = $3 AND ended_at IS NULL
@@ -625,6 +635,7 @@ INSERT INTO site_names (name, kind, site_id, owner_group, reason, created_by, un
 VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (name) DO UPDATE SET kind = EXCLUDED.kind, site_id = EXCLUDED.site_id, owner_group = EXCLUDED.owner_group,
     reason = EXCLUDED.reason, created_by = EXCLUDED.created_by, until = EXCLUDED.until, created_at = now()
+WHERE site_names.kind <> 'reserved' OR EXCLUDED.kind = 'reserved'
 `
 
 type PutSiteNameParams struct {
@@ -637,6 +648,7 @@ type PutSiteNameParams struct {
 	Until      pgtype.Timestamptz
 }
 
+// A site's redirect or cooldown never replaces an admin's reservation.
 func (q *Queries) PutSiteName(ctx context.Context, arg PutSiteNameParams) error {
 	_, err := q.db.Exec(ctx, putSiteName,
 		arg.Name,

@@ -229,6 +229,33 @@ func TestATeamsReservedName(t *testing.T) {
 	if n, _ := f.svc.CheckName(ctx, f.owner, "", "quant-tools"); !n.Available {
 		t.Errorf("the team's own: %s", n.Problem)
 	}
+	// Using the name, leaving it and ending the site keep the reservation.
+	reserved := func(after string) {
+		t.Helper()
+		var kind string
+		var group pgtype.UUID
+		if err := f.pool.QueryRow(ctx, `SELECT kind, owner_group FROM site_names WHERE name = 'quant-tools'`).Scan(&kind, &group); err != nil ||
+			kind != "reserved" || group.String() != quant {
+			t.Fatalf("after %s the reservation is %q for %q: %v", after, kind, group.String(), err)
+		}
+	}
+	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "quant-tools", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reserved("creating the site")
+	if _, err := f.svc.Update(ctx, alice, site.ID.String(), Draft{Name: "elsewhere", Port: 8501}); err != nil {
+		t.Fatal(err)
+	}
+	reserved("renaming away")
+	if _, err := f.svc.Update(ctx, alice, site.ID.String(), Draft{Name: "quant-tools", Port: 8501}); err != nil {
+		t.Fatal(err)
+	}
+	reserved("renaming back")
+	if err := f.svc.Revoke(ctx, alice, site.ID.String(), "done"); err != nil {
+		t.Fatal(err)
+	}
+	reserved("ending the site")
 }
 
 func TestAViewerAcrossABarrierFromTheOwnerMayNotView(t *testing.T) {

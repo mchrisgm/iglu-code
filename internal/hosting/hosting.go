@@ -227,7 +227,7 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, iglooID pgtype.UUI
 		if err != nil {
 			return err
 		}
-		if _, err := q.DeleteSiteName(ctx, created.Name); err != nil { // a redirect of this owner's that gave way
+		if err := q.DeleteSiteRedirect(ctx, created.Name); err != nil { // a redirect of this owner's that gave way
 			return err
 		}
 		out = s.view(created, l.MaxExposure)
@@ -282,7 +282,7 @@ func (s *Service) Update(ctx context.Context, by audit.Actor, id string, d Draft
 				Reason: "renamed to " + updated.Name, Until: at(s.Now().AddDate(0, 0, days))}); err != nil {
 				return err
 			}
-			if _, err := q.DeleteSiteName(ctx, updated.Name); err != nil {
+			if err := q.DeleteSiteRedirect(ctx, updated.Name); err != nil {
 				return err
 			}
 		}
