@@ -6857,3 +6857,17 @@ Slice 9g.
   the report. The report groups by the owner's groups at the time it is read (like the
   runtime report) and is limited to the owners the caller's `igloos.read_all` reaches.
 - Profile ids `new` and `report` are refused: they are the admin pages' own addresses.
+
+## D-449: The firm's secret-scanning rules are a global setting (§12.12)
+
+- The spec asks for an admin-editable custom ruleset pushed with config. It is the global
+  setting `hygiene.secret_rules` (Security & monitoring, four-eyes like the rest of that
+  category): a list of rules, each with an id, a description, a Go regular expression
+  (validated as one; gitleaks uses Go's regexp) and optional keywords. A structured list
+  is validated field by field, where a raw TOML text box would not be.
+- Iglu turns it into a gitleaks config with `[extend] useDefault = true`, so the firm's
+  rules add to gitleaks' built-in ones. Strings are written as JSON strings, whose escapes
+  are valid TOML basic-string escapes. Verified with gitleaks 8.30.1: a generated config
+  with a firm rule finds both the firm rule and a built-in AWS key in staged changes, and
+  the JSON report (with `--redact`) carries the rule id, file and line, with the secret
+  replaced by REDACTED.
