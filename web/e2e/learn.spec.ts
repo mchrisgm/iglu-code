@@ -41,9 +41,11 @@ test('a person takes the welcome tour from the learning centre', async ({ page }
   await page.getByRole('button', { name: /Resume “Welcome tour”/ }).click()
   await expect(panel.getByRole('heading', { name: 'Your dashboard' })).toBeVisible()
 
-  // The place survives a reload.
+  // The place survives a reload, once the server has it.
+  const saved = page.waitForResponse((r) => r.url().includes('/progress') && r.request().method() === 'PUT' && r.request().postDataJSON()?.step > 0)
   await panel.getByRole('button', { name: 'Next' }).click()
   await expect(panel.getByRole('heading', { name: 'Make a new igloo' })).toBeVisible()
+  expect((await saved).ok()).toBe(true)
   await page.reload()
   await expect(panel.getByRole('heading', { name: 'Make a new igloo' })).toBeVisible()
 
