@@ -47,9 +47,9 @@ func (s *Service) parking(why string) *action {
 			if err := s.task(ctx, func() (string, error) {
 				return s.pve.Snapshot(ctx, ig.Node, int(ig.Vmid.Int32), name, "Saved by Iglu: "+why)
 			}); err != nil {
-				return fmt.Errorf("the autosave was not taken: %w", err)
+				return intact("stopped", fmt.Errorf("the autosave was not taken: %w", err))
 			}
-			return s.pruneAutosaves(ctx, ig)
+			return intact("stopped", s.pruneAutosaves(ctx, ig))
 		},
 	}
 }
@@ -68,9 +68,9 @@ func (s *Service) Autosave(ctx context.Context, id string) (Igloo, error) {
 			if err := s.task(ctx, func() (string, error) {
 				return s.pve.Snapshot(ctx, ig.Node, int(ig.Vmid.Int32), name, "Autosaved by Iglu")
 			}); err != nil {
-				return fmt.Errorf("the autosave was not taken: %w", err)
+				return intact("running", fmt.Errorf("the autosave was not taken: %w", err))
 			}
-			return s.pruneAutosaves(ctx, ig)
+			return intact("running", s.pruneAutosaves(ctx, ig))
 		},
 	})
 }

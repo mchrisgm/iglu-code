@@ -93,6 +93,21 @@ type action struct {
 	started bool
 }
 
+// harmless is a failure that did the igloo no damage: it is left in status,
+// not in error, so its owner can go on using it.
+type harmless struct {
+	status string
+	error
+}
+
+// intact marks err, if there is one, as harmless.
+func intact(status string, err error) error {
+	if err == nil {
+		return nil
+	}
+	return harmless{status, err}
+}
+
 // Start starts a stopped or saved igloo's container and waits for its agent (spec
 // §12.6). by says who asked, for the audit record.
 func (s *Service) Start(ctx context.Context, id string, by audit.Event) (Igloo, error) {
@@ -104,13 +119,39 @@ func (s *Service) Start(ctx context.Context, id string, by audit.Event) (Igloo, 
 }
 
 // Stop flushes a running igloo's disks and shuts its container down, forced
-// after ShutdownGrace (spec §12.6).
+// after ShutdownGrace (spec §12.6). On an igloo in error it is the Retry of
+// spec §12.2: whatever still runs is shut down and the igloo can start again.
 func (s *Service) Stop(ctx context.Context, id string, by audit.Event) (Igloo, error) {
 	return s.act(ctx, id, by, &action{
-		name: "stop", from: []string{"running"}, to: "stopping", detail: "Shutting down", done: "stopped",
-		already: []string{"stopping", "stopped"},
-		work:    func(ctx context.Context, ig Igloo, _ string) error { return s.stopWork(ctx, ig) },
+		name: "stop", from: []string{"running", "error"}, to: "stopping", detail: "Shutting down", done: "stopped",
+		already: []string{"stopping", "stopped"}, check: s.retryable,
+		work: func(ctx context.Context, ig Igloo, was string) error {
+			if was == "error" {
+				return s.stopIfRunning(ctx, ig)
+			}
+			return s.stopWork(ctx, ig)
+		},
 	})
+}
+
+// retryable refuses to bring back an igloo in error that must not start: one
+// under review, or one whose build never reached the base save point and so
+// may have no firewall yet.
+func (s *Service) retryable(ctx context.Context, ig Igloo) error {
+	if ig.Status != "error" {
+		return nil
+	}
+	if string(ig.QuarantineJson) != "{}" {
+		return &Refusal{"kept", "This igloo is under review by IT."}
+	}
+	points, err := s.SavePoints(ctx, ig)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(points, func(p SavePoint) bool { return p.Name == BaseSnapshot }) {
+		return &Refusal{"never_built", "This igloo never finished building, so it can only be deleted."}
+	}
+	return nil
 }
 
 func (s *Service) startWork(ctx context.Context, ig Igloo) error {
@@ -336,7 +377,8 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 	return ig, nil
 }
 
-// finish does an action's work and moves the igloo on, or puts it in error.
+// finish does an action's work and moves the igloo on. A harmless failure
+// leaves the igloo usable; any other puts it in error.
 // It outlives the request (ctx is detached from it); a crash part way leaves
 // the igloo in its transitional status for recovery (StuckAfter) to find.
 func (s *Service) finish(ctx context.Context, ig Igloo, was string, a *action) {
@@ -365,10 +407,21 @@ func (s *Service) finish(ctx context.Context, ig Igloo, was string, a *action) {
 	}
 	reason := err.Error()
 	slog.Error("an igloo action failed", "event", "igloo.action_failed", "igloo_id", ig.ID.String(), "action", a.name, "error", reason)
-	n, dbErr := q.MarkIglooError(ctx, store.MarkIglooErrorParams{ID: ig.ID, Error: reason, ExpectedStatus: a.to})
+	var h harmless
+	var n int64
+	var dbErr error
+	if errors.As(err, &h) {
+		n, dbErr = q.MoveIglooStatus(ctx, store.MoveIglooStatusParams{ID: ig.ID, Status: h.status, ExpectedStatus: a.to})
+	} else {
+		n, dbErr = q.MarkIglooError(ctx, store.MarkIglooErrorParams{ID: ig.ID, Error: reason, ExpectedStatus: a.to})
+	}
 	if dbErr == nil && n > 0 {
 		dbErr = event(ctx, q, ig.ID, "action.failed", map[string]any{"action": a.name, "error": reason})
-		s.broke(ctx, ig.ID, reason)
+		if h.status == "" {
+			s.broke(ctx, ig.ID, reason)
+		} else {
+			s.unharmed(ctx, ig.ID, h.status, reason)
+		}
 	}
 	if dbErr != nil {
 		slog.Error("the failed action was not recorded; recovery will catch it", "event", "igloo.action_record_failed", "igloo_id", ig.ID.String(), "error", dbErr.Error())

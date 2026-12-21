@@ -119,12 +119,13 @@ func (s *Service) UpgradeRuntime(ctx context.Context, id, lang, version string, 
 			if err := s.task(ctx, func() (string, error) {
 				return s.pve.Snapshot(ctx, ig.Node, int(ig.Vmid.Int32), name, fmt.Sprintf("Saved by Iglu before upgrading %s %s to %s", lang, from, version))
 			}); err != nil {
-				return fmt.Errorf("the save point before the upgrade was not taken: %w", err)
+				return intact("running", fmt.Errorf("the save point before the upgrade was not taken: %w", err))
 			}
 			if err := s.pruneAutosaves(ctx, ig); err != nil {
-				return err
+				return intact("running", err)
 			}
-			return s.installDefault(ctx, ig, lang, version, "user")
+			// The old version stays installed, so a failure here harms nothing.
+			return intact("running", s.installDefault(ctx, ig, lang, version, "user"))
 		},
 	})
 }
