@@ -1,12 +1,14 @@
 -- name: UpsertCapacityNode :exec
 -- A node's size as the capacity sampler read it (spec §12.9), its storages
 -- and, when online, that it was seen (spec §15.3).
-INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, storage_ids, last_seen)
+INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, storage_ids,
+    shared_storage_ids, template_vmids, last_seen)
 VALUES (@node, @online, @cores, @memory_mb, @storage_gb, @storage_used_gb, @sampled_at, @storage_ids::text[],
-    CASE WHEN @online::boolean THEN @sampled_at::timestamptz END)
+    @shared_storage_ids::text[], @template_vmids::int[], CASE WHEN @online::boolean THEN @sampled_at::timestamptz END)
 ON CONFLICT (node) DO UPDATE SET online = excluded.online, cores = excluded.cores, memory_mb = excluded.memory_mb,
     storage_gb = excluded.storage_gb, storage_used_gb = excluded.storage_used_gb, sampled_at = excluded.sampled_at,
-    storage_ids = excluded.storage_ids, last_seen = coalesce(excluded.last_seen, capacity_nodes.last_seen);
+    storage_ids = excluded.storage_ids, shared_storage_ids = excluded.shared_storage_ids,
+    template_vmids = excluded.template_vmids, last_seen = coalesce(excluded.last_seen, capacity_nodes.last_seen);
 
 -- name: DeleteCapacityNodesBefore :exec
 -- Nodes the cluster no longer lists.
@@ -138,3 +140,21 @@ GROUP BY n.node ORDER BY n.node;
 -- What an admin sets on a node (spec §15.3): its labels and GPU count.
 UPDATE capacity_nodes SET labels = @labels::text[], gpus = @gpus WHERE node = @node
 RETURNING node;
+
+-- name: NodeCommitments :many
+-- What running igloos have taken of each node, and how many of @owner's
+-- igloos each holds, for placement (spec §15.3).
+SELECT node,
+       coalesce(sum((settings_json->>'igloos.cores')::int) FILTER (WHERE running), 0)::int AS cores,
+       coalesce(sum((settings_json->>'igloos.memory_mb')::bigint) FILTER (WHERE running), 0)::bigint AS memory_mb,
+       coalesce(sum((gpu_json->>'count')::int) FILTER (WHERE running), 0)::int AS gpus,
+       (count(*) FILTER (WHERE owner_id = @owner))::int AS mine
+FROM (SELECT node, settings_json, gpu_json, owner_id,
+             status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') AS running
+      FROM igloos WHERE node <> '' AND status NOT IN ('archived', 'deleting')) i
+GROUP BY node;
+
+-- name: TemplatePlacement :one
+-- The labels a node needs for igloos of this template version, and its
+-- container, for placement (spec §15.3).
+SELECT node_labels, vmid FROM templates WHERE id = @id AND version = @version;

@@ -81,6 +81,8 @@ type API interface {
 	Backups(ctx context.Context, node, storage string, vmid int) ([]Backup, error)
 	// Restore restores a container backup, a task.
 	Restore(ctx context.Context, req RestoreRequest) (string, error)
+	// Migrate moves a container to another node; it returns the task.
+	Migrate(ctx context.Context, req MigrateRequest) (string, error)
 }
 
 // Timeframes are the RRDData timeframes Iglu asks for (spec §19.3).
@@ -169,6 +171,19 @@ type Resource struct {
 	DiskRead  int64   `json:"diskread,omitempty"`
 	DiskWrite int64   `json:"diskwrite,omitempty"`
 	Uptime    int64   `json:"uptime,omitempty"`
+	// Template marks a guest that is a template; Shared a storage every
+	// node reaches (spec §15.3, placement).
+	Template Flag `json:"template,omitempty"`
+	Shared   Flag `json:"shared,omitempty"`
+}
+
+// Flag is a Proxmox boolean, which the API sends as 0 or 1 (or true or false).
+type Flag bool
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (b *Flag) UnmarshalJSON(raw []byte) error {
+	*b = string(raw) == "1" || string(raw) == "true"
+	return nil
 }
 
 // CloneRequest is a full clone of a template into a pool.
@@ -181,6 +196,18 @@ type CloneRequest struct {
 	// Storage is the target storage; empty keeps the template's.
 	Storage     string
 	Description string
+}
+
+// MigrateRequest moves a container to another node (pct migrate, spec
+// §15.3). A running container needs Restart: it is shut down, moved and
+// started again; LXC has no live migration.
+type MigrateRequest struct {
+	Node    string
+	VMID    int
+	Target  string
+	Restart bool
+	// Timeout is how long the restart waits for the container to shut down.
+	Timeout time.Duration
 }
 
 // Kind says what went wrong, so callers can act without reading messages.
@@ -317,6 +344,18 @@ func (c *Client) Clone(ctx context.Context, req CloneRequest) (string, error) {
 		}
 	}
 	return c.task(ctx, http.MethodPost, lxc(req.Node, req.Template)+"/clone", form)
+}
+
+// Migrate implements API: POST /nodes/{node}/lxc/{vmid}/migrate.
+func (c *Client) Migrate(ctx context.Context, req MigrateRequest) (string, error) {
+	form := url.Values{"target": {req.Target}}
+	if req.Restart {
+		form.Set("restart", "1")
+		if req.Timeout > 0 {
+			form.Set("timeout", strconv.Itoa(int(req.Timeout.Seconds())))
+		}
+	}
+	return c.task(ctx, http.MethodPost, lxc(req.Node, req.VMID)+"/migrate", form)
 }
 
 // Configure implements API.

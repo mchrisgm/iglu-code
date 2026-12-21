@@ -43,6 +43,10 @@ the machine ID, turns the container into a template and adds it to
 enrolment key and the `iglu-admin template register` command to run on the Iglu host
 with the manifest folder. The key is printed once and not kept on the node.
 
+A template whose igloos need particular hardware names the node labels they need with
+`--node-labels`, such as `--node-labels gpu`. Placement then puts them only on nodes an
+admin has given those labels in Admin → [Cluster](cluster.md#placement).
+
 Downloads are pinned to a version and SHA-256 at the top of `provision.sh`: code-server,
 gitleaks, mise, uv, ttyd, RStudio Server and the Oracle Instant Client. Debian and Microsoft packages are
 checked by apt against their repositories' signing keys. To move to a newer version,

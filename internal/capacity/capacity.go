@@ -44,11 +44,24 @@ func (s *Service) Sample(ctx context.Context, read Resources, storage string, no
 	if err != nil {
 		return fmt.Errorf("capacity: storage: %w", err)
 	}
+	guests, err := read(ctx, "vm")
+	if err != nil {
+		return fmt.Errorf("capacity: guests: %w", err)
+	}
+	templates := map[string][]int32{}
+	for _, g := range guests {
+		if g.Template {
+			templates[g.Node] = append(templates[g.Node], int32(g.VMID)) // #nosec G115 -- Proxmox ids are below 1e9
+		}
+	}
 	type disk struct{ size, used int64 }
 	disks := map[string]disk{}
-	ids := map[string][]string{} // each node's storages, for placement (spec §15.3)
+	ids, shared := map[string][]string{}, map[string][]string{} // each node's storages, for placement (spec §15.3)
 	for _, st := range stores {
 		ids[st.Node] = append(ids[st.Node], st.Storage)
+		if st.Shared {
+			shared[st.Node] = append(shared[st.Node], st.Storage)
+		}
 		if st.Storage == storage {
 			disks[st.Node] = disk{st.MaxDisk / gib, st.Disk / gib}
 		}
@@ -62,7 +75,8 @@ func (s *Service) Sample(ctx context.Context, read Resources, storage string, no
 			d := disks[n.Node]
 			if err := q.UpsertCapacityNode(ctx, store.UpsertCapacityNodeParams{Node: n.Node, Online: online,
 				Cores: int32(n.MaxCPU), MemoryMb: n.MaxMem >> 20, StorageGb: d.size, StorageUsedGb: d.used, SampledAt: at,
-				StorageIds: append([]string{}, ids[n.Node]...)}); err != nil {
+				StorageIds: append([]string{}, ids[n.Node]...), SharedStorageIds: append([]string{}, shared[n.Node]...),
+				TemplateVmids: append([]int32{}, templates[n.Node]...)}); err != nil {
 				return err
 			}
 			if !online {

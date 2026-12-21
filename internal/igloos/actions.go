@@ -259,7 +259,11 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if a.done == "running" { // starting or resuming takes from the team's pools and the cluster
-			wt, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, needOf(ig.SettingsJson, ig.GpuJson, false))
+			size := needOf(ig.SettingsJson, ig.GpuJson, false)
+			if size.spot, err = spotOf(ctx, q, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
+				return err
+			}
+			wt, at, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, size)
 			if err != nil {
 				return err
 			}
@@ -278,6 +282,12 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 			}
 			if err := q.ClearIglooWait(ctx, ig.ID); err != nil {
 				return err
+			}
+			if err := placed(ctx, q, ig.ID, at, false); err != nil {
+				return err
+			}
+			if at.node != "" && at.node != ig.Node && ig.Vmid.Valid {
+				a.work = s.movingFirst(at.node, a.work)
 			}
 		}
 		moved, err := q.BeginIglooAction(ctx, store.BeginIglooActionParams{ID: ig.ID, Status: a.to, Detail: a.detail, ExpectedStatus: was})

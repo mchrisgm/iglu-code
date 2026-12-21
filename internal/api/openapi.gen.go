@@ -1944,6 +1944,8 @@ const (
 	CloneDone             TimelineEventKind = "clone.done"
 	CloneFailed           TimelineEventKind = "clone.failed"
 	Created               TimelineEventKind = "created"
+	Moved                 TimelineEventKind = "moved"
+	Placement             TimelineEventKind = "placement"
 	ProvisionFailed       TimelineEventKind = "provision.failed"
 	ReconcileFixed        TimelineEventKind = "reconcile.fixed"
 	RecoveryError         TimelineEventKind = "recovery.error"
@@ -1990,6 +1992,10 @@ func (e TimelineEventKind) Valid() bool {
 	case CloneFailed:
 		return true
 	case Created:
+		return true
+	case Moved:
+		return true
+	case Placement:
 		return true
 	case ProvisionFailed:
 		return true

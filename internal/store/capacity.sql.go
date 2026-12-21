@@ -131,7 +131,7 @@ func (q *Queries) CapacityHistory(ctx context.Context, arg CapacityHistoryParams
 }
 
 const capacityNodes = `-- name: CapacityNodes :many
-SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, last_seen FROM capacity_nodes ORDER BY node
+SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, shared_storage_ids, template_vmids, last_seen FROM capacity_nodes ORDER BY node
 `
 
 func (q *Queries) CapacityNodes(ctx context.Context) ([]CapacityNode, error) {
@@ -157,6 +157,8 @@ func (q *Queries) CapacityNodes(ctx context.Context) ([]CapacityNode, error) {
 			&i.Labels,
 			&i.Gpus,
 			&i.StorageIds,
+			&i.SharedStorageIds,
+			&i.TemplateVmids,
 			&i.LastSeen,
 		); err != nil {
 			return nil, err
@@ -439,7 +441,7 @@ func (q *Queries) LatestCapacitySample(ctx context.Context) (CapacitySample, err
 }
 
 const lockCapacityNodes = `-- name: LockCapacityNodes :many
-SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, last_seen FROM capacity_nodes WHERE online ORDER BY node FOR UPDATE
+SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, shared_storage_ids, template_vmids, last_seen FROM capacity_nodes WHERE online ORDER BY node FOR UPDATE
 `
 
 // The online nodes, locked for an admission check (spec §12.9 "No races").
@@ -466,7 +468,57 @@ func (q *Queries) LockCapacityNodes(ctx context.Context) ([]CapacityNode, error)
 			&i.Labels,
 			&i.Gpus,
 			&i.StorageIds,
+			&i.SharedStorageIds,
+			&i.TemplateVmids,
 			&i.LastSeen,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const nodeCommitments = `-- name: NodeCommitments :many
+SELECT node,
+       coalesce(sum((settings_json->>'igloos.cores')::int) FILTER (WHERE running), 0)::int AS cores,
+       coalesce(sum((settings_json->>'igloos.memory_mb')::bigint) FILTER (WHERE running), 0)::bigint AS memory_mb,
+       coalesce(sum((gpu_json->>'count')::int) FILTER (WHERE running), 0)::int AS gpus,
+       (count(*) FILTER (WHERE owner_id = $1))::int AS mine
+FROM (SELECT node, settings_json, gpu_json, owner_id,
+             status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') AS running
+      FROM igloos WHERE node <> '' AND status NOT IN ('archived', 'deleting')) i
+GROUP BY node
+`
+
+type NodeCommitmentsRow struct {
+	Node     string
+	Cores    int32
+	MemoryMb int64
+	Gpus     int32
+	Mine     int32
+}
+
+// What running igloos have taken of each node, and how many of @owner's
+// igloos each holds, for placement (spec §15.3).
+func (q *Queries) NodeCommitments(ctx context.Context, owner pgtype.UUID) ([]NodeCommitmentsRow, error) {
+	rows, err := q.db.Query(ctx, nodeCommitments, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NodeCommitmentsRow
+	for rows.Next() {
+		var i NodeCommitmentsRow
+		if err := rows.Scan(
+			&i.Node,
+			&i.Cores,
+			&i.MemoryMb,
+			&i.Gpus,
+			&i.Mine,
 		); err != nil {
 			return nil, err
 		}
@@ -495,6 +547,29 @@ func (q *Queries) SetClusterNodeLabels(ctx context.Context, arg SetClusterNodeLa
 	var node string
 	err := row.Scan(&node)
 	return node, err
+}
+
+const templatePlacement = `-- name: TemplatePlacement :one
+SELECT node_labels, vmid FROM templates WHERE id = $1 AND version = $2
+`
+
+type TemplatePlacementParams struct {
+	ID      string
+	Version string
+}
+
+type TemplatePlacementRow struct {
+	NodeLabels []string
+	Vmid       int32
+}
+
+// The labels a node needs for igloos of this template version, and its
+// container, for placement (spec §15.3).
+func (q *Queries) TemplatePlacement(ctx context.Context, arg TemplatePlacementParams) (TemplatePlacementRow, error) {
+	row := q.db.QueryRow(ctx, templatePlacement, arg.ID, arg.Version)
+	var i TemplatePlacementRow
+	err := row.Scan(&i.NodeLabels, &i.Vmid)
+	return i, err
 }
 
 const topConsumersByGroup = `-- name: TopConsumersByGroup :many
@@ -588,23 +663,27 @@ func (q *Queries) TopConsumersByPerson(ctx context.Context, top int32) ([]TopCon
 }
 
 const upsertCapacityNode = `-- name: UpsertCapacityNode :exec
-INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, storage_ids, last_seen)
+INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, storage_ids,
+    shared_storage_ids, template_vmids, last_seen)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[],
-    CASE WHEN $2::boolean THEN $7::timestamptz END)
+    $9::text[], $10::int[], CASE WHEN $2::boolean THEN $7::timestamptz END)
 ON CONFLICT (node) DO UPDATE SET online = excluded.online, cores = excluded.cores, memory_mb = excluded.memory_mb,
     storage_gb = excluded.storage_gb, storage_used_gb = excluded.storage_used_gb, sampled_at = excluded.sampled_at,
-    storage_ids = excluded.storage_ids, last_seen = coalesce(excluded.last_seen, capacity_nodes.last_seen)
+    storage_ids = excluded.storage_ids, shared_storage_ids = excluded.shared_storage_ids,
+    template_vmids = excluded.template_vmids, last_seen = coalesce(excluded.last_seen, capacity_nodes.last_seen)
 `
 
 type UpsertCapacityNodeParams struct {
-	Node          string
-	Online        bool
-	Cores         int32
-	MemoryMb      int64
-	StorageGb     int64
-	StorageUsedGb int64
-	SampledAt     pgtype.Timestamptz
-	StorageIds    []string
+	Node             string
+	Online           bool
+	Cores            int32
+	MemoryMb         int64
+	StorageGb        int64
+	StorageUsedGb    int64
+	SampledAt        pgtype.Timestamptz
+	StorageIds       []string
+	SharedStorageIds []string
+	TemplateVmids    []int32
 }
 
 // A node's size as the capacity sampler read it (spec §12.9), its storages
@@ -619,6 +698,8 @@ func (q *Queries) UpsertCapacityNode(ctx context.Context, arg UpsertCapacityNode
 		arg.StorageUsedGb,
 		arg.SampledAt,
 		arg.StorageIds,
+		arg.SharedStorageIds,
+		arg.TemplateVmids,
 	)
 	return err
 }

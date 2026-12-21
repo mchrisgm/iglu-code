@@ -7538,3 +7538,33 @@ Slice 9g.
   devices through `/cluster/mapping/pci`, which nothing reads yet.
 - **Mock mode** adds a second fake node, `pve-mock-2`, labelled `gpu` and `fast-disk`
   with one GPU.
+
+## D-247: Placement (§15.3)
+
+- **In admission, under the node locks.** Placement runs inside the host admission
+  check, after the cluster-wide limits, with the node rows locked and each node's
+  commitment read in the same transaction, so two requests cannot both take a node's
+  last room. Each node must fit the igloo within the overcommit ratios on its own.
+- **Offline** for placement is the same as Admin → Cluster: not seen online for 2
+  minutes. Draining and maintenance nodes take nothing.
+- **Scoring** is the spec's order: lowest committed share after placing (the larger of
+  the CPU and memory shares), fewest of the owner's igloos, then the node holding the
+  disk. **One deviation:** on local storage the node holding the disk wins whenever it
+  passes the filters. Moving a local disk copies it, so a start would take minutes to
+  hours to win a few points of balance; drain and recovery move igloos off a node when
+  it matters.
+- **New igloos clone on the template's node, then move.** Proxmox allows `clone
+  --target` only from a template on shared storage, and Iglu cannot see a template's
+  storage from the resource list, so it clones where the template is and migrates the
+  stopped clone (instant on shared storage). For scoring, a new igloo's disk is on the
+  template's node. Templates are found from the sampler's reading of `/cluster/resources`
+  (`template` flag), and storage sharing from its `shared` flag.
+- **Template labels** come from `iglu-admin template register --node-labels`, checked
+  like node labels.
+- **The decision is an igloo event** (`placement`, with the reasons, including skipped
+  nodes), and a move is another (`moved`); both show on the igloo's timeline.
+- **No node fits:** the request waits in the capacity queue with the reason, as any
+  capacity wait does, and is retried when the queue is.
+- **Not yet:** GPU models (GPU pass-through is not built; GPU count is), VM support
+  (no VM igloos yet), and "can mount this igloo's drives" (data sources, row 6).
+- **Mock mode** marks the fake's igloo storage shared, as Ceph would be.

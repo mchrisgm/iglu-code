@@ -84,7 +84,7 @@ func (f *Fake) DeleteBackupJob(_ context.Context, id string) error {
 func (f *Fake) Backups(_ context.Context, node, storage string, vmid int) ([]Backup, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if node != f.node {
+	if !f.online(node) {
 		return nil, &Error{Kind: NotFound, Op: "GET content", Status: http.StatusNotFound}
 	}
 	var out []Backup
@@ -103,18 +103,20 @@ func (f *Fake) Restore(_ context.Context, req RestoreRequest) (string, error) {
 	defer f.mu.Unlock()
 	op := "POST restore"
 	i := slices.IndexFunc(f.backups, func(b fakeBackup) bool { return b.Volid == req.Volid })
-	if i < 0 || req.Node != f.node {
+	if i < 0 || !f.online(req.Node) {
 		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: "unable to parse volume ID '" + req.Volid + "'"}
 	}
 	was, exists := f.containers[req.VMID]
 	switch {
 	case exists && !req.Force:
 		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("CT %d already exists on node '%s'", req.VMID, f.node)}
+	case exists && was.Node != req.Node:
+		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("CT %d is on node '%s'", req.VMID, was.Node)}
 	case exists && was.Status == "running":
 		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("CT %d is running", req.VMID)}
 	}
 	b := f.backups[i]
-	f.containers[req.VMID] = &FakeContainer{VMID: req.VMID, Name: b.config.Get("hostname"), Pool: req.Pool, Status: "stopped", Config: cloneValues(b.config), Disks: maps.Clone(b.disks)}
+	f.containers[req.VMID] = &FakeContainer{VMID: req.VMID, Node: req.Node, Name: b.config.Get("hostname"), Pool: req.Pool, Status: "stopped", Config: cloneValues(b.config), Disks: maps.Clone(b.disks)}
 	return f.startTask("vzrestore", req.VMID, ""), nil
 }
 

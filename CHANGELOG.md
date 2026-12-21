@@ -11,6 +11,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Placement (§15.3): each new igloo, start and resume goes to the node with the most room that
+  carries the template's labels, spreading a person's igloos; it is moved there if needed,
+  and the choice shows on the igloo's timeline.
 - Admin → Cluster (§15.3): every Proxmox node with its state, load, storages and when it was
   last seen; admins label nodes (such as `gpu` or `fast-disk`) and give their GPU count.
 - Igloo backups (§15.3): with `backup.storage` set, Iglu keeps Proxmox backup jobs in step

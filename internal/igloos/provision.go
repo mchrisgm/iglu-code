@@ -1,6 +1,7 @@
 package igloos
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -273,7 +274,11 @@ func (b *build) run(ctx context.Context) error {
 			Pool: b.p.pool, Storage: b.p.storage, Description: description(b.id, plan.Upn),
 		})
 	}
+	// Placement (spec §15.3) chose plan.Node at admission; a clone is made on
+	// the template's node and moved there, a backup restored there directly.
+	target := cmp.Or(plan.Node, node)
 	if plan.RestoreFrom.Valid { // "Restore as new igloo" (spec §15.3)
+		node = target
 		step, detail, create = "restore", "Restoring the backup", func() (string, error) {
 			return pve.Restore(ctx, proxmox.RestoreRequest{
 				Node: node, VMID: vmid, Volid: plan.RestoreFrom.String, Storage: b.p.storage, Pool: b.p.pool, Unique: true,
@@ -292,6 +297,22 @@ func (b *build) run(ctx context.Context) error {
 	})
 	if err != nil {
 		return err
+	}
+	if target != node {
+		err = b.do(ctx, "move", "Moving to "+target, func() error {
+			upid, err := pve.Migrate(ctx, proxmox.MigrateRequest{Node: node, VMID: vmid, Target: target})
+			if err == nil {
+				err = pve.Wait(ctx, upid)
+			}
+			if err != nil {
+				return err
+			}
+			node = target
+			return q.SetIglooNode(ctx, store.SetIglooNodeParams{ID: b.id, Node: node})
+		})
+		if err != nil {
+			return err
+		}
 	}
 
 	err = b.do(ctx, "configure", "Setting size, network and tags", func() error {

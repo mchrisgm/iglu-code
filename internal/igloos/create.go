@@ -147,7 +147,11 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		case count.Running >= int64(n.MaxRunning):
 			return &Refusal{Code: "running_limit", Message: "You have as many running igloos as you may. Stop one first, or ask for more."}
 		}
-		wt, err := s.admit(ctx, q, pgtype.UUID{}, owner, billing, needOf(settings, nil, true))
+		size := needOf(settings, nil, true)
+		if size.spot, err = spotOf(ctx, q, template.ID, template.Version, ""); err != nil {
+			return err
+		}
+		wt, at, err := s.admit(ctx, q, pgtype.UUID{}, owner, billing, size)
 		if err != nil {
 			return err
 		}
@@ -166,6 +170,9 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		if wt != nil { // it waits for its team's capacity (spec §5.8)
 			ig, _, err = s.enqueue(ctx, q, id, "create", "", wt)
 		} else {
+			if err = placed(ctx, q, id, at, true); err != nil {
+				return err
+			}
 			ig, err = q.IglooByID(ctx, id)
 		}
 		if err != nil {

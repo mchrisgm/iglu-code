@@ -24,8 +24,8 @@ igloo's disk takes, whatever it uses. Iglu reads the cluster's nodes and storage
 minute and keeps the readings for 90 days (each minute for 7 days, then the highest of
 each hour).
 
-`shortcut:` admission checks the whole cluster, not one node, until placement (§15.3, STATUS P1 row 12)
-picks a node per igloo.
+Once the cluster has been read, admission also places the igloo on one node, which must
+have room within the same ratios on its own; see [Cluster](cluster.md#placement).
 
 ## The queue
 

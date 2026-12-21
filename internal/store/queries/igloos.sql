@@ -143,9 +143,9 @@ WHERE i.status = 'starting' AND i.agent_token_hash IS NULL AND i.ip IS NOT NULL 
 -- name: RegisterTemplate :exec
 -- Registers a built template version with its enrolment key (spec §12.7).
 INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version,
-    package_manifest_json, sbom_ref, sbom_json, apps)
+    package_manifest_json, sbom_ref, sbom_json, apps, node_labels)
 VALUES (@id, @version, @name, @description, @flavour, @vmid, @build_id, @enrol_key_hash, @agent_version,
-    @package_manifest_json, @sbom_ref, @sbom_json, @apps::text[]);
+    @package_manifest_json, @sbom_ref, @sbom_json, @apps::text[], @node_labels::text[]);
 
 -- name: SetTemplateEnrolKey :exec
 -- Gives the mock template a build id and enrolment key (spec §30).

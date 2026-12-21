@@ -570,6 +570,7 @@ policy name.
 | `min_role` | `text` | no | |
 | `enrol_key_hash` | `bytea` | yes | SHA-256 of the enrolment key, set by `iglu-admin template register` (§12.3). |
 | `blocked_at` | `timestamptz` | yes | When the version was blocked. Igloos on it run until `igloos.blocked_template_grace_days` after it (§12.7). Whatever blocks a version sets it. |
+| `node_labels` | `text[]` | no | Labels a node needs to run its igloos (migration `00117`, §15.3, D-247), from `template register --node-labels`. |
 
 ### `runtimes`
 
@@ -884,6 +885,8 @@ Each Proxmox node's size as the capacity sampler last read it (migration `00114`
 | `labels` | `text[]` | no | Labels such as `gpu`, `windows` or `fast-disk`, at most 20, which placement matches. |
 | `gpus` | `integer` | no | GPUs the node has, 0 to 64, as an admin entered it. |
 | `storage_ids` | `text[]` | no | The Proxmox storages on the node, from each sample. |
+| `shared_storage_ids` | `text[]` | no | Of those, the ones Proxmox marks shared: an igloo on one moves without copying its disk. |
+| `template_vmids` | `integer[]` | no | The templates on the node: where a new igloo is cloned before any move. |
 | `last_seen` | `timestamptz` | yes | The last sample that found the node online. |
 
 ### `capacity_samples`

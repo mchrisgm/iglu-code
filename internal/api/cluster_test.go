@@ -18,6 +18,9 @@ func TestTheClusterPageListsNodesAndAdminsLabelThem(t *testing.T) {
 	s.capacity = capacity.New(pool)
 	read := func(online bool) capacity.Resources {
 		return func(_ context.Context, kind string) ([]proxmox.Resource, error) {
+			if kind == "vm" {
+				return nil, nil
+			}
 			if kind == "storage" {
 				return []proxmox.Resource{{Node: "pve1", Storage: "local-zfs", MaxDisk: 1 << 40}, {Node: "pve1", Storage: "pbs"}, {Node: "pve2", Storage: "local-zfs"}}, nil
 			}

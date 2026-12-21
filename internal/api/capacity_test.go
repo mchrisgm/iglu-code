@@ -19,7 +19,7 @@ func TestAdmissionQueuesPastTheClustersCapacityFirstInFirstOut(t *testing.T) {
 	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
 	// One 4-core node: with the default 3x overcommit, igloos may take 12 cores.
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at) VALUES ('pve1', true, 4, 65536, 1000, 0, now());
+		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen) VALUES ('pve1', true, 4, 65536, 1000, 0, now(), now());
 		INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000);
 		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('All', 'grant',
 			'{"igloos.max_igloos": 5, "igloos.max_running_igloos": 5, "igloos.cores": 8, "igloos.allowed_templates": ["base"]}') RETURNING id)
@@ -177,7 +177,7 @@ func TestTheCapacityPageAndTheDialogsEstimate(t *testing.T) {
 	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
 	s.capacity = capacity.New(pool)
 	if _, err := pool.Exec(ctx, `
-		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at) VALUES ('pve1', true, 4, 65536, 1000, 100, now());
+		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen) VALUES ('pve1', true, 4, 65536, 1000, 100, now(), now());
 		INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000);
 		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('All', 'grant',
 			'{"igloos.max_igloos": 5, "igloos.max_running_igloos": 5, "igloos.cores": 8, "igloos.allowed_templates": ["base"]}') RETURNING id)
