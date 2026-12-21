@@ -56,6 +56,9 @@ type Service struct {
 	// edge's own port. On the LAN sites are https on the default port.
 	Plain bool
 	Port  string
+	// Keys seals published snapshots' files (spec §24.2).
+	Keys  Sealer
+	snaps snapshots
 	// Changed, when set, hears every change too (other instances, through
 	// the database, are caught by the edge's periodic rebuild).
 	Changed func()
@@ -333,6 +336,10 @@ func (s *Service) Revoke(ctx context.Context, by audit.Actor, id, reason string)
 func (s *Service) end(ctx context.Context, q *store.Queries, tx pgx.Tx, by audit.Actor, old store.Site, state, reason, action string) error {
 	ended, err := q.EndSite(ctx, store.EndSiteParams{ID: old.ID, State: state, StateReason: reason})
 	if err != nil {
+		return err
+	}
+	// An ended site's published files go with it; its version list stays.
+	if err := q.DeleteSiteBlobs(ctx, old.ID); err != nil {
 		return err
 	}
 	days := 7

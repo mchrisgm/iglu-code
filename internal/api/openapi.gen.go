@@ -7752,9 +7752,15 @@ type ServerInterface interface {
 	// PauseSite Take a site offline until its owner resumes it.
 	// (POST /api/sites/{site}/pause)
 	PauseSite(w http.ResponseWriter, r *http.Request, site SiteId)
+	// PublishSite Copy a snapshot site's folder into a new live version.
+	// (POST /api/sites/{site}/publish)
+	PublishSite(w http.ResponseWriter, r *http.Request, site SiteId)
 	// ResumeSite Put a paused site back online.
 	// (POST /api/sites/{site}/resume)
 	ResumeSite(w http.ResponseWriter, r *http.Request, site SiteId)
+	// RollbackSite Serve an earlier published version again.
+	// (POST /api/sites/{site}/versions/{number}/rollback)
+	RollbackSite(w http.ResponseWriter, r *http.Request, site SiteId, number int)
 	// SignInBreakGlass Sign in with the break-glass account (spec §4).
 	// (POST /auth/break-glass)
 	SignInBreakGlass(w http.ResponseWriter, r *http.Request)
@@ -15818,6 +15824,32 @@ func (siw *ServerInterfaceWrapper) PauseSite(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// PublishSite operation middleware
+func (siw *ServerInterfaceWrapper) PublishSite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "site" -------------
+	var site SiteId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "site", r.PathValue("site"), &site, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "site", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PublishSite(w, r, site)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ResumeSite operation middleware
 func (siw *ServerInterfaceWrapper) ResumeSite(w http.ResponseWriter, r *http.Request) {
 
@@ -15835,6 +15867,41 @@ func (siw *ServerInterfaceWrapper) ResumeSite(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ResumeSite(w, r, site)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RollbackSite operation middleware
+func (siw *ServerInterfaceWrapper) RollbackSite(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "site" -------------
+	var site SiteId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "site", r.PathValue("site"), &site, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "site", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number int
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RollbackSite(w, r, site, number)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16485,6 +16552,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/sites/{site}", wrapper.GetSite)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/sites/{site}", wrapper.UpdateSite)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/sites/{site}/pause", wrapper.PauseSite)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/sites/{site}/publish", wrapper.PublishSite)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/sites/{site}/versions/{number}/rollback", wrapper.RollbackSite)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/sites/{site}/resume", wrapper.ResumeSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/sites", wrapper.ListAdminSites)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/sites/{site}", wrapper.NarrowSite)
@@ -33224,6 +33293,84 @@ func (response PauseSite409JSONResponse) VisitPauseSiteResponse(w http.ResponseW
 	return err
 }
 
+type PublishSiteRequestObject struct {
+	Site SiteId `json:"site"`
+}
+
+type PublishSiteResponseObject interface {
+	VisitPublishSiteResponse(w http.ResponseWriter) error
+}
+
+type PublishSite200JSONResponse Site
+
+func (response PublishSite200JSONResponse) VisitPublishSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishSite401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PublishSite401JSONResponse) VisitPublishSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishSite404JSONResponse Error
+
+func (response PublishSite404JSONResponse) VisitPublishSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishSite409JSONResponse Error
+
+func (response PublishSite409JSONResponse) VisitPublishSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublishSite502JSONResponse Error
+
+func (response PublishSite502JSONResponse) VisitPublishSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ResumeSiteRequestObject struct {
 	Site SiteId `json:"site"`
 }
@@ -33277,6 +33424,71 @@ func (response ResumeSite404JSONResponse) VisitResumeSiteResponse(w http.Respons
 type ResumeSite409JSONResponse Error
 
 func (response ResumeSite409JSONResponse) VisitResumeSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RollbackSiteRequestObject struct {
+	Site   SiteId `json:"site"`
+	Number int    `json:"number"`
+}
+
+type RollbackSiteResponseObject interface {
+	VisitRollbackSiteResponse(w http.ResponseWriter) error
+}
+
+type RollbackSite200JSONResponse Site
+
+func (response RollbackSite200JSONResponse) VisitRollbackSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RollbackSite401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RollbackSite401JSONResponse) VisitRollbackSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RollbackSite404JSONResponse Error
+
+func (response RollbackSite404JSONResponse) VisitRollbackSiteResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RollbackSite409JSONResponse Error
+
+func (response RollbackSite409JSONResponse) VisitRollbackSiteResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -34412,9 +34624,15 @@ type StrictServerInterface interface {
 	// PauseSite Take a site offline until its owner resumes it.
 	// (POST /api/sites/{site}/pause)
 	PauseSite(ctx context.Context, request PauseSiteRequestObject) (PauseSiteResponseObject, error)
+	// PublishSite Copy a snapshot site's folder into a new live version.
+	// (POST /api/sites/{site}/publish)
+	PublishSite(ctx context.Context, request PublishSiteRequestObject) (PublishSiteResponseObject, error)
 	// ResumeSite Put a paused site back online.
 	// (POST /api/sites/{site}/resume)
 	ResumeSite(ctx context.Context, request ResumeSiteRequestObject) (ResumeSiteResponseObject, error)
+	// RollbackSite Serve an earlier published version again.
+	// (POST /api/sites/{site}/versions/{number}/rollback)
+	RollbackSite(ctx context.Context, request RollbackSiteRequestObject) (RollbackSiteResponseObject, error)
 	// SignInBreakGlass Sign in with the break-glass account (spec §4).
 	// (POST /auth/break-glass)
 	SignInBreakGlass(ctx context.Context, request SignInBreakGlassRequestObject) (SignInBreakGlassResponseObject, error)
@@ -40731,6 +40949,32 @@ func (sh *strictHandler) PauseSite(w http.ResponseWriter, r *http.Request, site 
 	}
 }
 
+// PublishSite operation middleware
+func (sh *strictHandler) PublishSite(w http.ResponseWriter, r *http.Request, site SiteId) {
+	var request PublishSiteRequestObject
+
+	request.Site = site
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PublishSite(ctx, request.(PublishSiteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PublishSite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PublishSiteResponseObject); ok {
+		if err := validResponse.VisitPublishSiteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ResumeSite operation middleware
 func (sh *strictHandler) ResumeSite(w http.ResponseWriter, r *http.Request, site SiteId) {
 	var request ResumeSiteRequestObject
@@ -40750,6 +40994,33 @@ func (sh *strictHandler) ResumeSite(w http.ResponseWriter, r *http.Request, site
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ResumeSiteResponseObject); ok {
 		if err := validResponse.VisitResumeSiteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RollbackSite operation middleware
+func (sh *strictHandler) RollbackSite(w http.ResponseWriter, r *http.Request, site SiteId, number int) {
+	var request RollbackSiteRequestObject
+
+	request.Site = site
+	request.Number = number
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RollbackSite(ctx, request.(RollbackSiteRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RollbackSite")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RollbackSiteResponseObject); ok {
+		if err := validResponse.VisitRollbackSiteResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

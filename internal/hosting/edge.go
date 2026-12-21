@@ -36,9 +36,6 @@ type Edge struct {
 	BaseURL string
 	// Upstream proxies to a live site in its running igloo. Nil uses Proxy.
 	Upstream func(site store.Site, ig store.Igloo) http.Handler
-	// Snapshot serves a published snapshot's live version; nil shows the
-	// starting page.
-	Snapshot func(site store.Site) http.Handler
 	// Wake starts a sleeping site's igloo, within capacity and budget.
 	Wake func(ctx context.Context, site store.Site) error
 	Now  func() time.Time
@@ -214,11 +211,11 @@ func (e *Edge) serve(w http.ResponseWriter, r *http.Request, site store.Site, v 
 		return
 	}
 	if site.Type == "static_snapshot" {
-		if !site.LiveVersion.Valid || e.Snapshot == nil {
+		if !site.LiveVersion.Valid || e.Sites.Keys == nil {
 			render(w, http.StatusServiceUnavailable, pageStarting, data)
 			return
 		}
-		e.proxy(w, r, site, v, key, e.Snapshot(site))
+		e.proxy(w, r, site, v, key, e.Sites.Snapshot(site))
 		return
 	}
 	ig, err := store.New(e.Sites.pool).IglooByID(ctx, site.IglooID)

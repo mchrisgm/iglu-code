@@ -618,6 +618,13 @@ type Site struct {
 	EndedAt        pgtype.Timestamptz
 }
 
+type SiteBlob struct {
+	SiteID pgtype.UUID
+	Sha256 []byte
+	Size   int64
+	Sealed []byte
+}
+
 type SiteName struct {
 	Name       string
 	Kind       string

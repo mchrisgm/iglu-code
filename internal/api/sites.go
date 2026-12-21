@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/url"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
@@ -481,4 +483,68 @@ func (s *Server) ListIglooPorts(ctx context.Context, request ListIglooPortsReque
 		out.Ports = append(out.Ports, DetectedPort{Port: l.Port, Process: l.Process, BoundToLocalhost: local})
 	}
 	return out, nil
+}
+
+// PublishSite copies a snapshot site's folder into a new live version.
+func (s *Server) PublishSite(ctx context.Context, request PublishSiteRequestObject) (PublishSiteResponseObject, error) {
+	site, _, session, ok, err := s.ownSite(ctx, request.Site.String())
+	switch {
+	case err != nil:
+		return nil, err
+	case !ok && session.UserID == "":
+		return PublishSite401JSONResponse{unauthenticated}, nil
+	case !ok:
+		return PublishSite404JSONResponse(noSite), nil
+	}
+	ig, err := s.igloos.Get(ctx, site.IglooID.String())
+	if err != nil {
+		return nil, err
+	}
+	unreachable := false
+	fetch := func(ctx context.Context, folder string, maxBytes int64, maxFiles int) (io.ReadCloser, error) {
+		stream, err := s.igloos.SnapshotFolder(ctx, ig, agentapi.SnapshotRequest{Folder: folder, MaxBytes: maxBytes, MaxFiles: maxFiles})
+		var refused *agentapi.Refused
+		switch {
+		case errors.As(err, &refused):
+			return nil, &hosting.Refusal{Code: "folder", Message: refused.Message}
+		case errors.Is(err, igloos.ErrNotRunning):
+			return nil, &hosting.Refusal{Code: "igloo_unavailable", Message: "Start the igloo to publish from it."}
+		case err != nil:
+			unreachable = true
+		}
+		return stream, err
+	}
+	updated, err := s.hosting.Publish(ctx, s.auditActor(ctx, session), site.ID.String(), fetch)
+	if body, refused := siteRefusal(err); refused {
+		return PublishSite409JSONResponse(body), nil
+	}
+	if unreachable {
+		slog.WarnContext(ctx, "a snapshot could not be copied from the igloo", "event", "site.publish_failed", "error", err.Error())
+		return PublishSite502JSONResponse{Error: "agent_unavailable", Message: "The igloo's agent did not answer. Try again in a moment."}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return PublishSite200JSONResponse(s.siteOut(ctx, updated)), nil
+}
+
+// RollbackSite serves an earlier version of the owner's snapshot site.
+func (s *Server) RollbackSite(ctx context.Context, request RollbackSiteRequestObject) (RollbackSiteResponseObject, error) {
+	site, _, session, ok, err := s.ownSite(ctx, request.Site.String())
+	switch {
+	case err != nil:
+		return nil, err
+	case !ok && session.UserID == "":
+		return RollbackSite401JSONResponse{unauthenticated}, nil
+	case !ok:
+		return RollbackSite404JSONResponse(noSite), nil
+	}
+	updated, err := s.hosting.Rollback(ctx, s.auditActor(ctx, session), site.ID.String(), request.Number)
+	if body, refused := siteRefusal(err); refused {
+		return RollbackSite409JSONResponse(body), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return RollbackSite200JSONResponse(s.siteOut(ctx, updated)), nil
 }

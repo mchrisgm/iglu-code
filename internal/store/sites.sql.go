@@ -200,6 +200,15 @@ func (q *Queries) DeleteExpiredSiteTickets(ctx context.Context, now pgtype.Times
 	return err
 }
 
+const deleteSiteBlobs = `-- name: DeleteSiteBlobs :exec
+DELETE FROM site_blobs WHERE site_id = $1
+`
+
+func (q *Queries) DeleteSiteBlobs(ctx context.Context, siteID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSiteBlobs, siteID)
+	return err
+}
+
 const deleteSiteHoursBefore = `-- name: DeleteSiteHoursBefore :exec
 DELETE FROM site_request_hours WHERE hour < $1
 `
@@ -547,6 +556,57 @@ func (q *Queries) NextSiteVersion(ctx context.Context, siteID pgtype.UUID) (int3
 	return column_1, err
 }
 
+const pruneSiteBlobs = `-- name: PruneSiteBlobs :exec
+DELETE FROM site_blobs b WHERE b.site_id = $1 AND NOT EXISTS (
+  SELECT 1 FROM site_versions v, jsonb_array_elements(v.manifest) m
+  WHERE v.site_id = b.site_id AND m->>'sha256' = encode(b.sha256, 'hex'))
+`
+
+// Drops the files no kept version names.
+func (q *Queries) PruneSiteBlobs(ctx context.Context, siteID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, pruneSiteBlobs, siteID)
+	return err
+}
+
+const pruneSiteVersions = `-- name: PruneSiteVersions :exec
+DELETE FROM site_versions v WHERE v.site_id = $1 AND v.number <> $2
+  AND v.number NOT IN (SELECT number FROM site_versions WHERE site_id = $1 ORDER BY number DESC LIMIT $3)
+`
+
+type PruneSiteVersionsParams struct {
+	SiteID pgtype.UUID
+	Live   int32
+	Keep   int32
+}
+
+// Keeps a site's newest versions and the live one.
+func (q *Queries) PruneSiteVersions(ctx context.Context, arg PruneSiteVersionsParams) error {
+	_, err := q.db.Exec(ctx, pruneSiteVersions, arg.SiteID, arg.Live, arg.Keep)
+	return err
+}
+
+const putSiteBlob = `-- name: PutSiteBlob :exec
+INSERT INTO site_blobs (site_id, sha256, size, sealed) VALUES ($1, $2, $3, $4)
+ON CONFLICT (site_id, sha256) DO NOTHING
+`
+
+type PutSiteBlobParams struct {
+	SiteID pgtype.UUID
+	Sha256 []byte
+	Size   int64
+	Sealed []byte
+}
+
+func (q *Queries) PutSiteBlob(ctx context.Context, arg PutSiteBlobParams) error {
+	_, err := q.db.Exec(ctx, putSiteBlob,
+		arg.SiteID,
+		arg.Sha256,
+		arg.Size,
+		arg.Sealed,
+	)
+	return err
+}
+
 const putSiteName = `-- name: PutSiteName :exec
 INSERT INTO site_names (name, kind, site_id, owner_group, reason, created_by, until)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -741,6 +801,22 @@ UPDATE sites SET warned_at = now() WHERE id = $1
 func (q *Queries) SetSiteWarned(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, setSiteWarned, id)
 	return err
+}
+
+const siteBlob = `-- name: SiteBlob :one
+SELECT sealed FROM site_blobs WHERE site_id = $1 AND sha256 = $2
+`
+
+type SiteBlobParams struct {
+	SiteID pgtype.UUID
+	Sha256 []byte
+}
+
+func (q *Queries) SiteBlob(ctx context.Context, arg SiteBlobParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, siteBlob, arg.SiteID, arg.Sha256)
+	var sealed []byte
+	err := row.Scan(&sealed)
+	return sealed, err
 }
 
 const siteByID = `-- name: SiteByID :one
@@ -968,6 +1044,30 @@ func (q *Queries) SiteSession(ctx context.Context, arg SiteSessionParams) (SiteS
 		&i.UserID,
 		&i.SessionHash,
 		&i.Inspect,
+	)
+	return i, err
+}
+
+const siteVersion = `-- name: SiteVersion :one
+SELECT site_id, number, files, bytes, manifest, created_by, created_at FROM site_versions WHERE site_id = $1 AND number = $2
+`
+
+type SiteVersionParams struct {
+	SiteID pgtype.UUID
+	Number int32
+}
+
+func (q *Queries) SiteVersion(ctx context.Context, arg SiteVersionParams) (SiteVersion, error) {
+	row := q.db.QueryRow(ctx, siteVersion, arg.SiteID, arg.Number)
+	var i SiteVersion
+	err := row.Scan(
+		&i.SiteID,
+		&i.Number,
+		&i.Files,
+		&i.Bytes,
+		&i.Manifest,
+		&i.CreatedBy,
+		&i.CreatedAt,
 	)
 	return i, err
 }

@@ -93,6 +93,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /ps", s.ps)
 	mux.HandleFunc("GET /ports", s.listeningPorts)
 	mux.HandleFunc("POST /sites/apply", s.applySites)
+	mux.HandleFunc("POST /sites/snapshot", s.snapshot)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if reason := agentapi.Authorize(r, s.Iglu, s.ControlHash, s.Now()); reason != "" {
 			slog.Warn("a call to the agent was refused", "from", r.RemoteAddr, "path", r.URL.Path, "reason", reason)

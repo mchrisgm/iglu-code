@@ -199,3 +199,24 @@ func (f Fake) ApplySites(_ context.Context, req SitesRequest) (SitesApplied, err
 	}
 	return out, nil
 }
+
+// SnapshotFolder sends a small made-up site (spec §30).
+func (f Fake) SnapshotFolder(context.Context, SnapshotRequest) (io.ReadCloser, error) {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	for name, body := range map[string]string{
+		"index.html": "<!doctype html><title>Ops docs</title><link rel=stylesheet href=style.css><h1>Ops docs</h1><p>Runbooks for the desk.</p>",
+		"style.css":  "body{font-family:system-ui;margin:2rem}",
+	} {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
+			return nil, err
+		}
+		if _, err := tw.Write([]byte(body)); err != nil {
+			return nil, err
+		}
+	}
+	if err := tw.Close(); err != nil {
+		return nil, err
+	}
+	return io.NopCloser(&buf), nil
+}

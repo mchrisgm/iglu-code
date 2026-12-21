@@ -1,7 +1,10 @@
 package agentapi
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"io"
 	"net/http"
 	"regexp"
 )
@@ -77,4 +80,31 @@ func (c *Client) ListeningPorts(ctx context.Context) (Ports, error) {
 func (c *Client) ApplySites(ctx context.Context, req SitesRequest) (SitesApplied, error) {
 	var out SitesApplied
 	return out, c.do(ctx, http.MethodPost, "/sites/apply", req, &out)
+}
+
+// SnapshotRequest is POST /sites/snapshot: a live folder to copy for a
+// published snapshot, within Iglu's limits (spec §24.2).
+type SnapshotRequest struct {
+	Folder   string `json:"folder"`
+	MaxBytes int64  `json:"max_bytes"`
+	MaxFiles int    `json:"max_files"`
+}
+
+// SnapshotTooLarge is the agent's 413 when a folder is over the limits.
+const SnapshotTooLarge = http.StatusRequestEntityTooLarge
+
+// SnapshotFolder implements POST /sites/snapshot: a tar of the folder's
+// regular files, never a dotfile or a symlink. The caller closes it.
+func (c *Client) SnapshotFolder(ctx context.Context, req SnapshotRequest) (io.ReadCloser, error) {
+	long := *c.hc
+	long.Timeout = 0
+	body, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.send(ctx, &long, http.MethodPost, "/sites/snapshot", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Body, nil
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"slices"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -79,4 +80,17 @@ func (s *Service) firewall(ctx context.Context, cfg network.Config, id pgtype.UU
 		}
 	}
 	return append(network.Baseline(cfg, id), network.Sites(cfg, id, ports)...), nil
+}
+
+// SnapshotFolder asks a running igloo's agent for a copy of a folder to
+// publish (spec §24.2). The caller closes the stream.
+func (s *Service) SnapshotFolder(ctx context.Context, ig Igloo, req agentapi.SnapshotRequest) (io.ReadCloser, error) {
+	if ig.Status != "running" {
+		return nil, ErrNotRunning
+	}
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err != nil {
+		return nil, err
+	}
+	return agent.SnapshotFolder(ctx, req)
 }

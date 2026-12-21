@@ -4623,6 +4623,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sites/{site}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Copy a snapshot site's folder into a new live version.
+         * @description Only the site's owner, for a `static_snapshot` site in a running igloo
+         *     (spec §24.2). Iglu copies the folder's files, never dotfiles or
+         *     symlinks, up to `hosting.snapshot_max_mb` and 5,000 files, into
+         *     encrypted site storage, and the edge serves that version even while
+         *     the igloo is stopped. Publishing copies data out of the igloo, so it
+         *     follows the igloo's `features.file_download` level: 409
+         *     `download_off` when it is off, `download_approval` when it needs
+         *     approval. Other 409 codes: `type`, `suspended`, `folder`,
+         *     `igloo_unavailable`. Audited as `site.publish`.
+         */
+        post: operations["publishSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sites/{site}/versions/{number}/rollback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Serve an earlier published version again.
+         * @description Only the site's owner. A site keeps its 10 newest versions and the live one. 409 `version` for one it does not have. Audited as `site.rollback`.
+         */
+        post: operations["rollbackSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sites/{site}/resume": {
         parameters: {
             query?: never;
@@ -14457,6 +14505,58 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The site. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Site"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    publishSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: components["parameters"]["SiteId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The site, serving the new version. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Site"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    rollbackSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: components["parameters"]["SiteId"];
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The site, serving that version. */
             200: {
                 headers: {
                     [name: string]: unknown;

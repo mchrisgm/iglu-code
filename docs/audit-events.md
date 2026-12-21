@@ -121,6 +121,9 @@ changes nothing and records nothing, except a refused sign-in.
 | `site.rename` | site | The owner renames it; the old name redirects for 30 days. | each changed field's `before` and `after` |
 | `site.change` | site | The owner changes its target, audience, end or options, or an admin narrows it (with `reason`). | each changed field's `before` and `after` |
 | `site.pause` / `site.resume` | site | The owner takes it offline or puts it back. | `name`, `igloo`, `owner` |
+| `site.publish` | site | The owner copies a snapshot site's folder into a new live version (§24.2). | `version`, `files`, `bytes` |
+| `site.rollback` | site | The owner serves an earlier version again. | `version`, `from` |
+| `site.inspect` | site | Someone with `hosting.inspect` opens a site as an administrator (§24.8). The owner is told unless it is a security investigation. | `reason`, `security_investigation` |
 | `site.suspend` / `site.unsuspend` | site | Someone with `hosting.revoke_any` holds it offline or lifts that. | `reason` |
 | `site.revoke` | site | The owner ends it, or an admin takes it offline; its name goes on cooldown. | `reason`, `cooldown_days` |
 | `site.name_reserve` / `site.name_release` | site_name | Someone with `hosting.names.manage` reserves a name (for everyone or one group) or frees a held one. | `group`, `reason` |

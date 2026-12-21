@@ -1,7 +1,9 @@
 package agent
 
 import (
+	"archive/tar"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -174,5 +176,47 @@ func TestTheAgentRefusesSitesItWillNotServe(t *testing.T) {
 	two := agentapi.SitesRequest{Sites: []agentapi.SiteSpec{{ID: siteA, Type: "live_port", Port: 1, Relay: 40000}, {ID: siteB, Type: "live_port", Port: 2, Relay: 40000}}}
 	if err := checkSites(two); err == nil {
 		t.Error("two sites on one relay port")
+	}
+}
+
+func TestASnapshotCopiesFilesNotDotfilesOrLinks(t *testing.T) {
+	work := t.TempDir()
+	site := filepath.Join(work, "site")
+	putFile(t, filepath.Join(site, "index.html"), "<h1>docs</h1>", 0o644)
+	putFile(t, filepath.Join(site, "css", "a.css"), "body{}", 0o644)
+	putFile(t, filepath.Join(site, ".env"), "TOKEN=x", 0o600)
+	putFile(t, filepath.Join(site, ".git", "config"), "x", 0o644)
+	putFile(t, filepath.Join(work, "secret.txt"), "secret", 0o600)
+	if err := os.Symlink(filepath.Join(work, "secret.txt"), filepath.Join(site, "leak.txt")); err != nil {
+		t.Fatal(err)
+	}
+	c := serveWork(t, work)
+	stream, err := c.SnapshotFolder(t.Context(), agentapi.SnapshotRequest{Folder: site, MaxBytes: 1 << 20, MaxFiles: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = stream.Close() }()
+	got := map[string]string{}
+	tr := tar.NewReader(stream)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(tr)
+		got[h.Name] = string(b)
+	}
+	if len(got) != 2 || got["index.html"] != "<h1>docs</h1>" || got["css/a.css"] != "body{}" {
+		t.Errorf("snapshot = %v", got)
+	}
+	var refused *agentapi.Refused
+	if _, err := c.SnapshotFolder(t.Context(), agentapi.SnapshotRequest{Folder: site, MaxBytes: 1 << 20, MaxFiles: 1}); !errors.As(err, &refused) || refused.Status != 413 {
+		t.Errorf("over the file limit: %v", err)
+	}
+	if _, err := c.SnapshotFolder(t.Context(), agentapi.SnapshotRequest{Folder: "/etc", MaxBytes: 1, MaxFiles: 1}); !errors.As(err, &refused) || refused.Status != 400 {
+		t.Errorf("outside the work folder: %v", err)
 	}
 }

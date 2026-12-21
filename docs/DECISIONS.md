@@ -6676,3 +6676,25 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   site may never use and says when an app listens on 127.0.0.1 only.
 - **Health** (`starting`, `live`, `down`) is set by the edge's health check (row 24f),
   not by the agent's report, so one writer owns a site's state.
+
+## D-333: published snapshots live in Postgres, sealed per file (§24.2)
+
+- **Where.** Each file of a published snapshot is sealed with Iglu's keyring (the same
+  AES-GCM keys as every stored secret, bound to the site and the file's SHA-256) and
+  stored once per site by content in `site_blobs`. Versions keep a manifest of path,
+  size and hash, so a new version stores only the files that changed, the diff summary
+  is a manifest comparison, and rollback only moves `live_version`. The database is
+  already encrypted at rest by the host and backed up; a separate file store would be a
+  second thing to back up and secure for at most 100 MB a site.
+- **How many.** A site keeps its 10 newest versions and the live one; the rest, and
+  files no kept version names, are deleted when a version goes live. Ending a site
+  deletes its files at once (the version list stays for the record).
+- **What is copied.** The agent sends regular files only: no dotfiles or dot folders,
+  no symlinks, and it refuses with 413 before sending anything when the folder is over
+  `hosting.snapshot_max_mb` or 5,000 files. Iglu checks every name and the totals again
+  as it reads.
+- **The download level.** `on` publishes. `approval` refuses with `download_approval`
+  until the download approval workflow (§16, STATUS row 15) lands, rather than letting
+  data out unapproved. `off` refuses. The "DLP warn-only" pass joins with the DLP engine.
+- **Serving** is the live folder's rules: `index.html` for a folder and for an unknown
+  path without an extension, never a listing, a strict CSP, `ETag` from the hash.

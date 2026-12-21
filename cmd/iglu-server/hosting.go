@@ -16,6 +16,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -62,9 +63,9 @@ func listenShortNames(ctx context.Context, addr string, e *hosting.Edge) error {
 
 // newSites keeps hosted sites (spec §24) with people's entitlements and
 // groups, the audit log and notices.
-func newSites(pool *pgxpool.Pool, config *settings.Service, ents *entitlements.Service, log *audit.Log, notices *notify.Service) *hosting.Service {
+func newSites(pool *pgxpool.Pool, keys *keyring.Keyring, config *settings.Service, ents *entitlements.Service, log *audit.Log, notices *notify.Service) *hosting.Service {
 	sites := hosting.New(pool, config)
-	sites.Audit = log
+	sites.Audit, sites.Keys = log, keys
 	sites.Entitlements = func(ctx context.Context, user string) (map[string]json.RawMessage, error) {
 		held, err := ents.For(ctx, user)
 		out := make(map[string]json.RawMessage, len(held))

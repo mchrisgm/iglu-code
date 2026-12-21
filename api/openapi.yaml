@@ -7701,6 +7701,65 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/sites/{site}/publish:
+    post:
+      operationId: publishSite
+      summary: Copy a snapshot site's folder into a new live version.
+      description: |
+        Only the site's owner, for a `static_snapshot` site in a running igloo
+        (spec §24.2). Iglu copies the folder's files, never dotfiles or
+        symlinks, up to `hosting.snapshot_max_mb` and 5,000 files, into
+        encrypted site storage, and the edge serves that version even while
+        the igloo is stopped. Publishing copies data out of the igloo, so it
+        follows the igloo's `features.file_download` level: 409
+        `download_off` when it is off, `download_approval` when it needs
+        approval. Other 409 codes: `type`, `suspended`, `folder`,
+        `igloo_unavailable`. Audited as `site.publish`.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+      responses:
+        "200":
+          description: The site, serving the new version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /api/sites/{site}/versions/{number}/rollback:
+    post:
+      operationId: rollbackSite
+      summary: Serve an earlier published version again.
+      description: Only the site's owner. A site keeps its 10 newest versions and the live one. 409 `version` for one it does not have. Audited as `site.rollback`.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+        - name: number
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: The site, serving that version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/sites/{site}/resume:
     post:
       operationId: resumeSite

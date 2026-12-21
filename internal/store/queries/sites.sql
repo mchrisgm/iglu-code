@@ -160,3 +160,27 @@ SELECT u.display_name, u.status,
     COALESCE((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' AND i.status = 'active'
         ORDER BY i.linked_at LIMIT 1), '')::text AS upn
 FROM users u WHERE u.id = @id;
+
+-- name: PutSiteBlob :exec
+INSERT INTO site_blobs (site_id, sha256, size, sealed) VALUES (@site_id, @sha256, @size, @sealed)
+ON CONFLICT (site_id, sha256) DO NOTHING;
+
+-- name: SiteBlob :one
+SELECT sealed FROM site_blobs WHERE site_id = @site_id AND sha256 = @sha256;
+
+-- name: SiteVersion :one
+SELECT * FROM site_versions WHERE site_id = @site_id AND number = @number;
+
+-- name: PruneSiteVersions :exec
+-- Keeps a site's newest versions and the live one.
+DELETE FROM site_versions v WHERE v.site_id = @site_id AND v.number <> @live
+  AND v.number NOT IN (SELECT number FROM site_versions WHERE site_id = @site_id ORDER BY number DESC LIMIT @keep);
+
+-- name: PruneSiteBlobs :exec
+-- Drops the files no kept version names.
+DELETE FROM site_blobs b WHERE b.site_id = @site_id AND NOT EXISTS (
+  SELECT 1 FROM site_versions v, jsonb_array_elements(v.manifest) m
+  WHERE v.site_id = b.site_id AND m->>'sha256' = encode(b.sha256, 'hex'));
+
+-- name: DeleteSiteBlobs :exec
+DELETE FROM site_blobs WHERE site_id = @site_id;

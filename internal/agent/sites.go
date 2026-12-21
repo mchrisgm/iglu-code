@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"archive/tar"
 	"context"
 	"encoding/json"
 	"errors"
@@ -107,8 +108,10 @@ var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
 
 const workDir = "/home/dev/work"
 
-func underWork(p string) bool {
-	return p == workDir || strings.HasPrefix(p, workDir+"/") && path.Clean(p) == p
+func underWork(p string) bool { return inDir(p, workDir) }
+
+func inDir(p, dir string) bool {
+	return p == dir || strings.HasPrefix(p, dir+"/") && path.Clean(p) == p
 }
 
 // check refuses a request the agent will not serve.
@@ -453,4 +456,92 @@ func openFile(root *os.Root, name string) (*os.File, fs.FileInfo, error) {
 		return nil, nil, err
 	}
 	return f, fi, nil
+}
+
+// snapshot streams a live folder for a published snapshot (spec §24.2): its
+// regular files under their paths, skipping dotfiles and symlinks, or a 413
+// before anything is sent when it is over the request's limits.
+func (s *Server) snapshot(w http.ResponseWriter, r *http.Request) {
+	var req agentapi.SnapshotRequest
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil || !inDir(req.Folder, s.Work.Dir) || req.MaxBytes <= 0 || req.MaxFiles <= 0 {
+		http.Error(w, "the request cannot be read", http.StatusBadRequest)
+		return
+	}
+	real, err := filepath.EvalSymlinks(req.Folder)
+	work, _ := filepath.EvalSymlinks(s.Work.Dir)
+	if err != nil || !inDir(real, work) {
+		http.Error(w, "The folder "+req.Folder+" does not exist in the work folder.", http.StatusUnprocessableEntity)
+		return
+	}
+	root, err := os.OpenRoot(real)
+	if err != nil {
+		http.Error(w, "The folder "+req.Folder+" cannot be read.", http.StatusUnprocessableEntity)
+		return
+	}
+	defer func() { _ = root.Close() }()
+	type file struct {
+		name string
+		size int64
+	}
+	var files []file
+	var total int64
+	err = fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case name != "." && strings.HasPrefix(d.Name(), "."):
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		case !d.Type().IsRegular():
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		files, total = append(files, file{name, info.Size()}), total+info.Size()
+		if len(files) > req.MaxFiles || total > req.MaxBytes {
+			return errTooLarge
+		}
+		return nil
+	})
+	if errors.Is(err, errTooLarge) {
+		http.Error(w, fmt.Sprintf("The folder holds more than %d files or %d MB. Publish a smaller folder.", req.MaxFiles, req.MaxBytes>>20), agentapi.SnapshotTooLarge)
+		return
+	}
+	if err != nil {
+		http.Error(w, "The folder cannot be read: "+err.Error(), http.StatusUnprocessableEntity)
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-tar")
+	tw := tar.NewWriter(w)
+	for _, f := range files {
+		if err := copyIn(tw, root, f.name, f.size); err != nil {
+			slog.Error("a snapshot could not be streamed", "event", "agent.snapshot_failed", "error", err.Error())
+			panic(http.ErrAbortHandler) // the status is sent: a cut stream is how Iglu learns
+		}
+	}
+	if err := tw.Close(); err != nil {
+		panic(http.ErrAbortHandler)
+	}
+}
+
+var errTooLarge = errors.New("over the snapshot's limits")
+
+// copyIn adds one file, with at most the size the walk saw.
+func copyIn(tw *tar.Writer, root *os.Root, name string, size int64) error {
+	f, err := root.Open(name)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = f.Close() }()
+	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: size, Typeflag: tar.TypeReg}); err != nil {
+		return err
+	}
+	_, err = io.CopyN(tw, f, size)
+	return err
 }

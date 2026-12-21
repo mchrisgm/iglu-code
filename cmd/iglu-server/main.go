@@ -868,7 +868,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return string(held["hosting.enabled"].Value) == "true"
 	}
-	sites := newSites(pool, config, ents, auditLog, notices)
+	sites := newSites(pool, cfg.keys, config, ents, auditLog, notices)
 	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor)
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime

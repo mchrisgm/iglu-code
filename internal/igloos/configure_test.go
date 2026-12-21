@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"io"
 	"net/netip"
 	"reflect"
 	"slices"
@@ -56,6 +57,10 @@ type dialled struct {
 func (d *dialled) ApplySites(ctx context.Context, req agentapi.SitesRequest) (agentapi.SitesApplied, error) {
 	d.sites = append(d.sites, req)
 	return agentapi.Fake{}.ApplySites(ctx, req)
+}
+
+func (d *dialled) SnapshotFolder(ctx context.Context, req agentapi.SnapshotRequest) (io.ReadCloser, error) {
+	return agentapi.Fake{}.SnapshotFolder(ctx, req)
 }
 
 func (d *dialled) ListeningPorts(ctx context.Context) (agentapi.Ports, error) {
