@@ -38,6 +38,9 @@ func TestCodeQualityProfilesAreManagedBySettingsAdmins(t *testing.T) {
 	if rec := send(s, http.MethodGet, path+"/gone", "", erin); rec.Code != http.StatusNotFound {
 		t.Errorf("no profile = %d", rec.Code)
 	}
+	if rec := send(s, http.MethodGet, path+"/analysts/export", "", carol); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "- nbstripout") {
+		t.Errorf("Export as YAML = %d %s", rec.Code, rec.Body)
+	}
 
 	var actions string
 	if err := pool.QueryRow(t.Context(), `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE action LIKE 'code_quality_profile.%'`).Scan(&actions); err != nil {

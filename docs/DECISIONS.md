@@ -6669,3 +6669,14 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   one passes.
 - Tools are installed at the template's pinned versions with the runners' own Python and
   Node, so only `actions/checkout` (pinned by commit, as in Iglu's own CI) is used.
+
+## D-447: Code-quality profiles in configuration export and import (§12.21, §13.4)
+
+- Folder `code-quality-profiles/`, one file per profile with its checks, large-file limit,
+  `ruff.toml` and prettier config, named by id. They import before policies (with the
+  other catalogues), through the governed create and change routes, so an import of a
+  profile is approved like any other change. The change route is PATCH, so catalogue routes
+  now carry their change method.
+- Mirror mode never deletes them (`kept`): profiles have no delete (D-443), and a policy
+  may still name one.
+- "Export as YAML" on the profile page: `GET /api/admin/code-quality-profiles/{slug}/export`.

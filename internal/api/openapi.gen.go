@@ -452,18 +452,19 @@ func (e ExportSelectionFormat) Valid() bool {
 
 // Defines values for ExportSelectionKinds.
 const (
-	ExportSelectionKindsAccessReviews     ExportSelectionKinds = "access_reviews"
-	ExportSelectionKindsCaBundles         ExportSelectionKinds = "ca_bundles"
-	ExportSelectionKindsEgressSets        ExportSelectionKinds = "egress_sets"
-	ExportSelectionKindsGroups            ExportSelectionKinds = "groups"
-	ExportSelectionKindsIgloos            ExportSelectionKinds = "igloos"
-	ExportSelectionKindsPackageProfiles   ExportSelectionKinds = "package_profiles"
-	ExportSelectionKindsPackageRegistries ExportSelectionKinds = "package_registries"
-	ExportSelectionKindsPolicies          ExportSelectionKinds = "policies"
-	ExportSelectionKindsRoleAssignments   ExportSelectionKinds = "role_assignments"
-	ExportSelectionKindsRoles             ExportSelectionKinds = "roles"
-	ExportSelectionKindsSecrets           ExportSelectionKinds = "secrets"
-	ExportSelectionKindsTemplates         ExportSelectionKinds = "templates"
+	ExportSelectionKindsAccessReviews       ExportSelectionKinds = "access_reviews"
+	ExportSelectionKindsCaBundles           ExportSelectionKinds = "ca_bundles"
+	ExportSelectionKindsCodeQualityProfiles ExportSelectionKinds = "code_quality_profiles"
+	ExportSelectionKindsEgressSets          ExportSelectionKinds = "egress_sets"
+	ExportSelectionKindsGroups              ExportSelectionKinds = "groups"
+	ExportSelectionKindsIgloos              ExportSelectionKinds = "igloos"
+	ExportSelectionKindsPackageProfiles     ExportSelectionKinds = "package_profiles"
+	ExportSelectionKindsPackageRegistries   ExportSelectionKinds = "package_registries"
+	ExportSelectionKindsPolicies            ExportSelectionKinds = "policies"
+	ExportSelectionKindsRoleAssignments     ExportSelectionKinds = "role_assignments"
+	ExportSelectionKindsRoles               ExportSelectionKinds = "roles"
+	ExportSelectionKindsSecrets             ExportSelectionKinds = "secrets"
+	ExportSelectionKindsTemplates           ExportSelectionKinds = "templates"
 )
 
 // Valid indicates whether the value is a known member of the ExportSelectionKinds enum.
@@ -472,6 +473,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsAccessReviews:
 		return true
 	case ExportSelectionKindsCaBundles:
+		return true
+	case ExportSelectionKindsCodeQualityProfiles:
 		return true
 	case ExportSelectionKindsEgressSets:
 		return true
@@ -1791,6 +1794,24 @@ func (e ListChangeRequestsParamsQueue) Valid() bool {
 	case ListChangeRequestsParamsQueueMine:
 		return true
 	case ListChangeRequestsParamsQueueReview:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportCodeQualityProfileParamsFormat.
+const (
+	ExportCodeQualityProfileParamsFormatJson ExportCodeQualityProfileParamsFormat = "json"
+	ExportCodeQualityProfileParamsFormatYaml ExportCodeQualityProfileParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportCodeQualityProfileParamsFormat enum.
+func (e ExportCodeQualityProfileParamsFormat) Valid() bool {
+	switch e {
+	case ExportCodeQualityProfileParamsFormatJson:
+		return true
+	case ExportCodeQualityProfileParamsFormatYaml:
 		return true
 	default:
 		return false
@@ -5369,6 +5390,14 @@ type ChangeCodeQualityProfileParams struct {
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
 
+// ExportCodeQualityProfileParams defines parameters for ExportCodeQualityProfile.
+type ExportCodeQualityProfileParams struct {
+	Format *ExportCodeQualityProfileParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportCodeQualityProfileParamsFormat defines parameters for ExportCodeQualityProfile.
+type ExportCodeQualityProfileParamsFormat string
+
 // CreateEgressSetJSONBody defines body for CreateEgressSet for application/json ContentType.
 type CreateEgressSetJSONBody struct {
 	Description *string  `json:"description,omitempty"`
@@ -7010,6 +7039,9 @@ type ServerInterface interface {
 	// ChangeCodeQualityProfile Replace a code-quality profile.
 	// (PATCH /api/admin/code-quality-profiles/{profile})
 	ChangeCodeQualityProfile(w http.ResponseWriter, r *http.Request, profile string, params ChangeCodeQualityProfileParams)
+	// ExportCodeQualityProfile Export a code-quality profile as YAML.
+	// (GET /api/admin/code-quality-profiles/{slug}/export)
+	ExportCodeQualityProfile(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportCodeQualityProfileParams)
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(w http.ResponseWriter, r *http.Request)
@@ -8772,6 +8804,48 @@ func (siw *ServerInterfaceWrapper) ChangeCodeQualityProfile(w http.ResponseWrite
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeCodeQualityProfile(w, r, profile, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportCodeQualityProfile operation middleware
+func (siw *ServerInterfaceWrapper) ExportCodeQualityProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportCodeQualityProfileParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportCodeQualityProfile(w, r, slug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15804,6 +15878,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/egress-sets/{slug}/export", wrapper.ExportEgressSet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries/{slug}/export", wrapper.ExportPackageRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{slug}/export", wrapper.ExportPackageProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{slug}/export", wrapper.ExportCodeQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles/{slug}/export", wrapper.ExportCABundle)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/secrets-catalog/{slug}/export", wrapper.ExportCatalogSecret)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates/{slug}/export", wrapper.ExportTemplate)
@@ -18206,6 +18281,122 @@ func (response ChangeCodeQualityProfile409JSONResponse) VisitChangeCodeQualityPr
 type ChangeCodeQualityProfile422JSONResponse Error
 
 func (response ChangeCodeQualityProfile422JSONResponse) VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportCodeQualityProfileRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportCodeQualityProfileParams
+}
+
+type ExportCodeQualityProfileResponseObject interface {
+	VisitExportCodeQualityProfileResponse(w http.ResponseWriter) error
+}
+
+type ExportCodeQualityProfile200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportCodeQualityProfile200JSONResponse) VisitExportCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportCodeQualityProfile200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportCodeQualityProfile200ApplicationyamlResponse) VisitExportCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportCodeQualityProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportCodeQualityProfile401JSONResponse) VisitExportCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportCodeQualityProfile403JSONResponse Error
+
+func (response ExportCodeQualityProfile403JSONResponse) VisitExportCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportCodeQualityProfile404JSONResponse Error
+
+func (response ExportCodeQualityProfile404JSONResponse) VisitExportCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportCodeQualityProfile422JSONResponse Error
+
+func (response ExportCodeQualityProfile422JSONResponse) VisitExportCodeQualityProfileResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -32358,6 +32549,9 @@ type StrictServerInterface interface {
 	// ChangeCodeQualityProfile Replace a code-quality profile.
 	// (PATCH /api/admin/code-quality-profiles/{profile})
 	ChangeCodeQualityProfile(ctx context.Context, request ChangeCodeQualityProfileRequestObject) (ChangeCodeQualityProfileResponseObject, error)
+	// ExportCodeQualityProfile Export a code-quality profile as YAML.
+	// (GET /api/admin/code-quality-profiles/{slug}/export)
+	ExportCodeQualityProfile(ctx context.Context, request ExportCodeQualityProfileRequestObject) (ExportCodeQualityProfileResponseObject, error)
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(ctx context.Context, request GetConfigBackupsRequestObject) (GetConfigBackupsResponseObject, error)
@@ -33791,6 +33985,33 @@ func (sh *strictHandler) ChangeCodeQualityProfile(w http.ResponseWriter, r *http
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangeCodeQualityProfileResponseObject); ok {
 		if err := validResponse.VisitChangeCodeQualityProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportCodeQualityProfile operation middleware
+func (sh *strictHandler) ExportCodeQualityProfile(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportCodeQualityProfileParams) {
+	var request ExportCodeQualityProfileRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportCodeQualityProfile(ctx, request.(ExportCodeQualityProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportCodeQualityProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportCodeQualityProfileResponseObject); ok {
+		if err := validResponse.VisitExportCodeQualityProfileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
