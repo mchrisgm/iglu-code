@@ -24,6 +24,9 @@ type spot struct {
 	labels   []string
 	template int32
 	current  string
+	// drives: it has network drives attached, so only a node with
+	// iglu-hostd can take it.
+	drives bool
 }
 
 // placement is the node an igloo goes to and why, for its events.
@@ -37,6 +40,8 @@ type nodeLoad struct {
 	store.CapacityNode
 	cores, gpus, mine int
 	memoryMB          int64
+	// hostd: the node has an iglu-hostd to mount drives with.
+	hostd bool
 }
 
 // nodeLabel is a node label's form, as Admin → Cluster checks it.
@@ -78,6 +83,8 @@ func place(nodes []nodeLoad, n need, storage string, cpu, mem float64, now time.
 			reason = "no free GPU"
 		case storage != "" && !slices.Contains(nd.StorageIds, storage):
 			reason = "no " + storage + " storage"
+		case n.drives && !nd.hostd:
+			reason = "no iglu-hostd to mount its drives"
 		}
 		if reason != "" {
 			skipped[reason] = append(skipped[reason], nd.Node)
@@ -146,15 +153,26 @@ func boolRank(b bool) int {
 	return 0
 }
 
-// spotOf is where an igloo of this template version may go: the template's
-// labels, and its container for a new igloo or current for an existing one.
-// A template Iglu does not know places with no labels.
-func spotOf(ctx context.Context, q *store.Queries, template, version, current string) (spot, error) {
+// spotOf is where igloo id of this template version may go: the template's
+// labels, whether it has drives, and its container for a new igloo or
+// current for an existing one. A template Iglu does not know places with no
+// labels.
+// shortcut: a brand-new igloo's data is attached after it is placed, so the
+// drive filter reaches it from its first start or wait on; until then its
+// drives fail with "no helper" on a node without iglu-hostd.
+func spotOf(ctx context.Context, q *store.Queries, id pgtype.UUID, template, version, current string) (spot, error) {
+	drives := false
+	if id.Valid {
+		var err error
+		if drives, err = q.IglooHasDrives(ctx, id); err != nil {
+			return spot{}, err
+		}
+	}
 	t, err := q.TemplatePlacement(ctx, store.TemplatePlacementParams{ID: template, Version: version})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return spot{current: current}, nil
+		return spot{current: current, drives: drives}, nil
 	}
-	sp := spot{labels: t.NodeLabels, current: current}
+	sp := spot{labels: t.NodeLabels, current: current, drives: drives}
 	if current == "" {
 		sp.template = t.Vmid
 	}

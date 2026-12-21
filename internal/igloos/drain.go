@@ -67,10 +67,10 @@ func (s *Service) placeAway(ctx context.Context, ig Igloo) (p placement, err err
 			return err
 		}
 		n := needOf(ig.SettingsJson, ig.GpuJson, false)
-		if n.spot, err = spotOf(ctx, q, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
+		if n.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
 			return err
 		}
-		others := slices.DeleteFunc(loadsOf(nodes, committed), func(l nodeLoad) bool { return l.Node == ig.Node })
+		others := slices.DeleteFunc(s.loadsOf(nodes, committed), func(l nodeLoad) bool { return l.Node == ig.Node })
 		storage, cpu, mem := s.placing()
 		var why string
 		if p, why = place(others, n, storage, cpu, mem, s.Now()); why != "" {

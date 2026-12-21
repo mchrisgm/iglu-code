@@ -46,8 +46,7 @@ is recorded as `cluster.node.drain`.
 **Return to service** (also step-up, recorded as `cluster.node.return`) makes a draining
 or maintenance node active again. Igloos already moved stay where they are.
 
-`shortcut:` igloo VMs, and with them `qm migrate --online`, do not exist yet; drives
-attached to igloos (row 6) add the "target can mount the drives" check when they land.
+`shortcut:` igloo VMs, and with them `qm migrate --online`, do not exist yet.
 
 ### Kernel-patching runbook
 
@@ -89,5 +88,9 @@ When no node passes, the request waits in the capacity queue with the reason, su
 take it, or gives up when its wait runs out. Until the sampler has read the cluster,
 nothing is placed and igloos stay on their template's node.
 
-`shortcut:` "can mount this igloo's drives" is not yet a filter: attached drives arrive
-with data sources (STATUS P1 row 6), which adds it.
+An igloo with network drives attached (SMB or NFS, spec §8.5) goes only to a node with an
+iglu-hostd (`IGLU_HOSTD_NODES`), since that is what mounts them. Its drives are mounted
+on the new node before its container starts there, as at any start.
+
+`shortcut:` a brand-new igloo's data is attached just after it is placed, so the drive
+filter applies from its first start on.

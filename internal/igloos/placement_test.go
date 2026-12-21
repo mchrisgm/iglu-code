@@ -69,6 +69,12 @@ func TestPlacementFiltersThenPrefersTheEmptiestNode(t *testing.T) {
 		t.Errorf("shared disk = %+v", p)
 	}
 
+	// Drives need a node with iglu-hostd.
+	helped := []nodeLoad{node("a", 16, 0, nil), node("b", 16, 10, func(n *nodeLoad) { n.hostd = true })}
+	if p, _ := place(helped, need{cores: 1, spot: spot{drives: true}}, "tank", 3, 1, now); p.node != "b" || !strings.Contains(p.why, "a (no iglu-hostd to mount its drives)") {
+		t.Errorf("drives = %+v", p)
+	}
+
 	// Full nodes make it wait for capacity.
 	if _, wait := place(nodes[:2], need{cores: 40, memoryMB: 1024}, "tank", 3, 1, now); wait != "Waiting for capacity: no node has room for 40 cores and 1 GB of memory." {
 		t.Errorf("full: %q", wait)

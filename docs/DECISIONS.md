@@ -8063,3 +8063,15 @@ Slice 9g.
 - **Shown in the wait reason** only; the capacity page's limits stay the configured
   ones, so the gauges keep meaning what the settings say.
 
+## D-250: "Can mount this igloo's drives" in placement (§15.3)
+
+- **The test is whether the node has an iglu-hostd** (listed in `IGLU_HOSTD_NODES`).
+  Whether a share is reachable from a node is not known before trying, and a mount that
+  fails already leaves the igloo running with the attachment in error, so the
+  filter checks what Iglu can know.
+- **The mounts come first** because a start on the new node runs the usual drive
+  preparation (mount, health check, bind) before Proxmox starts the container.
+- **New igloos** have their data attached after placement; the filter reaches them
+  from their first start, and the `shortcut:` in `spotOf` names it.
+- With drives not configured at all, every node passes.
+

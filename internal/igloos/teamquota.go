@@ -198,7 +198,7 @@ func (s *Service) admitOne(ctx context.Context, w store.IglooWaitsRow) (bool, er
 			return err
 		}
 		size := needOf(ig.SettingsJson, nil, true)
-		if size.spot, err = spotOf(ctx, q, ig.TemplateID, ig.TemplateVersion, ""); err != nil {
+		if size.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ""); err != nil {
 			return err
 		}
 		wt, at, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, size)
@@ -358,18 +358,24 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 		}
 	}
 	storage, _, _ := s.placing()
-	p, why := place(loadsOf(nodes, committed), n, storage, cpu, mem, s.Now())
+	p, why := place(s.loadsOf(nodes, committed), n, storage, cpu, mem, s.Now())
 	if why != "" {
 		return &wait{reason: why}, p, nil
 	}
 	return nil, p, nil
 }
 
-// loadsOf joins each node with what running igloos have taken of it.
-func loadsOf(nodes []store.CapacityNode, committed []store.NodeCommitmentsRow) []nodeLoad {
+// loadsOf joins each node with what running igloos have taken of it, and
+// whether it can mount drives: any node can when drives are not set up.
+func (s *Service) loadsOf(nodes []store.CapacityNode, committed []store.NodeCommitmentsRow) []nodeLoad {
 	loads := make([]nodeLoad, len(nodes))
 	for i, nd := range nodes {
 		loads[i].CapacityNode = nd
+		loads[i].hostd = s.Drives == nil
+		if !loads[i].hostd {
+			_, err := s.Drives.Hosts.For(nd.Node)
+			loads[i].hostd = err == nil
+		}
 		for _, c := range committed {
 			if c.Node == nd.Node {
 				loads[i].cores, loads[i].memoryMB, loads[i].gpus, loads[i].mine = int(c.Cores), c.MemoryMb, int(c.Gpus), int(c.Mine)

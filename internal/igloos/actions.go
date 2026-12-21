@@ -265,7 +265,7 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 		q := store.New(tx)
 		if a.done == "running" { // starting or resuming takes from the team's pools and the cluster
 			size := needOf(ig.SettingsJson, ig.GpuJson, false)
-			if size.spot, err = spotOf(ctx, q, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
+			if size.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
 				return err
 			}
 			wt, at, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, size)

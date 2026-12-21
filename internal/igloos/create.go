@@ -148,7 +148,7 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 			return &Refusal{Code: "running_limit", Message: "You have as many running igloos as you may. Stop one first, or ask for more."}
 		}
 		size := needOf(settings, nil, true)
-		if size.spot, err = spotOf(ctx, q, template.ID, template.Version, ""); err != nil {
+		if size.spot, err = spotOf(ctx, q, pgtype.UUID{}, template.ID, template.Version, ""); err != nil {
 			return err
 		}
 		wt, at, err := s.admit(ctx, q, pgtype.UUID{}, owner, billing, size)

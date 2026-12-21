@@ -193,3 +193,9 @@ WHERE node = @node AND state = 'draining';
 SELECT id, name, owner_id, status FROM igloos
 WHERE node = @node AND status NOT IN ('archived', 'deleting')
 ORDER BY status = 'running', created_at, id;
+
+-- name: IglooHasDrives :one
+-- Whether an igloo has network drives attached, which only nodes with
+-- iglu-hostd can mount (spec §15.3 placement).
+SELECT EXISTS (SELECT 1 FROM data_attachments a JOIN data_sources s ON s.id = a.source_id
+               WHERE a.igloo_id = @id AND s.type IN ('smb', 'nfs'))::bool;

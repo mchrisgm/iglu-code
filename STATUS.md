@@ -513,6 +513,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 12c | Placement scheduler in admission: hard filters (state, labels, GPUs, storage, room per node), scoring, moves before start and after clone, reasons in igloo events; template `--node-labels` (D-247). GPU models, VM support and the drive-mount filter wait on their features (row 6 for drives) | §15.3 | done |
 | 12d | Drain a node (step-up, reason, urgent): owners of running igloos told 10 minutes ahead, igloos stop, move and start elsewhere one at a time, progress on the Cluster page, maintenance when empty, return to service, `scripts/patch-node.sh` and the kernel-patching runbook (D-248) | §15.3 | done |
 | 12f | `capacity.n_plus_one`: admission keeps the busiest node's running commitment free (D-249) | §15.3 | done |
+| 12g | Placement's drive filter: an igloo with SMB or NFS drives goes only to a node with iglu-hostd; drives mount on the new node before it starts (D-250) | §15.3 | done |
 | 13 | Template versioning, patching and vulnerability scanning | §12.7 | done (#271, D-400; 13h is P2) |
 | 13a | Every version listed with its igloos; marking a version current, deprecated or blocked | §12.7 | done (#181) |
 | 13b | Vulnerability scan import (Trivy), `VULN_BLOCK_SEVERITY` deprecating a version, the admin alert (D-401) | §12.7 | done (#184) |
