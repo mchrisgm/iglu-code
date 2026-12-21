@@ -538,7 +538,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 23e | CI templates `ci/github-actions.yml` and `ci/azure-pipelines.yml` | §12.21 | done (D-446) |
 | 23f | Weekly per-group report of enforce-mode blocks (counts only); mock seed; config export | §12.21, §13.4, §30 | done (D-447, D-448) |
 | 17a | Firm secret-scanning rules (`hygiene.secret_rules`) and the gitleaks config igloos scan with | §12.12 | done (D-449) |
-| 17b | The dispatcher scans commits and pushes in warn or block mode, with the firm rules, and notes each detection (rule, file, line, repo; never the secret) | §12.12 | |
+| 17b | The dispatcher scans commits and pushes in warn or block mode, with the firm rules, and notes each detection (rule, file, line, repo; never the secret) | §12.12 | done (D-450) |
 | 17c | Detections reach Iglu's audit log through the agent; README advisory note; mock | §12.12, §30 | |
 | 24 | LAN hosting with web names (not the CLI) | §24 | |
 | 25 | Metrics and per-igloo graphs | §19.1–19.4 | done (D-300) |

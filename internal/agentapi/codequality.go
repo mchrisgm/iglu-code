@@ -35,7 +35,14 @@ type HooksRequest struct {
 	// Fixes is what the dispatcher prints when a check fails: one line per
 	// check, its name and the command that fixes it.
 	Fixes string `json:"fixes"`
+	// SecretMode is hygiene.secret_scanning (spec §12.12): off, warn or
+	// block. SecretRules is the gitleaks config, with the firm's rules.
+	SecretMode  string `json:"secret_mode"`
+	SecretRules string `json:"secret_rules"`
 }
+
+// SecretModes are hygiene.secret_scanning's values.
+var SecretModes = []string{"off", "warn", "block"}
 
 // HooksHash names r's content, so Iglu sends it again only when the
 // agent's copy differs (GET /status reports the agent's HooksHash).

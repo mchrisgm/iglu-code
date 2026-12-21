@@ -50,8 +50,20 @@ func (r *Reconciler) hooksRequest(ctx context.Context, ents map[string]entitleme
 	if err != nil {
 		return agentapi.HooksRequest{}, err
 	}
+	secretMode := "off"
+	if f, ok := ents["hygiene.secret_scanning"]; ok && len(f.Value) > 0 {
+		if err := json.Unmarshal(f.Value, &secretMode); err != nil {
+			return agentapi.HooksRequest{}, fmt.Errorf("hygiene.secret_scanning: %w", err)
+		}
+	}
+	var rules []codequality.SecretRule
+	if r.svc.Settings != nil {
+		if err := r.svc.Settings.Decode("hygiene.secret_rules", &rules); err != nil {
+			return agentapi.HooksRequest{}, fmt.Errorf("hygiene.secret_rules: %w", err)
+		}
+	}
 	return agentapi.HooksRequest{Mode: s.Mode, PreCommitConfig: codequality.PreCommitConfig(p), RuffTOML: p.RuffTOML,
-		Prettierrc: p.Prettierrc, Fixes: codequality.Fixes(p)}, nil
+		Prettierrc: p.Prettierrc, Fixes: codequality.Fixes(p), SecretMode: secretMode, SecretRules: codequality.SecretRulesTOML(rules)}, nil
 }
 
 // maxDayBlocks bounds one igloo's count for a day: the spool is written by

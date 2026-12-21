@@ -17,7 +17,8 @@ func TestIgloosGetTheirPolicysCodeQualityChecks(t *testing.T) {
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.hooks) != 1 || d.hooks[0].Mode != "off" || !strings.Contains(d.hooks[0].PreCommitConfig, "id: gitleaks") {
+	if len(d.hooks) != 1 || d.hooks[0].Mode != "off" || !strings.Contains(d.hooks[0].PreCommitConfig, "id: gitleaks") ||
+		d.hooks[0].SecretMode != "off" || !strings.Contains(d.hooks[0].SecretRules, "useDefault = true") {
 		t.Fatalf("sent %+v", d.hooks)
 	}
 	if err := r.Pass(ctx); err != nil {
@@ -31,6 +32,7 @@ func TestIgloosGetTheirPolicysCodeQualityChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	e["code_quality.profile"], e["code_quality.mode"] = `"analysts"`, `"enforce"`
+	e["hygiene.secret_scanning"] = `"block"`
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +40,7 @@ func TestIgloosGetTheirPolicysCodeQualityChecks(t *testing.T) {
 		t.Fatalf("after the policy changed: %d sends", len(d.hooks))
 	}
 	got := d.hooks[1]
-	if got.Mode != "enforce" || !strings.Contains(got.PreCommitConfig, "--maxkb=2048") || strings.Contains(got.PreCommitConfig, "gitleaks") ||
+	if got.Mode != "enforce" || got.SecretMode != "block" || !strings.Contains(got.PreCommitConfig, "--maxkb=2048") || strings.Contains(got.PreCommitConfig, "gitleaks") ||
 		got.Fixes != "notebook outputs (nbstripout): git add the notebooks again: nbstripout removed their outputs\nlarge files: keep large files out of git (a data source or a drive)\n" {
 		t.Errorf("sent %+v", got)
 	}

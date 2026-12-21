@@ -31,11 +31,13 @@ func TestTheFirmsChecksAreWrittenForTheDispatcher(t *testing.T) {
 	if s.hooksHash() != "" {
 		t.Error("a hash before anything was written")
 	}
-	req := agentapi.HooksRequest{Mode: "enforce", PreCommitConfig: "repos: []\n", RuffTOML: "line-length = 100\n", Prettierrc: "{}\n", Fixes: "ruff check: ruff check --fix .\n"}
+	req := agentapi.HooksRequest{Mode: "enforce", PreCommitConfig: "repos: []\n", RuffTOML: "line-length = 100\n", Prettierrc: "{}\n", Fixes: "ruff check: ruff check --fix .\n",
+		SecretMode: "block", SecretRules: "[extend]\nuseDefault = true\n"}
 	if err := c.ApplyHooks(ctx, req); err != nil {
 		t.Fatal(err)
 	}
-	for name, want := range map[string]string{"pre-commit-config.yaml": req.PreCommitConfig, "ruff.toml": req.RuffTOML, "prettierrc.json": req.Prettierrc, "fixes": req.Fixes, "mode": "enforce\n"} {
+	for name, want := range map[string]string{"pre-commit-config.yaml": req.PreCommitConfig, "ruff.toml": req.RuffTOML, "prettierrc.json": req.Prettierrc, "fixes": req.Fixes, "mode": "enforce\n",
+		"secret-mode": "block\n", "gitleaks.toml": req.SecretRules} {
 		got, err := os.ReadFile(filepath.Join(dir, name)) //nolint:gosec // a test folder
 		if err != nil || string(got) != want {
 			t.Errorf("%s = %q, %v", name, got, err)
@@ -48,8 +50,11 @@ func TestTheFirmsChecksAreWrittenForTheDispatcher(t *testing.T) {
 	if err != nil || st.HooksHash != agentapi.HooksHash(req) {
 		t.Errorf("status hash %q, %v", st.HooksHash, err)
 	}
-	if err := c.ApplyHooks(ctx, agentapi.HooksRequest{Mode: "block"}); err == nil {
+	if err := c.ApplyHooks(ctx, agentapi.HooksRequest{Mode: "block", SecretMode: "off"}); err == nil {
 		t.Error("a mode Iglu doesn't have was accepted")
+	}
+	if err := c.ApplyHooks(ctx, agentapi.HooksRequest{Mode: "off", SecretMode: "enforce"}); err == nil {
+		t.Error("a secret-scanning mode Iglu doesn't have was accepted")
 	}
 }
 

@@ -1,20 +1,82 @@
 #!/bin/sh
-# Iglu's commit hook dispatcher (spec §12.12, §12.21). The template installs
-# it root-owned in /usr/local/lib/iglu/hooks and sets that folder as
-# core.hooksPath in /etc/gitconfig, so it runs for every repository.
+# Iglu's git hook dispatcher (spec §12.12, §12.21). The template installs it
+# root-owned in /usr/local/lib/iglu/hooks, as pre-commit and as pre-push, and
+# sets that folder as core.hooksPath in /etc/gitconfig, so it runs for every
+# repository.
 #
-# It runs the firm's code-quality checks first, as the agent wrote them in
-# /etc/iglu/code-quality: in warn mode it reports what failed, in enforce
-# mode it stops the commit. Then it runs the repository's own
-# .pre-commit-config.yaml, if there is one. git commit --no-verify skips all
-# of it, which is why the CI checks are the hard control.
+# Both hooks first scan for secrets with gitleaks and the firm's rules, as
+# the agent wrote them in /etc/iglu/code-quality: the commit's staged
+# changes, or the commits being pushed. In warn mode a detection is
+# reported, in block mode it stops the commit or push. Each detection is
+# noted for Iglu's audit log with its rule, file, line and repository, never
+# the secret.
 #
-# IGLU_CODE_QUALITY and IGLU_HOOKS_SPOOL move the folders, for tests; a user
-# who sets them gains nothing --no-verify doesn't give.
+# pre-commit then runs the firm's code-quality checks: in warn mode it
+# reports what failed, in enforce mode it stops the commit. Then it runs the
+# repository's own .pre-commit-config.yaml, if there is one.
+#
+# git commit --no-verify and git push --no-verify skip all of it, which is
+# why push protection on the git host and the CI checks are the hard
+# controls. IGLU_CODE_QUALITY and IGLU_HOOKS_SPOOL move the folders, for
+# tests; a user who sets them gains nothing --no-verify doesn't give.
 set -u
 
 dir=${IGLU_CODE_QUALITY:-/etc/iglu/code-quality}
 spool=${IGLU_HOOKS_SPOOL:-/var/spool/iglu-hooks}
+hook=$(basename "$0")
+
+# scan_secrets runs gitleaks with the given arguments and the firm's rules;
+# it fails only when a secret is found in block mode.
+scan_secrets() {
+	smode=$(cat "$dir/secret-mode" 2>/dev/null || echo off)
+	[ "$smode" = off ] && return 0
+	report=$(mktemp) || return 0
+	gitleaks git "$@" --verbose --redact --no-banner --log-level error --config "$dir/gitleaks.toml" \
+		--report-format json --report-path "$report" --exit-code 3 >&2
+	found=$?
+	if [ $found -ne 3 ]; then
+		[ $found -ne 0 ] && echo "Iglu: the secret scan could not run (gitleaks exited $found); this $hook was not checked." >&2
+		rm -f "$report"
+		return 0
+	fi
+	outcome=warned
+	[ "$smode" = block ] && outcome=blocked
+	repo=$(git config --get remote.origin.url 2>/dev/null | sed 's#//[^@/]*@#//#')
+	[ -n "$repo" ] || repo=$(git rev-parse --show-toplevel 2>/dev/null)
+	# What Iglu's audit log gets: never the secret (the report is redacted,
+	# and only these fields are kept).
+	jq -c --arg base "$(date -u +%s%N)-$$" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg hook "$hook" \
+		--arg outcome "$outcome" --arg repo "$repo" \
+		'to_entries[] | {id: ($base + "-" + (.key | tostring)), at: $at, hook: $hook, outcome: $outcome, repo: $repo,
+			rule: .value.RuleID, file: .value.File, line: .value.StartLine, commit: .value.Commit}' \
+		"$report" >>"$spool/secrets" 2>/dev/null || true
+	rm -f "$report"
+	echo >&2
+	if [ "$outcome" = blocked ]; then
+		echo "Iglu: the secret scan stopped this $hook (findings above, with the secret hidden)." >&2
+		echo "Remove the secret, rewrite the commit if it is already committed, and rotate the secret if it ever left this igloo." >&2
+		return 1
+	fi
+	echo "Iglu: the secret scan found what looks like a secret (findings above, with the secret hidden). The $hook goes ahead; please remove it, and rotate it if it is real." >&2
+	return 0
+}
+
+if [ "$hook" = pre-push ]; then
+	status=0
+	# git gives one line per ref pushed: local ref, local sha, remote ref, remote sha.
+	while read -r _ local _ remote; do
+		case $local in *[!0]*) ;; *) continue ;; esac # a deleted ref has nothing to scan
+		case $remote in
+		*[!0]*) range="$remote..$local" ;;
+		*) range="$local --not --remotes" ;; # a new branch: what no remote has yet
+		esac
+		scan_secrets --log-opts="$range" || status=1
+	done
+	exit $status
+fi
+
+scan_secrets --pre-commit --staged || exit 1
+
 mode=$(cat "$dir/mode" 2>/dev/null || echo off)
 
 if [ "$mode" != off ] && [ -s "$dir/pre-commit-config.yaml" ]; then

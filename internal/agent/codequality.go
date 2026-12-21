@@ -28,7 +28,7 @@ func (s *Server) applyHooks(w http.ResponseWriter, r *http.Request) {
 	var req agentapi.HooksRequest
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<18))
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil || !slices.Contains(agentapi.CodeQualityModes, req.Mode) {
+	if err := dec.Decode(&req); err != nil || !slices.Contains(agentapi.CodeQualityModes, req.Mode) || !slices.Contains(agentapi.SecretModes, req.SecretMode) {
 		http.Error(w, "the request cannot be read", http.StatusBadRequest)
 		return
 	}
@@ -49,7 +49,8 @@ func (s *Server) writeHooks(req agentapi.HooksRequest) error {
 	}
 	for _, f := range []struct{ name, text string }{
 		{hooksConfig, req.PreCommitConfig}, {"ruff.toml", req.RuffTOML}, {"prettierrc.json", req.Prettierrc},
-		{hooksFixes, req.Fixes}, {hooksMode, req.Mode + "\n"}, {hooksHashTag, agentapi.HooksHash(req) + "\n"},
+		{hooksFixes, req.Fixes}, {"gitleaks.toml", req.SecretRules},
+		{hooksMode, req.Mode + "\n"}, {"secret-mode", req.SecretMode + "\n"}, {hooksHashTag, agentapi.HooksHash(req) + "\n"},
 	} {
 		if err := writeReplace(filepath.Join(s.CodeQuality, f.name), f.text); err != nil {
 			return err

@@ -6871,3 +6871,22 @@ Slice 9g.
   with a firm rule finds both the firm rule and a built-in AWS key in staged changes, and
   the JSON report (with `--redact`) carries the rule id, file and line, with the secret
   replaced by REDACTED.
+
+## D-450: One dispatcher scans commits and pushes for secrets (§12.12)
+
+- The row 23 dispatcher is installed as both `pre-commit` and `pre-push` (a link) and
+  branches on its name. The secret scan runs first: `gitleaks git --pre-commit --staged`
+  for a commit; for a push, `--log-opts=<remote>..<local>`, or `<local> --not --remotes`
+  for a new branch. Verified with gitleaks 8.30.1: a range of clean commits passes, and a
+  new branch with a secret is found, the report naming the commit.
+- The mode (`hygiene.secret_scanning`) and the gitleaks config travel in the existing
+  `POST /hooks/apply` request and hash (`secret_mode`, `secret_rules`); the agent writes
+  `secret-mode` and `gitleaks.toml` beside the code-quality files. The code-quality
+  profile's gitleaks check uses the same config, so both scans apply the firm's rules.
+- A finding is written to the dev-writable spool `/var/spool/iglu-hooks/secrets` as one
+  JSON line with an id, time, hook, outcome, repository (the origin URL without
+  credentials), rule, file, line and commit, built by `jq` from the redacted report's
+  named fields only. gitleaks prints its findings with `--verbose --redact`, so the
+  person sees what and where, never the value.
+- If gitleaks cannot run (missing, a broken config), the hook says so and lets the commit
+  through: the scan is advisory, and a broken scanner should not stop all work.

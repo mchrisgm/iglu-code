@@ -96,3 +96,109 @@ func TestTheDispatcherWarnsOrEnforcesThenRunsTheRepositorysHooks(t *testing.T) {
 		t.Errorf("off ran %q", ran)
 	}
 }
+
+// The secret scan, with a stand-in gitleaks that finds a secret whenever
+// $LEAK is set and records its arguments.
+func TestTheDispatcherScansCommitsAndPushesForSecrets(t *testing.T) {
+	for _, tool := range []string{"git", "sh", "jq"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip("needs " + tool)
+		}
+	}
+	dispatcher, err := filepath.Abs("../../deploy/template/iglu-hooks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	cfg, spool, bin, repo, remote := filepath.Join(root, "cfg"), filepath.Join(root, "spool"), filepath.Join(root, "bin"), filepath.Join(root, "repo"), filepath.Join(root, "remote.git")
+	for _, d := range []string{cfg, spool, bin, repo} {
+		if err := os.MkdirAll(d, 0o750); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(path, text string, mode os.FileMode) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	log := filepath.Join(root, "gitleaks-args")
+	write(filepath.Join(bin, "gitleaks"), `#!/bin/sh
+echo "$*" >>`+log+`
+while [ $# -gt 0 ]; do [ "$1" = --report-path ] && report=$2; shift; done
+if [ -n "${LEAK:-}" ]; then
+	echo '[{"RuleID":"firm-token","File":"a.txt","StartLine":1,"Secret":"REDACTED","Match":"REDACTED","Commit":"abc"}]' >"$report"
+	exit 3
+fi
+echo '[]' >"$report"
+`, 0o755) //nolint:gosec // an executable stand-in
+	git := func(dir string, env []string, args ...string) (string, error) {
+		cmd := exec.Command("git", args...) //nolint:gosec // fixed git commands in a test repository
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "IGLU_CODE_QUALITY="+cfg, "IGLU_HOOKS_SPOOL="+spool,
+			"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
+		cmd.Env = append(cmd.Env, env...)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	if out, err := git(root, nil, "init", "-q", "--bare", remote); err != nil {
+		t.Fatal(out)
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"config", "user.email", "t@example.invalid"}, {"config", "user.name", "t"},
+		{"config", "core.hooksPath", dispatcher}, {"remote", "add", "origin", remote}} {
+		if out, err := git(repo, nil, args...); err != nil {
+			t.Fatal(out)
+		}
+	}
+	commit := func(mode string, leak bool) (string, error) {
+		t.Helper()
+		write(filepath.Join(cfg, "secret-mode"), mode+"\n", 0o600)
+		write(filepath.Join(repo, "a.txt"), mode+"\n", 0o600)
+		if out, err := git(repo, nil, "add", "a.txt"); err != nil {
+			t.Fatal(out)
+		}
+		var env []string
+		if leak {
+			env = []string{"LEAK=1"}
+		}
+		return git(repo, env, "commit", "-qm", mode)
+	}
+
+	if out, err := commit("block", true); err == nil || !strings.Contains(out, "the secret scan stopped this pre-commit") {
+		t.Errorf("block: %v %s", err, out)
+	}
+	if out, err := commit("warn", true); err != nil || !strings.Contains(out, "The pre-commit goes ahead") {
+		t.Errorf("warn: %v %s", err, out)
+	}
+	events, _ := os.ReadFile(filepath.Join(spool, "secrets")) //nolint:gosec // a test folder
+	lines := strings.Split(strings.TrimSpace(string(events)), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[0], `"outcome":"blocked"`) || !strings.Contains(lines[1], `"outcome":"warned"`) ||
+		!strings.Contains(lines[0], `"rule":"firm-token","file":"a.txt","line":1`) || !strings.Contains(lines[0], `"repo":"`+remote+`"`) ||
+		strings.Contains(string(events), "REDACTED") {
+		t.Errorf("events noted: %s", events)
+	}
+
+	// A push of a new branch scans what no remote has yet; block stops it.
+	write(filepath.Join(cfg, "secret-mode"), "block\n", 0o600)
+	if out, err := git(repo, []string{"LEAK=1"}, "push", "-q", "origin", "HEAD:main"); err == nil || !strings.Contains(out, "the secret scan stopped this pre-push") {
+		t.Errorf("push, block: %v %s", err, out)
+	}
+	head, _ := git(repo, nil, "rev-parse", "HEAD")
+	args, _ := os.ReadFile(log) //nolint:gosec // a test folder
+	if !strings.Contains(string(args), "--log-opts="+strings.TrimSpace(head)+" --not --remotes") {
+		t.Errorf("gitleaks was given %s", args)
+	}
+	if out, err := git(repo, nil, "push", "-q", "origin", "HEAD:main"); err != nil {
+		t.Errorf("push, clean: %v %s", err, out)
+	}
+	// Off: gitleaks is not run at all.
+	if err := os.Remove(log); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := commit("off", true); err != nil {
+		t.Errorf("off: %v %s", err, out)
+	}
+	if _, err := os.Stat(log); err == nil {
+		t.Error("off still ran gitleaks")
+	}
+}
