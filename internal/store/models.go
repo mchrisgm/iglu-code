@@ -175,6 +175,26 @@ type ChangeRequest struct {
 	ReviewComment   string
 }
 
+type CodeQualityBlock struct {
+	IglooID pgtype.UUID
+	OwnerID pgtype.UUID
+	Day     pgtype.Date
+	Blocks  int32
+}
+
+type CodeQualityProfile struct {
+	ID          string
+	Name        string
+	Description string
+	Hooks       []string
+	MaxFileKb   int32
+	RuffToml    string
+	Prettierrc  string
+	Version     int32
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
 type ConfigExport struct {
 	ID            pgtype.UUID
 	SelectionJson []byte

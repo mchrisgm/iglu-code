@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -41,6 +42,16 @@ type profileFile struct {
 	Description string                    `json:"description,omitempty" yaml:"description,omitempty"`
 	Entries     map[string][]string       `json:"entries" yaml:"entries"`
 	Options     map[string]map[string]any `json:"options,omitempty" yaml:"options,omitempty"`
+}
+
+type codeQualityFile struct {
+	ID          string   `json:"id" yaml:"id"`
+	Name        string   `json:"name" yaml:"name"`
+	Description string   `json:"description,omitempty" yaml:"description,omitempty"`
+	Hooks       []string `json:"hooks" yaml:"hooks"`
+	MaxFileKB   int      `json:"max_file_kb" yaml:"max_file_kb"`
+	RuffTOML    string   `json:"ruff_toml" yaml:"ruff_toml"`
+	Prettierrc  string   `json:"prettierrc" yaml:"prettierrc"`
 }
 
 type caBundleFile struct {
@@ -158,6 +169,18 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only
 			}
 			add("secrets", s.ID, &secretFile{ID: s.ID, Name: s.Name, Description: s.Description, VaultName: s.VaultName, EnvVar: s.EnvVar,
 				Owner: r.people[s.Owner], Classification: s.Classification})
+		}
+	case "code_quality_profiles":
+		list, err := codequality.NewProfiles(e.Pool).List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range list {
+			if skip(p.ID) {
+				continue
+			}
+			add("code-quality-profiles", p.ID, &codeQualityFile{ID: p.ID, Name: p.Name, Description: p.Description, Hooks: p.Hooks,
+				MaxFileKB: p.MaxFileKB, RuffTOML: p.RuffTOML, Prettierrc: p.Prettierrc})
 		}
 	case "templates":
 		rows, err := store.New(e.Pool).TemplateMetadata(ctx)

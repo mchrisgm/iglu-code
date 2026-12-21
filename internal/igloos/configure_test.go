@@ -30,6 +30,9 @@ type dialled struct {
 	statusAnswers int
 	editor        []agentapi.EditorInfo
 	editorHash    string
+	hooks         []agentapi.HooksRequest
+	hooksHash     string
+	hookBlocks    map[string]int
 	keptWorking   *time.Time
 	applied       []agentapi.Config
 	synced        int
@@ -103,12 +106,18 @@ func (d *dialled) Status(context.Context) (agentapi.Status, error) {
 	d.statusAnswers++
 	drift := d.drift
 	d.drift = nil
-	return agentapi.Status{Version: "2026.12.1", Repos: d.repos, PackageDrift: drift, EditorHash: d.editorHash, KeptWorkingAt: d.keptWorking}, nil
+	return agentapi.Status{Version: "2026.12.1", Repos: d.repos, PackageDrift: drift, EditorHash: d.editorHash, KeptWorkingAt: d.keptWorking, HooksHash: d.hooksHash, HookBlocks: d.hookBlocks}, nil
 }
 
 func (d *dialled) SetEditor(_ context.Context, info agentapi.EditorInfo) error {
 	d.editor = append(d.editor, info)
 	d.editorHash = agentapi.EditorHash(info)
+	return nil
+}
+
+func (d *dialled) ApplyHooks(_ context.Context, req agentapi.HooksRequest) error {
+	d.hooks = append(d.hooks, req)
+	d.hooksHash = agentapi.HooksHash(req)
 	return nil
 }
 
