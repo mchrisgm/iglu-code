@@ -5,10 +5,10 @@ const shot = async (page: Page, name: string, project: string) => {
   if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png`, fullPage: true })
 }
 
-// Kim (Developers, so Hosting-Firm) makes igloos in no other test; each screen size hosts from its own igloo.
+// Wes (Developers, so Hosting-Firm) is in no other test; each screen size hosts from its own igloo.
 const tag = (project: string) => (project === 'desktop' ? 'desk' : 'phone')
 
-/** A running igloo of Kim's named name, made afresh, whose sites may be shown to chosen Iglu users. */
+/** A running igloo of Wes's named name, made afresh, whose sites may be shown to chosen Iglu users. */
 async function freshIgloo(page: Page, name: string) {
   const made = await page.evaluate(async (name) => {
     const list = async () => ((await (await fetch('/api/igloos')).json()) as { igloos: { id: string; name: string }[] }).igloos
@@ -32,8 +32,8 @@ async function freshIgloo(page: Page, name: string) {
 test('an owner names a running server, shares it, and the edge lets the audience in', async ({ page }, testInfo) => {
   const project = testInfo.project.name
   const igloo = `host-${tag(project)}`
-  const site = `kim-app-${tag(project)}`
-  await signInAs(page, 'Microsoft', 'Kim Khan')
+  const site = `wes-app-${tag(project)}`
+  await signInAs(page, 'Microsoft', 'Wes Wong')
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
   // A site left by an earlier run would hold the name for its cooldown; a new run uses its own.
   await freshIgloo(page, igloo)
@@ -63,7 +63,7 @@ test('an owner names a running server, shares it, and the edge lets the audience
   await dialog.getByRole('textbox', { name: 'Find people or groups' }).fill('alice')
   await dialog.getByRole('button', { name: 'Alice Adams' }).click()
   await expect(dialog.getByRole('list', { name: 'Chosen' })).toContainText('Alice Adams')
-  await expect(dialog.getByText(/^Who can open this: 1 person, on the firm network\. Until /)).toBeVisible()
+  await expect(dialog.getByText(/^Who can open this: 1 person, on the firm network\. Same rules as this igloo\.$/)).toBeVisible()
   await settled(page)
   expect((await scan(page)).violations).toEqual([])
   await shot(page, 'hosting-dialog', project)
