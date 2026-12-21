@@ -1,0 +1,139 @@
+import { useState } from 'react'
+import { getJSON } from '../api/client'
+import type { components } from '../api/schema'
+import { Button, Card, ErrorState, Skeleton } from '../components'
+import { ActionDialog, type Action } from './AdminHosting'
+import { exposureNames, stateOf } from './hostingView'
+import type { LiveIgloo } from './liveView'
+import { useLoad } from './useLoad'
+
+type Detail = components['schemas']['LiveIglooDetail']
+
+const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
+
+/** Who is in the igloo now, from the snapshot (spec §19.5). */
+export function DrawerSessions({ igloo: ig }: { igloo: LiveIgloo }) {
+  return (
+    <Card title="Sessions" data-tour="live-drawer-sessions">
+      {ig.sessions.length === 0 ? (
+        <p className="live__muted">Nobody has the igloo open in a browser now.</p>
+      ) : (
+        <ul className="rows" aria-label="Open sessions">
+          {ig.sessions.map((s) => (
+            <li key={`${s.app}-${s.since}`}>
+              <div className="rows__title">
+                {s.user} in {s.app}
+              </div>
+              <div className="rows__meta">
+                <span>
+                  Browser, since <time dateTime={s.since}>{clock.format(new Date(s.since))}</time>
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
+/** Attached data sources with this hour's connections, and hosted sites with their traffic and access log (spec §19.5). */
+export function DrawerDataAndSites({ igloo: ig, permissions }: { igloo: LiveIgloo; permissions: string[] }) {
+  const loaded = useLoad(() => getJSON<Detail>(`/api/admin/igloos/${ig.id}/live`))
+  const [action, setAction] = useState<Action>()
+  if (loaded.status === 'loading') return <Skeleton label="Loading data sources and sites" lines={4} />
+  if (loaded.status === 'error')
+    return (
+      <ErrorState title="Can’t load data sources and sites" onRetry={loaded.retry}>
+        Check your connection and try again.
+      </ErrorState>
+    )
+  const { data, sites } = loaded.data
+  return (
+    <div className="igloo-page__columns">
+      <Card title="Data sources" data-tour="live-drawer-data">
+        {data.length === 0 ? (
+          <p className="live__muted">No data sources are attached.</p>
+        ) : (
+          <ul className="rows" aria-label="Attached data sources">
+            {data.map((d) => (
+              <li key={d.slug}>
+                <div className="rows__title">
+                  <span className={`live__chip${d.prod ? ' live__chip--prod' : ''}`}>
+                    {d.name}
+                    {d.prod && <strong> PROD</strong>}
+                  </span>
+                </div>
+                <div className="rows__meta">
+                  {d.mode === 'write' ? 'Read and write' : 'Read only'} · {d.connections} {d.connections === 1 ? 'connection' : 'connections'} this hour
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <Card title="Hosted sites" data-tour="live-drawer-sites">
+        {sites.length === 0 ? (
+          <p className="live__muted">The igloo hosts no sites.</p>
+        ) : (
+          <ul className="rows" aria-label="Hosted sites">
+            {sites.map((s) => (
+              <li key={s.id}>
+                <div className="rows__title">
+                  {s.address ? (
+                    <a href={s.address} target="_blank" rel="noopener noreferrer">
+                      {s.name}
+                    </a>
+                  ) : (
+                    s.name
+                  )}
+                </div>
+                <div className="rows__meta">
+                  {stateOf(s.state).label} · {exposureNames[s.exposure]} · {s.requests} {s.requests === 1 ? 'request' : 'requests'}, {s.errors} {s.errors === 1 ? 'error' : 'errors'} this hour
+                </div>
+                <div className="page__actions">
+                  {permissions.includes('hosting.inspect') && (
+                    <Button variant="ghost" onClick={() => setAction({ kind: 'inspect', site: s })}>
+                      Inspect as admin
+                    </Button>
+                  )}
+                  {permissions.includes('hosting.revoke_any') && (
+                    <Button variant="ghost" onClick={() => setAction({ kind: 'revoke', site: s })} data-tour="live-revoke-site">
+                      Revoke
+                    </Button>
+                  )}
+                </div>
+                {s.recent && (
+                  <details className="live__access">
+                    <summary>Last requests ({s.recent.length})</summary>
+                    {s.recent.length === 0 ? (
+                      <p className="live__muted">No requests since Iglu last started.</p>
+                    ) : (
+                      <ol aria-label={`Last requests to ${s.name}, newest first`}>
+                        {s.recent.map((r, i) => (
+                          <li key={`${r.at}-${i}`}>
+                            <time dateTime={r.at}>{clock.format(new Date(r.at))}</time> {r.method} {r.path} {r.status} · {r.ms} ms · {r.viewer}
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </details>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      {action && (
+        <ActionDialog
+          action={action}
+          onClose={() => setAction(undefined)}
+          onDone={() => {
+            setAction(undefined)
+            loaded.retry()
+          }}
+        />
+      )}
+    </div>
+  )
+}
