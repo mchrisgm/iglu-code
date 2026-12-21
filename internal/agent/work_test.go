@@ -155,6 +155,18 @@ func TestRestoreRefusesUnsafeArchives(t *testing.T) {
 	}
 }
 
+// ownFolder checks ~/work before untar opens it: dev can swap it between (#332).
+func TestRestoreWritesNothingThroughAWorkFolderSwappedForALink(t *testing.T) {
+	outside, work := t.TempDir(), filepath.Join(t.TempDir(), "work")
+	plant(t, outside, work)
+	if _, err := untar(tarOf(t, file("escape", "x")), work, os.Getuid(), os.Getgid()); err == nil {
+		t.Error("untar opened a link out of the home")
+	}
+	if _, err := os.Lstat(filepath.Join(outside, "escape")); err == nil {
+		t.Error("a file was written outside the work folder")
+	}
+}
+
 func TestRestoreRefusalReachesIgloo(t *testing.T) {
 	_, err := serveWork(t, t.TempDir()).RestoreWork(context.Background(), tarOf(t, file("../escape", "x")))
 	var refused *agentapi.Refused

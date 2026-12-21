@@ -89,6 +89,14 @@ func (s *Server) initRepo(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the repository is not cloned in "+req.Dir, http.StatusConflict)
 		return
 	}
+	// Opened now, through the home: dev can swap dest for a link while git
+	// and the download run, and the starter must not follow it (#332).
+	root, err := openBelow(filepath.Dir(s.Git.WorkDir), dest)
+	if err != nil {
+		http.Error(w, "the repository in "+req.Dir+" cannot be opened", http.StatusConflict)
+		return
+	}
+	defer func() { _ = root.Close() }()
 	ctx, cancel := context.WithTimeout(r.Context(), agentapi.CloneTimeout)
 	defer cancel()
 	env := []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "HOME=" + filepath.Dir(s.Git.WorkDir), "GIT_TERMINAL_PROMPT=0",
@@ -107,7 +115,7 @@ func (s *Server) initRepo(w http.ResponseWriter, r *http.Request) {
 	}
 	archive, err := s.Starter(ctx)
 	if err == nil {
-		err = s.unpackStarter(dest, archive, req.Values)
+		err = s.unpackStarter(root, archive, req.Values)
 	}
 	if err != nil {
 		slog.Warn("a starter was not written", "event", "agent.starter_failed", "dir", req.Dir, "error", err.Error())
@@ -131,20 +139,15 @@ func (s *Server) initRepo(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// unpackStarter writes the gzipped tar's files and folders under dest,
+// unpackStarter writes the gzipped tar's files and folders under root,
 // rendering placeholders in names and in text contents. Only plain files
-// and folders are taken; anything else, a name leading out of dest or into
+// and folders are taken; anything else, a name leading out of root or into
 // .git, an existing file, or a starter past the limits is refused.
-func (s *Server) unpackStarter(dest string, archive []byte, values map[string]string) error {
+func (s *Server) unpackStarter(root *os.Root, archive []byte, values map[string]string) error {
 	uid, gid, err := s.Git.Owner()
 	if err != nil {
 		return err
 	}
-	root, err := os.OpenRoot(dest)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = root.Close() }()
 	zr, err := gzip.NewReader(bytes.NewReader(archive))
 	if err != nil {
 		return errors.New("the starter is not a gzipped tar")

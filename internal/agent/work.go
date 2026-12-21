@@ -158,8 +158,9 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 func untar(r io.Reader, dir string, uid, gid int) (agentapi.Restored, error) {
 	var got agentapi.Restored
 	// dev owns the work folder, so every step goes through an os.Root: a
-	// link swapped in mid-restore still cannot lead out of it (#320).
-	root, err := os.OpenRoot(dir)
+	// link swapped in mid-restore still cannot lead out of it (#320), and
+	// one swapped in for the folder itself is not followed out (#332).
+	root, err := openBelow(filepath.Dir(dir), dir)
 	if err != nil {
 		return got, err
 	}
