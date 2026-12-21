@@ -709,6 +709,43 @@ type PackageRegistry struct {
 	CaBundleName     pgtype.Text
 }
 
+type PendingMembership struct {
+	PendingUserID pgtype.UUID
+	GroupID       pgtype.UUID
+	ExpiresAt     pgtype.Timestamptz
+}
+
+type PendingRoleAssignment struct {
+	ID            pgtype.UUID
+	PendingUserID pgtype.UUID
+	RoleID        pgtype.UUID
+	ScopeJson     []byte
+}
+
+type PendingUser struct {
+	ID              pgtype.UUID
+	EmailNormalised string
+	ResolvedOid     pgtype.Text
+	GithubLogin     pgtype.Text
+	DisplayName     string
+	Department      string
+	Persona         pgtype.Text
+	WelcomeNote     string
+	Note            string
+	ActiveFrom      pgtype.Date
+	ExpiresAt       pgtype.Timestamptz
+	InvitedBy       pgtype.UUID
+	Status          string
+	ClaimedUserID   pgtype.UUID
+	ClaimedAt       pgtype.Timestamptz
+	MatchMethod     pgtype.Text
+	LookupResult    pgtype.Text
+	LastLookupAt    pgtype.Timestamptz
+	Version         int32
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+}
+
 type PersonalSecret struct {
 	ID          pgtype.UUID
 	UserID      pgtype.UUID

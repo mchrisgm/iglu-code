@@ -172,3 +172,6 @@ changes nothing and records nothing, except a refused sign-in.
 | `site.name_reserve` / `site.name_release` | site_name | Someone with `hosting.names.manage` reserves a name (for everyone or one group) or frees a held one. | `group`, `reason` |
 | `ai_provider.create` / `ai_provider.change` | ai_provider | Someone with `settings.manage` adds an AI provider to the catalogue or changes one (spec §12.11), after change approval. | `name`, `version`, `egress_domains`, `extension_ids`, `via_gateway`, `enabled` |
 | `ai_policy.acknowledge` | ai_provider | Someone ticks the firm's AI usage policy for a provider in the new-igloo dialog, the first time only. | `text` (the wording they ticked) |
+| `pending_user.invite` / `pending_user.change` | pending_user | Someone with `users.preprovision` sets a person up by email before their first sign-in, or changes the invitation (spec §4.2). One that gives roles waits for change approval. | `groups`, `roles`, `github_login`, `persona`, `active_from`, `expires_at`, `lookup` |
+| `pending_user.lookup` | pending_user | Someone asks the directory about an open invitation again. | `result` (`found`, `not_found`, `failed`) |
+| `pending_user.revoke` | pending_user | Someone closes an open invitation; the person can no longer claim it. | |

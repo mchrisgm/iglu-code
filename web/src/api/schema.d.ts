@@ -2544,6 +2544,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/pending-users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the people set up before their first sign-in.
+         * @description Needs `users.preprovision` for any part of the organisation (spec
+         *     §4.2). Someone who holds it only for some groups sees the
+         *     invitations they made and those into groups they look after. Open
+         *     invitations first, newest first.
+         */
+        get: operations["listPendingUsers"];
+        put?: never;
+        /**
+         * Set someone up before their first sign-in.
+         * @description Needs `users.preprovision`; someone who holds it only for some
+         *     groups, or owns groups, may invite only into those groups (spec
+         *     §4.2). Roles follow the rules of giving roles (§4.1), and an
+         *     invitation that gives roles, or groups while membership changes need
+         *     approval, goes through change approval. Information barriers are
+         *     checked. Iglu looks the email up in the directory and stores the
+         *     account it finds. 409 `taken` (an open invitation has this email or
+         *     GitHub login) or `exists` (the person already uses Iglu); 422
+         *     `invalid` names the field in `details.field`.
+         */
+        post: operations["createPendingUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pending-users/{pending}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One invitation.
+         * @description As listing them.
+         */
+        get: operations["getPendingUser"];
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an open invitation.
+         * @description Nobody can claim it afterwards. 409 `stale` when it is no longer open.
+         */
+        delete: operations["revokePendingUser"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an open invitation.
+         * @description As creating one; the email stays. 409 `stale` when the invitation
+         *     changed, was claimed or closed since `version`.
+         */
+        patch: operations["changePendingUser"];
+        trace?: never;
+    };
+    "/api/admin/pending-users/{pending}/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look an open invitation's email up in the directory again.
+         * @description As changing it. Iglu also retries every day until the directory
+         *     finds the account (spec §4.2). 409 `stale` when it is no longer
+         *     open, `exists` when the account already uses Iglu, `taken` when
+         *     another invitation holds the account.
+         */
+        post: operations["lookUpPendingUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -7675,6 +7762,73 @@ export interface components {
             /** @description The ids of the roles it inherits from. */
             parents?: string[];
         };
+        /** @description Someone to set up before their first sign-in (spec §4.2). */
+        PendingUserDraft: {
+            email: string;
+            /** @description For GitHub-only people; the claim matches only on it. */
+            github_login?: string;
+            /** @enum {string} */
+            persona?: "developer" | "analyst" | "other";
+            welcome_note?: string;
+            /** @description For admins only. */
+            note?: string;
+            /** Format: date */
+            active_from?: string;
+            /** Format: date-time */
+            expires_at?: string;
+            groups?: components["schemas"]["PendingMembership"][];
+            roles?: components["schemas"]["PendingRole"][];
+        };
+        PendingMembership: {
+            /** Format: uuid */
+            group_id: string;
+            readonly group_name?: string;
+            /** Format: date-time */
+            expires_at?: string;
+        };
+        PendingRole: {
+            /** Format: uuid */
+            role_id: string;
+            readonly role_name?: string;
+            scope: components["schemas"]["AssignmentScope"];
+        };
+        PendingUser: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            github_login: string;
+            /** @description From the directory, once found. */
+            display_name: string;
+            department: string;
+            persona: string;
+            welcome_note: string;
+            note: string;
+            /** Format: date */
+            active_from?: string;
+            /** Format: date-time */
+            expires_at?: string;
+            invited_by_name: string;
+            /** @enum {string} */
+            status: "pending" | "claimed" | "expired" | "revoked";
+            /** Format: uuid */
+            claimed_user_id?: string;
+            /** Format: date-time */
+            claimed_at?: string;
+            /** @description How the claim matched, once claimed; empty before. */
+            match_method: string;
+            /**
+             * @description The directory lookup's result; empty before the first.
+             * @enum {string}
+             */
+            lookup: "" | "found" | "not_found" | "failed";
+            /** Format: date-time */
+            last_lookup_at?: string;
+            version: number;
+            /** Format: date-time */
+            created_at: string;
+            groups: components["schemas"]["PendingMembership"][];
+            roles: components["schemas"]["PendingRole"][];
+        };
         /** @description The part of the organisation an assignment covers. */
         AssignmentScope: {
             /** @enum {string} */
@@ -9991,6 +10145,7 @@ export interface components {
         };
     };
     parameters: {
+        PendingID: string;
         RolloutLang: string;
         RolloutVersion: string;
         /** @description A component's id, such as `egress` or `node-2`. */
@@ -13280,6 +13435,200 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listPendingUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        pending_users: components["schemas"]["PendingUser"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createPendingUser: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PendingUserDraft"];
+            };
+        };
+        responses: {
+            /** @description The invitation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingUser"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getPendingUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pending: components["parameters"]["PendingID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingUser"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    revokePendingUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pending: components["parameters"]["PendingID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    changePendingUser: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                pending: components["parameters"]["PendingID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PendingUserDraft"] & {
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The invitation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingUser"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    lookUpPendingUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pending: components["parameters"]["PendingID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingUser"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listUsers: {

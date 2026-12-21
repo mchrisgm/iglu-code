@@ -8018,3 +8018,39 @@ Slice 9g.
 - `GET /api/admin/ai-providers/usage?days=1..395` needs `igloos.read_all` and covers the
   owners that role reaches (as the runtime report). `usage` is a reserved provider id.
 - Metering (§14) and anomalies (§17) are P2 and read the same counts.
+
+## D-458: Invitations are checked like the grants they hold, at invite time (§4.2)
+
+- An invitation is stored in `pending_users` with its groups (`pending_memberships`,
+  keeping each expiry) and roles (`pending_role_assignments`). Email is normalised
+  (address only, lower case) and unique among open invitations, as are the directory
+  `oid` and the GitHub login: one person, one open invitation.
+- The spec says pending role assignments "still need their approved change request".
+  Iglu governs the invitation itself: `createPendingUser` and `changePendingUser` go
+  through change approval (kind `pending_user`) when they give a role, and when they
+  give groups while `admins.membership_changes_need_approval` is on. So the claim at
+  first sign-in only applies what was approved, and no request has to wait for a person
+  who has not signed in yet.
+- Who may invite: `users.preprovision` (admin, helpdesk) for the whole organisation, or
+  for the groups their role reaches, who must name one of those groups. Roles need the
+  permission everywhere, pass the inviter's own role checks (no escalation, §4.1) and,
+  when `admins.admin_upn_pattern` is set, an email that matches it. Information barriers
+  are checked over the union of the groups and those above them.
+- An email that belongs to someone already in Iglu, or a directory account an Iglu user
+  already signed in with, is refused (`exists`): their access is managed directly.
+- Group owners invite through `POST /api/groups/{id}/pending-members` (19c), not the
+  admin routes, as the spec lists.
+
+## D-459: Directory lookups use Graph `$filter` on the admin's token (§4.2)
+
+- Verified in the Microsoft Graph docs (list users): delegated `User.ReadBasic.All` is
+  the least permission, needs no admin consent, and returns `id`, `displayName`, `mail`
+  and `userPrincipalName`; `proxyAddresses/any(x:x eq 'smtp:...')` is a supported filter
+  but may need advanced query support, so Iglu retries without it on 400 or 403. The app
+  permission is `User.Read.All` (client credentials, `/.default`).
+- `User.ReadBasic.All` joins the sign-in scopes. A lookup redeems the inviter's refresh
+  token for Graph; `identity.directory_app_lookup` (off) switches to Iglu's own app
+  token once a tenant admin grants the application permission.
+- Exactly one member account must match; guests are never resolved. A failed lookup is
+  recorded as `failed`, not refused: the invitation is kept and looked up again daily.
+- Mock mode's directory holds everyone in the mock firm with a Microsoft account.

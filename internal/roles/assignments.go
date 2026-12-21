@@ -89,13 +89,20 @@ func (s *Service) Assignments(ctx context.Context) ([]Assignment, error) {
 	return out, nil
 }
 
-// Assign gives a role on behalf of the person actorID, who holds actor
-// (spec §4.1).
-func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions, n NewAssignment) (Assignment, error) {
-	invalid := func(message string) (Assignment, error) { return Assignment{}, &Problem{"invalid", message} }
-	var roleID, by pgtype.UUID
-	if err := by.Scan(actorID); err != nil {
-		return Assignment{}, fmt.Errorf("roles: assign: actor id: %w", err)
+// CheckGive applies the rules every assignment meets whoever receives it
+// (spec §4.1): a known role, a valid scope and dates, and nothing the actor
+// does not hold for that part of the organisation. It returns n
+// normalised. Pre-provisioning checks a role this way before the person
+// exists (§4.2).
+func (s *Service) CheckGive(ctx context.Context, actor Permissions, n NewAssignment) (NewAssignment, error) {
+	_, n, err := s.checkGive(ctx, actor, n)
+	return n, err
+}
+
+func (s *Service) checkGive(ctx context.Context, actor Permissions, n NewAssignment) (pgtype.UUID, NewAssignment, error) {
+	var roleID pgtype.UUID
+	invalid := func(message string) (pgtype.UUID, NewAssignment, error) {
+		return roleID, n, &Problem{"invalid", message}
 	}
 	if roleID.Scan(n.RoleID) != nil {
 		return invalid("There is no role with that id.")
@@ -137,7 +144,7 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 		}
 		found, err := store.New(s.pool).GroupsForScope(ctx, ids)
 		if err != nil {
-			return Assignment{}, fmt.Errorf("roles: assign: %w", err)
+			return roleID, n, fmt.Errorf("roles: assign: %w", err)
 		}
 		var named, groups []string
 		for _, id := range ids {
@@ -162,7 +169,7 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 	q := store.New(s.pool)
 	set, err := Load(ctx, q)
 	if err != nil {
-		return Assignment{}, err
+		return roleID, n, err
 	}
 	role, ok := set[roleID.String()]
 	if !ok {
@@ -171,6 +178,29 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 	if role.Builtin && role.Name == "admin" && n.Scope.Type != ScopeGlobal {
 		return invalid("The admin role is always for the whole organisation.")
 	}
+	within, err := s.within(ctx, q, n.Scope)
+	if err != nil {
+		return roleID, n, err
+	}
+	if missing := missingToGive(set, roleID.String(), n.Scope, within, actor); len(missing) > 0 {
+		return roleID, n, &Problem{"escalation", "Denied: you can give only what you hold yourself, for the same part of the organisation or wider. You do not hold: " + strings.Join(missing, ", ") + "."}
+	}
+	return roleID, n, nil
+}
+
+// Assign gives a role on behalf of the person actorID, who holds actor
+// (spec §4.1).
+func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions, n NewAssignment) (Assignment, error) {
+	invalid := func(message string) (Assignment, error) { return Assignment{}, &Problem{"invalid", message} }
+	var by pgtype.UUID
+	if err := by.Scan(actorID); err != nil {
+		return Assignment{}, fmt.Errorf("roles: assign: actor id: %w", err)
+	}
+	roleID, n, err := s.checkGive(ctx, actor, n)
+	if err != nil {
+		return Assignment{}, err
+	}
+	q := store.New(s.pool)
 
 	self := &Problem{"escalation", "Denied: nobody can give a role to themselves, directly or through a group they belong to."}
 	var principal pgtype.UUID
@@ -226,14 +256,6 @@ func (s *Service) Assign(ctx context.Context, actorID string, actor Permissions,
 		}
 	default:
 		return invalid("A role is given to a person, an Iglu group or an Entra group.")
-	}
-
-	within, err := s.within(ctx, q, n.Scope)
-	if err != nil {
-		return Assignment{}, err
-	}
-	if missing := missingToGive(set, roleID.String(), n.Scope, within, actor); len(missing) > 0 {
-		return Assignment{}, &Problem{"escalation", "Denied: you can give only what you hold yourself, for the same part of the organisation or wider. You do not hold: " + strings.Join(missing, ", ") + "."}
 	}
 
 	scope, err := json.Marshal(n.Scope)

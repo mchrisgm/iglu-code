@@ -3756,6 +3756,181 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/pending-users:
+    get:
+      operationId: listPendingUsers
+      summary: List the people set up before their first sign-in.
+      description: |
+        Needs `users.preprovision` for any part of the organisation (spec
+        §4.2). Someone who holds it only for some groups sees the
+        invitations they made and those into groups they look after. Open
+        invitations first, newest first.
+      tags: [admin]
+      responses:
+        "200":
+          description: The invitations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pending_users]
+                properties:
+                  pending_users:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PendingUser"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createPendingUser
+      summary: Set someone up before their first sign-in.
+      description: |
+        Needs `users.preprovision`; someone who holds it only for some
+        groups, or owns groups, may invite only into those groups (spec
+        §4.2). Roles follow the rules of giving roles (§4.1), and an
+        invitation that gives roles, or groups while membership changes need
+        approval, goes through change approval. Information barriers are
+        checked. Iglu looks the email up in the directory and stores the
+        account it finds. 409 `taken` (an open invitation has this email or
+        GitHub login) or `exists` (the person already uses Iglu); 422
+        `invalid` names the field in `details.field`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PendingUserDraft"
+      responses:
+        "201":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingUser"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users/{pending}:
+    get:
+      operationId: getPendingUser
+      summary: One invitation.
+      description: As listing them.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+      responses:
+        "200":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingUser"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: changePendingUser
+      summary: Change an open invitation.
+      description: |
+        As creating one; the email stays. 409 `stale` when the invitation
+        changed, was claimed or closed since `version`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/PendingUserDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+      responses:
+        "200":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingUser"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: revokePendingUser
+      summary: Revoke an open invitation.
+      description: Nobody can claim it afterwards. 409 `stale` when it is no longer open.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+      responses:
+        "204":
+          description: Revoked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users/{pending}/lookup:
+    post:
+      operationId: lookUpPendingUser
+      summary: Look an open invitation's email up in the directory again.
+      description: |
+        As changing it. Iglu also retries every day until the directory
+        finds the account (spec §4.2). 409 `stale` when it is no longer
+        open, `exists` when the account already uses Iglu, `taken` when
+        another invitation holds the account.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+      responses:
+        "200":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingUser"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/users:
     get:
       operationId: listUsers
@@ -10892,6 +11067,13 @@ components:
         The server-side session (spec §4). Requests that change something must
         also carry an `Origin` header naming this server, and JSON bodies.
   parameters:
+    PendingID:
+      name: pending
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     RolloutLang:
       name: lang
       in: path
@@ -13031,6 +13213,131 @@ components:
           items:
             type: string
             format: uuid
+    PendingUserDraft:
+      type: object
+      description: Someone to set up before their first sign-in (spec §4.2).
+      required: [email]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        github_login:
+          type: string
+          maxLength: 39
+          description: For GitHub-only people; the claim matches only on it.
+        persona:
+          type: string
+          enum: [developer, analyst, other]
+        welcome_note:
+          type: string
+          maxLength: 1000
+        note:
+          type: string
+          maxLength: 500
+          description: For admins only.
+        active_from:
+          type: string
+          format: date
+        expires_at:
+          type: string
+          format: date-time
+        groups:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/PendingMembership"
+        roles:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/PendingRole"
+    PendingMembership:
+      type: object
+      required: [group_id]
+      properties:
+        group_id:
+          type: string
+          format: uuid
+        group_name:
+          type: string
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+    PendingRole:
+      type: object
+      required: [role_id, scope]
+      properties:
+        role_id:
+          type: string
+          format: uuid
+        role_name:
+          type: string
+          readOnly: true
+        scope:
+          $ref: "#/components/schemas/AssignmentScope"
+    PendingUser:
+      type: object
+      required: [id, email, github_login, display_name, department, persona, welcome_note, note, invited_by_name, status, match_method, lookup, version, created_at, groups, roles]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        github_login:
+          type: string
+        display_name:
+          type: string
+          description: From the directory, once found.
+        department:
+          type: string
+        persona:
+          type: string
+        welcome_note:
+          type: string
+        note:
+          type: string
+        active_from:
+          type: string
+          format: date
+        expires_at:
+          type: string
+          format: date-time
+        invited_by_name:
+          type: string
+        status:
+          type: string
+          enum: [pending, claimed, expired, revoked]
+        claimed_user_id:
+          type: string
+          format: uuid
+        claimed_at:
+          type: string
+          format: date-time
+        match_method:
+          type: string
+          description: How the claim matched, once claimed; empty before.
+        lookup:
+          type: string
+          enum: ["", found, not_found, failed]
+          description: The directory lookup's result; empty before the first.
+        last_lookup_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/PendingMembership"
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/PendingRole"
     AssignmentScope:
       type: object
       description: The part of the organisation an assignment covers.

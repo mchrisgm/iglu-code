@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 )
 
 // Person is someone in the mock directory.
@@ -237,4 +238,19 @@ var Teams = []Team{
 	{Name: "Analysts", Entra: "00000000-0000-4000-8000-000000000202", Members: []string{"bob", "kim", "maya", "sam"}},
 	{Name: "Trading", Entra: "00000000-0000-4000-8000-000000000203", Members: []string{"pete"}},
 	{Name: "Contractors", GitHub: "9002", Members: []string{"hugo"}},
+}
+
+// Directory is the mock firm directory for looking up people invited
+// before their first sign-in (spec §4.2): everyone with a Microsoft account
+// is in it, by sign-in name.
+type Directory struct{}
+
+// Find implements pending.Directory.
+func (Directory) Find(_ context.Context, _, email string) (pending.Found, bool, error) {
+	for _, p := range directory {
+		if p.microsoft != "" && strings.EqualFold(p.microsoft, email) {
+			return pending.Found{OID: "mock-oid-" + p.code, Name: p.name, Department: p.department}, true, nil
+		}
+	}
+	return pending.Found{}, false, nil
 }

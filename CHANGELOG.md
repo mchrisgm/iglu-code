@@ -11,6 +11,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Setting people up by email before their first sign-in: invitations with groups,
+  roles, persona, start and end dates, looked up in the firm's directory (spec §4.2).
 - AI assistant control (§12.11). Admin → AI providers keeps the catalogue of AI
   assistants the firm allows (domains, editor extensions, gateway or direct, data terms),
   with change approval, history and config export. Policies say who may use each; the

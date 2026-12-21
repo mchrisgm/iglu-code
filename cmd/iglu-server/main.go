@@ -55,6 +55,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/ops"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
@@ -875,6 +876,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// its configuration is complete.
 	providers := map[identity.Provider]identity.Authenticator{}
 	var entraReady api.Check // set when Microsoft sign-in is on
+	var microsoftDirectory *entra.Provider
 	// Where people's repositories are listed from (spec §10).
 	repoSources := map[string]source.Provider{}
 	if cfg.mock {
@@ -897,6 +899,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			entraCfg.AzureDevOps = len(adoOrgs) > 0
 			microsoft := entra.New(entraCfg)
 			providers[identity.Microsoft] = microsoft
+			microsoftDirectory = microsoft
 			entraReady = cached(5*time.Minute, microsoft.Ready)
 			if entraCfg.AzureDevOps {
 				repoSources[source.AzureDevOps] = source.NewAzureDevOps(source.AzureDevOpsConfig{Orgs: adoOrgs})
@@ -1079,6 +1082,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Profiles:        packages.NewProfiles(pool),
 		CodeQuality:     codequality.NewProfiles(pool),
 		AIProviders:     aiproviders.New(pool),
+		Pending:         pending.New(pool),
+		Directory:       inviteDirectory(cfg.mock, microsoftDirectory, entraTokens{sessions, refreshers}, config),
 		Runtimes:        catalogue,
 		Overrides:       overrides.New(pool),
 		Changes:         changeRequests,

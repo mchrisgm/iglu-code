@@ -20,6 +20,7 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
+	"golang.org/x/oauth2/clientcredentials"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
@@ -81,7 +82,9 @@ func New(cfg Config) *Provider {
 	if graph == "" {
 		graph = DefaultGraphURL
 	}
-	scopes := []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail, oidc.ScopeOfflineAccess, "User.Read"}
+	// User.ReadBasic.All lets an admin look up people they invite (spec
+	// §4.2); it needs no admin consent.
+	scopes := []string{oidc.ScopeOpenID, oidc.ScopeProfile, oidc.ScopeEmail, oidc.ScopeOfflineAccess, "User.Read", "User.ReadBasic.All"}
 	if cfg.AzureDevOps {
 		// Consent for both resources at once; Graph stays first so the
 		// code and plain refreshes are redeemed for Graph.
@@ -294,21 +297,25 @@ func (p *Provider) ResourceToken(ctx context.Context, refreshToken, scope string
 // says about them: department, job title, cost centre and manager (spec §4).
 func (p *Provider) directory(ctx context.Context, accessToken string) (*identity.Directory, error) {
 	var me struct {
-		Department string `json:"department"`
-		JobTitle   string `json:"jobTitle"`
-		OrgData    *struct {
+		Department    string `json:"department"`
+		JobTitle      string `json:"jobTitle"`
+		UserType      string `json:"userType"`
+		PrincipalName string `json:"userPrincipalName"`
+		Mail          string `json:"mail"`
+		OrgData       *struct {
 			CostCenter string `json:"costCenter"`
 		} `json:"employeeOrgData"`
 	}
-	// Graph returns these three only when they are selected by name.
-	status, err := p.graphGet(ctx, accessToken, "/v1.0/me?$select=department,jobTitle,employeeOrgData", &me)
+	// Graph returns these only when they are selected by name. The last
+	// three decide whether a sign-in may claim an invitation (spec §4.2).
+	status, err := p.graphGet(ctx, accessToken, "/v1.0/me?$select=department,jobTitle,employeeOrgData,userType,userPrincipalName,mail", &me)
 	if err != nil {
 		return nil, fmt.Errorf("entra: profile: %w", err)
 	}
 	if status != http.StatusOK {
 		return nil, fmt.Errorf("entra: profile: status %d", status)
 	}
-	d := &identity.Directory{Department: me.Department, JobTitle: me.JobTitle}
+	d := &identity.Directory{Department: me.Department, JobTitle: me.JobTitle, UserType: me.UserType, PrincipalName: me.PrincipalName, Mail: me.Mail}
 	if me.OrgData != nil {
 		d.CostCentre = me.OrgData.CostCenter
 	}
@@ -333,6 +340,64 @@ func (p *Provider) directory(ctx context.Context, accessToken string) (*identity
 		return nil, fmt.Errorf("entra: manager: status %d", status)
 	}
 	return d, nil
+}
+
+// DirectoryUser is a member account found in the directory.
+type DirectoryUser struct{ ObjectID, Name, Department string }
+
+// FindUser looks a member account up by email as whoever accessToken is
+// for (spec §4.2): by user principal name, primary mail or a proxy
+// address. Guests are never found, and neither is an email two accounts
+// share. With User.ReadBasic.All the proxy addresses may not be
+// searchable; Graph then refuses the filter, and Iglu asks again without
+// them.
+func (p *Provider) FindUser(ctx context.Context, accessToken, email string) (DirectoryUser, bool, error) {
+	quoted := strings.ReplaceAll(email, "'", "''") // OData string literal
+	clauses := []string{"userPrincipalName eq '" + quoted + "'", "mail eq '" + quoted + "'"}
+	var found struct {
+		Value []struct {
+			ID          string `json:"id"`
+			DisplayName string `json:"displayName"`
+			Department  string `json:"department"`
+			UserType    string `json:"userType"`
+		} `json:"value"`
+	}
+	for _, proxy := range []bool{true, false} {
+		filter := clauses
+		if proxy {
+			filter = append(filter, "proxyAddresses/any(x:x eq 'smtp:"+quoted+"')")
+		}
+		query := url.Values{"$filter": {strings.Join(filter, " or ")}, "$select": {"id,displayName,department,userType"}, "$top": {"2"}}
+		status, err := p.graphGet(ctx, accessToken, "/v1.0/users?"+query.Encode(), &found)
+		switch {
+		case err != nil:
+			return DirectoryUser{}, false, fmt.Errorf("entra: find user: %w", err)
+		case status == http.StatusOK:
+		case proxy && (status == http.StatusBadRequest || status == http.StatusForbidden):
+			continue
+		default:
+			return DirectoryUser{}, false, fmt.Errorf("entra: find user: status %d", status)
+		}
+		if len(found.Value) != 1 || found.Value[0].ID == "" || strings.EqualFold(found.Value[0].UserType, "Guest") {
+			return DirectoryUser{}, false, nil
+		}
+		u := found.Value[0]
+		return DirectoryUser{ObjectID: u.ID, Name: u.DisplayName, Department: u.Department}, true, nil
+	}
+	return DirectoryUser{}, false, nil // unreachable: the second pass always returns
+}
+
+// AppToken is a Graph token for Iglu itself (client credentials), for a
+// tenant that granted the app User.Read.All to look people up without an
+// admin's sign-in (spec §4.2).
+func (p *Provider) AppToken(ctx context.Context) (string, error) {
+	cfg := clientcredentials.Config{ClientID: p.oauth.ClientID, ClientSecret: p.oauth.ClientSecret, TokenURL: p.oauth.Endpoint.TokenURL,
+		Scopes: []string{p.graph + "/.default"}, AuthStyle: oauth2.AuthStyleInParams}
+	tok, err := cfg.Token(oidc.ClientContext(ctx, p.client))
+	if err != nil {
+		return "", fmt.Errorf("entra: app token: %w", err)
+	}
+	return tok.AccessToken, nil
 }
 
 // graphGet reads one small JSON answer from Graph into v, which is filled

@@ -35,6 +35,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/ops"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
@@ -109,6 +110,11 @@ type Config struct {
 	DataCredentials *datasources.Credentials
 	// DataBroker reads service accounts for Test connection's sign-in.
 	DataBroker *datasources.Broker
+	// Pending keeps people set up before their first sign-in (§4.2).
+	Pending *pending.Service
+	// Directory looks invited emails up in the firm's directory; nil when
+	// there is none to ask.
+	Directory pending.Directory
 	// CABundles reads and changes the CA bundle catalogue (§9.1).
 	CABundles *packages.CABundles
 	// SecretsCatalog reads and changes the secrets catalogue (§12.10).
@@ -208,6 +214,8 @@ type Server struct {
 	dataCheck      *datasources.Checker
 	dataCreds      *datasources.Credentials
 	dataBroker     *datasources.Broker
+	pending        *pending.Service
+	directory      pending.Directory
 	caBundles      *packages.CABundles
 	secretsCatalog *secrets.Catalog
 	personal       *secrets.Personal
@@ -278,6 +286,8 @@ func New(cfg Config) *Server {
 		dataAccess:     cfg.DataAccess,
 		dataCreds:      cfg.DataCredentials,
 		dataBroker:     cfg.DataBroker,
+		pending:        cfg.Pending,
+		directory:      cfg.Directory,
 		caBundles:      cfg.CABundles,
 		secretsCatalog: cfg.SecretsCatalog,
 		personal:       cfg.PersonalSecrets,
