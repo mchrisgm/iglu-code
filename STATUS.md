@@ -522,7 +522,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 22c | VS Code extension `clients/vscode-iglu`: status bar, idle warning, Iglu view panels, commands, ruff and prettier defaults | §12.20, §12.21 | built on the row branch (D-439). Gap: Test connection, Request access, Name this port, Run now, Report a problem and the iglu-data and sites walkthroughs wait on rows 6, 24, jobs and §13.5 |
 | 22d | JupyterLab extension `clients/jupyterlab-iglu`: sidebar, Insert data snippet, `%iglu` magic, idle notification | §12.20 |built on the row branch (D-440). Same gaps as 22c |
 | 22e | RStudio addin `igluaddin`: Insert data snippet, Finish | §12.20 |built on the row branch (D-441). `R CMD check` OK; its checks skip in CI, which has no R |
-| 22f | Templates install the extensions; pushed with agent updates | §12.20, §15.4 | |
+| 22f | Templates install the extensions; pushed with agent updates | §12.20, §15.4 |built on the row branch (D-442): `make clients`, build-template.sh and provision.sh install all three; the agent adds the addin to each R. Gap: pushing to running igloos waits on the P2 agent rollout (§15.4); not yet built on a real Proxmox node |
 | 23 | Firm code-quality hooks | §12.21 | |
 | 24 | LAN hosting with web names (not the CLI) | §24 | |
 | 25 | Metrics and per-igloo graphs | §19.1–19.4 | done (D-300) |

@@ -43,13 +43,16 @@ type Runtimes struct {
 	ProxyEnv string
 	// Run runs argv as root in dir with a fixed environment plus env: only
 	// tar, a Rust installer, mise, and an installed Python or R adding its
-	// kernel package, never a command Iglu names.
+	// kernel package or the RStudio addin, never a command Iglu names.
 	Run func(ctx context.Context, dir string, argv []string, env ...string) ([]byte, error)
 	// Pins holds the R and .NET versions repositories use, as
 	// Pins/<repository>/<lang>: the version, then the pin it replaces.
 	Pins string
 	// WorkDir is where repositories are cloned (Git.WorkDir).
 	WorkDir string
+	// RAddin is the RStudio addin's source package (§12.20), which the
+	// template ships when it has RStudio; each R version gets it installed.
+	RAddin string
 }
 
 // wrapped are the languages mise cannot switch, with the programs Iglu's
@@ -80,6 +83,7 @@ func DefaultRuntimes(iglu, state string, hc *http.Client) Runtimes {
 	return Runtimes{
 		Root: "/opt/iglu/runtimes", MiseConfig: "/etc/mise/config.toml", Profile: "/etc/profile.d/iglu-runtimes.sh",
 		Kernels: "/usr/local/share/jupyter/kernels", ProxyEnv: "/etc/iglu/proxy.env", Pins: "/etc/iglu/pins", WorkDir: "/home/dev/work",
+		RAddin: "/opt/iglu/clients/igluaddin.tar.gz",
 		Fetch: func(ctx context.Context, sum string) (io.ReadCloser, error) {
 			token, err := os.ReadFile(filepath.Join(state, "token")) //nolint:gosec // the agent's own state folder
 			if err != nil {
@@ -198,6 +202,7 @@ func (rt Runtimes) apply(ctx context.Context, req agentapi.RuntimesRequest) (age
 		return got, err
 	}
 	got.Kernels, got.NoKernel = rt.kernels(ctx, req.Runtimes)
+	rt.addin(ctx, req.Runtimes)
 	return got, nil
 }
 
@@ -590,6 +595,30 @@ func (rt Runtimes) kernels(ctx context.Context, versions []agentapi.Runtime) (ma
 		made = append(made, name)
 	}
 	return made, missing
+}
+
+// addin installs the RStudio addin into each R version that lacks it, with
+// its two CRAN dependencies through the firm's registries. RStudio picks
+// whichever R the repository selects, so every version needs it. A failure
+// is logged, not reported: R and RStudio work without the addin.
+func (rt Runtimes) addin(ctx context.Context, versions []agentapi.Runtime) {
+	if _, err := os.Stat(rt.RAddin); err != nil {
+		return
+	}
+	env := append(readEnv(rt.ProxyEnv), "R_PROFILE="+rProfile)
+	install := fmt.Sprintf(`install.packages(c("jsonlite", "rstudioapi"), lib = .Library); install.packages(%s, repos = NULL, type = "source", lib = .Library)`, strconv.Quote(rt.RAddin))
+	for _, v := range versions {
+		if v.Lang != "r" {
+			continue
+		}
+		r := filepath.Join(rt.Root, v.Lang, v.Version, "bin", "R")
+		if _, err := rt.Run(ctx, "/", []string{r, "--no-echo", "-e", `quit(status = !requireNamespace("igluaddin", quietly = TRUE))`}, env...); err == nil {
+			continue
+		}
+		if out, err := rt.Run(ctx, "/", []string{r, "--no-echo", "-e", install}, env...); err != nil {
+			slog.WarnContext(ctx, "the RStudio addin could not be added", "event", "agent.addin_missing", "runtime", "r@"+v.Version, "error", err.Error(), "output", tail(out))
+		}
+	}
 }
 
 // readEnv reads KEY=value lines; a missing file is no variables.

@@ -6559,3 +6559,21 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Maintainer** in `DESCRIPTION` is a placeholder address, since R requires one and
   the project has no contact address; a firm publishing the package to its own
   CRAN-like repository sets its own.
+
+## D-442: How templates get the editor integrations (§12.20)
+
+- **Built once, pushed into the build.** `make clients` builds the `.vsix`, the wheel
+  and the addin tarball into `bin/clients`, and `build-template.sh` refuses to build
+  without them and pushes them like the agent binary. Templates then install pinned,
+  local files and fetch nothing of Iglu's from the internet. The firm's Open VSX
+  mirror and CRAN-like repository are not needed for Iglu's own clients.
+- **`%iglu` everywhere** through `<venv>/etc/ipython/ipython_config.py`, which IPython
+  reads from `sys.prefix` for every kernel of that Python. Checked with a fresh
+  `IPYTHONDIR`: `%iglu` printed the fake agent's igloo.
+- **The addin goes into each R version, by the agent.** R arrives from the runtime
+  store after the template is built (row 20), so the template keeps the tarball in
+  `/opt/iglu/clients/` and the agent installs it after applying runtimes, next to the
+  Jupyter kernels, through the same proxy and CRAN profile. A failure is logged
+  (`agent.addin_missing`), not reported: R works without it.
+- **Pushing new versions to running igloos** needs the staged agent rollout (§15.4),
+  which is P2. Until then new versions come with template rebuilds.

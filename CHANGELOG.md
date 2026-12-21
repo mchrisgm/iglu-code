@@ -11,6 +11,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Templates ship Iglu's editor integrations: `make clients` builds them and the template build installs them.
 - Iglu's RStudio addin (`clients/igluaddin`): Insert data snippet and Finish in the Addins menu.
 - Iglu's JupyterLab extension (`clients/jupyterlab-iglu`): an Iglu sidebar with the igloo and
   its data sources, Insert data snippet, an idle-stop notification with Keep working, and

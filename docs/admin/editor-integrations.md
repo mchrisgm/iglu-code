@@ -111,3 +111,18 @@ RStudio's **Addins** menu:
 
 Open-source RStudio has no sidebar API, so the addin shows no panels and no idle
 warning. The spec asks only for these two addins in RStudio.
+
+## How igloos get them
+
+`make clients` builds all three, and `scripts/build-template.sh` installs them in every
+template it builds (see [templates](templates.md)):
+
+- the VS Code extension into code-server for `dev`;
+- the JupyterLab wheel into the template's Python, with `%iglu` loaded in every
+  IPython kernel of that Python (`<venv>/etc/ipython/ipython_config.py`);
+- the RStudio addin's source package in `/opt/iglu/clients/`. R comes from the runtime
+  store, so the agent installs the addin, with `jsonlite` and `rstudioapi` from the
+  firm's CRAN profile, into each R version it applies.
+
+New versions arrive with template rebuilds. Pushing them to running igloos waits for
+the staged agent rollout (§15.4, P2).

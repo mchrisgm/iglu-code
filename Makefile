@@ -13,7 +13,7 @@ COMPOSE := docker compose -f deploy/docker-compose.yml
 TEST_DB_DEFAULT := postgres://iglu:iglu@127.0.0.1:5432/iglu?sslmode=disable
 export IGLU_TEST_DATABASE_URL ?= $(TEST_DB_DEFAULT)
 
-.PHONY: build lint test audit generate db-up db-down web-deps web-build demo clients-deps
+.PHONY: build lint test audit generate db-up db-down web-deps web-build demo clients-deps clients
 
 build: web-build ## Static binaries in ./bin, with the web app embedded
 	go build $(GOFLAGS_BUILD) -o bin/ ./cmd/...
@@ -72,6 +72,14 @@ test: build clients-deps ## Go tests with the race detector (which needs cgo) ag
 	python3 -m unittest discover -s $(JUPYTERLAB_IGLU)/tests
 	@# shortcut: CI has no R, so the RStudio addin's checks run only where Rscript is installed; add R to CI with the template build.
 	if command -v Rscript >/dev/null; then Rscript clients/igluaddin/check/run.R; else echo 'igluaddin checks skipped: no Rscript'; fi
+
+clients: clients-deps ## Build the editor integrations templates install (spec §12.20) into bin/clients; needs Python 3 and R
+	mkdir -p bin/clients
+	npm --prefix $(VSCODE_IGLU) run package
+	cp $(VSCODE_IGLU)/iglu.vsix bin/clients/
+	npm --prefix $(JUPYTERLAB_IGLU) ci
+	python3 -m build --wheel --outdir bin/clients $(JUPYTERLAB_IGLU)
+	cd bin/clients && R CMD build ../../clients/igluaddin && mv igluaddin_*.tar.gz igluaddin.tar.gz
 
 audit: web-deps clients-deps ## Known vulnerabilities: reachable ones in Go, any in the npm tree
 	@# Build govulncheck with this module's Go, or it cannot load our packages.
