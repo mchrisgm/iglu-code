@@ -865,6 +865,15 @@ type RepoTemplate struct {
 	UpdatedAt              pgtype.Timestamptz
 }
 
+type RepoTemplateArchive struct {
+	Sha256     string
+	Sealed     []byte
+	Bytes      int32
+	Files      int32
+	UploadedBy pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+}
+
 type Role struct {
 	ID              pgtype.UUID
 	Name            string

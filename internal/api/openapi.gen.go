@@ -8136,7 +8136,7 @@ type RepoTemplate struct {
 	// Placeholders Names rendered from `{{name}}` in file contents and file names.
 	Placeholders *[]string `json:"placeholders,omitempty"`
 
-	// Ref A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id.
+	// Ref A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id; an uploaded starter's SHA-256, from POST /api/admin/repo-templates/archives.
 	Ref *string `json:"ref,omitempty"`
 
 	// Source Kept on change.
@@ -8158,7 +8158,7 @@ type RepoTemplateDraft struct {
 	// Placeholders Names rendered from `{{name}}` in file contents and file names.
 	Placeholders *[]string `json:"placeholders,omitempty"`
 
-	// Ref A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id.
+	// Ref A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id; an uploaded starter's SHA-256, from POST /api/admin/repo-templates/archives.
 	Ref *string `json:"ref,omitempty"`
 
 	// Source Kept on change.
@@ -10822,7 +10822,7 @@ type CreateRepoTemplateJSONBody struct {
 	// Placeholders Names rendered from `{{name}}` in file contents and file names.
 	Placeholders *[]string `json:"placeholders,omitempty"`
 
-	// Ref A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id.
+	// Ref A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id; an uploaded starter's SHA-256, from POST /api/admin/repo-templates/archives.
 	Ref *string `json:"ref,omitempty"`
 
 	// Source Kept on change.
@@ -10874,7 +10874,7 @@ type ChangeRepoTemplateJSONBody struct {
 	// Placeholders Names rendered from `{{name}}` in file contents and file names.
 	Placeholders *[]string `json:"placeholders,omitempty"`
 
-	// Ref A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id.
+	// Ref A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id; an uploaded starter's SHA-256, from POST /api/admin/repo-templates/archives.
 	Ref *string `json:"ref,omitempty"`
 
 	// Source Kept on change.
@@ -12547,6 +12547,9 @@ type ServerInterface interface {
 	// CreateRepoTemplate Create a repository template.
 	// (POST /api/admin/repo-templates)
 	CreateRepoTemplate(w http.ResponseWriter, r *http.Request, params CreateRepoTemplateParams)
+	// UploadRepoTemplateArchive Upload a starter's files, for an upload template.
+	// (POST /api/admin/repo-templates/archives)
+	UploadRepoTemplateArchive(w http.ResponseWriter, r *http.Request)
 	// DeleteRepoTemplate Delete a repository template.
 	// (DELETE /api/admin/repo-templates/{template})
 	DeleteRepoTemplate(w http.ResponseWriter, r *http.Request, template string, params DeleteRepoTemplateParams)
@@ -19778,6 +19781,20 @@ func (siw *ServerInterfaceWrapper) CreateRepoTemplate(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// UploadRepoTemplateArchive operation middleware
+func (siw *ServerInterfaceWrapper) UploadRepoTemplateArchive(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadRepoTemplateArchive(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteRepoTemplate operation middleware
 func (siw *ServerInterfaceWrapper) DeleteRepoTemplate(w http.ResponseWriter, r *http.Request) {
 
@@ -25826,6 +25843,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/repo-locations/{location}", wrapper.ChangeRepoLocation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-templates", wrapper.ListRepoTemplates)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/repo-templates", wrapper.CreateRepoTemplate)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/repo-templates/archives", wrapper.UploadRepoTemplateArchive)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/repo-templates/{template}", wrapper.DeleteRepoTemplate)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-templates/{template}", wrapper.GetRepoTemplate)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/repo-templates/{template}", wrapper.ChangeRepoTemplate)
@@ -39368,6 +39386,90 @@ func (response CreateRepoTemplate422JSONResponse) VisitCreateRepoTemplateRespons
 	return err
 }
 
+type UploadRepoTemplateArchiveRequestObject struct {
+	Body io.Reader
+}
+
+type UploadRepoTemplateArchiveResponseObject interface {
+	VisitUploadRepoTemplateArchiveResponse(w http.ResponseWriter) error
+}
+
+type UploadRepoTemplateArchive201JSONResponse struct {
+	Bytes int `json:"bytes"`
+	Files int `json:"files"`
+
+	// Ref The archive's SHA-256, the ref of an upload template.
+	Ref string `json:"ref"`
+}
+
+func (response UploadRepoTemplateArchive201JSONResponse) VisitUploadRepoTemplateArchiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadRepoTemplateArchive401JSONResponse struct{ ErrorJSONResponse }
+
+func (response UploadRepoTemplateArchive401JSONResponse) VisitUploadRepoTemplateArchiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadRepoTemplateArchive403JSONResponse Error
+
+func (response UploadRepoTemplateArchive403JSONResponse) VisitUploadRepoTemplateArchiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadRepoTemplateArchive413JSONResponse Error
+
+func (response UploadRepoTemplateArchive413JSONResponse) VisitUploadRepoTemplateArchiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadRepoTemplateArchive422JSONResponse Error
+
+func (response UploadRepoTemplateArchive422JSONResponse) VisitUploadRepoTemplateArchiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteRepoTemplateRequestObject struct {
 	Template string `json:"template"`
 	Params   DeleteRepoTemplateParams
@@ -52784,6 +52886,9 @@ type StrictServerInterface interface {
 	// CreateRepoTemplate Create a repository template.
 	// (POST /api/admin/repo-templates)
 	CreateRepoTemplate(ctx context.Context, request CreateRepoTemplateRequestObject) (CreateRepoTemplateResponseObject, error)
+	// UploadRepoTemplateArchive Upload a starter's files, for an upload template.
+	// (POST /api/admin/repo-templates/archives)
+	UploadRepoTemplateArchive(ctx context.Context, request UploadRepoTemplateArchiveRequestObject) (UploadRepoTemplateArchiveResponseObject, error)
 	// DeleteRepoTemplate Delete a repository template.
 	// (DELETE /api/admin/repo-templates/{template})
 	DeleteRepoTemplate(ctx context.Context, request DeleteRepoTemplateRequestObject) (DeleteRepoTemplateResponseObject, error)
@@ -58198,6 +58303,32 @@ func (sh *strictHandler) CreateRepoTemplate(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateRepoTemplateResponseObject); ok {
 		if err := validResponse.VisitCreateRepoTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UploadRepoTemplateArchive operation middleware
+func (sh *strictHandler) UploadRepoTemplateArchive(w http.ResponseWriter, r *http.Request) {
+	var request UploadRepoTemplateArchiveRequestObject
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UploadRepoTemplateArchive(ctx, request.(UploadRepoTemplateArchiveRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadRepoTemplateArchive")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadRepoTemplateArchiveResponseObject); ok {
+		if err := validResponse.VisitUploadRepoTemplateArchiveResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -92,7 +92,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Groups:     groups.New(pool),
 		Quotas:     quotas.New(pool),
 		Policies:   policies.New(pool),
-		EgressSets: egress.NewSets(pool), NamingRules: naming.NewRules(pool), RepoLocations: projects.NewLocations(pool), RepoTemplates: projects.NewTemplates(pool), Projects: projects.New(pool),
+		EgressSets: egress.NewSets(pool), NamingRules: naming.NewRules(pool), RepoLocations: projects.NewLocations(pool), RepoTemplates: templatesWithUploads(pool, keys), Projects: projects.New(pool),
 		Barriers:        barriers.New(pool, groups.New(pool)),
 		Registries:      packages.NewRegistries(pool),
 		DataSources:     datasources.NewCatalog(pool, func() []netip.Prefix { return nil }),
@@ -555,4 +555,12 @@ func TestMeListsThePermissionsOfTheSession(t *testing.T) {
 	if got := decode[Me](t, call(s, http.MethodGet, "/api/me", hugo)); len(got.Permissions) != 0 {
 		t.Errorf("a GitHub session holds %v", got.Permissions)
 	}
+}
+
+// templatesWithUploads is the repository templates catalogue with uploaded
+// starters sealed with keys, as the server wires it.
+func templatesWithUploads(pool *pgxpool.Pool, keys *keyring.Keyring) *projects.Templates {
+	t := projects.NewTemplates(pool)
+	t.Archives = projects.NewArchives(pool, keys)
+	return t
 }

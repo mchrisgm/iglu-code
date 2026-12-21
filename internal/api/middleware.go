@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 )
 
 // maxBodyBytes is the default request body limit (spec §31: 1 MB JSON). Routes
@@ -158,7 +159,8 @@ func withSecurityHeaders(next http.Handler) http.Handler {
 
 // largeBodies are the routes that take an upload larger than maxBodyBytes,
 // with their own limit.
-var largeBodies = map[string]int64{"POST /api/admin/import/validate": maxBundleBytes}
+var largeBodies = map[string]int64{"POST /api/admin/import/validate": maxBundleBytes,
+	"POST /api/admin/repo-templates/archives": projects.ArchiveMaxBytes}
 
 // withBodyLimit caps request bodies at maxBodyBytes, or a route's own limit
 // in largeBodies. Reading past the limit fails with *http.MaxBytesError and

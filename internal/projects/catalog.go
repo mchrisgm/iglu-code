@@ -242,7 +242,12 @@ type Template struct {
 }
 
 // Templates reads and changes repository templates.
-type Templates struct{ pool *store.DB }
+type Templates struct {
+	pool *store.DB
+	// Archives, if set, holds uploaded starters, which upload templates
+	// name by their SHA-256.
+	Archives *Archives
+}
 
 // NewTemplates returns Templates on pool.
 func NewTemplates(pool *pgxpool.Pool) *Templates { return &Templates{pool: store.Route(pool)} }
@@ -284,11 +289,14 @@ func (s *Templates) Create(ctx context.Context, t Template) (Template, error) {
 	if err := checkID(t.ID); err != nil {
 		return Template{}, err
 	}
-	if t.Source != "template_repo" {
-		return Template{}, invalid("source", "Only a template repository can be added here.")
+	if t.Source != "template_repo" && t.Source != "upload" {
+		return Template{}, invalid("source", "Only a template repository or an uploaded starter can be added here.")
 	}
 	t, err := checkTemplate(t)
 	if err != nil {
+		return Template{}, err
+	}
+	if err := s.checkUpload(ctx, t); err != nil {
 		return Template{}, err
 	}
 	err = store.New(s.pool).InsertRepoTemplate(ctx, store.InsertRepoTemplateParams{ID: t.ID, Name: t.Name, Description: t.Description,
@@ -307,10 +315,13 @@ func (s *Templates) Change(ctx context.Context, t Template, version int) (Templa
 		return Template{}, err
 	}
 	t.Source = old.Source
-	if old.Source != "template_repo" {
+	if old.Source == "builtin" {
 		t.Ref = old.Ref
 	}
 	if t, err = checkTemplate(t); err != nil {
+		return Template{}, err
+	}
+	if err := s.checkUpload(ctx, t); err != nil {
 		return Template{}, err
 	}
 	_, err = store.New(s.pool).UpdateRepoTemplate(ctx, store.UpdateRepoTemplateParams{ID: t.ID, Name: t.Name, Description: t.Description,
@@ -340,6 +351,24 @@ func (s *Templates) Delete(ctx context.Context, id string) error {
 	}
 	if n == 0 {
 		return &Problem{Code: "in_use", Message: "A policy names this template. Take it out of every policy first."}
+	}
+	return nil
+}
+
+// checkUpload refuses an upload template whose ref names no stored archive.
+func (s *Templates) checkUpload(ctx context.Context, t Template) error {
+	if t.Source != "upload" {
+		return nil
+	}
+	ok := false
+	if s.Archives != nil {
+		var err error
+		if ok, err = s.Archives.Exists(ctx, t.Ref); err != nil {
+			return err
+		}
+	}
+	if !ok {
+		return invalid("ref", "Upload the starter's .tar.gz first, then name it by the ref the upload gave.")
 	}
 	return nil
 }

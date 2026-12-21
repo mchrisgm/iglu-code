@@ -168,6 +168,31 @@ func (q *Queries) InsertProjectSetup(ctx context.Context, arg InsertProjectSetup
 	return err
 }
 
+const insertRepoTemplateArchive = `-- name: InsertRepoTemplateArchive :exec
+INSERT INTO repo_template_archives (sha256, sealed, bytes, files, uploaded_by)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (sha256) DO NOTHING
+`
+
+type InsertRepoTemplateArchiveParams struct {
+	Sha256     string
+	Sealed     []byte
+	Bytes      int32
+	Files      int32
+	UploadedBy pgtype.UUID
+}
+
+func (q *Queries) InsertRepoTemplateArchive(ctx context.Context, arg InsertRepoTemplateArchiveParams) error {
+	_, err := q.db.Exec(ctx, insertRepoTemplateArchive,
+		arg.Sha256,
+		arg.Sealed,
+		arg.Bytes,
+		arg.Files,
+		arg.UploadedBy,
+	)
+	return err
+}
+
 const owedStarter = `-- name: OwedStarter :one
 SELECT p.id AS project_id, p.name AS project_name, s.provider, s.full_name, s.default_branch,
        t.id AS template_id, t.name AS template_name, t.source AS template_source, t.ref AS template_ref,
@@ -512,6 +537,28 @@ func (q *Queries) RemoveProjectRepo(ctx context.Context, arg RemoveProjectRepoPa
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const repoTemplateArchive = `-- name: RepoTemplateArchive :one
+SELECT sealed FROM repo_template_archives WHERE sha256 = $1
+`
+
+func (q *Queries) RepoTemplateArchive(ctx context.Context, sha256 string) ([]byte, error) {
+	row := q.db.QueryRow(ctx, repoTemplateArchive, sha256)
+	var sealed []byte
+	err := row.Scan(&sealed)
+	return sealed, err
+}
+
+const repoTemplateArchiveExists = `-- name: RepoTemplateArchiveExists :one
+SELECT EXISTS (SELECT 1 FROM repo_template_archives WHERE sha256 = $1)
+`
+
+func (q *Queries) RepoTemplateArchiveExists(ctx context.Context, sha256 string) (bool, error) {
+	row := q.db.QueryRow(ctx, repoTemplateArchiveExists, sha256)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const setProjectCommitStep = `-- name: SetProjectCommitStep :exec

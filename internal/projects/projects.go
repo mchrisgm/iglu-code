@@ -49,7 +49,11 @@ type Igloo struct{ ID, Name, Status, OwnerID, OwnerName string }
 type Site struct{ ID, Name, IglooID string }
 
 // Service keeps projects.
-type Service struct{ pool *store.DB }
+type Service struct {
+	pool *store.DB
+	// Archives, if set, holds uploaded starters (spec §10.1).
+	Archives *Archives
+}
 
 // New returns a Service on pool.
 func New(pool *pgxpool.Pool) *Service { return &Service{pool: store.Route(pool)} }

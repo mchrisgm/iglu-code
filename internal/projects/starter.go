@@ -110,9 +110,12 @@ func (s *Service) OwedStarter(ctx context.Context, iglooID string) (Owed, bool, 
 }
 
 // StarterArchive is the owed starter's files as a gzipped tar.
-func (s *Service) StarterArchive(_ context.Context, o Owed) ([]byte, error) {
-	if o.Source == "builtin" {
+func (s *Service) StarterArchive(ctx context.Context, o Owed) ([]byte, error) {
+	switch {
+	case o.Source == "builtin":
 		return BuiltinArchive(o.Ref)
+	case o.Source == "upload" && s.Archives != nil:
+		return s.Archives.Open(ctx, o.Ref)
 	}
 	return nil, fmt.Errorf("projects: starter %s has no files Iglu holds", o.TemplateID)
 }

@@ -58,7 +58,7 @@ type sessionKey struct{}
 
 // uploads are the operations whose body is a file rather than JSON, with its
 // media type. Like JSON, neither is a type a cross-site form can send.
-var uploads = map[string]string{"ValidateConfigImport": "application/zip", "ImportIglooSettings": "application/yaml"}
+var uploads = map[string]string{"ValidateConfigImport": "application/zip", "ImportIglooSettings": "application/yaml", "UploadRepoTemplateArchive": "application/gzip"}
 
 // guard runs for every route in api/openapi.yaml before its handler. It keeps
 // API answers out of caches, enforces the rules for requests that change

@@ -98,3 +98,14 @@ WHERE i.id = @igloo_id;
 -- name: SetProjectCommitStep :exec
 UPDATE project_setups SET commit_step = @commit_step, problem = @problem, updated_at = now()
 WHERE project_id = @project_id;
+
+-- name: InsertRepoTemplateArchive :exec
+INSERT INTO repo_template_archives (sha256, sealed, bytes, files, uploaded_by)
+VALUES (@sha256, @sealed, @bytes, @files, sqlc.narg(uploaded_by))
+ON CONFLICT (sha256) DO NOTHING;
+
+-- name: RepoTemplateArchive :one
+SELECT sealed FROM repo_template_archives WHERE sha256 = @sha256;
+
+-- name: RepoTemplateArchiveExists :one
+SELECT EXISTS (SELECT 1 FROM repo_template_archives WHERE sha256 = @sha256);

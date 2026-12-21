@@ -229,6 +229,7 @@ var ungoverned = map[string]string{
 	"CreateStatusIncident":        "a post on the status page; it changes no setting or access",
 	"ChangeStatusIncident":        "a post on the status page; it changes no setting or access",
 	"ValidateConfigImport":        "a dry run of an import; it keeps the upload and changes no configuration",
+	"UploadRepoTemplateArchive":   "it stores a starter's files and changes no template; naming them in a template is governed",
 	"CreateFreeze":                "an urgent operational control (§15.1); it changes no setting or access",
 	"LiftFreeze":                  "the undo of a freeze",
 	"PreviewEmergencyStop":        "a read that changes nothing",

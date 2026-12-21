@@ -8484,3 +8484,22 @@ Checked against the REST references (stored copies of December 2026):
 - **Built-in starters** are embedded in the server (`internal/projects/starters`), each
   with an `.iglu.yml` naming its igloo template. The Python package's pre-commit config
   runs ruff; igloos run the firm's code-quality profile on every commit as well (§12.21).
+
+## D-177: Uploaded starters (§10.1)
+
+- An admin with `catalog.projects.manage` uploads a starter as a `.tar.gz` to
+  `POST /api/admin/repo-templates/archives` (at most 20 MB packed and unpacked, 5,000
+  entries, only files and folders, no `..`, absolute or `.git` names: the agent checks
+  the same again when it unpacks). The archive is stored in `repo_template_archives`
+  sealed with the platform keyring, its SHA-256 as the sealing context, and that hash is
+  the upload's `ref`.
+- Uploading changes no template, so it is not four-eyes governed; creating or changing
+  an upload template (`source: upload`, `ref` = the hash) is, like any template change.
+  A template can only name an archive that is stored. Changing an upload template's
+  `ref` swaps its files; a built-in starter keeps its ref.
+- The same archive uploaded twice is stored once. An archive no template names stays
+  stored. shortcut: unused archives are not purged; add a purge when uploads become
+  frequent enough to matter.
+- A configuration bundle carries an upload template's definition but not its archive
+  (D-175): importing it elsewhere needs the same archive uploaded there first, or the
+  import reports the `ref` as invalid.

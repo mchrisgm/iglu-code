@@ -4557,11 +4557,42 @@ export interface paths {
         /**
          * Create a repository template.
          * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
-         *     Only a template repository (`source: template_repo`) is added here.
+         *     Only a template repository (`source: template_repo`) or an uploaded
+         *     starter (`source: upload`, `ref` from
+         *     `POST /api/admin/repo-templates/archives`) is added here.
          *     422 `invalid` names the field in `details.field`; 409
          *     `id_taken` or `name_taken` when another has the id or the name.
          */
         post: operations["createRepoTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/repo-templates/archives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a starter's files, for an upload template.
+         * @description Needs `catalog.projects.manage` (spec §10.1: "Uploads are tarballs ≤
+         *     20 MB, stored encrypted"). The body is a gzipped tar of at most 20 MB,
+         *     packed and unpacked, with at most 5,000 entries, holding only files
+         *     and folders whose names stay inside the repository and out of
+         *     `.git`; 422 `invalid` says what is wrong, 413 when it is too large.
+         *     It is stored sealed with the platform keyring under its SHA-256,
+         *     which the answer gives as `ref`. Uploading changes no template: an
+         *     upload template names the archive by `ref` when it is created or
+         *     changed, through four-eyes approval like any template change. The
+         *     upload is audited.
+         */
+        post: operations["uploadRepoTemplateArchive"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10456,7 +10487,7 @@ export interface components {
              * @enum {string}
              */
             source?: "builtin" | "upload" | "template_repo";
-            /** @description A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id. */
+            /** @description A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id; an uploaded starter's SHA-256, from POST /api/admin/repo-templates/archives. */
             ref?: string;
             /** @description Names rendered from `{{name}}` in file contents and file names. */
             placeholders?: string[];
@@ -18470,6 +18501,39 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    uploadRepoTemplateArchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/gzip": string;
+            };
+        };
+        responses: {
+            /** @description The stored archive. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The archive's SHA-256, the ref of an upload template. */
+                        ref: string;
+                        bytes: number;
+                        files: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            413: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };

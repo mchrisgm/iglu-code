@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
@@ -256,3 +257,34 @@ func (r refused) VisitGetRepoTemplateResponse(w http.ResponseWriter) error    { 
 func (r refused) VisitCreateRepoTemplateResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitChangeRepoTemplateResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitDeleteRepoTemplateResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// UploadRepoTemplateArchive stores an uploaded starter's files, sealed,
+// for an upload template to name (spec §10.1).
+func (s *Server) UploadRepoTemplateArchive(ctx context.Context, request UploadRepoTemplateArchiveRequestObject) (UploadRepoTemplateArchiveResponseObject, error) {
+	session, _ := currentSession(ctx)
+	archive, err := io.ReadAll(request.Body)
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return refused{status: http.StatusRequestEntityTooLarge, body: Error{Error: "too_large", Message: "A starter can be at most 20 MB."}}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if s.repoTemplates.Archives == nil {
+		return refused{status: http.StatusUnprocessableEntity, body: Error{Error: "invalid", Message: "Uploaded starters are not available."}}, nil
+	}
+	got, err := s.repoTemplates.Archives.Save(ctx, archive, session.UserID)
+	if ref, ok := projectsRefusal(err); ok {
+		return ref, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, audit.Event{Action: "repo_template.archive_upload", Outcome: audit.Success,
+		Details: map[string]any{"ref": got.Ref, "bytes": got.Bytes, "files": got.Files}})
+	return UploadRepoTemplateArchive201JSONResponse{Ref: got.Ref, Bytes: got.Bytes, Files: got.Files}, nil
+}
+
+func (r refused) VisitUploadRepoTemplateArchiveResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
