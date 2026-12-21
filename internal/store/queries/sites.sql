@@ -194,6 +194,15 @@ DELETE FROM site_blobs b WHERE b.site_id = @site_id AND NOT EXISTS (
 -- name: DeleteSiteBlobs :exec
 DELETE FROM site_blobs WHERE site_id = @site_id;
 
+-- name: ClaimSiteHealth :execrows
+-- One server checks a site once per interval: no row comes back to the others.
+INSERT INTO site_health_checks (site_id, checked_at) VALUES (@site_id, @now)
+ON CONFLICT (site_id) DO UPDATE SET checked_at = EXCLUDED.checked_at
+WHERE site_health_checks.checked_at <= @due;
+
+-- name: DeleteSiteHealthCheck :exec
+DELETE FROM site_health_checks WHERE site_id = @site_id;
+
 -- name: SetSiteHealth :execrows
 -- The health checker's verdict, unless the site was paused, suspended or
 -- ended meanwhile.

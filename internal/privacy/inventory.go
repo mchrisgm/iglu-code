@@ -124,7 +124,7 @@ var Impersonal = []string{
 	"code_quality_profiles", "config_signing_keys", "custom_tutorials", "dlp_patterns", "external_groups", "first_start_imports", "group_external_links",
 	"group_parents", "group_policies", "group_quota_samples", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
 	"package_registries", "privacy_purge_runs", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "server_keys",
-	"setup_progress", "status_days", "templates", "tutorial_images",
+	"setup_progress", "site_health_checks", "status_days", "templates", "tutorial_images",
 }
 
 // Log is a log outside the database that holds personal data.

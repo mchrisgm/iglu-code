@@ -1218,6 +1218,11 @@ type SiteBlob struct {
 	Sealed []byte
 }
 
+type SiteHealthCheck struct {
+	SiteID    pgtype.UUID
+	CheckedAt pgtype.Timestamptz
+}
+
 type SiteName struct {
 	Name       string
 	Kind       string

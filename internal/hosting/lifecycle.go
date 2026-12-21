@@ -248,10 +248,6 @@ func (s *Service) CheckHealth(ctx context.Context) error {
 		return err
 	}
 	now := s.Now()
-	if now.Sub(s.checked) < every {
-		return nil
-	}
-	s.checked = now
 	q := store.New(s.pool)
 	rows, err := q.LiveSites(ctx)
 	if err != nil {
@@ -276,7 +272,7 @@ func (s *Service) CheckHealth(ctx context.Context) error {
 		slots <- struct{}{}
 		go func() {
 			defer func() { <-slots; wg.Done() }()
-			moved, err := s.checkOne(ctx, q, site, check)
+			moved, err := s.checkOne(ctx, q, site, now, every, check)
 			mu.Lock()
 			defer mu.Unlock()
 			changed = changed || moved
@@ -292,7 +288,17 @@ func (s *Service) CheckHealth(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-func (s *Service) checkOne(ctx context.Context, q *store.Queries, site store.Site, check func(context.Context, store.Site, store.Igloo) error) (bool, error) {
+// checkOne asks one site, unless any server did within the last interval.
+func (s *Service) checkOne(ctx context.Context, q *store.Queries, site store.Site, now time.Time, every time.Duration,
+	check func(context.Context, store.Site, store.Igloo) error) (bool, error) {
+	claimed, err := q.ClaimSiteHealth(ctx, store.ClaimSiteHealthParams{SiteID: site.ID, Now: at(now), Due: at(now.Add(-every))})
+	if err != nil || claimed == 0 {
+		return false, err
+	}
+	// Read again: another server may have counted since the list was made.
+	if site, err = q.SiteByID(ctx, site.ID); err != nil {
+		return false, err
+	}
 	ig, err := q.IglooByID(ctx, site.IglooID)
 	if err != nil {
 		return false, err

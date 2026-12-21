@@ -67,8 +67,7 @@ type Service struct {
 	Keys  Sealer
 	snaps snapshots
 	// Health asks a live site's health path; nil uses HealthCheck.
-	Health  func(ctx context.Context, site store.Site, ig store.Igloo) error
-	checked time.Time
+	Health func(ctx context.Context, site store.Site, ig store.Igloo) error
 	// Changed, when set, hears every change too (other instances, through
 	// the database, are caught by the edge's periodic rebuild).
 	Changed func()
@@ -343,6 +342,9 @@ func (s *Service) Revoke(ctx context.Context, by audit.Actor, id, reason string)
 func (s *Service) end(ctx context.Context, q *store.Queries, tx pgx.Tx, by audit.Actor, old store.Site, state, reason, action string) error {
 	ended, err := q.EndSite(ctx, store.EndSiteParams{ID: old.ID, State: state, StateReason: reason})
 	if err != nil {
+		return err
+	}
+	if err := q.DeleteSiteHealthCheck(ctx, old.ID); err != nil {
 		return err
 	}
 	// An ended site's published files go with it; its version list stays.

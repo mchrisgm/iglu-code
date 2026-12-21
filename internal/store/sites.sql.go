@@ -106,6 +106,27 @@ func (q *Queries) BurnSiteTicket(ctx context.Context, arg BurnSiteTicketParams) 
 	return i, err
 }
 
+const claimSiteHealth = `-- name: ClaimSiteHealth :execrows
+INSERT INTO site_health_checks (site_id, checked_at) VALUES ($1, $2)
+ON CONFLICT (site_id) DO UPDATE SET checked_at = EXCLUDED.checked_at
+WHERE site_health_checks.checked_at <= $3
+`
+
+type ClaimSiteHealthParams struct {
+	SiteID pgtype.UUID
+	Now    pgtype.Timestamptz
+	Due    pgtype.Timestamptz
+}
+
+// One server checks a site once per interval: no row comes back to the others.
+func (q *Queries) ClaimSiteHealth(ctx context.Context, arg ClaimSiteHealthParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimSiteHealth, arg.SiteID, arg.Now, arg.Due)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countActiveUsersIn = `-- name: CountActiveUsersIn :one
 SELECT count(*) FROM users WHERE id = ANY($1::uuid[]) AND status = 'active'
 `
@@ -206,6 +227,15 @@ DELETE FROM site_blobs WHERE site_id = $1
 
 func (q *Queries) DeleteSiteBlobs(ctx context.Context, siteID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteSiteBlobs, siteID)
+	return err
+}
+
+const deleteSiteHealthCheck = `-- name: DeleteSiteHealthCheck :exec
+DELETE FROM site_health_checks WHERE site_id = $1
+`
+
+func (q *Queries) DeleteSiteHealthCheck(ctx context.Context, siteID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSiteHealthCheck, siteID)
 	return err
 }
 
