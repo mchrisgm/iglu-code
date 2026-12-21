@@ -11,11 +11,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -390,8 +393,9 @@ func rawBackend(t *testing.T, head string) http.Handler {
 		_, _ = io.Copy(io.Discard, brw)
 	}))
 	t.Cleanup(backend.Close)
-	target, _ := url.Parse(backend.URL)
-	return httputil.NewSingleHostReverseProxy(target)
+	at := netip.MustParseAddrPort(strings.TrimPrefix(backend.URL, "http://"))
+	ip := at.Addr()
+	return Proxy(store.Site{Type: "live_port", RelayPort: pgtype.Int4{Int32: int32(at.Port()), Valid: true}}, store.Igloo{Ip: &ip})
 }
 
 // ask sends one request to the edge served at front, over its own connection.
@@ -455,4 +459,58 @@ func TestRemovingAViewerClosesTheirWebSocket(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The header rules cover every answer a site gives, early ones and switched
+// protocols too (spec §24.6).
+func TestTheHeaderRulesCoverEarlyAndSwitchingAnswers(t *testing.T) {
+	const hostile = "Set-Cookie: sid=x; Domain=firm.internal\r\nSet-Cookie: __Host-iglu-site=forged; Path=/; Secure\r\nServer: x\r\nX-Powered-By: y\r\n"
+	check := func(t *testing.T, res *http.Response) {
+		t.Helper()
+		if got := res.Header.Values("Set-Cookie"); len(got) != 1 || got[0] != "sid=x" {
+			t.Errorf("cookies: %q, want sid=x without its domain", got)
+		}
+		if res.Header.Get("Server") != "" || res.Header.Get("X-Powered-By") != "" {
+			t.Errorf("response headers: %v", res.Header)
+		}
+	}
+	t.Run("103 then 200", func(t *testing.T) {
+		f := newShared(t)
+		e := f.edge(f.svc, rawBackend(t, "HTTP/1.1 103 Early Hints\r\nLink: </a.css>; rel=preload\r\n"+hostile+
+			"\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n"+hostile+"\r\nhi"))
+		front := httptest.NewServer(e)
+		defer front.Close()
+		_, rd := ask(t, front.URL, f.bob(t, e), "")
+		early, err := http.ReadResponse(rd, nil)
+		if err != nil || early.StatusCode != http.StatusEarlyHints {
+			t.Fatalf("early answer: %v %v", early, err)
+		}
+		if early.Header.Get("Set-Cookie") != "" || early.Header.Get("Server") != "" || early.Header.Get("Link") == "" {
+			t.Errorf("early headers: %v", early.Header)
+		}
+		res, err := http.ReadResponse(rd, nil)
+		if err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("answer: %v %v", res, err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		check(t, res)
+		h := res.Header
+		if h.Get("Content-Security-Policy") != "frame-ancestors 'none'" || h.Get("Referrer-Policy") == "" ||
+			h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Strict-Transport-Security") == "" {
+			t.Errorf("the edge's own headers: %v", h)
+		}
+	})
+	t.Run("101", func(t *testing.T) {
+		f := newShared(t)
+		e := f.edge(f.svc, rawBackend(t, strings.TrimSuffix(switching, "\r\n")+hostile+"\r\n"))
+		front := httptest.NewServer(e)
+		defer front.Close()
+		_, rd := ask(t, front.URL, f.bob(t, e), upgrade)
+		res, err := http.ReadResponse(rd, nil)
+		if err != nil || res.StatusCode != http.StatusSwitchingProtocols {
+			t.Fatalf("upgrade: %v %v", res, err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		check(t, res)
+	})
 }

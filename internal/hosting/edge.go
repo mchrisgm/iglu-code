@@ -10,6 +10,7 @@ import (
 	"net/http/httputil"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -264,7 +265,7 @@ func (e *Edge) proxy(w http.ResponseWriter, r *http.Request, site store.Site, v 
 			r.Header.Set("X-Iglu-Viewer", "upn="+url.QueryEscape(viewer.UPN)+"; name="+url.QueryEscape(viewer.Name))
 		}
 	}
-	rec := &recorder{ResponseWriter: w, status: http.StatusOK, site: site, base: e.BaseURL}
+	rec := &recorder{ResponseWriter: w, status: http.StatusOK, site: site, base: e.BaseURL, own: h.Clone()}
 	var out http.ResponseWriter = rec
 	if isUpgrade(r) {
 		if r.Header.Get("Origin") != e.Sites.origin(site.Name, e.Sites.zone()) {
@@ -292,6 +293,14 @@ func Proxy(site store.Site, ig store.Igloo) http.Handler {
 			pr.SetXForwarded()
 			pr.Out.Host = pr.In.Host
 		},
+		// A switched protocol's answer is written past the recorder, to the
+		// hijacked connection.
+		ModifyResponse: func(res *http.Response) error {
+			if res.StatusCode == http.StatusSwitchingProtocols {
+				clean(res.Header)
+			}
+			return nil
+		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			slog.WarnContext(r.Context(), "a site could not be reached", "event", "hosting.unreachable", "site_id", site.ID.String(), "error", err.Error())
 			render(w, http.StatusBadGateway, pageDown, map[string]string{"Name": site.Name})
@@ -318,11 +327,29 @@ type recorder struct {
 	wrote  bool
 	site   store.Site
 	base   string
+	// own are the headers the edge set before the site answered. The reverse
+	// proxy clears every header after an early (1xx) answer.
+	own   http.Header
+	early bool
 }
 
 func (rec *recorder) WriteHeader(code int) {
+	if code < http.StatusOK && code != http.StatusSwitchingProtocols {
+		// An early answer: no cookie goes with it, and the rules still wait
+		// for the real one.
+		clean(rec.Header())
+		rec.Header().Del("Set-Cookie")
+		rec.early = true
+		rec.ResponseWriter.WriteHeader(code)
+		return
+	}
 	if !rec.wrote {
 		rec.wrote, rec.status = true, code
+		if rec.early {
+			for k, v := range rec.own {
+				rec.Header()[k] = append(slices.Clone(v), rec.Header()[k]...)
+			}
+		}
 		rules(rec.Header(), rec.site, rec.base)
 	}
 	rec.ResponseWriter.WriteHeader(code)
@@ -341,10 +368,9 @@ func (rec *recorder) Flush() {
 	}
 }
 
-// rules are the response header rules (spec §24.6): no Server or
-// X-Powered-By, no cookie that widens its scope or poses as Iglu's, and
-// framing and, for static sites, a strict CSP.
-func rules(h http.Header, site store.Site, base string) {
+// clean drops what no answer of a site may carry (spec §24.6): Server,
+// X-Powered-By and cookies that widen their scope or pose as Iglu's.
+func clean(h http.Header) {
 	h.Del("Server")
 	h.Del("X-Powered-By")
 	if cookies := h.Values("Set-Cookie"); len(cookies) > 0 {
@@ -360,6 +386,12 @@ func rules(h http.Header, site store.Site, base string) {
 			}
 		}
 	}
+}
+
+// rules are the response header rules (spec §24.6): clean, then framing and,
+// for static sites, a strict CSP.
+func rules(h http.Header, site store.Site, base string) {
+	clean(h)
 	frame := "frame-ancestors 'none'"
 	if site.AllowEmbed {
 		frame = "frame-ancestors " + base
