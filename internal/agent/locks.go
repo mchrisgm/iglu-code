@@ -66,36 +66,46 @@ func (f Files) enforce(keep bool) ([]string, error) {
 		return nil, err
 	}
 	var fixed []string
+	var failed error
 	for _, o := range userOverrides {
 		if f.isOurs(home, o) {
 			continue
 		}
-		if err := f.clear(home, o.path, keep); err != nil {
-			return fixed, err
-		}
-		if err := mkdirs(home, filepath.Dir(o.path), owner); err != nil {
-			return fixed, err
-		}
-		file, err := home.OpenFile(o.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if err != nil {
-			return fixed, err
-		}
-		_, err = file.WriteString(o.content)
-		if err == nil {
-			err = file.Chmod(0o644) // the mode passes through the umask
-		}
-		if err == nil && f.Immutable != nil {
-			_ = f.Immutable(file, true) // where the file system and capabilities allow
-		}
-		if cerr := file.Close(); err == nil {
-			err = cerr
-		}
-		if err != nil {
-			return fixed, err
+		// One file dev has made unwritable must not leave the rest unlocked.
+		if err := f.put(home, o, owner, keep); err != nil {
+			failed = errors.Join(failed, err)
+			continue
 		}
 		fixed = append(fixed, "~/"+o.path)
 	}
-	return fixed, nil
+	return fixed, failed
+}
+
+// put writes one override, clearing what is in its way.
+func (f Files) put(home *os.Root, o override, owner fs.FileInfo, keep bool) error {
+	// Folders first: a file or an outside link where a folder goes would fail
+	// every look at the path below it.
+	if err := mkdirs(home, filepath.Dir(o.path), owner); err != nil {
+		return err
+	}
+	if err := f.clear(home, o.path, keep); err != nil {
+		return err
+	}
+	file, err := home.OpenFile(o.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = file.WriteString(o.content)
+	if err == nil {
+		err = file.Chmod(0o644) // the mode passes through the umask
+	}
+	if err == nil && f.Immutable != nil {
+		_ = f.Immutable(file, true) // where the file system and capabilities allow
+	}
+	if cerr := file.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 // isOurs says whether the override is in place: a plain file, owned by the
@@ -223,11 +233,11 @@ type lockState struct {
 func (s *Server) setLock(on bool) error {
 	s.locks.Lock()
 	defer s.locks.Unlock()
-	if _, err := s.Files.lock(on); err != nil {
-		return err
+	_, err := s.Files.lock(on)
+	if err == nil || on { // a partly written lock is still rechecked
+		s.locks.on = on
 	}
-	s.locks.on = on
-	return nil
+	return err
 }
 
 // RecheckLocks puts back overrides that were changed or removed, and keeps
