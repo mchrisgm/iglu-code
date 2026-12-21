@@ -15,12 +15,14 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
@@ -30,12 +32,16 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/live"
+	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/ops"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/privacy"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
@@ -96,10 +102,33 @@ type Config struct {
 	Policies *policies.Service
 	// EgressSets reads and changes the egress set catalogue (spec §7.6).
 	EgressSets *egress.Sets
+	// NamingRules reads and changes the naming rule catalogue (spec §10.1).
+	NamingRules *naming.Rules
+	// RepoLocations and RepoTemplates are where new repositories are made
+	// and what they start from (spec §10.1).
+	RepoLocations *projects.Locations
+	RepoTemplates *projects.Templates
+	// Projects keeps projects (spec §10.1).
+	Projects *projects.Service
 	// Barriers keeps information barriers (spec §5.9).
 	Barriers *barriers.Service
 	// Registries reads and changes the package registry catalogue (§9.1).
 	Registries *packages.Registries
+	// DataSources is the data source catalogue (spec §8.1).
+	DataSources *datasources.Catalog
+	// DataAccess keeps data requests and grants (spec §8.3, §8.4).
+	DataAccess *datasources.Access
+	// DataCredentials keeps people's own data source credentials (spec §8.2).
+	DataCredentials *datasources.Credentials
+	// DataBroker reads service accounts for Test connection's sign-in.
+	DataBroker *datasources.Broker
+	// Pending keeps people set up before their first sign-in (§4.2).
+	Pending *pending.Service
+	// Privacy exports and erases a person's data (spec §21.1).
+	Privacy *privacy.Service
+	// Directory looks invited emails up in the firm's directory; nil when
+	// there is none to ask.
+	Directory pending.Directory
 	// CABundles reads and changes the CA bundle catalogue (§9.1).
 	CABundles *packages.CABundles
 	// SecretsCatalog reads and changes the secrets catalogue (§12.10).
@@ -116,6 +145,8 @@ type Config struct {
 	DLPPatterns *downloads.Patterns
 	// Downloads runs download requests (§16.2).
 	Downloads *downloads.Service
+	// AIProviders reads and changes the AI provider catalogue (§12.11).
+	AIProviders *aiproviders.Providers
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
 	// Changes keeps change requests (spec §13.1). Nil means governed
@@ -146,6 +177,9 @@ type Config struct {
 	Igloos *igloos.Service
 	// Source lists the repositories people may clone (spec §10).
 	Source *source.Service
+	// PushApp is the Azure DevOps push app (D-169, 5c); nil when it is not
+	// configured.
+	PushApp PushApp
 	// Environment says which bootstrap values the server was started with
 	// (see Environment). Their values never reach this package.
 	Environment map[string]bool
@@ -194,8 +228,20 @@ type Server struct {
 	capacity       *capacity.Service
 	policies       *policies.Service
 	egressSets     *egress.Sets
+	namingRules    *naming.Rules
+	repoLocations  *projects.Locations
+	repoTemplates  *projects.Templates
+	projects       *projects.Service
 	barriers       *barriers.Service
 	registries     *packages.Registries
+	dataSources    *datasources.Catalog
+	dataAccess     *datasources.Access
+	dataCheck      *datasources.Checker
+	dataCreds      *datasources.Credentials
+	dataBroker     *datasources.Broker
+	pending        *pending.Service
+	privacy        *privacy.Service
+	directory      pending.Directory
 	caBundles      *packages.CABundles
 	secretsCatalog *secrets.Catalog
 	personal       *secrets.Personal
@@ -203,6 +249,7 @@ type Server struct {
 	codeQuality    *codequality.Profiles
 	dlpPatterns    *downloads.Patterns
 	downloads      *downloads.Service
+	aiProviders    *aiproviders.Providers
 	runtimes       *runtimes.Service
 	overrides      *overrides.Service
 	changes        *changes.Service
@@ -217,6 +264,7 @@ type Server struct {
 	egressLogs     *platformlog.Ring
 	igloos         *igloos.Service
 	source         *source.Service
+	pushApp        PushApp
 	workspace      *workspace.Service
 	hosting        *hosting.Service
 	live           *live.Sampler
@@ -261,8 +309,19 @@ func New(cfg Config) *Server {
 		capacity:       cfg.Capacity,
 		policies:       cfg.Policies,
 		egressSets:     cfg.EgressSets,
+		namingRules:    cfg.NamingRules,
+		repoLocations:  cfg.RepoLocations,
+		repoTemplates:  cfg.RepoTemplates,
+		projects:       cfg.Projects,
 		barriers:       cfg.Barriers,
 		registries:     cfg.Registries,
+		dataSources:    cfg.DataSources,
+		dataAccess:     cfg.DataAccess,
+		dataCreds:      cfg.DataCredentials,
+		dataBroker:     cfg.DataBroker,
+		pending:        cfg.Pending,
+		privacy:        cfg.Privacy,
+		directory:      cfg.Directory,
 		caBundles:      cfg.CABundles,
 		secretsCatalog: cfg.SecretsCatalog,
 		personal:       cfg.PersonalSecrets,
@@ -270,6 +329,7 @@ func New(cfg Config) *Server {
 		codeQuality:    cfg.CodeQuality,
 		dlpPatterns:    cfg.DLPPatterns,
 		downloads:      cfg.Downloads,
+		aiProviders:    cfg.AIProviders,
 		runtimes:       cfg.Runtimes,
 		overrides:      cfg.Overrides,
 		changes:        cfg.Changes,
@@ -283,6 +343,7 @@ func New(cfg Config) *Server {
 		egressLogs:     cfg.EgressLogs,
 		igloos:         cfg.Igloos,
 		source:         cfg.Source,
+		pushApp:        cfg.PushApp,
 		workspace:      cfg.Workspace,
 		hosting:        cfg.Hosting,
 		live:           cfg.Live,
@@ -315,6 +376,9 @@ func New(cfg Config) *Server {
 		s.forensics = &forensics.Exporter{Pool: cfg.Export.Pool, Audit: cfg.Audit, Keys: cfg.Export.Keys, Igloos: cfg.Igloos, EgressLog: cfg.EgressLogs, Dir: cfg.ForensicDir, Version: version(), Now: time.Now}
 	}
 	s.handler = s.chain(s.mux)
+	if s.dataAccess != nil {
+		s.dataCheck = &datasources.Checker{Catalog: s.dataSources, Access: s.dataAccess, Fields: s.entitlements, Decode: s.settings.Decode}
+	}
 	return s
 }
 

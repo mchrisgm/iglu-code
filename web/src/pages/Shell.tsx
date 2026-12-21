@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { getJSON, post, type AdminWarning, type Me } from '../api/client'
 import { Button, ErrorState, Icon, Logo, Skeleton } from '../components'
-import { decidesRequests } from './accessView'
+import { seesRequests } from './accessView'
 import { ChangeReasonPrompt } from './ChangeReasonPrompt'
 import { bellLabel, countText, unreadEvent } from './notificationView'
 import { returnPath } from './roleDraft'
@@ -48,9 +48,12 @@ export function Shell() {
           <Logo title="" />
           <span className="topbar__name">Iglu</span>
         </Link>
-        {me.status === 'ready' && (adminHome(me.data) || decidesRequests(me.data) || me.data.review_items > 0 || me.data.download_approvals > 0) && (
+        {me.status === 'ready' && (
           <nav aria-label="Main">
-            {decidesRequests(me.data) && (
+            <Link to="/projects" className="topbar__link" aria-current={pathname.startsWith('/projects') ? 'page' : undefined} data-tour="projects-link">
+              Projects
+            </Link>
+            {seesRequests(me.data) && (
               <Link to="/requests" className="topbar__link" aria-current={pathname === '/requests' ? 'page' : undefined} data-tour="requests-link">
                 Requests
               </Link>
@@ -279,6 +282,7 @@ const adminSections = [
   { name: 'Users', to: '/admin/users', needs: 'users.read', under: '/admin/users' },
   { name: 'Groups', to: '/admin/groups', needs: 'groups.read', under: '/admin/groups' },
   { name: 'Policies', to: '/admin/policies', needs: 'policies.read', under: '/admin/policies' },
+  { name: 'Data sources', to: '/admin/data-sources', needs: 'policies.read', under: '/admin/data-sources' },
   { name: 'Egress sets', to: '/admin/egress-sets', needs: 'policies.read', under: '/admin/egress-sets' },
   { name: 'Package registries', to: '/admin/package-registries', needs: 'policies.read', under: '/admin/package-registries' },
   { name: 'Registry profiles', to: '/admin/package-profiles', needs: 'policies.read', under: '/admin/package-profiles' },
@@ -287,6 +291,10 @@ const adminSections = [
   { name: 'Templates', to: '/admin/templates', needs: 'policies.read', under: '/admin/templates' },
   { name: 'Runtimes', to: '/admin/runtimes', needs: 'policies.read', under: '/admin/runtimes' },
   { name: 'Code quality', to: '/admin/code-quality', needs: 'policies.read', under: '/admin/code-quality' },
+  { name: 'AI providers', to: '/admin/ai-providers', needs: 'policies.read', under: '/admin/ai-providers' },
+  { name: 'Naming rules', to: '/admin/naming-rules', needs: 'policies.read', under: '/admin/naming-rules' },
+  { name: 'Repository locations', to: '/admin/repo-locations', needs: 'policies.read', under: '/admin/repo-locations' },
+  { name: 'Repository templates', to: '/admin/repo-templates', needs: 'policies.read', under: '/admin/repo-templates' },
   { name: 'Downloads', to: '/admin/downloads', needs: 'policies.read', under: '/admin/downloads' },
   { name: 'Overrides', to: '/admin/overrides', needs: 'policies.read', under: '/admin/overrides' },
   { name: 'Change requests', to: '/admin/changes', needs: 'policies.read', under: '/admin/changes' },
@@ -295,11 +303,13 @@ const adminSections = [
   { name: 'Settings', to: '/admin/settings', needs: 'system.read', under: '/admin/settings' },
   { name: 'Live', to: '/admin/live', needs: 'ops.live.view', under: '/admin/live' },
   { name: 'Capacity', to: '/admin/capacity', needs: 'ops.live.view', under: '/admin/capacity' },
+  { name: 'Cluster', to: '/admin/cluster', needs: 'ops.live.view', under: '/admin/cluster' },
   { name: 'Hosting', to: '/admin/hosting', needs: 'hosting.read_all', under: '/admin/hosting' },
   { name: 'System status', to: '/admin/system', needs: 'system.read', under: '/admin/system' },
   { name: 'Status page', to: '/admin/status', needs: 'status.manage', under: '/admin/status' },
   { name: 'Operations', to: '/admin/operations', needs: 'ops.freeze', under: '/admin/operations' },
   { name: 'Audit log', to: '/admin/audit', needs: 'audit.read', under: '/admin/audit' },
+  { name: 'Privacy', to: '/admin/privacy', needs: 'privacy.manage', under: '/admin/privacy' },
 ]
 
 /** The part a page belongs to: the longest match, so the pages about roles are whatever is not another part's. */

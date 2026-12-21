@@ -272,24 +272,21 @@ func TestLoadConfigReadsTheAuditFile(t *testing.T) {
 	}
 }
 
-func TestLoadConfigReadsAuditRetention(t *testing.T) {
+func TestLoadConfigReadsTheAuditArchiveFolder(t *testing.T) {
 	dir := t.TempDir()
 	for _, tc := range []struct {
-		days, dir string
-		want      int
-		problem   bool
+		dir     string
+		problem bool
 	}{
-		{"", "", 2555, false},
-		{"365", dir, 365, false},
-		{"29", "", 29, true},
-		{"seven years", "", 0, true},
-		{"", "relative/dir", 2555, true},
-		{"", dir + "/missing", 2555, true},
+		{"", false},
+		{dir, false},
+		{"relative/dir", true},
+		{dir + "/missing", true},
 	} {
-		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_MOCK": "1", "AUDIT_RETENTION_DAYS": tc.days, "AUDIT_ARCHIVE_DIR": tc.dir}
+		env := map[string]string{"IGLU_DATABASE_URL": "postgres://x", "IGLU_MOCK": "1", "AUDIT_ARCHIVE_DIR": tc.dir}
 		cfg, problems := loadConfig(func(k string) string { return env[k] })
-		if cfg.auditRetention.Days != tc.want || (len(problems) > 0) != tc.problem {
-			t.Errorf("days %q dir %q: got %+v, problems %q", tc.days, tc.dir, cfg.auditRetention, problems)
+		if cfg.auditArchive != tc.dir || (len(problems) > 0) != tc.problem {
+			t.Errorf("dir %q: got %q, problems %q", tc.dir, cfg.auditArchive, problems)
 		}
 	}
 }
@@ -390,5 +387,25 @@ func TestLoadConfigChecksTheKeyVaultAddress(t *testing.T) {
 	env["AZURE_KEYVAULT_URL"] = "http://firm-iglu.vault.azure.net"
 	if _, problems := loadConfig(func(k string) string { return env[k] }); len(problems) != 1 || !strings.Contains(problems[0], "AZURE_KEYVAULT_URL") {
 		t.Errorf("plain http: %q", problems)
+	}
+}
+
+func TestLoadConfigReadsTheNodeHelpers(t *testing.T) {
+	env := map[string]string{"IGLU_DATABASE_URL": "postgres://iglu@db/iglu", "IGLU_ENC_KEYS": testKeys, "IGLU_WORKSPACE_DOMAIN": "ws.iglu.firm.example", "IGLU_BASE_URL": "https://iglu.firm.example"}
+	if cfg, problems := loadConfig(func(k string) string { return env[k] }); len(problems) != 0 || cfg.hosts != nil {
+		t.Fatalf("without helpers: %q, hosts set %v", problems, cfg.hosts != nil)
+	}
+	env["IGLU_HOSTD_NODES"] = "pve1=10.0.10.11"
+	_, problems := loadConfig(func(k string) string { return env[k] })
+	if len(problems) != 1 || !strings.Contains(problems[0], "IGLU_HOSTD_CA") {
+		t.Errorf("nodes without certificates: %q", problems)
+	}
+	env["IGLU_HOSTD_NODES"] = "pve1=host.example"
+	if _, problems := loadConfig(func(k string) string { return env[k] }); len(problems) == 0 || !strings.Contains(problems[0], "IGLU_HOSTD_NODES") {
+		t.Errorf("a host name: %q", problems)
+	}
+	mock := map[string]string{"IGLU_DATABASE_URL": "postgres://iglu@db/iglu", "IGLU_MOCK": "1"}
+	if cfg, _ := loadConfig(func(k string) string { return mock[k] }); cfg.hosts == nil {
+		t.Error("mock mode has no node helpers")
 	}
 }

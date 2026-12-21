@@ -11,18 +11,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const deletePlatformLogsBefore = `-- name: DeletePlatformLogsBefore :execrows
-DELETE FROM platform_logs WHERE ts < $1::timestamptz
-`
-
-func (q *Queries) DeletePlatformLogsBefore(ctx context.Context, before pgtype.Timestamptz) (int64, error) {
-	result, err := q.db.Exec(ctx, deletePlatformLogsBefore, before)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const insertPlatformLogs = `-- name: InsertPlatformLogs :exec
 INSERT INTO platform_logs (ts, level, event, msg, line)
 SELECT unnest($1::timestamptz[]), unnest($2::text[]), unnest($3::text[]), unnest($4::text[]), unnest($5::jsonb[])

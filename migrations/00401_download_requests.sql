@@ -8,7 +8,8 @@ CREATE TABLE download_requests (
     id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     igloo_id         uuid NOT NULL,
     igloo_name       text NOT NULL,
-    requester_id     uuid NOT NULL REFERENCES users (id),
+    -- Erasing the person deletes their requests (spec §21.1, D-507).
+    requester_id     uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     justification    text NOT NULL DEFAULT '' CHECK (length(justification) <= 2000),
     status           text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected', 'expired')),
     -- [{path, size, sha256, mime}], in the order chosen.
@@ -44,7 +45,8 @@ CREATE INDEX download_approvers_user ON download_approvers (user_id);
 -- Each approver's decision; two distinct ones when min_approvals is 2.
 CREATE TABLE download_decisions (
     request_id  uuid NOT NULL REFERENCES download_requests (id) ON DELETE CASCADE,
-    approver_id uuid NOT NULL REFERENCES users (id),
+    -- An erased approver's decision goes; the audit log keeps it pseudonymised.
+    approver_id uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     approve     boolean NOT NULL,
     comment     text NOT NULL DEFAULT '' CHECK (length(comment) <= 2000),
     decided_at  timestamptz NOT NULL DEFAULT now(),

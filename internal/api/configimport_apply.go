@@ -152,9 +152,12 @@ func (im *importer) run(objects []configio.Object) error {
 		apply func([]configio.Object) error
 	}{{"ca_bundles", im.catalogues("ca_bundles")}, {"package_registries", im.catalogues("package_registries")},
 		{"package_profiles", im.catalogues("package_profiles")}, {"egress_sets", im.catalogues("egress_sets")}, {"secrets", im.catalogues("secrets")},
-		{"code_quality_profiles", im.catalogues("code_quality_profiles")}, {"dlp_patterns", im.catalogues("dlp_patterns")},
-		{"settings", im.settings}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups}, {"role_assignments", im.assignments},
-		{"templates", im.templates}, {"access_reviews", im.accessReviews}, {"igloos", im.igloos}, {"presets", im.presets}} {
+		{"code_quality_profiles", im.catalogues("code_quality_profiles")}, {"ai_providers", im.catalogues("ai_providers")}, {"dlp_patterns", im.catalogues("dlp_patterns")},
+		{"naming_rules", im.catalogues("naming_rules")}, {"repo_locations", im.catalogues("repo_locations")},
+		{"repo_templates", im.catalogues("repo_templates")},
+		{"settings", im.settings}, {"policies", im.policies}, {"roles", im.roles}, {"groups", im.groups},
+		{"data_sources", im.catalogues("data_sources")}, {"role_assignments", im.assignments},
+		{"templates", im.templates}, {"access_reviews", im.accessReviews}, {"pending_users", im.pendingUsers}, {"igloos", im.igloos}, {"presets", im.presets}} {
 		if err := step.apply(byKind[step.kind]); err != nil {
 			return err
 		}
@@ -375,7 +378,8 @@ func (im *importer) groups(objects []configio.Object) error {
 				return err
 			}
 			if _, err := im.call(o.Path, "ChangeGroup", http.MethodPatch, "/api/admin/groups/"+id, ChangeGroupJSONRequestBody{
-				Version: g.Version, Name: &f.Name, Description: &f.Description, CostCentre: &f.CostCentre, Owners: uuidsOf(owners)}); err != nil {
+				Version: g.Version, Name: &f.Name, Description: &f.Description, CostCentre: &f.CostCentre, Owners: uuidsOf(owners),
+				Onboarding: onboardingOf(f.Onboarding)}); err != nil {
 				return err
 			}
 		default:
@@ -384,7 +388,7 @@ func (im *importer) groups(objects []configio.Object) error {
 				name = im.copyName("groups", f.Slug, f.Name, " (imported)")
 			}
 			rec, err := im.call(o.Path, "CreateGroup", http.MethodPost, "/api/admin/groups", GroupDraft{Name: name, Description: &f.Description,
-				CostCentre: &f.CostCentre, Owners: *uuidsOf(owners)})
+				CostCentre: &f.CostCentre, Owners: *uuidsOf(owners), Onboarding: onboardingOf(f.Onboarding)})
 			if err != nil {
 				return err
 			}
@@ -416,6 +420,16 @@ func (im *importer) groups(objects []configio.Object) error {
 		}
 	}
 	return nil
+}
+
+// onboardingOf is a bundle group's onboarding as the API takes it; none
+// (an older bundle, or an empty one) leaves the group's as it is.
+func onboardingOf(o *configio.GroupOnboarding) *GroupOnboarding {
+	if o == nil {
+		return nil
+	}
+	return &GroupOnboarding{DefaultPersona: GroupOnboardingDefaultPersona(o.DefaultPersona), WelcomeMessage: o.WelcomeMessage,
+		Tutorials: append([]string{}, o.Tutorials...), TourMandatory: o.TourMandatory}
 }
 
 func (im *importer) groupParents(path, id string, f *configio.GroupFile) error {
@@ -651,8 +665,8 @@ func (im *importer) deletes() error {
 			paths = append(paths, path)
 		}
 	}
-	order := map[string]int{"role-assignments": 0, "groups": 1, "roles": 2, "policies": 3, "package-profiles": 4,
-		"package-registries": 5, "ca-bundles": 6, "egress-sets": 7, "secrets": 8}
+	order := map[string]int{"role-assignments": 0, "data-sources": 0, "groups": 1, "roles": 2, "policies": 3, "package-profiles": 4,
+		"package-registries": 5, "ca-bundles": 6, "egress-sets": 7, "secrets": 8, "naming-rules": 9, "repo-locations": 9}
 	slices.SortFunc(paths, func(a, b string) int {
 		fa, fb := strings.SplitN(a, "/", 2)[0], strings.SplitN(b, "/", 2)[0]
 		if order[fa] != order[fb] {
@@ -684,9 +698,10 @@ func (im *importer) deletes() error {
 			if _, err := im.call(path, op, http.MethodDelete, "/api/admin/"+folder+"/"+im.ids[folder][slug], nil); err != nil {
 				return err
 			}
-		case "package-profiles", "package-registries", "ca-bundles", "egress-sets", "secrets":
+		case "package-profiles", "package-registries", "ca-bundles", "egress-sets", "secrets", "data-sources", "naming-rules", "repo-locations":
 			op := map[string]string{"package-profiles": "DeletePackageProfile", "package-registries": "DeletePackageRegistry",
-				"ca-bundles": "DeleteCABundle", "egress-sets": "DeleteEgressSet", "secrets": "DeleteCatalogSecret"}[folder]
+				"ca-bundles": "DeleteCABundle", "egress-sets": "DeleteEgressSet", "secrets": "DeleteCatalogSecret", "data-sources": "DeleteDataSource",
+				"naming-rules": "DeleteNamingRule", "repo-locations": "DeleteRepoLocation"}[folder]
 			if _, err := im.call(path, op, http.MethodDelete, "/api/admin/"+folder+"/"+slug, nil); err != nil {
 				return err
 			}

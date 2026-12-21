@@ -9,11 +9,11 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -29,9 +29,14 @@ type Entitlements interface {
 	For(ctx context.Context, userID string) (map[string]entitlements.Field, error)
 }
 
+// DataHosts gives the HTTPS targets of an igloo's attached data sources, as
+// allowlist entries.
+type DataHosts func(ctx context.Context, iglooID string) ([]string, error)
+
 // Lookup finds the igloo behind a source address and builds its rules from
-// its stored settings, its owner's entitlements and the global settings.
-func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx context.Context, src netip.Addr) (Igloo, error) {
+// its stored settings, its owner's entitlements, its attached data (none
+// when data is nil) and the global settings.
+func Lookup(q *store.Queries, global Settings, ents Entitlements, data DataHosts) func(ctx context.Context, src netip.Addr) (Igloo, error) {
 	return func(ctx context.Context, src netip.Addr) (Igloo, error) {
 		row, err := q.EgressIgloo(ctx, src)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -45,7 +50,7 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx conte
 		if err := json.Unmarshal(row.SettingsJson, &stored); err != nil {
 			return Igloo{}, fmt.Errorf("egress: settings of %s: %w", ig.ID, err)
 		}
-		var sets, profiles []string
+		var sets, profiles, chosenAI, entitledAI []string
 		fields, err := ents.For(ctx, ig.Owner)
 		if err != nil {
 			return Igloo{}, err
@@ -59,6 +64,8 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx conte
 			{stored["network.egress_sets"], &sets},
 			{stored["packages.package_profiles"], &profiles},
 			{fields["packages.allow_public_registries"].Value, &ig.Rules.PublicRegistries},
+			{stored["ai.ai_providers"], &chosenAI},
+			{fields["ai.ai_providers"].Value, &entitledAI},
 		} {
 			if len(f.raw) > 0 {
 				if err := json.Unmarshal(f.raw, f.into); err != nil {
@@ -85,6 +92,23 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx conte
 				}
 			}
 		}
+		if err := aiRules(ctx, q, global, &ig.Rules, chosenAI, entitledAI); err != nil {
+			return Igloo{}, fmt.Errorf("egress: AI providers of %s: %w", ig.ID, err)
+		}
+		if data != nil {
+			if ig.Rules.Data, err = data(ctx, ig.ID); err != nil {
+				return Igloo{}, fmt.Errorf("egress: data of %s: %w", ig.ID, err)
+			}
+			var networks []string
+			if err := global.Decode("data.allowed_cidrs", &networks); err != nil {
+				return Igloo{}, err
+			}
+			for _, n := range networks {
+				if p, err := netip.ParsePrefix(n); err == nil {
+					ig.Rules.DataNetworks = append(ig.Rules.DataNetworks, p.Masked())
+				}
+			}
+		}
 		if err := global.Decode("network.egress_blocklist", &ig.Rules.Blocklist); err != nil {
 			return Igloo{}, err
 		}
@@ -93,6 +117,40 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx conte
 		}
 		return ig, nil
 	}
+}
+
+// aiRules opens the AI providers the igloo reaches and closes the rest of
+// the catalogue (spec §12.11).
+// shortcut: the catalogue is read on every lookup; it is a handful of rows, cache it if lookups show in profiles.
+func aiRules(ctx context.Context, q *store.Queries, global Settings, r *Rules, chosen, entitled []string) error {
+	rows, err := q.AIProviders(ctx)
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	all := make([]aiproviders.Provider, len(rows))
+	for i, row := range rows {
+		all[i] = aiproviders.Of(row)
+	}
+	only, err := GatewayOnly(global)
+	if err != nil {
+		return err
+	}
+	r.AIOpen, r.AIClosed = aiproviders.Domains(all, aiproviders.Reachable(all, chosen, entitled, only))
+	return nil
+}
+
+// GatewayOnly is whether only gateway providers may be reached: the global
+// setting is on and the gateway's address is set (spec §12.11).
+func GatewayOnly(global Settings) (bool, error) {
+	var only bool
+	var url string
+	if err := global.Decode("ai.gateway_only", &only); err != nil {
+		return false, err
+	}
+	if err := global.Decode("ai.gateway_url", &url); err != nil {
+		return false, err
+	}
+	return only && url != "", nil
 }
 
 // entryOf turns an address into an allowlist entry: its host, with the port
@@ -128,11 +186,8 @@ func AuditDenied(log *audit.Log) func(ctx context.Context, ig Igloo, host string
 	}
 }
 
-// UsageKept is how long the per-minute egress counts are kept: a year of
-// metering (§14) and a month to compare it with.
-const UsageKept = 395 * 24 * time.Hour
-
-// WriteUsage stores a flush of counts and drops those past UsageKept.
+// WriteUsage stores a flush of counts. The privacy purge job drops old ones
+// (privacy.retention_usage_months, spec §21.1).
 func WriteUsage(q *store.Queries) func(context.Context, []UsageRow) error {
 	return func(ctx context.Context, rows []UsageRow) error {
 		var p store.AddEgressUsageParams
@@ -147,9 +202,6 @@ func WriteUsage(q *store.Queries) func(context.Context, []UsageRow) error {
 		}
 		if err := q.AddEgressUsage(ctx, p); err != nil {
 			return fmt.Errorf("egress: store usage: %w", err)
-		}
-		if _, err := q.PurgeEgressUsage(ctx, pgtype.Timestamptz{Time: time.Now().Add(-UsageKept), Valid: true}); err != nil {
-			return fmt.Errorf("egress: purge usage: %w", err)
 		}
 		return nil
 	}

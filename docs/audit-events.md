@@ -74,6 +74,10 @@ changes nothing and records nothing, except a refused sign-in.
 | `access_request.decide` | access_request | An owner or helpdesk approves or denies it; an approval is the grant. | `status`, `field`, `value`, `days`, `note`, `grant_expires_at` |
 | `settings.change`, `settings.ceiling.change` | setting | An admin changes a setting's value or its ceiling. | `before`, `after` (`masked` for sensitive settings), `reset` |
 | `audit.checkpoint` | | Iglu archived and purged expired events (retention). Verification starts here. | `last_id`, `last_hash`, `count`, `archive`, `archive_sha256`, `signature` |
+| `privacy.erase.request` | user | A privacy officer asks for a person's erasure; their igloos are being deleted. | |
+| `privacy.erase` | user | *Iglu* erased a person: the certificate of erasure. | `user_id`, `requested_by`, `requested_at`, `erased_at`, `deleted`, `retained`, `data_key` |
+| `privacy.export` | user | A privacy officer downloads everything Iglu holds about a person (subject access), or a person downloads their own from My data. | `audit_events` (how many the bundle holds); `self` for a person's own |
+| `privacy.purge` | privacy | The nightly privacy purge job's report (target id is the UTC day). | `counts` per data type; `skipped` with the reason per type it left alone |
 | `audit.verify` | | The nightly check of the chain. `failure` means it found a break. | `checked`, or `broken_at` |
 | `config.export` | | Someone downloads a configuration bundle (spec §13.4). | `selection`, `format`, `counts`, `sha256` of the bundle, `key_id` that signed it |
 | `config.export_object` | | Someone downloads one object or settings category as YAML ("Export as YAML", spec §13.4). | `kind`, `id`, `format`, `group_members`, `entitlements` |
@@ -89,7 +93,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `igloo.secret_detected` | igloo | A commit or push in the igloo matched a secret-scanning rule (spec §12.12): `denied` when block mode stopped it, `success` when warn mode let it through. The actor is the igloo's owner. Never the secret. | `hook` (`pre-commit` or `pre-push`), `outcome` (`blocked` or `warned`), `repo`, `rule`, `file`, `line`, `commit` (pushes), `at` |
 | `igloo.enrol` | igloo | An igloo's agent enrols (`success`) or its enrolment is refused (`denied`). The actor is the agent's address. | `source`, `build_id`, `reason` on a refusal |
 | `igloo.reconcile` | igloo | The reconcile loop fixes drift: settings lowered to the owner's entitlements, the agent configuration pushed, or the firewall put back; or it finds that smaller processors, memory or docker wait for a restart and tells the owner (once for each change). No actor. | `what` (`settings`, `agent_config`, `firewall` or `restart_needed`), `changes` |
-| `igloo.create` | igloo | Someone makes an igloo from the new-igloo dialog, or by moving an igloo to a newer template version; it is queued, or waits for capacity. | `name`, `template`, `version`, `repos` (how many), `moved_from` (the old igloo, for a move), `waiting` (the reason, when it waits) |
+| `igloo.create` | igloo | Someone makes an igloo from the new-igloo dialog, or by moving an igloo to a newer template version; it is queued, or waits for capacity. | `name`, `template`, `version`, `repos` (how many), `moved_from` (the old igloo, for a move), `restored_from` (the backup, for a restore as a new igloo), `waiting` (the reason, when it waits) |
 | `igloo.wait` | igloo | A start or resume does not fit a pooled quota and waits (§5.8). | `owner`, `action`, `reason` |
 | `igloo.admit` | igloo | A waiting new igloo fits now and joins the provision queue. No actor. A waiting start or resume that gets in is recorded as `igloo.start` or `igloo.restore` with `admitted_after_wait`. | `owner`, `action` |
 | `igloo.wait_cancel` | igloo | Someone stops an igloo waiting; a waiting new igloo is deleted. An admin with `ops.queue.manage` may do it for the owner. | `owner`, `by_admin` when an admin did it |
@@ -131,6 +135,13 @@ changes nothing and records nothing, except a refused sign-in.
 | `igloo.quota_exclusion` | igloo | Security or an admin stops a quarantined igloo counting toward its owner's limit, or counts it again. | `owner`, `excluded` |
 | `igloo.forensic_export` | igloo | Someone with `forensics.export` writes a quarantined igloo's forensic bundle on the Iglu host. | `owner`, `reason`, `file`, `sha256` (of the tar), `files` |
 | `igloo.file_view` | igloo | Someone with `forensics.export` opens a file of a quarantined igloo in the read-only viewer. Listing folders is not recorded. | `owner`, `path`, `bytes` |
+| `cluster.node.drain` | node | Someone with `cluster.manage`, signed in within the step-up window, drains a node for maintenance. | `reason`, `urgent`, `drain_at` |
+| `cluster.node.return` | node | Someone with `cluster.manage`, signed in within the step-up window, returns a draining or maintenance node to service. | |
+| `igloo.move_off` | igloo | A drain moves an igloo off its node (no actor: the drain worker). | `owner`, `from`, `drain` (the node) |
+| `cluster.node.recover` | node | Someone with `cluster.manage`, signed in within the step-up window, confirms an offline node is powered off and starts recovering its igloos. | `reason`, `powered_off` |
+| `igloo.recover` | igloo | An igloo on a failed node is taken over by another node, by an admin or by a node's recovery (no actor). | `owner`, `from`, `node`, `to`, `backup` and `taken` when restored from a backup, `reason` |
+| `cluster.node.change` | node | Someone with `cluster.manage` sets a node's labels and GPU count in Admin → Cluster. | `labels`, `gpus` |
+| `igloo.restore_backup` | igloo | Someone who may start an igloo replaces its disk with one of its backups, having confirmed the save points that go. The igloo then starts and enrols again. | `owner`, `from`, `backup`, `taken`, `discarded` |
 | `igloo.save_point.prune` | igloo | Iglu deletes an autosave beyond the newest three. No actor. | `owner`, `save_point` |
 | `igloo.delete` | igloo | Someone deletes an igloo, having typed its name: the owner, or an admin with `igloos.delete_any`. Iglu also deletes, with no actor and a `reason`, the igloos of people suspended longer than `identity.suspended_delete_days`. Recorded when the delete begins; the igloo's record and events go once the container is gone. | `owner`, `from` |
 | `live.open` | live_console | Someone opens the live operations console. Once per session; watching it is not logged. | `everywhere`, or `cost_centres` and `groups` (what their role reaches) |
@@ -141,6 +152,19 @@ changes nothing and records nothing, except a refused sign-in.
 | `status.override_cleared` | status_component | They clear it, and the page goes back to the worked-out state. | |
 | `status.incident_create` | status_incident | Someone with `status.manage` posts an incident or schedules maintenance on the status page, or an admin posts one with `iglu-admin status post` while the database answers (no actor; `host` names the machine). | `kind`, `title`, `components`, `impact`, `host` |
 | `status.incident_change` | status_incident | They edit a post, add an update or resolve it. | `changed` (field names), `update` (whether one was added), `resolved` |
+| `data_source.delete` | data_source | Someone with `catalog.data.manage` deletes a data source (creating and changing one go through change approval). | |
+| `data_source.test` | data_source | Someone runs Test connection on a source (`success` when every target answered, else `failure`). | `results`: target, ok, step, latency |
+| `data_request.create` | data_access_request | Someone asks for access to a data source. | `source`, `mode`, `days`, `approval`, `rule`, `justification` |
+| `data_request.decide` | data_access_request | An owner or the requester's manager approves or rejects a request. | `status`, `source`, `mode`, `days`, `note`; `grant_id` and `grant_expires_at` once approved |
+| `data_request.withdraw` | data_access_request | The requester withdraws a pending request. | |
+| `data_grant.create` | data_access_grant | A source owner grants access directly. | `source`, `user_id`, `mode`, `auth_mode`, `subpaths`, `expires_at`, `reason` |
+| `data_grant.revoke` | data_access_grant | A source owner revokes a grant. | `source`, `user_id`, `mode` |
+| `data.attach` | igloo | Someone attaches a data source to an igloo. | `source`, `mode`, `auth_mode`, and `grant_id` or `rule` |
+| `data.detach` | igloo | Someone detaches a data source from an igloo. | `source` |
+| `data_credential.store` | data_source | Someone stores their own sign-in for a source (Profile → Data credentials). Never the user name or password. | `source`, `remember` |
+| `data_credential.delete` | data_source | Someone deletes their own sign-in for a source. | `source` |
+| `data_credential.issue` | igloo | The data broker hands an igloo the credential of an attached source, or refuses it. The actor is the owner. Never the value. | `source`, `purpose`, `mode`, `auth_mode`; `reason` when refused |
+| `data.report` | data_source | Someone with `data.report.read` reads or downloads the data access report. | `format`, `rows` |
 | `ops.freeze` | freeze | Someone with `ops.freeze` freezes creates, starts and resumes, now or from a later time (§15.1). | `scope`, `targets`, `message`, `starts_at`, `eta`, `reason` |
 | `ops.freeze_lift` | freeze | They lift a freeze, or cancel one that has not started. | |
 | `ops.emergency_stop` | emergency_stop | They start an emergency stop, or the host tool does (no actor). Each igloo's own record (`igloo.park`, `igloo.hard_stop`, `igloo.network_cut`) carries its `stop_id`. | `scope`, `targets`, `mode`, `reason`, `igloos` (how many it reaches) |
@@ -157,3 +181,12 @@ changes nothing and records nothing, except a refused sign-in.
 | `site.expire` | site | Its sharing period ends; its name goes on cooldown. The owner was warned a day before. | `reason`, `cooldown_days` |
 | `site.access_summary` | site | Once a day, per viewer who opened it since the last summary (§24.6). | `viewer`, `requests`, `last_seen` |
 | `site.name_reserve` / `site.name_release` | site_name | Someone with `hosting.names.manage` reserves a name (for everyone or one group) or frees a held one. | `group`, `reason` |
+| `ai_provider.create` / `ai_provider.change` | ai_provider | Someone with `settings.manage` adds an AI provider to the catalogue or changes one (spec §12.11), after change approval. | `name`, `version`, `egress_domains`, `extension_ids`, `via_gateway`, `enabled` |
+| `ai_policy.acknowledge` | ai_provider | Someone ticks the firm's AI usage policy for a provider in the new-igloo dialog, the first time only. | `text` (the wording they ticked) |
+| `pending_user.invite` / `pending_user.change` | pending_user | Someone with `users.preprovision` sets a person up by email before their first sign-in, or changes the invitation (spec §4.2). One that gives roles waits for change approval. | `groups`, `roles`, `github_login`, `persona`, `active_from`, `expires_at`, `lookup` |
+| `pending_user.lookup` | pending_user | Someone asks the directory about an open invitation again, or *Iglu* does in its daily retry of those not found yet. | `result` (`found`, `not_found`, `failed`); `reason` (`exists`, `taken`) when the account already signs in or another invitation holds it |
+| `pending_user.revoke` | pending_user | Someone closes an open invitation; the person can no longer claim it. | |
+| `pending_user.claim` | pending_user | A person's first sign-in claims the invitation it matches, in the same transaction (spec §4.2). The actor is the new user. | `match_method` (`oid`, `email`, `github_login`, `github_email`), `user`, `invited_by`, `groups`, `roles`, `applied` (false when they signed in before their start date), `active_from` |
+| `pending_user.start` | pending_user | *Iglu* gives a person who signed in early their groups and roles on their start date. | as `pending_user.claim` |
+| `pending_user.expire` | pending_user | *Iglu* closes an invitation nobody signed in to within `identity.pending_expiry_days`. | `after_days` |
+| `pending_user.lapse` | user | *Iglu* suspends someone whose invitation's access ended and whom nothing else gives access; once per invitation. | `pending_user` |

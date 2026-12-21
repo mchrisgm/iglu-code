@@ -132,6 +132,22 @@ Microsoft application (client) ID. The application (client) ID of Iglu's app reg
 | Since | 0.1.0 |
 | First-start value from | the `ENTRA_CLIENT_ID` environment variable |
 
+### `identity.entra_push_client_id`
+
+Azure DevOps push app (client) ID. A second Microsoft Entra app registration, used only to push to Azure DevOps from igloos. It asks for vso.code_write, and only people whose policies allow pushing link it, so everyone else's Azure DevOps tokens stay read-only. Its redirect URI is <IGLU_BASE_URL>/auth/ado-push/callback and its client secret is set in the environment as IGLU_ENTRA_PUSH_CLIENT_SECRET. Leave empty and igloos cannot push to Azure DevOps.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Login providers |
+| Scopes | global |
+| Control | hard |
+| Restart needed | server |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `identity.github_client_id`
 
 GitHub App client ID. The client ID of the firm's GitHub App (not its app ID). Its client secret is set in the environment as IGLU_GITHUB_CLIENT_SECRET. Leave empty to keep GitHub sign-in off.
@@ -165,6 +181,70 @@ GitHub organisations. The firm's GitHub organisations. Only an active member of 
 | Sensitive | no |
 | Since | 0.1.0 |
 | First-start value from | the `GITHUB_ORGS` environment variable |
+
+### `identity.allowed_email_domains`
+
+Firm email domains. The firm's verified email domains, such as firm.example. A person set up by email before their first sign-in is matched to a Microsoft account by its email only in these domains. With none listed, only a directory match counts.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Pre-provisioning |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.match_github_by_email`
+
+Match GitHub accounts by email. When on, a person set up before their first sign-in can also be matched to a GitHub account by one of its verified emails in the firm's domains. Off by default: GitHub emails are weaker proof than a directory account or an entered login.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Pre-provisioning |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.pending_expiry_days`
+
+Invitations expire after. Days after which a person set up in advance who never signed in is expired. They are flagged after 60 days.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `90` |
+| Subcategory | Pre-provisioning |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `identity.directory_app_lookup`
+
+Look people up as Iglu. When on, Iglu looks invited people up in the directory with its own application permission (User.Read.All, granted by a tenant admin) instead of the inviting admin's sign-in. Turn on once the permission is granted.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Pre-provisioning |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
 
 ### `identity.session_lifetime`
 
@@ -1182,6 +1262,22 @@ Disk ceiling. The share of the igloo storage that igloos' disks may take up. A n
 | Since | 0.1.0 |
 | First-start value from | the `DISK_CEILING_PCT` environment variable |
 
+### `capacity.n_plus_one`
+
+Keep room for a node failure. Admission keeps uncommitted the cores and memory that the busiest node's running igloos have, so they could restart on the other nodes if it failed (N+1).
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Limits |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `capacity.max_running_igloos_global`
 
 Most running igloos. How many igloos may run at once across the whole cluster. 0 sets no cap beyond CPU, memory and disk.
@@ -1524,6 +1620,74 @@ Extra domains. Further domains an igloo may reach in allowlist mode.
 | Since | 0.1.0 |
 
 ## Data access
+
+### `data.allowed_cidrs`
+
+Networks data sources may be in. Every data source's servers must lie inside these networks, so nobody can grant a whole private range. Sources reached over HTTPS through the egress proxy are checked by host name instead. Empty allows none.
+
+| | |
+|---|---|
+| Type | list of cidr |
+| Default | `[]` |
+| Subcategory | Guardrails |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DATA_ALLOWED_CIDRS` environment variable |
+
+### `data.prod_requires_approval`
+
+Production data needs approval. Every rule for a production source needs at least the owner's approval, whatever the policy says.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Guardrails |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DATA_PROD_REQUIRES_APPROVAL` environment variable |
+
+### `data.prod_deny_open_network`
+
+No production data with open internet. Igloos with open internet cannot attach production sources.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Guardrails |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DATA_PROD_DENY_OPEN_NETWORK` environment variable |
+
+### `data.rw_on_prod_allowed`
+
+Read-write on production. Whether any rule may give read-write access to a production source. Off caps every production rule at read.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Guardrails |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DATA_RW_ON_PROD_ALLOWED` environment variable |
 
 ### `data.data_access`
 
@@ -1872,6 +2036,55 @@ Repository settings files. Whether a repository's .iglu.yml may shape its igloos
 | Since | 0.1.0 |
 
 ## AI assistants
+
+### `ai.gateway_url`
+
+Firm AI gateway address. The address of the firm's AI gateway, such as https://ai.firm.example. With it set and gateway-only mode on, igloos reach AI providers only through the gateway.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Gateway |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `AI_GATEWAY_URL` environment variable |
+
+### `ai.gateway_only`
+
+Only through the AI gateway. When on and the gateway address is set, every AI provider that does not go through the gateway is blocked at the egress proxy, whatever policies allow, and only gateway providers can be chosen.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Gateway |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `ai.usage_ack_text`
+
+AI usage acknowledgement. What people tick, once for each AI provider, before they first choose it for an igloo.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"I've read the firm's AI usage policy"` |
+| Subcategory | Usage policy |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
 
 ### `ai.ai_providers`
 
@@ -2725,6 +2938,54 @@ Igloo container ids. The Proxmox VM ids Iglu may give igloos, written first-last
 | Since | 0.1.0 |
 | First-start value from | the `PVE_VMID_RANGE` environment variable |
 
+### `backup.storage`
+
+Backup storage. The Proxmox storage igloo backups go to: a Proxmox Backup Server storage with client-side encryption, or vzdump onto an encrypted target. Leave empty for no igloo backups.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Igloo backups |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `backup.window`
+
+Backup window. When igloo backups run, written HH:MM-HH:MM in the server's time zone. Iglu spreads igloos over one backup job per hour of the window.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"01:00-05:00"` |
+| Subcategory | Igloo backups |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `ha.auto_recover`
+
+Recover igloos automatically. Igloos on shared storage become Proxmox HA resources, so when a node fails Proxmox fences it and restarts its igloos on other nodes. Needs Proxmox HA set up and the API token's Sys.Console privilege. Igloos on a node's own storage still need an admin's Recover.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Node failure |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `backup.schedule`
 
 Igloo backups. How often a person's igloos are backed up: never, weekly or daily.
@@ -2754,6 +3015,218 @@ Backups kept. How many daily, weekly and monthly backups of an igloo are kept.
 | Scopes | global, policy, user_override |
 | Policy merge | fieldwise |
 | Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+## Privacy & records
+
+### `privacy.retention_audit_days`
+
+Keep audit events for. How many days audit events are kept. Older events are copied to an archive file, behind a signed checkpoint, and then deleted from the database.
+
+| | |
+|---|---|
+| Type | int, min 30, max 3650, in days |
+| Default | `2555` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `AUDIT_RETENTION_DAYS` environment variable |
+
+### `privacy.retention_command_events_days`
+
+Keep command events for. How many days the commands recorded in igloos' terminals are kept, where command audit applies.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `180` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.retention_recordings_days`
+
+Keep session recordings for. How many days desktop session recordings are kept, where session recording applies.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `180` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.retention_edge_logs_days`
+
+Keep egress and edge logs for. How many days the hosting edge's per-hour request counts and each site's viewer list are kept.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `90` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.retention_platform_logs_days`
+
+Keep platform logs for. How many days Iglu's own server log lines are kept for the live console.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `7` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.retention_notifications_days`
+
+Keep notifications for. How many days a notification is kept, read or not.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `365` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.retention_usage_months`
+
+Keep usage for. How many months hourly usage is kept: the egress proxy's per-igloo counts and data source usage, which metering and AI usage reports read.
+
+| | |
+|---|---|
+| Type | int, min 1, max 120, in months |
+| Default | `25` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.retention_downloads_days`
+
+Keep download and ticket metadata for. How many days the records of download requests and decisions, and ticket links, are kept. File contents are never kept this long.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `2555` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.retention_inactive_viewers_days`
+
+Delete inactive viewer accounts after. How many days after their last sign-in or site visit a person with no igloos, groups or roles is deleted. Their audit entries stay, showing a former user.
+
+| | |
+|---|---|
+| Type | int, min 30, max 3650, in days |
+| Default | `365` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.pseudonymise_delay_days`
+
+Pseudonymise a suspended person after. How many days after a suspended person's igloos are deleted (identity.suspended_delete_days) their account is deleted and their data key destroyed, so their audit entries show a former user. A person with an igloo on legal hold is kept.
+
+| | |
+|---|---|
+| Type | int, min 0, max 3650, in days |
+| Default | `30` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.purge_hour`
+
+Run the purge job at. The hour of the day, in UTC, when the nightly purge job deletes or pseudonymises expired data and writes its report to the audit log.
+
+| | |
+|---|---|
+| Type | int, min 0, max 23, in hour (UTC) |
+| Default | `2` |
+| Subcategory | Purge job |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.data_locations`
+
+Where data is stored. Where each store of personal data lives, for the firm's records of processing: the database, backups, site storage, download staging and logs. Iglu shows this list on the privacy pages and in the privacy inventory; it changes nothing.
+
+| | |
+|---|---|
+| Type | list of object: store (string, required); location (string, required) |
+| Default | `[]` |
+| Subcategory | Records of processing |
+| Scopes | global |
+| Policy merge | rules |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.notice_url`
+
+Privacy notice address. The HTTPS address of the firm's privacy notice, linked from each person's My data page.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Records of processing |
+| Scopes | global |
+| Control | advisory |
 | Restart needed | none |
 | Needs a second approver | no |
 | Sensitive | no |
@@ -2945,6 +3418,23 @@ Apply database migrations on startup. When on, Iglu brings its database schema u
 | Needs a second approver | no |
 | Sensitive | no |
 | Since | 0.1.0 |
+
+### `system.display_tz`
+
+Display time zone. The IANA time zone, such as Europe/London, that Iglu shows times in and reads data access hours windows in. An unknown name counts as UTC.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"UTC"` |
+| Subcategory | Time |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_DISPLAY_TZ` environment variable |
 
 ### `system.trusted_proxy_cidrs`
 

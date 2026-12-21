@@ -128,9 +128,13 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 			return err
 		}
 	}
+	if err := s.prepareDrives(ctx, ig.ID, ig.OwnerID, ig.TemplateID, ig.SettingsJson, ig.Node, int(ig.Vmid.Int32)); err != nil {
+		return err
+	}
 	if err := s.task(ctx, func() (string, error) { return s.pve.Start(ctx, ig.Node, int(ig.Vmid.Int32)) }); err != nil {
 		return fmt.Errorf("the container did not start: %w", err)
 	}
+	s.Drives.Started(ctx, ig.Node, int(ig.Vmid.Int32), ig.ID.String())
 	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
 	if err != nil {
 		return err
@@ -223,6 +227,7 @@ func (s *Service) stopWork(ctx context.Context, ig Igloo) error {
 	}); err != nil {
 		return fmt.Errorf("the container did not stop: %w", err)
 	}
+	s.releaseDrives(ctx, ig)
 	return nil
 }
 
@@ -259,7 +264,11 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		if a.done == "running" { // starting or resuming takes from the team's pools and the cluster
-			wt, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, needOf(ig.SettingsJson, ig.GpuJson, false))
+			size := needOf(ig.SettingsJson, ig.GpuJson, false)
+			if size.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
+				return err
+			}
+			wt, at, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, size)
 			if err != nil {
 				return err
 			}
@@ -278,6 +287,12 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 			}
 			if err := q.ClearIglooWait(ctx, ig.ID); err != nil {
 				return err
+			}
+			if err := placed(ctx, q, ig.ID, at, false); err != nil {
+				return err
+			}
+			if at.node != "" && at.node != ig.Node && ig.Vmid.Valid {
+				a.work = s.movingFirst(at.node, a.work)
 			}
 		}
 		moved, err := q.BeginIglooAction(ctx, store.BeginIglooActionParams{ID: ig.ID, Status: a.to, Detail: a.detail, ExpectedStatus: was})

@@ -213,6 +213,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/ado-push/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Microsoft sends the browser back here after consenting to the Azure DevOps push app.
+         * @description Always answers with a redirect to `/profile?push_linked=1` or
+         *     `/profile?push_error=<code>` (`failed`, `denied`, `other_account`,
+         *     `not_allowed`). It links only for the session that started at
+         *     `POST /api/me/azure-devops-push`, and only the person's own Microsoft
+         *     account (D-169, 5c).
+         */
+        get: operations["finishAdoPush"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/logout": {
         parameters: {
             query?: never;
@@ -289,6 +313,210 @@ export interface paths {
          */
         get: operations["getEntitlements"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My projects and those shared with me.
+         * @description The projects the signed-in person owns or collaborates on (spec
+         *     §10.1), open ones first. With `all`, holders of
+         *     `catalog.projects.manage` see every project.
+         */
+        get: operations["listProjects"];
+        put?: never;
+        /**
+         * Make a project.
+         * @description Needs `projects.enabled`; refused with 409 `limit` at
+         *     `projects.max_projects` open projects. `repos` links existing
+         *     repositories the person can already clone ("New project from an
+         *     existing repository"); 422 `invalid` names the field.
+         *
+         *     `new_repo` also creates a repository at the provider as the person
+         *     ("New project + new repository"). It needs `projects.create_repos`,
+         *     a location in `projects.repo_locations`, a rule in
+         *     `projects.naming_rules` (the first when none is named) and a
+         *     template in `projects.repo_templates`. When the name is taken the
+         *     project is not made: 409 `name_taken` with `details.suggestion`.
+         *     When the provider refuses, 403 `provider_refused`; unreachable,
+         *     502. After the repository exists, later steps (adding the team, the
+         *     first commit) are recorded on the project's `setup` and can be
+         *     retried.
+         */
+        post: operations["createProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find people to add as project collaborators.
+         * @description For people whose policies give `projects.collaborators`, or holders of
+         *     `catalog.projects.manage`, so a project's owner can pick its
+         *     collaborators (spec §10.1) without reading the admin user list. Active
+         *     people whose name or sign-in name contains `q`, at most 20, by name;
+         *     only the id and name of each, and never anyone across an information
+         *     barrier from the asker (spec §5.9).
+         */
+        get: operations["findProjectPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the signed-in person may choose when making a project.
+         * @description From their policies (spec §10.1): whether they may make projects and
+         *     repositories, the repository locations, repo naming rules (the first is
+         *     the default) and starters they are given, in policy order and only
+         *     those in use, and their groups. Starters need `source.git_push`, so
+         *     `git_push` says whether the dialog offers them.
+         */
+        get: operations["getProjectChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One project.
+         * @description For its owner, its collaborators and holders of
+         *     `catalog.projects.manage`; 404 for anyone else.
+         */
+        get: operations["getProject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry the failed steps of a project's new repository.
+         * @description For its owner or a holder of `catalog.projects.manage`. Runs each
+         *     failed step again as the person (spec §10.1: Retry). 409
+         *     `nothing_to_retry` when no step failed.
+         */
+        post: operations["retryProjectSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a project.
+         * @description For its owner or a holder of `catalog.projects.manage`. The project
+         *     keeps its links and history and can no longer be changed; repositories
+         *     are not touched. 409 `archived` when it already is.
+         */
+        post: operations["archiveProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/repos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link an existing repository.
+         * @description For the owner or a holder of `catalog.projects.manage`. The
+         *     repository must be one the person can clone now (spec §10, held to
+         *     their providers and patterns); 422 `invalid` otherwise.
+         */
+        post: operations["addProjectRepo"];
+        /**
+         * Unlink a repository.
+         * @description The repository itself stays at the provider.
+         */
+        delete: operations["removeProjectRepo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a project's collaborators.
+         * @description For the owner with `projects.collaborators`, or a holder of
+         *     `catalog.projects.manage`. Collaborators see the project and may make
+         *     igloos from its repositories; the provider still decides access to
+         *     each, so `warnings` names a collaborator Iglu cannot see a repository
+         *     for.
+         */
+        put: operations["setProjectMembers"];
         post?: never;
         delete?: never;
         options?: never;
@@ -424,6 +652,58 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The data sources attached to an igloo, and those asked for it.
+         * @description For the igloo's owner, and admins who may see it. Each attachment is
+         *     checked again as it is read: `attached`, `blocked` (a condition the
+         *     igloo does not meet, with the reason), `outside_hours`, or `expired`
+         *     (no rule or grant stands behind it any more). `pending` lists the
+         *     owner's open requests that name this igloo (spec §8.4).
+         */
+        get: operations["listIglooData"];
+        put?: never;
+        /**
+         * Attach a data source to the owner's igloo.
+         * @description Only the igloo's owner. Checked against their rules and grants now:
+         *     422 `not_entitled` when nothing lets them use the source at that
+         *     mode, 409 `blocked` with `details.unmet` when the igloo does not meet
+         *     a condition. Attaching again replaces the earlier attachment. Audited
+         *     as `data.attach`.
+         */
+        post: operations["attachIglooData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/data/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Detach a data source from an igloo.
+         * @description By the owner, or an admin with `igloos.control` for the owner. Audited as `data.detach`.
+         */
+        delete: operations["detachIglooData"];
         options?: never;
         head?: never;
         patch?: never;
@@ -794,6 +1074,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An igloo's backups, newest first.
+         * @description The igloo's backups on the backup storage (spec §15.3), and how often
+         *     its owner's policy backs it up. Empty when no backup storage is set
+         *     (`backup.storage`) or the igloo has no container. Who may, as for save
+         *     points.
+         */
+        get: operations["listIglooBackups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/backups/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace an igloo's disk with one of its backups.
+         * @description Restore in place (spec §15.3). The container is replaced, so every
+         *     change since the backup and every save point is lost: without
+         *     `confirm: true` the answer is 400 `confirmation_required` with
+         *     `details.discards` listing the save points. With it, 202 and the
+         *     igloo in `restoring`; a running igloo is stopped first, and the
+         *     restored igloo starts and enrols again (the backup holds no agent
+         *     credentials), ending `running` through `starting` and `configuring`.
+         *     Refused as start is (409 `running_limit`, `owner_suspended`,
+         *     `expired`, `template_blocked`), 409 `kept` if a save point is one Iglu
+         *     keeps, and 409 `no_backup` for a backup that is not this igloo's.
+         *     Who may, and `Idempotency-Key`, as for start.
+         */
+        post: operations["restoreIglooBackup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/backups/restore-as-new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a new igloo from one of an igloo's backups.
+         * @description Restore as new igloo (spec §15.3). Only the owner may: the new igloo
+         *     is theirs. It has the igloo's template version, settings and language
+         *     versions, checked again against the owner's entitlements and limits
+         *     as a create is (422, 409 `name_taken`, `igloo_limit`, `running_limit`,
+         *     `waiting`), and its disk is the backup's, so it clones nothing. 409
+         *     `template_blocked` when the backup's template version is blocked,
+         *     `no_backup` for a backup that is not this igloo's. 202 and the new
+         *     igloo, queued. `Idempotency-Key` as for create.
+         */
+        post: operations["restoreIglooBackupAsNew"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/reset": {
         parameters: {
             query?: never;
@@ -1121,6 +1481,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/first-day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the signed-in person's first day shows them.
+         * @description Their persona (from their invitation, or their groups' default),
+         *     their groups' welcome messages and invitation note, entitlements,
+         *     and tutorial path (spec §4.2, §29.1). The welcome screen reads it.
+         */
+        get: operations["getMyFirstDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What Iglu holds about the signed-in person.
+         * @description The My data page (spec §21.1): how many records of each kind Iglu
+         *     holds about them, the monitoring on each of their igloos (command
+         *     audit, session recording, how often admins opened its workspace
+         *     logs; the live console always shows admins its state), the
+         *     retention periods, where data is stored and the privacy notice.
+         */
+        get: operations["getMyData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/data/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download everything Iglu holds about me.
+         * @description The same zip a privacy officer's export gives (`export.json` and
+         *     `summary.html`), never with command logs or recordings (spec §21.1).
+         *     Audited as `privacy.export` with `self`.
+         */
+        get: operations["exportMyData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/export": {
         parameters: {
             query?: never;
@@ -1161,6 +1589,36 @@ export interface paths {
          */
         post: operations["startLink"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/azure-devops-push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the signed-in person has linked the Azure DevOps push app.
+         * @description Azure DevOps pushes from igloos need a second Iglu app registration
+         *     that only people allowed to push consent to (spec §10, D-169 5c).
+         *     `available` says the app is configured; `allowed` that the person's
+         *     policies give them Azure DevOps and `source.git_push`.
+         */
+        get: operations["getAdoPush"];
+        put?: never;
+        /**
+         * Start linking the Azure DevOps push app.
+         * @description Answers with Microsoft's consent address for the page to open. 403
+         *     `not_allowed` unless the person may push to Azure DevOps; 404 when
+         *     the push app is not configured. Shares the sign-in limit.
+         */
+        post: operations["startAdoPush"];
+        /** Forget the Azure DevOps push app's token. Igloos can still read. */
+        delete: operations["unlinkAdoPush"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1512,6 +1970,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/git-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An igloo's git credential helper asks for a short-lived token.
+         * @description Served only on the internal listener (spec §10, the credential
+         *     broker). The igloo's agent token comes as a bearer token, and the
+         *     calling address must be the igloo's. The igloo must be running, its
+         *     owner active, and the repository one the owner may clone; the token
+         *     can push only when `source.git_push` allows it and the provider
+         *     does. git is told it expires within 60 minutes. At most 60 an hour
+         *     per igloo. Every issuance and refusal is audited as
+         *     `igloo.git_credential`. 401 when no igloo has the token at that
+         *     address; 403 with `not_running`, `owner_suspended`, `not_provider`,
+         *     `no_repo` or `sign_in`; 429 `rate_limited`.
+         */
+        post: operations["gitCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/igloos/{id}/message": {
         parameters: {
             query?: never;
@@ -1617,6 +2104,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/data-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The data broker hands an igloo the credential of an attached source.
+         * @description Served only on the internal listener (spec §8.6). The agent sends its
+         *     token as a bearer token, from its igloo's address, on behalf of the
+         *     `iglu-data` helpers; anything else is a bare 403. Iglu checks that the
+         *     igloo is running, its owner can sign in, the source is attached, the
+         *     rule or grant behind it still stands and every condition is met now.
+         *     403 `refused`, `not_attached`, `no_credential` (no personal sign-in
+         *     stored) or `not_available`; 429 `rate_limited` past 120 an hour per
+         *     igloo. Every issuance is audited as `data_credential.issue`, never
+         *     the value.
+         */
+        post: operations["issueDataCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/runtimes/{sha256}": {
         parameters: {
             query?: never;
@@ -1634,6 +2149,32 @@ export interface paths {
          *     checks again after downloading.
          */
         get: operations["getRuntimeArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/internal/starter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An igloo's agent downloads the starter its project's new repository waits for.
+         * @description Served only on the internal listener (spec §10.1: "the agent action
+         *     POST /init-repo downloads the starter from Iglu's internal
+         *     endpoint"). The agent sends its token as a bearer token, from its
+         *     igloo's address; anything else is a bare 403. The answer is the
+         *     starter of the igloo's project, as a gzipped tar of its files with
+         *     their placeholders not yet filled, and only while the project's
+         *     initial commit is still owed. Every download is audited.
+         */
+        get: operations["getStarter"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2245,6 +2786,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/data-sources/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a data source as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned. Owners by UPN,
+         *     the steward by group slug, the service account by Key Vault secret
+         *     name only. Who may is on the `slug` parameter.
+         */
+        get: operations["exportDataSource"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/package-registries/{slug}/export": {
         parameters: {
             query?: never;
@@ -2323,6 +2887,27 @@ export interface paths {
          *     the file a bundle would hold, by itself and unsigned.
          */
         get: operations["exportDLPPattern"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ai-providers/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export an AI provider as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportAIProvider"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2441,6 +3026,208 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups/{group}/pending-members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite someone into a group before their first sign-in.
+         * @description For group owners (spec §4.2): owning the group, or `users.preprovision`
+         *     for its part of the organisation, and a sign-in from the last few
+         *     minutes. Someone already invited gets this group added to their
+         *     invitation. 409 `exists` for someone already in Iglu (add them as a
+         *     member instead), 403 `barrier` when the groups would put them on both
+         *     sides of an information barrier.
+         */
+        post: operations["invitePendingMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pending-users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the people set up before their first sign-in.
+         * @description Needs `users.preprovision` for any part of the organisation (spec
+         *     §4.2). Someone who holds it only for some groups sees the
+         *     invitations they made and those into groups they look after. Open
+         *     invitations first, newest first.
+         */
+        get: operations["listPendingUsers"];
+        put?: never;
+        /**
+         * Set someone up before their first sign-in.
+         * @description Needs `users.preprovision`; someone who holds it only for some
+         *     groups, or owns groups, may invite only into those groups (spec
+         *     §4.2). Roles follow the rules of giving roles (§4.1), and an
+         *     invitation that gives roles, or groups while membership changes need
+         *     approval, goes through change approval. Information barriers are
+         *     checked. Iglu looks the email up in the directory and stores the
+         *     account it finds. 409 `taken` (an open invitation has this email or
+         *     GitHub login) or `exists` (the person already uses Iglu); 422
+         *     `invalid` names the field in `details.field`.
+         */
+        post: operations["createPendingUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pending-users/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite people from a CSV file, with a validation preview.
+         * @description Spec §4.2. A header row names the columns: `email` (required),
+         *     `groups` and `roles` (names, separated by semicolons), `persona`,
+         *     `active_from` (YYYY-MM-DD), `expires_at` (YYYY-MM-DD or a date-time),
+         *     `github_login`, `welcome_note` and `note`. At most 500 people.
+         *     Without `apply` nothing changes: each row says whether it would be
+         *     invited, or why not. With `apply`, every row must pass, or 422
+         *     `invalid_rows` and nobody is invited. Each row is checked as
+         *     `createPendingUser` checks one invitation; a file that gives roles
+         *     goes through change approval as a whole.
+         */
+        post: operations["importPendingUsers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pending-users/{pending}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One invitation.
+         * @description As listing them.
+         */
+        get: operations["getPendingUser"];
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an open invitation.
+         * @description Nobody can claim it afterwards. 409 `stale` when it is no longer open.
+         */
+        delete: operations["revokePendingUser"];
+        options?: never;
+        head?: never;
+        /**
+         * Change an open invitation.
+         * @description As creating one; the email stays. 409 `stale` when the invitation
+         *     changed, was claimed or closed since `version`.
+         */
+        patch: operations["changePendingUser"];
+        trace?: never;
+    };
+    "/api/admin/pending-users/{pending}/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Look an open invitation's email up in the directory again.
+         * @description As changing it. Iglu also retries every day until the directory
+         *     finds the account (spec §4.2). 409 `stale` when it is no longer
+         *     open, `exists` when the account already uses Iglu, `taken` when
+         *     another invitation holds the account.
+         */
+        post: operations["lookUpPendingUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/pending-users/{pending}/first-day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview an invited person's first day.
+         * @description As reading the invitation. What they will see on their first sign-in:
+         *     persona, welcome messages and note, entitlements from the invited
+         *     groups, and the tutorial path (spec §4.2).
+         */
+        get: operations["previewPendingFirstDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/privacy/purges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The nightly purge job's latest runs and reports.
+         * @description Needs `privacy.manage` (spec §21.1). The last 30 nights, newest first, with the retention periods now set.
+         */
+        get: operations["listPurgeRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/privacy/erasures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The newest erasure requests and their certificates.
+         * @description Needs `privacy.manage` (spec §21.1). Up to 200, newest first.
+         */
+        get: operations["listErasures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -2530,6 +3317,170 @@ export interface paths {
          *     409 `builtin_group` for a built-in group.
          */
         patch: operations["changeGroup"];
+        trace?: never;
+    };
+    "/api/admin/cluster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The cluster's nodes.
+         * @description Every Proxmox node Iglu has seen, with its state, labels, size,
+         *     storages and what its igloos have committed (spec §15.3). A node not
+         *     seen online for 2 minutes is `offline`. Needs `ops.live.view`;
+         *     `can_manage` says whether the caller holds `cluster.manage`.
+         */
+        get: operations["listClusterNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/cluster/nodes/{node}/drain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Drain a node for maintenance.
+         * @description Starts moving every igloo off the node (spec §15.3). Stopped and
+         *     saved igloos move at once; owners of running igloos are told now and
+         *     their igloos stop, move and start again 10 minutes later, or at once
+         *     when `urgent`. New igloos are not placed on it. Once nothing is left
+         *     to move the node is in `maintenance`. Draining a draining node again
+         *     can only bring the moves forward. Needs `cluster.manage`, a recent
+         *     sign-in and a reason. Recorded as `cluster.node.drain`.
+         */
+        post: operations["drainClusterNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/cluster/nodes/{node}/igloos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The igloos on one node.
+         * @description What a failed node's recovery would bring back (spec §15.3): each
+         *     igloo on the node with its owner and last known status. Needs
+         *     `cluster.manage`.
+         */
+        get: operations["listClusterNodeIgloos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/cluster/nodes/{node}/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recover a failed node's igloos on other nodes.
+         * @description For a node offline for 2 minutes or more (spec §15.3). The admin
+         *     confirms it is powered off, since a node that is only cut off would
+         *     still run its igloos. Its igloos are then recovered one at a time:
+         *     another node's iglu-hostd adopts each container; on shared storage it
+         *     starts from its disk as it was, on local storage from its newest
+         *     backup. Anything since is lost. Needs `cluster.manage`, a recent
+         *     sign-in and a reason. Recorded as `cluster.node.recover`.
+         */
+        post: operations["recoverClusterNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{id}/recover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recover one igloo from a failed node.
+         * @description As recovering a node, for one igloo (spec §15.3). Recorded as
+         *     `igloo.recover`.
+         */
+        post: operations["recoverIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/cluster/nodes/{node}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return a node to service.
+         * @description Makes a draining or maintenance node active again, so placement may
+         *     use it (spec §15.3). Igloos already moved stay where they are.
+         *     Needs `cluster.manage` and a recent sign-in. Recorded as
+         *     `cluster.node.return`.
+         */
+        post: operations["returnClusterNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/cluster/nodes/{node}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set a node's labels and GPU count.
+         * @description Labels such as `gpu`, `windows` or `fast-disk` steer placement
+         *     (spec §15.3): lowercase letters, digits and dashes, up to 32
+         *     characters, at most 20. Needs `cluster.manage`. Recorded as
+         *     `cluster.node.change`.
+         */
+        patch: operations["changeClusterNode"];
         trace?: never;
     };
     "/api/admin/capacity": {
@@ -3209,6 +4160,84 @@ export interface paths {
         patch: operations["changeDLPPattern"];
         trace?: never;
     };
+    "/api/admin/ai-providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the AI provider catalogue.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can name providers (spec §12.11). By name.
+         */
+        get: operations["listAIProviders"];
+        put?: never;
+        /**
+         * Add an AI provider.
+         * @description Needs `settings.manage` and a sign-in from the last few minutes, and
+         *     goes through change approval. 422 `invalid` names the field in
+         *     `details.field`; 409 `id_taken` or `name_taken`.
+         */
+        post: operations["createAIProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ai-providers/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * AI provider usage per igloo and day.
+         * @description Needs `igloos.read_all` for any part of the organisation, and covers
+         *     the igloos of the owners that role reaches (spec §12.11): per provider,
+         *     igloo and UTC day, the connections the egress proxy let through to the
+         *     provider's domains (`requests`) and the bytes each way. Never what the
+         *     connections carried. Newest day first.
+         */
+        get: operations["getAIUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/ai-providers/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One AI provider.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getAIProvider"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Replace an AI provider.
+         * @description Needs `settings.manage` and a sign-in from the last few minutes, and
+         *     goes through change approval. Turning a provider off, or removing a
+         *     domain, closes it for igloos at once. 409 `stale` when it changed
+         *     since `version` was read; 422 `invalid` as for create.
+         */
+        patch: operations["changeAIProvider"];
+        trace?: never;
+    };
     "/api/admin/ca-bundles": {
         parameters: {
             query?: never;
@@ -3585,6 +4614,123 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/data-access-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The data access report.
+         * @description Who can reach which data source now, and how (spec §8.7): one row per
+         *     person and way, as on a source's Who has access, across every source
+         *     the filters keep, with the bytes each way of the last 30 days. Needs
+         *     `data.report.read` (403 `forbidden`). `format=csv` returns the same
+         *     rows as a file to save.
+         */
+        get: operations["getDataAccessReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/data-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List data sources.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can name sources in data access rules (spec §8.3); a source
+         *     holds addresses and Key Vault secret names, never a secret. By name.
+         */
+        get: operations["listDataSources"];
+        put?: never;
+        /**
+         * Add a data source to the catalogue.
+         * @description Needs `catalog.data.manage` and a sign-in from the last few minutes;
+         *     goes through change approval (spec §8.1, §13.1). 422 `invalid` names
+         *     the field in `details.field`, including a direct address outside
+         *     `data.allowed_cidrs`; 409 `slug_taken` or `name_taken`.
+         */
+        post: operations["createDataSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/data-sources/{source}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test a source's connection.
+         * @description Needs `catalog.data.manage`; no recent sign-in, because it changes
+         *     nothing (spec §8.1). Iglu, on the igloos' gateway path, connects to
+         *     each network target and runs a cheap handshake for the type: Postgres
+         *     SSLRequest, MySQL greeting, TDS prelogin, SMB2 negotiate (3.0 and
+         *     3.0.2), a TLS handshake for HTTPS sources, and S3 HEAD bucket without
+         *     credentials; other types are tested for TCP reachability. A direct
+         *     target is tested only at an address inside the data networks, and one
+         *     through the egress proxy only at a public address, checked on the
+         *     address dialled. With `sign_in`, Iglu also signs in with the service
+         *     account (Postgres, S3 with a signed HEAD bucket, HTTP APIs; other
+         *     types are reported as skipped); the credential never leaves the
+         *     server. Audited as `data_source.test`.
+         */
+        post: operations["testDataSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/data-sources/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One data source.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getDataSource"];
+        /**
+         * Replace a data source.
+         * @description Needs `catalog.data.manage` and a sign-in from the last few minutes;
+         *     goes through change approval and is versioned (spec §8.1, §13.2).
+         *     Disabling is `enabled: false`. The type cannot change (422 `invalid`,
+         *     field `type`); 409 `stale` when the source changed since `version`
+         *     was read.
+         */
+        put: operations["changeDataSource"];
+        post?: never;
+        /**
+         * Delete a data source.
+         * @description Needs `catalog.data.manage` and a sign-in from the last few minutes;
+         *     goes through change approval.
+         */
+        delete: operations["deleteDataSource"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/egress-sets": {
         parameters: {
             query?: never;
@@ -3638,6 +4784,241 @@ export interface paths {
          *     409 `in_use` while a policy or an igloo names the set.
          */
         delete: operations["deleteEgressSet"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/naming-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List naming rules.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can choose rules (spec §10.1). By name.
+         */
+        get: operations["listNamingRules"];
+        put?: never;
+        /**
+         * Create a naming rule.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     422 `invalid` names the field in `details.field`; 409 `id_taken` or
+         *     `name_taken` when another rule has the id or the name.
+         */
+        post: operations["createNamingRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/naming-rules/{rule}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One naming rule.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getNamingRule"];
+        /**
+         * Replace a naming rule.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     Names already made keep their name. 409 `stale` when the rule changed
+         *     since `version` was read; 422 `invalid` as for create.
+         */
+        put: operations["changeNamingRule"];
+        post?: never;
+        /**
+         * Delete a naming rule.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     409 `in_use` while a policy names the rule.
+         */
+        delete: operations["deleteNamingRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/naming/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render and check a name.
+         * @description Renders a naming rule for the signed-in person and says what is wrong
+         *     with the name and whether it is free (spec §10.1). Give `rule` by id;
+         *     a repository or project rule must be among the person's
+         *     `projects.naming_rules`, unless they hold `catalog.projects.manage`.
+         *     Holders of `catalog.projects.manage` may instead send a `draft` rule
+         *     and a `sample_user`, to show examples in the rule editor. With
+         *     `edited`, the person's own change to the name is checked as well.
+         *     Availability is checked against the person's igloo names for an igloo
+         *     rule and live site names for a site rule. A POST that changes nothing.
+         */
+        post: operations["previewName"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/repo-locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List repository locations.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can choose them (spec §10.1). By name.
+         */
+        get: operations["listRepoLocations"];
+        put?: never;
+        /**
+         * Create a repository location.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     422 `invalid` names the field in `details.field`; 409
+         *     `id_taken` or `name_taken` when another has the id or the name.
+         */
+        post: operations["createRepoLocation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/repo-locations/{location}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One repository location.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getRepoLocation"];
+        /**
+         * Replace a repository location.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     Repositories already made are not touched. 409 `stale` when it changed
+         *     since `version` was read; 422 `invalid` as for create.
+         */
+        put: operations["changeRepoLocation"];
+        post?: never;
+        /**
+         * Delete a repository location.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     409 `in_use` while a policy names it.
+         */
+        delete: operations["deleteRepoLocation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/repo-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List repository templates.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can choose them (spec §10.1). By name.
+         */
+        get: operations["listRepoTemplates"];
+        put?: never;
+        /**
+         * Create a repository template.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     Only a template repository (`source: template_repo`) or an uploaded
+         *     starter (`source: upload`, `ref` from
+         *     `POST /api/admin/repo-templates/archives`) is added here.
+         *     422 `invalid` names the field in `details.field`; 409
+         *     `id_taken` or `name_taken` when another has the id or the name.
+         */
+        post: operations["createRepoTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/repo-templates/archives": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a starter's files, for an upload template.
+         * @description Needs `catalog.projects.manage` (spec §10.1: "Uploads are tarballs ≤
+         *     20 MB, stored encrypted"). The body is a gzipped tar of at most 20 MB,
+         *     packed and unpacked, with at most 5,000 entries, holding only files
+         *     and folders whose names stay inside the repository and out of
+         *     `.git`; 422 `invalid` says what is wrong, 413 when it is too large.
+         *     It is stored sealed with the platform keyring under its SHA-256,
+         *     which the answer gives as `ref`. Uploading changes no template: an
+         *     upload template names the archive by `ref` when it is created or
+         *     changed, through four-eyes approval like any template change. The
+         *     upload is audited.
+         */
+        post: operations["uploadRepoTemplateArchive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/repo-templates/{template}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One repository template.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getRepoTemplate"];
+        /**
+         * Replace a repository template.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     Repositories already made are not touched. 409 `stale` when it changed
+         *     since `version` was read; 422 `invalid` as for create.
+         */
+        put: operations["changeRepoTemplate"];
+        post?: never;
+        /**
+         * Delete a repository template.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     409 `in_use` while a policy names it. 409 `builtin` for a built-in
+         *     starter, which is switched off instead.
+         */
+        delete: operations["deleteRepoTemplate"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3723,6 +5104,87 @@ export interface paths {
          *     `builtin_policy` for a built-in one.
          */
         delete: operations["deletePolicy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/first-day": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Preview what a person's first day shows them.
+         * @description Needs `users.read`. The same preview as an invitation's, for anyone
+         *     already in Iglu: their persona, welcome messages, entitlements and
+         *     tutorial path (spec §4.2).
+         */
+        get: operations["previewUserFirstDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/personal-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export everything Iglu holds about a person.
+         * @description Needs `privacy.manage` (spec §21.1, a subject access request). A zip
+         *     of `export.json`, every section of the person's records and the
+         *     audit events where they acted or were the target, and
+         *     `summary.html`, the same as readable tables. Command events and
+         *     session recordings are not stored yet; the bundle says so. Each
+         *     export is audited (`privacy.export`).
+         */
+        get: operations["exportPersonalData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/erasure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What stops a person's erasure, and how far one has got.
+         * @description Needs `privacy.manage` (spec §21.1). Lists the blockers (an igloo on
+         *     legal hold, one under investigation, one in use, the break-glass
+         *     account, groups they own) and the erasure already asked for, if any.
+         */
+        get: operations["checkErasure"];
+        put?: never;
+        /**
+         * Erase a person's data.
+         * @description Needs `privacy.manage` (spec §21.1). Refused with 409 `blocked`
+         *     (`details.blockers`) while anything stops it, and 409 `conflict` for
+         *     yourself. Otherwise suspends the person, starts deleting their
+         *     igloos and records the request (`privacy.erase.request`). When no
+         *     igloo is left, their account and personal records are deleted, their
+         *     data key destroyed (their audit entries then show a former user) and
+         *     a certificate of erasure written to the audit log (`privacy.erase`).
+         *     200 with `finished_at` when done; 202 while igloos are being
+         *     deleted, which Iglu finishes on its own within minutes.
+         */
+        post: operations["erasePerson"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4099,28 +5561,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/me/barrier-crossings": {
+    "/api/me/ai-acknowledgements": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * The crossings the signed-in person is part of.
-         * @description Spec §5.9. Newest first, whoever asked for them.
-         */
-        get: operations["listMyBarrierCrossings"];
+        get?: never;
         put?: never;
         /**
-         * Ask to cross an information barrier to work with someone.
-         * @description Spec §5.9. `counterpart` is the other person's email address, UPN or
-         *     sign-in name, since people across a barrier are hidden from pickers.
-         *     The crossing waits for a `barriers.cross_approve` holder. 409
-         *     `not_needed`, `not_crossable` or `duplicate` as for the admin route;
-         *     422 `invalid` names the field.
+         * Tick the firm's AI usage policy for a provider.
+         * @description Once per person and provider (spec §12.11), before the provider can
+         *     be chosen for an igloo; recorded with the words ticked and audited
+         *     as `ai_policy.acknowledge`. Ticking again changes nothing. 404
+         *     `not_found` when the provider is not one the person may choose.
          */
-        post: operations["requestBarrierCrossing"];
+        post: operations["acknowledgeAIPolicy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4177,6 +5634,261 @@ export interface paths {
          * @description Igloos lose it at their next reconcile pass. 404 `not_found`.
          */
         delete: operations["deletePersonalSecret"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/data-credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The data sources that take personal credentials, with the person's own.
+         * @description Spec §8.2, Profile → Data credentials. Every enabled source that
+         *     allows `user_password` and that the person can see (a rule of theirs
+         *     reaches it, they hold a grant, or it is discoverable), with the user
+         *     name they stored, if any. Passwords are never returned.
+         */
+        get: operations["listMyDataCredentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/data-credentials/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The person's credential for one source, without its password.
+         * @description 404 `not_found` when they have none, or the source is not one they can see.
+         */
+        get: operations["getMyDataCredential"];
+        /**
+         * Store the person's own credential for a source.
+         * @description The password is sealed with Iglu's keyring and never shown again; it
+         *     leaves Iglu only through the data broker, into the igloo's tmpfs.
+         *     With `remember: false` nothing is stored: Iglu keeps it in memory
+         *     until this session ends. 403 `not_allowed` when the source does not
+         *     take personal credentials; 404 `not_found`; 422 `invalid` naming the
+         *     field.
+         */
+        put: operations["putMyDataCredential"];
+        post?: never;
+        /**
+         * Delete the person's credential for a source.
+         * @description Helpers in igloos stop getting it at once; values already cached there last until the igloo stops or 8 hours pass. 404 `not_found`.
+         */
+        delete: operations["deleteMyDataCredential"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/barrier-crossings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The crossings the signed-in person is part of.
+         * @description Spec §5.9. Newest first, whoever asked for them.
+         */
+        get: operations["listMyBarrierCrossings"];
+        put?: never;
+        /**
+         * Ask to cross an information barrier to work with someone.
+         * @description Spec §5.9. `counterpart` is the other person's email address, UPN or
+         *     sign-in name, since people across a barrier are hidden from pickers.
+         *     The crossing waits for a `barriers.cross_approve` holder. 409
+         *     `not_needed`, `not_crossable` or `duplicate` as for the admin route;
+         *     422 `invalid` names the field.
+         */
+        post: operations["requestBarrierCrossing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The data sources the signed-in person may use or ask for.
+         * @description Every enabled source a rule of theirs reaches, or that is
+         *     discoverable, or that they hold a grant for (spec §8.3, §8.4). Each
+         *     lists the ways their rules let them use it, most permissive first,
+         *     with the policy each rule came from, the limits and firm guardrails
+         *     applied, and the conditions an igloo must meet; their grant in force
+         *     and their open request, if any. A restricted source is reached only
+         *     by a rule naming its slug.
+         */
+        get: operations["listMyDataSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-access-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in person's data requests, and those waiting for them.
+         * @description `mine` are their own, newest first; `to_decide` are open requests for
+         *     sources they own, or of people they manage where the rule needs the
+         *     manager too, oldest first. Never their own.
+         */
+        get: operations["listDataAccessRequests"];
+        put?: never;
+        /**
+         * Ask for access to a data source.
+         * @description For a source a rule lets the person ask for (spec §8.4). The request
+         *     goes to the source's owners, and to the person's manager when the
+         *     rule needs both; days default to, and are at most, the rule's
+         *     `max_grant_days`. 409 `not_needed` when a rule already lets them use
+         *     the mode without approval, `pending` when they already asked; 422
+         *     `not_entitled`, `no_manager` or `invalid` with `details.field`.
+         */
+        post: operations["createDataAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-access-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Withdraw one's own open request. */
+        delete: operations["withdrawDataAccessRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-access-requests/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or deny a data request as an owner or the manager.
+         * @description Needs a recent sign-in (403 `step_up_required`). A denial by either
+         *     ends the request; once every approval it needs is in, it is approved
+         *     and a grant made that lasts the request's days. 403 `forbidden` for
+         *     anyone else, the requester included; 409 `decided` when it is no
+         *     longer open.
+         */
+        post: operations["decideDataAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-sources/{source}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who has access to a source, and how.
+         * @description For the source's owners, members of its steward group, and holders of
+         *     `catalog.data.manage` or `policies.read` (spec §8.1). Each person who
+         *     may use the source now, once for each way: a policy rule that needs no
+         *     approval (with every limit and guardrail applied), or a grant in force
+         *     from an approved request or from an owner, with the person's igloos it
+         *     is attached to, the last credential issued and the bytes of the last
+         *     30 days. 404 `not_found` for anyone else.
+         */
+        get: operations["getDataSourceAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-sources/{source}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An owner grants a person access directly.
+         * @description Only when the source allows owners to grant directly
+         *     (`owner_can_grant`, 409 `not_allowed` otherwise), and only by one of
+         *     its owners (403 `forbidden`), never to themselves. Needs a recent
+         *     sign-in (403 `step_up_required`). The grant stands without a policy
+         *     rule and ends after `days`; read-write on production follows the firm
+         *     guardrail.
+         */
+        post: operations["grantDataAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-sources/{source}/grants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a grant in force.
+         * @description By an owner of the source or a holder of `catalog.data.manage`, with a
+         *     recent sign-in. The person is told. 404 `not_found` when there is no
+         *     such grant in force.
+         */
+        delete: operations["revokeDataGrant"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6226,11 +7938,11 @@ export interface components {
             /** Format: date-time */
             due_at: string;
             /**
-             * @description How the person has the access. `external_member` is for information only.
+             * @description How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
              * @enum {string}
              */
-            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment" | "barrier_crossing";
-            /** @description The group of a membership, the person of an override, or the grant, role assignment or wall crossing. */
+            subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment" | "barrier_crossing" | "pending_member";
+            /** @description The group of a membership, the person of an override, or the grant, role assignment or wall crossing. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`. */
             subject_id: string;
             /** @description For a wall crossing (spec §5.9), with whom and across which barrier. */
             crossing_detail?: string;
@@ -6294,7 +8006,7 @@ export interface components {
             /** Format: date-time */
             at: string;
             /** @enum {string} */
-            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade";
+            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off";
             /** @description Who asked, for an action or a settings edit. */
             by?: string;
             /** @description The action that a done or failed event ends. */
@@ -6575,12 +8287,25 @@ export interface components {
             name: string;
             description?: string;
             template_id: string;
+            /**
+             * Format: uuid
+             * @description The project the igloo is for ("New igloo for this project", spec
+             *     §10.1): one the person owns or collaborates on, not archived; 422
+             *     `invalid` otherwise.
+             */
+            project?: string;
             /** @description Cloned when the igloo first starts. Leave out for a blank workspace. */
             repos?: components["schemas"]["CloneRequest"][];
             /** @description Igloo setting key → chosen value, as for validate-settings. */
             settings: {
                 [key: string]: unknown;
             };
+            /**
+             * @description Data sources to attach once it is made, each checked as for
+             *     attaching to an igloo (spec §8.4); one that may not be attached
+             *     answers 422 `data_not_allowed` with `details.sources`.
+             */
+            data?: components["schemas"]["IglooDataChoice"][];
             /**
              * @description Language → version, from the choices' `languages` (spec §12.22).
              *     Leave out for every language's default; an empty object installs
@@ -6810,6 +8535,11 @@ export interface components {
             settings: {
                 [key: string]: unknown;
             };
+            /**
+             * @description Data sources attached once it is provisioned, checked then as for
+             *     any new igloo (spec §8.4, §13.4).
+             */
+            data: components["schemas"]["IglooDataChoice"][];
             /** Format: date-time */
             created_at: string;
         };
@@ -6834,6 +8564,14 @@ export interface components {
             };
         };
         IglooChoices: {
+            /**
+             * @description The AI providers the person may give an igloo (spec §12.11):
+             *     enabled, allowed by their policies and, in gateway-only mode,
+             *     through the gateway. By name.
+             */
+            ai_providers: components["schemas"]["AIProviderChoice"][];
+            /** @description What the person ticks, once per provider, before choosing it. */
+            ai_ack_text: string;
             /** @description The languages and versions the person may give an igloo (spec §12.22), in catalogue order. */
             languages: components["schemas"]["LanguageChoice"][];
             /**
@@ -6867,6 +8605,17 @@ export interface components {
                 cores_limit: number;
             };
         };
+        AIProviderChoice: {
+            id: string;
+            name: string;
+            description: string;
+            /** @description The domains choosing it opens. */
+            egress_domains: string[];
+            via_gateway: boolean;
+            data_terms_url: string;
+            /** @description The person has already ticked the AI usage policy for it. */
+            acknowledged: boolean;
+        };
         EgressSetChoice: {
             id: string;
             name: string;
@@ -6893,6 +8642,53 @@ export interface components {
          * @enum {string}
          */
         PersonalSecretDelivery: "env" | "file";
+        /** @description A person's own sign-in for a source (spec §8.2), never its password. */
+        DataCredential: {
+            /** @description The source's slug. */
+            source: string;
+            username: string;
+            /** @description False when it is kept for the current session only. */
+            remember: boolean;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description What the data broker gives an igloo for one source (spec §8.6). */
+        DataCredentialIssue: {
+            source: string;
+            type: components["schemas"]["DataSourceType"];
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            username?: string;
+            password?: string;
+            /** @description An access token (entra_token) or an API token. */
+            token?: string;
+            access_key_id?: string;
+            secret_access_key?: string;
+            session_token?: string;
+            /**
+             * Format: date-time
+             * @description When the helper must ask again; it keeps the value in tmpfs until then or until the igloo stops.
+             */
+            expires_at: string;
+        };
+        DataCredentialDraft: {
+            username: string;
+            password: string;
+            /**
+             * @description False keeps it in memory for this session only.
+             * @default true
+             */
+            remember: boolean;
+        };
+        DataCredentialSource: {
+            slug: string;
+            name: string;
+            type: components["schemas"]["DataSourceType"];
+            environment: string;
+            classification: string;
+            credential?: components["schemas"]["DataCredential"];
+        };
         PersonalSecretDraft: {
             /** @description Capital letters, digits and underscores, such as MY_API_KEY. Ignored when changing. */
             name: string;
@@ -6940,6 +8736,119 @@ export interface components {
         };
         /** @enum {string} */
         SourceProvider: "github" | "azure_devops";
+        RepoRef: {
+            provider: components["schemas"]["SourceProvider"];
+            /** @description org/repo on GitHub, org/project/repo on Azure DevOps. */
+            full_name: string;
+        };
+        /** @description A light grouping of repositories, igloos and sites (spec §10.1). */
+        Project: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            description: string;
+            owner: components["schemas"]["NamedRef"];
+            group?: components["schemas"]["NamedRef"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            archived_at?: string;
+            repo_count: number;
+            igloo_count: number;
+            /** @description The signed-in person owns it. */
+            mine: boolean;
+        };
+        NewProjectRepo: {
+            /** @description The repository location's id. */
+            location: string;
+            /** @description A repo naming rule's id; empty takes the person's first. */
+            naming_rule?: string;
+            /** @description An edited name, where the rule lets the person edit it; empty takes the generated one. */
+            name?: string;
+            /** @description A repository template's id; empty for no starter. */
+            template?: string;
+            /**
+             * @description Empty takes the location's default.
+             * @enum {string}
+             */
+            visibility?: "private" | "internal";
+            /** @description Empty takes the location's default. */
+            default_branch?: string;
+        };
+        /** @description How the project's new repository was set up, step by step. */
+        ProjectSetup: {
+            location: string;
+            template?: string;
+            provider: components["schemas"]["SourceProvider"];
+            full_name: string;
+            /** @enum {string} */
+            visibility: "private" | "internal";
+            default_branch: string;
+            repo_step: components["schemas"]["SetupStep"];
+            team_step: components["schemas"]["SetupStep"];
+            commit_step: components["schemas"]["SetupStep"];
+            /** @description What went wrong with the last failed step. */
+            problem: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /**
+         * @description pending waits on the first igloo for the project.
+         * @enum {string}
+         */
+        SetupStep: "done" | "failed" | "pending" | "skipped";
+        ProjectDetail: components["schemas"]["Project"] & {
+            setup?: components["schemas"]["ProjectSetup"];
+            repos: {
+                provider: components["schemas"]["SourceProvider"];
+                full_name: string;
+                web_url: string;
+                clone_url: string;
+                /** @description Iglu made the repository for this project. */
+                created: boolean;
+                /** Format: date-time */
+                added_at: string;
+            }[];
+            igloos: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                status: string;
+                owner: components["schemas"]["NamedRef"];
+            }[];
+            sites: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                /** Format: uuid */
+                igloo: string;
+            }[];
+            members: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                email?: string;
+                /** Format: date-time */
+                added_at: string;
+            }[];
+            /** @description The 20 latest audited changes to the project. */
+            activity: {
+                /** Format: date-time */
+                at: string;
+                action: string;
+                /** @description Who did it, by name. */
+                actor: string;
+            }[];
+            /** @description The person may link repositories, archive and (with can_share) set collaborators. */
+            can_manage: boolean;
+            can_share: boolean;
+        };
+        ProjectAccessWarning: {
+            member: components["schemas"]["NamedRef"];
+            repo: string;
+            message: string;
+        };
         Repo: {
             provider: components["schemas"]["SourceProvider"];
             org: string;
@@ -6970,6 +8879,14 @@ export interface components {
             unpushed: number;
             /** @description The first 20 changed files, as git status names them. */
             files: string[];
+        };
+        IglooBackup: {
+            /** @description The backup's volume id on the backup storage, which a restore names. */
+            volid: string;
+            /** Format: date-time */
+            taken_at: string;
+            /** Format: int64 */
+            size_bytes: number;
         };
         SavePoint: {
             name: string;
@@ -7008,6 +8925,17 @@ export interface components {
         };
         Igloo: {
             /**
+             * Format: uuid
+             * @description The project the igloo was made for, if any (spec §10.1).
+             */
+            project_id?: string;
+            /**
+             * @description On the igloo lists and pages: its Proxmox node has not been seen
+             *     online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
+             *     the last one Iglu knew.
+             */
+            host_unavailable?: boolean;
+            /**
              * @description On one igloo read by someone other than its owner: the wall crossing
              *     (spec §5.9) that lets them reach it across an information barrier,
              *     shown as a badge.
@@ -7036,7 +8964,7 @@ export interface components {
              * @description `waiting` is a new igloo waiting for capacity (see `waiting`).
              * @enum {string}
              */
-            status: "waiting" | "queued" | "creating" | "starting" | "configuring" | "cloning" | "running" | "stopping" | "stopped" | "saving" | "saved" | "restoring" | "archived" | "quarantined" | "error" | "deleting";
+            status: "waiting" | "queued" | "creating" | "starting" | "configuring" | "cloning" | "running" | "stopping" | "stopped" | "saving" | "saved" | "restoring" | "moving" | "archived" | "quarantined" | "error" | "deleting";
             waiting?: components["schemas"]["IglooWait"];
             /** @description What the igloo is doing within its status; empty when nothing. */
             status_detail: string;
@@ -7202,7 +9130,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "code_quality_profiles" | "dlp_patterns" | "templates" | "access_reviews" | "igloos")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "access_reviews" | "pending_users" | "igloos")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /**
@@ -7244,10 +9172,24 @@ export interface components {
              */
             emergency_changes: boolean;
             /**
+             * Format: date
+             * @description For someone set up before their first sign-in who signed in before
+             *     their start date (spec §4.2): the day their groups and roles start.
+             *     Absent for everyone else.
+             */
+            access_starts_on?: string;
+            /** @description The note their invitation left them, shown with the start date. */
+            welcome_note?: string;
+            /**
              * @description How many items of open access reviews (spec §13.3) this person may
              *     decide, decided or not, which opens the Reviews page.
              */
             review_items: number;
+            /**
+             * @description How many open data requests (spec §8.4) wait for this person's
+             *     decision or are theirs, which opens the Requests page.
+             */
+            data_requests?: number;
             /**
              * @description How many waiting download requests (spec §16.2) this person may
              *     still decide, which shows the Approvals link.
@@ -7308,6 +9250,137 @@ export interface components {
             permissions?: string[];
             /** @description The ids of the roles it inherits from. */
             parents?: string[];
+        };
+        PendingImportRow: {
+            line: number;
+            email: string;
+            /** @enum {string} */
+            status: "ok" | "error";
+            /** @description Why the row cannot be invited. */
+            message?: string;
+            /** @description The column at fault, when one is. */
+            field?: string;
+            groups: string[];
+            roles: string[];
+            /** @description After `apply`, what the directory said (found, not_found, failed). */
+            lookup?: string;
+        };
+        PendingMember: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            /** @description From the directory; empty when not found yet. */
+            display_name: string;
+            /** Format: date */
+            active_from?: string;
+            /**
+             * Format: date-time
+             * @description When the membership will end.
+             */
+            expires_at?: string;
+        };
+        /** @description Someone to set up before their first sign-in (spec §4.2). */
+        PendingUserDraft: {
+            email: string;
+            /** @description For GitHub-only people; the claim matches only on it. */
+            github_login?: string;
+            /** @enum {string} */
+            persona?: "developer" | "analyst" | "other";
+            welcome_note?: string;
+            /** @description For admins only. */
+            note?: string;
+            /** Format: date */
+            active_from?: string;
+            /** Format: date-time */
+            expires_at?: string;
+            groups?: components["schemas"]["PendingMembership"][];
+            roles?: components["schemas"]["PendingRole"][];
+        };
+        PendingMembership: {
+            /** Format: uuid */
+            group_id: string;
+            readonly group_name?: string;
+            /** Format: date-time */
+            expires_at?: string;
+        };
+        PendingRole: {
+            /** Format: uuid */
+            role_id: string;
+            readonly role_name?: string;
+            scope: components["schemas"]["AssignmentScope"];
+        };
+        /** @description What a person sees on their first day (spec §4.2, §29.1). */
+        FirstDay: {
+            /**
+             * @description Empty when they will be asked.
+             * @enum {string}
+             */
+            persona: "" | "developer" | "analyst" | "other";
+            /** @description Where the persona comes from, `invitation`, `user` or a group's name; empty when they will be asked. */
+            persona_from: string;
+            /** @description The welcome messages of their groups, by group name. */
+            welcome: components["schemas"]["FirstDayWelcome"][];
+            /** @description The personal note on their invitation. */
+            welcome_note: string;
+            /** @description Whether one of their groups makes the guided tour mandatory. */
+            tour_mandatory: boolean;
+            entitlements: components["schemas"]["Entitlements"];
+            /**
+             * @description The ordered first-day path, each with whether it is included and
+             *     why. Built by the learning centre (§29.3); until it lands, the
+             *     group-pinned tutorials alone, in group order.
+             */
+            tutorials: components["schemas"]["FirstDayStep"][];
+        };
+        FirstDayWelcome: {
+            /** Format: uuid */
+            group_id: string;
+            group_name: string;
+            message: string;
+        };
+        FirstDayStep: {
+            id: string;
+            included: boolean;
+            reason: string;
+        };
+        PendingUser: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            github_login: string;
+            /** @description From the directory, once found. */
+            display_name: string;
+            department: string;
+            persona: string;
+            welcome_note: string;
+            note: string;
+            /** Format: date */
+            active_from?: string;
+            /** Format: date-time */
+            expires_at?: string;
+            invited_by_name: string;
+            /** @enum {string} */
+            status: "pending" | "claimed" | "expired" | "revoked";
+            /** Format: uuid */
+            claimed_user_id?: string;
+            /** Format: date-time */
+            claimed_at?: string;
+            /** @description How the claim matched, once claimed; empty before. */
+            match_method: string;
+            /**
+             * @description The directory lookup's result; empty before the first.
+             * @enum {string}
+             */
+            lookup: "" | "found" | "not_found" | "failed";
+            /** @description Open for 60 days or more without a sign-in (spec §4.2). It expires after `identity.pending_expiry_days`. */
+            flagged: boolean;
+            /** Format: date-time */
+            last_lookup_at?: string;
+            version: number;
+            /** Format: date-time */
+            created_at: string;
+            groups: components["schemas"]["PendingMembership"][];
+            roles: components["schemas"]["PendingRole"][];
         };
         /** @description The part of the organisation an assignment covers. */
         AssignmentScope: {
@@ -8196,6 +10269,65 @@ export interface components {
             memory_mb: number;
             idle_minutes: number;
         };
+        /** @description A Proxmox node as Admin → Cluster shows it (spec §15.3). */
+        ClusterNode: {
+            name: string;
+            /** @enum {string} */
+            state: "active" | "draining" | "maintenance" | "offline";
+            /** @description Why an admin drained it, if they did. */
+            state_reason: string;
+            /** Format: date-time */
+            state_at?: string;
+            labels: string[];
+            cores: number;
+            /** Format: int64 */
+            memory_mb: number;
+            /**
+             * Format: int64
+             * @description The igloo storage on this node.
+             */
+            storage_gb: number;
+            /** Format: int64 */
+            storage_used_gb: number;
+            gpus: number;
+            storage_ids: string[];
+            /**
+             * Format: date-time
+             * @description When the node was last seen online.
+             */
+            last_seen?: string;
+            /** @description Igloos whose container is on this node. */
+            igloos: number;
+            running: number;
+            cores_committed: number;
+            /** Format: int64 */
+            memory_committed_mb: number;
+            /** @description Running, stopped, saved and busy igloos a drain still has to move off. */
+            to_move: number;
+            /**
+             * Format: date-time
+             * @description While draining, when running igloos start moving.
+             */
+            drain_at?: string;
+            /** @description While draining or recovering, why the next igloo could not move. */
+            drain_note: string;
+            /** @description An admin started recovering this failed node's igloos. */
+            recovering?: boolean;
+        };
+        /** @description An igloo on a node, as recovery lists it (spec §15.3). */
+        NodeIgloo: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            owner_name: string;
+            /** @description The last status Iglu knew. */
+            status: string;
+        };
+        RecoverRequest: {
+            /** @description The admin has checked the node is powered off. Must be true. */
+            powered_off: boolean;
+            reason: string;
+        };
         CapacityReport: {
             /**
              * Format: date-time
@@ -8254,6 +10386,21 @@ export interface components {
             parents: components["schemas"]["NamedRef"][];
             /** @description The groups nested under this one. */
             children: components["schemas"]["NamedRef"][];
+            onboarding: components["schemas"]["GroupOnboarding"];
+        };
+        /** @description How the group shapes its new members' first day (spec §4.2, §29.1). */
+        GroupOnboarding: {
+            /**
+             * @description Used when an invitation sets no persona; empty asks the person.
+             * @enum {string}
+             */
+            default_persona: "" | "developer" | "analyst" | "other";
+            /** @description Shown on members' welcome screen. */
+            welcome_message: string;
+            /** @description Ids of tutorials pinned for members, in order. */
+            tutorials: string[];
+            /** @description Whether members must take the guided tour. */
+            tour_mandatory: boolean;
         };
         GroupDraft: {
             /** @description 1 to 80 characters, unique whatever the case. */
@@ -8264,6 +10411,7 @@ export interface components {
             owners: string[];
             /** @description The groups to nest it under. */
             parents?: string[];
+            onboarding?: components["schemas"]["GroupOnboarding"];
         };
         GroupChange: {
             /** @description The group's version when it was read. */
@@ -8275,6 +10423,7 @@ export interface components {
             owners?: string[];
             /** @description Replaces the groups it is nested under. */
             parents?: string[];
+            onboarding?: components["schemas"]["GroupOnboarding"];
         };
         GroupImport: {
             /** @description How many people were added or given the new end; 0 for a preview. */
@@ -8349,6 +10498,358 @@ export interface components {
             version: number;
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @enum {string} */
+        DataSourceType: "smb" | "nfs" | "mssql" | "postgres" | "mysql" | "oracle" | "odbc_generic" | "snowflake" | "databricks" | "azure_blob" | "adls" | "s3" | "http_api";
+        /**
+         * @description How a source's connections authenticate (spec §8.2). Kerberos is not offered.
+         * @enum {string}
+         */
+        DataAuthMode: "service" | "user_password" | "entra_token" | "anonymous";
+        /**
+         * @description The type's own settings (spec §8.1); only the type's fields are kept,
+         *     and defaults are filled in (SMB 3.1.1, NFS 4.2, `verify-full`,
+         *     `Strict`, `VERIFY_IDENTITY`, the usual ports).
+         */
+        DataSourceConfig: {
+            /** @description smb: \\server\share */
+            unc?: string;
+            domain?: string;
+            /** @enum {string} */
+            min_dialect?: "3.0" | "3.02" | "3.1.1";
+            seal?: boolean;
+            dfs?: boolean;
+            /** @description smb and nfs */
+            subpaths_allowed?: string[];
+            /** @description nfs */
+            server?: string;
+            export?: string;
+            /** @enum {string} */
+            nfs_version?: "4.1" | "4.2";
+            options?: string[];
+            /** @description databases */
+            host?: string;
+            port?: number;
+            database?: string;
+            /**
+             * @description mssql
+             * @enum {string}
+             */
+            encrypt?: "Strict" | "Mandatory";
+            trust_server_certificate?: boolean;
+            read_only_intent?: boolean;
+            azure_sql?: boolean;
+            /** @description The id of a CA bundle (spec §9.1). */
+            ca_bundle?: string;
+            /** @description postgres */
+            sslmode?: string;
+            target_session_attrs?: string;
+            /** @description mysql */
+            tls_mode?: string;
+            /** @description oracle */
+            service_name?: string;
+            /** @description odbc_generic */
+            driver?: string;
+            dsn?: {
+                [key: string]: string;
+            };
+            account?: string;
+            warehouse?: string;
+            catalog?: string;
+            schema?: string;
+            http_path?: string;
+            container?: string;
+            prefix?: string;
+            endpoint?: string;
+            bucket?: string;
+            region?: string;
+            role_arn?: string;
+            /** @description http_api */
+            base_urls?: string[];
+            /** @enum {string} */
+            auth_style?: "bearer" | "header" | "none";
+            header?: string;
+            /** @description snowflake and http_api with entra_token: the Entra scope to ask for */
+            token_scope?: string;
+        };
+        /** @description One place the source's connections go. */
+        DataSourceTarget: {
+            host: string;
+            port: number;
+            /** @description HTTPS through the egress proxy rather than a firewall rule. */
+            proxied: boolean;
+        };
+        /** @description Key Vault secret names of the service account (spec §8.2), never the secrets. */
+        DataSourceSecrets: {
+            read?: string;
+            read_write?: string;
+        };
+        DataSourceDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            type: components["schemas"]["DataSourceType"];
+            /** @enum {string} */
+            environment: "dev" | "test" | "uat" | "prod";
+            /** @enum {string} */
+            classification: "public" | "internal" | "confidential" | "restricted";
+            /** @description Active people's ids; they approve requests and review access. */
+            owners: string[];
+            /**
+             * Format: uuid
+             * @description A group's id.
+             */
+            steward?: string;
+            config: components["schemas"]["DataSourceConfig"];
+            auth_modes: components["schemas"]["DataAuthMode"][];
+            secrets?: components["schemas"]["DataSourceSecrets"];
+            /** @description Listed to everyone; defaults to false for restricted sources and true otherwise. */
+            discoverable?: boolean;
+            barrier_side?: string;
+            tags?: string[];
+            docs_url?: string;
+            /** Format: date-time */
+            review_due?: string;
+            /** @description Owners may grant access directly, without a policy change. */
+            owner_can_grant?: boolean;
+            /** @default true */
+            enabled: boolean;
+        };
+        /** @description A catalogue entry (spec §8.1). */
+        DataSource: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            /** @description The owners' and the steward's names by id, filled in when listing and reading. */
+            people?: {
+                [key: string]: string;
+            };
+            name: string;
+            description: string;
+            type: components["schemas"]["DataSourceType"];
+            environment: string;
+            classification: string;
+            owners: string[];
+            /** Format: uuid */
+            steward?: string;
+            config: components["schemas"]["DataSourceConfig"];
+            targets: components["schemas"]["DataSourceTarget"][];
+            auth_modes: components["schemas"]["DataAuthMode"][];
+            secrets: components["schemas"]["DataSourceSecrets"];
+            discoverable: boolean;
+            barrier_side: string;
+            tags: string[];
+            docs_url: string;
+            /** Format: date-time */
+            review_due?: string;
+            owner_can_grant: boolean;
+            enabled: boolean;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description What an igloo must meet to use a rule (spec §8.3). */
+        DataConditions: {
+            templates?: string[];
+            network_modes?: ("none" | "allowlist" | "open")[];
+            /** @enum {string} */
+            max_file_download?: "off" | "approval" | "on";
+            require_command_audit?: boolean;
+            /** @description Such as Mon-Fri 07:00-20:00, in IGLU_DISPLAY_TZ. */
+            hours?: string;
+            max_attached_igloos?: number;
+            /** @enum {string} */
+            max_site_exposure?: "private" | "iglu_users" | "firm";
+            require_tutorials?: string[];
+        };
+        /** @description The policy a rule came from. */
+        DataRuleOrigin: {
+            policy: string;
+            policy_id?: string;
+            group?: string;
+            version: number;
+        };
+        /** @description One way a person may use a source, with every limit and guardrail applied. */
+        DataOption: {
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            /** @enum {string} */
+            requires_approval: "none" | "owner" | "owner_and_manager";
+            max_grant_days: number;
+            auto_attach: boolean;
+            subpaths: string[];
+            rule: components["schemas"]["DataRuleOrigin"];
+            /** @description Each limit or guardrail that changed the rule, in words. */
+            applied: string[];
+            /** @description The rule's, each limit's and each guardrail's conditions; all must hold. */
+            conditions: components["schemas"]["DataConditions"][];
+        };
+        DataGrant: {
+            /** Format: uuid */
+            id: string;
+            source: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            subpaths: string[];
+            /** Format: date-time */
+            approved_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        IglooDataChoice: {
+            /** @description The source's slug. */
+            source: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+        };
+        IglooDataAttachment: {
+            source: string;
+            name: string;
+            type: components["schemas"]["DataSourceType"];
+            environment: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            /** @enum {string} */
+            via: "rule" | "request" | "owner_grant";
+            rule?: components["schemas"]["DataRuleOrigin"];
+            /**
+             * Format: date-time
+             * @description When the grant it stands on ends.
+             */
+            expires_at?: string;
+            /** @enum {string} */
+            status: "attached" | "blocked" | "outside_hours" | "expired" | "error";
+            /** @description Why it is not attached */
+            reason: string;
+            /** Format: date-time */
+            attached_at: string;
+        };
+        DataSourceProbe: {
+            /** @description host:port */
+            target: string;
+            ok: boolean;
+            /** @description What was tried, such as Postgres SSLRequest. */
+            check: string;
+            detail: string;
+            latency_ms: number;
+            /** @description A check Iglu does not run for this type. */
+            skipped?: boolean;
+        };
+        DataAccessHolder: {
+            person: components["schemas"]["PersonRef"];
+            /**
+             * @description A rule needing no approval, a grant from an approved request, or a direct owner grant.
+             * @enum {string}
+             */
+            via: "rule" | "request" | "owner_grant";
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            rule?: components["schemas"]["DataRuleOrigin"];
+            /** Format: uuid */
+            grant_id?: string;
+            approved_by: components["schemas"]["PersonRef"][];
+            /** Format: date-time */
+            expires_at?: string;
+            /** @description Igloos it is attached to now. */
+            igloos: string[];
+            /**
+             * Format: date-time
+             * @description When a credential for it was last issued to the person.
+             */
+            last_credential_at?: string;
+            /**
+             * Format: int64
+             * @description Bytes to and from the source in the person's igloos over the last 30 days; drives are not counted per igloo.
+             */
+            bytes_30d?: number;
+        };
+        DataAccessReportRow: {
+            source: {
+                slug: string;
+                name: string;
+                type: components["schemas"]["DataSourceType"];
+                environment: string;
+                classification: string;
+                owners: components["schemas"]["PersonRef"][];
+            };
+            holder: components["schemas"]["DataAccessHolder"];
+        };
+        DataOwnerGrantDraft: {
+            /** Format: uuid */
+            user_id: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode?: components["schemas"]["DataAuthMode"];
+            /** @description Drives only: narrower paths. */
+            subpaths?: string[];
+            days: number;
+            /** @description Kept in the audit log. */
+            reason: string;
+        };
+        PersonRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        MyDataSource: {
+            slug: string;
+            name: string;
+            description: string;
+            type: components["schemas"]["DataSourceType"];
+            environment: string;
+            classification: string;
+            owners: components["schemas"]["PersonRef"][];
+            tags: string[];
+            docs_url: string;
+            /** @description Empty for a source the person may only see. */
+            options: components["schemas"]["DataOption"][];
+            grant?: components["schemas"]["DataGrant"];
+            /** Format: uuid */
+            pending_request?: string;
+        };
+        DataAccessRequestDraft: {
+            /** @description The source's slug. */
+            source: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            /** @description Drives only: narrower paths. */
+            subpaths?: string[];
+            justification: string;
+            /** @description Defaults to the rule's max_grant_days. */
+            days?: number;
+            /** @description Igloos to attach it to once approved. */
+            igloos?: string[];
+        };
+        DataAccessRequest: {
+            /** Format: uuid */
+            id: string;
+            requester: components["schemas"]["PersonRef"];
+            source: string;
+            source_name: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            subpaths: string[];
+            justification: string;
+            days: number;
+            igloos: string[];
+            /** @enum {string} */
+            approval: "owner" | "owner_and_manager";
+            manager?: components["schemas"]["PersonRef"];
+            rule: components["schemas"]["DataRuleOrigin"];
+            /** @enum {string} */
+            status: "pending" | "approved" | "denied" | "withdrawn";
+            owner_decided_by?: components["schemas"]["PersonRef"];
+            manager_decided_by?: components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            decided_at?: string;
+            note: string;
+            /** Format: date-time */
+            created_at: string;
         };
         /** @description The firm's ruff and prettier configs and the checks igloos run on commit (spec §12.21). */
         CodeQualityProfile: {
@@ -8485,6 +10986,56 @@ export interface components {
             name: string;
             description?: string;
             regex: string;
+        };
+        /** @description One AI provider's traffic from one igloo on one UTC day (spec §12.11). */
+        AIUsage: {
+            provider: string;
+            /** Format: uuid */
+            igloo_id: string;
+            /** @description Empty once the igloo is deleted. */
+            igloo_name: string;
+            /** Format: uuid */
+            owner_id: string;
+            /** @description Empty once the account is deleted. */
+            owner_name: string;
+            /** Format: date */
+            day: string;
+            /** Format: int64 */
+            requests: number;
+            /** Format: int64 */
+            bytes_up: number;
+            /** Format: int64 */
+            bytes_down: number;
+        };
+        /** @description An AI assistant igloos may reach (spec §12.11). */
+        AIProvider: {
+            id: string;
+            name: string;
+            description: string;
+            /** @description Domains or wildcards, with an optional port (443 otherwise), that choosing the provider opens. */
+            egress_domains: string[];
+            /** @description Editor extensions (publisher.name) that choosing the provider allows. */
+            extension_ids: string[];
+            /** @description It goes through the firm's AI gateway. */
+            via_gateway: boolean;
+            /** @description The provider's data terms, shown when people choose it; empty when none. */
+            data_terms_url: string;
+            /** @description Off, no igloo reaches it and nobody can choose it. */
+            enabled: boolean;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AIProviderDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            egress_domains: string[];
+            extension_ids?: string[];
+            via_gateway: boolean;
+            /** @description An https address, or empty. */
+            data_terms_url?: string;
+            enabled: boolean;
         };
         CodeQualityBlockCount: {
             /** Format: uuid */
@@ -8731,6 +11282,143 @@ export interface components {
             side_a: string[];
             side_b: string[];
         };
+        NamingRule: components["schemas"]["NamingRuleDraft"] & {
+            id: string;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description The template's literal leading text, which an edited name must keep. */
+            prefix: string;
+        };
+        /** @description How names are made and checked (spec §10.1). */
+        NamingRuleDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            /** @enum {string} */
+            applies_to: "repo" | "project" | "igloo" | "site";
+            /**
+             * @description Tokens `{project}`, `{name}`, `{user}`, `{group}`, `{costcentre}`,
+             *     `{yyyy}`, `{yy}`, `{mm}`, `{seq}` (`{seq:3}` zero-pads); filters
+             *     `|lower`, `|upper`, `|kebab`, `|snake`, `|trunc:N`, `|ascii`.
+             */
+            template: string;
+            /** @description A regular expression; empty means `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`. */
+            allowed_pattern?: string;
+            min_len?: number;
+            max_len?: number;
+            /** @enum {string} */
+            case?: "lower" | "any";
+            /**
+             * @description Joins the next number to a name that collides when the template has no `{seq}`.
+             * @enum {string}
+             */
+            separator?: "-" | "_" | "." | "";
+            reserved_words?: string[];
+            /** @enum {string} */
+            uniqueness?: "provider_org" | "global";
+            /** @enum {string} */
+            user_editable?: "locked" | "editable_within_rules";
+        };
+        NamePreviewRequest: {
+            /** @description The rule's id. */
+            rule?: string;
+            draft?: components["schemas"]["NamingRuleDraft"];
+            /**
+             * Format: uuid
+             * @description With `draft`, the person whose name, group and cost centre fill the tokens.
+             */
+            sample_user?: string;
+            project?: string;
+            name?: string;
+            /**
+             * Format: uuid
+             * @description The group `{group}` names; one the person is in. Empty takes their first group.
+             */
+            group?: string;
+            /**
+             * @description Also checks that provider's rules for repository names.
+             * @enum {string}
+             */
+            provider?: "github" | "azure_devops";
+            /**
+             * @description A repository location the person is entitled to. Takes its
+             *     provider, and checks the name is free there with `GET` on the
+             *     repository, as the person.
+             */
+            location?: string;
+            edited?: string;
+        };
+        NamePreview: {
+            /** @description The rendered name, or `edited` when it was given. */
+            name: string;
+            /** @description The name the rule renders, before any edit. */
+            generated?: string;
+            violations: components["schemas"]["NameViolation"][];
+            /** @description False when the name is taken. */
+            available: boolean;
+            /** @description The next name to try when this one is taken. */
+            suggestion?: string;
+            /**
+             * @description With `location`: true when the provider was asked. False with
+             *     `provider_message` when it could not be (not signed in with it,
+             *     or unreachable).
+             */
+            provider_checked?: boolean;
+            provider_message?: string;
+            editable: boolean;
+            prefix: string;
+        };
+        NameViolation: {
+            /** @enum {string} */
+            code: "pattern" | "too_short" | "too_long" | "case" | "reserved" | "provider" | "prefix" | "locked";
+            message: string;
+        };
+        RepoLocation: components["schemas"]["RepoLocationDraft"] & {
+            id: string;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description Where new repositories are made (spec §10.1). */
+        RepoLocationDraft: {
+            name: string;
+            description?: string;
+            /** @enum {string} */
+            provider: "azure_devops" | "github";
+            org: string;
+            /** @description Azure DevOps only, and needed there. */
+            ado_project?: string;
+            /** @description GitHub only; added to each new repository. */
+            github_team_slug?: string;
+            /** @enum {string} */
+            default_visibility?: "private" | "internal";
+            allowed_visibilities?: ("private" | "internal")[];
+            default_branch?: string;
+            enabled?: boolean;
+        };
+        RepoTemplate: components["schemas"]["RepoTemplateDraft"] & {
+            id: string;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description A starter new repositories may begin from (spec §10.1). */
+        RepoTemplateDraft: {
+            name: string;
+            description?: string;
+            /**
+             * @description Kept on change.
+             * @enum {string}
+             */
+            source?: "builtin" | "upload" | "template_repo";
+            /** @description A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id; an uploaded starter's SHA-256, from POST /api/admin/repo-templates/archives. */
+            ref?: string;
+            /** @description Names rendered from `{{name}}` in file contents and file names. */
+            placeholders?: string[];
+            suggested_igloo_template?: string;
+            enabled?: boolean;
+        };
         /** @description A named list of destinations policies give igloos in allowlist mode (spec §7.6). */
         EgressSet: {
             id: string;
@@ -8808,6 +11496,30 @@ export interface components {
             /** @description What this person demonstrates. */
             note: string;
         };
+        /** @description What git asks its credential helper for, as git's credential protocol names it. */
+        GitCredentialRequest: {
+            protocol: string;
+            host: string;
+            /** @description The repository's path; git sends it when credential.useHttpPath is set. */
+            path: string;
+        };
+        AdoPushLink: {
+            available: boolean;
+            allowed: boolean;
+            linked: boolean;
+            /** Format: date-time */
+            linked_at?: string;
+        };
+        GitCredentialAnswer: {
+            username: string;
+            /** @description The token, sent by git as the password of basic authentication. Never logged or stored by Iglu. */
+            password: string;
+            /**
+             * Format: date-time
+             * @description When git must ask again, at most 60 minutes on.
+             */
+            expires_at: string;
+        };
         EnrolRequest: {
             /** @description The igloo's MAC address, as the agent reads it. */
             mac: string;
@@ -8825,6 +11537,82 @@ export interface components {
             message: string;
             /** @description Extra, code-specific information. */
             details?: {
+                [key: string]: unknown;
+            };
+        };
+        PurgeRun: {
+            /** Format: date */
+            day: string;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at?: string;
+            /** @description Counts per data type, and why a type was skipped. */
+            report: {
+                [key: string]: unknown;
+            };
+        };
+        RetentionPeriod: {
+            /** @description The data type, as the purge report names it. */
+            type: string;
+            /** @description The setting that holds the period. */
+            key: string;
+            label: string;
+            value: number;
+            unit: string;
+        };
+        DataLocation: {
+            store: string;
+            location: string;
+        };
+        IglooMonitoring: {
+            /** Format: uuid */
+            igloo_id: string;
+            name: string;
+            /** @description `off` or `commands`. */
+            command_audit: string;
+            /** @description `off` or `on`. */
+            session_recording: string;
+            /** @description How many times an admin opened this igloo's workspace logs. */
+            log_reads: number;
+        };
+        MyData: {
+            /** @description How many records of each kind Iglu holds about you. */
+            holds: {
+                [key: string]: number;
+            };
+            igloos: components["schemas"]["IglooMonitoring"][];
+            retention: components["schemas"]["RetentionPeriod"][];
+            locations: components["schemas"]["DataLocation"][];
+            /** @description The firm's privacy notice; empty when none is set. */
+            notice_url: string;
+        };
+        /** @description Something that stops an erasure until someone deals with it. */
+        ErasureBlocker: {
+            /** @enum {string} */
+            code: "legal_hold" | "investigation" | "active_igloo" | "break_glass" | "group_owner" | "project_owner";
+            /** @description The igloo, group or project it concerns. */
+            name?: string;
+            message: string;
+        };
+        ErasureCheck: {
+            blockers: components["schemas"]["ErasureBlocker"][];
+            erasure?: components["schemas"]["Erasure"];
+        };
+        /** @description An erasure request (spec §21.1) and, once done, its certificate. */
+        Erasure: {
+            /** Format: uuid */
+            user_id: string;
+            /** Format: uuid */
+            requested_by?: string;
+            /** Format: date-time */
+            requested_at: string;
+            /** Format: date-time */
+            finished_at?: string;
+            /** @description How many of their igloos are still being deleted. */
+            igloos_left: number;
+            /** @description The certificate of erasure, as the audit log holds it. */
+            certificate?: {
                 [key: string]: unknown;
             };
         };
@@ -9330,6 +12118,7 @@ export interface components {
         };
     };
     parameters: {
+        PendingID: string;
         RolloutLang: string;
         RolloutVersion: string;
         /** @description A component's id, such as `egress` or `node-2`. */
@@ -9357,7 +12146,7 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
-        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "role" | "group" | "override" | "secret" | "setting" | "barrier" | "dlp_pattern";
+        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting" | "barrier" | "dlp_pattern";
         /** @description The object's id (for an override, the person's; for a setting, its key). */
         VersionedObject: string;
         VersionNumber: number;
@@ -9365,6 +12154,8 @@ export interface components {
         SiteId: string;
         IglooId: string;
         DownloadId: string;
+        /** @description A Proxmox node's name. */
+        NodeName: string;
         SavePointName: string;
         /**
          * @description Any value up to 255 printable ASCII characters, new for each action
@@ -9628,6 +12419,29 @@ export interface operations {
             };
         };
     };
+    finishAdoPush: {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Back to the Profile page. */
+            302: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     logout: {
         parameters: {
             query?: never;
@@ -9712,6 +12526,300 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    listProjects: {
+        parameters: {
+            query?: {
+                all?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The projects. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        projects: components["schemas"]["Project"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    description?: string;
+                    /**
+                     * Format: uuid
+                     * @description One of the person's groups, which the project is made for.
+                     */
+                    group?: string;
+                    repos?: components["schemas"]["RepoRef"][];
+                    new_repo?: components["schemas"]["NewProjectRepo"];
+                };
+            };
+        };
+        responses: {
+            /** @description The project. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    findProjectPeople: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: components["schemas"]["NamedRef"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getProjectChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        enabled: boolean;
+                        create_repos: boolean;
+                        collaborators: boolean;
+                        git_push: boolean;
+                        /** @enum {string} */
+                        allowed_visibility: "private" | "internal";
+                        locations: components["schemas"]["RepoLocation"][];
+                        naming_rules: components["schemas"]["NamingRule"][];
+                        templates: components["schemas"]["RepoTemplate"][];
+                        groups: components["schemas"]["NamedRef"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project with its repositories, igloos, sites, members and recent activity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    retryProjectSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project, with its steps. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    archiveProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archived project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    addProjectRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoRef"];
+            };
+        };
+        responses: {
+            /** @description The project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    removeProjectRepo: {
+        parameters: {
+            query: {
+                provider: components["schemas"]["SourceProvider"];
+                full_name: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setProjectMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    members: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The project, and any access warnings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"] & {
+                        warnings: components["schemas"]["ProjectAccessWarning"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listRepos: {
@@ -9875,6 +12983,88 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    listIglooData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo's data. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        attachments: components["schemas"]["IglooDataAttachment"][];
+                        pending: components["schemas"]["DataAccessRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    attachIglooData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IglooDataChoice"];
+            };
+        };
+        responses: {
+            /** @description Attached. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooDataAttachment"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    detachIglooData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Detached. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getIgloo: {
@@ -10350,6 +13540,121 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    listIglooBackups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The backups. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        backups: components["schemas"]["IglooBackup"][];
+                        /**
+                         * @description The owner's backup.schedule; "off" too when no backup storage is set.
+                         * @enum {string}
+                         */
+                        schedule: "off" | "daily" | "weekly";
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    restoreIglooBackup: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    volid: string;
+                    confirm?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    restoreIglooBackupAsNew: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    volid: string;
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The new igloo, queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     resetIgloo: {
         parameters: {
             query?: never;
@@ -10778,6 +14083,70 @@ export interface operations {
             401: components["responses"]["Error"];
         };
     };
+    getMyFirstDay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their first day. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstDay"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getMyData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their data. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyData"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    exportMyData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bundle, as a file to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
     exportMyConfiguration: {
         parameters: {
             query?: {
@@ -10828,6 +14197,73 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             429: components["responses"]["Error"];
+        };
+    };
+    getAdoPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The link's state. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdoPushLink"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    startAdoPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Where to send the browser. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        location: string;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
+    unlinkAdoPush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unlinked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     unlinkIdentity: {
@@ -11412,6 +14848,37 @@ export interface operations {
             429: components["responses"]["Error"];
         };
     };
+    gitCredential: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Bearer and the igloo's agent token. */
+                Authorization: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GitCredentialRequest"];
+            };
+        };
+        responses: {
+            /** @description The credential, for git to use and forget. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitCredentialAnswer"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
     sendIglooMessage: {
         parameters: {
             query?: never;
@@ -11541,6 +15008,38 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    issueDataCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The source's slug. */
+                    source: string;
+                    /** @description What the helper needs it for, such as connect, env or aws-credentials. */
+                    purpose: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The credential. Only the fields its auth mode uses are set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataCredentialIssue"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
     getRuntimeArtifact: {
         parameters: {
             query?: never;
@@ -11565,6 +15064,28 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             429: components["responses"]["Error"];
+        };
+    };
+    getStarter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The starter, a gzipped tar. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/gzip": string;
+                };
+            };
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listIglooOrphans: {
@@ -12243,6 +15764,32 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    exportDataSource: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     exportPackageRegistry: {
         parameters: {
             query?: {
@@ -12322,6 +15869,32 @@ export interface operations {
         };
     };
     exportDLPPattern: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportAIProvider: {
         parameters: {
             query?: {
                 format?: components["parameters"]["ExportFormat"];
@@ -12475,6 +16048,385 @@ export interface operations {
                         checked: number;
                         /** Format: int64 */
                         broken_at?: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    invitePendingMember: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    email: string;
+                    github_login?: string;
+                    /** @enum {string} */
+                    persona?: "developer" | "analyst" | "other";
+                    welcome_note?: string;
+                    /** Format: date */
+                    active_from?: string;
+                    /**
+                     * Format: date-time
+                     * @description When the membership ends. Left out, it does not end.
+                     */
+                    expires_at?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Invited. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingUser"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listPendingUsers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        pending_users: components["schemas"]["PendingUser"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createPendingUser: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PendingUserDraft"];
+            };
+        };
+        responses: {
+            /** @description The invitation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingUser"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    importPendingUsers: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    csv: string;
+                    apply?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The rows, checked, and how many were invited. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rows: components["schemas"]["PendingImportRow"][];
+                        invited: number;
+                    };
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getPendingUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pending: components["parameters"]["PendingID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingUser"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    revokePendingUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pending: components["parameters"]["PendingID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    changePendingUser: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                pending: components["parameters"]["PendingID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PendingUserDraft"] & {
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The invitation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingUser"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    lookUpPendingUser: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pending: components["parameters"]["PendingID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invitation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingUser"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    previewPendingFirstDay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pending: components["parameters"]["PendingID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their first day. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstDay"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listPurgeRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        runs: components["schemas"]["PurgeRun"][];
+                        retention: components["schemas"]["RetentionPeriod"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listErasures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The erasures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        erasures: components["schemas"]["Erasure"][];
                     };
                 };
             };
@@ -12692,6 +16644,218 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listClusterNodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The nodes, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        nodes: components["schemas"]["ClusterNode"][];
+                        can_manage: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    drainClusterNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Proxmox node's name. */
+                node: components["parameters"]["NodeName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                    /** @description Move running igloos now, without the 10-minute notice. */
+                    urgent?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The node as it now is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterNode"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listClusterNodeIgloos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Proxmox node's name. */
+                node: components["parameters"]["NodeName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloos, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        igloos: components["schemas"]["NodeIgloo"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    recoverClusterNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Proxmox node's name. */
+                node: components["parameters"]["NodeName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoverRequest"];
+            };
+        };
+        responses: {
+            /** @description The node as it now is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterNode"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    recoverIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecoverRequest"];
+            };
+        };
+        responses: {
+            /** @description The igloo, now moving. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    returnClusterNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Proxmox node's name. */
+                node: components["parameters"]["NodeName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The node as it now is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterNode"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    changeClusterNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Proxmox node's name. */
+                node: components["parameters"]["NodeName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    labels: string[];
+                    gpus: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The node as it now is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterNode"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getCapacity: {
@@ -13126,6 +17290,11 @@ export interface operations {
                 content: {
                     "application/json": {
                         members: components["schemas"]["GroupMember"][];
+                        /**
+                         * @description People invited into the group who have not signed in yet
+                         *     (spec §4.2), by email. They count as members but use nothing.
+                         */
+                        pending: components["schemas"]["PendingMember"][];
                     };
                 };
             };
@@ -13996,6 +18165,183 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DLPPattern"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listAIProviders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The providers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        providers: components["schemas"]["AIProvider"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createAIProvider: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIProviderDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; policies name the provider by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The provider. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProvider"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getAIUsage: {
+        parameters: {
+            query?: {
+                /** @description How many days back, today included. 30 by default. */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The usage. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        days: number;
+                        usage: components["schemas"]["AIUsage"][];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getAIProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The provider. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProvider"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeAIProvider: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AIProviderDraft"] & {
+                    /** @description The version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The provider after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIProvider"];
                 };
             };
             202: components["responses"]["ChangeProposed"];
@@ -14914,6 +19260,261 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    getDataAccessReport: {
+        parameters: {
+            query?: {
+                /** @description Only sources this person owns. */
+                owner?: string;
+                classification?: string;
+                environment?: string;
+                format?: "json" | "csv";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rows, by source then person. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rows: components["schemas"]["DataAccessReportRow"][];
+                    };
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listDataSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sources: components["schemas"]["DataSource"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createDataSource: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataSourceDraft"] & {
+                    /** @description 2 to 48 lower-case letters, digits and dashes; rules and igloos name the source by it. */
+                    slug: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The source. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSource"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    testDataSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Also sign in with the service account. */
+                    sign_in?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description What the test found; a failed test is still a 200. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        results: components["schemas"]["DataSourceProbe"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getDataSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The source. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSource"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeDataSource: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataSourceDraft"] & {
+                    /** @description The source's version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The source after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSource"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteDataSource: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
     listEgressSets: {
         parameters: {
             query?: never;
@@ -15084,6 +19685,634 @@ export interface operations {
             };
             path: {
                 set: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listNamingRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rules: components["schemas"]["NamingRule"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createNamingRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NamingRuleDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; policies name the rule by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The rule. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamingRule"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getNamingRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamingRule"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeNamingRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NamingRuleDraft"] & {
+                    /** @description The rule's version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The rule after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamingRule"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteNamingRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    previewName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NamePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamePreview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listRepoLocations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repository locations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        locations: components["schemas"]["RepoLocation"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createRepoLocation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoLocationDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; policies name it by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The repository location. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoLocation"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getRepoLocation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                location: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repository location. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoLocation"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeRepoLocation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                location: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoLocationDraft"] & {
+                    /** @description The version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The repository location after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoLocation"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteRepoLocation: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                location: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listRepoTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repository templates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        templates: components["schemas"]["RepoTemplate"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createRepoTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoTemplateDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; policies name it by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The repository template. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoTemplate"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    uploadRepoTemplateArchive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/gzip": string;
+            };
+        };
+        responses: {
+            /** @description The stored archive. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The archive's SHA-256, the ref of an upload template. */
+                        ref: string;
+                        bytes: number;
+                        files: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getRepoTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                template: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The repository template. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoTemplate"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeRepoTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                template: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoTemplateDraft"] & {
+                    /** @description The version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The repository template after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoTemplate"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteRepoTemplate: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                template: string;
             };
             cookie?: never;
         };
@@ -15304,6 +20533,116 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    previewUserFirstDay: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their first day. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FirstDay"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    exportPersonalData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bundle, as a file to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    checkErasure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The blockers and the erasure. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasureCheck"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    erasePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erased; the certificate is in the answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Erasure"];
+                };
+            };
+            /** @description Started; igloos are still being deleted. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Erasure"];
+                };
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
@@ -15827,30 +21166,7 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
-    listMyBarrierCrossings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The crossings. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        crossings: components["schemas"]["BarrierCrossing"][];
-                    };
-                };
-            };
-            401: components["responses"]["Error"];
-        };
-    };
-    requestBarrierCrossing: {
+    acknowledgeAIPolicy: {
         parameters: {
             query?: never;
             header?: never;
@@ -15860,25 +21176,20 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    counterpart: string;
-                    reason: string;
-                    days: number;
+                    provider: string;
                 };
             };
         };
         responses: {
-            /** @description The crossing, waiting. */
-            201: {
+            /** @description Recorded. */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["BarrierCrossing"];
-                };
+                content?: never;
             };
             401: components["responses"]["Error"];
-            409: components["responses"]["Error"];
-            422: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listPersonalSecrets: {
@@ -15986,6 +21297,377 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listMyDataCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources, by slug. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sources: components["schemas"]["DataCredentialSource"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getMyDataCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The source's slug. */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The credential. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataCredential"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    putMyDataCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The source's slug. */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataCredentialDraft"];
+            };
+        };
+        responses: {
+            /** @description The credential, without its password. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataCredential"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteMyDataCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The source's slug. */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listMyBarrierCrossings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The crossings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        crossings: components["schemas"]["BarrierCrossing"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    requestBarrierCrossing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    counterpart: string;
+                    reason: string;
+                    days: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The crossing, waiting. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BarrierCrossing"];
+                };
+            };
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listMyDataSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sources: components["schemas"]["MyDataSource"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listDataAccessRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        mine: components["schemas"]["DataAccessRequest"][];
+                        to_decide: components["schemas"]["DataAccessRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    createDataAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataAccessRequestDraft"];
+            };
+        };
+        responses: {
+            /** @description The request. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataAccessRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    withdrawDataAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    decideDataAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approve: boolean;
+                    /** @description Shown to the requester. */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request as decided. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataAccessRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getDataSourceAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: components["schemas"]["DataAccessHolder"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    grantDataAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataOwnerGrantDraft"];
+            };
+        };
+        responses: {
+            /** @description The grant. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataGrant"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    revokeDataGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };
     };

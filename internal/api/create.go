@@ -15,6 +15,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
@@ -85,6 +86,18 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 				out.PackageProfiles = append(out.PackageProfiles, c)
 			}
 		}
+	}
+	ai, acked, err := s.aiChoosable(ctx, session.UserID, ents)
+	if err != nil {
+		return nil, err
+	}
+	out.AiProviders = make([]AIProviderChoice, len(ai))
+	for i, p := range ai {
+		out.AiProviders[i] = AIProviderChoice{Id: p.ID, Name: p.Name, Description: p.Description, EgressDomains: p.EgressDomains,
+			ViaGateway: p.ViaGateway, DataTermsUrl: p.DataTermsURL, Acknowledged: slices.Contains(acked, p.ID)}
+	}
+	if err := s.settings.Decode("ai.usage_ack_text", &out.AiAckText); err != nil {
+		return nil, err
 	}
 	if s.secretsCatalog != nil {
 		all, err := s.secretsCatalog.List(ctx)
@@ -195,6 +208,21 @@ func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObje
 		}
 		n.Repos = append(n.Repos, ref)
 	}
+	if b.Project != nil {
+		p, err := s.projects.Get(ctx, b.Project.String())
+		acc := projects.Access{}
+		if err == nil {
+			acc, err = s.projects.AccessOf(ctx, p, session.UserID)
+		}
+		if _, ok := projectsRefusal(err); !ok && err != nil {
+			return nil, err
+		}
+		if !acc.See || p.ArchivedAt != nil {
+			return refusedAnswer(refused{status: http.StatusUnprocessableEntity, body: Error{Error: "invalid",
+				Message: "Choose one of your projects that is not archived."}, details: map[string]any{"field": "project"}})
+		}
+		n.Project = p.ID
+	}
 	var asked map[string]string
 	if b.Runtimes != nil {
 		asked = *b.Runtimes
@@ -205,14 +233,19 @@ func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObje
 	}
 	sum := sha256.Sum256(raw)
 	return s.once(ctx, session.UserID, request.Params.IdempotencyKey, "create", "sha256:"+hex.EncodeToString(sum[:]), func() (int, []byte, error) {
-		a, err := s.createIgloo(ctx, n, b.Settings, asked)
+		var data []IglooDataChoice
+		if b.Data != nil {
+			data = *b.Data
+		}
+		a, err := s.createIgloo(ctx, n, b.Settings, asked, data)
 		return a.status, a.body, err
 	})
 }
 
-// createIgloo checks and queues n with the settings and language versions
-// asked for; nil runtimes means every default.
-func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[string]any, runtimesAsked map[string]string) (answer, error) {
+// createIgloo checks and queues n with the settings, language versions and
+// data sources asked for; nil runtimes means every default. A moved igloo
+// takes the old one's data that may still be attached and leaves the rest.
+func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[string]any, runtimesAsked map[string]string, data []IglooDataChoice) (answer, error) {
 	if s.igloos == nil {
 		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "no_cluster", Message: "Iglu has no cluster to make igloos on."}})
 	}
@@ -249,6 +282,10 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 		return *refusal, err
 	}
 	n.Settings = normalised
+	use, data, refusal, err := s.checkData(ctx, n, data)
+	if refusal != nil || err != nil {
+		return *refusal, err
+	}
 	n.MaxIgloos, n.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
 	n.BillingGroup = billingGroup(ents["igloos.cores"])
 	ig, err := s.igloos.Create(ctx, audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)}, n)
@@ -264,8 +301,50 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	if err != nil {
 		return answer{}, err
 	}
+	use.IglooID = ig.ID.String()
+	for _, d := range data {
+		if _, err := s.attach(ctx, use, d.Source, string(d.Mode)); err != nil && !errors.As(err, new(refusedErr)) {
+			return answer{}, err
+		}
+	}
 	body, err := json.Marshal(igloo(ig))
 	return answer{http.StatusAccepted, body}, err
+}
+
+// checkData checks the data sources asked for a new igloo, once each, and
+// returns those to attach once it is made (spec §8.4).
+func (s *Server) checkData(ctx context.Context, n igloos.NewIgloo, data []IglooDataChoice) (dataUse, []IglooDataChoice, *answer, error) {
+	if len(data) == 0 {
+		return dataUse{}, nil, nil, nil
+	}
+	use, err := s.dataUseOf(ctx, n.Owner, "", n.Template, n.Settings)
+	if err != nil {
+		return use, nil, &answer{}, err
+	}
+	var keep []IglooDataChoice
+	var bad []map[string]any
+	for _, d := range data {
+		if slices.ContainsFunc(keep, func(k IglooDataChoice) bool { return k.Source == d.Source }) {
+			continue
+		}
+		_, _, no, err := s.choose(ctx, use, d.Source, string(d.Mode))
+		if err != nil {
+			return use, nil, &answer{}, err
+		}
+		switch {
+		case no == nil:
+			keep = append(keep, d)
+		case n.MovedFrom == "":
+			bad = append(bad, map[string]any{"source": d.Source, "code": no.Code, "unmet": no.Unmet})
+		}
+	}
+	if len(bad) > 0 {
+		a, err := refusedAnswer(refused{status: http.StatusUnprocessableEntity,
+			body:    Error{Error: "data_not_allowed", Message: "Some data sources cannot be attached to this igloo as set up."},
+			details: map[string]any{"sources": bad}})
+		return use, nil, &a, err
+	}
+	return use, keep, nil, nil
 }
 
 // billingGroup is the group whose policy granted the most cores (spec
@@ -304,6 +383,15 @@ func (s *Server) checkSettings(ctx context.Context, owner string, ents map[strin
 		return nil, &answer{}, err
 	}
 	violations = append(violations, wrong...)
+	if len(violations) == 0 {
+		var chosen []string
+		_ = json.Unmarshal(normalised["ai.ai_providers"], &chosen)
+		ai, err := s.aiViolations(ctx, owner, ents, chosen)
+		if err != nil {
+			return nil, &answer{}, err
+		}
+		violations = append(violations, ai...)
+	}
 	if s.igloos != nil && len(violations) == 0 {
 		// A profile is entitled but may still need a registry secret the
 		// owner may not use (spec §12.10); the dialog shows it locked.

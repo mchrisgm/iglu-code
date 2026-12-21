@@ -1,7 +1,7 @@
 #!/bin/sh
 # Creates the Proxmox user, role and API token Iglu uses (spec §12.1, §31).
 # Run it once as root on any node of the cluster:
-#   scripts/create-pve-token.sh [pool] [storage] [bridge]
+#   [IGLU_HA=1] scripts/create-pve-token.sh [pool] [storage] [bridge] [backup storage]
 # It prints the token secret once; put it in Iglu's environment as
 # IGLU_PVE_TOKEN_SECRET and set cluster.pve_token_id to iglu@pve!iglu.
 set -eu
@@ -9,6 +9,7 @@ set -eu
 POOL=${1:-iglu}
 STORAGE=${2:-local-zfs}
 BRIDGE=${3:-vmbr1}
+BACKUP=${4:-}
 ROLE=IgluProvisioner
 PRIVS="VM.Allocate VM.Clone VM.Audit VM.Config.CPU VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollback Datastore.AllocateSpace Datastore.Audit SDN.Use"
 
@@ -21,6 +22,25 @@ pveum user add iglu@pve -comment "Iglu" 2>/dev/null || true
 pveum acl modify "/pool/$POOL" -user iglu@pve -role "$ROLE"
 pveum acl modify "/storage/$STORAGE" -user iglu@pve -role "$ROLE"
 pveum acl modify "/sdn/zones/localnetwork/$BRIDGE" -user iglu@pve -role "$ROLE"
+
+# Igloo backups (spec §15.3): reading and restoring backups needs the backup
+# storage, and Proxmox checks Sys.Modify on "/" alone (not propagated) to manage
+# the cluster's backup jobs.
+if [ -n "$BACKUP" ]; then
+  pveum acl modify "/storage/$BACKUP" -user iglu@pve -role "$ROLE"
+  pveum role add IgluBackupJobs -privs "Sys.Modify" 2>/dev/null || pveum role modify IgluBackupJobs -privs "Sys.Modify"
+  pveum acl modify / -user iglu@pve -role IgluBackupJobs -propagate 0
+fi
+
+# Automatic recovery (spec §15.3, ha.auto_recover): Proxmox checks Sys.Audit
+# on "/" to list HA resources and Sys.Console on "/" to add or remove them.
+# Not propagated, it opens no node's shell, but it lets the token put any
+# guest of the cluster under HA or take it off, so it is granted only when
+# asked for; manual Recover does not need it.
+if [ "${IGLU_HA:-}" = 1 ]; then
+  pveum role add IgluHA -privs "Sys.Audit Sys.Console" 2>/dev/null || pveum role modify IgluHA -privs "Sys.Audit Sys.Console"
+  pveum acl modify / -user iglu@pve -role IgluHA -propagate 0
+fi
 
 # privsep 0: the token has exactly the user's privileges above.
 pveum user token add iglu@pve iglu -privsep 0 -comment "Iglu server"

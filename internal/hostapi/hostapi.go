@@ -34,6 +34,8 @@ type Mount struct {
 	Source   string `json:"source"`
 	FSType   string `json:"fstype"`
 	ReadOnly bool   `json:"read_only"`
+	// Stale says the drive's server did not answer a check in time (§8.5).
+	Stale bool `json:"stale,omitempty"`
 }
 
 // Mounts is the answer to list_mounts.
@@ -71,6 +73,104 @@ type Drive struct {
 	Igloo string `json:"igloo,omitempty"`
 	// Mode is ro or rw.
 	Mode string `json:"mode"`
+	// Sub names a narrower path of the share (§8.1 subpaths) with its own
+	// mount: lower-case letters, digits and hyphens. Empty is the whole share.
+	Sub string `json:"sub,omitempty"`
+}
+
+// DriveMount is where drives appear inside an igloo (spec §8.5).
+const DriveMount = "/mnt/drives"
+
+// Bind is one drive bound into a container at DriveMount/<Name>.
+type Bind struct {
+	Drive
+	// Name is the folder under /mnt/drives: the source slug, then /<sub> for
+	// a subpath.
+	Name string `json:"name"`
+}
+
+// Binds is bind_drives: the drive mount points a container should have.
+// iglu-hostd adds the missing ones and removes the other mount points under
+// /mnt/drives; it leaves every other mount point alone. Proxmox applies them
+// at the container's next start.
+type Binds struct {
+	VMID  int    `json:"vmid"`
+	Binds []Bind `json:"binds"`
+}
+
+// Bound is the answer to bind_drives.
+type Bound struct {
+	Changed bool `json:"changed"`
+}
+
+var bindName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}(/[a-z0-9][a-z0-9-]{0,63})?$`)
+
+// Check says what cannot be used in b, if anything.
+func (b Bind) Check() error {
+	switch {
+	case !bindName.MatchString(b.Name):
+		return errors.New("the name must be the source, or source/subpath, in lower-case letters, digits and hyphens")
+	case strings.Split(b.Name, "/")[0] != b.Source:
+		return errors.New("the name must start with the drive's source")
+	}
+	_, err := b.Path()
+	return err
+}
+
+// Hold is suspend_mount and resume_mount: one drive mount point of a running
+// container, closed outside its hours window and opened again (spec §8.4).
+type Hold struct {
+	VMID int    `json:"vmid"`
+	Name string `json:"name"`
+}
+
+// Check says what cannot be used in h, if anything.
+func (h Hold) Check() error {
+	switch {
+	case h.VMID < 100 || h.VMID > 999999999:
+		return errors.New("the vmid must be a Proxmox container id")
+	case !bindName.MatchString(h.Name):
+		return errors.New("the name must be the source, or source/subpath, in lower-case letters, digits and hyphens")
+	}
+	return nil
+}
+
+// Adopt is adopt_guest: the node's iglu-hostd takes over a container whose
+// node has failed, by moving its configuration in /etc/pve to its own node
+// (spec §15.3; Proxmox's manual recovery for guests on shared storage).
+type Adopt struct {
+	VMID int    `json:"vmid"`
+	From string `json:"from"`
+}
+
+// Check says what cannot be used in a, if anything.
+func (a Adopt) Check() error {
+	switch {
+	case a.VMID < 100 || a.VMID > 999999999:
+		return errors.New("the vmid must be a Proxmox container id")
+	case !nodeName.MatchString(a.From):
+		return errors.New("from must be a Proxmox node name")
+	}
+	return nil
+}
+
+// FlowCount is what the igloo gateway counted from one igloo to one data
+// service port (spec §8.7). The counts only grow, until the gateway forgets
+// a flow idle for three hours and starts it again from zero.
+type FlowCount struct {
+	Igloo       string `json:"igloo_ip"`
+	Target      string `json:"target_ip"`
+	Port        int    `json:"port"`
+	Connections int64  `json:"connections"`
+	BytesUp     int64  `json:"bytes_up"`
+	BytesDown   int64  `json:"bytes_down"`
+}
+
+// FlowCounts is the answer to flow_counts. Gateway is false on a node that
+// does not route igloos (no iglu_gateway counters), which counts nothing.
+type FlowCounts struct {
+	Gateway bool        `json:"gateway"`
+	Flows   []FlowCount `json:"flows"`
 }
 
 // MountRequest is mount_source.
@@ -119,12 +219,46 @@ func (d Drive) Path() (string, error) {
 		return "", errors.New("the source must be lower-case letters, digits and hyphens")
 	case d.Mode != "ro" && d.Mode != "rw":
 		return "", errors.New("the mode must be ro or rw")
+	case d.Sub != "" && !slug.MatchString(d.Sub):
+		return "", errors.New("the subpath name must be lower-case letters, digits and hyphens")
+	}
+	sub := ""
+	if d.Sub != "" {
+		sub = "+" + d.Sub // + is in no slug, so the path splits back
+	}
+	switch {
 	case d.Igloo == "":
-		return DrivesRoot + "/shared/" + d.Source + "/" + d.Mode, nil
+		return DrivesRoot + "/shared/" + d.Source + "/" + d.Mode + sub, nil
 	case !igloo.MatchString(d.Igloo):
 		return "", errors.New("the igloo must be its id")
 	}
-	return DrivesRoot + "/igloo-" + d.Igloo + "/" + d.Source, nil
+	return DrivesRoot + "/igloo-" + d.Igloo + "/" + d.Source + sub, nil
+}
+
+// DriveAt is the drive mounted at path, the reverse of Drive.Path; false
+// for a path that no drive has. A per-igloo path holds no mode, so ro is
+// given, which unmount_source does not mind.
+func DriveAt(path string) (Drive, bool) {
+	rest, ok := strings.CutPrefix(path, DrivesRoot+"/")
+	if !ok {
+		return Drive{}, false
+	}
+	parts := strings.Split(rest, "/")
+	var d Drive
+	switch {
+	case len(parts) == 3 && parts[0] == "shared":
+		d.Source = parts[1]
+		d.Mode, d.Sub, _ = strings.Cut(parts[2], "+")
+	case len(parts) == 2 && strings.HasPrefix(parts[0], "igloo-"):
+		d.Igloo, d.Mode = strings.TrimPrefix(parts[0], "igloo-"), "ro"
+		d.Source, d.Sub, _ = strings.Cut(parts[1], "+")
+	default:
+		return Drive{}, false
+	}
+	if p, err := d.Path(); err != nil || p != path {
+		return Drive{}, false
+	}
+	return d, true
 }
 
 // Error is a refusal from iglu-hostd.
@@ -181,6 +315,37 @@ func (c *Client) Mount(ctx context.Context, m MountRequest) (string, error) {
 // Unmount unmounts a drive; one not mounted is fine.
 func (c *Client) Unmount(ctx context.Context, d Drive) error {
 	return c.call(ctx, "unmount_source", d, nil)
+}
+
+// Bind sets the drive mount points of a container and says whether any changed.
+func (c *Client) Bind(ctx context.Context, b Binds) (bool, error) {
+	var out Bound
+	err := c.call(ctx, "bind_drives", b, &out)
+	return out.Changed, err
+}
+
+// Suspend closes a drive mount point in a running container; one already
+// closed is fine.
+func (c *Client) Suspend(ctx context.Context, h Hold) error {
+	return c.call(ctx, "suspend_mount", h, nil)
+}
+
+// AdoptGuest takes over a container from a failed node (spec §15.3); one
+// already on this node is fine.
+func (c *Client) AdoptGuest(ctx context.Context, a Adopt) error {
+	return c.call(ctx, "adopt_guest", a, nil)
+}
+
+// Resume opens a closed drive mount point again; one that is open is fine.
+func (c *Client) Resume(ctx context.Context, h Hold) error {
+	return c.call(ctx, "resume_mount", h, nil)
+}
+
+// FlowCounts reads the gateway's data traffic counters.
+func (c *Client) FlowCounts(ctx context.Context) (FlowCounts, error) {
+	var out FlowCounts
+	err := c.call(ctx, "flow_counts", struct{}{}, &out)
+	return out, err
 }
 
 // FlushFlows ends established flows from an igloo to a target; none to end

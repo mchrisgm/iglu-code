@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { HeldWay } from '../api/client'
-import { endedMessage, givenTo, groupsRefreshed, hours, inheritedFrom, isActivation, permissionCount, profileNotice, roleActivated } from './profileCopy'
+import { endedMessage, givenTo, groupsRefreshed, hours, inheritedFrom, isActivation, permissionCount, profileNotice, pushNotice, roleActivated } from './profileCopy'
 
 it('says how many other sessions were signed out', () => {
   expect(endedMessage(0)).toBe('No other sessions were signed in.')
@@ -12,6 +12,15 @@ it('says how many other sessions were signed out', () => {
 
 
 const notice = (query: string) => profileNotice(new URLSearchParams(query))
+
+it('says what happened to pushing to Azure DevOps in fixed words', () => {
+  const push = (query: string) => pushNotice(new URLSearchParams(query))
+  expect(push('push_linked=1')).toEqual({ tone: 'ok', text: 'Igloos can now push to Azure DevOps as you.' })
+  expect(push('push_unlinked=1')?.text).toContain('still clone and fetch')
+  expect(push('push_error=other_account')?.text).toContain('different Microsoft account')
+  expect(push('push_error=<b>hi</b>')).toEqual({ tone: 'error', text: 'Allowing pushes didn’t complete. Try again.' })
+  expect(push('linked=github')).toBeUndefined()
+})
 
 it('turns a result code in the address into fixed words', () => {
   expect(notice('linked=github')).toEqual({ tone: 'ok', text: 'GitHub linked. You can sign in with either account.' })

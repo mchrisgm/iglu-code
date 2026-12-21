@@ -12,7 +12,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"go.yaml.in/yaml/v3"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -20,7 +22,9 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/network"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/source"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
 )
@@ -66,7 +70,7 @@ const enrolKey = "a-template-build-enrolment-key-of-enough-length"
 
 // startingIgloo builds one igloo on the mock Proxmox up to starting, from a
 // template registered with enrolKey, and returns the service and its MAC.
-func startingIgloo(t *testing.T) (*igloos.Service, string) {
+func startingIgloo(t *testing.T) (*igloos.Service, string, *pgxpool.Pool) {
 	t.Helper()
 	ctx := context.Background()
 	pool, err := store.Open(ctx, storetest.NewDatabase(t))
@@ -102,7 +106,7 @@ func startingIgloo(t *testing.T) (*igloos.Service, string) {
 	if err := pool.QueryRow(ctx, "SELECT mac::text FROM igloos WHERE id = $1", id).Scan(&mac); err != nil {
 		t.Fatal(err)
 	}
-	return svc, mac
+	return svc, mac, pool
 }
 
 func enrol(h http.Handler, from, body string) *httptest.ResponseRecorder {
@@ -115,7 +119,7 @@ func enrol(h http.Handler, from, body string) *httptest.ResponseRecorder {
 }
 
 func TestAnIglooEnrolsOverTheInternalListener(t *testing.T) {
-	svc, mac := startingIgloo(t)
+	svc, mac, _ := startingIgloo(t)
 	_, h := New(svc)
 	// The agent's own request type, so the two sides cannot drift apart.
 	raw, _ := json.Marshal(agentapi.EnrolRequest{MAC: mac, EnrolKey: enrolKey, TemplateBuildID: "b1", CertSHA256: strings.Repeat("ab", 32)})
@@ -154,8 +158,69 @@ func TestEachIglooAddressIsRateLimited(t *testing.T) {
 	}
 }
 
+type adoRepos struct{}
+
+func (adoRepos) Repo(_ context.Context, _, provider, fullName string) (source.Repo, error) {
+	if provider != source.AzureDevOps || fullName != "firm/proj/models" {
+		return source.Repo{}, source.ErrNoRepo
+	}
+	return source.Repo{Provider: provider, FullName: fullName}, nil
+}
+
+func (adoRepos) Authorization(context.Context, string, string) (string, error) { return "", nil }
+
+func (adoRepos) GitToken(context.Context, string, source.Repo, bool) (source.GitToken, error) {
+	return source.GitToken{Username: "iglu", Password: "entra-token"}, nil
+}
+
+func gitCredential(h http.Handler, token, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost, "/internal/git-credential", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	req.RemoteAddr = "10.77.0.3:40000"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestAnIglooGetsAGitCredentialOverTheInternalListener(t *testing.T) {
+	svc, mac, pool := startingIgloo(t)
+	svc.Repos = adoRepos{}
+	_, h := New(svc)
+	raw, _ := json.Marshal(agentapi.EnrolRequest{MAC: mac, EnrolKey: enrolKey, TemplateBuildID: "b1", CertSHA256: strings.Repeat("ab", 32)})
+	var creds agentapi.Credentials
+	if rec := enrol(h, "10.77.0.3", string(raw)); json.Unmarshal(rec.Body.Bytes(), &creds) != nil {
+		t.Fatalf("enrol: %d %s", rec.Code, rec.Body)
+	}
+	body := `{"protocol":"https","host":"dev.azure.com","path":"firm/proj/_git/models"}`
+
+	if rec := gitCredential(h, "", body); rec.Code != http.StatusBadRequest {
+		t.Errorf("no token: %d %s", rec.Code, rec.Body)
+	}
+	if rec := gitCredential(h, "not-the-token", body); rec.Code != http.StatusUnauthorized {
+		t.Errorf("wrong token: %d %s", rec.Code, rec.Body)
+	}
+	// Enrolled but still configuring.
+	if rec := gitCredential(h, creds.Token, body); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "not_running") {
+		t.Errorf("configuring: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(context.Background(), "UPDATE igloos SET status = 'running'"); err != nil {
+		t.Fatal(err)
+	}
+	rec := gitCredential(h, creds.Token, body)
+	var got GitCredentialAnswer
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil {
+		t.Fatalf("running: %d %s", rec.Code, rec.Body)
+	}
+	if got.Username != "iglu" || got.Password != "entra-token" || time.Until(got.ExpiresAt) > igloos.GitCredentialFor {
+		t.Errorf("answer %+v", got)
+	}
+}
+
 func TestAnEnrolledAgentDownloadsPublishedRuntimes(t *testing.T) {
-	svc, mac := startingIgloo(t)
+	svc, mac, _ := startingIgloo(t)
 	s, h := New(svc)
 	raw, _ := json.Marshal(agentapi.EnrolRequest{MAC: mac, EnrolKey: enrolKey, TemplateBuildID: "b1", CertSHA256: strings.Repeat("ab", 32)})
 	var creds agentapi.Credentials
@@ -200,5 +265,49 @@ func TestAnEnrolledAgentDownloadsPublishedRuntimes(t *testing.T) {
 		if rec := get(c.from, c.token, c.sha); rec.Code != c.want {
 			t.Errorf("%s: %d %s, want %d", c.what, rec.Code, rec.Body, c.want)
 		}
+	}
+}
+
+// owed owes a built-in starter while on is set.
+type owed struct{ on bool }
+
+func (o *owed) OwedStarter(context.Context, string) (projects.Owed, bool, error) {
+	return projects.Owed{ProjectID: "p1", Source: "builtin", Ref: "blank", TemplateID: "blank"}, o.on, nil
+}
+func (o *owed) StarterArchive(_ context.Context, ow projects.Owed) ([]byte, error) {
+	return projects.BuiltinArchive(ow.Ref)
+}
+func (o *owed) SetCommitStep(context.Context, string, string, string) error { return nil }
+
+func TestAnAgentDownloadsTheStarterItsProjectOwes(t *testing.T) {
+	svc, mac, _ := startingIgloo(t)
+	o := &owed{on: true}
+	svc.Starters = o
+	_, h := New(svc)
+	raw, _ := json.Marshal(agentapi.EnrolRequest{MAC: mac, EnrolKey: enrolKey, TemplateBuildID: "b1", CertSHA256: strings.Repeat("ab", 32)})
+	var creds agentapi.Credentials
+	if err := json.Unmarshal(enrol(h, "10.77.0.3", string(raw)).Body.Bytes(), &creds); err != nil {
+		t.Fatal(err)
+	}
+	get := func(from, token string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, "/internal/starter", nil)
+		req.RemoteAddr = from + ":40000"
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := get("10.77.0.3", creds.Token); rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/gzip" || rec.Body.Len() < 100 {
+		t.Errorf("download: %d %q", rec.Code, rec.Header())
+	}
+	if rec := get("10.77.0.4", creds.Token); rec.Code != http.StatusForbidden {
+		t.Errorf("another address: %d", rec.Code)
+	}
+	if rec := get("10.77.0.3", creds.Control); rec.Code != http.StatusForbidden {
+		t.Errorf("the control token: %d", rec.Code)
+	}
+	o.on = false
+	if rec := get("10.77.0.3", creds.Token); rec.Code != http.StatusNotFound {
+		t.Errorf("nothing owed: %d", rec.Code)
 	}
 }

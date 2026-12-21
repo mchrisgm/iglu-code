@@ -35,6 +35,11 @@ igloos use an SDN VNet instead of a plain bridge, grant the role on
 `/sdn/zones/<zone>/<vnet>` instead. Iglu reads the cluster's resource list, which every
 token may read, and follows only the tasks it started itself.
 
+For [igloo backups](backups.md), pass the backup storage as a fourth argument
+(`scripts/create-pve-token.sh iglu local-zfs vmbr1 pbs`). The role is then also granted
+on `/storage/<backup storage>`, and a second role, `IgluBackupJobs`, gives `Sys.Modify` on
+`/` without propagation: Proxmox checks exactly that to change the cluster's backup jobs.
+
 Proxmox lets only `root@pam` set bind mounts, which a token cannot do, so drive mounts
 (§8.5) are set by `iglu-hostd` on the node, not through this token.
 

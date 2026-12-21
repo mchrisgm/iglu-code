@@ -204,6 +204,8 @@ type Template struct {
 	Manifest *Manifest
 	// SBOM is CycloneDX JSON. Without one, a manifest gives a derived SBOM.
 	SBOM []byte
+	// NodeLabels are the labels a node needs to run its igloos (spec §15.3).
+	NodeLabels []string
 }
 
 // RegisterTemplate stores a template version and the hash of its enrolment
@@ -217,6 +219,14 @@ func RegisterTemplate(ctx context.Context, pool *pgxpool.Pool, t Template, enrol
 	apps := []string{"vscode"} // what every build before manifests listed apps shipped
 	if t.Manifest != nil && t.Manifest.Apps != nil {
 		apps = t.Manifest.Apps
+	}
+	if len(t.NodeLabels) > 20 {
+		return errors.New("a template needs at most 20 node labels")
+	}
+	for _, l := range t.NodeLabels {
+		if !nodeLabel.MatchString(l) {
+			return fmt.Errorf("node label %q: use lowercase letters, digits and dashes, up to 32 characters", l)
+		}
 	}
 	if t.SBOM != nil && t.Manifest == nil {
 		return errors.New("an SBOM needs the manifest of the same build")
@@ -243,6 +253,7 @@ func RegisterTemplate(ctx context.Context, pool *pgxpool.Pool, t Template, enrol
 		ID: t.ID, Version: t.Version, Name: t.Name, Description: t.Description, Flavour: t.Flavour,
 		Vmid: int32(t.VMID), BuildID: t.BuildID, EnrolKeyHash: keyHash(enrolKey), AgentVersion: t.AgentVersion, //nolint:gosec // checked by the table's range
 		PackageManifestJson: manifest, SbomRef: sbomRef, SbomJson: t.SBOM, Apps: apps,
+		NodeLabels: append([]string{}, t.NodeLabels...),
 	})
 }
 

@@ -73,6 +73,10 @@ type Profile struct {
 	Login       string
 	DisplayName string
 	Email       string // may be empty
+	// VerifiedEmails are the addresses the provider says the person has
+	// verified (GitHub only; may be empty). Only invitations use them, and
+	// only when an admin allows it (spec §4.2).
+	VerifiedEmails []string
 	// RefreshToken lets Iglu ask the provider for fresh tokens later. It is
 	// a credential: stored sealed, never logged. Empty when the provider
 	// issued none.
@@ -191,6 +195,11 @@ type Service struct {
 	Limits func(ctx context.Context, userID string, provider Provider) (lifetime, idle time.Duration, err error)
 	now    func() time.Time
 
+	// Claim, when set, runs in the transaction that creates a new user, so
+	// an invitation made before their first sign-in becomes theirs at once
+	// or not at all (spec §4.2).
+	Claim func(ctx context.Context, tx pgx.Tx, userID string, p Profile) error
+
 	// access holds the newest access token of each account, by user and
 	// provider, in memory only.
 	accessMu sync.Mutex
@@ -237,6 +246,9 @@ func (s *Service) SignIn(ctx context.Context, p Profile, c Client) (string, erro
 			err = q.CreateIdentity(ctx, store.CreateIdentityParams{
 				Provider: string(p.Provider), Subject: p.Subject, UserID: userID, Login: p.Login, LinkedAt: timestamp(now),
 			})
+		}
+		if err == nil && s.Claim != nil {
+			err = s.Claim(ctx, tx, userID.String(), p)
 		}
 	case err != nil:
 	default:

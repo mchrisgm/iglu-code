@@ -19,6 +19,7 @@ delivery are not part of Iglu.
 | `igloo.admission` | The igloo's owner | A create, start or resume waited longer than `capacity.queue_timeout_minutes` for capacity and was given up, with why (warning) |
 | `igloo.finish_asked` | The igloo's owner | An owner of the igloo's team asks them to finish their work, with a note (info) |
 | `igloo.workspace_logs` | The igloo's owner | An administrator opens a session on the logs inside their igloo, with who, which service and the reason (warning, critical so it cannot be muted). Not sent for a security investigation |
+| `igloo.host_maintenance` | The owner of each running igloo on a node being drained | Their igloo will stop, move to another server and start again, in about 10 minutes or at once for an urgent drain (warning, critical so it cannot be muted) |
 | `igloo.emergency_stop` | Each owner of an igloo an emergency stop reaches | An emergency stop is saving and stopping, stopping, or cutting off their igloos (warning, critical so it cannot be muted). Names no reason |
 | `alert.group_quota` | The group's owners | A group has used 90% or more of one of its pooled limits for the last hour; once a day for each limit (warning) |
 | `alert.barrier_attempts` | `barriers.manage` holders other than the person stopped | Someone was stopped by information barriers a fourth time in a day (warning) |
@@ -31,6 +32,7 @@ delivery are not part of Iglu.
 | `change_request.decided` | The change's author | Their change is approved, rejected (warning), goes stale (warning) or expires (warning) |
 | `access_review.due` | Everyone with undecided items in an open access review: their own reviewer, or for items left to a permission, everyone holding it for the whole organisation | 7, 3 and 1 day before the review's due date (one reminder for each that is still ahead when the review starts) |
 | `alert.change_approval` | Everyone whose role gives `changes.approve` for the whole organisation; for too few approvers, everyone whose role gives `roles.assign` | Once a day while an emergency change has waited more than a day for review, and once a day while fewer than two people can approve after bootstrap mode |
+| `alert.drive_unavailable` | The source's owners | Once per outage, when a network drive's mount on a node has not answered for 10 minutes (spec §8.5) |
 | `alert.break_glass` | Everyone whose role gives `roles.manage` | The [break-glass account](break-glass.md) is switched on, or someone signs in with it |
 | `igloo.update_available` | The igloo's owner | A [current template version](templates.md#what-owners-see) built after the igloo's exists; once per version, from the reconcile loop (info) |
 | `igloo.patched` | The igloo's owner | "Patch now" finished: the packages that changed (info), or why the upgrade failed (warning) |

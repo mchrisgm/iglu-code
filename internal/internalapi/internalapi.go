@@ -6,6 +6,7 @@ package internalapi
 //go:generate go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0 -config oapi-codegen.yaml ../../api/openapi.yaml
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/api"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 )
 
@@ -93,6 +95,31 @@ func (s *Server) EnrolIgloo(ctx context.Context, req EnrolIglooRequestObject) (E
 	return EnrolIgloo200JSONResponse{Token: creds.Token, ControlToken: creds.Control}, nil
 }
 
+// GitCredential implements StrictServerInterface: the credential broker
+// (spec §10). The token is never logged; refusals say why in words the
+// helper shows git's user.
+func (s *Server) GitCredential(ctx context.Context, req GitCredentialRequestObject) (GitCredentialResponseObject, error) {
+	token, ok := strings.CutPrefix(req.Params.Authorization, "Bearer ")
+	if !ok || token == "" || req.Body == nil || s.igloos == nil {
+		return GitCredential401JSONResponse{Error: "unauthorized", Message: "Send the igloo's token."}, nil
+	}
+	got, err := s.igloos.GitCredential(ctx, igloos.GitRequest{
+		Source: api.ClientIP(ctx), Token: token, Protocol: req.Body.Protocol, Host: req.Body.Host, Path: req.Body.Path,
+	})
+	var refused *igloos.Refusal
+	switch {
+	case errors.Is(err, igloos.ErrNoIgloo):
+		return GitCredential401JSONResponse{Error: "unauthorized", Message: "No igloo has this token at this address."}, nil
+	case errors.As(err, &refused) && refused.Code == "rate_limited":
+		return GitCredential429JSONResponse{Error: refused.Code, Message: refused.Message}, nil
+	case errors.As(err, &refused):
+		return GitCredential403JSONResponse{Error: refused.Code, Message: refused.Message}, nil
+	case err != nil:
+		return nil, err
+	}
+	return GitCredential200JSONResponse{Username: got.Username, Password: got.Password, ExpiresAt: got.Expires}, nil
+}
+
 // GetRuntimeArtifact implements StrictServerInterface: an enrolled agent
 // downloads a runtime artifact from the store (spec §12.22).
 func (s *Server) GetRuntimeArtifact(ctx context.Context, req GetRuntimeArtifactRequestObject) (GetRuntimeArtifactResponseObject, error) {
@@ -131,4 +158,68 @@ func (s *Server) GetRuntimeArtifact(ctx context.Context, req GetRuntimeArtifactR
 	}
 	slog.InfoContext(ctx, "runtime downloaded", "event", "runtime.download", "igloo_id", igloo, "sha256", req.Sha256)
 	return GetRuntimeArtifact200ApplicationoctetStreamResponse{Body: f, ContentLength: info.Size()}, nil
+}
+
+// IssueDataCredential implements StrictServerInterface: the data broker
+// (spec §8.6), for the agent on behalf of the igloo's iglu-data helpers.
+func (s *Server) IssueDataCredential(ctx context.Context, req IssueDataCredentialRequestObject) (IssueDataCredentialResponseObject, error) {
+	token, _ := ctx.Value(bearerKey{}).(string)
+	refused := IssueDataCredential403JSONResponse{Error: "refused", Message: "Refused."}
+	if s.igloos == nil || req.Body == nil {
+		return refused, nil
+	}
+	igloo, err := s.igloos.AgentAt(ctx, api.ClientIP(ctx), token)
+	if err != nil {
+		return nil, err
+	}
+	if igloo == "" {
+		slog.WarnContext(ctx, "data credential refused to an unknown caller", "event", "data.credential_refused", "source", api.ClientIP(ctx).String())
+		return refused, nil
+	}
+	got, err := s.igloos.DataCredential(ctx, igloo, req.Body.Source, req.Body.Purpose)
+	var p *datasources.Problem
+	if errors.As(err, &p) {
+		switch p.Code {
+		case "rate_limited":
+			return IssueDataCredential429JSONResponse{Error: p.Code, Message: p.Message}, nil
+		case "invalid":
+			return IssueDataCredential400JSONResponse{ErrorJSONResponse{Error: p.Code, Message: p.Message}}, nil
+		}
+		return IssueDataCredential403JSONResponse{Error: p.Code, Message: p.Message}, nil
+	}
+	if errors.Is(err, igloos.ErrNotFound) {
+		return refused, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	opt := func(v string) *string {
+		if v == "" {
+			return nil
+		}
+		return &v
+	}
+	return IssueDataCredential200JSONResponse{Source: got.Source, Type: DataSourceType(got.Type), Mode: DataCredentialIssueMode(got.Mode),
+		AuthMode: DataAuthMode(got.AuthMode), Username: opt(got.Username), Password: opt(got.Password), Token: opt(got.Token),
+		AccessKeyId: opt(got.AccessKeyID), SecretAccessKey: opt(got.SecretKey), SessionToken: opt(got.SessionToken), ExpiresAt: got.Expires}, nil
+}
+
+// GetStarter implements StrictServerInterface: an igloo's agent downloads
+// the starter its project's initial commit needs (spec §10.1).
+func (s *Server) GetStarter(ctx context.Context, _ GetStarterRequestObject) (GetStarterResponseObject, error) {
+	token, _ := ctx.Value(bearerKey{}).(string)
+	if s.igloos == nil {
+		return GetStarter403JSONResponse{ErrorJSONResponse{Error: "refused", Message: "Refused."}}, nil
+	}
+	archive, err := s.igloos.Starter(ctx, api.ClientIP(ctx), token)
+	switch {
+	case errors.Is(err, igloos.ErrNoIgloo):
+		slog.WarnContext(ctx, "starter download refused", "event", "project.starter_refused", "source", api.ClientIP(ctx).String())
+		return GetStarter403JSONResponse{ErrorJSONResponse{Error: "refused", Message: "Refused."}}, nil
+	case errors.Is(err, igloos.ErrNoStarter):
+		return GetStarter404JSONResponse{Error: "not_found", Message: "This igloo's project owes no initial commit."}, nil
+	case err != nil:
+		return nil, err
+	}
+	return GetStarter200ApplicationgzipResponse{Body: bytes.NewReader(archive), ContentLength: int64(len(archive))}, nil
 }

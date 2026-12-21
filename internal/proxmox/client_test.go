@@ -2,11 +2,13 @@ package proxmox
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -156,6 +158,33 @@ func TestWritesAreFormEncoded(t *testing.T) {
 	}
 }
 
+func TestMigrateMovesAContainer(t *testing.T) {
+	var form url.Values
+	var path string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		_ = r.ParseForm()
+		form = r.PostForm
+		_, _ = io.WriteString(w, `{"data":"UPID:pve1:0000ABCD:00000001:65000000:vzmigrate:20001:iglu@pve!api:"}`)
+	})
+	if _, err := c.Migrate(context.Background(), MigrateRequest{Node: "pve1", VMID: 20001, Target: "pve2"}); err != nil {
+		t.Fatal(err)
+	}
+	if path != "/api2/json/nodes/pve1/lxc/20001/migrate" || form.Get("target") != "pve2" || form.Has("restart") {
+		t.Errorf("%s %v", path, form)
+	}
+}
+
+func TestFlagsReadZeroOneAndBooleans(t *testing.T) {
+	var got []Resource
+	if err := json.Unmarshal([]byte(`[{"shared":1,"template":0},{"shared":true},{"shared":false,"template":1}]`), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got[0].Shared || got[0].Template || !got[1].Shared || got[2].Shared || !got[2].Template {
+		t.Errorf("%+v", got)
+	}
+}
+
 func TestStopOverrulesAShutdown(t *testing.T) {
 	var form url.Values
 	var path string
@@ -272,6 +301,40 @@ func TestFirewallRulesRoundTrip(t *testing.T) {
 	}
 	if err := c.DeleteFirewallRule(ctx, "pve1", 20001, 3); err != nil || deleted != "/api2/json/nodes/pve1/lxc/20001/firewall/rules/3" {
 		t.Errorf("deleted %q, %v", deleted, err)
+	}
+}
+
+func TestIPSetEntriesRoundTrip(t *testing.T) {
+	var posted url.Values
+	var paths []string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.Method+" "+r.URL.EscapedPath())
+		switch r.Method {
+		case http.MethodGet:
+			_, _ = io.WriteString(w, `{"data":[{"cidr":"10.20.1.5","comment":"iglu:data","nomatch":0}]}`)
+		case http.MethodPost:
+			_ = r.ParseForm()
+			posted = r.PostForm
+			_, _ = io.WriteString(w, `{"data":null}`)
+		default:
+			_, _ = io.WriteString(w, `{"data":null}`)
+		}
+	})
+	ctx := context.Background()
+	got, err := c.IPSet(ctx, "iglu_services")
+	if err != nil || len(got) != 1 || got[0] != (IPSetEntry{CIDR: "10.20.1.5", Comment: "iglu:data"}) {
+		t.Fatalf("entries = %+v, %v", got, err)
+	}
+	if err := c.AddToIPSet(ctx, "iglu_services", IPSetEntry{CIDR: "10.20.1.6", Comment: "iglu:data"}); err != nil || posted.Get("cidr") != "10.20.1.6" || posted.Get("comment") != "iglu:data" {
+		t.Errorf("posted %v, %v", posted, err)
+	}
+	if err := c.DeleteFromIPSet(ctx, "iglu_services", "10.20.1.5"); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"GET /api2/json/cluster/firewall/ipset/iglu_services", "POST /api2/json/cluster/firewall/ipset/iglu_services",
+		"DELETE /api2/json/cluster/firewall/ipset/iglu_services/10.20.1.5"}
+	if !slices.Equal(paths, want) {
+		t.Errorf("paths %q", paths)
 	}
 }
 

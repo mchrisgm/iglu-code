@@ -109,7 +109,8 @@ func TestIdPGivesMicrosoftAccountsAPlaceInTheFirm(t *testing.T) {
 		}
 	}
 	bob, _ := IdP(identity.Microsoft).Exchange(context.Background(), "bob", "")
-	if want := (identity.Directory{Department: "Research", JobTitle: "Analyst", CostCentre: "CC-100", ManagerSubject: "mock-oid-maya"}); *bob.Directory != want {
+	if want := (identity.Directory{Department: "Research", JobTitle: "Analyst", CostCentre: "CC-100", ManagerSubject: "mock-oid-maya",
+		UserType: "Member", PrincipalName: "bob@firm.example", Mail: "bob@firm.example"}); *bob.Directory != want {
 		t.Errorf("bob: directory = %+v, want %+v", *bob.Directory, want)
 	}
 	// Dave shows the fallback to the default cost centre (spec §14).
@@ -182,5 +183,15 @@ func TestTheMockPickerCountsAsAuthenticatingNow(t *testing.T) {
 	}
 	if got.AuthenticatedAt.Before(before) || got.AuthenticatedAt.After(time.Now()) {
 		t.Errorf("AuthenticatedAt = %v, want now", got.AuthenticatedAt)
+	}
+}
+
+func TestIdPRedeemsMicrosoftTokensForAResource(t *testing.T) {
+	got, err := IdP(identity.Microsoft).ResourceToken(context.Background(), "mock-refresh-maya", "https://database.windows.net/.default")
+	if err != nil || got.AccessToken != "mock-entra-maya-for-https://database.windows.net/.default" || time.Until(got.AccessExpiry) < 50*time.Minute {
+		t.Errorf("ResourceToken = %+v, %v", got, err)
+	}
+	if _, err := IdP(identity.GitHub).ResourceToken(context.Background(), "mock-refresh-maya", "x"); err == nil {
+		t.Error("GitHub redeemed a Microsoft resource token")
 	}
 }

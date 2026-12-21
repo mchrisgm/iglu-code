@@ -75,6 +75,9 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `IGLU_BASE_URL` | none (required, except in mock mode) | The address people open Iglu at, such as `https://iglu.firm.example`: scheme and host only. It must be HTTPS. Sign-in providers send people back to addresses under it. |
 | `IGLU_ENTRA_CLIENT_SECRET` | none | The client secret of Iglu's Microsoft Entra app registration. See [Sign in with Microsoft](docs/admin/sign-in-microsoft.md). |
 | `IGLU_GITHUB_CLIENT_SECRET` | none | The client secret of the firm's GitHub App. See [Sign in with GitHub](docs/admin/sign-in-github.md). Your GitHub organisation should require two-factor authentication and SAML single sign-on. |
+| `IGLU_HOSTD_NODES` | none | Each Proxmox node's `iglu-hostd`: `node=management IP` pairs separated by commas, such as `pve1=10.0.10.11,pve2=10.0.10.12`. Needed for network drives and for ending open data connections. See [iglu-hostd](docs/admin/iglu-hostd.md#connecting-iglu). |
+| `IGLU_HOSTD_CA`, `IGLU_HOSTD_CERT`, `IGLU_HOSTD_KEY` | none | Paths to `ca.crt`, `iglu.crt` and `iglu.key` from `scripts/install-hostd.sh`; required with `IGLU_HOSTD_NODES`. |
+| `IGLU_DATA_AWS_ACCESS_KEY_ID`, `IGLU_DATA_AWS_SECRET_ACCESS_KEY` | none | Iglu's own AWS (or S3-compatible) key, used to assume the role of an `s3` data source that names `role_arn` and no service account. See [Data sources](docs/admin/data-sources.md#credentials-for-igloos). |
 | `IGLU_PVE_TOKEN_SECRET` | none | The secret of the Proxmox API token named in `cluster.pve_token_id`. Needed once `cluster.pve_url` is set. See [Proxmox](docs/admin/proxmox.md). |
 | `IGLU_FORENSIC_EXPORT_PATH` | none (mock mode: a folder in the temporary directory) | Where forensic bundles of quarantined igloos are written on the Iglu host. Put it on an encrypted volume. Unset, exports are refused. See [Operations](docs/admin/operations.md#quarantine). |
 | `IGLU_DOWNLOAD_STAGING_PATH` | none (mock mode: a folder in the temporary directory) | The download staging store: files a person asked to download wait here for approval (spec §16.2). Put it on an encrypted volume. Unset, download requests are refused. See [Download approval](docs/admin/downloads.md). |
@@ -91,7 +94,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `MIN_ADMINS` | `2` | Seeds `admins.min_admins` at the first start: how many people must hold the admin role at all times. See [Roles and admins](docs/admin/roles.md). |
 | `IGLU_BOOTSTRAP_ADMIN_UPNS` | none | Emergency admin list: comma-separated Microsoft sign-in names (UPNs) that hold the `admin` role whatever roles are stored. For first setup and for getting back in; Iglu logs a warning at every use. Remove it afterwards. See [Roles and admins](docs/admin/roles.md). |
 | `AUDIT_LOG_FILE` | none | An absolute path, such as `/var/log/iglu/audit.jsonl`, that receives a copy of every audit event as one JSON line, for a SIEM to pick up. Lines carry user IDs, not names or addresses. Each day the file is renamed with its date (`audit-2026-12-18.jsonl`). Give each Iglu instance its own path. See [Audit log](docs/admin/audit.md). |
-| `AUDIT_RETENTION_DAYS` | `2555` (about 7 years) | How long audit events are kept, in days, at least 30. Older events are archived and then removed each night, but only when `AUDIT_ARCHIVE_DIR` is set. |
+| `AUDIT_RETENTION_DAYS` | `2555` (about 7 years) | Seeds `privacy.retention_audit_days` at the first start: how long audit events are kept, in days, at least 30. Older events are archived and then removed by the nightly privacy purge, but only when `AUDIT_ARCHIVE_DIR` is set. See [Privacy and records](docs/admin/privacy.md). |
 | `EGRESS_MBPS_PER_IGLOO` | `50` | Bandwidth through the egress proxy per igloo, in megabits per second, shared by all its connections in both directions. |
 | `EGRESS_MAX_CONNECTIONS_PER_IGLOO` | `200` | Open connections through the egress proxy per igloo. Past it, new ones are refused as `too_many_connections`. |
 | `AZURE_KEYVAULT_URL` | none | The Azure Key Vault Iglu reads secrets from, such as `https://firm-iglu.vault.azure.net`. Iglu signs in to it with `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and either `AZURE_CLIENT_SECRET` or `AZURE_CLIENT_CERTIFICATE_PATH` (with `AZURE_CLIENT_CERTIFICATE_PASSWORD` if the file has one); with neither, it uses the machine's managed identity (a user-assigned one when `AZURE_CLIENT_ID` is set). Unset, igloos get no catalogue secrets. See [Secrets](docs/admin/secrets.md). |
@@ -174,9 +177,11 @@ Recorded in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 **Azure DevOps scope.** Iglu reads Azure DevOps as the signed-in person with the
 delegated scope `499b84ac-1321-427f-aa17-267ca6975798/vso.code` (Code, read), the scope
-Microsoft documents for listing repositories and branches and for cloning. The write
-scope `vso.code_write` will be asked for only when pushing from igloos (`git_push`)
-arrives with the credential broker (D-132).
+Microsoft documents for listing repositories and branches and for cloning. Pushing from
+igloos uses `vso.code_write` through a second app registration, the push app
+(`identity.entra_push_client_id`), which only people allowed to push link. Microsoft
+puts every scope a person consented to into each token for a resource, so asking the
+sign-in app for write would make everyone's tokens writable (D-132, D-169).
 
 ## Hard and advisory controls
 
@@ -329,6 +334,13 @@ and the check that proves an igloo cannot reach an internal address it was not g
   a code host or a package registry, can be used to send data the firm did not mean to
   share. Keep allowlists short, and use the audit log and the per-minute traffic
   counts to look for unusual use.
+
+## Patching Proxmox nodes
+
+Patch one node at a time: drain it in Admin → Cluster, run `scripts/patch-node.sh` on it
+once it is in maintenance, then return it to service. Running igloos get 10 minutes'
+notice and restart on another node. The full runbook is in
+[docs/admin/cluster.md](docs/admin/cluster.md#kernel-patching-runbook).
 
 ## Not implemented
 

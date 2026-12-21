@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AccessRequest, Me, SettingDefinition } from '../api/client'
-import { daysWords, decidesRequests, isDecision, locked, requestState } from './accessView'
+import { daysWords, decidesRequests, isDecision, locked, requestState, seesRequests } from './accessView'
 
 const def = (type: SettingDefinition['type'], more: Partial<SettingDefinition> = {}) => ({ key: 'k', label: 'K', type, ...more }) as SettingDefinition
 
@@ -48,6 +48,10 @@ describe('decidesRequests', () => {
     expect(decidesRequests(me({ owns_groups: true }))).toBe(true)
     expect(decidesRequests(me({ permissions: ['access_requests.decide'] }))).toBe(true)
     expect(decidesRequests(me({ permissions: ['users.read'] }))).toBe(false)
+  })
+  it('opens the Requests page to anyone with a data request open', () => {
+    expect(seesRequests(me({ data_requests: 0 }))).toBe(false)
+    expect(seesRequests(me({ data_requests: 1 }))).toBe(true)
   })
 })
 

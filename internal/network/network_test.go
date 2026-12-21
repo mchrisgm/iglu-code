@@ -177,9 +177,9 @@ func TestApplyMakesTheFirewallExactlyTheBaseline(t *testing.T) {
 	stale.Dport = "9999"
 	_ = fake.AddFirewallRule(ctx, proxmox.FakeNode, 20001, stale)
 
-	changed, err := Apply(ctx, fake, proxmox.FakeNode, 20001, want)
-	if err != nil || !changed {
-		t.Fatalf("Apply = %v, %v", changed, err)
+	done, err := Apply(ctx, fake, proxmox.FakeNode, 20001, want)
+	if err != nil || len(done.Dropped) != 2 || len(done.Added) != len(want) {
+		t.Fatalf("Apply = %+v, %v", done, err)
 	}
 	c, _ := fake.Container(20001)
 	if len(c.Rules) != len(want) {
@@ -202,7 +202,26 @@ func TestApplyMakesTheFirewallExactlyTheBaseline(t *testing.T) {
 			t.Errorf("option %s = %q", k, c.Firewall.Get(k))
 		}
 	}
-	if changed, err := Apply(ctx, fake, proxmox.FakeNode, 20001, want); err != nil || changed {
-		t.Errorf("second Apply = %v, %v", changed, err)
+	if done, err := Apply(ctx, fake, proxmox.FakeNode, 20001, want); err != nil || done.Changed() {
+		t.Errorf("second Apply = %+v, %v", done, err)
+	}
+}
+
+func TestDataRulesAreMarkedAsData(t *testing.T) {
+	id := pgtype.UUID{Bytes: [16]byte{7}, Valid: true}
+	rules := Data(id, "trades-uat", []netip.AddrPort{netip.MustParseAddrPort("10.20.1.5:1433"), netip.MustParseAddrPort("10.20.1.6:1433")})
+	if len(rules) != 2 || rules[0].Dest != "10.20.1.5" || rules[0].Dport != "1433" || rules[0].Type != "out" || rules[0].Proto != "tcp" {
+		t.Fatalf("rules = %+v", rules)
+	}
+	if !IsData(rules[0]) || rules[0].Comment != "iglu:"+id.String()+":data-trades-uat" {
+		t.Errorf("comment = %q", rules[0].Comment)
+	}
+	for _, r := range Baseline(config("10.77.0.0/22"), id) {
+		if IsData(r) {
+			t.Errorf("%q is not a data rule", r.Comment)
+		}
+	}
+	if IsData(proxmox.Rule{Comment: "data-by-hand"}) {
+		t.Error("a hand-made rule is not Iglu's")
 	}
 }

@@ -57,6 +57,7 @@ const actions: Record<string, string> = {
   clone: 'Clone',
   delete: 'Delete',
   'runtime.upgrade': 'Language upgrade',
+  move_off: 'Move to another server',
 }
 const actionText = (name = '') => actions[name] ?? name
 
@@ -85,6 +86,10 @@ export function eventText(e: TimelineEvent): string {
       return `Couldn’t clone ${e.repo ?? 'a repository'}${why}`
     case 'recovery.error':
       return `Recovery after a restart of Iglu went wrong${why}`
+    case 'placement':
+      return `Placed on ${e.what ?? 'a node'}`
+    case 'moved':
+      return `Moved from ${e.what ?? 'one node to another'}`
     default:
       return `${actionText(e.kind.slice('action.'.length))} asked for${by}`
   }

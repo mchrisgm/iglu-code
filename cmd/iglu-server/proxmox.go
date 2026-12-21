@@ -194,6 +194,8 @@ func connectProxmox(ctx context.Context, mock bool, secret string, read func(key
 	if mock {
 		fake := proxmox.NewFake(mockTemplate)
 		fake.Delay = 300 * time.Millisecond
+		fake.ShareStorage()                // as Ceph would be, so placement can use either node
+		fake.AddNode("pve-mock-2", 16, 64) // a cluster for Admin → Cluster (spec §15.3)
 		return fake, nil
 	}
 	if cfg.URL == "" {

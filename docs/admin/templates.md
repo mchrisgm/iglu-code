@@ -33,7 +33,7 @@ IGLU_URL=https://<network.iglu_internal_ip>:8788 AGENT=bin/iglu-agent CA=iglu-in
 `CA` comes from `iglu-admin internal-ca` on the Iglu host. Optional variables: `VMID`
 (default: the next free id), `STORAGE` (`local-lvm`), `BRIDGE` (`vmbr0`; the build
 downloads packages through it, with DHCP), `OSTEMPLATE`, `TEMPLATE_ID` (default: the
-flavour), `OUT` (`/root/iglu-templates`) and `CLIENTS` (`bin/clients`). The version defaults to the year, month and
+flavour), `OUT` (`/root/iglu-templates`), `CLIENTS` (`bin/clients`) and `DATA_HELPER` (the `iglu-data` binary, default beside `AGENT`; `make build` puts both in `bin/`). The version defaults to the year, month and
 build number, such as `2026.12.1`; give a second argument to choose it.
 
 The script creates an unprivileged container, runs `deploy/template/provision.sh` in
@@ -42,6 +42,10 @@ the machine ID, turns the container into a template and adds it to
 `/etc/iglu/templates.list` for the nightly rescan. It prints the vmid, the build ID, the
 enrolment key and the `iglu-admin template register` command to run on the Iglu host
 with the manifest folder. The key is printed once and not kept on the node.
+
+A template whose igloos need particular hardware names the node labels they need with
+`--node-labels`, such as `--node-labels gpu`. Placement then puts them only on nodes an
+admin has given those labels in Admin → [Cluster](cluster.md#placement).
 
 Downloads are pinned to a version and SHA-256 at the top of `provision.sh`: code-server,
 gitleaks, mise, uv, ttyd, RStudio Server and the Oracle Instant Client. Debian and Microsoft packages are

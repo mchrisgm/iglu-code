@@ -1,0 +1,5 @@
+version: 1
+template: python-data
+setup:
+  - name: Install dependencies
+    run: ["uv", "sync"]

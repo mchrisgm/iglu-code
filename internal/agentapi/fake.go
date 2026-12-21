@@ -25,6 +25,9 @@ type Fake struct {
 // ApplyConfig implements the agent's POST /apply-config.
 func (f Fake) ApplyConfig(context.Context, Config) (Applied, error) { return Applied{}, nil }
 
+// ApplyData implements the agent's POST /apply-data.
+func (f Fake) ApplyData(context.Context, Data) error { return nil }
+
 // Rotate implements the agent's POST /rotate.
 func (f Fake) Rotate(context.Context, Credentials) error { return nil }
 
@@ -59,6 +62,9 @@ func (f Fake) ApplySecrets(context.Context, Secrets) error { return nil }
 func (f Fake) Clone(_ context.Context, req CloneRequest) (Cloned, error) {
 	return Cloned{Dir: req.Dir}, nil
 }
+
+// InitRepo implements the agent's POST /init-repo: it writes nothing.
+func (f Fake) InitRepo(context.Context, InitRepoRequest) error { return nil }
 
 // DiskUsage implements the agent's GET /disk-usage with a made-up work
 // folder (spec §30).

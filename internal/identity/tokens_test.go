@@ -105,11 +105,18 @@ func TestResealMovesStoredTokensToTheNewestKey(t *testing.T) {
 	f.signIn(t, withToken(alice, "refresh-one"))
 	bob := Profile{Provider: GitHub, Subject: "1002", Login: "bob", DisplayName: "Bob Brown"}
 	f.signIn(t, bob) // no token: nothing to seal again
+	session, err := f.Session(context.Background(), f.signIn(t, withToken(alice, "refresh-one")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.LinkPush(context.Background(), session.UserID, alice.Subject, "push-refresh"); err != nil {
+		t.Fatal(err)
+	}
 
 	f.keys = testKeys(t, "new", "old")
 	done, failed, err := f.Reseal(context.Background())
-	if err != nil || done != 1 || failed != 0 {
-		t.Fatalf("Reseal = %d, %d, %v; want 1, 0, nil", done, failed, err)
+	if err != nil || done != 2 || failed != 0 {
+		t.Fatalf("Reseal = %d, %d, %v; want 2 (the sign-in and push tokens), 0, nil", done, failed, err)
 	}
 	if f.keys.Stale(f.sealedToken(t, alice)) {
 		t.Fatal("the token is still sealed with the old key")
@@ -118,6 +125,10 @@ func TestResealMovesStoredTokensToTheNewestKey(t *testing.T) {
 	f.keys = testKeys(t, "new")
 	if got := f.storedToken(t, alice); got != "refresh-one" {
 		t.Fatalf("token after rotation = %q, want refresh-one", got)
+	}
+	app := &pushApp{}
+	if _, err := f.PushToken(context.Background(), app, session.UserID); err != nil || app.asked != "push-refresh" {
+		t.Fatalf("push token after rotation: %v, asked with %q", err, app.asked)
 	}
 	if done, failed, err := f.Reseal(context.Background()); err != nil || done != 0 || failed != 0 {
 		t.Fatalf("a second Reseal = %d, %d, %v; want 0, 0, nil", done, failed, err)

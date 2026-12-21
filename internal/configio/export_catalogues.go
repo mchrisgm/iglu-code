@@ -2,12 +2,15 @@ package configio
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -62,6 +65,17 @@ type dlpPatternFile struct {
 	Regex       string `json:"regex" yaml:"regex"`
 }
 
+type aiProviderFile struct {
+	ID            string   `json:"id" yaml:"id"`
+	Name          string   `json:"name" yaml:"name"`
+	Description   string   `json:"description,omitempty" yaml:"description,omitempty"`
+	EgressDomains []string `json:"egress_domains" yaml:"egress_domains"`
+	ExtensionIDs  []string `json:"extension_ids,omitempty" yaml:"extension_ids,omitempty"`
+	ViaGateway    bool     `json:"via_gateway" yaml:"via_gateway"`
+	DataTermsURL  string   `json:"data_terms_url,omitempty" yaml:"data_terms_url,omitempty"`
+	Enabled       bool     `json:"enabled" yaml:"enabled"`
+}
+
 type caBundleFile struct {
 	ID    string `json:"id" yaml:"id"`
 	Name  string `json:"name" yaml:"name"`
@@ -78,6 +92,58 @@ type secretFile struct {
 	EnvVar         string `json:"env_var" yaml:"env_var"`
 	Owner          string `json:"owner,omitempty" yaml:"owner,omitempty"`
 	Classification string `json:"classification" yaml:"classification"`
+}
+
+// dataSourceFile is a data source (spec §8.1): people by UPN, its steward
+// by group slug, its service account by Key Vault secret name only.
+type dataSourceFile struct {
+	Slug           string         `json:"slug" yaml:"slug"`
+	Name           string         `json:"name" yaml:"name"`
+	Description    string         `json:"description,omitempty" yaml:"description,omitempty"`
+	Type           string         `json:"type" yaml:"type"`
+	Environment    string         `json:"environment" yaml:"environment"`
+	Classification string         `json:"classification" yaml:"classification"`
+	Owners         []string       `json:"owners" yaml:"owners"`
+	Steward        string         `json:"steward,omitempty" yaml:"steward,omitempty"`
+	Config         map[string]any `json:"config" yaml:"config"`
+	AuthModes      []string       `json:"auth_modes" yaml:"auth_modes"`
+	Secrets        dataSecrets    `json:"keyvault_secret_names,omitzero" yaml:"keyvault_secret_names,omitempty"`
+	Discoverable   bool           `json:"discoverable" yaml:"discoverable"`
+	BarrierSide    string         `json:"barrier_side,omitempty" yaml:"barrier_side,omitempty"`
+	Tags           []string       `json:"tags,omitempty" yaml:"tags,omitempty"`
+	DocsURL        string         `json:"docs_url,omitempty" yaml:"docs_url,omitempty"`
+	ReviewDue      string         `json:"review_due,omitempty" yaml:"review_due,omitempty"`
+	OwnerCanGrant  bool           `json:"owner_can_grant,omitempty" yaml:"owner_can_grant,omitempty"`
+	Enabled        bool           `json:"enabled" yaml:"enabled"`
+}
+
+type dataSecrets struct {
+	Read      string `json:"read,omitempty" yaml:"read,omitempty"`
+	ReadWrite string `json:"read_write,omitempty" yaml:"read_write,omitempty"`
+}
+
+// dataSourceFileOf is s as a bundle holds it. Its config goes through JSON
+// so YAML and JSON bundles name the type's fields alike.
+func dataSourceFileOf(s datasources.Source, r refs) (*dataSourceFile, error) {
+	raw, err := json.Marshal(s.Config)
+	if err != nil {
+		return nil, err
+	}
+	f := &dataSourceFile{Slug: s.Slug, Name: s.Name, Description: s.Description, Type: s.Type, Environment: s.Environment,
+		Classification: s.Classification, Steward: r.groups[s.Steward], AuthModes: s.AuthModes,
+		Secrets: dataSecrets{Read: s.Secrets.Read, ReadWrite: s.Secrets.ReadWrite}, Discoverable: s.Discoverable,
+		BarrierSide: s.BarrierSide, Tags: s.Tags, DocsURL: s.DocsURL, OwnerCanGrant: s.OwnerCanGrant, Enabled: s.Enabled}
+	if err := json.Unmarshal(raw, &f.Config); err != nil {
+		return nil, err
+	}
+	for _, o := range s.Owners {
+		f.Owners = append(f.Owners, r.people[o])
+	}
+	slices.Sort(f.Owners)
+	if s.ReviewDue != nil {
+		f.ReviewDue = s.ReviewDue.UTC().Format(time.DateOnly)
+	}
+	return f, nil
 }
 
 type templateFile struct {
@@ -117,6 +183,8 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only
 	}
 	skip := func(id string) bool { return only != "" && id != only }
 	switch kind {
+	case "naming_rules", "repo_locations", "repo_templates":
+		return e.projectCatalogueFiles(ctx, kind, only)
 	case "egress_sets":
 		list, err := e.EgressSets.List(ctx)
 		if err != nil {
@@ -178,6 +246,21 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only
 			add("secrets", s.ID, &secretFile{ID: s.ID, Name: s.Name, Description: s.Description, VaultName: s.VaultName, EnvVar: s.EnvVar,
 				Owner: r.people[s.Owner], Classification: s.Classification})
 		}
+	case "data_sources":
+		list, err := e.DataSources.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range list {
+			if skip(d.Slug) && skip(d.ID) {
+				continue
+			}
+			f, err := dataSourceFileOf(d, r)
+			if err != nil {
+				return nil, fmt.Errorf("configio: data source %s: %w", d.Slug, err)
+			}
+			add("data-sources", d.Slug, f)
+		}
 	case "code_quality_profiles":
 		list, err := codequality.NewProfiles(e.Pool).List(ctx)
 		if err != nil {
@@ -189,6 +272,18 @@ func (e *Exporter) catalogueFiles(ctx context.Context, kind string, r refs, only
 			}
 			add("code-quality-profiles", p.ID, &codeQualityFile{ID: p.ID, Name: p.Name, Description: p.Description, Hooks: p.Hooks,
 				MaxFileKB: p.MaxFileKB, RuffTOML: p.RuffTOML, Prettierrc: p.Prettierrc})
+		}
+	case "ai_providers":
+		list, err := aiproviders.New(e.Pool).List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range list {
+			if skip(p.ID) {
+				continue
+			}
+			add("ai-providers", p.ID, &aiProviderFile{ID: p.ID, Name: p.Name, Description: p.Description, EgressDomains: p.EgressDomains,
+				ExtensionIDs: p.ExtensionIDs, ViaGateway: p.ViaGateway, DataTermsURL: p.DataTermsURL, Enabled: p.Enabled})
 		}
 	case "dlp_patterns":
 		list, err := downloads.NewPatterns(e.Pool).List(ctx)

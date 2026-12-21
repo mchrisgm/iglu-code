@@ -6,9 +6,9 @@ for Iglu under `/srv/iglu/drives/`; Proxmox then bind-mounts them into igloos (s
 §8.5). It serves a fixed list of actions to Iglu alone, over mutual TLS, on the
 node's management address, and logs every action to journald.
 
-> Status: the daemon, its certificates, credentials, mounting and conntrack are
-> built. Suspending mounts for data hours windows and Iglu's side (which nodes to
-> call, health checks) arrive in later slices of P1.
+> Status: the daemon, its certificates, credentials, mounting, drive mount
+> points, health checks and conntrack are built, and Iglu uses them.
+> Suspending mounts for data hours windows arrives in a later slice of P1.
 
 ## Certificates
 
@@ -52,16 +52,37 @@ the binary in `/usr/local/sbin/`, creates `/srv/iglu/drives/`, and starts the
 Allow TCP 8790 from the Iglu servers to each node's management address in the
 Proxmox cluster firewall, and from nowhere else.
 
+## Connecting Iglu
+
+Give the Iglu server the node addresses and its certificate:
+
+```sh
+IGLU_HOSTD_NODES=pve1=10.0.10.11,pve2=10.0.10.12
+IGLU_HOSTD_CA=/etc/iglu/hostd/ca.crt
+IGLU_HOSTD_CERT=/etc/iglu/hostd/iglu.crt
+IGLU_HOSTD_KEY=/etc/iglu/hostd/iglu.key
+```
+
+Names are the Proxmox node names; addresses are the management IPs the node
+certificates were made for. Iglu refuses to start if the certificates cannot
+be read. With no nodes listed, drives cannot be attached and open data
+connections are not ended when access goes. Mock mode uses an in-memory helper.
+
 ## Actions
 
 | Action | What it does |
 |---|---|
-| `list_mounts` | Lists the mounts under `/srv/iglu/drives/` from the node's mount table. |
+| `list_mounts` | Lists the mounts under `/srv/iglu/drives/` from the node's mount table, each marked `stale` when a file-system call on it fails or takes more than 5 seconds. A mount still hanging from an earlier call stays stale without being asked again. |
 | `put_credential` | Stores a mount credentials file (at most 4 KiB) as `/run/iglu-hostd/creds/<id>`, mode 0600. The id is lower-case letters, digits and hyphens. The content is never logged. |
 | `drop_credential` | Removes a credentials file; one already gone is fine. |
 | `mount_source` | Mounts an SMB or NFS drive. Iglu names the source, mode (`ro` or `rw`), and for per-user mounts the igloo; iglu-hostd works out the path: `/srv/iglu/drives/shared/<source>/<mode>`, or `/srv/iglu/drives/igloo-<igloo>/<source>`. A drive already mounted there is left as it is. |
 | `unmount_source` | Unmounts a drive and removes its empty mount point; one not mounted is fine. |
+| `bind_drives` | Sets a container's drive mount points: `mpN: <drive path>,mp=/mnt/drives/<name>,ro=<1\|0>,backup=0,replicate=0` through `pct set`, one per drive Iglu names, at the first free `mpN`. Only mounted drives can be bound, and only mount points under `/mnt/drives/` are added or removed; every other mount point stays. Proxmox applies them at the container's next start. |
+| `suspend_mount` | Closes one drive folder of a running container outside its hours window: through `pct exec`, as the container's own unprivileged root, it mounts an empty read-only tmpfs (`iglu-suspended`, mode 000) over `/mnt/drives/<name>`. A folder already closed is left as it is. |
+| `resume_mount` | Opens it again by unmounting that tmpfs, and only that: if the folder's top mount is not `iglu-suspended`, nothing is unmounted. |
+| `flow_counts` | Reads the igloo gateway's counted sets (`nft -j list set inet iglu_gateway data_up`, `data_down`, `data_new`) and returns, per igloo address, service address and port, the bytes each way and the connections so far. A node without the `iglu_gateway` table answers `gateway: false` and no counts. |
 | `conntrack_flush` | Ends the established flows from one igloo address to one target address, optionally only one TCP or UDP port, after Iglu removes the firewall rule that allowed them (§8.6). Nothing to end is fine. |
+| `adopt_guest` | Takes over a container from a failed node (spec §15.3): moves `/etc/pve/nodes/<from>/lxc/<vmid>.conf` to this node's folder, Proxmox's manual recovery. Refused unless `/etc/pve/.members` shows this node's partition quorate and `<from>` a member that is offline; one already here is fine. Iglu asks only after an admin confirms the failed node is powered off. |
 
 SMB mounts use `vers=` (3.1.1 unless the source allows an older SMB 3), `seal` when
 asked, `ro` or `rw`, the credentials file, `uid=101000,gid=101000` (the igloo's dev

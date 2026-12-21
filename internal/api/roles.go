@@ -65,7 +65,14 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListEgressLogs":      "ops.logs.read",
 	"ListAuditLogLines":   "audit.read",
 	// Orphan containers are the cluster's business, not a person's.
-	"ListIglooOrphans": "cluster.manage",
+	"ListIglooOrphans":      "cluster.manage",
+	"ListClusterNodes":      "ops.live.view",
+	"ChangeClusterNode":     "cluster.manage",
+	"DrainClusterNode":      "cluster.manage",
+	"ReturnClusterNode":     "cluster.manage",
+	"ListClusterNodeIgloos": "cluster.manage",
+	"RecoverClusterNode":    "cluster.manage",
+	"RecoverIgloo":          "cluster.manage",
 	// Signing someone out everywhere is part of what users.suspend allows.
 	"RevokeAdminSessions": "users.suspend",
 	"ListUsers":           "users.read",
@@ -184,31 +191,49 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ExportRole":               "config.export",
 	"ExportRoleAssignments":    "config.export",
 	"ExportEgressSet":          "config.export",
+	"ExportDataSource":         "config.export",
 	"ExportPackageRegistry":    "config.export",
 	"ExportPackageProfile":     "config.export",
 	"ExportCABundle":           "config.export",
 	"ExportCodeQualityProfile": "config.export",
+	"ExportAIProvider":         "config.export",
 	"ExportDLPPattern":         "config.export",
 	"ExportCatalogSecret":      "config.export",
 	"ExportTemplate":           "config.export",
 	"ExportAccessReview":       "config.export",
 
 	// Policy editors choose egress sets, which hold only domain names.
-	"ListBarrierCrossings":   "barriers.cross_approve",
-	"ExportBarrierCrossings": "barriers.cross_approve",
-	"DecideBarrierCrossing":  "barriers.cross_approve",
-	"CreateBarrierCrossing":  "barriers.manage",
-	"ListBarriers":           "barriers.manage",
-	"GetBarrier":             "barriers.manage",
-	"GetBarrierMembers":      "barriers.manage",
-	"ListBarrierEvents":      "barriers.manage",
-	"CreateBarrier":          "barriers.manage",
-	"ChangeBarrier":          "barriers.manage",
-	"ListEgressSets":         "policies.read",
-	"GetEgressSet":           "policies.read",
-	"CreateEgressSet":        "catalog.egress.manage",
-	"ChangeEgressSet":        "catalog.egress.manage",
-	"DeleteEgressSet":        "catalog.egress.manage",
+	"ListBarrierCrossings":      "barriers.cross_approve",
+	"ExportBarrierCrossings":    "barriers.cross_approve",
+	"DecideBarrierCrossing":     "barriers.cross_approve",
+	"CreateBarrierCrossing":     "barriers.manage",
+	"ListBarriers":              "barriers.manage",
+	"GetBarrier":                "barriers.manage",
+	"GetBarrierMembers":         "barriers.manage",
+	"ListBarrierEvents":         "barriers.manage",
+	"CreateBarrier":             "barriers.manage",
+	"ChangeBarrier":             "barriers.manage",
+	"ListEgressSets":            "policies.read",
+	"GetEgressSet":              "policies.read",
+	"CreateEgressSet":           "catalog.egress.manage",
+	"ChangeEgressSet":           "catalog.egress.manage",
+	"DeleteEgressSet":           "catalog.egress.manage",
+	"ListNamingRules":           "policies.read",
+	"GetNamingRule":             "policies.read",
+	"CreateNamingRule":          "catalog.projects.manage",
+	"ChangeNamingRule":          "catalog.projects.manage",
+	"DeleteNamingRule":          "catalog.projects.manage",
+	"ListRepoLocations":         "policies.read",
+	"GetRepoLocation":           "policies.read",
+	"CreateRepoLocation":        "catalog.projects.manage",
+	"ChangeRepoLocation":        "catalog.projects.manage",
+	"DeleteRepoLocation":        "catalog.projects.manage",
+	"ListRepoTemplates":         "policies.read",
+	"GetRepoTemplate":           "policies.read",
+	"CreateRepoTemplate":        "catalog.projects.manage",
+	"ChangeRepoTemplate":        "catalog.projects.manage",
+	"DeleteRepoTemplate":        "catalog.projects.manage",
+	"UploadRepoTemplateArchive": "catalog.projects.manage",
 
 	// Policy editors choose templates; a version's row holds no key.
 	"ListTemplates":     "policies.read",
@@ -227,22 +252,32 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ResumeRuntimeRollout": "settings.manage",
 
 	// Registries hold addresses and Key Vault secret names, never secrets.
-	"ListPackageRegistries":    "policies.read",
-	"GetPackageRegistry":       "policies.read",
-	"CreatePackageRegistry":    "catalog.registries.manage",
-	"ChangePackageRegistry":    "catalog.registries.manage",
-	"DeletePackageRegistry":    "catalog.registries.manage",
-	"TestPackageRegistry":      "catalog.registries.manage",
-	"ListCABundles":            "policies.read",
-	"GetCABundle":              "policies.read",
-	"CreateCABundle":           "catalog.registries.manage",
-	"ChangeCABundle":           "catalog.registries.manage",
-	"DeleteCABundle":           "catalog.registries.manage",
-	"ListCatalogSecrets":       "policies.read",
-	"GetCatalogSecret":         "policies.read",
-	"CreateCatalogSecret":      "catalog.secrets.manage",
-	"ChangeCatalogSecret":      "catalog.secrets.manage",
-	"DeleteCatalogSecret":      "catalog.secrets.manage",
+	"ListPackageRegistries": "policies.read",
+	"GetPackageRegistry":    "policies.read",
+	"CreatePackageRegistry": "catalog.registries.manage",
+	"ChangePackageRegistry": "catalog.registries.manage",
+	"DeletePackageRegistry": "catalog.registries.manage",
+	"TestPackageRegistry":   "catalog.registries.manage",
+	"TestDataSource":        "catalog.data.manage",
+	"ListCABundles":         "policies.read",
+	"GetCABundle":           "policies.read",
+	"CreateCABundle":        "catalog.registries.manage",
+	"ChangeCABundle":        "catalog.registries.manage",
+	"DeleteCABundle":        "catalog.registries.manage",
+	"ListCatalogSecrets":    "policies.read",
+	"GetCatalogSecret":      "policies.read",
+	"CreateCatalogSecret":   "catalog.secrets.manage",
+	"ChangeCatalogSecret":   "catalog.secrets.manage",
+	"DeleteCatalogSecret":   "catalog.secrets.manage",
+
+	// Data sources hold addresses and Key Vault secret names, never secrets;
+	// policy editors name them in data access rules (spec §8.3).
+	"ListDataSources":          "policies.read",
+	"GetDataSource":            "policies.read",
+	"CreateDataSource":         "catalog.data.manage",
+	"ChangeDataSource":         "catalog.data.manage",
+	"DeleteDataSource":         "catalog.data.manage",
+	"GetDataAccessReport":      "data.report.read",
 	"ListPackageProfiles":      "policies.read",
 	"GetPackageProfile":        "policies.read",
 	"GetPackageProfileFiles":   "policies.read",
@@ -253,6 +288,26 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetCodeQualityProfile":    "policies.read",
 	"CreateCodeQualityProfile": "settings.manage",
 	"ChangeCodeQualityProfile": "settings.manage",
+	"ListAIProviders":          "policies.read",
+	"GetAIProvider":            "policies.read",
+	"GetAIUsage":               "igloos.read_all",
+	"ListPendingUsers":         "users.preprovision",
+	"GetPendingUser":           "users.preprovision",
+	"PreviewPendingFirstDay":   "users.preprovision",
+	"PreviewUserFirstDay":      "users.read",
+	"ExportPersonalData":       "privacy.manage",
+	"CheckErasure":             "privacy.manage",
+	"ErasePerson":              "privacy.manage",
+	"ListErasures":             "privacy.manage",
+	"ListPurgeRuns":            "privacy.manage",
+	"CreatePendingUser":        "users.preprovision",
+	"ChangePendingUser":        "users.preprovision",
+	"RevokePendingUser":        "users.preprovision",
+	"LookUpPendingUser":        "users.preprovision",
+	"InvitePendingMember":      "users.preprovision",
+	"ImportPendingUsers":       "users.preprovision",
+	"CreateAIProvider":         "settings.manage",
+	"ChangeAIProvider":         "settings.manage",
 	"ListDLPPatterns":          "policies.read",
 	"GetDLPPattern":            "policies.read",
 	"CreateDLPPattern":         "catalog.dlp.manage",
@@ -268,16 +323,17 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListPolicies": true, "GetPolicy": true, "ListEgressSets": true, "GetEgressSet": true,
 	"ListPackageRegistries": true, "GetPackageRegistry": true, "ListCABundles": true, "GetCABundle": true,
 	"ListCatalogSecrets": true, "GetCatalogSecret": true,
+	"ListDataSources": true, "GetDataSource": true,
 	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true, "ListRuntimeRollouts": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
-	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "GetCodeQualityReport": true, "GetDownloadReport": true, "ListDLPPatterns": true, "GetDLPPattern": true,
+	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "ListAIProviders": true, "GetAIProvider": true, "GetAIUsage": true, "ListPendingUsers": true, "GetPendingUser": true, "PreviewPendingFirstDay": true, "CreatePendingUser": true, "ChangePendingUser": true, "RevokePendingUser": true, "LookUpPendingUser": true, "ImportPendingUsers": true, "GetCodeQualityReport": true, "GetDownloadReport": true, "ListDLPPatterns": true, "GetDLPPattern": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,
 	// Capacity lists only the people the role reaches; queue actions check the igloo's owner.
 	"GetCapacity": true, "CancelQueuedIgloo": true, "PromoteQueuedIgloo": true,
 	"ExportConfig":           true,
-	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportDLPPattern": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
+	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportDataSource": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportAIProvider": true, "ExportDLPPattern": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the
@@ -285,6 +341,8 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 var ownerOperations = map[string]bool{
 	"ListGroups": false, "GetGroup": false, "ListGroupMembers": false,
 	"AddGroupMembers": true, "ImportGroupMembers": true, "RemoveGroupMember": true,
+	// Owners invite people into their own group before they first sign in (spec §4.2).
+	"InvitePendingMember": true,
 	// Owners manage their team's quotas (spec §5.8), through change approval.
 	"GetGroupQuotas": false, "PutGroupQuotas": true,
 	"ListGroupIgloos": false, "GetGroupQuotaHistory": false, "AskToFinishGroupIgloo": true, "SaveStopGroupIgloo": true,
@@ -398,9 +456,9 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// is sent to sign in again. A session with no sign-in time counts as
 	// older than any window (time.Since of the zero time is the maximum).
 	// Check access is a question asked with POST, test connection a request
-	// Iglu makes, an export a read with a selection, and an import's
-	// validation a dry run; none changes anything.
-	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "TestPackageRegistry" &&
+	// Iglu makes (of a registry or a data source), an export a read with a
+	// selection, and an import's validation a dry run; none changes anything.
+	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "TestPackageRegistry" && operation != "TestDataSource" &&
 		operation != "ExportConfig" && operation != "ValidateConfigImport"
 	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)
@@ -530,6 +588,7 @@ func (r refused) VisitListUsersResponse(w http.ResponseWriter) error      { retu
 func (r refused) VisitListSettingsResponse(w http.ResponseWriter) error   { return r.write(w) }
 func (r refused) VisitChangeSettingsResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitSuspendUserResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitErasePersonResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitReinstateUserResponse(w http.ResponseWriter) error  { return r.write(w) }
 func (r refused) VisitMergeUserResponse(w http.ResponseWriter) error      { return r.write(w) }
 func (r refused) VisitActivateMyRoleResponse(w http.ResponseWriter) error { return r.write(w) }

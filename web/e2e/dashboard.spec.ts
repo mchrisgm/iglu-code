@@ -124,6 +124,7 @@ test('an igloo shows as a card that can be stopped, started and deleted', async 
   const rows = points.getByRole('list', { name: 'Save points' }).getByRole('listitem')
   await expect(rows).toHaveCount(3) // two saves and base
   await expect(rows.nth(1)).toContainText('End of day')
+  await expect(points.getByRole('heading', { name: 'Backups' })).toBeVisible()
   await settled(page)
   expect((await scan(page)).violations).toEqual([])
   expect(await overflow(page)).toBe(0)

@@ -28,7 +28,10 @@ type Agent interface {
 	// Sync flushes the igloo's disks, before a stop or a snapshot.
 	Sync(ctx context.Context) error
 	Clone(ctx context.Context, req agentapi.CloneRequest) (agentapi.Cloned, error)
+	InitRepo(ctx context.Context, req agentapi.InitRepoRequest) error
 	ApplySecrets(ctx context.Context, s agentapi.Secrets) error
+	// ApplyData writes the attached data sources' connection files (spec §8.6).
+	ApplyData(ctx context.Context, d agentapi.Data) error
 	DiskUsage(ctx context.Context) (agentapi.DiskUsage, error)
 	LogStream(ctx context.Context, unit string, since time.Time, follow bool, fn func(agentapi.LogLine) error) error
 	// Patch runs the security upgrade (spec §12.7).
@@ -144,7 +147,10 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 	if err := json.Unmarshal(row.RepoRefsJson, &refs); err != nil {
 		return fmt.Errorf("the igloo's repositories cannot be read: %w", err)
 	}
-	if row.MovedFrom.Valid {
+	switch {
+	case row.RestoreFrom.Valid:
+		// A restored backup already holds the work folder and its repositories.
+	case row.MovedFrom.Valid:
 		// The repositories come with the work folder, so none is cloned.
 		err = b.do(ctx, "move", "Copying your work folder", func() error {
 			return svc.moveWork(ctx, row.ID, row.OwnerID, row.Name, row.MovedFrom, agent, func(detail string) error {
@@ -154,7 +160,7 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 		if err != nil {
 			return err
 		}
-	} else if len(refs) > 0 {
+	case len(refs) > 0:
 		if err := b.move(ctx, "cloning"); err != nil {
 			return err
 		}
@@ -170,7 +176,11 @@ func (b *build) configure(ctx context.Context, row store.ClaimEnrolledIglooRow) 
 			return err
 		}
 	}
-	return b.move(ctx, "running")
+	if err := b.move(ctx, "running"); err != nil {
+		return err
+	}
+	// After running, so the credential broker serves the push (spec §10.1).
+	return svc.initStarter(ctx, row.ID, row.OwnerID, agent)
 }
 
 // applyRuntimes installs the chosen versions, each the default of its

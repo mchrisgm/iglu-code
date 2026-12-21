@@ -28,6 +28,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
@@ -35,12 +36,14 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/github"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/internalapi"
@@ -48,13 +51,17 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/ops"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/privacy"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/reminders"
@@ -184,11 +191,15 @@ type config struct {
 	// entraClientSecret is the Microsoft app registration's secret (spec §5.7:
 	// a master secret, so it stays in the environment).
 	entraClientSecret string
+	// entraPushClientSecret is the Azure DevOps push app's secret (D-169, 5c).
+	entraPushClientSecret string
 	// githubClientSecret is the GitHub App's client secret, kept in the
 	// environment for the same reason.
 	githubClientSecret string
 	// pveTokenSecret is the Proxmox API token's secret (spec §12.1).
 	pveTokenSecret string
+	// dataAWS is Iglu's own AWS key for S3 sources' roles (spec §8.6).
+	dataAWS datasources.AWSKeys
 	// roleMap gives built-in roles to Entra groups at the first start
 	// (spec §4.1).
 	roleMap []roles.RoleMapEntry
@@ -200,21 +211,54 @@ type config struct {
 	auditFile string
 	// workspace says where igloos' workspaces are served (spec §20).
 	workspace workspace.Config
-	// auditRetention purges audit events older than its days into archive
-	// files in its folder (spec §21); with no folder nothing is purged.
-	auditRetention audit.Retention
+	// auditArchive is the folder purged audit events are archived to
+	// (spec §21); with none, nothing is purged.
+	auditArchive string
 	// egressMaxConns and egressBytesPerSecond limit each igloo through the
 	// egress proxy (spec §7.5).
 	egressMaxConns       int
 	egressBytesPerSecond float64
 	// metrics says who may read /metrics (spec §19.2).
 	metrics api.MetricsAccess
+	// hosts finds each Proxmox node's iglu-hostd (spec §8.5); nil when none
+	// is configured.
+	hosts hostapi.Hosts
+	// hostFake is mock mode's in-memory helper, so its binds reach the
+	// mock Proxmox configuration.
+	hostFake *hostapi.Fake
 	// shortNameAddr, when set, is the plain-HTTP listener that sends bare
 	// site names to their full HTTPS names (spec §2, §24.4).
 	shortNameAddr string
 	// keyVaultURL is the Key Vault Iglu reads secrets from (spec §12.10);
 	// empty when none is configured.
 	keyVaultURL string
+}
+
+// hostdConfig reads where each node's iglu-hostd listens and the certificates
+// Iglu calls it with (spec §8.5). Mock mode uses an in-memory helper.
+func hostdConfig(cfg *config, getenv func(string) string) []string {
+	if cfg.mock {
+		cfg.hostFake = hostapi.NewFake()
+		cfg.hosts = cfg.hostFake.Hosts()
+		return nil
+	}
+	nodes, err := hostapi.ParseNodes(getenv("IGLU_HOSTD_NODES"))
+	if err != nil {
+		return []string{"IGLU_HOSTD_NODES: " + err.Error() + " (use node=management IP pairs such as pve1=10.0.10.11, separated by commas)"}
+	}
+	if len(nodes) == 0 {
+		return nil
+	}
+	ca, cert, key := getenv("IGLU_HOSTD_CA"), getenv("IGLU_HOSTD_CERT"), getenv("IGLU_HOSTD_KEY")
+	if ca == "" || cert == "" || key == "" {
+		return []string{"IGLU_HOSTD_CA, IGLU_HOSTD_CERT and IGLU_HOSTD_KEY must name ca.crt, iglu.crt and iglu.key from scripts/install-hostd.sh when IGLU_HOSTD_NODES is set"}
+	}
+	pool, pair, err := hostapi.LoadTLS(ca, cert, key)
+	if err != nil {
+		return []string{"iglu-hostd certificates: " + err.Error()}
+	}
+	cfg.hosts = hostapi.Dial(nodes, pool, pair)
+	return nil
 }
 
 // loadConfig reads the bootstrap configuration and returns every problem with
@@ -234,8 +278,11 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	}
 	cfg.insecureDev = getenv("IGLU_ALLOW_INSECURE_DEV") == "1"
 	cfg.entraClientSecret = getenv("IGLU_ENTRA_CLIENT_SECRET")
+	cfg.entraPushClientSecret = getenv("IGLU_ENTRA_PUSH_CLIENT_SECRET")
 	cfg.githubClientSecret = getenv("IGLU_GITHUB_CLIENT_SECRET")
 	cfg.pveTokenSecret = getenv("IGLU_PVE_TOKEN_SECRET")
+	// Iglu's own AWS key, which assumes S3 sources' roles (spec §8.6).
+	cfg.dataAWS = datasources.AWSKeys{AccessKeyID: getenv("IGLU_DATA_AWS_ACCESS_KEY_ID"), SecretAccessKey: getenv("IGLU_DATA_AWS_SECRET_ACCESS_KEY")}
 	switch raw := getenv("IGLU_BASE_URL"); {
 	case raw != "":
 		origin, err := baseOrigin(raw, cfg.mock || cfg.insecureDev)
@@ -290,19 +337,11 @@ func loadConfig(getenv func(string) string) (config, []string) {
 			cfg.auditFile = path
 		}
 	}
-	cfg.auditRetention.Days = 2555
-	if raw := getenv("AUDIT_RETENTION_DAYS"); raw != "" {
-		days, err := strconv.Atoi(raw)
-		if err != nil || days < 30 {
-			problems = append(problems, "AUDIT_RETENTION_DAYS must be a whole number of days, at least 30 (the default is 2555, about 7 years)")
-		}
-		cfg.auditRetention.Days = days
-	}
 	if dir := getenv("AUDIT_ARCHIVE_DIR"); dir != "" {
 		if info, err := os.Stat(dir); !filepath.IsAbs(dir) || err != nil || !info.IsDir() {
 			problems = append(problems, "AUDIT_ARCHIVE_DIR must be the absolute path of a folder that exists, such as /var/lib/iglu/audit-archive")
 		}
-		cfg.auditRetention.Dir = dir
+		cfg.auditArchive = dir
 	}
 	cfg.egressMaxConns, cfg.egressBytesPerSecond = 200, 50e6/8
 	if raw := getenv("EGRESS_MBPS_PER_IGLOO"); raw != "" {
@@ -326,6 +365,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 		}
 		cfg.keyVaultURL = u
 	}
+	problems = append(problems, hostdConfig(&cfg, getenv)...)
 	cfg.metrics.Token = getenv("METRICS_TOKEN")
 	if t := cfg.metrics.Token; t != "" && len(t) < 32 {
 		problems = append(problems, "METRICS_TOKEN must be at least 32 characters (make one with: openssl rand -hex 32)")
@@ -584,9 +624,27 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	auditLog := audit.New(pool, cfg.keys)
 	notices := notify.New(pool)
 	auditLog.Broken = alertBrokenChain(access, notices)
+	// People set up before their first sign-in claim their invitation in
+	// the sign-in's own transaction; one who signed in before their start
+	// date gets their groups and roles when it comes (spec §4.2).
+	invites := pending.New(pool)
+	invites.Settings = config
+	sessions.Claim = invites.ClaimHook(auditLog)
+	go monitor.Every(ctx, "invitation-starts", time.Hour, nil, func(ctx context.Context) error {
+		if _, err := invites.ApplyDue(ctx, auditLog); err != nil {
+			return err
+		}
+		return invites.Expire(ctx, auditLog)
+	})
 	// Timed notices: roles and grants about to end, requests owners left (spec §22).
 	go monitor.Every(ctx, "reminders", 15*time.Minute, nil, reminders.New(pool, notices, access).Once)
-	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx, cfg.auditRetention) })
+	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx) })
+	downloadRequests := downloads.New(pool, stagingDir(cfg.mock, os.Getenv), requestTTL(os.Getenv))
+	downloadRequests.Policy, downloadRequests.Notify = downloads.PolicyFrom(ents.For), notices
+	privacySvc := privacy.New(pool, auditLog, config)
+	privacySvc.Unstage = downloadRequests.Unstage
+	privacySvc.AuditArchive = cfg.auditArchive
+	go monitor.Every(ctx, "privacy-purge", 10*time.Minute, nil, privacySvc.Nightly)
 	// Change approval (spec §13.1): four-eyes unless switched off, bootstrap
 	// mode until two people can approve, and requests that expire unanswered.
 	changeRequests := changes.New(pool)
@@ -636,7 +694,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return access.Holders(ctx, roles.Permission(p))
 	}}.Once)
 	var iglooRecords *igloos.Service
+	var dataBroker *datasources.Broker // the igloos' data broker, once they are set up
 	var liveConsole *live.Sampler
+	dataCatalog, dataAccess := datasources.NewCatalog(pool, dataNetworks(config)), datasources.NewAccess(pool)
+	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode}
+	// One instance: credentials kept for a session live in its memory, for the broker.
+	dataCreds := datasources.NewCredentials(pool, cfg.keys)
 	// startIgloos starts the igloo workers once the service is complete
 	// (its repository source is made below, with sign-in).
 	startIgloos := func() {}
@@ -665,6 +728,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		iglooRecords.Settings = config
 		iglooRecords.Frozen = controls.Frozen
+		privacySvc.DeleteIgloo = func(ctx context.Context, id string, by audit.Event) error {
+			_, err := iglooRecords.Delete(ctx, id, by)
+			return err
+		}
 		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
 		iglooRecords.BaseURL = cfg.baseURL
 		liveConsole = liveSampler(pool, pve, monitor)
@@ -672,6 +739,20 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
 		iglooRecords.Personal = secrets.NewPersonal(pool, cfg.keys)
+		iglooRecords.Data = &datasources.Broker{Checker: dataCheck, Credentials: dataCreds, Vault: vault,
+			Roles: datasources.STS{Client: &http.Client{Timeout: 15 * time.Second}}, AWS: cfg.dataAWS}
+		if cfg.mock {
+			iglooRecords.Data.Roles = mockRoles{}
+			iglooRecords.Data.AWS = mockAWS
+		}
+		dataBroker = iglooRecords.Data
+		if cfg.hosts != nil {
+			iglooRecords.Drives = &datasources.Drives{Hosts: cfg.hosts, Broker: dataBroker}
+			if fake, ok := pve.(*proxmox.Fake); ok && cfg.hostFake != nil {
+				cfg.hostFake.OnBind = mockBinds(fake)
+				cfg.hostFake.OnAdopt = func(node string, a hostapi.Adopt) error { return fake.Adopt(a.VMID, node) }
+			}
+		}
 		var pvePool, storage string
 		if err := errors.Join(config.Decode("cluster.pve_pool", &pvePool), config.Decode("cluster.pve_storage", &storage)); err != nil {
 			return err
@@ -709,10 +790,17 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 		usage := &egress.Usage{}
-		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents), Denied: egress.AuditDenied(auditLog), Usage: usage,
+		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents, dataCheck.Proxied), Denied: egress.AuditDenied(auditLog), Usage: usage,
 			Decided:  egress.DecisionLog(api.NewLogger(egressLogs), egressLogRate),
 			MaxConns: cfg.egressMaxConns, BytesPerSecond: cfg.egressBytesPerSecond}
-		flushUsage := usage.Flush(egress.WriteUsage(store.New(pool)))
+		dataActivity := datasources.NewActivity(pool, dataCheck)
+		writeUsage := egress.WriteUsage(store.New(pool))
+		flushUsage := usage.Flush(func(ctx context.Context, rows []egress.UsageRow) error {
+			if err := writeUsage(ctx, rows); err != nil {
+				return err
+			}
+			return dataActivity.FromProxy(ctx, rows) // what went to proxied data sources (§8.7)
+		})
 		go func() {
 			monitor.Every(ctx, "egress-usage", time.Minute, nil, flushUsage)
 			// shortcut: the last minute's counts on the way out, best effort: nothing waits for it, so the pool may close first and lose them.
@@ -739,6 +827,21 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		// Running igloos follow their settings and their owners' entitlements
 		// (spec §12.5): every minute, and at once when entitlements change.
 		reconciler := igloos.NewReconciler(iglooRecords, iglooNet, ents, notices)
+		reconciler.Data = &datasources.Delivery{Checker: dataCheck, Allowed: dataNetworks(config)}
+		if cfg.mock {
+			reconciler.Data.Resolve = mockResolve
+		}
+		reconciler.Hosts = cfg.hosts
+		reconciler.Activity = dataActivity
+		if cfg.hosts != nil {
+			reconciler.Flush = func(ctx context.Context, node string, f hostapi.Flows) error {
+				h, err := cfg.hosts.For(node)
+				if err != nil {
+					return err
+				}
+				return h.FlushFlows(ctx, f)
+			}
+		}
 		ents.Changed = reconciler.Wake
 		if cfg.mock {
 			iglooRecords.Dial = mockDial
@@ -760,6 +863,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go controls.Resume(ctx)
 				// Requests waiting for capacity get in as it frees (spec §5.8, §12.9).
 				go monitor.Every(ctx, "admission", 15*time.Second, nil, iglooRecords.AdmitWaiting)
+				// Draining nodes move their igloos off one at a time (spec §15.3).
+				go monitor.Every(ctx, "drain", 15*time.Second, nil, iglooRecords.DrainNodes)
+				// Failed nodes an admin confirmed off have their igloos recovered (spec §15.3).
+				go monitor.Every(ctx, "recover", 15*time.Second, nil, iglooRecords.RecoverNodes)
+				// Igloos become Proxmox HA resources while ha.auto_recover is on (spec §15.3).
+				go monitor.Every(ctx, "ha", 30*time.Second, nil, iglooRecords.SyncHA)
 				// The cluster's size and what igloos take of it, every minute (spec §12.9).
 				sampled := storage
 				if cfg.mock && sampled == "" {
@@ -768,6 +877,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go monitor.Every(ctx, "capacity-samples", time.Minute, nil, func(ctx context.Context) error {
 					return room.Sample(ctx, pve.Resources, sampled, time.Now())
 				})
+				// The cluster's backup jobs follow who may have backups (spec §15.3).
+				go monitor.Every(ctx, "backup-jobs", 10*time.Minute, nil, iglooRecords.SyncBackupJobs)
 				provisioner.Run(ctx)
 				monitor.Every(ctx, "reconciler", time.Minute, reconciler.Woken(), reconciler.Pass)
 			}()
@@ -777,7 +888,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	monitor.Register("entitlements")
 	// Started once ents.Changed and ents.Listening are set, which it reads.
 	go ents.Run(ctx)
-	if cfg.auditRetention.Dir == "" {
+	if cfg.auditArchive == "" {
 		slog.Warn("AUDIT_ARCHIVE_DIR is not set, so old audit events are kept forever", "event", "audit.archive_unset")
 	}
 	if cfg.auditFile != "" {
@@ -795,19 +906,28 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// its configuration is complete.
 	providers := map[identity.Provider]identity.Authenticator{}
 	var entraReady api.Check // set when Microsoft sign-in is on
+	var microsoftDirectory *entra.Provider
 	// Where people's repositories are listed from (spec §10).
 	repoSources := map[string]source.Provider{}
+	made := &source.MockMade{}
+	// The Azure DevOps push app (D-169, 5c); nil when it is off.
+	var pushApp interface {
+		api.PushApp
+		identity.PushApp
+	}
 	if cfg.mock {
+		pushApp = mock.PushApp{}
 		providers[identity.Microsoft] = mock.IdP(identity.Microsoft)
 		providers[identity.GitHub] = mock.IdP(identity.GitHub)
-		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix}
-		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix}
+		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix, Made: made}
+		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix, Made: made}
 	} else {
-		var tenant, client, githubClient string
+		var tenant, client, pushClient, githubClient string
 		var githubOrgs, adoOrgs []string
 		if err := errors.Join(
 			config.Decode("source.ado_orgs", &adoOrgs),
 			config.Decode("identity.entra_tenant_id", &tenant), config.Decode("identity.entra_client_id", &client),
+			config.Decode("identity.entra_push_client_id", &pushClient),
 			config.Decode("identity.github_client_id", &githubClient), config.Decode("identity.github_orgs", &githubOrgs),
 		); err != nil {
 			return err
@@ -817,11 +937,24 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			entraCfg.AzureDevOps = len(adoOrgs) > 0
 			microsoft := entra.New(entraCfg)
 			providers[identity.Microsoft] = microsoft
+			microsoftDirectory = microsoft
 			entraReady = cached(5*time.Minute, microsoft.Ready)
 			if entraCfg.AzureDevOps {
 				repoSources[source.AzureDevOps] = source.NewAzureDevOps(source.AzureDevOpsConfig{Orgs: adoOrgs})
 			}
 			slog.Info("Microsoft sign-in is on", "event", "auth.microsoft_config", "tenant", tenant, "redirect_uri", entraCfg.RedirectURL, "azure_devops_orgs", strings.Join(adoOrgs, ", "))
+			switch {
+			case pushClient == "":
+				slog.Info("Azure DevOps push is off: identity.entra_push_client_id is not set", "event", "auth.ado_push_config")
+			case cfg.entraPushClientSecret == "" || !entraCfg.AzureDevOps:
+				slog.Warn("Azure DevOps push is off: it needs IGLU_ENTRA_PUSH_CLIENT_SECRET and source.ado_orgs", "event", "auth.ado_push_config")
+			default:
+				pushApp = entra.NewPushApp(entra.Config{
+					TenantID: tenant, ClientID: pushClient, ClientSecret: cfg.entraPushClientSecret,
+					RedirectURL: cfg.baseURL + "/auth/ado-push/callback",
+				})
+				slog.Info("Azure DevOps push is on", "event", "auth.ado_push_config", "redirect_uri", cfg.baseURL+"/auth/ado-push/callback")
+			}
 		case 3:
 			slog.Info("Microsoft sign-in is off: it is not configured", "event", "auth.microsoft_config")
 		default:
@@ -846,6 +979,18 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			refreshers[name] = r
 		}
 	}
+	if iglooRecords != nil && iglooRecords.Data != nil {
+		iglooRecords.Data.Tokens = entraTokens{sessions, refreshers}
+	}
+	// Invitations not found in the directory yet are looked up again daily
+	// (spec §4.2).
+	directory := inviteDirectory(cfg.mock, microsoftDirectory, entraTokens{sessions, refreshers}, config)
+	// Started once privacySvc.DeleteIgloo is set, which it reads.
+	go monitor.Every(ctx, "privacy-erasures", 5*time.Minute, nil, privacySvc.FinishErasures)
+	go monitor.Every(ctx, "invitation-lookups", time.Hour, nil, func(ctx context.Context) error {
+		_, err := invites.RetryLookups(ctx, directory, auditLog)
+		return err
+	})
 	refreshCtx, stopRefresh := context.WithCancel(ctx)
 	refreshed := make(chan struct{})
 	go func() {
@@ -869,8 +1014,24 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}()
 
 	repos := source.New(repoSources, repoTokens(sessions, refreshers), ents)
+	if pushApp != nil {
+		repos.PushTokens = func(ctx context.Context, userID, _ string) (string, error) {
+			token, err := sessions.PushToken(ctx, pushApp, userID)
+			if errors.Is(err, identity.ErrNoToken) {
+				return "", fmt.Errorf("%w: %w", source.ErrSignIn, err)
+			}
+			return token, err
+		}
+	}
+	// Uploaded starters, sealed with the platform keyring (spec §10.1).
+	starterArchives := projects.NewArchives(pool, cfg.keys)
+	repoTemplates := projects.NewTemplates(pool)
+	repoTemplates.Archives = starterArchives
 	if iglooRecords != nil {
 		iglooRecords.Repos = repos
+		starters := projects.New(pool)
+		starters.Archives = starterArchives
+		iglooRecords.Starters = starters
 	}
 	startIgloos()
 
@@ -918,13 +1079,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 	}
-	downloadRequests := downloads.New(pool, stagingDir(cfg.mock, os.Getenv), requestTTL(os.Getenv))
-	downloadRequests.Policy, downloadRequests.Notify = downloads.PolicyFrom(ents.For), notices
 	go monitor.Every(ctx, "download-sweep", 5*time.Minute, nil, downloadRequests.Sweep)
 	exporter := &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
 		Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
 		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
-		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: reviews, Entitlements: ents}
+		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), DataSources: dataCatalog, Reviews: reviews, Entitlements: ents, Pending: invites}
 	// The nightly configuration backup (spec §13.4), when a folder is set.
 	go monitor.Every(ctx, "config-backup", 15*time.Minute, nil, func(ctx context.Context) error {
 		var dir string
@@ -969,26 +1128,30 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return pools.Sample(ctx, time.Now(), notices)
 	})
 	app := api.New(api.Config{
-		Status:          statusNow,
-		StatusStore:     statusStore,
-		Ops:             controls,
-		Checks:          checks,
-		Workers:         monitor,
-		Metrics:         metrics.New(metricsState(iglooRecords, pools, room, func() capacity.Limits { return capacity.LimitsFrom(config) }, monitor, checks)).Handler(),
-		MetricsAccess:   cfg.metrics,
-		TrustedProxies:  func() []netip.Prefix { return trustedProxies(config) },
-		UI:              webui.Files(),
-		Identity:        sessions,
-		Roles:           access,
-		Settings:        config,
-		Environment:     api.Environment(os.Getenv),
-		Groups:          groups.New(pool),
-		Quotas:          pools,
-		Capacity:        room,
-		Policies:        policies.New(pool),
-		EgressSets:      egress.NewSets(pool),
+		Status:         statusNow,
+		StatusStore:    statusStore,
+		Ops:            controls,
+		Checks:         checks,
+		Workers:        monitor,
+		Metrics:        metrics.New(metricsState(iglooRecords, pools, room, func() capacity.Limits { return capacity.LimitsFrom(config) }, monitor, checks)).Handler(),
+		MetricsAccess:  cfg.metrics,
+		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
+		UI:             webui.Files(),
+		Identity:       sessions,
+		Roles:          access,
+		Settings:       config,
+		Environment:    api.Environment(os.Getenv),
+		Groups:         groups.New(pool),
+		Quotas:         pools,
+		Capacity:       room,
+		Policies:       policies.New(pool),
+		EgressSets:     egress.NewSets(pool), NamingRules: naming.NewRules(pool), RepoLocations: projects.NewLocations(pool), RepoTemplates: repoTemplates, Projects: projects.New(pool),
 		Barriers:        barriers.New(pool, groups.New(pool)),
 		Registries:      packages.NewRegistries(pool),
+		DataSources:     dataCatalog,
+		DataAccess:      dataAccess,
+		DataCredentials: dataCreds,
+		DataBroker:      dataBroker,
 		CABundles:       packages.NewCABundles(pool),
 		SecretsCatalog:  secrets.NewCatalog(pool),
 		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),
@@ -996,6 +1159,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		CodeQuality:     codequality.NewProfiles(pool),
 		DLPPatterns:     downloads.NewPatterns(pool),
 		Downloads:       downloadRequests,
+		AIProviders:     aiproviders.New(pool),
+		Pending:         invites,
+		Privacy:         privacySvc,
+		Directory:       directory,
 		Runtimes:        catalogue,
 		Overrides:       overrides.New(pool),
 		Changes:         changeRequests,
@@ -1006,6 +1173,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Audit:           auditLog,
 		Igloos:          iglooRecords,
 		Source:          repos,
+		PushApp:         pushApp,
 		Notify:          notices,
 		PlatformLogs:    platformLogs,
 		EgressLogs:      egressLogs,
@@ -1196,6 +1364,25 @@ func requestTTL(getenv func(string) string) time.Duration {
 		return time.Duration(h) * time.Hour
 	}
 	return 72 * time.Hour
+}
+
+// dataNetworks reads data.allowed_cidrs as it is now (spec §8.1). The
+// settings check refuses a value that is not a CIDR, so none is skipped in
+// practice; an unreadable setting allows no address.
+func dataNetworks(config *settings.Service) func() []netip.Prefix {
+	return func() []netip.Prefix {
+		var raw []string
+		if err := config.Decode("data.allowed_cidrs", &raw); err != nil {
+			return nil
+		}
+		out := make([]netip.Prefix, 0, len(raw))
+		for _, r := range raw {
+			if p, err := netip.ParsePrefix(r); err == nil {
+				out = append(out, p.Masked())
+			}
+		}
+		return out
+	}
 }
 
 // forensicDir is where forensic bundles go (spec §15.2): IGLU_FORENSIC_EXPORT_PATH,

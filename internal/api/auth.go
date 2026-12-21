@@ -7,7 +7,6 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
-	"github.com/mchrisgm/iglu-code/internal/audit"
 	"log/slog"
 	"math"
 	"mime"
@@ -17,6 +16,9 @@ import (
 	"strconv"
 	"strings"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/mock"
@@ -58,7 +60,7 @@ type sessionKey struct{}
 
 // uploads are the operations whose body is a file rather than JSON, with its
 // media type. Like JSON, neither is a type a cross-site form can send.
-var uploads = map[string]string{"ValidateConfigImport": "application/zip", "ImportIglooSettings": "application/yaml"}
+var uploads = map[string]string{"ValidateConfigImport": "application/zip", "ImportIglooSettings": "application/yaml", "UploadRepoTemplateArchive": "application/gzip"}
 
 // guard runs for every route in api/openapi.yaml before its handler. It keeps
 // API answers out of caches, enforces the rules for requests that change
@@ -104,7 +106,8 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 				return nil, nil
 			}
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/admin/") && !s.admit(ctx, w, r, operation) {
+		// /api/groups/ is the group owners' own way in (spec §4.2), checked the same way.
+		if (strings.HasPrefix(r.URL.Path, "/api/admin/") || strings.HasPrefix(r.URL.Path, "/api/groups/")) && !s.admit(ctx, w, r, operation) {
 			return nil, nil
 		}
 		if g, governed := governedOperations[operation]; governed && !replaying && s.changes != nil && s.govern(ctx, w, r, operation, g, request) {
@@ -361,6 +364,16 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	if me.OwnsGroups, err = s.owns(ctx, session, "ListGroups", ""); err != nil {
 		return nil, err
 	}
+	if s.pending != nil {
+		day, note, waiting, err := s.pending.StartsOn(ctx, session.UserID)
+		if err != nil {
+			return nil, err
+		}
+		if waiting {
+			me.AccessStartsOn = &openapi_types.Date{Time: day}
+			me.WelcomeNote = &note
+		}
+	}
 	if s.reviews != nil {
 		r, err := s.reviewer(ctx, session)
 		if err != nil {
@@ -376,12 +389,36 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 			}
 		}
 	}
+	if s.dataAccess != nil {
+		if me.DataRequests, err = s.openDataRequests(ctx, session.UserID); err != nil {
+			return nil, err
+		}
+	}
 	if s.downloads != nil {
 		if me.DownloadApprovals, err = s.downloads.ToDecide(ctx, session.UserID); err != nil {
 			return nil, err
 		}
 	}
 	return GetMe200JSONResponse(me), nil
+}
+
+// openDataRequests counts the open data requests person decides, and their own.
+func (s *Server) openDataRequests(ctx context.Context, person string) (*int, error) {
+	decide, err := s.dataAccess.ToDecide(ctx, person)
+	if err != nil {
+		return nil, err
+	}
+	mine, err := s.dataAccess.Mine(ctx, person)
+	if err != nil {
+		return nil, err
+	}
+	n := len(decide)
+	for _, r := range mine {
+		if r.Status == "pending" {
+			n++
+		}
+	}
+	return &n, nil
 }
 
 // ListMockPeople feeds the mock sign-in picker (spec §30). Outside mock mode

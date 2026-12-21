@@ -108,6 +108,18 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (pgtype.
 	return id, err
 }
 
+const deleteADOPushLink = `-- name: DeleteADOPushLink :execrows
+DELETE FROM ado_push_links WHERE user_id = $1
+`
+
+func (q *Queries) DeleteADOPushLink(ctx context.Context, userID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteADOPushLink, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :execrows
 DELETE FROM sessions WHERE expires_at < $1 OR last_seen_at < $2
 `
@@ -264,6 +276,22 @@ type EnableIdentityParams struct {
 func (q *Queries) EnableIdentity(ctx context.Context, arg EnableIdentityParams) error {
 	_, err := q.db.Exec(ctx, enableIdentity, arg.Provider, arg.Subject)
 	return err
+}
+
+const getADOPushLink = `-- name: GetADOPushLink :one
+SELECT user_id, subject, refresh_token, linked_at FROM ado_push_links WHERE user_id = $1
+`
+
+func (q *Queries) GetADOPushLink(ctx context.Context, userID pgtype.UUID) (AdoPushLink, error) {
+	row := q.db.QueryRow(ctx, getADOPushLink, userID)
+	var i AdoPushLink
+	err := row.Scan(
+		&i.UserID,
+		&i.Subject,
+		&i.RefreshToken,
+		&i.LinkedAt,
+	)
+	return i, err
 }
 
 const getIdentity = `-- name: GetIdentity :one
@@ -614,6 +642,36 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUse
 	return items, nil
 }
 
+const lockADOPushTokens = `-- name: LockADOPushTokens :many
+SELECT user_id, subject, refresh_token FROM ado_push_links FOR UPDATE
+`
+
+type LockADOPushTokensRow struct {
+	UserID       pgtype.UUID
+	Subject      string
+	RefreshToken []byte
+}
+
+func (q *Queries) LockADOPushTokens(ctx context.Context) ([]LockADOPushTokensRow, error) {
+	rows, err := q.db.Query(ctx, lockADOPushTokens)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LockADOPushTokensRow
+	for rows.Next() {
+		var i LockADOPushTokensRow
+		if err := rows.Scan(&i.UserID, &i.Subject, &i.RefreshToken); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockRefreshTokens = `-- name: LockRefreshTokens :many
 SELECT provider, subject, refresh_token
 FROM identities
@@ -768,6 +826,36 @@ func (q *Queries) ReinstateUserByHand(ctx context.Context, id pgtype.UUID) (int6
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setADOPushLink = `-- name: SetADOPushLink :exec
+INSERT INTO ado_push_links (user_id, subject, refresh_token) VALUES ($1, $2, $3)
+ON CONFLICT (user_id) DO UPDATE SET subject = EXCLUDED.subject, refresh_token = EXCLUDED.refresh_token, linked_at = now()
+`
+
+type SetADOPushLinkParams struct {
+	UserID       pgtype.UUID
+	Subject      string
+	RefreshToken []byte
+}
+
+func (q *Queries) SetADOPushLink(ctx context.Context, arg SetADOPushLinkParams) error {
+	_, err := q.db.Exec(ctx, setADOPushLink, arg.UserID, arg.Subject, arg.RefreshToken)
+	return err
+}
+
+const setADOPushToken = `-- name: SetADOPushToken :exec
+UPDATE ado_push_links SET refresh_token = $2 WHERE user_id = $1
+`
+
+type SetADOPushTokenParams struct {
+	UserID       pgtype.UUID
+	RefreshToken []byte
+}
+
+func (q *Queries) SetADOPushToken(ctx context.Context, arg SetADOPushTokenParams) error {
+	_, err := q.db.Exec(ctx, setADOPushToken, arg.UserID, arg.RefreshToken)
+	return err
 }
 
 const setDirectory = `-- name: SetDirectory :exec

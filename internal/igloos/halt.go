@@ -27,7 +27,7 @@ var haltWait = 2 * time.Second
 
 // transitional are the statuses an action passes through; Halt waits for an
 // igloo in one of them to settle.
-var transitional = []string{"starting", "configuring", "cloning", "stopping", "saving", "restoring"}
+var transitional = []string{"starting", "configuring", "cloning", "stopping", "saving", "restoring", "moving"}
 
 // Halt does one igloo's part of an emergency stop and waits for it to end
 // (spec §15.1). It reports false when there was nothing to do: a stop mode on

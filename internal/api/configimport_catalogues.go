@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -19,6 +20,7 @@ import (
 type catalogueRoute struct {
 	folder, create, change string
 	version                func(im *importer, id string) (int, error)
+	key                    string // the body's id field, "id" when empty
 	// changeMethod is the change's HTTP method, PUT when empty.
 	changeMethod string
 }
@@ -27,31 +29,51 @@ var catalogueRoutes = map[string]catalogueRoute{
 	"ca_bundles": {"ca-bundles", "CreateCABundle", "ChangeCABundle", func(im *importer, id string) (int, error) {
 		b, err := im.s.caBundles.Get(im.ctx, id)
 		return b.Version, err
-	}, ""},
+	}, "", ""},
 	"package_registries": {"package-registries", "CreatePackageRegistry", "ChangePackageRegistry", func(im *importer, id string) (int, error) {
 		r, err := im.s.registries.Get(im.ctx, id)
 		return r.Version, err
-	}, ""},
+	}, "", ""},
 	"package_profiles": {"package-profiles", "CreatePackageProfile", "ChangePackageProfile", func(im *importer, id string) (int, error) {
 		p, err := im.s.profiles.Get(im.ctx, id)
 		return p.Version, err
-	}, ""},
+	}, "", ""},
 	"code_quality_profiles": {"code-quality-profiles", "CreateCodeQualityProfile", "ChangeCodeQualityProfile", func(im *importer, id string) (int, error) {
 		p, err := im.s.codeQuality.Get(im.ctx, id)
 		return p.Version, err
-	}, http.MethodPatch},
+	}, "", http.MethodPatch},
+	"naming_rules": {"naming-rules", "CreateNamingRule", "ChangeNamingRule", func(im *importer, id string) (int, error) {
+		r, err := im.s.namingRules.Get(im.ctx, id)
+		return r.Version, err
+	}, "", ""},
+	"repo_locations": {"repo-locations", "CreateRepoLocation", "ChangeRepoLocation", func(im *importer, id string) (int, error) {
+		l, err := im.s.repoLocations.Get(im.ctx, id)
+		return l.Version, err
+	}, "", ""},
+	"repo_templates": {"repo-templates", "CreateRepoTemplate", "ChangeRepoTemplate", func(im *importer, id string) (int, error) {
+		t, err := im.s.repoTemplates.Get(im.ctx, id)
+		return t.Version, err
+	}, "", ""},
+	"ai_providers": {"ai-providers", "CreateAIProvider", "ChangeAIProvider", func(im *importer, id string) (int, error) {
+		p, err := im.s.aiProviders.Get(im.ctx, id)
+		return p.Version, err
+	}, "", http.MethodPatch},
 	"dlp_patterns": {"dlp-patterns", "CreateDLPPattern", "ChangeDLPPattern", func(im *importer, id string) (int, error) {
 		p, err := im.s.dlpPatterns.Get(im.ctx, id)
 		return p.Version, err
-	}, http.MethodPatch},
+	}, "", http.MethodPatch},
 	"egress_sets": {"egress-sets", "CreateEgressSet", "ChangeEgressSet", func(im *importer, id string) (int, error) {
 		e, err := im.s.egressSets.Get(im.ctx, id)
 		return e.Version, err
-	}, ""},
+	}, "", ""},
 	"secrets": {"secrets", "CreateCatalogSecret", "ChangeCatalogSecret", func(im *importer, id string) (int, error) {
 		c, err := im.s.secretsCatalog.Get(im.ctx, id)
 		return c.Version, err
-	}, ""},
+	}, "", ""},
+	"data_sources": {"data-sources", "CreateDataSource", "ChangeDataSource", func(im *importer, slug string) (int, error) {
+		d, err := im.s.dataSources.Get(im.ctx, slug)
+		return d.Version, err
+	}, "slug", ""},
 }
 
 // catalogueID follows an entry kept beside Iglu's under a new id.
@@ -94,6 +116,9 @@ func (im *importer) catalogueBody(o configio.Object) any {
 	case *configio.CodeQualityFile:
 		return CreateCodeQualityProfileJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, Hooks: f.Hooks,
 			MaxFileKb: &f.MaxFileKB, RuffToml: &f.RuffTOML, Prettierrc: &f.Prettierrc}
+	case *configio.AIProviderFile:
+		return CreateAIProviderJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, EgressDomains: f.EgressDomains,
+			ExtensionIds: &f.ExtensionIDs, ViaGateway: f.ViaGateway, DataTermsUrl: &f.DataTermsURL, Enabled: f.Enabled}
 	case *configio.DLPPatternFile:
 		return CreateDLPPatternJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, Regex: f.Regex}
 	case *configio.EgressSetFile:
@@ -103,6 +128,25 @@ func (im *importer) catalogueBody(o configio.Object) any {
 			b.ReviewDue = openapi_types.Date{Time: due}
 		}
 		return b
+	case *configio.DataSourceFile:
+		config := maps.Clone(f.Config)
+		if b, _ := config["ca_bundle"].(string); b != "" {
+			config["ca_bundle"] = im.catalogueID("ca_bundles", b)
+		}
+		b := map[string]any{"slug": f.Slug, "name": f.Name, "description": f.Description, "type": f.Type, "environment": f.Environment,
+			"classification": f.Classification, "owners": im.owners(f.Owners), "config": config, "auth_modes": f.AuthModes,
+			"secrets": map[string]string{"read": f.Secrets.Read, "read_write": f.Secrets.ReadWrite}, "discoverable": f.Discoverable,
+			"barrier_side": f.BarrierSide, "tags": f.Tags, "docs_url": f.DocsURL, "owner_can_grant": f.OwnerCanGrant, "enabled": f.Enabled}
+		if f.Steward != "" {
+			b["steward"] = im.id("groups", f.Steward)
+		}
+		if due, err := time.Parse(time.DateOnly, f.ReviewDue); err == nil {
+			b["review_due"] = due
+		}
+		return b
+	case *configio.NamingRuleFile, *configio.RepoLocationFile, *configio.RepoTemplateFile:
+		// Named as the create bodies; see configio.
+		return f
 	case *configio.SecretFile:
 		classification := SecretClassification(f.Classification)
 		b := CreateCatalogSecretJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, KeyvaultSecretName: f.VaultName,
@@ -134,14 +178,18 @@ func (im *importer) catalogues(kind string) func([]configio.Object) error {
 			if err := json.Unmarshal(raw, &body); err != nil {
 				return err
 			}
-			id, _ := body["id"].(string)
+			key := route.key
+			if key == "" {
+				key = "id"
+			}
+			id, _ := body[key].(string)
 			switch action {
 			case ImportResultAppliedActionUpdate:
 				v, err := route.version(im, id)
 				if err != nil {
 					return err
 				}
-				delete(body, "id")
+				delete(body, key)
 				body["version"] = v
 				method := route.changeMethod
 				if method == "" {
@@ -156,7 +204,7 @@ func (im *importer) catalogues(kind string) func([]configio.Object) error {
 						im.renamed[kind] = map[string]string{}
 					}
 					im.renamed[kind][id] = id + "-imported"
-					body["id"], body["name"] = id+"-imported", body["name"].(string)+" (imported)"
+					body[key], body["name"] = id+"-imported", body["name"].(string)+" (imported)"
 				}
 				if _, err := im.call(o.Path, route.create, http.MethodPost, "/api/admin/"+route.folder, body); err != nil {
 					return err
@@ -285,7 +333,8 @@ func (im *importer) igloos(objects []configio.Object) error {
 		if err != nil {
 			return err
 		}
-		d := igloos.Definition{Owner: owner, Name: f.Name, Description: f.Description, Template: f.Template, Settings: settings}
+		d := igloos.Definition{Owner: owner, Name: f.Name, Description: f.Description, Template: f.Template, Settings: settings,
+			Data: definitionData(f)}
 		if action == ImportResultAppliedActionKeepBoth {
 			d.Name = strings.TrimRight(trimmed(f.Name, 64-len("-imported")), "-") + "-imported"
 		}
@@ -331,6 +380,81 @@ func (im *importer) presets(objects []configio.Object) error {
 			return err
 		}
 		im.note(o.Path, action)
+	}
+	return nil
+}
+
+// pendingUsers sets up the bundle's invitations through the invitation
+// routes, so every check, the directory lookup and change approval apply
+// (spec §4.2, §13.4). One already open for the email is changed; keep both
+// has nothing to keep beside it, since an email has one open invitation.
+func (im *importer) pendingUsers(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		f := o.Value.(*configio.PendingFile)
+		d := PendingUserDraft{Email: f.Email, GithubLogin: &f.GitHubLogin, WelcomeNote: &f.WelcomeNote, Note: &f.Note, ExpiresAt: f.ExpiresAt}
+		if f.Persona != "" {
+			persona := PendingUserDraftPersona(f.Persona)
+			d.Persona = &persona
+		}
+		if f.ActiveFrom != "" {
+			day, err := time.Parse(time.DateOnly, f.ActiveFrom)
+			if err != nil {
+				return &stepRefused{o.Path, "active_from is not a date (YYYY-MM-DD)."}
+			}
+			d.ActiveFrom = &openapi_types.Date{Time: day}
+		}
+		groups := []PendingMembership{}
+		for _, g := range f.Groups {
+			if id := im.id("groups", g.Group); id != "" {
+				groups = append(groups, PendingMembership{GroupId: uuidOf(id), ExpiresAt: g.ExpiresAt})
+			}
+		}
+		roles := []PendingRole{}
+		for _, r := range f.Roles {
+			role := im.id("roles", r.Role)
+			if role == "" {
+				continue
+			}
+			scope := AssignmentScope{Type: AssignmentScopeType(r.Scope.Type)}
+			var scoped []string
+			for _, g := range r.Scope.Groups {
+				scoped = append(scoped, im.id("groups", g))
+			}
+			if len(scoped) > 0 {
+				scope.GroupIds = uuidsOf(scoped)
+			}
+			if len(r.Scope.CostCentres) > 0 {
+				scope.Values = &r.Scope.CostCentres
+			}
+			if r.Scope.IncludeDescendants {
+				scope.IncludeDescendants = &r.Scope.IncludeDescendants
+			}
+			roles = append(roles, PendingRole{RoleId: uuidOf(role), Scope: scope})
+		}
+		d.Groups, d.Roles = &groups, &roles
+		open, ok, err := im.s.pending.OpenFor(im.ctx, f.Email)
+		if err != nil {
+			return err
+		}
+		if ok {
+			body := map[string]any{"version": open.Version}
+			raw, _ := json.Marshal(d) // our own type
+			_ = json.Unmarshal(raw, &body)
+			body["version"] = open.Version
+			if _, err := im.call(o.Path, "ChangePendingUser", http.MethodPatch, "/api/admin/pending-users/"+open.ID, body); err != nil {
+				return err
+			}
+			im.note(o.Path, ImportResultAppliedActionUpdate)
+			continue
+		}
+		if _, err := im.call(o.Path, "CreatePendingUser", http.MethodPost, "/api/admin/pending-users", d); err != nil {
+			return err
+		}
+		im.note(o.Path, ImportResultAppliedActionCreate)
 	}
 	return nil
 }

@@ -251,6 +251,41 @@ paths:
             Location:
               schema:
                 type: string
+  /auth/ado-push/callback:
+    get:
+      operationId: finishAdoPush
+      summary: Microsoft sends the browser back here after consenting to the Azure DevOps push app.
+      description: |
+        Always answers with a redirect to `/profile?push_linked=1` or
+        `/profile?push_error=<code>` (`failed`, `denied`, `other_account`,
+        `not_allowed`). It links only for the session that started at
+        `POST /api/me/azure-devops-push`, and only the person's own Microsoft
+        account (D-169, 5c).
+      tags: [auth]
+      security: []
+      parameters:
+        - name: code
+          in: query
+          schema:
+            type: string
+            maxLength: 4096
+        - name: state
+          in: query
+          schema:
+            type: string
+            maxLength: 256
+        - name: error
+          in: query
+          schema:
+            type: string
+            maxLength: 256
+      responses:
+        "302":
+          description: Back to the Profile page.
+          headers:
+            Location:
+              schema:
+                type: string
   /auth/logout:
     post:
       operationId: logout
@@ -323,6 +358,405 @@ paths:
               schema:
                 $ref: "#/components/schemas/Entitlements"
         "401":
+          $ref: "#/components/responses/Error"
+  /api/projects:
+    get:
+      operationId: listProjects
+      summary: My projects and those shared with me.
+      description: |
+        The projects the signed-in person owns or collaborates on (spec
+        §10.1), open ones first. With `all`, holders of
+        `catalog.projects.manage` see every project.
+      tags: [projects]
+      parameters:
+        - name: all
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: The projects.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [projects]
+                properties:
+                  projects:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Project"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createProject
+      summary: Make a project.
+      description: |
+        Needs `projects.enabled`; refused with 409 `limit` at
+        `projects.max_projects` open projects. `repos` links existing
+        repositories the person can already clone ("New project from an
+        existing repository"); 422 `invalid` names the field.
+
+        `new_repo` also creates a repository at the provider as the person
+        ("New project + new repository"). It needs `projects.create_repos`,
+        a location in `projects.repo_locations`, a rule in
+        `projects.naming_rules` (the first when none is named) and a
+        template in `projects.repo_templates`. When the name is taken the
+        project is not made: 409 `name_taken` with `details.suggestion`.
+        When the provider refuses, 403 `provider_refused`; unreachable,
+        502. After the repository exists, later steps (adding the team, the
+        first commit) are recorded on the project's `setup` and can be
+        retried.
+      tags: [projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                  maxLength: 500
+                group:
+                  type: string
+                  format: uuid
+                  description: One of the person's groups, which the project is made for.
+                repos:
+                  type: array
+                  maxItems: 20
+                  items:
+                    $ref: "#/components/schemas/RepoRef"
+                new_repo:
+                  $ref: "#/components/schemas/NewProjectRepo"
+      responses:
+        "201":
+          description: The project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/projects/people:
+    get:
+      operationId: findProjectPeople
+      summary: Find people to add as project collaborators.
+      description: |
+        For people whose policies give `projects.collaborators`, or holders of
+        `catalog.projects.manage`, so a project's owner can pick its
+        collaborators (spec §10.1) without reading the admin user list. Active
+        people whose name or sign-in name contains `q`, at most 20, by name;
+        only the id and name of each, and never anyone across an information
+        barrier from the asker (spec §5.9).
+      tags: [projects]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+      responses:
+        "200":
+          description: The people found.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamedRef"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/projects/choices:
+    get:
+      operationId: getProjectChoices
+      summary: What the signed-in person may choose when making a project.
+      description: |
+        From their policies (spec §10.1): whether they may make projects and
+        repositories, the repository locations, repo naming rules (the first is
+        the default) and starters they are given, in policy order and only
+        those in use, and their groups. Starters need `source.git_push`, so
+        `git_push` says whether the dialog offers them.
+      tags: [projects]
+      responses:
+        "200":
+          description: The choices.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, create_repos, collaborators, git_push, allowed_visibility, locations, naming_rules, templates, groups]
+                properties:
+                  enabled:
+                    type: boolean
+                  create_repos:
+                    type: boolean
+                  collaborators:
+                    type: boolean
+                  git_push:
+                    type: boolean
+                  allowed_visibility:
+                    type: string
+                    enum: [private, internal]
+                  locations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RepoLocation"
+                  naming_rules:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamingRule"
+                  templates:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RepoTemplate"
+                  groups:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamedRef"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}:
+    get:
+      operationId: getProject
+      summary: One project.
+      description: |
+        For its owner, its collaborators and holders of
+        `catalog.projects.manage`; 404 for anyone else.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The project with its repositories, igloos, sites, members and recent activity.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}/retry:
+    post:
+      operationId: retryProjectSetup
+      summary: Retry the failed steps of a project's new repository.
+      description: |
+        For its owner or a holder of `catalog.projects.manage`. Runs each
+        failed step again as the person (spec §10.1: Retry). 409
+        `nothing_to_retry` when no step failed.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The project, with its steps.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}/archive:
+    post:
+      operationId: archiveProject
+      summary: Archive a project.
+      description: |
+        For its owner or a holder of `catalog.projects.manage`. The project
+        keeps its links and history and can no longer be changed; repositories
+        are not touched. 409 `archived` when it already is.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The archived project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}/repos:
+    post:
+      operationId: addProjectRepo
+      summary: Link an existing repository.
+      description: |
+        For the owner or a holder of `catalog.projects.manage`. The
+        repository must be one the person can clone now (spec §10, held to
+        their providers and patterns); 422 `invalid` otherwise.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RepoRef"
+      responses:
+        "200":
+          description: The project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: removeProjectRepo
+      summary: Unlink a repository.
+      description: The repository itself stays at the provider.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: provider
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/SourceProvider"
+        - name: full_name
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}/members:
+    put:
+      operationId: setProjectMembers
+      summary: Set a project's collaborators.
+      description: |
+        For the owner with `projects.collaborators`, or a holder of
+        `catalog.projects.manage`. Collaborators see the project and may make
+        igloos from its repositories; the provider still decides access to
+        each, so `warnings` names a collaborator Iglu cannot see a repository
+        for.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [members]
+              properties:
+                members:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        "200":
+          description: The project, and any access warnings.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ProjectDetail"
+                  - type: object
+                    required: [warnings]
+                    properties:
+                      warnings:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/ProjectAccessWarning"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/repos:
     get:
@@ -524,6 +958,89 @@ paths:
               schema:
                 $ref: "#/components/schemas/IglooChoices"
         "401":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/data:
+    get:
+      operationId: listIglooData
+      summary: The data sources attached to an igloo, and those asked for it.
+      description: |
+        For the igloo's owner, and admins who may see it. Each attachment is
+        checked again as it is read: `attached`, `blocked` (a condition the
+        igloo does not meet, with the reason), `outside_hours`, or `expired`
+        (no rule or grant stands behind it any more). `pending` lists the
+        owner's open requests that name this igloo (spec §8.4).
+      tags: [data]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The igloo's data.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [attachments, pending]
+                properties:
+                  attachments:
+                    type: array
+                    items: {$ref: "#/components/schemas/IglooDataAttachment"}
+                  pending:
+                    type: array
+                    items: {$ref: "#/components/schemas/DataAccessRequest"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: attachIglooData
+      summary: Attach a data source to the owner's igloo.
+      description: |
+        Only the igloo's owner. Checked against their rules and grants now:
+        422 `not_entitled` when nothing lets them use the source at that
+        mode, 409 `blocked` with `details.unmet` when the igloo does not meet
+        a condition. Attaching again replaces the earlier attachment. Audited
+        as `data.attach`.
+      tags: [data]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/IglooDataChoice"}
+      responses:
+        "201":
+          description: Attached.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/IglooDataAttachment"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/data/{source}:
+    delete:
+      operationId: detachIglooData
+      summary: Detach a data source from an igloo.
+      description: By the owner, or an admin with `igloos.control` for the owner. Audited as `data.detach`.
+      tags: [data]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: source, in: path, required: true, schema: {type: string}}
+      responses:
+        "204":
+          description: Detached.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/igloos/{id}:
     get:
@@ -1110,6 +1627,141 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/backups:
+    get:
+      operationId: listIglooBackups
+      summary: An igloo's backups, newest first.
+      description: |
+        The igloo's backups on the backup storage (spec §15.3), and how often
+        its owner's policy backs it up. Empty when no backup storage is set
+        (`backup.storage`) or the igloo has no container. Who may, as for save
+        points.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The backups.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [backups, schedule]
+                properties:
+                  backups:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IglooBackup"
+                  schedule:
+                    type: string
+                    enum: ["off", daily, weekly]
+                    description: The owner's backup.schedule; "off" too when no backup storage is set.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/backups/restore:
+    post:
+      operationId: restoreIglooBackup
+      summary: Replace an igloo's disk with one of its backups.
+      description: |
+        Restore in place (spec §15.3). The container is replaced, so every
+        change since the backup and every save point is lost: without
+        `confirm: true` the answer is 400 `confirmation_required` with
+        `details.discards` listing the save points. With it, 202 and the
+        igloo in `restoring`; a running igloo is stopped first, and the
+        restored igloo starts and enrols again (the backup holds no agent
+        credentials), ending `running` through `starting` and `configuring`.
+        Refused as start is (409 `running_limit`, `owner_suspended`,
+        `expired`, `template_blocked`), 409 `kept` if a save point is one Iglu
+        keeps, and 409 `no_backup` for a backup that is not this igloo's.
+        Who may, and `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [volid]
+              properties:
+                volid:
+                  type: string
+                  maxLength: 300
+                confirm:
+                  type: boolean
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/backups/restore-as-new:
+    post:
+      operationId: restoreIglooBackupAsNew
+      summary: Make a new igloo from one of an igloo's backups.
+      description: |
+        Restore as new igloo (spec §15.3). Only the owner may: the new igloo
+        is theirs. It has the igloo's template version, settings and language
+        versions, checked again against the owner's entitlements and limits
+        as a create is (422, 409 `name_taken`, `igloo_limit`, `running_limit`,
+        `waiting`), and its disk is the backup's, so it clones nothing. 409
+        `template_blocked` when the backup's template version is blocked,
+        `no_backup` for a backup that is not this igloo's. 202 and the new
+        igloo, queued. `Idempotency-Key` as for create.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [volid, name]
+              properties:
+                volid:
+                  type: string
+                  maxLength: 300
+                name:
+                  type: string
+                  maxLength: 64
+      responses:
+        "202":
+          description: The new igloo, queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/reset:
     post:
       operationId: resetIgloo
@@ -1586,6 +2238,67 @@ paths:
           $ref: "#/components/responses/Error"
         "401":
           $ref: "#/components/responses/Error"
+  /api/me/first-day:
+    get:
+      operationId: getMyFirstDay
+      summary: What the signed-in person's first day shows them.
+      description: |
+        Their persona (from their invitation, or their groups' default),
+        their groups' welcome messages and invitation note, entitlements,
+        and tutorial path (spec §4.2, §29.1). The welcome screen reads it.
+      tags: [me]
+      responses:
+        "200":
+          description: Their first day.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirstDay"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/me/data:
+    get:
+      operationId: getMyData
+      summary: What Iglu holds about the signed-in person.
+      description: |
+        The My data page (spec §21.1): how many records of each kind Iglu
+        holds about them, the monitoring on each of their igloos (command
+        audit, session recording, how often admins opened its workspace
+        logs; the live console always shows admins its state), the
+        retention periods, where data is stored and the privacy notice.
+      tags: [me]
+      responses:
+        "200":
+          description: Their data.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyData"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/me/data/export:
+    get:
+      operationId: exportMyData
+      summary: Download everything Iglu holds about me.
+      description: |
+        The same zip a privacy officer's export gives (`export.json` and
+        `summary.html`), never with command logs or recordings (spec §21.1).
+        Audited as `privacy.export` with `self`.
+      tags: [me]
+      responses:
+        "200":
+          description: The bundle, as a file to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
   /api/me/export:
     get:
       operationId: exportMyConfiguration
@@ -1646,6 +2359,63 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "429":
+          $ref: "#/components/responses/Error"
+  /api/me/azure-devops-push:
+    get:
+      operationId: getAdoPush
+      summary: Whether the signed-in person has linked the Azure DevOps push app.
+      description: |
+        Azure DevOps pushes from igloos need a second Iglu app registration
+        that only people allowed to push consent to (spec §10, D-169 5c).
+        `available` says the app is configured; `allowed` that the person's
+        policies give them Azure DevOps and `source.git_push`.
+      tags: [me]
+      responses:
+        "200":
+          description: The link's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdoPushLink"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: startAdoPush
+      summary: Start linking the Azure DevOps push app.
+      description: |
+        Answers with Microsoft's consent address for the page to open. 403
+        `not_allowed` unless the person may push to Azure DevOps; 404 when
+        the push app is not configured. Shares the sign-in limit.
+      tags: [me]
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [location]
+                properties:
+                  location:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unlinkAdoPush
+      summary: Forget the Azure DevOps push app's token. Igloos can still read.
+      tags: [me]
+      responses:
+        "204":
+          description: Unlinked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/me/identities/{id}:
     delete:
@@ -2252,6 +3022,52 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /internal/git-credential:
+    post:
+      operationId: gitCredential
+      summary: An igloo's git credential helper asks for a short-lived token.
+      description: |
+        Served only on the internal listener (spec §10, the credential
+        broker). The igloo's agent token comes as a bearer token, and the
+        calling address must be the igloo's. The igloo must be running, its
+        owner active, and the repository one the owner may clone; the token
+        can push only when `source.git_push` allows it and the provider
+        does. git is told it expires within 60 minutes. At most 60 an hour
+        per igloo. Every issuance and refusal is audited as
+        `igloo.git_credential`. 401 when no igloo has the token at that
+        address; 403 with `not_running`, `owner_suspended`, `not_provider`,
+        `no_repo` or `sign_in`; 429 `rate_limited`.
+      tags: [internal]
+      security: []
+      parameters:
+        - name: Authorization
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 512
+          description: "Bearer and the igloo's agent token."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitCredentialRequest"
+      responses:
+        "200":
+          description: The credential, for git to use and forget.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitCredentialAnswer"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/{id}/message:
     post:
       operationId: sendIglooMessage
@@ -2419,6 +3235,50 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /internal/data-credential:
+    post:
+      operationId: issueDataCredential
+      summary: The data broker hands an igloo the credential of an attached source.
+      description: |
+        Served only on the internal listener (spec §8.6). The agent sends its
+        token as a bearer token, from its igloo's address, on behalf of the
+        `iglu-data` helpers; anything else is a bare 403. Iglu checks that the
+        igloo is running, its owner can sign in, the source is attached, the
+        rule or grant behind it still stands and every condition is met now.
+        403 `refused`, `not_attached`, `no_credential` (no personal sign-in
+        stored) or `not_available`; 429 `rate_limited` past 120 an hour per
+        igloo. Every issuance is audited as `data_credential.issue`, never
+        the value.
+      tags: [internal]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, purpose]
+              properties:
+                source:
+                  type: string
+                  description: The source's slug.
+                purpose:
+                  type: string
+                  pattern: "^[a-z][a-z0-9_-]{0,31}$"
+                  description: What the helper needs it for, such as connect, env or aws-credentials.
+      responses:
+        "200":
+          description: The credential. Only the fields its auth mode uses are set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataCredentialIssue"
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /internal/runtimes/{sha256}:
     get:
       operationId: getRuntimeArtifact
@@ -2454,6 +3314,32 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "429":
+          $ref: "#/components/responses/Error"
+  /internal/starter:
+    get:
+      operationId: getStarter
+      summary: An igloo's agent downloads the starter its project's new repository waits for.
+      description: |
+        Served only on the internal listener (spec §10.1: "the agent action
+        POST /init-repo downloads the starter from Iglu's internal
+        endpoint"). The agent sends its token as a bearer token, from its
+        igloo's address; anything else is a bare 403. The answer is the
+        starter of the igloo's project, as a gzipped tar of its files with
+        their placeholders not yet filled, and only while the project's
+        initial commit is still owed. Every download is audited.
+      tags: [internal]
+      security: []
+      responses:
+        "200":
+          description: The starter, a gzipped tar.
+          content:
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/admin/igloos/orphans:
     get:
@@ -3392,6 +4278,30 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/data-sources/{slug}/export:
+    get:
+      operationId: exportDataSource
+      summary: Export a data source as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Owners by UPN,
+        the steward by group slug, the service account by Key Vault secret
+        name only. Who may is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/package-registries/{slug}/export:
     get:
       operationId: exportPackageRegistry
@@ -3464,6 +4374,28 @@ paths:
     get:
       operationId: exportDLPPattern
       summary: Export a DLP pattern as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/ai-providers/{slug}/export:
+    get:
+      operationId: exportAIProvider
+      summary: Export an AI provider as YAML.
       description: |
         "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
         the file a bundle would hold, by itself and unsigned.
@@ -3601,6 +4533,376 @@ paths:
                   broken_at:
                     type: integer
                     format: int64
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/groups/{group}/pending-members:
+    post:
+      operationId: invitePendingMember
+      summary: Invite someone into a group before their first sign-in.
+      description: |
+        For group owners (spec §4.2): owning the group, or `users.preprovision`
+        for its part of the organisation, and a sign-in from the last few
+        minutes. Someone already invited gets this group added to their
+        invitation. 409 `exists` for someone already in Iglu (add them as a
+        member instead), 403 `barrier` when the groups would put them on both
+        sides of an information barrier.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  maxLength: 254
+                github_login:
+                  type: string
+                  maxLength: 39
+                persona:
+                  type: string
+                  enum: [developer, analyst, other]
+                welcome_note:
+                  type: string
+                  maxLength: 1000
+                active_from:
+                  type: string
+                  format: date
+                expires_at:
+                  type: string
+                  format: date-time
+                  description: When the membership ends. Left out, it does not end.
+      responses:
+        "201":
+          description: Invited.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingUser"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users:
+    get:
+      operationId: listPendingUsers
+      summary: List the people set up before their first sign-in.
+      description: |
+        Needs `users.preprovision` for any part of the organisation (spec
+        §4.2). Someone who holds it only for some groups sees the
+        invitations they made and those into groups they look after. Open
+        invitations first, newest first.
+      tags: [admin]
+      responses:
+        "200":
+          description: The invitations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pending_users]
+                properties:
+                  pending_users:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PendingUser"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createPendingUser
+      summary: Set someone up before their first sign-in.
+      description: |
+        Needs `users.preprovision`; someone who holds it only for some
+        groups, or owns groups, may invite only into those groups (spec
+        §4.2). Roles follow the rules of giving roles (§4.1), and an
+        invitation that gives roles, or groups while membership changes need
+        approval, goes through change approval. Information barriers are
+        checked. Iglu looks the email up in the directory and stores the
+        account it finds. 409 `taken` (an open invitation has this email or
+        GitHub login) or `exists` (the person already uses Iglu); 422
+        `invalid` names the field in `details.field`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PendingUserDraft"
+      responses:
+        "201":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingUser"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users/import:
+    post:
+      operationId: importPendingUsers
+      summary: Invite people from a CSV file, with a validation preview.
+      description: |
+        Spec §4.2. A header row names the columns: `email` (required),
+        `groups` and `roles` (names, separated by semicolons), `persona`,
+        `active_from` (YYYY-MM-DD), `expires_at` (YYYY-MM-DD or a date-time),
+        `github_login`, `welcome_note` and `note`. At most 500 people.
+        Without `apply` nothing changes: each row says whether it would be
+        invited, or why not. With `apply`, every row must pass, or 422
+        `invalid_rows` and nobody is invited. Each row is checked as
+        `createPendingUser` checks one invitation; a file that gives roles
+        goes through change approval as a whole.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [csv]
+              properties:
+                csv:
+                  type: string
+                  maxLength: 1048576
+                apply:
+                  type: boolean
+      responses:
+        "200":
+          description: The rows, checked, and how many were invited.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows, invited]
+                properties:
+                  rows:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PendingImportRow"
+                  invited:
+                    type: integer
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users/{pending}:
+    get:
+      operationId: getPendingUser
+      summary: One invitation.
+      description: As listing them.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+      responses:
+        "200":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingUser"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: changePendingUser
+      summary: Change an open invitation.
+      description: |
+        As creating one; the email stays. 409 `stale` when the invitation
+        changed, was claimed or closed since `version`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/PendingUserDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+      responses:
+        "200":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingUser"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: revokePendingUser
+      summary: Revoke an open invitation.
+      description: Nobody can claim it afterwards. 409 `stale` when it is no longer open.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+      responses:
+        "204":
+          description: Revoked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users/{pending}/lookup:
+    post:
+      operationId: lookUpPendingUser
+      summary: Look an open invitation's email up in the directory again.
+      description: |
+        As changing it. Iglu also retries every day until the directory
+        finds the account (spec §4.2). 409 `stale` when it is no longer
+        open, `exists` when the account already uses Iglu, `taken` when
+        another invitation holds the account.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+      responses:
+        "200":
+          description: The invitation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingUser"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/pending-users/{pending}/first-day:
+    get:
+      operationId: previewPendingFirstDay
+      summary: Preview an invited person's first day.
+      description: |
+        As reading the invitation. What they will see on their first sign-in:
+        persona, welcome messages and note, entitlements from the invited
+        groups, and the tutorial path (spec §4.2).
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/PendingID"
+      responses:
+        "200":
+          description: Their first day.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirstDay"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/privacy/purges:
+    get:
+      operationId: listPurgeRuns
+      summary: The nightly purge job's latest runs and reports.
+      description: Needs `privacy.manage` (spec §21.1). The last 30 nights, newest first, with the retention periods now set.
+      tags: [admin]
+      responses:
+        "200":
+          description: The runs.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runs, retention]
+                properties:
+                  runs:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PurgeRun"
+                  retention:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RetentionPeriod"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/privacy/erasures:
+    get:
+      operationId: listErasures
+      summary: The newest erasure requests and their certificates.
+      description: Needs `privacy.manage` (spec §21.1). Up to 200, newest first.
+      tags: [admin]
+      responses:
+        "200":
+          description: The erasures.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [erasures]
+                properties:
+                  erasures:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Erasure"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -3813,6 +5115,253 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/cluster:
+    get:
+      operationId: listClusterNodes
+      summary: The cluster's nodes.
+      description: |
+        Every Proxmox node Iglu has seen, with its state, labels, size,
+        storages and what its igloos have committed (spec §15.3). A node not
+        seen online for 2 minutes is `offline`. Needs `ops.live.view`;
+        `can_manage` says whether the caller holds `cluster.manage`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The nodes, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes, can_manage]
+                properties:
+                  nodes:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ClusterNode"
+                  can_manage:
+                    type: boolean
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/cluster/nodes/{node}/drain:
+    post:
+      operationId: drainClusterNode
+      summary: Drain a node for maintenance.
+      description: |
+        Starts moving every igloo off the node (spec §15.3). Stopped and
+        saved igloos move at once; owners of running igloos are told now and
+        their igloos stop, move and start again 10 minutes later, or at once
+        when `urgent`. New igloos are not placed on it. Once nothing is left
+        to move the node is in `maintenance`. Draining a draining node again
+        can only bring the moves forward. Needs `cluster.manage`, a recent
+        sign-in and a reason. Recorded as `cluster.node.drain`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/NodeName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                urgent:
+                  type: boolean
+                  description: Move running igloos now, without the 10-minute notice.
+      responses:
+        "200":
+          description: The node as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterNode"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/cluster/nodes/{node}/igloos:
+    get:
+      operationId: listClusterNodeIgloos
+      summary: The igloos on one node.
+      description: |
+        What a failed node's recovery would bring back (spec §15.3): each
+        igloo on the node with its owner and last known status. Needs
+        `cluster.manage`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/NodeName"
+      responses:
+        "200":
+          description: The igloos, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [igloos]
+                properties:
+                  igloos:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NodeIgloo"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/cluster/nodes/{node}/recover:
+    post:
+      operationId: recoverClusterNode
+      summary: Recover a failed node's igloos on other nodes.
+      description: |
+        For a node offline for 2 minutes or more (spec §15.3). The admin
+        confirms it is powered off, since a node that is only cut off would
+        still run its igloos. Its igloos are then recovered one at a time:
+        another node's iglu-hostd adopts each container; on shared storage it
+        starts from its disk as it was, on local storage from its newest
+        backup. Anything since is lost. Needs `cluster.manage`, a recent
+        sign-in and a reason. Recorded as `cluster.node.recover`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/NodeName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecoverRequest"
+      responses:
+        "200":
+          description: The node as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterNode"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/igloos/{id}/recover:
+    post:
+      operationId: recoverIgloo
+      summary: Recover one igloo from a failed node.
+      description: |
+        As recovering a node, for one igloo (spec §15.3). Recorded as
+        `igloo.recover`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecoverRequest"
+      responses:
+        "202":
+          description: The igloo, now moving.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/cluster/nodes/{node}/return:
+    post:
+      operationId: returnClusterNode
+      summary: Return a node to service.
+      description: |
+        Makes a draining or maintenance node active again, so placement may
+        use it (spec §15.3). Igloos already moved stay where they are.
+        Needs `cluster.manage` and a recent sign-in. Recorded as
+        `cluster.node.return`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/NodeName"
+      responses:
+        "200":
+          description: The node as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterNode"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/cluster/nodes/{node}:
+    patch:
+      operationId: changeClusterNode
+      summary: Set a node's labels and GPU count.
+      description: |
+        Labels such as `gpu`, `windows` or `fast-disk` steer placement
+        (spec §15.3): lowercase letters, digits and dashes, up to 32
+        characters, at most 20. Needs `cluster.manage`. Recorded as
+        `cluster.node.change`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/NodeName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [labels, gpus]
+              properties:
+                labels:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: string
+                    pattern: "^[a-z0-9][a-z0-9-]{0,31}$"
+                gpus:
+                  type: integer
+                  minimum: 0
+                  maximum: 64
+      responses:
+        "200":
+          description: The node as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterNode"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/admin/capacity:
     get:
@@ -4308,12 +5857,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [members]
+                required: [members, pending]
                 properties:
                   members:
                     type: array
                     items:
                       $ref: "#/components/schemas/GroupMember"
+                  pending:
+                    type: array
+                    description: |
+                      People invited into the group who have not signed in yet
+                      (spec §4.2), by email. They count as members but use nothing.
+                    items:
+                      $ref: "#/components/schemas/PendingMember"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -5156,6 +6712,186 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DLPPattern"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/ai-providers:
+    get:
+      operationId: listAIProviders
+      summary: List the AI provider catalogue.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can name providers (spec §12.11). By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The providers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [providers]
+                properties:
+                  providers:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AIProvider"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createAIProvider
+      summary: Add an AI provider.
+      description: |
+        Needs `settings.manage` and a sign-in from the last few minutes, and
+        goes through change approval. 422 `invalid` names the field in
+        `details.field`; 409 `id_taken` or `name_taken`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/AIProviderDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes; policies name the provider by it.
+      responses:
+        "201":
+          description: The provider.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIProvider"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/ai-providers/usage:
+    get:
+      operationId: getAIUsage
+      summary: AI provider usage per igloo and day.
+      description: |
+        Needs `igloos.read_all` for any part of the organisation, and covers
+        the igloos of the owners that role reaches (spec §12.11): per provider,
+        igloo and UTC day, the connections the egress proxy let through to the
+        provider's domains (`requests`) and the bytes each way. Never what the
+        connections carried. Newest day first.
+      tags: [admin]
+      parameters:
+        - name: days
+          in: query
+          description: How many days back, today included. 30 by default.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 395
+      responses:
+        "200":
+          description: The usage.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [days, usage]
+                properties:
+                  days:
+                    type: integer
+                  usage:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AIUsage"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/ai-providers/{provider}:
+    get:
+      operationId: getAIProvider
+      summary: One AI provider.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The provider.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIProvider"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: changeAIProvider
+      summary: Replace an AI provider.
+      description: |
+        Needs `settings.manage` and a sign-in from the last few minutes, and
+        goes through change approval. Turning a provider off, or removing a
+        domain, closes it for igloos at once. 409 `stale` when it changed
+        since `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/AIProviderDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read.
+      responses:
+        "200":
+          description: The provider after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AIProvider"
         "202":
           $ref: "#/components/responses/ChangeProposed"
         "401":
@@ -6059,6 +7795,266 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/data-access-report:
+    get:
+      operationId: getDataAccessReport
+      summary: The data access report.
+      description: |
+        Who can reach which data source now, and how (spec §8.7): one row per
+        person and way, as on a source's Who has access, across every source
+        the filters keep, with the bytes each way of the last 30 days. Needs
+        `data.report.read` (403 `forbidden`). `format=csv` returns the same
+        rows as a file to save.
+      tags: [data]
+      parameters:
+        - {name: owner, in: query, required: false, schema: {type: string, format: uuid}, description: Only sources this person owns.}
+        - {name: classification, in: query, required: false, schema: {type: string}}
+        - {name: environment, in: query, required: false, schema: {type: string}}
+        - name: format
+          in: query
+          required: false
+          schema: {type: string, enum: [json, csv]}
+      responses:
+        "200":
+          description: The rows, by source then person.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows]
+                properties:
+                  rows:
+                    type: array
+                    items: {$ref: "#/components/schemas/DataAccessReportRow"}
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/data-sources:
+    get:
+      operationId: listDataSources
+      summary: List data sources.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can name sources in data access rules (spec §8.3); a source
+        holds addresses and Key Vault secret names, never a secret. By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The sources.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources]
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DataSource"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createDataSource
+      summary: Add a data source to the catalogue.
+      description: |
+        Needs `catalog.data.manage` and a sign-in from the last few minutes;
+        goes through change approval (spec §8.1, §13.1). 422 `invalid` names
+        the field in `details.field`, including a direct address outside
+        `data.allowed_cidrs`; 409 `slug_taken` or `name_taken`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/DataSourceDraft"
+                - type: object
+                  required: [slug]
+                  properties:
+                    slug:
+                      type: string
+                      description: 2 to 48 lower-case letters, digits and dashes; rules and igloos name the source by it.
+      responses:
+        "201":
+          description: The source.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataSource"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/data-sources/{source}/test:
+    post:
+      operationId: testDataSource
+      summary: Test a source's connection.
+      description: |
+        Needs `catalog.data.manage`; no recent sign-in, because it changes
+        nothing (spec §8.1). Iglu, on the igloos' gateway path, connects to
+        each network target and runs a cheap handshake for the type: Postgres
+        SSLRequest, MySQL greeting, TDS prelogin, SMB2 negotiate (3.0 and
+        3.0.2), a TLS handshake for HTTPS sources, and S3 HEAD bucket without
+        credentials; other types are tested for TCP reachability. A direct
+        target is tested only at an address inside the data networks, and one
+        through the egress proxy only at a public address, checked on the
+        address dialled. With `sign_in`, Iglu also signs in with the service
+        account (Postgres, S3 with a signed HEAD bucket, HTTP APIs; other
+        types are reported as skipped); the credential never leaves the
+        server. Audited as `data_source.test`.
+      tags: [admin]
+      parameters:
+        - {name: source, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sign_in: {type: boolean, description: Also sign in with the service account.}
+      responses:
+        "200":
+          description: What the test found; a failed test is still a 200.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items: {$ref: "#/components/schemas/DataSourceProbe"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/data-sources/{source}:
+    get:
+      operationId: getDataSource
+      summary: One data source.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: source
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The source.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataSource"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeDataSource
+      summary: Replace a data source.
+      description: |
+        Needs `catalog.data.manage` and a sign-in from the last few minutes;
+        goes through change approval and is versioned (spec §8.1, §13.2).
+        Disabling is `enabled: false`. The type cannot change (422 `invalid`,
+        field `type`); 409 `stale` when the source changed since `version`
+        was read.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: source
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/DataSourceDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The source's version when it was read.
+      responses:
+        "200":
+          description: The source after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataSource"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteDataSource
+      summary: Delete a data source.
+      description: |
+        Needs `catalog.data.manage` and a sign-in from the last few minutes;
+        goes through change approval.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: source
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/egress-sets:
     get:
       operationId: listEgressSets
@@ -6209,6 +8205,594 @@ paths:
         - $ref: "#/components/parameters/ChangeReason"
         - $ref: "#/components/parameters/ChangeEmergency"
         - name: set
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/naming-rules:
+    get:
+      operationId: listNamingRules
+      summary: List naming rules.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can choose rules (spec §10.1). By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The rules.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rules]
+                properties:
+                  rules:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamingRule"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createNamingRule
+      summary: Create a naming rule.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        422 `invalid` names the field in `details.field`; 409 `id_taken` or
+        `name_taken` when another rule has the id or the name.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/NamingRuleDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes; policies name the rule by it.
+      responses:
+        "201":
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamingRule"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/naming-rules/{rule}:
+    get:
+      operationId: getNamingRule
+      summary: One naming rule.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: rule
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamingRule"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeNamingRule
+      summary: Replace a naming rule.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        Names already made keep their name. 409 `stale` when the rule changed
+        since `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: rule
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/NamingRuleDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The rule's version when it was read.
+      responses:
+        "200":
+          description: The rule after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamingRule"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteNamingRule
+      summary: Delete a naming rule.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        409 `in_use` while a policy names the rule.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: rule
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/naming/preview:
+    post:
+      operationId: previewName
+      summary: Render and check a name.
+      description: |
+        Renders a naming rule for the signed-in person and says what is wrong
+        with the name and whether it is free (spec §10.1). Give `rule` by id;
+        a repository or project rule must be among the person's
+        `projects.naming_rules`, unless they hold `catalog.projects.manage`.
+        Holders of `catalog.projects.manage` may instead send a `draft` rule
+        and a `sample_user`, to show examples in the rule editor. With
+        `edited`, the person's own change to the name is checked as well.
+        Availability is checked against the person's igloo names for an igloo
+        rule and live site names for a site rule. A POST that changes nothing.
+      tags: [projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NamePreviewRequest"
+      responses:
+        "200":
+          description: The name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamePreview"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-locations:
+    get:
+      operationId: listRepoLocations
+      summary: List repository locations.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can choose them (spec §10.1). By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The repository locations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [locations]
+                properties:
+                  locations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RepoLocation"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createRepoLocation
+      summary: Create a repository location.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        422 `invalid` names the field in `details.field`; 409
+        `id_taken` or `name_taken` when another has the id or the name.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/RepoLocationDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes; policies name it by it.
+      responses:
+        "201":
+          description: The repository location.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoLocation"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-locations/{location}:
+    get:
+      operationId: getRepoLocation
+      summary: One repository location.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: location
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The repository location.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoLocation"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeRepoLocation
+      summary: Replace a repository location.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        Repositories already made are not touched. 409 `stale` when it changed
+        since `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: location
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/RepoLocationDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read.
+      responses:
+        "200":
+          description: The repository location after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoLocation"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteRepoLocation
+      summary: Delete a repository location.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        409 `in_use` while a policy names it.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: location
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-templates:
+    get:
+      operationId: listRepoTemplates
+      summary: List repository templates.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can choose them (spec §10.1). By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The repository templates.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [templates]
+                properties:
+                  templates:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RepoTemplate"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createRepoTemplate
+      summary: Create a repository template.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        Only a template repository (`source: template_repo`) or an uploaded
+        starter (`source: upload`, `ref` from
+        `POST /api/admin/repo-templates/archives`) is added here.
+        422 `invalid` names the field in `details.field`; 409
+        `id_taken` or `name_taken` when another has the id or the name.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/RepoTemplateDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes; policies name it by it.
+      responses:
+        "201":
+          description: The repository template.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoTemplate"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-templates/archives:
+    post:
+      operationId: uploadRepoTemplateArchive
+      summary: Upload a starter's files, for an upload template.
+      description: |
+        Needs `catalog.projects.manage` (spec §10.1: "Uploads are tarballs ≤
+        20 MB, stored encrypted"). The body is a gzipped tar of at most 20 MB,
+        packed and unpacked, with at most 5,000 entries, holding only files
+        and folders whose names stay inside the repository and out of
+        `.git`; 422 `invalid` says what is wrong, 413 when it is too large.
+        It is stored sealed with the platform keyring under its SHA-256,
+        which the answer gives as `ref`. Uploading changes no template: an
+        upload template names the archive by `ref` when it is created or
+        changed, through four-eyes approval like any template change. The
+        upload is audited.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/gzip:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: The stored archive.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ref, bytes, files]
+                properties:
+                  ref:
+                    type: string
+                    description: The archive's SHA-256, the ref of an upload template.
+                  bytes:
+                    type: integer
+                  files:
+                    type: integer
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-templates/{template}:
+    get:
+      operationId: getRepoTemplate
+      summary: One repository template.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: template
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The repository template.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoTemplate"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeRepoTemplate
+      summary: Replace a repository template.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        Repositories already made are not touched. 409 `stale` when it changed
+        since `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: template
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/RepoTemplateDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read.
+      responses:
+        "200":
+          description: The repository template after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoTemplate"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteRepoTemplate
+      summary: Delete a repository template.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        409 `in_use` while a policy names it. 409 `builtin` for a built-in
+        starter, which is switched off instead.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: template
           in: path
           required: true
           schema:
@@ -6406,6 +8990,141 @@ paths:
           description: Deleted.
         "202":
           $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/first-day:
+    get:
+      operationId: previewUserFirstDay
+      summary: Preview what a person's first day shows them.
+      description: |
+        Needs `users.read`. The same preview as an invitation's, for anyone
+        already in Iglu: their persona, welcome messages, entitlements and
+        tutorial path (spec §4.2).
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Their first day.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FirstDay"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/personal-data:
+    get:
+      operationId: exportPersonalData
+      summary: Export everything Iglu holds about a person.
+      description: |
+        Needs `privacy.manage` (spec §21.1, a subject access request). A zip
+        of `export.json`, every section of the person's records and the
+        audit events where they acted or were the target, and
+        `summary.html`, the same as readable tables. Command events and
+        session recordings are not stored yet; the bundle says so. Each
+        export is audited (`privacy.export`).
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The bundle, as a file to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/erasure:
+    get:
+      operationId: checkErasure
+      summary: What stops a person's erasure, and how far one has got.
+      description: |
+        Needs `privacy.manage` (spec §21.1). Lists the blockers (an igloo on
+        legal hold, one under investigation, one in use, the break-glass
+        account, groups they own) and the erasure already asked for, if any.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The blockers and the erasure.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErasureCheck"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: erasePerson
+      summary: Erase a person's data.
+      description: |
+        Needs `privacy.manage` (spec §21.1). Refused with 409 `blocked`
+        (`details.blockers`) while anything stops it, and 409 `conflict` for
+        yourself. Otherwise suspends the person, starts deleting their
+        igloos and records the request (`privacy.erase.request`). When no
+        igloo is left, their account and personal records are deleted, their
+        data key destroyed (their audit entries then show a former user) and
+        a certificate of erasure written to the audit log (`privacy.erase`).
+        200 with `finished_at` when done; 202 while igloos are being
+        deleted, which Iglu finishes on its own within minutes.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Erased; the certificate is in the answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erasure"
+        "202":
+          description: Started; igloos are still being deleted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erasure"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -6993,36 +9712,15 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
-  /api/me/barrier-crossings:
-    get:
-      operationId: listMyBarrierCrossings
-      summary: The crossings the signed-in person is part of.
-      description: Spec §5.9. Newest first, whoever asked for them.
-      tags: [me]
-      responses:
-        "200":
-          description: The crossings.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [crossings]
-                properties:
-                  crossings:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/BarrierCrossing"
-        "401":
-          $ref: "#/components/responses/Error"
+  /api/me/ai-acknowledgements:
     post:
-      operationId: requestBarrierCrossing
-      summary: Ask to cross an information barrier to work with someone.
+      operationId: acknowledgeAIPolicy
+      summary: Tick the firm's AI usage policy for a provider.
       description: |
-        Spec §5.9. `counterpart` is the other person's email address, UPN or
-        sign-in name, since people across a barrier are hidden from pickers.
-        The crossing waits for a `barriers.cross_approve` holder. 409
-        `not_needed`, `not_crossable` or `duplicate` as for the admin route;
-        422 `invalid` names the field.
+        Once per person and provider (spec §12.11), before the provider can
+        be chosen for an igloo; recorded with the words ticked and audited
+        as `ai_policy.acknowledge`. Ticking again changes nothing. 404
+        `not_found` when the provider is not one the person may choose.
       tags: [me]
       requestBody:
         required: true
@@ -7030,30 +9728,16 @@ paths:
           application/json:
             schema:
               type: object
-              required: [counterpart, reason, days]
+              required: [provider]
               properties:
-                counterpart:
+                provider:
                   type: string
-                  maxLength: 320
-                reason:
-                  type: string
-                  maxLength: 1000
-                days:
-                  type: integer
-                  minimum: 1
-                  maximum: 30
       responses:
-        "201":
-          description: The crossing, waiting.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/BarrierCrossing"
+        "204":
+          description: Recorded.
         "401":
           $ref: "#/components/responses/Error"
-        "409":
-          $ref: "#/components/responses/Error"
-        "422":
+        "404":
           $ref: "#/components/responses/Error"
   /api/me/secrets:
     get:
@@ -7170,6 +9854,422 @@ paths:
         "204":
           description: Deleted.
         "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/me/data-credentials:
+    get:
+      operationId: listMyDataCredentials
+      summary: The data sources that take personal credentials, with the person's own.
+      description: |
+        Spec §8.2, Profile → Data credentials. Every enabled source that
+        allows `user_password` and that the person can see (a rule of theirs
+        reaches it, they hold a grant, or it is discoverable), with the user
+        name they stored, if any. Passwords are never returned.
+      tags: [me]
+      responses:
+        "200":
+          description: The sources, by slug.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources]
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DataCredentialSource"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/me/data-credentials/{source}:
+    get:
+      operationId: getMyDataCredential
+      summary: The person's credential for one source, without its password.
+      description: 404 `not_found` when they have none, or the source is not one they can see.
+      tags: [me]
+      parameters:
+        - name: source
+          in: path
+          required: true
+          description: The source's slug.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The credential.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataCredential"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: putMyDataCredential
+      summary: Store the person's own credential for a source.
+      description: |
+        The password is sealed with Iglu's keyring and never shown again; it
+        leaves Iglu only through the data broker, into the igloo's tmpfs.
+        With `remember: false` nothing is stored: Iglu keeps it in memory
+        until this session ends. 403 `not_allowed` when the source does not
+        take personal credentials; 404 `not_found`; 422 `invalid` naming the
+        field.
+      tags: [me]
+      parameters:
+        - name: source
+          in: path
+          required: true
+          description: The source's slug.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DataCredentialDraft"
+      responses:
+        "200":
+          description: The credential, without its password.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataCredential"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteMyDataCredential
+      summary: Delete the person's credential for a source.
+      description: Helpers in igloos stop getting it at once; values already cached there last until the igloo stops or 8 hours pass. 404 `not_found`.
+      tags: [me]
+      parameters:
+        - name: source
+          in: path
+          required: true
+          description: The source's slug.
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/me/barrier-crossings:
+    get:
+      operationId: listMyBarrierCrossings
+      summary: The crossings the signed-in person is part of.
+      description: Spec §5.9. Newest first, whoever asked for them.
+      tags: [me]
+      responses:
+        "200":
+          description: The crossings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [crossings]
+                properties:
+                  crossings:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BarrierCrossing"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: requestBarrierCrossing
+      summary: Ask to cross an information barrier to work with someone.
+      description: |
+        Spec §5.9. `counterpart` is the other person's email address, UPN or
+        sign-in name, since people across a barrier are hidden from pickers.
+        The crossing waits for a `barriers.cross_approve` holder. 409
+        `not_needed`, `not_crossable` or `duplicate` as for the admin route;
+        422 `invalid` names the field.
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [counterpart, reason, days]
+              properties:
+                counterpart:
+                  type: string
+                  maxLength: 320
+                reason:
+                  type: string
+                  maxLength: 1000
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 30
+      responses:
+        "201":
+          description: The crossing, waiting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BarrierCrossing"
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/data-sources:
+    get:
+      operationId: listMyDataSources
+      summary: The data sources the signed-in person may use or ask for.
+      description: |
+        Every enabled source a rule of theirs reaches, or that is
+        discoverable, or that they hold a grant for (spec §8.3, §8.4). Each
+        lists the ways their rules let them use it, most permissive first,
+        with the policy each rule came from, the limits and firm guardrails
+        applied, and the conditions an igloo must meet; their grant in force
+        and their open request, if any. A restricted source is reached only
+        by a rule naming its slug.
+      tags: [data]
+      responses:
+        "200":
+          description: The sources, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources]
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MyDataSource"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/data-access-requests:
+    get:
+      operationId: listDataAccessRequests
+      summary: The signed-in person's data requests, and those waiting for them.
+      description: |
+        `mine` are their own, newest first; `to_decide` are open requests for
+        sources they own, or of people they manage where the rule needs the
+        manager too, oldest first. Never their own.
+      tags: [data]
+      responses:
+        "200":
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mine, to_decide]
+                properties:
+                  mine:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DataAccessRequest"
+                  to_decide:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DataAccessRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createDataAccessRequest
+      summary: Ask for access to a data source.
+      description: |
+        For a source a rule lets the person ask for (spec §8.4). The request
+        goes to the source's owners, and to the person's manager when the
+        rule needs both; days default to, and are at most, the rule's
+        `max_grant_days`. 409 `not_needed` when a rule already lets them use
+        the mode without approval, `pending` when they already asked; 422
+        `not_entitled`, `no_manager` or `invalid` with `details.field`.
+      tags: [data]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DataAccessRequestDraft"
+      responses:
+        "201":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataAccessRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/data-access-requests/{id}:
+    delete:
+      operationId: withdrawDataAccessRequest
+      summary: Withdraw one's own open request.
+      tags: [data]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Withdrawn.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/data-access-requests/{id}/decision:
+    post:
+      operationId: decideDataAccessRequest
+      summary: Approve or deny a data request as an owner or the manager.
+      description: |
+        Needs a recent sign-in (403 `step_up_required`). A denial by either
+        ends the request; once every approval it needs is in, it is approved
+        and a grant made that lasts the request's days. 403 `forbidden` for
+        anyone else, the requester included; 409 `decided` when it is no
+        longer open.
+      tags: [data]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approve]
+              properties:
+                approve:
+                  type: boolean
+                note:
+                  type: string
+                  maxLength: 500
+                  description: Shown to the requester.
+      responses:
+        "200":
+          description: The request as decided.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataAccessRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/data-sources/{source}/access:
+    get:
+      operationId: getDataSourceAccess
+      summary: Who has access to a source, and how.
+      description: |
+        For the source's owners, members of its steward group, and holders of
+        `catalog.data.manage` or `policies.read` (spec §8.1). Each person who
+        may use the source now, once for each way: a policy rule that needs no
+        approval (with every limit and guardrail applied), or a grant in force
+        from an approved request or from an owner, with the person's igloos it
+        is attached to, the last credential issued and the bytes of the last
+        30 days. 404 `not_found` for anyone else.
+      tags: [data]
+      parameters:
+        - {name: source, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: The people, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items: {$ref: "#/components/schemas/DataAccessHolder"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/data-sources/{source}/grants:
+    post:
+      operationId: grantDataAccess
+      summary: An owner grants a person access directly.
+      description: |
+        Only when the source allows owners to grant directly
+        (`owner_can_grant`, 409 `not_allowed` otherwise), and only by one of
+        its owners (403 `forbidden`), never to themselves. Needs a recent
+        sign-in (403 `step_up_required`). The grant stands without a policy
+        rule and ends after `days`; read-write on production follows the firm
+        guardrail.
+      tags: [data]
+      parameters:
+        - {name: source, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/DataOwnerGrantDraft"}
+      responses:
+        "201":
+          description: The grant.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DataGrant"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/data-sources/{source}/grants/{id}:
+    delete:
+      operationId: revokeDataGrant
+      summary: Revoke a grant in force.
+      description: |
+        By an owner of the source or a holder of `catalog.data.manage`, with a
+        recent sign-in. The person is told. 404 `not_found` when there is no
+        such grant in force.
+      tags: [data]
+      parameters:
+        - {name: source, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          description: Revoked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
@@ -10350,6 +13450,13 @@ components:
         The server-side session (spec §4). Requests that change something must
         also carry an `Origin` header naming this server, and JSON bodies.
   parameters:
+    PendingID:
+      name: pending
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
     RolloutLang:
       name: lang
       in: path
@@ -10418,7 +13525,7 @@ components:
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, code_quality_profile, role, group, override, secret, setting, barrier, dlp_pattern]
+        enum: [policy, egress_set, naming_rule, repo_location, repo_template, package_registry, ca_bundle, package_profile, code_quality_profile, ai_provider, role, group, override, secret, data_source, setting, barrier, dlp_pattern]
     VersionedObject:
       name: object
       in: path
@@ -10463,6 +13570,14 @@ components:
       schema:
         type: string
         format: uuid
+    NodeName:
+      name: node
+      in: path
+      required: true
+      description: A Proxmox node's name.
+      schema:
+        type: string
+        pattern: "^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$"
     SavePointName:
       name: name
       in: path
@@ -10643,11 +13758,11 @@ components:
           format: date-time
         subject_type:
           type: string
-          enum: [membership, external_member, override, grant, role_assignment, barrier_crossing]
-          description: How the person has the access. `external_member` is for information only.
+          enum: [membership, external_member, override, grant, role_assignment, barrier_crossing, pending_member]
+          description: How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
         subject_id:
           type: string
-          description: The group of a membership, the person of an override, or the grant, role assignment or wall crossing.
+          description: The group of a membership, the person of an override, or the grant, role assignment or wall crossing. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`.
         crossing_detail:
           type: string
           description: For a wall crossing (spec §5.9), with whom and across which barrier.
@@ -10734,7 +13849,7 @@ components:
           enum: [created, action.start, action.stop, action.restart, action.finish, action.park, action.autosave,
             action.snapshot, action.save_point.delete, action.restore, action.reset, action.clone, action.delete,
             action.done, action.failed, provision.failed, agent.enrolled, settings.edited, reconcile.fixed,
-            clone.done, clone.failed, recovery.error, action.runtime.upgrade]
+            clone.done, clone.failed, recovery.error, action.runtime.upgrade, placement, moved, action.move_off]
         by:
           type: string
           description: Who asked, for an action or a settings edit.
@@ -11186,6 +14301,13 @@ components:
         template_id:
           type: string
           maxLength: 63
+        project:
+          type: string
+          format: uuid
+          description: |
+            The project the igloo is for ("New igloo for this project", spec
+            §10.1): one the person owns or collaborates on, not archived; 422
+            `invalid` otherwise.
         repos:
           type: array
           maxItems: 10
@@ -11197,6 +14319,14 @@ components:
           description: Igloo setting key → chosen value, as for validate-settings.
           maxProperties: 200
           additionalProperties: true
+        data:
+          type: array
+          maxItems: 50
+          description: |
+            Data sources to attach once it is made, each checked as for
+            attaching to an igloo (spec §8.4); one that may not be attached
+            answers 422 `data_not_allowed` with `details.sources`.
+          items: {$ref: "#/components/schemas/IglooDataChoice"}
         runtimes:
           type: object
           description: |
@@ -11514,7 +14644,7 @@ components:
     IglooDefinition:
       type: object
       description: An igloo configuration in the "saved definition" state (spec §13.4).
-      required: [id, name, description, template_id, settings, created_at]
+      required: [id, name, description, template_id, settings, data, created_at]
       properties:
         id:
           type: string
@@ -11530,6 +14660,13 @@ components:
           type: object
           description: Igloo setting key → value, as imported.
           additionalProperties: true
+        data:
+          type: array
+          description: |
+            Data sources attached once it is provisioned, checked then as for
+            any new igloo (spec §8.4, §13.4).
+          items:
+            $ref: "#/components/schemas/IglooDataChoice"
         created_at:
           type: string
           format: date-time
@@ -11570,8 +14707,19 @@ components:
           additionalProperties: true
     IglooChoices:
       type: object
-      required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, counts]
+      required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, ai_providers, ai_ack_text, counts]
       properties:
+        ai_providers:
+          type: array
+          description: |
+            The AI providers the person may give an igloo (spec §12.11):
+            enabled, allowed by their policies and, in gateway-only mode,
+            through the gateway. By name.
+          items:
+            $ref: "#/components/schemas/AIProviderChoice"
+        ai_ack_text:
+          type: string
+          description: What the person ticks, once per provider, before choosing it.
         languages:
           type: array
           description: The languages and versions the person may give an igloo (spec §12.22), in catalogue order.
@@ -11634,6 +14782,28 @@ components:
               type: integer
             cores_limit:
               type: integer
+    AIProviderChoice:
+      type: object
+      required: [id, name, description, egress_domains, via_gateway, data_terms_url, acknowledged]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        egress_domains:
+          type: array
+          description: The domains choosing it opens.
+          items:
+            type: string
+        via_gateway:
+          type: boolean
+        data_terms_url:
+          type: string
+        acknowledged:
+          type: boolean
+          description: The person has already ticked the AI usage policy for it.
     EgressSetChoice:
       type: object
       required: [id, name, description]
@@ -11680,6 +14850,86 @@ components:
       enum: [env, file]
       x-enum-varnames: [PersonalSecretEnv, PersonalSecretFile]
       description: An environment variable, or a file at /run/iglu/personal/<name>.
+    DataCredential:
+      type: object
+      description: A person's own sign-in for a source (spec §8.2), never its password.
+      required: [source, username, remember, updated_at]
+      properties:
+        source:
+          type: string
+          description: The source's slug.
+        username:
+          type: string
+        remember:
+          type: boolean
+          description: False when it is kept for the current session only.
+        updated_at:
+          type: string
+          format: date-time
+    DataCredentialIssue:
+      type: object
+      description: What the data broker gives an igloo for one source (spec §8.6).
+      required: [source, type, mode, auth_mode, expires_at]
+      properties:
+        source:
+          type: string
+        type:
+          $ref: "#/components/schemas/DataSourceType"
+        mode:
+          type: string
+          enum: [read, read_write]
+        auth_mode:
+          $ref: "#/components/schemas/DataAuthMode"
+        username:
+          type: string
+        password:
+          type: string
+        token:
+          type: string
+          description: An access token (entra_token) or an API token.
+        access_key_id:
+          type: string
+        secret_access_key:
+          type: string
+        session_token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+          description: When the helper must ask again; it keeps the value in tmpfs until then or until the igloo stops.
+    DataCredentialDraft:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 256
+        password:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          writeOnly: true
+        remember:
+          type: boolean
+          default: true
+          description: False keeps it in memory for this session only.
+    DataCredentialSource:
+      type: object
+      required: [slug, name, type, environment, classification]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        type:
+          $ref: "#/components/schemas/DataSourceType"
+        environment:
+          type: string
+        classification:
+          type: string
+        credential:
+          $ref: "#/components/schemas/DataCredential"
     PersonalSecretDraft:
       type: object
       required: [name, delivery]
@@ -11766,6 +15016,208 @@ components:
     SourceProvider:
       type: string
       enum: [github, azure_devops]
+    RepoRef:
+      type: object
+      required: [provider, full_name]
+      properties:
+        provider:
+          $ref: "#/components/schemas/SourceProvider"
+        full_name:
+          type: string
+          description: org/repo on GitHub, org/project/repo on Azure DevOps.
+    Project:
+      type: object
+      description: A light grouping of repositories, igloos and sites (spec §10.1).
+      required: [id, name, slug, description, owner, created_at, repo_count, igloo_count, mine]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+        owner:
+          $ref: "#/components/schemas/NamedRef"
+        group:
+          $ref: "#/components/schemas/NamedRef"
+        created_at:
+          type: string
+          format: date-time
+        archived_at:
+          type: string
+          format: date-time
+        repo_count:
+          type: integer
+        igloo_count:
+          type: integer
+        mine:
+          type: boolean
+          description: The signed-in person owns it.
+    NewProjectRepo:
+      type: object
+      required: [location]
+      properties:
+        location:
+          type: string
+          description: The repository location's id.
+        naming_rule:
+          type: string
+          description: A repo naming rule's id; empty takes the person's first.
+        name:
+          type: string
+          maxLength: 200
+          description: An edited name, where the rule lets the person edit it; empty takes the generated one.
+        template:
+          type: string
+          description: A repository template's id; empty for no starter.
+        visibility:
+          type: string
+          enum: [private, internal]
+          description: Empty takes the location's default.
+        default_branch:
+          type: string
+          maxLength: 100
+          description: Empty takes the location's default.
+    ProjectSetup:
+      type: object
+      description: How the project's new repository was set up, step by step.
+      required: [location, provider, full_name, visibility, default_branch, repo_step, team_step, commit_step, problem, updated_at]
+      properties:
+        location:
+          type: string
+        template:
+          type: string
+        provider:
+          $ref: "#/components/schemas/SourceProvider"
+        full_name:
+          type: string
+        visibility:
+          type: string
+          enum: [private, internal]
+        default_branch:
+          type: string
+        repo_step:
+          $ref: "#/components/schemas/SetupStep"
+        team_step:
+          $ref: "#/components/schemas/SetupStep"
+        commit_step:
+          $ref: "#/components/schemas/SetupStep"
+        problem:
+          type: string
+          description: What went wrong with the last failed step.
+        updated_at:
+          type: string
+          format: date-time
+    SetupStep:
+      type: string
+      enum: [done, failed, pending, skipped]
+      description: pending waits on the first igloo for the project.
+    ProjectDetail:
+      allOf:
+        - $ref: "#/components/schemas/Project"
+        - type: object
+          required: [repos, igloos, sites, members, activity, can_manage, can_share]
+          properties:
+            setup:
+              $ref: "#/components/schemas/ProjectSetup"
+            repos:
+              type: array
+              items:
+                type: object
+                required: [provider, full_name, web_url, clone_url, created, added_at]
+                properties:
+                  provider:
+                    $ref: "#/components/schemas/SourceProvider"
+                  full_name:
+                    type: string
+                  web_url:
+                    type: string
+                  clone_url:
+                    type: string
+                  created:
+                    type: boolean
+                    description: Iglu made the repository for this project.
+                  added_at:
+                    type: string
+                    format: date-time
+            igloos:
+              type: array
+              items:
+                type: object
+                required: [id, name, status, owner]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  status:
+                    type: string
+                  owner:
+                    $ref: "#/components/schemas/NamedRef"
+            sites:
+              type: array
+              items:
+                type: object
+                required: [id, name, igloo]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  igloo:
+                    type: string
+                    format: uuid
+            members:
+              type: array
+              items:
+                type: object
+                required: [id, name, added_at]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  email:
+                    type: string
+                  added_at:
+                    type: string
+                    format: date-time
+            activity:
+              type: array
+              description: The 20 latest audited changes to the project.
+              items:
+                type: object
+                required: [at, action, actor]
+                properties:
+                  at:
+                    type: string
+                    format: date-time
+                  action:
+                    type: string
+                  actor:
+                    type: string
+                    description: Who did it, by name.
+            can_manage:
+              type: boolean
+              description: The person may link repositories, archive and (with can_share) set collaborators.
+            can_share:
+              type: boolean
+    ProjectAccessWarning:
+      type: object
+      required: [member, repo, message]
+      properties:
+        member:
+          $ref: "#/components/schemas/NamedRef"
+        repo:
+          type: string
+        message:
+          type: string
     Repo:
       type: object
       required: [provider, org, name, full_name, clone_url, web_url, default_branch, private, can_push]
@@ -11824,6 +15276,15 @@ components:
           items:
             type: string
           description: The first 20 changed files, as git status names them.
+    IglooBackup:
+      type: object
+      required: [volid, taken_at, size_bytes]
+      properties:
+        volid:
+          type: string
+          description: The backup's volume id on the backup storage, which a restore names.
+        taken_at: {type: string, format: date-time}
+        size_bytes: {type: integer, format: int64}
     SavePoint:
       type: object
       required: [name, note, kind]
@@ -11879,6 +15340,16 @@ components:
       type: object
       required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions, apps]
       properties:
+        project_id:
+          type: string
+          format: uuid
+          description: The project the igloo was made for, if any (spec §10.1).
+        host_unavailable:
+          type: boolean
+          description: |
+            On the igloo lists and pages: its Proxmox node has not been seen
+            online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
+            the last one Iglu knew.
         crossing:
           description: |
             On one igloo read by someone other than its owner: the wall crossing
@@ -11915,7 +15386,7 @@ components:
           type: string
         status:
           type: string
-          enum: [waiting, queued, creating, starting, configuring, cloning, running, stopping, stopped, saving, saved, restoring, archived, quarantined, error, deleting]
+          enum: [waiting, queued, creating, starting, configuring, cloning, running, stopping, stopped, saving, saved, restoring, moving, archived, quarantined, error, deleting]
           description: "`waiting` is a new igloo waiting for capacity (see `waiting`)."
         waiting:
           $ref: "#/components/schemas/IglooWait"
@@ -12213,7 +15684,7 @@ components:
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, code_quality_profiles, dlp_patterns, templates, access_reviews, igloos]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, repo_locations, repo_templates, ai_providers, templates, access_reviews, pending_users, igloos]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.
@@ -12264,11 +15735,26 @@ components:
             Whether this session may make an emergency change (spec §13.1):
             the built-in `admin` role for the whole organisation. For showing
             the choice only: the server checks again.
+        access_starts_on:
+          type: string
+          format: date
+          description: |
+            For someone set up before their first sign-in who signed in before
+            their start date (spec §4.2): the day their groups and roles start.
+            Absent for everyone else.
+        welcome_note:
+          type: string
+          description: The note their invitation left them, shown with the start date.
         review_items:
           type: integer
           description: |
             How many items of open access reviews (spec §13.3) this person may
             decide, decided or not, which opens the Reviews page.
+        data_requests:
+          type: integer
+          description: |
+            How many open data requests (spec §8.4) wait for this person's
+            decision or are theirs, which opens the Requests page.
         download_approvals:
           type: integer
           description: |
@@ -12368,6 +15854,235 @@ components:
           items:
             type: string
             format: uuid
+    PendingImportRow:
+      type: object
+      required: [line, email, status, groups, roles]
+      properties:
+        line:
+          type: integer
+        email:
+          type: string
+        status:
+          type: string
+          enum: [ok, error]
+        message:
+          type: string
+          description: Why the row cannot be invited.
+        field:
+          type: string
+          description: The column at fault, when one is.
+        groups:
+          type: array
+          items:
+            type: string
+        roles:
+          type: array
+          items:
+            type: string
+        lookup:
+          type: string
+          description: After `apply`, what the directory said (found, not_found, failed).
+    PendingMember:
+      type: object
+      required: [id, email, display_name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        display_name:
+          type: string
+          description: From the directory; empty when not found yet.
+        active_from:
+          type: string
+          format: date
+        expires_at:
+          type: string
+          format: date-time
+          description: When the membership will end.
+    PendingUserDraft:
+      type: object
+      description: Someone to set up before their first sign-in (spec §4.2).
+      required: [email]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        github_login:
+          type: string
+          maxLength: 39
+          description: For GitHub-only people; the claim matches only on it.
+        persona:
+          type: string
+          enum: [developer, analyst, other]
+        welcome_note:
+          type: string
+          maxLength: 1000
+        note:
+          type: string
+          maxLength: 500
+          description: For admins only.
+        active_from:
+          type: string
+          format: date
+        expires_at:
+          type: string
+          format: date-time
+        groups:
+          type: array
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/PendingMembership"
+        roles:
+          type: array
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/PendingRole"
+    PendingMembership:
+      type: object
+      required: [group_id]
+      properties:
+        group_id:
+          type: string
+          format: uuid
+        group_name:
+          type: string
+          readOnly: true
+        expires_at:
+          type: string
+          format: date-time
+    PendingRole:
+      type: object
+      required: [role_id, scope]
+      properties:
+        role_id:
+          type: string
+          format: uuid
+        role_name:
+          type: string
+          readOnly: true
+        scope:
+          $ref: "#/components/schemas/AssignmentScope"
+    FirstDay:
+      type: object
+      description: What a person sees on their first day (spec §4.2, §29.1).
+      required: [persona, persona_from, welcome, welcome_note, tour_mandatory, entitlements, tutorials]
+      properties:
+        persona:
+          type: string
+          enum: ["", developer, analyst, other]
+          description: Empty when they will be asked.
+        persona_from:
+          type: string
+          description: Where the persona comes from, `invitation`, `user` or a group's name; empty when they will be asked.
+        welcome:
+          type: array
+          description: The welcome messages of their groups, by group name.
+          items:
+            $ref: "#/components/schemas/FirstDayWelcome"
+        welcome_note:
+          type: string
+          description: The personal note on their invitation.
+        tour_mandatory:
+          type: boolean
+          description: Whether one of their groups makes the guided tour mandatory.
+        entitlements:
+          $ref: "#/components/schemas/Entitlements"
+        tutorials:
+          type: array
+          description: |
+            The ordered first-day path, each with whether it is included and
+            why. Built by the learning centre (§29.3); until it lands, the
+            group-pinned tutorials alone, in group order.
+          items:
+            $ref: "#/components/schemas/FirstDayStep"
+    FirstDayWelcome:
+      type: object
+      required: [group_id, group_name, message]
+      properties:
+        group_id:
+          type: string
+          format: uuid
+        group_name:
+          type: string
+        message:
+          type: string
+    FirstDayStep:
+      type: object
+      required: [id, included, reason]
+      properties:
+        id:
+          type: string
+        included:
+          type: boolean
+        reason:
+          type: string
+    PendingUser:
+      type: object
+      required: [id, email, github_login, display_name, department, persona, welcome_note, note, invited_by_name, status, match_method, lookup, flagged, version, created_at, groups, roles]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        github_login:
+          type: string
+        display_name:
+          type: string
+          description: From the directory, once found.
+        department:
+          type: string
+        persona:
+          type: string
+        welcome_note:
+          type: string
+        note:
+          type: string
+        active_from:
+          type: string
+          format: date
+        expires_at:
+          type: string
+          format: date-time
+        invited_by_name:
+          type: string
+        status:
+          type: string
+          enum: [pending, claimed, expired, revoked]
+        claimed_user_id:
+          type: string
+          format: uuid
+        claimed_at:
+          type: string
+          format: date-time
+        match_method:
+          type: string
+          description: How the claim matched, once claimed; empty before.
+        lookup:
+          type: string
+          enum: ["", found, not_found, failed]
+          description: The directory lookup's result; empty before the first.
+        flagged:
+          type: boolean
+          description: Open for 60 days or more without a sign-in (spec §4.2). It expires after `identity.pending_expiry_days`.
+        last_lookup_at:
+          type: string
+          format: date-time
+        version:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/PendingMembership"
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/PendingRole"
     AssignmentScope:
       type: object
       description: The part of the organisation an assignment covers.
@@ -13763,6 +17478,97 @@ components:
         cores: {type: integer}
         memory_mb: {type: integer}
         idle_minutes: {type: integer}
+    ClusterNode:
+      type: object
+      description: A Proxmox node as Admin → Cluster shows it (spec §15.3).
+      required: [name, state, state_reason, labels, cores, memory_mb, storage_gb, storage_used_gb, gpus, storage_ids, igloos, running, cores_committed, memory_committed_mb, to_move, drain_note]
+      properties:
+        name:
+          type: string
+        state:
+          type: string
+          enum: [active, draining, maintenance, offline]
+        state_reason:
+          type: string
+          description: Why an admin drained it, if they did.
+        state_at:
+          type: string
+          format: date-time
+        labels:
+          type: array
+          items:
+            type: string
+        cores:
+          type: integer
+        memory_mb:
+          type: integer
+          format: int64
+        storage_gb:
+          type: integer
+          format: int64
+          description: The igloo storage on this node.
+        storage_used_gb:
+          type: integer
+          format: int64
+        gpus:
+          type: integer
+        storage_ids:
+          type: array
+          items:
+            type: string
+        last_seen:
+          type: string
+          format: date-time
+          description: When the node was last seen online.
+        igloos:
+          type: integer
+          description: Igloos whose container is on this node.
+        running:
+          type: integer
+        cores_committed:
+          type: integer
+        memory_committed_mb:
+          type: integer
+          format: int64
+        to_move:
+          type: integer
+          description: Running, stopped, saved and busy igloos a drain still has to move off.
+        drain_at:
+          type: string
+          format: date-time
+          description: While draining, when running igloos start moving.
+        drain_note:
+          type: string
+          description: While draining or recovering, why the next igloo could not move.
+        recovering:
+          type: boolean
+          description: An admin started recovering this failed node's igloos.
+    NodeIgloo:
+      type: object
+      description: An igloo on a node, as recovery lists it (spec §15.3).
+      required: [id, name, owner_name, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner_name:
+          type: string
+        status:
+          type: string
+          description: The last status Iglu knew.
+    RecoverRequest:
+      type: object
+      required: [powered_off, reason]
+      properties:
+        powered_off:
+          type: boolean
+          description: The admin has checked the node is powered off. Must be true.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
     CapacityReport:
       type: object
       required: [cores, memory_mb, disk_gb, running, max_running, limits, range, history, queue, top_people, top_groups, idle, forecasts]
@@ -13829,7 +17635,7 @@ components:
     Group:
       type: object
       description: One of Iglu's own groups (spec §5.1).
-      required: [id, name, description, builtin, cost_centre, version, owners, parents, children]
+      required: [id, name, description, builtin, cost_centre, version, owners, parents, children, onboarding]
       properties:
         id:
           type: string
@@ -13861,6 +17667,32 @@ components:
           description: The groups nested under this one.
           items:
             $ref: "#/components/schemas/NamedRef"
+        onboarding:
+          $ref: "#/components/schemas/GroupOnboarding"
+    GroupOnboarding:
+      type: object
+      description: How the group shapes its new members' first day (spec §4.2, §29.1).
+      required: [default_persona, welcome_message, tutorials, tour_mandatory]
+      properties:
+        default_persona:
+          type: string
+          enum: ["", developer, analyst, other]
+          description: Used when an invitation sets no persona; empty asks the person.
+        welcome_message:
+          type: string
+          maxLength: 1000
+          description: Shown on members' welcome screen.
+        tutorials:
+          type: array
+          maxItems: 20
+          description: Ids of tutorials pinned for members, in order.
+          items:
+            type: string
+            pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+            maxLength: 64
+        tour_mandatory:
+          type: boolean
+          description: Whether members must take the guided tour.
     GroupDraft:
       type: object
       required: [name, owners]
@@ -13886,6 +17718,8 @@ components:
           items:
             type: string
             format: uuid
+        onboarding:
+          $ref: "#/components/schemas/GroupOnboarding"
     GroupChange:
       type: object
       required: [version]
@@ -13913,6 +17747,8 @@ components:
           items:
             type: string
             format: uuid
+        onboarding:
+          $ref: "#/components/schemas/GroupOnboarding"
     GroupImport:
       type: object
       required: [rows, added]
@@ -14026,6 +17862,320 @@ components:
         updated_at:
           type: string
           format: date-time
+    DataSourceType:
+      type: string
+      enum: [smb, nfs, mssql, postgres, mysql, oracle, odbc_generic, snowflake, databricks, azure_blob, adls, s3, http_api]
+    DataAuthMode:
+      type: string
+      description: How a source's connections authenticate (spec §8.2). Kerberos is not offered.
+      enum: [service, user_password, entra_token, anonymous]
+    DataSourceConfig:
+      type: object
+      description: |
+        The type's own settings (spec §8.1); only the type's fields are kept,
+        and defaults are filled in (SMB 3.1.1, NFS 4.2, `verify-full`,
+        `Strict`, `VERIFY_IDENTITY`, the usual ports).
+      properties:
+        unc: {type: string, description: "smb: \\\\server\\share"}
+        domain: {type: string}
+        min_dialect: {type: string, enum: ["3.0", "3.02", "3.1.1"]}
+        seal: {type: boolean}
+        dfs: {type: boolean}
+        subpaths_allowed: {type: array, items: {type: string}, description: smb and nfs}
+        server: {type: string, description: nfs}
+        export: {type: string}
+        nfs_version: {type: string, enum: ["4.1", "4.2"]}
+        options: {type: array, items: {type: string}}
+        host: {type: string, description: databases}
+        port: {type: integer}
+        database: {type: string}
+        encrypt: {type: string, enum: [Strict, Mandatory], description: mssql}
+        trust_server_certificate: {type: boolean}
+        read_only_intent: {type: boolean}
+        azure_sql: {type: boolean}
+        ca_bundle: {type: string, description: The id of a CA bundle (spec §9.1).}
+        sslmode: {type: string, description: postgres}
+        target_session_attrs: {type: string}
+        tls_mode: {type: string, description: mysql}
+        service_name: {type: string, description: oracle}
+        driver: {type: string, description: odbc_generic}
+        dsn: {type: object, additionalProperties: {type: string}}
+        account: {type: string}
+        warehouse: {type: string}
+        catalog: {type: string}
+        schema: {type: string}
+        http_path: {type: string}
+        container: {type: string}
+        prefix: {type: string}
+        endpoint: {type: string}
+        bucket: {type: string}
+        region: {type: string}
+        role_arn: {type: string}
+        base_urls: {type: array, items: {type: string}, description: http_api}
+        auth_style: {type: string, enum: [bearer, header, none]}
+        header: {type: string}
+        token_scope: {type: string, description: "snowflake and http_api with entra_token: the Entra scope to ask for"}
+    DataSourceTarget:
+      type: object
+      description: One place the source's connections go.
+      required: [host, port, proxied]
+      properties:
+        host: {type: string}
+        port: {type: integer}
+        proxied:
+          type: boolean
+          description: HTTPS through the egress proxy rather than a firewall rule.
+    DataSourceSecrets:
+      type: object
+      description: Key Vault secret names of the service account (spec §8.2), never the secrets.
+      properties:
+        read: {type: string}
+        read_write: {type: string}
+    DataSourceDraft:
+      type: object
+      required: [name, type, environment, classification, owners, config, auth_modes]
+      properties:
+        name: {type: string, description: "1 to 100 characters, unique whatever the case."}
+        description: {type: string, maxLength: 2000}
+        type: {$ref: "#/components/schemas/DataSourceType"}
+        environment: {type: string, enum: [dev, test, uat, prod]}
+        classification: {type: string, enum: [public, internal, confidential, restricted]}
+        owners:
+          type: array
+          minItems: 1
+          description: Active people's ids; they approve requests and review access.
+          items: {type: string, format: uuid}
+        steward: {type: string, format: uuid, description: A group's id.}
+        config: {$ref: "#/components/schemas/DataSourceConfig"}
+        auth_modes:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/DataAuthMode"}
+        secrets: {$ref: "#/components/schemas/DataSourceSecrets"}
+        discoverable:
+          type: boolean
+          description: Listed to everyone; defaults to false for restricted sources and true otherwise.
+        barrier_side: {type: string, maxLength: 100}
+        tags: {type: array, items: {type: string}}
+        docs_url: {type: string}
+        review_due: {type: string, format: date-time}
+        owner_can_grant:
+          type: boolean
+          description: Owners may grant access directly, without a policy change.
+        enabled: {type: boolean, default: true}
+    DataSource:
+      type: object
+      description: A catalogue entry (spec §8.1).
+      required: [id, slug, name, description, type, environment, classification, owners, config, targets, auth_modes, secrets, discoverable, barrier_side, tags, docs_url, owner_can_grant, enabled, version, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string}
+        people:
+          type: object
+          description: The owners' and the steward's names by id, filled in when listing and reading.
+          additionalProperties: {type: string}
+        name: {type: string}
+        description: {type: string}
+        type: {$ref: "#/components/schemas/DataSourceType"}
+        environment: {type: string}
+        classification: {type: string}
+        owners: {type: array, items: {type: string, format: uuid}}
+        steward: {type: string, format: uuid}
+        config: {$ref: "#/components/schemas/DataSourceConfig"}
+        targets: {type: array, items: {$ref: "#/components/schemas/DataSourceTarget"}}
+        auth_modes: {type: array, items: {$ref: "#/components/schemas/DataAuthMode"}}
+        secrets: {$ref: "#/components/schemas/DataSourceSecrets"}
+        discoverable: {type: boolean}
+        barrier_side: {type: string}
+        tags: {type: array, items: {type: string}}
+        docs_url: {type: string}
+        review_due: {type: string, format: date-time}
+        owner_can_grant: {type: boolean}
+        enabled: {type: boolean}
+        version: {type: integer}
+        updated_at: {type: string, format: date-time}
+    DataConditions:
+      type: object
+      description: What an igloo must meet to use a rule (spec §8.3).
+      properties:
+        templates: {type: array, items: {type: string}}
+        network_modes: {type: array, items: {type: string, enum: [none, allowlist, open]}}
+        max_file_download: {type: string, enum: ["off", approval, "on"]}
+        require_command_audit: {type: boolean}
+        hours: {type: string, description: "Such as Mon-Fri 07:00-20:00, in IGLU_DISPLAY_TZ."}
+        max_attached_igloos: {type: integer}
+        max_site_exposure: {type: string, enum: [private, iglu_users, firm]}
+        require_tutorials: {type: array, items: {type: string}}
+    DataRuleOrigin:
+      type: object
+      description: The policy a rule came from.
+      required: [policy, version]
+      properties:
+        policy: {type: string}
+        policy_id: {type: string}
+        group: {type: string}
+        version: {type: integer}
+    DataOption:
+      type: object
+      description: One way a person may use a source, with every limit and guardrail applied.
+      required: [mode, auth_mode, requires_approval, max_grant_days, auto_attach, subpaths, rule, applied, conditions]
+      properties:
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        requires_approval: {type: string, enum: [none, owner, owner_and_manager]}
+        max_grant_days: {type: integer}
+        auto_attach: {type: boolean}
+        subpaths: {type: array, items: {type: string}}
+        rule: {$ref: "#/components/schemas/DataRuleOrigin"}
+        applied:
+          type: array
+          description: Each limit or guardrail that changed the rule, in words.
+          items: {type: string}
+        conditions:
+          type: array
+          description: The rule's, each limit's and each guardrail's conditions; all must hold.
+          items: {$ref: "#/components/schemas/DataConditions"}
+    DataGrant:
+      type: object
+      required: [id, source, mode, auth_mode, subpaths, approved_at, expires_at]
+      properties:
+        id: {type: string, format: uuid}
+        source: {type: string}
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        subpaths: {type: array, items: {type: string}}
+        approved_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+    IglooDataChoice:
+      type: object
+      required: [source, mode]
+      properties:
+        source: {type: string, description: The source's slug.}
+        mode: {type: string, enum: [read, read_write]}
+    IglooDataAttachment:
+      type: object
+      required: [source, name, type, environment, mode, auth_mode, via, status, reason, attached_at]
+      properties:
+        source: {type: string}
+        name: {type: string}
+        type: {$ref: "#/components/schemas/DataSourceType"}
+        environment: {type: string}
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        via: {type: string, enum: [rule, request, owner_grant]}
+        rule: {$ref: "#/components/schemas/DataRuleOrigin"}
+        expires_at: {type: string, format: date-time, description: When the grant it stands on ends.}
+        status: {type: string, enum: [attached, blocked, outside_hours, expired, error]}
+        reason: {type: string, description: Why it is not attached, in words.}
+        attached_at: {type: string, format: date-time}
+    DataSourceProbe:
+      type: object
+      required: [target, ok, check, detail, latency_ms]
+      properties:
+        target: {type: string, description: "host:port"}
+        ok: {type: boolean}
+        check: {type: string, description: "What was tried, such as Postgres SSLRequest."}
+        detail: {type: string}
+        latency_ms: {type: integer}
+        skipped: {type: boolean, description: A check Iglu does not run for this type.}
+    DataAccessHolder:
+      type: object
+      required: [person, via, mode, auth_mode, approved_by, igloos]
+      properties:
+        person: {$ref: "#/components/schemas/PersonRef"}
+        via: {type: string, enum: [rule, request, owner_grant], description: "A rule needing no approval, a grant from an approved request, or a direct owner grant."}
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        rule: {$ref: "#/components/schemas/DataRuleOrigin"}
+        grant_id: {type: string, format: uuid}
+        approved_by: {type: array, items: {$ref: "#/components/schemas/PersonRef"}}
+        expires_at: {type: string, format: date-time}
+        igloos: {type: array, items: {type: string, format: uuid}, description: Igloos it is attached to now.}
+        last_credential_at: {type: string, format: date-time, description: When a credential for it was last issued to the person.}
+        bytes_30d: {type: integer, format: int64, description: "Bytes to and from the source in the person's igloos over the last 30 days; drives are not counted per igloo."}
+    DataAccessReportRow:
+      type: object
+      required: [source, holder]
+      properties:
+        source:
+          type: object
+          required: [slug, name, type, environment, classification, owners]
+          properties:
+            slug: {type: string}
+            name: {type: string}
+            type: {$ref: "#/components/schemas/DataSourceType"}
+            environment: {type: string}
+            classification: {type: string}
+            owners: {type: array, items: {$ref: "#/components/schemas/PersonRef"}}
+        holder: {$ref: "#/components/schemas/DataAccessHolder"}
+    DataOwnerGrantDraft:
+      type: object
+      required: [user_id, mode, days, reason]
+      properties:
+        user_id: {type: string, format: uuid}
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        subpaths: {type: array, items: {type: string}, description: "Drives only: narrower paths."}
+        days: {type: integer, minimum: 1, maximum: 365}
+        reason: {type: string, maxLength: 500, description: Kept in the audit log.}
+    PersonRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+    MyDataSource:
+      type: object
+      required: [slug, name, description, type, environment, classification, owners, tags, docs_url, options]
+      properties:
+        slug: {type: string}
+        name: {type: string}
+        description: {type: string}
+        type: {$ref: "#/components/schemas/DataSourceType"}
+        environment: {type: string}
+        classification: {type: string}
+        owners: {type: array, items: {$ref: "#/components/schemas/PersonRef"}}
+        tags: {type: array, items: {type: string}}
+        docs_url: {type: string}
+        options:
+          type: array
+          description: Empty for a source the person may only see.
+          items: {$ref: "#/components/schemas/DataOption"}
+        grant: {$ref: "#/components/schemas/DataGrant"}
+        pending_request: {type: string, format: uuid}
+    DataAccessRequestDraft:
+      type: object
+      required: [source, mode, justification]
+      properties:
+        source: {type: string, description: The source's slug.}
+        mode: {type: string, enum: [read, read_write]}
+        subpaths: {type: array, items: {type: string}, description: "Drives only: narrower paths."}
+        justification: {type: string, maxLength: 1000}
+        days: {type: integer, minimum: 1, maximum: 365, description: "Defaults to the rule's max_grant_days."}
+        igloos: {type: array, items: {type: string, format: uuid}, description: Igloos to attach it to once approved.}
+    DataAccessRequest:
+      type: object
+      required: [id, requester, source, source_name, mode, auth_mode, subpaths, justification, days, igloos, approval, rule, status, note, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        requester: {$ref: "#/components/schemas/PersonRef"}
+        source: {type: string}
+        source_name: {type: string}
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        subpaths: {type: array, items: {type: string}}
+        justification: {type: string}
+        days: {type: integer}
+        igloos: {type: array, items: {type: string, format: uuid}}
+        approval: {type: string, enum: [owner, owner_and_manager]}
+        manager: {$ref: "#/components/schemas/PersonRef"}
+        rule: {$ref: "#/components/schemas/DataRuleOrigin"}
+        status: {type: string, enum: [pending, approved, denied, withdrawn]}
+        owner_decided_by: {$ref: "#/components/schemas/PersonRef"}
+        manager_decided_by: {$ref: "#/components/schemas/PersonRef"}
+        decided_at: {type: string, format: date-time}
+        note: {type: string}
+        created_at: {type: string, format: date-time}
     CodeQualityProfile:
       type: object
       description: The firm's ruff and prettier configs and the checks igloos run on commit (spec §12.21).
@@ -14272,6 +18422,99 @@ components:
         regex:
           type: string
           maxLength: 2000
+    AIUsage:
+      type: object
+      description: One AI provider's traffic from one igloo on one UTC day (spec §12.11).
+      required: [provider, igloo_id, igloo_name, owner_id, owner_name, day, requests, bytes_up, bytes_down]
+      properties:
+        provider:
+          type: string
+        igloo_id:
+          type: string
+          format: uuid
+        igloo_name:
+          type: string
+          description: Empty once the igloo is deleted.
+        owner_id:
+          type: string
+          format: uuid
+        owner_name:
+          type: string
+          description: Empty once the account is deleted.
+        day:
+          type: string
+          format: date
+        requests:
+          type: integer
+          format: int64
+        bytes_up:
+          type: integer
+          format: int64
+        bytes_down:
+          type: integer
+          format: int64
+    AIProvider:
+      type: object
+      description: An AI assistant igloos may reach (spec §12.11).
+      required: [id, name, description, egress_domains, extension_ids, via_gateway, data_terms_url, enabled, version, updated_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        egress_domains:
+          type: array
+          description: Domains or wildcards, with an optional port (443 otherwise), that choosing the provider opens.
+          items:
+            type: string
+        extension_ids:
+          type: array
+          description: Editor extensions (publisher.name) that choosing the provider allows.
+          items:
+            type: string
+        via_gateway:
+          type: boolean
+          description: It goes through the firm's AI gateway.
+        data_terms_url:
+          type: string
+          description: The provider's data terms, shown when people choose it; empty when none.
+        enabled:
+          type: boolean
+          description: Off, no igloo reaches it and nobody can choose it.
+        version:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    AIProviderDraft:
+      type: object
+      required: [name, egress_domains, via_gateway, enabled]
+      properties:
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        description:
+          type: string
+          maxLength: 500
+        egress_domains:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        extension_ids:
+          type: array
+          items:
+            type: string
+        via_gateway:
+          type: boolean
+        data_terms_url:
+          type: string
+          maxLength: 500
+          description: An https address, or empty.
+        enabled:
+          type: boolean
     CodeQualityBlockCount:
       type: object
       required: [group_id, group_name, week, blocks]
@@ -14695,6 +18938,227 @@ components:
           items:
             type: string
             format: uuid
+    NamingRule:
+      allOf:
+        - $ref: "#/components/schemas/NamingRuleDraft"
+        - type: object
+          required: [id, version, updated_at, prefix]
+          properties:
+            id:
+              type: string
+            version:
+              type: integer
+            updated_at:
+              type: string
+              format: date-time
+            prefix:
+              type: string
+              description: The template's literal leading text, which an edited name must keep.
+    NamingRuleDraft:
+      type: object
+      description: How names are made and checked (spec §10.1).
+      required: [name, applies_to, template]
+      properties:
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        description:
+          type: string
+          maxLength: 500
+        applies_to:
+          type: string
+          enum: [repo, project, igloo, site]
+        template:
+          type: string
+          description: |
+            Tokens `{project}`, `{name}`, `{user}`, `{group}`, `{costcentre}`,
+            `{yyyy}`, `{yy}`, `{mm}`, `{seq}` (`{seq:3}` zero-pads); filters
+            `|lower`, `|upper`, `|kebab`, `|snake`, `|trunc:N`, `|ascii`.
+        allowed_pattern:
+          type: string
+          description: A regular expression; empty means `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`.
+        min_len:
+          type: integer
+        max_len:
+          type: integer
+        case:
+          type: string
+          enum: [lower, any]
+        separator:
+          type: string
+          enum: ["-", "_", ".", ""]
+          description: Joins the next number to a name that collides when the template has no `{seq}`.
+        reserved_words:
+          type: array
+          items:
+            type: string
+        uniqueness:
+          type: string
+          enum: [provider_org, global]
+        user_editable:
+          type: string
+          enum: [locked, editable_within_rules]
+    NamePreviewRequest:
+      type: object
+      properties:
+        rule:
+          type: string
+          description: The rule's id.
+        draft:
+          $ref: "#/components/schemas/NamingRuleDraft"
+        sample_user:
+          type: string
+          format: uuid
+          description: With `draft`, the person whose name, group and cost centre fill the tokens.
+        project:
+          type: string
+          maxLength: 200
+        name:
+          type: string
+          maxLength: 200
+        group:
+          type: string
+          format: uuid
+          description: The group `{group}` names; one the person is in. Empty takes their first group.
+        provider:
+          type: string
+          enum: [github, azure_devops]
+          description: Also checks that provider's rules for repository names.
+        location:
+          type: string
+          description: |
+            A repository location the person is entitled to. Takes its
+            provider, and checks the name is free there with `GET` on the
+            repository, as the person.
+        edited:
+          type: string
+          maxLength: 200
+    NamePreview:
+      type: object
+      required: [name, violations, available, editable, prefix]
+      properties:
+        name:
+          type: string
+          description: The rendered name, or `edited` when it was given.
+        generated:
+          type: string
+          description: The name the rule renders, before any edit.
+        violations:
+          type: array
+          items:
+            $ref: "#/components/schemas/NameViolation"
+        available:
+          type: boolean
+          description: False when the name is taken.
+        suggestion:
+          type: string
+          description: The next name to try when this one is taken.
+        provider_checked:
+          type: boolean
+          description: |
+            With `location`: true when the provider was asked. False with
+            `provider_message` when it could not be (not signed in with it,
+            or unreachable).
+        provider_message:
+          type: string
+        editable:
+          type: boolean
+        prefix:
+          type: string
+    NameViolation:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [pattern, too_short, too_long, case, reserved, provider, prefix, locked]
+        message:
+          type: string
+    RepoLocation:
+      allOf:
+        - $ref: "#/components/schemas/RepoLocationDraft"
+        - type: object
+          required: [id, version, updated_at]
+          properties:
+            id:
+              type: string
+            version:
+              type: integer
+            updated_at:
+              type: string
+              format: date-time
+    RepoLocationDraft:
+      type: object
+      description: Where new repositories are made (spec §10.1).
+      required: [name, provider, org]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          maxLength: 500
+        provider:
+          type: string
+          enum: [azure_devops, github]
+        org:
+          type: string
+        ado_project:
+          type: string
+          description: Azure DevOps only, and needed there.
+        github_team_slug:
+          type: string
+          description: GitHub only; added to each new repository.
+        default_visibility:
+          type: string
+          enum: [private, internal]
+        allowed_visibilities:
+          type: array
+          items:
+            type: string
+            enum: [private, internal]
+        default_branch:
+          type: string
+        enabled:
+          type: boolean
+    RepoTemplate:
+      allOf:
+        - $ref: "#/components/schemas/RepoTemplateDraft"
+        - type: object
+          required: [id, source, version, updated_at]
+          properties:
+            id:
+              type: string
+            version:
+              type: integer
+            updated_at:
+              type: string
+              format: date-time
+    RepoTemplateDraft:
+      type: object
+      description: A starter new repositories may begin from (spec §10.1).
+      required: [name]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          maxLength: 500
+        source:
+          type: string
+          enum: [builtin, upload, template_repo]
+          description: Kept on change.
+        ref:
+          type: string
+          description: A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id; an uploaded starter's SHA-256, from POST /api/admin/repo-templates/archives.
+        placeholders:
+          type: array
+          items:
+            type: string
+          description: Names rendered from `{{name}}` in file contents and file names.
+        suggested_igloo_template:
+          type: string
+        enabled:
+          type: boolean
     EgressSet:
       type: object
       description: A named list of destinations policies give igloos in allowlist mode (spec §7.6).
@@ -14831,6 +19295,48 @@ components:
         note:
           type: string
           description: What this person demonstrates.
+    GitCredentialRequest:
+      type: object
+      description: What git asks its credential helper for, as git's credential protocol names it.
+      required: [protocol, host, path]
+      additionalProperties: false
+      properties:
+        protocol:
+          type: string
+          maxLength: 16
+        host:
+          type: string
+          maxLength: 255
+        path:
+          type: string
+          maxLength: 1024
+          description: The repository's path; git sends it when credential.useHttpPath is set.
+    AdoPushLink:
+      type: object
+      required: [available, allowed, linked]
+      properties:
+        available:
+          type: boolean
+        allowed:
+          type: boolean
+        linked:
+          type: boolean
+        linked_at:
+          type: string
+          format: date-time
+    GitCredentialAnswer:
+      type: object
+      required: [username, password, expires_at]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          description: The token, sent by git as the password of basic authentication. Never logged or stored by Iglu.
+        expires_at:
+          type: string
+          format: date-time
+          description: When git must ask again, at most 60 minutes on.
     EnrolRequest:
       type: object
       required: [mac, enrol_key, template_build_id, cert_sha256]
@@ -14865,6 +19371,136 @@ components:
         details:
           type: object
           description: Extra, code-specific information.
+          additionalProperties: true
+    PurgeRun:
+      type: object
+      required: [day, started_at, report]
+      properties:
+        day:
+          type: string
+          format: date
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        report:
+          type: object
+          description: Counts per data type, and why a type was skipped.
+          additionalProperties: true
+    RetentionPeriod:
+      type: object
+      required: [type, key, label, value, unit]
+      properties:
+        type:
+          type: string
+          description: The data type, as the purge report names it.
+        key:
+          type: string
+          description: The setting that holds the period.
+        label:
+          type: string
+        value:
+          type: integer
+        unit:
+          type: string
+    DataLocation:
+      type: object
+      required: [store, location]
+      properties:
+        store:
+          type: string
+        location:
+          type: string
+    IglooMonitoring:
+      type: object
+      required: [igloo_id, name, command_audit, session_recording, log_reads]
+      properties:
+        igloo_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        command_audit:
+          type: string
+          description: "`off` or `commands`."
+        session_recording:
+          type: string
+          description: "`off` or `on`."
+        log_reads:
+          type: integer
+          description: How many times an admin opened this igloo's workspace logs.
+    MyData:
+      type: object
+      required: [holds, igloos, retention, locations, notice_url]
+      properties:
+        holds:
+          type: object
+          description: How many records of each kind Iglu holds about you.
+          additionalProperties:
+            type: integer
+        igloos:
+          type: array
+          items:
+            $ref: "#/components/schemas/IglooMonitoring"
+        retention:
+          type: array
+          items:
+            $ref: "#/components/schemas/RetentionPeriod"
+        locations:
+          type: array
+          items:
+            $ref: "#/components/schemas/DataLocation"
+        notice_url:
+          type: string
+          description: The firm's privacy notice; empty when none is set.
+    ErasureBlocker:
+      type: object
+      description: Something that stops an erasure until someone deals with it.
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [legal_hold, investigation, active_igloo, break_glass, group_owner, project_owner]
+        name:
+          type: string
+          description: The igloo, group or project it concerns.
+        message:
+          type: string
+    ErasureCheck:
+      type: object
+      required: [blockers]
+      properties:
+        blockers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ErasureBlocker"
+        erasure:
+          $ref: "#/components/schemas/Erasure"
+    Erasure:
+      type: object
+      description: An erasure request (spec §21.1) and, once done, its certificate.
+      required: [user_id, requested_at, igloos_left]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        requested_by:
+          type: string
+          format: uuid
+        requested_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        igloos_left:
+          type: integer
+          description: How many of their igloos are still being deleted.
+        certificate:
+          type: object
+          description: The certificate of erasure, as the audit log holds it.
           additionalProperties: true
     Health:
       type: object

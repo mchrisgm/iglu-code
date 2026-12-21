@@ -31,8 +31,17 @@ type Server struct {
 	MountInfo string
 	// Root stands in for hostapi.DrivesRoot in tests; empty outside them.
 	Root string
+	// PVE stands in for /etc/pve in tests; empty outside them.
+	PVE string
 	// Run runs mount and umount (exec outside tests).
 	Run func(ctx context.Context, name string, args ...string) error
+	// Output runs pct config and returns what it printed (Output outside tests).
+	Output func(ctx context.Context, name string, args ...string) ([]byte, error)
+	// Probe checks a mounted drive still answers (Statfs outside tests); nil
+	// reports none stale.
+	Probe func(path string) error
+
+	probes probes
 
 	mu sync.Mutex
 }
@@ -46,6 +55,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /mount_source", s.mountSource)
 	mux.HandleFunc("POST /unmount_source", s.unmountSource)
 	mux.HandleFunc("POST /conntrack_flush", s.conntrackFlush)
+	mux.HandleFunc("POST /bind_drives", s.bindDrives)
+	mux.HandleFunc("POST /suspend_mount", s.suspendMount)
+	mux.HandleFunc("POST /resume_mount", s.resumeMount)
+	mux.HandleFunc("POST /flow_counts", s.flowCounts)
+	mux.HandleFunc("POST /adopt_guest", s.adoptGuest)
 	return mux
 }
 
@@ -78,6 +92,9 @@ func (s *Server) listMounts(w http.ResponseWriter, r *http.Request) {
 		slog.Error("the mount table cannot be read", "error", err.Error())
 		http.Error(w, "the mount table cannot be read", http.StatusInternalServerError)
 		return
+	}
+	if s.Probe != nil {
+		s.probes.stale(s.Probe, mounts, ProbeTimeout)
 	}
 	done(r, "mounts", len(mounts))
 	w.Header().Set("Content-Type", "application/json")

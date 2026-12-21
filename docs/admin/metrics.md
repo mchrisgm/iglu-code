@@ -100,6 +100,7 @@ per person are in Iglu itself.
 | `iglu_external_request_duration_seconds{system,op}` | histogram | How long requests to `entra`, `graph`, `github`, `ado` and `proxmox` took. `op` is the HTTP method in lower case. |
 | `iglu_external_errors_total{system}` | counter | Requests to those systems that got no answer or a 5xx answer. A 4xx is an answer and is not counted. |
 | `iglu_logins_total{provider,outcome}` | counter | Sign-in attempts. `provider` is `microsoft`, `github`, `breakglass` or `unknown`; `outcome` is `success`, `denied` or `failure`. |
+| `iglu_data_credentials_issued_total{type,auth_mode}` | counter | Credentials the data broker gave igloos, by source type and auth mode (`service`, `user_password`, `entra_token`, `anonymous`). |
 | `go_*`, `process_*` | | The Go runtime and the server process: memory, goroutines, CPU, open files. |
 
 The gauges are read from the database when Prometheus asks. If the database cannot

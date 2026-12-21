@@ -6,6 +6,7 @@ import { estimateText, type CapacityEstimate } from './capacityView'
 import { teamLine } from './quotaView'
 import { RequestAccess } from './Access'
 import { Languages } from './Languages'
+import { NewIglooData, type Picks } from './NewIglooData'
 import { busy, statusLabel, type Igloo } from './iglooView'
 import { changedSettings, choiceWord, progress, sections, suggestName, summary, withShippedApps, type Drawn } from './newIglooView'
 import './new-igloo.css'
@@ -42,12 +43,16 @@ type Props = {
   editing?: Igloo
   /** The edit was saved; restart names the changed settings that wait for its next start. */
   onSaved?: (igloo: Igloo, restart: string[]) => void
+  /** Made from a project's page (spec §10.1): the igloo joins the project and clones its repositories. */
+  project?: ForProject
 }
+
+type ForProject = { id: string; name: string; repos: { provider: Clone['provider']; full_name: string }[] }
 
 type Edited = { igloo: Igloo; restart: string[] }
 
 /** Making an igloo (spec §6): every control drawn from the person's entitlements, checked as they choose. */
-export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved }: Props) {
+export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, project }: Props) {
   const [loaded, setLoaded] = useState<Loaded>()
   const [failed, setFailed] = useState(false)
   const [created, setCreated] = useState<Igloo>()
@@ -99,6 +104,7 @@ export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved }: P
           loaded={loaded}
           taken={taken}
           editing={editing}
+          project={project}
           onDirty={() => setDirty(true)}
           onCancel={close}
           onCreated={(i) => {
@@ -142,13 +148,14 @@ type SetUpProps = {
   loaded: Loaded
   taken: string[]
   editing?: Igloo
+  project?: ForProject
   onDirty: () => void
   onCancel: () => void
   onCreated: (i: Igloo) => void
   onSaved: (r: Edited) => void
 }
 
-function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }: SetUpProps) {
+function SetUp({ loaded, taken, editing, project, onDirty, onCancel, onCreated, onSaved }: SetUpProps) {
   const { choices, ents, defaults, requestable } = loaded
   const formId = useId()
   const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
@@ -158,7 +165,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
   // The policy grants secret patterns; the dialog offers the catalogue entries they match (spec §12.10).
   // Apps are those the policy allows that the template ships (spec §12.15).
   const pickable = useMemo(
-    () => ({ ...withShippedApps(entValues, shipped), 'secrets.secret_names': choices.secrets.map((s) => s.id) }),
+    () => ({ ...withShippedApps(entValues, shipped), 'secrets.secret_names': choices.secrets.map((s) => s.id), 'ai.ai_providers': choices.ai_providers.map((p) => p.id) }),
     [choices, entValues, shipped],
   )
   const drawn = useMemo(() => sections(choices.categories, choices.fields, pickable), [choices, pickable])
@@ -173,11 +180,13 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
   )
   const keys = useMemo(() => drawn.flatMap((s) => s.groups.flatMap((g) => g.fields.map((f) => f.def.key))), [drawn])
 
-  const [from, setFrom] = useState<'clone' | 'blank'>('clone')
+  const [from, setFrom] = useState<'clone' | 'blank'>(project && project.repos.length === 0 ? 'blank' : 'clone')
   const [name, setName] = useState(() => suggestName('', taken))
   const [named, setNamed] = useState(false) // the person typed a name: stop suggesting one
   const [description, setDescription] = useState('')
-  const [rows, setRows] = useState<Row[]>([{ id: 0, provider: 'github', repo: '' }])
+  const [rows, setRows] = useState<Row[]>(() =>
+    project?.repos.length ? project.repos.slice(0, maxRepos).map((r, id) => ({ id, provider: r.provider, repo: r.full_name })) : [{ id: 0, provider: 'github', repo: '' }],
+  )
   const [settings, setSettings] = useState<Settings>(defaults)
   // The Languages picker (spec §12.22): each language's default picked first.
   const [langs, setLangs] = useState<Record<string, string>>(() =>
@@ -188,6 +197,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
   const [sending, setSending] = useState(false)
   const [asking, setAsking] = useState<SettingDefinition>()
   const [asked, setAsked] = useState('')
+  const [dataPicks, setDataPicks] = useState<Picks>({})
   const repos = useRepos()
   const attempt = useRef<{ body: string; key: string }>(undefined)
 
@@ -255,9 +265,11 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
       name,
       description: description.trim() || undefined,
       template_id: template,
+      project: project?.id,
       repos: cloning ? picked.map(({ id: _, ...clone }) => clone) : undefined,
       settings: chosen(),
       runtimes: chosenRuntimes(langs),
+      data: Object.entries(dataPicks).map(([source, mode]) => ({ source, mode })),
     })
     // The same request keeps its key, so a retry after a lost answer makes one igloo.
     if (attempt.current?.body !== body) attempt.current = { body, key: crypto.randomUUID() }
@@ -268,6 +280,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
       const { status, code, detail, details } = err instanceof ApiError ? err : new ApiError(0)
       if (code === 'settings_not_allowed' && Array.isArray(details.violations)) return setViolations(details.violations as Violation[])
       if (code === 'name_taken' || code === 'bad_name') return setProblem({ name: detail })
+      if (code === 'data_not_allowed' && Array.isArray(details.sources)) return setProblem({ other: dataRefusal(detail, details.sources as DataRefusal[]) })
       setProblem({ other: (status && detail) || 'Unable to create the igloo. Check your connection and try again.' })
     })
   }
@@ -284,6 +297,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
           { id: 'start', name: 'Start from' },
           { id: 'basics', name: 'Basics' },
           ...(choices.languages.length ? [{ id: 'languages', name: 'Languages' }] : []),
+          { id: 'data', name: 'Data' },
         ]),
     ...drawn.map((d) => ({ id: d.id, name: d.name })),
   ]
@@ -326,6 +340,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
               </fieldset>
             </Part>
             <Part id={anchor('basics')} title="Basics">
+              {project && <p className="page__hint">For the project {project.name}.</p>}
               <TextField
                 label="Name"
                 value={name}
@@ -411,6 +426,19 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
                 </fieldset>
               </Part>
             )}
+            <Part id={anchor('data')} title="Data">
+              <div data-tour="new-igloo-data">
+                <NewIglooData
+                  template={template}
+                  settings={settings}
+                  fixable={keys}
+                  picks={dataPicks}
+                  onPicks={changed(setDataPicks)}
+                  onFix={(key, value) => changed(setSettings)({ ...settings, [key]: value })}
+                  onAsked={(source) => setAsked(`Request for ${source} sent. You’ll get a notice when it’s decided; then attach it from the igloo’s page.`)}
+                />
+              </div>
+            </Part>
           </>
         )}
         {editing && (
@@ -423,7 +451,17 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
             {section.groups.map((g) => (
               <fieldset key={g.name} className="new-igloo__group">
                 <legend>{g.name}</legend>
-                {g.fields.map((f) => (
+                {g.fields.map((f) =>
+                  f.def.key === 'ai.ai_providers' && !f.control.locked ? (
+                    <AIProviders
+                      key={f.def.key}
+                      providers={choices.ai_providers}
+                      ackText={choices.ai_ack_text}
+                      value={settings[f.def.key]}
+                      error={violationOf(f.def.key)?.message}
+                      onChange={(v) => changed(setSettings)({ ...settings, [f.def.key]: v })}
+                    />
+                  ) : (
                   <Field
                     key={f.def.key}
                     field={f}
@@ -434,7 +472,8 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
                     onAsk={() => setAsking(f.def)}
                     onChange={(v) => changed(setSettings)({ ...settings, [f.def.key]: v })}
                   />
-                ))}
+                  ),
+                )}
               </fieldset>
             ))}
           </Part>
@@ -533,6 +572,12 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
     </div>
   )
 }
+
+type DataRefusal = { source: string; code: string; unmet?: string[] }
+
+/** Create's refusal of data, source by source, with what each still needs. */
+const dataRefusal = (detail: string, sources: DataRefusal[]) =>
+  [detail, ...sources.map((s) => `${s.source}: ${s.unmet?.length ? s.unmet.join(' ') : s.code === 'not_entitled' ? 'not open to you.' : 'not allowed.'}`)].join(' ')
 
 /** What an edit changes, and when it takes effect (spec §5.4: the dialog says which changes need a restart). */
 function RestartNote({ igloo, edits }: { igloo: Igloo; edits: { changed: string[]; restart: string[] } }) {
@@ -852,6 +897,62 @@ function Field({ field: { def, control }, value, violation, requestable, named, 
       )
     }
   }
+}
+
+type AIChoice = components['schemas']['AIProviderChoice']
+
+/** The AI assistants step (spec §12.11): each provider with the domains it opens and whether it goes through the firm's gateway; the usage policy is ticked once per provider before it can be chosen. */
+function AIProviders({ providers, ackText, value, error, onChange }: { providers: AIChoice[]; ackText: string; value: unknown; error?: string; onChange: (v: string[]) => void }) {
+  const list = Array.isArray(value) ? value.map(String) : []
+  const [acked, setAcked] = useState(() => new Set(providers.filter((p) => p.acknowledged).map((p) => p.id)))
+  const [saving, setSaving] = useState('')
+  const [failed, setFailed] = useState('')
+  const tick = (id: string) => {
+    setSaving(id)
+    setFailed('')
+    sendJSON<void>('POST', '/api/me/ai-acknowledgements', { provider: id }).then(
+      () => {
+        setSaving('')
+        setAcked(new Set([...acked, id]))
+      },
+      () => {
+        setSaving('')
+        setFailed(id)
+      },
+    )
+  }
+  return (
+    <fieldset className="new-igloo__field new-igloo__pick" data-tour="new-igloo-ai">
+      <legend>AI providers</legend>
+      <p className="field__help">The AI assistants this igloo may reach. Every other AI service stays blocked.</p>
+      {providers.map((p) => (
+        <div key={p.id} className="new-igloo__ai">
+          <Checkbox
+            label={p.name}
+            note={`${p.description ? `${p.description} ` : ''}Opens ${p.egress_domains.join(', ')}. ${p.via_gateway ? 'Goes through the firm’s AI gateway.' : 'Direct, not through the firm’s AI gateway.'}`}
+            checked={list.includes(p.id)}
+            disabled={!acked.has(p.id) && !list.includes(p.id)}
+            onChange={(e) => onChange(providers.map((x) => x.id).filter((x) => (x === p.id ? e.target.checked : list.includes(x))))}
+          />
+          {p.data_terms_url && (
+            <a className="new-igloo__terms" href={p.data_terms_url} target="_blank" rel="noreferrer noopener">
+              {p.name} data terms
+            </a>
+          )}
+          {!acked.has(p.id) && (
+            <Checkbox
+              label={ackText}
+              note={saving === p.id ? 'Saving…' : failed === p.id ? 'Unable to save. Check your connection and tick it again.' : `Needed once before you choose ${p.name}.`}
+              checked={saving === p.id}
+              disabled={saving === p.id}
+              onChange={(e) => e.target.checked && tick(p.id)}
+            />
+          )}
+        </div>
+      ))}
+      {error && <p className="notice notice--error">{error}</p>}
+    </fieldset>
+  )
 }
 
 type RepoList = { status: 'loading' } | { status: 'error' } | { status: 'ready'; repos: Repo[]; problems: { provider: string; message: string }[] }

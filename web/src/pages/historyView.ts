@@ -1,7 +1,7 @@
 import type { components } from '../api/schema'
 
 export type ObjectVersion = components['schemas']['ObjectVersion']
-export type VersionedKind = 'policy' | 'egress_set' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'role' | 'group' | 'group_quota' | 'override' | 'setting' | 'barrier' | 'dlp_pattern'
+export type VersionedKind = 'policy' | 'egress_set' | 'data_source' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'ai_provider' | 'naming_rule' | 'repo_location' | 'repo_template' | 'role' | 'group' | 'group_quota' | 'override' | 'setting' | 'barrier' | 'dlp_pattern'
 
 type KindInfo = { noun: string; page: (id: string) => string; edit: string; history?: (id: string) => string; exports?: ExportKind }
 
@@ -9,10 +9,15 @@ type KindInfo = { noun: string; page: (id: string) => string; edit: string; hist
 export const kinds: Record<VersionedKind, KindInfo> = {
   policy: { noun: 'policy', page: (id) => `/admin/policies/${id}`, edit: 'policies.propose', exports: 'policies' },
   egress_set: { noun: 'egress set', page: (id) => `/admin/egress-sets/${id}`, edit: 'catalog.egress.manage', exports: 'egress-sets' },
+  data_source: { noun: 'data source', page: (id) => `/admin/data-sources/${id}`, edit: 'catalog.data.manage', exports: 'data-sources' },
   package_registry: { noun: 'registry', page: (id) => `/admin/package-registries/${id}`, edit: 'catalog.registries.manage', exports: 'package-registries' },
   ca_bundle: { noun: 'CA bundle', page: (id) => `/admin/ca-bundles/${id}`, edit: 'catalog.registries.manage', exports: 'ca-bundles' },
   package_profile: { noun: 'registry profile', page: (id) => `/admin/package-profiles/${id}`, edit: 'catalog.registries.manage', exports: 'package-profiles' },
   code_quality_profile: { noun: 'code-quality profile', page: (id) => `/admin/code-quality/${id}`, edit: 'settings.manage', exports: 'code-quality-profiles' },
+  ai_provider: { noun: 'AI provider', page: (id) => `/admin/ai-providers/${id}`, edit: 'settings.manage', exports: 'ai-providers' },
+  naming_rule: { noun: 'naming rule', page: (id) => `/admin/naming-rules/${id}`, edit: 'catalog.projects.manage' },
+  repo_location: { noun: 'repository location', page: (id) => `/admin/repo-locations/${id}`, edit: 'catalog.projects.manage' },
+  repo_template: { noun: 'repository template', page: (id) => `/admin/repo-templates/${id}`, edit: 'catalog.projects.manage' },
   role: { noun: 'role', page: (id) => `/admin/roles/${id}`, edit: 'roles.manage', exports: 'roles' },
   group: { noun: 'group', page: (id) => `/admin/groups/${id}`, edit: 'groups.manage', exports: 'groups' },
   group_quota: { noun: 'group’s quotas', page: (id) => `/admin/groups/${id}/quotas`, edit: 'groups.manage', history: (id) => `/admin/groups/${id}/quotas/changes` },
@@ -30,10 +35,12 @@ export type ExportKind =
   | 'roles'
   | 'role-assignments'
   | 'egress-sets'
+  | 'data-sources'
   | 'package-registries'
   | 'package-profiles'
   | 'ca-bundles'
   | 'code-quality-profiles'
+  | 'ai-providers'
   | 'dlp-patterns'
   | 'secrets-catalog'
   | 'templates'

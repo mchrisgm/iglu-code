@@ -19,6 +19,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/notify"
@@ -76,8 +77,17 @@ type Service struct {
 	// Secrets, if set, reads the catalogue secrets igloos get (spec §12.10);
 	// unset, igloos get none.
 	Secrets *secrets.Delivery
+	// Data, if set, is the data broker igloos' helpers call (spec §8.6).
+	Data *datasources.Broker
+	// Drives, if set, mounts igloos' network drives on their node before
+	// each start and releases their own mounts after each stop (spec §8.5).
+	Drives *datasources.Drives
 	// Personal, if set with Secrets, reads owners' personal secrets.
 	Personal *secrets.Personal
+	// Starters, if set, are the initial commits projects owe their new
+	// repositories, made in the first running igloo of the project (spec
+	// §10.1).
+	Starters Starters
 	// Notices, if set, tells owners about igloos that are ready or broke,
 	// and clones that failed.
 	Notices interface {

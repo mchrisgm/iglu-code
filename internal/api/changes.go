@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -38,6 +40,9 @@ type governedOp struct {
 	pick func(view []byte, path string) json.RawMessage
 	// when, if set, says whether this request is one that needs approval.
 	when func(ctx context.Context, s *Server, path string, body []byte) (bool, error)
+	// key is the field of a new object's answer that names it as its path
+	// does; empty means "id".
+	key string
 	// always waits for a second approver even where change approval is off
 	// or in bootstrap mode.
 	always bool
@@ -113,15 +118,31 @@ var governedOperations = map[string]governedOp{
 	"RemoveGroupLink": {kind: "group", target: 4, view: first(4)},
 	"PutGroupQuotas":  {kind: "group_quota", target: 4, view: own, pick: withoutUsage},
 	// Members are in scope only with admins.membership_changes_need_approval.
-	"AddGroupMembers":    {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
-	"ImportGroupMembers": {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
-	"RemoveGroupMember":  {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
+	"AddGroupMembers":     {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
+	"InvitePendingMember": {kind: "pending_user", when: membershipNeedsApproval},
+	"ImportPendingUsers":  {kind: "pending_user", when: importNeedsApproval},
+	"ImportGroupMembers":  {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
+	"RemoveGroupMember":   {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
 
-	"CreateBarrier":   {kind: "barrier"},
-	"ChangeBarrier":   {kind: "barrier", target: 4, view: own},
-	"CreateEgressSet": {kind: "egress_set"},
-	"ChangeEgressSet": {kind: "egress_set", target: 4, view: own},
-	"DeleteEgressSet": {kind: "egress_set", target: 4, view: own},
+	// An invitation is in scope when it gives roles, or groups while
+	// membership changes need approval (spec §4.2).
+	"CreatePendingUser": {kind: "pending_user", when: invitationNeedsApproval},
+	"ChangePendingUser": {kind: "pending_user", target: 4, view: own, when: invitationNeedsApproval},
+
+	"CreateBarrier":      {kind: "barrier"},
+	"ChangeBarrier":      {kind: "barrier", target: 4, view: own},
+	"CreateEgressSet":    {kind: "egress_set"},
+	"ChangeEgressSet":    {kind: "egress_set", target: 4, view: own},
+	"DeleteEgressSet":    {kind: "egress_set", target: 4, view: own},
+	"CreateNamingRule":   {kind: "naming_rule"},
+	"ChangeNamingRule":   {kind: "naming_rule", target: 4, view: own},
+	"DeleteNamingRule":   {kind: "naming_rule", target: 4, view: own},
+	"CreateRepoLocation": {kind: "repo_location"},
+	"ChangeRepoLocation": {kind: "repo_location", target: 4, view: own},
+	"DeleteRepoLocation": {kind: "repo_location", target: 4, view: own},
+	"CreateRepoTemplate": {kind: "repo_template"},
+	"ChangeRepoTemplate": {kind: "repo_template", target: 4, view: own},
+	"DeleteRepoTemplate": {kind: "repo_template", target: 4, view: own},
 
 	"CreatePackageRegistry": {kind: "package_registry"},
 	"ChangePackageRegistry": {kind: "package_registry", target: 4, view: own},
@@ -130,8 +151,12 @@ var governedOperations = map[string]governedOp{
 	"ChangeCABundle":        {kind: "ca_bundle", target: 4, view: own},
 	"DeleteCABundle":        {kind: "ca_bundle", target: 4, view: own},
 	"CreateCatalogSecret":   {kind: "secret"},
-	"ChangeCatalogSecret":   {kind: "secret", target: 4, view: own},
-	"DeleteCatalogSecret":   {kind: "secret", target: 4, view: own},
+	// Data sources are named by their slug, in paths and in history.
+	"CreateDataSource":    {kind: "data_source", key: "slug"},
+	"ChangeDataSource":    {kind: "data_source", target: 4, view: own},
+	"DeleteDataSource":    {kind: "data_source", target: 4, view: own},
+	"ChangeCatalogSecret": {kind: "secret", target: 4, view: own},
+	"DeleteCatalogSecret": {kind: "secret", target: 4, view: own},
 	// shortcut: the target names the template, not the version, so a change to
 	// one version marks pending changes to the template's other versions stale
 	// too; their authors propose them again. Give the version its own target if
@@ -172,6 +197,8 @@ var governedOperations = map[string]governedOp{
 	}},
 	"CreateCodeQualityProfile": {kind: "code_quality_profile"},
 	"ChangeCodeQualityProfile": {kind: "code_quality_profile", target: 4, view: own},
+	"CreateAIProvider":         {kind: "ai_provider"},
+	"ChangeAIProvider":         {kind: "ai_provider", target: 4, view: own},
 	"CreateDLPPattern":         {kind: "dlp_pattern"},
 	"ChangeDLPPattern":         {kind: "dlp_pattern", target: 4, view: own},
 	"CreatePackageProfile":     {kind: "package_profile"},
@@ -187,15 +214,24 @@ var ungoverned = map[string]string{
 	"SuspendUser":                 "an urgent helpdesk action on one account (§4.2)",
 	"ReinstateUser":               "the undo of suspending",
 	"MergeUser":                   "joins two accounts of one person; minimum-admin rules still apply",
+	"ErasePerson":                 "a privacy officer answers a person's legal erasure request (§21.1); blockers are checked and a certificate is audited",
 	"CheckAccess":                 "a question asked with POST; it changes nothing",
+	"RevokePendingUser":           "closes an invitation; it gives nobody anything",
+	"LookUpPendingUser":           "asks the directory again; it gives nobody anything",
 	"ExportConfig":                "reads the configuration into a bundle with POST; it changes nothing",
 	"TestPackageRegistry":         "tries a registry's connection; it changes nothing",
+	"TestDataSource":              "tries a data source's connection; it changes nothing",
 	"SetGroupOwners":              "owners manage members, which access reviews cover (§13.1)",
 	"SendIglooMessage":            "a notice to an igloo's owner; it changes no setting or access",
 	"AskToFinishGroupIgloo":       "a notice to a team igloo's owner; it changes no setting or access",
 	"SaveStopGroupIgloo":          "saves and stops one idle igloo, as idle stop does, under a setting that is itself governed",
 	"CancelQueuedIgloo":           "takes one request out of the capacity queue, as its owner may",
 	"PromoteQueuedIgloo":          "reorders the capacity queue; nothing is configured",
+	"ChangeClusterNode":           "labels steer where igloos are placed; they give nobody access",
+	"DrainClusterNode":            "maintenance has to start when the host needs it; it moves igloos and gives nobody access",
+	"ReturnClusterNode":           "returning a node only lets placement use it again",
+	"RecoverClusterNode":          "recovery cannot wait for a second approver while a node is down; it moves igloos and gives nobody access",
+	"RecoverIgloo":                "recovery cannot wait for a second approver while a node is down; it moves igloos and gives nobody access",
 	"CheckRuntimeUpdates":         "reads upstream release indexes; it changes nothing",
 	"ImportRuntime":               "adds an unpublished version no igloo can get until publishing, which is governed",
 	"PauseRuntimeRollout":         "an emergency brake on a rollout already approved with its publish; waiting for a second admin would let it spread",
@@ -206,6 +242,7 @@ var ungoverned = map[string]string{
 	"CreateStatusIncident":        "a post on the status page; it changes no setting or access",
 	"ChangeStatusIncident":        "a post on the status page; it changes no setting or access",
 	"ValidateConfigImport":        "a dry run of an import; it keeps the upload and changes no configuration",
+	"UploadRepoTemplateArchive":   "it stores a starter's files and changes no template; naming them in a template is governed",
 	"CreateFreeze":                "an urgent operational control (§15.1); it changes no setting or access",
 	"LiftFreeze":                  "the undo of a freeze",
 	"PreviewEmergencyStop":        "a read that changes nothing",
@@ -278,6 +315,48 @@ func namesParents(ctx context.Context, s *Server, path string, body []byte) (boo
 	slices.Sort(now)
 	slices.Sort(want)
 	return !slices.Equal(now, want), nil
+}
+
+// invitationNeedsApproval reports whether an invitation gives roles, or
+// groups while membership changes need approval.
+func invitationNeedsApproval(ctx context.Context, s *Server, path string, body []byte) (bool, error) {
+	var in struct {
+		Groups []json.RawMessage `json:"groups"`
+		Roles  []json.RawMessage `json:"roles"`
+	}
+	if err := json.Unmarshal(body, &in); err != nil {
+		return false, nil //nolint:nilerr // not an invitation: the operation refuses it
+	}
+	if len(in.Roles) > 0 {
+		return true, nil
+	}
+	if len(in.Groups) == 0 {
+		return false, nil
+	}
+	return membershipNeedsApproval(ctx, s, path, body)
+}
+
+// importNeedsApproval governs an applied invitation import as one: when a
+// row gives a role, or any groups while membership approval is on (spec
+// §4.2). A check without apply changes nothing.
+func importNeedsApproval(ctx context.Context, s *Server, target string, body []byte) (bool, error) {
+	var b struct {
+		CSV   string `json:"csv"`
+		Apply bool   `json:"apply"`
+	}
+	if json.Unmarshal(body, &b) != nil || !b.Apply {
+		return false, nil
+	}
+	rows, err := pending.ParseCSV(b.CSV)
+	if err != nil {
+		return false, nil //nolint:nilerr // the handler refuses the file itself
+	}
+	for _, r := range rows {
+		if len(r.Roles) > 0 {
+			return true, nil
+		}
+	}
+	return membershipNeedsApproval(ctx, s, target, body)
 }
 
 func membershipNeedsApproval(_ context.Context, s *Server, _ string, _ []byte) (bool, error) {
@@ -561,13 +640,13 @@ func (s *Server) afterOf(ctx context.Context, rp replay, g governedOp, path stri
 	if g.view != nil {
 		return s.viewOf(ctx, rp, g, path, body), target
 	}
-	var made struct {
-		ID string `json:"id"`
-	}
+	var made map[string]any
 	if rec.body.Len() == 0 || json.Unmarshal(rec.body.Bytes(), &made) != nil {
 		return nil, target
 	}
-	return json.RawMessage(rec.body.Bytes()), made.ID
+	key := cmp.Or(g.key, "id")
+	id, _ := made[key].(string)
+	return json.RawMessage(rec.body.Bytes()), id
 }
 
 // committed brings what the server keeps in memory up to date after a
@@ -595,7 +674,7 @@ var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of obj
 	"policy": "a policy", "group_policies": "a group's policies", "override": "a person's override",
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
 	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members", "group_quota": "a group's quotas",
-	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "secret": "a secrets catalogue entry", "template_version": "a template version",
+	"egress_set": "an egress set", "naming_rule": "a naming rule", "repo_location": "a repository location", "repo_template": "a repository template", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "pending_user": "an invitation", "ai_provider": "an AI provider", "secret": "a secrets catalogue entry", "data_source": "a data source", "template_version": "a template version",
 	"config_import": "a configuration import",
 }
 

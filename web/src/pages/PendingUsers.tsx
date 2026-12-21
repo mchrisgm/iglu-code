@@ -1,0 +1,362 @@
+import { FirstDayPreview } from './FirstDay'
+import { useState } from 'react'
+import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
+import { ApiError, getJSON, sendJSON, type Group, type Me, type PendingUser, type Role } from '../api/client'
+import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { ImportInvitations } from './PendingImport'
+import { dayText, directoryBadge, flaggedText, inviteBodyOf, personaText, inviteDraftOf, inviteMessage, statusText, type InviteDraft } from './pendingView'
+import './shell.css'
+import { StepUp } from './StepUp'
+import { useLoad } from './useLoad'
+
+const path = '/api/admin/pending-users'
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+const back = (
+  <Link to="/admin/users/pending" className="page__back">
+    All invitations
+  </Link>
+)
+const noAccess = <ErrorState title="You don’t have access to invitations">Setting people up before they sign in needs the users.preprovision permission.</ErrorState>
+
+/** Admin → Users → Invitations: people set up before their first sign-in (spec §4.2). */
+export function PendingUsers() {
+  const [importing, setImporting] = useState(false)
+  const [done, setDone] = useState<string>()
+  const loaded = useLoad(() => getJSON<{ pending_users: PendingUser[] }>(path))
+  return (
+    <main className="page">
+      <Link to="/admin/users" className="page__back">
+        All users
+      </Link>
+      <div className="page__section-header">
+        <h1>Invitations</h1>
+        <div className="page__actions">
+          <Button onClick={() => setImporting(true)} data-tour="pending-import">
+            Import CSV
+          </Button>
+          <Link to="/admin/users/pending/new" className="btn btn--primary" data-tour="pending-new">
+            Invite someone
+          </Link>
+        </div>
+      </div>
+      <p className="page__hint">People set up by email before they first sign in. Their groups and roles are waiting for them, and their first sign-in claims the invitation.</p>
+      {done && (
+        <p className="notice" role="status">
+          {done}
+        </p>
+      )}
+      {importing && (
+        <ImportInvitations
+          onClose={() => setImporting(false)}
+          onInvited={(text) => {
+            setImporting(false)
+            setDone(text)
+            loaded.retry()
+          }}
+        />
+      )}
+      {loaded.status === 'loading' && <Skeleton label="Loading invitations" lines={6} />}
+      {loaded.status === 'error' &&
+        (loaded.error.status === 403 ? (
+          noAccess
+        ) : (
+          <ErrorState title="Unable to load invitations" onRetry={loaded.retry}>
+            Check your connection and try again.
+          </ErrorState>
+        ))}
+      {loaded.status === 'ready' &&
+        (loaded.data.pending_users.length === 0 ? (
+          <EmptyState title="Nobody invited yet">Invite a joiner by email so their access is ready on their first day.</EmptyState>
+        ) : (
+          <ul className="rows" aria-label="Invitations" data-tour="pending-list">
+            {loaded.data.pending_users.map((p) => {
+              const badge = directoryBadge(p)
+              return (
+                <li key={p.id}>
+                  <div className="rows__title">
+                    <Link to={`/admin/users/pending/${p.id}`} className="rows__wrap">
+                      {p.email}
+                    </Link>
+                    <StatusBadge tone={p.status === 'pending' ? 'running' : 'neutral'}>{statusText[p.status]}</StatusBadge>
+                  </div>
+                  <div className="rows__meta">
+                    {p.status === 'pending' && <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>}
+                    {p.flagged && <StatusBadge tone="danger">{flaggedText}</StatusBadge>}
+                    <span>{p.groups.length === 0 ? 'No groups' : p.groups.map((g) => g.group_name).join(', ')}</span>
+                    {p.roles.length > 0 && <span>Roles: {p.roles.map((r) => r.role_name).join(', ')}</span>}
+                    {p.active_from && <span>Starts {dayText(p.active_from)}</span>}
+                    <span>
+                      Invited by {p.invited_by_name || 'someone who has left'} on {when(p.created_at)}
+                    </span>
+                    {p.last_lookup_at && <span>Last looked up {when(p.last_lookup_at)}</span>}
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        ))}
+    </main>
+  )
+}
+
+/** Admin → Users → Invitations → one invitation, or a new one. */
+export function PendingUserPage() {
+  const { id = 'new' } = useParams()
+  return <PendingView key={id} id={id} />
+}
+
+type Choices = { groups: Group[]; roles: Role[] }
+
+function PendingView({ id }: { id: string }) {
+  const me = useOutletContext<Me>()
+  // Kept here: saving loads the invitation again, which starts its view afresh.
+  const [notice, setNotice] = useState<string>()
+  const loaded = useLoad(() =>
+    Promise.all([
+      id === 'new' ? Promise.resolve(undefined) : getJSON<PendingUser>(`${path}/${encodeURIComponent(id)}`),
+      getJSON<{ groups: Group[] }>('/api/admin/groups').then((r) => r.groups.filter((g) => !g.builtin)),
+      me.permissions.includes('roles.read') ? getJSON<{ roles: Role[] }>('/api/admin/roles').then((r) => r.roles) : Promise.resolve([] as Role[]),
+    ]),
+  )
+  if (loaded.status !== 'ready') {
+    return (
+      <main className="page">
+        {back}
+        {loaded.status === 'loading' ? (
+          <Skeleton label="Loading the invitation" lines={8} />
+        ) : loaded.error.status === 404 ? (
+          <ErrorState title="No such invitation">Check the address.</ErrorState>
+        ) : loaded.error.status === 403 ? (
+          noAccess
+        ) : (
+          <ErrorState title="Unable to load the invitation" onRetry={loaded.retry}>
+            Check your connection and try again.
+          </ErrorState>
+        )}
+      </main>
+    )
+  }
+  const [invite, groups, roles] = loaded.data
+  return <Invitation invite={invite} choices={{ groups, roles }} onSaved={loaded.retry} notice={notice} setNotice={setNotice} />
+}
+
+function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: PendingUser; choices: Choices; onSaved: () => void; notice?: string; setNotice: (text?: string) => void }) {
+  const navigate = useNavigate()
+  const [draft, setDraft] = useState<InviteDraft | undefined>(() => (invite ? undefined : inviteDraftOf()))
+  const [busy, setBusy] = useState(false)
+  const [previewing, setPreviewing] = useState(false)
+  const [error, setError] = useState<ApiError>()
+  const [askSignIn, setAskSignIn] = useState(false)
+  const failed = (e: unknown) => {
+    setBusy(false)
+    const failure = e instanceof ApiError ? e : new ApiError(0)
+    if (failure.code === 'step_up_required') setAskSignIn(true)
+    else if (failure.code === 'change_proposed') {
+      setDraft(undefined)
+      setNotice('Sent for approval: invitations that give roles need a second person. It is made when they approve it.')
+    } else setError(failure)
+  }
+  const save = () => {
+    if (!draft) return
+    setBusy(true)
+    setError(undefined)
+    setNotice(undefined)
+    const body = inviteBodyOf(draft)
+    const request = invite ? sendJSON<PendingUser>('PATCH', `${path}/${invite.id}`, { ...body, version: invite.version }) : sendJSON<PendingUser>('POST', path, body)
+    request.then((saved) => {
+      setBusy(false)
+      if (!invite) return navigate(`/admin/users/pending/${saved.id}`, { replace: true })
+      setDraft(undefined)
+      onSaved()
+    }, failed)
+  }
+  const act = (what: 'lookup' | 'revoke') => {
+    if (!invite) return
+    setBusy(true)
+    setError(undefined)
+    const request = what === 'lookup' ? sendJSON<PendingUser>('POST', `${path}/${invite.id}/lookup`) : sendJSON<void>('DELETE', `${path}/${invite.id}`)
+    request.then(() => {
+      setBusy(false)
+      setNotice(what === 'lookup' ? 'Looked up again.' : 'Revoked. The person can no longer claim this invitation.')
+      onSaved()
+    }, failed)
+  }
+  const message = invite ? inviteMessage(invite, window.location.origin) : ''
+  const copy = () => {
+    navigator.clipboard.writeText(message).then(
+      () => setNotice('Invite message copied.'),
+      () => setNotice('Unable to copy. Select the message below and copy it yourself.'),
+    )
+  }
+  const field = typeof error?.details.field === 'string' ? error.details.field : ''
+  const fieldError = (name: string) => (field === name ? error?.detail : undefined)
+  const edit = (patch: Partial<InviteDraft>) => {
+    if (draft) setDraft({ ...draft, ...patch })
+    if (field) setError(undefined)
+  }
+  const toggle = (list: string[], id: string, on: boolean) => (on ? [...list, id] : list.filter((x) => x !== id))
+  const open = invite?.status === 'pending'
+  const badge = invite && directoryBadge(invite)
+  return (
+    <main className="page">
+      {back}
+      <div className="page__section-header">
+        <h1 className="rows__wrap">{invite ? invite.email : 'Invite someone'}</h1>
+        {invite && open && !draft && (
+          <div className="page__actions">
+            <Button onClick={copy} data-tour="pending-copy">
+              Copy invite message
+            </Button>
+            <Button onClick={() => setDraft(inviteDraftOf(invite))} data-tour="pending-edit">
+              Edit
+            </Button>
+          </div>
+        )}
+      </div>
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
+      {draft ? (
+        <div className="page__form" data-tour="pending-form">
+          {!invite && (
+            <TextField
+              label="Email"
+              type="email"
+              value={draft.email}
+              maxLength={254}
+              autoComplete="off"
+              help="Their firm address. Iglu looks it up in the directory when you save."
+              onChange={(e) => edit({ email: e.target.value })}
+              error={fieldError('email')}
+              required
+            />
+          )}
+          <TextField
+            label="GitHub login"
+            value={draft.githubLogin}
+            maxLength={39}
+            spellCheck={false}
+            help="Only for people who sign in with GitHub, such as contractors."
+            onChange={(e) => edit({ githubLogin: e.target.value })}
+            error={fieldError('github_login')}
+          />
+          <Select label="What they will mostly do" value={draft.persona} onChange={(e) => edit({ persona: e.target.value })} help="Skips that question on their first sign-in." error={fieldError('persona')}>
+            <option value="">Let them choose</option>
+            <option value="developer">{personaText.developer}</option>
+            <option value="analyst">{personaText.analyst}</option>
+            <option value="other">{personaText.other}</option>
+          </Select>
+          <fieldset className="checks" data-tour="pending-groups">
+            <legend>Groups</legend>
+            {choices.groups.length === 0 ? (
+              <p className="field__help">You look after no groups.</p>
+            ) : (
+              choices.groups.map((g) => <Checkbox key={g.id} label={g.name} checked={draft.groups.includes(g.id)} onChange={(e) => edit({ groups: toggle(draft.groups, g.id, e.target.checked) })} />)
+            )}
+            {fieldError('groups') && <p className="field__error">{fieldError('groups')}</p>}
+          </fieldset>
+          {choices.roles.length > 0 && (
+            <fieldset className="checks">
+              <legend>Roles, for the whole organisation</legend>
+              <p className="field__help">An invitation that gives roles is sent for approval.</p>
+              {choices.roles.map((r) => (
+                <Checkbox key={r.id} label={r.name} checked={draft.roles.includes(r.id)} onChange={(e) => edit({ roles: toggle(draft.roles, r.id, e.target.checked) })} />
+              ))}
+              {fieldError('roles') && <p className="field__error">{fieldError('roles')}</p>}
+            </fieldset>
+          )}
+          <TextField label="Access starts on" type="date" value={draft.activeFrom} help="Optional. Before then they see the date and their welcome note." onChange={(e) => edit({ activeFrom: e.target.value })} error={fieldError('active_from')} />
+          <TextField label="Access ends on" type="date" value={draft.expiresOn} help="Optional, for contractors and temporary staff." onChange={(e) => edit({ expiresOn: e.target.value })} error={fieldError('expires_at')} />
+          <TextField label="Welcome note" value={draft.welcomeNote} maxLength={1000} help="Shown to them on their first day." onChange={(e) => edit({ welcomeNote: e.target.value })} error={fieldError('welcome_note')} />
+          <TextField label="Note for admins" value={draft.note} maxLength={500} help="Only admins see it." onChange={(e) => edit({ note: e.target.value })} error={fieldError('note')} />
+        </div>
+      ) : (
+        invite &&
+        badge && (
+          <>
+            <p className="rows__meta">
+              <StatusBadge tone={open ? 'running' : 'neutral'}>{statusText[invite.status]}</StatusBadge>
+              {open && <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>}
+              {invite.flagged && <StatusBadge tone="danger">{flaggedText}</StatusBadge>}
+            </p>
+            <dl className="facts" data-tour="pending-facts">
+              <dt>Groups</dt>
+              <dd>{invite.groups.length === 0 ? 'None' : invite.groups.map((g) => g.group_name + (g.expires_at ? ` (until ${when(g.expires_at)})` : '')).join(', ')}</dd>
+              <dt>Roles</dt>
+              <dd>{invite.roles.length === 0 ? 'None' : invite.roles.map((r) => r.role_name).join(', ')}</dd>
+              <dt>Sign-in</dt>
+              <dd>{invite.github_login ? `GitHub as ${invite.github_login}` : 'Microsoft'}</dd>
+              <dt>Starts</dt>
+              <dd>{invite.active_from ? dayText(invite.active_from) : 'At their first sign-in'}</dd>
+              <dt>Ends</dt>
+              <dd>{invite.expires_at ? when(invite.expires_at) : 'Does not end'}</dd>
+              <dt>Invited by</dt>
+              <dd>
+                {invite.invited_by_name || 'Someone who has left'} on {when(invite.created_at)}
+              </dd>
+              {invite.claimed_at && (
+                <>
+                  <dt>Claimed</dt>
+                  <dd>
+                    {when(invite.claimed_at)}, matched by {invite.match_method.replace('_', ' ')}
+                  </dd>
+                </>
+              )}
+              {invite.note && (
+                <>
+                  <dt>Note</dt>
+                  <dd>{invite.note}</dd>
+                </>
+              )}
+            </dl>
+            <section aria-labelledby="first-day-heading" data-tour="pending-first-day">
+              <div className="page__section-header">
+                <h2 id="first-day-heading">First day</h2>
+                {!previewing && (
+                  <Button onClick={() => setPreviewing(true)} data-tour="pending-preview">
+                    Preview first day
+                  </Button>
+                )}
+              </div>
+              {previewing ? <FirstDayPreview path={`/api/admin/pending-users/${invite.id}/first-day`} /> : <p className="page__hint">See exactly what they will see: welcome, tutorial path and what they may use.</p>}
+            </section>
+            {open && (
+              <>
+                <section aria-labelledby="message-heading">
+                  <h2 id="message-heading">Invite message</h2>
+                  <p className="page__hint">Iglu sends no email. Paste this into your own message or the onboarding ticket.</p>
+                  <textarea className="field__input field__input--area" readOnly rows={7} value={message} aria-labelledby="message-heading" />
+                </section>
+                <div className="page__actions">
+                  <Button loading={busy} onClick={() => act('lookup')} data-tour="pending-lookup">
+                    Look up again
+                  </Button>
+                  <Button variant="danger" loading={busy} onClick={() => act('revoke')} data-tour="pending-revoke">
+                    Revoke
+                  </Button>
+                </div>
+              </>
+            )}
+          </>
+        )
+      )}
+      {error && !field && (
+        <p className="notice notice--error" role="alert">
+          {error.detail || 'Unable to save. Check your connection and try again.'}
+        </p>
+      )}
+      {draft && (
+        <div className="savebar" role="region" aria-label="Unsaved invitation">
+          <span>{invite ? 'Unsaved changes' : 'New invitation, not saved'}</span>
+          <Button onClick={() => (invite ? (setDraft(undefined), setError(undefined)) : navigate('/admin/users/pending'))}>{invite ? 'Discard' : 'Cancel'}</Button>
+          <Button variant="primary" loading={busy} onClick={save} data-tour="pending-save">
+            {invite ? 'Save invitation' : 'Invite'}
+          </Button>
+        </div>
+      )}
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} draft={draft} />
+    </main>
+  )
+}

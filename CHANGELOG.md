@@ -19,7 +19,41 @@ Iglu has no release yet. Progress towards the first one is tracked in
   requester gets a link that works only for them, for a set time and number of uses.
   Admins keep the DLP pattern library and see requests, approval rate and median time to
   approve per group.
-
+- Privacy and retention (§21.1): a retention period per kind of data in Settings → Privacy
+  & records and a nightly purge that skips legal holds and reports what it removed;
+  subject access exports and erasure with a certificate in Admin → Privacy; a My data page
+  for everyone; and a personal data inventory (`docs/privacy.md`) generated from the code.
+  `AUDIT_RETENTION_DAYS` now only seeds `privacy.retention_audit_days`.
+- Setting people up by email before their first sign-in: invitations with groups,
+  roles, persona, start and end dates, looked up in the firm's directory (spec §4.2).
+  Iglu retries lookups daily, flags invitations open 60 days, expires them after
+  `identity.pending_expiry_days`, and lists them in access reviews. Groups set their
+  members' first day (persona, welcome message, pinned tutorials, required tour), with a
+  preview for invitations and people.
+- Node failure (§15.3): igloos on an offline node show "Host unavailable". Admins recover
+  them on other nodes, one or all, after confirming the node is powered off; with
+  `ha.auto_recover` on, igloos on shared storage are Proxmox HA resources and Proxmox
+  restarts them itself.
+- N+1 headroom (§15.3): with `capacity.n_plus_one` on, admission keeps enough cores and
+  memory free for the busiest node's running igloos to restart elsewhere.
+- Draining a node (§15.3): admins drain a Proxmox node with a reason; its igloos move to
+  other nodes one at a time, running ones after a 10-minute notice to their owners, and the
+  node goes into maintenance for `scripts/patch-node.sh`, then back into service.
+- Placement (§15.3): each new igloo, start and resume goes to the node with the most room that
+  carries the template's labels, spreading a person's igloos; it is moved there if needed,
+  and the choice shows on the igloo's timeline.
+- Admin → Cluster (§15.3): every Proxmox node with its state, load, storages and when it was
+  last seen; admins label nodes (such as `gpu` or `fast-disk`) and give their GPU count.
+- Igloo backups (§15.3): with `backup.storage` set, Iglu keeps Proxmox backup jobs in step
+  with each person's backup policy, spread over the backup window. Owners restore a backup
+  in place, or as a new igloo, from the Save points dialog.
+- AI assistant control (§12.11). Admin → AI providers keeps the catalogue of AI
+  assistants the firm allows (domains, editor extensions, gateway or direct, data terms),
+  with change approval, history and config export. Policies say who may use each; the
+  new-igloo dialog shows what each opens and asks people to tick the AI usage policy once
+  per provider. The egress proxy opens only the providers an igloo chose and blocks every
+  other provider's domains in every network mode; gateway-only mode leaves only gateway
+  providers. Admin → AI providers → Usage shows requests and bytes per igloo and day.
 - Capacity and admission control (§12.9): a new or starting igloo waits in one queue when
   the cluster has committed its CPU, memory or disk limit or the global running cap, with
   priority groups first. Admin → Capacity shows the gauges, trend, a 14-day forecast, the

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 )
 
 // Person is someone in the mock directory.
@@ -146,12 +147,25 @@ func (idp IdP) Refresh(_ context.Context, refreshToken string) (identity.Refresh
 	return now, nil
 }
 
+// ResourceToken implements identity.ResourceRedeemer for Microsoft
+// accounts: a token naming the person and the scope, valid for an hour, so
+// mock entra_token sources work end to end (spec §30).
+func (idp IdP) ResourceToken(_ context.Context, refreshToken, scope string) (identity.Refreshed, error) {
+	for _, p := range directory {
+		if identity.Provider(idp) == identity.Microsoft && refreshToken == "mock-refresh-"+p.code {
+			return identity.Refreshed{AccessToken: "mock-entra-" + p.code + "-for-" + scope, AccessExpiry: time.Now().Add(time.Hour)}, nil
+		}
+	}
+	return identity.Refreshed{}, fmt.Errorf("mock: no Microsoft account holds that refresh token")
+}
+
 // directory is what the firm's directory says about p. GitHub has none.
 func (idp IdP) directory(p person) *identity.Directory {
 	if identity.Provider(idp) != identity.Microsoft {
 		return nil
 	}
-	d := &identity.Directory{Department: p.department, JobTitle: p.title, CostCentre: p.costCentre}
+	d := &identity.Directory{Department: p.department, JobTitle: p.title, CostCentre: p.costCentre,
+		UserType: "Member", PrincipalName: p.microsoft, Mail: p.microsoft}
 	if p.manager != "" {
 		d.ManagerSubject = "mock-oid-" + p.manager
 	}
@@ -227,4 +241,49 @@ var Teams = []Team{
 	{Name: "Analysts", Entra: "00000000-0000-4000-8000-000000000202", Members: []string{"bob", "kim", "maya", "sam", "uma", "vic"}},
 	{Name: "Trading", Entra: "00000000-0000-4000-8000-000000000203", Members: []string{"pete"}},
 	{Name: "Contractors", GitHub: "9002", Members: []string{"hugo"}},
+}
+
+// Directory is the mock firm directory for looking up people invited
+// before their first sign-in (spec §4.2): everyone with a Microsoft account
+// is in it, by sign-in name.
+type Directory struct{}
+
+// Find implements pending.Directory.
+func (Directory) Find(_ context.Context, _, email string) (pending.Found, bool, error) {
+	for _, p := range directory {
+		if p.microsoft != "" && strings.EqualFold(p.microsoft, email) {
+			return pending.Found{OID: "mock-oid-" + p.code, Name: p.name, Department: p.department}, true, nil
+		}
+	}
+	return pending.Found{}, false, nil
+}
+
+// PushApp is the mock Azure DevOps push app (D-169, 5c). The Microsoft
+// picker stands in for Microsoft's consent page, and the person picked is
+// the account that consents.
+type PushApp struct{}
+
+// AuthURL is the picker, told to come back to the push app's callback.
+func (PushApp) AuthURL(state, _ string) string {
+	return "/mock/sign-in?" + url.Values{"provider": {string(identity.Microsoft)}, "state": {state}, "consent": {"ado-push"}}.Encode()
+}
+
+// Exchange answers with the picked person's Microsoft account.
+func (PushApp) Exchange(_ context.Context, code, _ string) (subject, refreshToken string, err error) {
+	for _, p := range directory {
+		if p.code == code && p.microsoft != "" {
+			return "mock-oid-" + p.code, "mock-push-refresh-" + p.code, nil
+		}
+	}
+	return "", "", fmt.Errorf("mock: nobody called %q has a Microsoft account", code)
+}
+
+// Token gives the person's mock access token, which the mock repositories
+// read as theirs.
+func (PushApp) Token(_ context.Context, refreshToken string) (identity.Refreshed, error) {
+	code, ok := strings.CutPrefix(refreshToken, "mock-push-refresh-")
+	if !ok {
+		return identity.Refreshed{}, identity.ErrRevoked
+	}
+	return identity.Refreshed{AccessToken: AccessPrefix + code, AccessExpiry: time.Now().Add(time.Hour)}, nil
 }

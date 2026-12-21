@@ -1,3 +1,4 @@
+import { UserFirstDayPage } from './pages/FirstDay'
 import '@fontsource-variable/ibm-plex-sans'
 import './styles/tokens.css'
 import './styles/base.css'
@@ -20,17 +21,24 @@ import { Reviews } from './pages/Reviews'
 import { AccessReviewPage, AccessReviews } from './pages/AccessReviews'
 import { BarrierPage, Barriers } from './pages/Barriers'
 import { Profile } from './pages/Profile'
+import { MyData } from './pages/MyData'
+import { AdminPrivacy } from './pages/AdminPrivacy'
 import { RoleEditorPage } from './pages/RoleEditor'
 import { RolePage, Roles } from './pages/Roles'
 import { Policies, PolicyPage } from './pages/Policies'
 import { ChangeRequestPage, ChangeRequests } from './pages/ChangeRequests'
 import { HistoryPage } from './pages/History'
+import { DataSourcePage, DataSources } from './pages/DataSources'
+import { DataAccessReport } from './pages/DataAccessReport'
 import { EgressSetPage, EgressSets } from './pages/EgressSets'
 import { CABundlePage, CABundles } from './pages/CABundles'
 import { SecretPage, Secrets } from './pages/Secrets'
 import { StatusAdmin } from './pages/StatusAdmin'
 import { Operations } from './pages/Operations'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
+import { AIProviderPage, AIProviders } from './pages/AIProviders'
+import { PendingUserPage, PendingUsers } from './pages/PendingUsers'
+import { AIUsage } from './pages/AIUsage'
 import { CodeQualityProfilePage, CodeQualityProfiles } from './pages/CodeQualityProfiles'
 import { RuntimeReport } from './pages/RuntimeReport'
 import { CodeQualityReport } from './pages/CodeQualityReport'
@@ -43,6 +51,7 @@ import { OverridePage, Overrides } from './pages/Overrides'
 import { Audit } from './pages/Audit'
 import { Live } from './pages/Live'
 import { Capacity } from './pages/Capacity'
+import { Cluster } from './pages/Cluster'
 import { SystemStatus } from './pages/SystemStatus'
 import { Settings } from './pages/Settings'
 import { Dashboard } from './pages/Dashboard'
@@ -53,6 +62,8 @@ import { SitePage } from './pages/SitePage'
 import { Shell } from './pages/Shell'
 import { SignIn } from './pages/SignIn'
 import { Users } from './pages/Users'
+import { NewProject, ProjectPage, Projects } from './pages/Projects'
+import { NamingRulePage, NamingRules, RepoLocationPage, RepoLocations, RepoTemplatePage, RepoTemplates } from './pages/RepoCatalog'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -67,7 +78,12 @@ createRoot(document.getElementById('root')!).render(
           <Route index element={<Dashboard />} />
           <Route path="igloos/:id" element={<IglooPage />} />
           <Route path="sites/:id" element={<SitePage />} />
+          <Route path="projects" element={<Projects />} />
+          <Route path="projects/new" element={<NewProject />} />
+          <Route path="projects/:id" element={<ProjectPage />} />
           <Route path="profile" element={<Profile />} />
+          <Route path="my-data" element={<MyData />} />
+          <Route path="admin/privacy" element={<AdminPrivacy />} />
           <Route path="requests" element={<Decide />} />
           <Route path="reviews" element={<Reviews />} />
           <Route path="downloads" element={<MyDownloads />} />
@@ -83,6 +99,9 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/admins" element={<Admins />} />
           <Route path="admin/check-access" element={<CheckAccess />} />
           <Route path="admin/users" element={<Users />} />
+          <Route path="admin/users/pending" element={<PendingUsers />} />
+          <Route path="admin/users/pending/:id" element={<PendingUserPage />} />
+          <Route path="admin/users/:id/first-day" element={<UserFirstDayPage />} />
           <Route path="admin/groups" element={<Groups />} />
           <Route path="admin/groups/:id" element={<GroupPage />} />
           <Route path="admin/groups/:id/history" element={<HistoryPage kind="group" />} />
@@ -98,6 +117,10 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/barriers/:id" element={<BarrierPage />} />
           <Route path="admin/barriers/:id/history" element={<HistoryPage kind="barrier" />} />
           <Route path="admin/changes/:id" element={<ChangeRequestPage />} />
+          <Route path="admin/data-sources" element={<DataSources />} />
+          <Route path="admin/data-sources/report" element={<DataAccessReport />} />
+          <Route path="admin/data-sources/:slug" element={<DataSourcePage />} />
+          <Route path="admin/data-sources/:slug/history" element={<HistoryPage kind="data_source" />} />
           <Route path="admin/egress-sets" element={<EgressSets />} />
           <Route path="admin/egress-sets/:id" element={<EgressSetPage />} />
           <Route path="admin/egress-sets/:id/history" element={<HistoryPage kind="egress_set" />} />
@@ -120,10 +143,23 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/code-quality/report" element={<CodeQualityReport />} />
           <Route path="admin/code-quality/:id" element={<CodeQualityProfilePage />} />
           <Route path="admin/code-quality/:id/history" element={<HistoryPage kind="code_quality_profile" />} />
+          <Route path="admin/ai-providers" element={<AIProviders />} />
+          <Route path="admin/ai-providers/usage" element={<AIUsage />} />
+          <Route path="admin/ai-providers/:id" element={<AIProviderPage />} />
+          <Route path="admin/ai-providers/:id/history" element={<HistoryPage kind="ai_provider" />} />
           <Route path="admin/downloads" element={<AdminDownloads />} />
           <Route path="admin/downloads/patterns/:id" element={<DLPPatternPage />} />
           <Route path="admin/downloads/patterns/:id/history" element={<HistoryPage kind="dlp_pattern" />} />
           <Route path="admin/runtimes/report" element={<RuntimeReport />} />
+          <Route path="admin/naming-rules" element={<NamingRules />} />
+          <Route path="admin/naming-rules/:id" element={<NamingRulePage />} />
+          <Route path="admin/naming-rules/:id/history" element={<HistoryPage kind="naming_rule" />} />
+          <Route path="admin/repo-locations" element={<RepoLocations />} />
+          <Route path="admin/repo-locations/:id" element={<RepoLocationPage />} />
+          <Route path="admin/repo-locations/:id/history" element={<HistoryPage kind="repo_location" />} />
+          <Route path="admin/repo-templates" element={<RepoTemplates />} />
+          <Route path="admin/repo-templates/:id" element={<RepoTemplatePage />} />
+          <Route path="admin/repo-templates/:id/history" element={<HistoryPage kind="repo_template" />} />
           <Route path="admin/overrides" element={<Overrides />} />
           <Route path="admin/overrides/:user" element={<OverridePage />} />
           <Route path="admin/overrides/:user/history" element={<HistoryPage kind="override" />} />
@@ -131,6 +167,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/system" element={<SystemStatus />} />
           <Route path="admin/live" element={<Live />} />
           <Route path="admin/capacity" element={<Capacity />} />
+          <Route path="admin/cluster" element={<Cluster />} />
           <Route path="admin/hosting" element={<AdminHosting />} />
           <Route path="admin/settings" element={<Settings />} />
           <Route path="admin/settings/:category" element={<Settings />} />

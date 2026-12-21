@@ -16,6 +16,10 @@ type Directory struct {
 	CostCentre string
 	// ManagerSubject is the manager's permanent account id at the provider.
 	ManagerSubject string
+	// UserType is Member or Guest; PrincipalName and Mail are the
+	// account's UPN and primary mail. Only an invitation's claim reads
+	// them (spec §4.2); they are not stored.
+	UserType, PrincipalName, Mail string
 }
 
 // directoryValueMax bounds a stored directory value. Graph's own limits are

@@ -12,7 +12,7 @@ for the whole organisation). Its JSON body chooses what goes in:
 | Field | Values |
 |---|---|
 | `settings` | Settings category ids, or `all` |
-| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `code_quality_profiles`, `templates`, `access_reviews`, `igloos` |
+| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `access_reviews`, `pending_users`, `igloos` |
 | `group_members` | `true` adds each group's members added by hand |
 | `policy_versions` | `current` (default) or `all`, which adds every policy's history |
 | `format` | `yaml` (default) or `json` |
@@ -48,11 +48,19 @@ role-assignments/desk-lead.yaml
   profiles (with their `ruff.toml` and prettier config) and the secrets
   catalogue are named by their ids, which are already slugs. A registry and a
   catalogue secret carry the Key Vault secret's name, never its value.
+- A data source (`data-sources/<slug>.yaml`) names its owners by UPN, its
+  steward by group slug and its CA bundle by id, and carries its type's
+  config and the Key Vault names of its service account
+  (`keyvault_secret_names`), never the secrets.
 - A template file has the template's name, flavour and each version with its
   status and minimum role; never its disk, enrolment key or scans.
 - An access review file is a campaign definition: scope, reviewers, cadence,
   dates and the rule for unanswered items. A recurring review exports its next
   run; finished one-off reviews are history and stay out.
+- An invitation file (`pending-users/<email slug>.yaml`) is an open invitation:
+  email, GitHub login, persona, welcome note, admin note, start and end, groups
+  by slug and roles with their scope. Claimed, expired and revoked ones stay out.
+  A group file carries its first-day settings under `onboarding`.
 - A role file has its own permissions and the roles it inherits from. The
   role's assignments are in `role-assignments/<role>.yaml`, each to a person,
   an Iglu group or an Entra group, with its scope (groups by slug, or cost
@@ -80,8 +88,8 @@ counts and the bundle's SHA-256.
 
 ## Export as YAML
 
-Policy, group, role, egress set, registry, registry profile and CA bundle
-pages, every settings category, each template on Admin → Templates and each
+Policy, group, role, egress set, data source, registry, registry profile and
+CA bundle pages, every settings category, each template on Admin → Templates and each
 access review carry **Export as YAML** for people with `config.export`. It
 downloads that one object's file, the same file a bundle would hold, unsigned.
 A group also offers **Export with entitlements**, which adds what its members
@@ -90,8 +98,8 @@ given to.
 
 The address is `GET /api/admin/{type}/{slug}/export`, with `type` one of
 `settings` (the slug is a category id), `policies`, `groups`, `roles`,
-`role-assignments` (the role's slug), `egress-sets`, `package-registries`,
-`package-profiles`, `ca-bundles`, `code-quality-profiles`, `secrets-catalog`, `templates` or
+`role-assignments` (the role's slug), `egress-sets`, `data-sources`, `package-registries`,
+`package-profiles`, `ca-bundles`, `code-quality-profiles`, `ai-providers`, `secrets-catalog`, `templates` or
 `access-reviews`. The slug is the one a bundle uses; the object's id works
 too. Optional
 `format=json`, `group_members=true`, `entitlements=true` and
@@ -102,8 +110,9 @@ too. Optional
 
 Someone who holds `config.export` for only some groups or cost centres
 exports only what sits inside them: the groups their scope covers, the role
-assignments whose scope lies wholly inside theirs, access reviews whose
-groups are all inside it, and the igloos of people inside it. The bundle's manifest says `scoped: true`.
+assignments whose scope lies wholly inside theirs, access reviews and
+invitations whose groups are all inside it (an invitation that gives roles
+stays out), and the igloos of people inside it. The bundle's manifest says `scoped: true`.
 An igloo is inside when its owner is. Settings, policies, roles and the
 catalogues belong to the whole organisation, so asking for them is refused, and a group outside the scope
 is not found.
@@ -114,7 +123,7 @@ The `igloos` object type exports every igloo's configuration
 (`igloos/<owner>/<name>.yaml`) and every new-igloo preset
 (`presets/<owner>/<name>.yaml`). An igloo's file starts with the keys
 `.iglu.yml` uses (`version`, `template`, `size`, `network`, `packages`,
-`ai_providers`, `secrets`), so it works as a starting `.iglu.yml`; then come
+`ai_providers`, `secrets`, `data`), so it works as a starting `.iglu.yml`; then come
 its name, owner and every igloo setting. Disks, agents, addresses and tokens
 are never exported.
 
@@ -198,19 +207,24 @@ only takes its policies. Each import is audited as `config.import`, with the
 summary of what it did and the mapping choices.
 
 Catalogue entries (egress sets, package registries and profiles, CA bundles,
-code-quality profiles and the secrets catalogue) keep their ids; a copy kept beside Iglu's gets
+code-quality profiles, the secrets catalogue and data sources) keep their ids or slugs; a copy kept beside Iglu's gets
 `-imported` on its id and " (imported)" on its name, and a registry or
 profile in the same bundle points at the copy. An egress set whose owner is
-left out is owned by the person importing. Mirror mode never deletes a
-code-quality profile, because Iglu has no way to delete one: policies may
-still name it.
+left out is owned by the person importing; so is a data source all of
+whose owners are left out. Data sources come in after groups, so a steward
+in the same bundle exists first, and every create or change goes through the
+data source routes, with their checks (`data.allowed_cidrs` included).
+Mirror mode never deletes a code-quality profile, because Iglu has no way to
+delete one: policies may still name it.
 
 Templates are built images, so an import only sets the status of each
 version this Iglu has built; a version built only elsewhere is passed over,
 and the dry run warns about it. An access review is a record once created:
 an import creates the definitions Iglu lacks and passes over those it has.
-Mirror mode never deletes settings, templates, access reviews, igloos or
-presets.
+Invitations come back through the invitation routes, with every check, the
+directory lookup and change approval; one already open for the email is
+changed. Mirror mode never deletes settings, templates, access reviews,
+invitations, igloos or presets.
 
 An igloo configuration is never built by an import, and an igloo Iglu has
 is never touched. Each one becomes a **saved definition** for its owner (one
@@ -227,7 +241,9 @@ in `GET /api/me/igloo-definitions` and either provisions it
 sends it through the ordinary new-igloo route as its owner, so it is checked
 against their entitlements, templates and limits at that moment, and
 answered as that route answers; the definition goes once the igloo is
-queued. A definition named like one of the owner's igloos cannot be
+queued. The data sources it attaches (`data` in the file) are checked then,
+as for any new igloo: one the owner may not attach answers 422
+`data_not_allowed` and the definition stays. A definition named like one of the owner's igloos cannot be
 provisioned until that igloo is renamed or deleted.
 
 The Dashboard lists a person's saved definitions under its igloos, each with

@@ -1,0 +1,112 @@
+import type { Page } from '@playwright/test'
+import { expect, overflow, scan, settled, signInAs, test } from './helpers'
+
+const shot = async (page: Page, name: string, project: string) => {
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png`, fullPage: true })
+}
+
+const tidy = async (page: Page) => {
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+}
+
+test('a developer makes a project with a new repository from a starter', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const name = `Risk ${project} ${Date.now()}`
+  await signInAs(page, 'Microsoft', 'Alice Adams')
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Projects' }).click()
+  await expect(page.getByRole('heading', { name: 'Projects', level: 1 })).toBeVisible()
+  await page.getByRole('link', { name: 'New project' }).click()
+
+  await page.getByRole('textbox', { name: 'Name' }).fill(name)
+  await page.getByRole('textbox', { name: 'Description' }).fill('Credit risk models for the desk.')
+  // Alice signs in with Microsoft, which also reaches Azure DevOps.
+  await page.getByRole('combobox', { name: 'Where' }).selectOption({ label: 'Quant Research (ADO: firm / QuantResearch)' })
+  // The mock policy's first rule is the group's: Developers, then the project's name.
+  await expect(page.getByText(/Repository name: developers-risk-/)).toBeVisible()
+  await page.getByRole('combobox', { name: 'Starter' }).selectOption({ label: 'Python package' })
+  await tidy(page)
+  await shot(page, 'project-new', project)
+  await page.getByRole('button', { name: 'Create project and repository' }).click()
+
+  // The project page: the repository made at the provider, the starter waiting for the first igloo.
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  const setup = page.getByRole('region', { name: 'New repository' })
+  await expect(setup).toContainText('on Azure DevOps')
+  await expect(page.getByRole('list', { name: 'Repositories of this project' })).toContainText('developers-risk-')
+  // Collaborators are found by name, without the admin list of people.
+  const members = page.getByRole('region', { name: 'Collaborators' })
+  await members.getByRole('searchbox', { name: 'Find a person' }).fill('caro')
+  await members.getByRole('combobox', { name: 'Add a collaborator' }).selectOption({ label: 'Carol Clark' })
+  await members.getByRole('button', { name: 'Add collaborator' }).click()
+  await expect(page.getByRole('list', { name: 'Collaborators' })).toContainText('Carol Clark')
+  await tidy(page)
+  await shot(page, 'project-page', project)
+
+  // "New igloo for this project" carries the project and clones its repository.
+  await page.getByRole('button', { name: 'New igloo for this project' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText(`For the project ${name}.`)).toBeVisible()
+  await expect(dialog.getByRole('combobox', { name: 'Repository' })).toHaveValue(/developers-risk-/)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  const discard = page.getByRole('button', { name: 'Discard' })
+  if (await discard.isVisible()) await discard.click()
+
+  await page.getByRole('link', { name: 'All projects' }).click()
+  await expect(page.getByRole('list', { name: 'Projects' })).toContainText(name)
+
+  // Archiving frees the place: the mock policy allows five open projects.
+  await page.getByRole('link', { name }).click()
+  await page.getByRole('button', { name: 'Archive project' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Archive project' }).click()
+  await expect(page.getByText(/^Archived [A-Z][a-z]{2} /)).toBeVisible()
+  await expect(page.getByRole('button', { name: 'New igloo for this project' })).toHaveCount(0)
+})
+
+test('an admin writes a naming rule and checks it on an example', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  const name = `Desk repos ${project} ${Date.now()}`
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/naming-rules')
+  await expect(page.getByRole('heading', { name: 'Naming rules', level: 1 })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'naming rules' })).toContainText('team-repos')
+
+  await page.getByRole('link', { name: 'New naming rule' }).click()
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+  await page.getByRole('textbox', { name: 'Template' }).fill('desk-{project|kebab|trunc:20}')
+  await page.getByRole('textbox', { name: 'Reserved words' }).fill('admin, test')
+  await expect(page.getByRole('region', { name: 'Example' })).toContainText('Gives desk-risk-model, which passes the rule.')
+  await tidy(page)
+  await shot(page, 'naming-rule-editor', project)
+  await page.getByRole('button', { name: 'Create' }).click()
+
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible()
+  await expect(page.getByText('desk-{project|kebab|trunc:20}')).toBeVisible()
+  await expect(page.getByText('admin, test')).toBeVisible()
+
+  // A rule no policy names can go.
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('button', { name: 'Delete naming rule' }).click()
+  await expect(page.getByRole('heading', { name: 'Naming rules', level: 1 })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'naming rules' })).not.toContainText(name)
+})
+
+test('an admin reads repository locations and starters', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/repo-locations')
+  await expect(page.getByRole('list', { name: 'repository locations' })).toContainText('firm-github')
+  await page.getByRole('link', { name: 'Azure DevOps (firm/QuantResearch)' }).or(page.getByRole('link', { name: /quant/i })).first().click()
+  await expect(page.getByText('Azure DevOps project')).toBeVisible()
+  await tidy(page)
+
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Repository templates' }).click()
+  const starters = page.getByRole('list', { name: 'repository templates' })
+  await expect(starters).toContainText('Python package')
+  await tidy(page)
+  await shot(page, 'repo-templates', project)
+  await page.getByRole('link', { name: 'New repository template' }).click()
+  await expect(page.getByLabel('Starter files')).toBeVisible()
+  await tidy(page)
+})

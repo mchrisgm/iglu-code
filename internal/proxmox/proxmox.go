@@ -67,10 +67,33 @@ type API interface {
 	FirewallRules(ctx context.Context, node string, vmid int) ([]Rule, error)
 	AddFirewallRule(ctx context.Context, node string, vmid int, rule Rule) error
 	DeleteFirewallRule(ctx context.Context, node string, vmid int, pos int) error
+	// IPSet lists a cluster IPSet's entries, such as iglu_services (§7.2).
+	IPSet(ctx context.Context, name string) ([]IPSetEntry, error)
+	AddToIPSet(ctx context.Context, name string, entry IPSetEntry) error
+	DeleteFromIPSet(ctx context.Context, name, cidr string) error
 
 	// RRDData reads a container's statistics over a timeframe (hour, day or
 	// week), averaged over each sample's period, oldest first.
 	RRDData(ctx context.Context, node string, vmid int, timeframe string) ([]RRDPoint, error)
+
+	// BackupJobs lists the cluster's vzdump jobs (spec §15.3).
+	BackupJobs(ctx context.Context) ([]BackupJob, error)
+	// SetBackupJob creates a vzdump job, or replaces an existing one's settings.
+	SetBackupJob(ctx context.Context, id string, values url.Values, exists bool) error
+	DeleteBackupJob(ctx context.Context, id string) error
+	// Backups lists a guest's backups on a backup storage, as node sees it.
+	Backups(ctx context.Context, node, storage string, vmid int) ([]Backup, error)
+	// Restore restores a container backup, a task.
+	Restore(ctx context.Context, req RestoreRequest) (string, error)
+	// Migrate moves a container to another node; it returns the task.
+	Migrate(ctx context.Context, req MigrateRequest) (string, error)
+
+	// HAResources lists the containers under the Proxmox HA manager.
+	HAResources(ctx context.Context) ([]HAResource, error)
+	// AddHAResource puts a container under the HA manager, requested
+	// started or stopped.
+	AddHAResource(ctx context.Context, vmid int, state string) error
+	DeleteHAResource(ctx context.Context, vmid int) error
 }
 
 // Timeframes are the RRDData timeframes Iglu asks for (spec §19.3).
@@ -103,6 +126,12 @@ type Snapshot struct {
 	Description string
 	// Time is when it was taken; zero if Proxmox did not say.
 	Time time.Time
+}
+
+// IPSetEntry is one address or network in a cluster IPSet.
+type IPSetEntry struct {
+	CIDR    string `json:"cidr"`
+	Comment string `json:"comment,omitempty"`
 }
 
 // Rule is one firewall rule of a container. Empty fields match anything.
@@ -159,6 +188,19 @@ type Resource struct {
 	DiskRead  int64   `json:"diskread,omitempty"`
 	DiskWrite int64   `json:"diskwrite,omitempty"`
 	Uptime    int64   `json:"uptime,omitempty"`
+	// Template marks a guest that is a template; Shared a storage every
+	// node reaches (spec §15.3, placement).
+	Template Flag `json:"template,omitempty"`
+	Shared   Flag `json:"shared,omitempty"`
+}
+
+// Flag is a Proxmox boolean, which the API sends as 0 or 1 (or true or false).
+type Flag bool
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (b *Flag) UnmarshalJSON(raw []byte) error {
+	*b = string(raw) == "1" || string(raw) == "true"
+	return nil
 }
 
 // CloneRequest is a full clone of a template into a pool.
@@ -171,6 +213,14 @@ type CloneRequest struct {
 	// Storage is the target storage; empty keeps the template's.
 	Storage     string
 	Description string
+}
+
+// MigrateRequest moves a stopped container to another node (pct migrate,
+// spec §15.3). Iglu stops and starts it itself around the move (D-248).
+type MigrateRequest struct {
+	Node   string
+	VMID   int
+	Target string
 }
 
 // Kind says what went wrong, so callers can act without reading messages.
@@ -309,6 +359,11 @@ func (c *Client) Clone(ctx context.Context, req CloneRequest) (string, error) {
 	return c.task(ctx, http.MethodPost, lxc(req.Node, req.Template)+"/clone", form)
 }
 
+// Migrate implements API: POST /nodes/{node}/lxc/{vmid}/migrate.
+func (c *Client) Migrate(ctx context.Context, req MigrateRequest) (string, error) {
+	return c.task(ctx, http.MethodPost, lxc(req.Node, req.VMID)+"/migrate", url.Values{"target": {req.Target}})
+}
+
 // Configure implements API.
 func (c *Client) Configure(ctx context.Context, node string, vmid int, values url.Values) error {
 	return c.call(ctx, http.MethodPut, lxc(node, vmid)+"/config", values, nil)
@@ -430,7 +485,7 @@ func (c *Client) Wait(ctx context.Context, upid string) error {
 		}
 		if st.Status == "stopped" {
 			if st.ExitStatus == "OK" {
-				return nil
+				return c.settle(ctx, upid)
 			}
 			return &Error{Kind: TaskFailed, Op: "task " + upid, Message: st.ExitStatus}
 		}
@@ -440,6 +495,49 @@ func (c *Client) Wait(ctx context.Context, upid string) error {
 		case <-time.After(c.poll):
 		}
 	}
+}
+
+// settle waits, after an HA request's task, until the HA manager has done
+// what it was asked: Proxmox hands a start, stop or migration of an
+// HA-managed guest to ha-manager and ends the task (hastart, hastop,
+// hamigrate) once the request is queued, while callers expect it done.
+// Verified in pve-container PVE/API2/LXC.pm (spec §15.3, D-252).
+func (c *Client) settle(ctx context.Context, upid string) error {
+	parts := strings.Split(upid, ":")
+	kind, from := parts[5], parts[1]
+	vmid, err := strconv.Atoi(parts[6])
+	want := map[string]string{"hastart": "running", "hastop": "stopped"}[kind]
+	if err != nil || (want == "" && kind != "hamigrate") {
+		return nil
+	}
+	for {
+		done, err := c.settled(ctx, from, vmid, want)
+		if err != nil || done {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return &Error{Kind: Unavailable, Op: "task " + upid, Message: "the HA manager has not finished " + kind, Err: ctx.Err()}
+		case <-time.After(c.poll):
+		}
+	}
+}
+
+// settled tells whether the guest is in state want on node, or, with no
+// state, has left node (a migration requested from it).
+func (c *Client) settled(ctx context.Context, node string, vmid int, want string) (bool, error) {
+	if want != "" {
+		var st struct{ Status string }
+		err := c.call(ctx, http.MethodGet, lxc(node, vmid)+"/status/current", nil, &st)
+		return st.Status == want, err
+	}
+	guests, err := c.Resources(ctx, "vm")
+	for _, g := range guests {
+		if g.VMID == vmid {
+			return g.Node != node, err
+		}
+	}
+	return false, err
 }
 
 // FirewallOptions implements API.
@@ -462,6 +560,27 @@ func (c *Client) AddFirewallRule(ctx context.Context, node string, vmid int, rul
 // DeleteFirewallRule implements API.
 func (c *Client) DeleteFirewallRule(ctx context.Context, node string, vmid int, pos int) error {
 	return c.call(ctx, http.MethodDelete, lxc(node, vmid)+"/firewall/rules/"+strconv.Itoa(pos), nil, nil)
+}
+
+// IPSet implements API.
+func (c *Client) IPSet(ctx context.Context, name string) ([]IPSetEntry, error) {
+	var out []IPSetEntry
+	err := c.call(ctx, http.MethodGet, "/cluster/firewall/ipset/"+url.PathEscape(name), nil, &out)
+	return out, err
+}
+
+// AddToIPSet implements API.
+func (c *Client) AddToIPSet(ctx context.Context, name string, entry IPSetEntry) error {
+	form := url.Values{"cidr": {entry.CIDR}}
+	if entry.Comment != "" {
+		form.Set("comment", entry.Comment)
+	}
+	return c.call(ctx, http.MethodPost, "/cluster/firewall/ipset/"+url.PathEscape(name), form, nil)
+}
+
+// DeleteFromIPSet implements API.
+func (c *Client) DeleteFromIPSet(ctx context.Context, name, cidr string) error {
+	return c.call(ctx, http.MethodDelete, "/cluster/firewall/ipset/"+url.PathEscape(name)+"/"+url.PathEscape(cidr), nil, nil)
 }
 
 // RRDData implements API.

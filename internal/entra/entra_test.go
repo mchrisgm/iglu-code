@@ -39,20 +39,23 @@ type fakeEntra struct {
 	claims        map[string]any
 	tokenForm     url.Values // the last token request
 	tokenFail     bool
-	groups        string     // what Graph answers for getMemberObjects
-	graphStatus   int        // a status other than 200 from Graph
-	graphBody     string     // the last body sent to Graph
-	graphAuth     string     // and its Authorization header
-	me            string     // what Graph answers for /me; {} when empty
-	meStatus      int        // a status other than 200 for /me
-	meQuery       string     // the last query sent to /me
-	meAuth        string     // and its Authorization header
-	manager       string     // what Graph answers for /me/manager; 404 when empty
-	managerStatus int        // a status other than 200 or 404 for /me/manager
-	nextRefresh   string     // the refresh token a refresh answers with; may be empty
-	tokenErr      string     // the OAuth error the token endpoint answers; default invalid_grant
-	adoForm       url.Values // the last refresh asking for Azure DevOps
-	adoFail       bool       // Azure DevOps refreshes answer consent_required
+	groups        string                            // what Graph answers for getMemberObjects
+	graphStatus   int                               // a status other than 200 from Graph
+	graphBody     string                            // the last body sent to Graph
+	graphAuth     string                            // and its Authorization header
+	me            string                            // what Graph answers for /me; {} when empty
+	meStatus      int                               // a status other than 200 for /me
+	meQuery       string                            // the last query sent to /me
+	meAuth        string                            // and its Authorization header
+	manager       string                            // what Graph answers for /me/manager; 404 when empty
+	users         func(filter string) (int, string) // what Graph answers for /users
+	managerStatus int                               // a status other than 200 or 404 for /me/manager
+	nextRefresh   string                            // the refresh token a refresh answers with; may be empty
+	tokenErr      string                            // the OAuth error the token endpoint answers; default invalid_grant
+	adoForm       url.Values                        // the last refresh asking for Azure DevOps
+	adoFail       bool                              // Azure DevOps refreshes answer consent_required
+	resForm       url.Values                        // the last refresh asking for a data source's resource
+	resFail       bool                              // resource refreshes answer consent_required
 	down          atomic.Bool
 }
 
@@ -99,6 +102,16 @@ func newFake(t *testing.T) *fakeEntra {
 			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "ado-at", "refresh_token": "rt-ado", "token_type": "Bearer", "expires_in": 3600})
 			return
 		}
+		if strings.HasSuffix(r.PostForm.Get("scope"), "/.default offline_access") {
+			f.resForm = r.PostForm
+			if f.resFail {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"invalid_grant","suberror":"consent_required","error_description":"AADSTS65001: The user or administrator has not consented."}`))
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "res-at", "refresh_token": "rt-res", "token_type": "Bearer", "expires_in": 3600})
+			return
+		}
 		if r.PostForm.Get("grant_type") == "refresh_token" {
 			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at2", "refresh_token": f.nextRefresh, "token_type": "Bearer", "expires_in": 3600})
 			return
@@ -123,6 +136,11 @@ func newFake(t *testing.T) *fakeEntra {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(cmp.Or(f.me, "{}")))
+	})
+	mux.HandleFunc("GET /graph/v1.0/users", func(w http.ResponseWriter, r *http.Request) {
+		status, body := f.users(r.URL.Query().Get("$filter"))
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
 	})
 	mux.HandleFunc("GET /graph/v1.0/me/manager", func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -215,7 +233,7 @@ func TestAuthURLCarriesStatePKCEAndNonceButNotTheSecret(t *testing.T) {
 		"code_challenge_method": "S256",
 		"code_challenge":        base64.RawURLEncoding.EncodeToString(challenge[:]),
 		"nonce":                 nonce(secret),
-		"scope":                 "openid profile email offline_access User.Read",
+		"scope":                 "openid profile email offline_access User.Read User.ReadBasic.All",
 	} {
 		if q.Get(key) != want {
 			t.Errorf("%s = %q, want %q", key, q.Get(key), want)
@@ -419,7 +437,7 @@ func TestExchangeReadsTheDirectoryAttributesFromGraph(t *testing.T) {
 		t.Errorf("directory = %+v, want %+v", got.Directory, want)
 	}
 	// Graph leaves these three out unless they are asked for by name.
-	if f.meQuery != "$select=department,jobTitle,employeeOrgData" || f.meAuth != "Bearer at" {
+	if f.meQuery != "$select=department,jobTitle,employeeOrgData,userType,userPrincipalName,mail" || f.meAuth != "Bearer at" {
 		t.Errorf("Graph was asked %q with %q", f.meQuery, f.meAuth)
 	}
 }
@@ -522,7 +540,7 @@ func TestAuthURLAsksForAzureDevOpsOnlyWhenItIsOn(t *testing.T) {
 	}
 	p := f.providerWith(true)
 	// Graph's scope stays first, so the code is redeemed for Graph.
-	if got := scope(p); got != "openid profile email offline_access User.Read "+AzureDevOpsScope {
+	if got := scope(p); got != "openid profile email offline_access User.Read User.ReadBasic.All "+AzureDevOpsScope {
 		t.Errorf("scope with Azure DevOps = %q", got)
 	}
 }
@@ -560,5 +578,69 @@ func TestReadyFetchesTheSigningKeys(t *testing.T) {
 	f.down.Store(true)
 	if err := p.Ready(t.Context()); err == nil {
 		t.Error("Ready with Microsoft down = nil")
+	}
+}
+
+func TestResourceTokenRedeemsTheRefreshTokenForTheSourcesScope(t *testing.T) {
+	f := newFake(t)
+	got, err := f.provider().ResourceToken(context.Background(), "rt-alice", "https://database.windows.net/.default")
+	if err != nil || got.AccessToken != "res-at" || got.RefreshToken != "rt-res" || time.Until(got.AccessExpiry) < 50*time.Minute {
+		t.Fatalf("ResourceToken = %+v, %v; want the resource's token and the newest refresh token", got, err)
+	}
+	for key, want := range map[string]string{"grant_type": "refresh_token", "refresh_token": "rt-alice", "scope": "https://database.windows.net/.default offline_access", "client_id": clientID, "client_secret": "s3cret"} {
+		if f.resForm.Get(key) != want {
+			t.Errorf("resource request %s = %q, want %q", key, f.resForm.Get(key), want)
+		}
+	}
+	// No consent: an error that keeps only Microsoft's error number.
+	f.resFail = true
+	if _, err := f.provider().ResourceToken(context.Background(), "rt-alice", "https://database.windows.net/.default"); err == nil || !strings.Contains(err.Error(), "AADSTS65001") || strings.Contains(err.Error(), "consented") {
+		t.Fatalf("ResourceToken without consent = %v; want an error naming AADSTS65001 only", err)
+	}
+}
+
+// Spec §4.2: an invited email resolves to one member account, by UPN, mail
+// or proxy address; guests and shared addresses resolve to nobody, and a
+// tenant that refuses the proxy filter is asked again without it.
+func TestFindUserResolvesOneMemberAccountByEmail(t *testing.T) {
+	f := newFake(t)
+	p := New(Config{Authority: f.URL, TenantID: tenant, ClientID: clientID, GraphURL: f.URL + "/graph"})
+	var asked []string
+	answer := `{"value":[{"id":"oid-jane","displayName":"Jane Doe","department":"Risk","userType":"Member"}]}`
+	f.users = func(filter string) (int, string) {
+		asked = append(asked, filter)
+		return http.StatusOK, answer
+	}
+	u, ok, err := p.FindUser(t.Context(), "at", "o'neil@firm.example")
+	if err != nil || !ok || u != (DirectoryUser{ObjectID: "oid-jane", Name: "Jane Doe", Department: "Risk"}) {
+		t.Fatalf("found %+v %v %v", u, ok, err)
+	}
+	if want := "userPrincipalName eq 'o''neil@firm.example' or mail eq 'o''neil@firm.example' or proxyAddresses/any(x:x eq 'smtp:o''neil@firm.example')"; asked[0] != want {
+		t.Errorf("filter %q", asked[0])
+	}
+	for name, body := range map[string]string{
+		"guest":  `{"value":[{"id":"g","displayName":"G","userType":"Guest"}]}`,
+		"shared": `{"value":[{"id":"a","userType":"Member"},{"id":"b","userType":"Member"}]}`,
+		"nobody": `{"value":[]}`,
+	} {
+		answer = body
+		if _, ok, err := p.FindUser(t.Context(), "at", "x@firm.example"); ok || err != nil {
+			t.Errorf("%s found: %v %v", name, ok, err)
+		}
+	}
+	asked, answer = nil, `{"value":[{"id":"oid-jane","displayName":"Jane Doe","userType":"Member"}]}`
+	f.users = func(filter string) (int, string) {
+		asked = append(asked, filter)
+		if strings.Contains(filter, "proxyAddresses") {
+			return http.StatusForbidden, `{"error":{"code":"Authorization_RequestDenied"}}`
+		}
+		return http.StatusOK, answer
+	}
+	if _, ok, err := p.FindUser(t.Context(), "at", "jane@firm.example"); !ok || err != nil || len(asked) != 2 {
+		t.Errorf("without proxy addresses: %v %v, asked %q", ok, err, asked)
+	}
+	f.users = func(string) (int, string) { return http.StatusInternalServerError, "" }
+	if _, _, err := p.FindUser(t.Context(), "at", "jane@firm.example"); err == nil {
+		t.Error("a failing directory found nothing without an error")
 	}
 }
