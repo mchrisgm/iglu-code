@@ -57,6 +57,10 @@ type dialled struct {
 	runtimes      []agentapi.RuntimesRequest
 	pins          map[string]string
 	rotations     []agentapi.Credentials
+	// accepts, if set, is the only control token the agent answers;
+	// rotateLost makes the answer to /rotate go missing, after the agent
+	// took the new tokens ("after") or before it did ("before").
+	accepts, rotateLost string
 	apps          []agentapi.AppsRequest
 	appsDown      string // an app that will not start
 	sites         []agentapi.SitesRequest
@@ -96,6 +100,12 @@ func (d *dialled) Rotate(_ context.Context, creds agentapi.Credentials) error {
 		return errors.New("connection refused")
 	}
 	d.rotations = append(d.rotations, creds)
+	if d.rotateLost != "before" && d.accepts != "" {
+		d.accepts = creds.Control
+	}
+	if d.rotateLost != "" {
+		return errors.New("the agent cannot be reached: i/o timeout")
+	}
 	return nil
 }
 
@@ -151,6 +161,9 @@ func (d *dialled) dial(addr netip.AddrPort, pin, control string) Agent {
 func (d *dialled) Status(context.Context) (agentapi.Status, error) {
 	if d.down {
 		return agentapi.Status{}, errors.New("connection refused")
+	}
+	if d.accepts != "" && d.control != d.accepts {
+		return agentapi.Status{}, errors.New("the agent answered 401 Unauthorized to GET /status")
 	}
 	d.statusAnswers++
 	drift := d.drift
