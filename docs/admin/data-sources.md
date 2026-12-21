@@ -98,9 +98,9 @@ service account is not available yet.
 ## Attaching data to igloos
 
 People attach sources to their own igloos, in the new-igloo dialog or on the
-igloo's Data tab. Iglu checks each one against their policy rules and grants and
+igloo page's Data section. Iglu checks each one against their policy rules and grants and
 the igloo's settings: a rule's conditions (templates, network access, file
-download, command audit, hours, how many igloos) must all be met. The Data tab
+download, command audit, hours, how many igloos) must all be met. The Data section
 shows each attachment as attached, blocked (with the reason), outside its hours,
 or expired. Hours windows are read in the **Display time zone** setting
 (`IGLU_DISPLAY_TZ`).

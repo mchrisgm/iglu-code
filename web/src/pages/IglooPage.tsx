@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
-import { getJSON, type ApiError } from '../api/client'
+import { Link, useOutletContext, useParams } from 'react-router'
+import { getJSON, type ApiError, type Me } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, StatusBadge } from '../components'
+import { IglooData } from './IglooData'
 import { bytesText, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
 import { sizeText, statusLabel, statusTone, type Igloo } from './iglooView'
 import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
@@ -57,6 +58,7 @@ export function IglooPage() {
 }
 
 function IglooOverview({ igloo }: { igloo: Igloo }) {
+  const me = useOutletContext<Me | undefined>()
   const live = useOwnLive(igloo.id)
   const status = (live.igloo?.status as Igloo['status'] | undefined) ?? igloo.status
   const size = sizeText(igloo.settings)
@@ -75,6 +77,7 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
       </p>
       {status === 'running' && <Now igloo={live.igloo} off={live.off} />}
       <Usage id={igloo.id} />
+      <IglooData id={igloo.id} owner={me?.id === igloo.owner_id} />
       <div className="igloo-page__columns">
         <Disk id={igloo.id} running={status === 'running'} />
         <Events id={igloo.id} changes={live.changes} />

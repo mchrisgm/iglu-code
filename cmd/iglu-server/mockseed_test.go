@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
@@ -73,5 +74,23 @@ func TestTheMockOrganisationIsSeededOnceAndGrantsWhatSection30Says(t *testing.T)
 	mine, err := secrets.NewPersonal(pool, keys).List(ctx, alice)
 	if err != nil || len(mine) != 1 || mine[0].Name != "OPENAI_API_KEY" {
 		t.Fatalf("alice's personal secrets = %+v, %v; want OPENAI_API_KEY once", mine, err)
+	}
+	analysts, err := ents.ForGroup(ctx, id["Analysts"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules, err := datasources.RulesOf(analysts["data.data_access"])
+	if err != nil || len(rules) != 3 || rules[1].Source != "slug:trades-uat" || rules[2].RequiresApproval != "owner" {
+		t.Errorf("Analysts' data rules = %+v, %v; want the research drive, trades UAT, and trades PROD on approval", rules, err)
+	}
+	// The data source catalogue of §30: eight sources, the PROD one restricted.
+	sources, err := datasources.NewCatalog(pool, nil).List(ctx)
+	if err != nil || len(sources) != 8 {
+		t.Fatalf("data sources = %d, %v; want 8", len(sources), err)
+	}
+	for _, s := range sources {
+		if s.Slug == "trades-prod" && (s.Classification != "restricted" || s.Discoverable || s.AuthModes[0] != "user_password") {
+			t.Errorf("trades-prod = %+v; want restricted, hidden, user_password", s)
+		}
 	}
 }

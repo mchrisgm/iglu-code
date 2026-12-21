@@ -5769,6 +5769,22 @@ reporting and activity; 6j the admin pages.
 - **6e, hours windows are read in `system.display_tz`** (seeded from
   `IGLU_DISPLAY_TZ`, default UTC; an unknown name counts as UTC). Hosted-site
   exposure and tutorial conditions see none until rows 24 and §29.3 land.
+- **6e2, the igloo page gets a Data section, not a tab.** The page has no
+  tabs (it is one overview, §19.3), so Data is a card on it, like Disk usage
+  and Events. It lists each attachment with its environment (PROD in red, and
+  in words), mode, where it came from and its status, waiting requests, and
+  for the owner a choice of the sources a rule lets them attach now or a
+  grant covers. Asking for access lives in the dialog and the requests page
+  (next slice). Copy snippet and Test from the igloo wait for delivery (6f,
+  6g); drive mount paths for 6h.
+- **6e2, mock data sources** are the eight of §30, owned by fiona (research,
+  trades) and carol (technology). Their hosts are names under
+  `firm.example` that resolve nowhere: mock mode delivers nothing. Analysts
+  get the research drive (auto-attach, read), Trades UAT (service, read) and
+  Trades PROD (own sign-in, owner approval, 30 days); Developers the team
+  share (read-write), reference data, risk Azure SQL (Entra), the research
+  bucket and the market-data API. The research drive is PROD, so the PROD
+  guardrail makes it need approval: the demo shows that guardrail at work.
 
 ## D-408: Patch now (§12.7)
 
