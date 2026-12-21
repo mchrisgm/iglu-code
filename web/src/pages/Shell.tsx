@@ -11,6 +11,7 @@ import { adminHome, adminSection, adminSections, opens } from './adminNav'
 import { ChangeReasonPrompt } from './ChangeReasonPrompt'
 import { bellLabel, countText, unreadEvent } from './notificationView'
 import { returnPath } from './roleDraft'
+import { openOnce, setupWords, type SetupState } from './setupView'
 import { freezeText, type Freeze } from './operationsView'
 import { bannerText, dotLabel, states, type StatusPage } from './statusView'
 import './shell.css'
@@ -124,6 +125,7 @@ export function Shell() {
       {me.status === 'ready' && pathname.startsWith('/admin/') && me.data.permissions.includes('roles.read') && (
         <AdminWarnings pathname={pathname} canAssign={me.data.permissions.includes('roles.assign')} />
       )}
+      {me.status === 'ready' && pathname.startsWith('/admin/') && me.data.permissions.includes('settings.manage') && <SetupCard pathname={pathname} />}
       {freezes.map((f) => (
         <p key={f.id} className="banner banner--info" role="status" data-tour="freeze-banner">
           <Icon name="alert" /> {freezeText(f)}
@@ -186,6 +188,35 @@ function AdminWarnings({ pathname, canAssign }: { pathname: string; canAssign: b
       {w.code === 'few_admins' && canAssign && <Link to="/admin/assignments/new">Give the admin role</Link>}
     </p>
   ))
+}
+
+/**
+ * "Setup: 6 of 8 done" on the admin pages until the first-run wizard is
+ * finished (spec §29.3); on a fresh install it opens the wizard once.
+ */
+function SetupCard({ pathname }: { pathname: string }) {
+  const navigate = useNavigate()
+  const [setup, setSetup] = useState<SetupState>()
+  useEffect(() => {
+    let live = true
+    getJSON<SetupState>('/api/admin/setup').then(
+      (got) => {
+        if (!live) return
+        setSetup(got)
+        if (pathname !== '/admin/setup' && openOnce(got, localStorage)) navigate('/admin/setup')
+      },
+      () => live && setSetup(undefined),
+    )
+    return () => {
+      live = false
+    }
+  }, [pathname, navigate])
+  if (!setup || setup.finished || pathname === '/admin/setup') return null
+  return (
+    <p className="banner banner--info setup-card" role="status" data-tour="setup-card">
+      <Icon name="info" /> {setupWords(setup)}. <Link to="/admin/setup">Continue setup</Link>
+    </p>
+  )
 }
 
 /**

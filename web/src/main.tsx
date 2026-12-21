@@ -36,6 +36,7 @@ import { TutorialLibrary } from './pages/TutorialLibrary'
 import { EgressSetPage, EgressSets } from './pages/EgressSets'
 import { CABundlePage, CABundles } from './pages/CABundles'
 import { SecretPage, Secrets } from './pages/Secrets'
+import { SetupWizard } from './pages/SetupWizard'
 import { StatusAdmin } from './pages/StatusAdmin'
 import { Operations } from './pages/Operations'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
@@ -169,6 +170,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/capacity" element={<Capacity />} />
           <Route path="admin/cluster" element={<Cluster />} />
           <Route path="admin/hosting" element={<AdminHosting />} />
+          <Route path="admin/setup" element={<SetupWizard />} />
           <Route path="admin/settings" element={<Settings />} />
           <Route path="admin/settings/:category" element={<Settings />} />
           <Route path="admin/settings/history/:key" element={<HistoryPage kind="setting" />} />

@@ -1096,6 +1096,12 @@ type SettingCeiling struct {
 	ChangeRequestID pgtype.UUID
 }
 
+type SetupProgress struct {
+	ID        bool
+	Steps     []byte
+	UpdatedAt pgtype.Timestamptz
+}
+
 type Site struct {
 	ID             pgtype.UUID
 	IglooID        pgtype.UUID

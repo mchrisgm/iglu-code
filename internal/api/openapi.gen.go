@@ -3120,6 +3120,63 @@ func (e SetupStep) Valid() bool {
 	}
 }
 
+// Defines values for SetupWizardStepId.
+const (
+	SetupWizardStepIdAdmins        SetupWizardStepId = "admins"
+	SetupWizardStepIdConfiguration SetupWizardStepId = "configuration"
+	SetupWizardStepIdIdentity      SetupWizardStepId = "identity"
+	SetupWizardStepIdProxmox       SetupWizardStepId = "proxmox"
+	SetupWizardStepIdSecurity      SetupWizardStepId = "security"
+	SetupWizardStepIdStorage       SetupWizardStepId = "storage"
+	SetupWizardStepIdTemplate      SetupWizardStepId = "template"
+	SetupWizardStepIdWebZone       SetupWizardStepId = "web_zone"
+)
+
+// Valid indicates whether the value is a known member of the SetupWizardStepId enum.
+func (e SetupWizardStepId) Valid() bool {
+	switch e {
+	case SetupWizardStepIdAdmins:
+		return true
+	case SetupWizardStepIdConfiguration:
+		return true
+	case SetupWizardStepIdIdentity:
+		return true
+	case SetupWizardStepIdProxmox:
+		return true
+	case SetupWizardStepIdSecurity:
+		return true
+	case SetupWizardStepIdStorage:
+		return true
+	case SetupWizardStepIdTemplate:
+		return true
+	case SetupWizardStepIdWebZone:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetupWizardStepState.
+const (
+	SetupWizardStepStateDone    SetupWizardStepState = "done"
+	SetupWizardStepStateSkipped SetupWizardStepState = "skipped"
+	SetupWizardStepStateTodo    SetupWizardStepState = "todo"
+)
+
+// Valid indicates whether the value is a known member of the SetupWizardStepState enum.
+func (e SetupWizardStepState) Valid() bool {
+	switch e {
+	case SetupWizardStepStateDone:
+		return true
+	case SetupWizardStepStateSkipped:
+		return true
+	case SetupWizardStepStateTodo:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SourceProvider.
 const (
 	SourceProviderAzureDevops SourceProvider = "azure_devops"
@@ -4740,6 +4797,27 @@ func (e ExportSettingsCategoryParamsFormat) Valid() bool {
 	case ExportSettingsCategoryParamsFormatJson:
 		return true
 	case ExportSettingsCategoryParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetSetupStepJSONBodyState.
+const (
+	SetSetupStepJSONBodyStateDone    SetSetupStepJSONBodyState = "done"
+	SetSetupStepJSONBodyStateSkipped SetSetupStepJSONBodyState = "skipped"
+	SetSetupStepJSONBodyStateTodo    SetSetupStepJSONBodyState = "todo"
+)
+
+// Valid indicates whether the value is a known member of the SetSetupStepJSONBodyState enum.
+func (e SetSetupStepJSONBodyState) Valid() bool {
+	switch e {
+	case SetSetupStepJSONBodyStateDone:
+		return true
+	case SetSetupStepJSONBodyStateSkipped:
+		return true
+	case SetSetupStepJSONBodyStateTodo:
 		return true
 	default:
 		return false
@@ -9514,8 +9592,47 @@ type SettingsRegistry struct {
 	Settings   []SettingDefinition `json:"settings"`
 }
 
+// SetupState defines model for SetupState.
+type SetupState struct {
+	Done int `json:"done"`
+
+	// Finished Every step is done; the Admin card goes away.
+	Finished bool `json:"finished"`
+
+	// Started Someone has recorded something; false on a fresh install.
+	Started bool              `json:"started"`
+	Steps   []SetupWizardStep `json:"steps"`
+	Total   int               `json:"total"`
+}
+
 // SetupStep pending waits on the first igloo for the project.
 type SetupStep string
+
+// SetupWizardStep defines model for SetupWizardStep.
+type SetupWizardStep struct {
+	// Automatic Iglu marks it done itself; a person cannot.
+	Automatic bool `json:"automatic"`
+
+	// Detail What Iglu sees now, in words.
+	Detail string `json:"detail"`
+
+	// Href The page where the step is done.
+	Href  *string              `json:"href,omitempty"`
+	Id    SetupWizardStepId    `json:"id"`
+	State SetupWizardStepState `json:"state"`
+	Test  *struct {
+		At      time.Time `json:"at"`
+		Message string    `json:"message"`
+		Ok      bool      `json:"ok"`
+	} `json:"test,omitempty"`
+	Title string `json:"title"`
+}
+
+// SetupWizardStepId defines model for SetupWizardStep.Id.
+type SetupWizardStepId string
+
+// SetupWizardStepState defines model for SetupWizardStep.State.
+type SetupWizardStepState string
 
 // SeverityCounts defines model for SeverityCounts.
 type SeverityCounts struct {
@@ -12406,6 +12523,14 @@ type ExportSettingsCategoryParams struct {
 // ExportSettingsCategoryParamsFormat defines parameters for ExportSettingsCategory.
 type ExportSettingsCategoryParamsFormat string
 
+// SetSetupStepJSONBody defines body for SetSetupStep for application/json ContentType.
+type SetSetupStepJSONBody struct {
+	State SetSetupStepJSONBodyState `json:"state"`
+}
+
+// SetSetupStepJSONBodyState defines model for SetSetupStepJSONBody.State.
+type SetSetupStepJSONBodyState string
+
 // ReserveSiteNameJSONBody defines body for ReserveSiteName for application/json ContentType.
 type ReserveSiteNameJSONBody struct {
 	Group  *openapi_types.UUID `json:"group,omitempty"`
@@ -13230,6 +13355,9 @@ type ChangeSettingsJSONRequestBody ChangeSettingsJSONBody
 // SetGroupValueJSONRequestBody defines body for SetGroupValue for application/json ContentType.
 type SetGroupValueJSONRequestBody SetGroupValueJSONBody
 
+// SetSetupStepJSONRequestBody defines body for SetSetupStep for application/json ContentType.
+type SetSetupStepJSONRequestBody SetSetupStepJSONBody
+
 // ReserveSiteNameJSONRequestBody defines body for ReserveSiteName for application/json ContentType.
 type ReserveSiteNameJSONRequestBody ReserveSiteNameJSONBody
 
@@ -14042,6 +14170,18 @@ type ServerInterface interface {
 	// ExportSettingsCategory Export a settings category, by its id as YAML.
 	// (GET /api/admin/settings/{slug}/export)
 	ExportSettingsCategory(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportSettingsCategoryParams)
+	// GetSetup The first-run setup wizard's steps.
+	// (GET /api/admin/setup)
+	GetSetup(w http.ResponseWriter, r *http.Request)
+	// ValidateStarterSet Check the starter set as a configuration import.
+	// (POST /api/admin/setup/starter-set)
+	ValidateStarterSet(w http.ResponseWriter, r *http.Request)
+	// SetSetupStep Confirm, skip or reopen a setup step.
+	// (PUT /api/admin/setup/steps/{step})
+	SetSetupStep(w http.ResponseWriter, r *http.Request, step string)
+	// TestWebZone Test the web zone's DNS and TLS.
+	// (POST /api/admin/setup/web-zone-test)
+	TestWebZone(w http.ResponseWriter, r *http.Request)
 	// ListSiteNames Names reserved by admins, still redirecting after a rename, or on cooldown.
 	// (GET /api/admin/site-names)
 	ListSiteNames(w http.ResponseWriter, r *http.Request)
@@ -23026,6 +23166,74 @@ func (siw *ServerInterfaceWrapper) ExportSettingsCategory(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// GetSetup operation middleware
+func (siw *ServerInterfaceWrapper) GetSetup(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSetup(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ValidateStarterSet operation middleware
+func (siw *ServerInterfaceWrapper) ValidateStarterSet(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ValidateStarterSet(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetSetupStep operation middleware
+func (siw *ServerInterfaceWrapper) SetSetupStep(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "step" -------------
+	var step string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "step", r.PathValue("step"), &step, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "step", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetSetupStep(w, r, step)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// TestWebZone operation middleware
+func (siw *ServerInterfaceWrapper) TestWebZone(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.TestWebZone(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListSiteNames operation middleware
 func (siw *ServerInterfaceWrapper) ListSiteNames(w http.ResponseWriter, r *http.Request) {
 
@@ -28195,6 +28403,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/export", wrapper.ExportConfig)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/import", wrapper.ImportConfig)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/config-backups", wrapper.GetConfigBackups)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/setup", wrapper.GetSetup)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/setup/steps/{step}", wrapper.SetSetupStep)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/setup/web-zone-test", wrapper.TestWebZone)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/setup/starter-set", wrapper.ValidateStarterSet)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/import/validate", wrapper.ValidateConfigImport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/settings/{slug}/export", wrapper.ExportSettingsCategory)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies/{slug}/export", wrapper.ExportPolicy)
@@ -45595,6 +45807,232 @@ func (response ExportSettingsCategory422JSONResponse) VisitExportSettingsCategor
 	return err
 }
 
+type GetSetupRequestObject struct {
+}
+
+type GetSetupResponseObject interface {
+	VisitGetSetupResponse(w http.ResponseWriter) error
+}
+
+type GetSetup200JSONResponse SetupState
+
+func (response GetSetup200JSONResponse) VisitGetSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSetup401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetSetup401JSONResponse) VisitGetSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSetup403JSONResponse Error
+
+func (response GetSetup403JSONResponse) VisitGetSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateStarterSetRequestObject struct {
+}
+
+type ValidateStarterSetResponseObject interface {
+	VisitValidateStarterSetResponse(w http.ResponseWriter) error
+}
+
+type ValidateStarterSet200JSONResponse ImportValidation
+
+func (response ValidateStarterSet200JSONResponse) VisitValidateStarterSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateStarterSet401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ValidateStarterSet401JSONResponse) VisitValidateStarterSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ValidateStarterSet403JSONResponse Error
+
+func (response ValidateStarterSet403JSONResponse) VisitValidateStarterSetResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSetupStepRequestObject struct {
+	Step string `json:"step"`
+	Body *SetSetupStepJSONRequestBody
+}
+
+type SetSetupStepResponseObject interface {
+	VisitSetSetupStepResponse(w http.ResponseWriter) error
+}
+
+type SetSetupStep200JSONResponse SetupState
+
+func (response SetSetupStep200JSONResponse) VisitSetSetupStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSetupStep401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetSetupStep401JSONResponse) VisitSetSetupStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSetupStep403JSONResponse Error
+
+func (response SetSetupStep403JSONResponse) VisitSetSetupStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSetupStep404JSONResponse Error
+
+func (response SetSetupStep404JSONResponse) VisitSetSetupStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSetupStep422JSONResponse Error
+
+func (response SetSetupStep422JSONResponse) VisitSetSetupStepResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestWebZoneRequestObject struct {
+}
+
+type TestWebZoneResponseObject interface {
+	VisitTestWebZoneResponse(w http.ResponseWriter) error
+}
+
+type TestWebZone200JSONResponse SetupState
+
+func (response TestWebZone200JSONResponse) VisitTestWebZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestWebZone401JSONResponse struct{ ErrorJSONResponse }
+
+func (response TestWebZone401JSONResponse) VisitTestWebZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type TestWebZone403JSONResponse Error
+
+func (response TestWebZone403JSONResponse) VisitTestWebZoneResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListSiteNamesRequestObject struct {
 }
 
@@ -57622,6 +58060,18 @@ type StrictServerInterface interface {
 	// ExportSettingsCategory Export a settings category, by its id as YAML.
 	// (GET /api/admin/settings/{slug}/export)
 	ExportSettingsCategory(ctx context.Context, request ExportSettingsCategoryRequestObject) (ExportSettingsCategoryResponseObject, error)
+	// GetSetup The first-run setup wizard's steps.
+	// (GET /api/admin/setup)
+	GetSetup(ctx context.Context, request GetSetupRequestObject) (GetSetupResponseObject, error)
+	// ValidateStarterSet Check the starter set as a configuration import.
+	// (POST /api/admin/setup/starter-set)
+	ValidateStarterSet(ctx context.Context, request ValidateStarterSetRequestObject) (ValidateStarterSetResponseObject, error)
+	// SetSetupStep Confirm, skip or reopen a setup step.
+	// (PUT /api/admin/setup/steps/{step})
+	SetSetupStep(ctx context.Context, request SetSetupStepRequestObject) (SetSetupStepResponseObject, error)
+	// TestWebZone Test the web zone's DNS and TLS.
+	// (POST /api/admin/setup/web-zone-test)
+	TestWebZone(ctx context.Context, request TestWebZoneRequestObject) (TestWebZoneResponseObject, error)
 	// ListSiteNames Names reserved by admins, still redirecting after a rename, or on cooldown.
 	// (GET /api/admin/site-names)
 	ListSiteNames(ctx context.Context, request ListSiteNamesRequestObject) (ListSiteNamesResponseObject, error)
@@ -64304,6 +64754,111 @@ func (sh *strictHandler) ExportSettingsCategory(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportSettingsCategoryResponseObject); ok {
 		if err := validResponse.VisitExportSettingsCategoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSetup operation middleware
+func (sh *strictHandler) GetSetup(w http.ResponseWriter, r *http.Request) {
+	var request GetSetupRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSetup(ctx, request.(GetSetupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSetup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSetupResponseObject); ok {
+		if err := validResponse.VisitGetSetupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ValidateStarterSet operation middleware
+func (sh *strictHandler) ValidateStarterSet(w http.ResponseWriter, r *http.Request) {
+	var request ValidateStarterSetRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ValidateStarterSet(ctx, request.(ValidateStarterSetRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ValidateStarterSet")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ValidateStarterSetResponseObject); ok {
+		if err := validResponse.VisitValidateStarterSetResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetSetupStep operation middleware
+func (sh *strictHandler) SetSetupStep(w http.ResponseWriter, r *http.Request, step string) {
+	var request SetSetupStepRequestObject
+
+	request.Step = step
+
+	var body SetSetupStepJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetSetupStep(ctx, request.(SetSetupStepRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetSetupStep")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetSetupStepResponseObject); ok {
+		if err := validResponse.VisitSetSetupStepResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// TestWebZone operation middleware
+func (sh *strictHandler) TestWebZone(w http.ResponseWriter, r *http.Request) {
+	var request TestWebZoneRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.TestWebZone(ctx, request.(TestWebZoneRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "TestWebZone")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(TestWebZoneResponseObject); ok {
+		if err := validResponse.VisitTestWebZoneResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

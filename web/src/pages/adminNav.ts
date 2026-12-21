@@ -24,6 +24,7 @@ export const adminSections = [
   { name: 'Learning', to: '/admin/learning', needs: 'learning.report', under: '/admin/learning' },
   { name: 'Access reviews', to: '/admin/access-reviews', needs: 'reviews.manage', under: '/admin/access-reviews' },
   { name: 'Barriers & crossings', to: '/admin/barriers', needs: 'barriers.manage', under: '/admin/barriers' },
+  { name: 'Setup', to: '/admin/setup', needs: 'settings.manage', under: '/admin/setup' },
   { name: 'Settings', to: '/admin/settings', needs: 'system.read', under: '/admin/settings' },
   { name: 'Live', to: '/admin/live', needs: 'ops.live.view', under: '/admin/live' },
   { name: 'Capacity', to: '/admin/capacity', needs: 'ops.live.view', under: '/admin/capacity' },

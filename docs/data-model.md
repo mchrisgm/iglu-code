@@ -1012,6 +1012,13 @@ the SHA-256 of `data` in hex, so a picture is stored once and keeps its name acr
 configuration bundles; `content_type` is read from the bytes (PNG, JPEG, GIF or WebP);
 `data` is at most 2 MB.
 
+### `setup_progress`
+
+The admin first-run setup wizard (migration `00126`, spec §29.3, D-265): one row for the
+install. `steps` maps a step id to what a person recorded: `state` `done` (only for the
+steps Iglu cannot check itself) or `skipped`, when, and for `web_zone` the last DNS and
+TLS test. Everything else about a step is read from Iglu each time it is asked.
+
 ### `onboarding_progress`
 
 Each person's first-run onboarding (migration `00121`, spec §29.1, D-256), one row a

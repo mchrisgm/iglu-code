@@ -164,6 +164,8 @@ changes nothing and records nothing, except a refused sign-in.
 | `learning.report` | tutorial | Someone with `learning.report`, or a group's owner, reads or downloads tutorial completion (spec §29.3). | `format`, `rows` |
 | `tutorial.passed` | tutorial | A person passes a tutorial their policies require (spec §29.3). | `version`, `score`, `required` |
 | `tutorial.gate_unlocked` | tutorial | A pass unlocks data a `require_tutorials` rule gated (spec §8.3, §29.3). | `version`, `data_sources` |
+| `setup.step` | setup_step | Someone with `settings.manage` confirms, skips or reopens a first-run setup step (spec §29.3). | `state` |
+| `setup.web_zone_test` | | The setup wizard tests the web zone's DNS and TLS; failure when it does not pass (spec §29.3, §24.4). | `zone`, `message` |
 | `tutorial.image_upload` | tutorial_image | Someone with `learning.manage` uploads a picture for a tutorial step, or an import stores one (spec §29.3). | `content_type`, `bytes`, `import` |
 | `tutorial.create`, `tutorial.change`, `tutorial.delete` | tutorial | Someone with `learning.manage` publishes, changes or deletes a custom tutorial (spec §29.3). | `version`, `title` |
 | `ops.freeze` | freeze | Someone with `ops.freeze` freezes creates, starts and resumes, now or from a later time (§15.1). | `scope`, `targets`, `message`, `starts_at`, `eta`, `reason` |

@@ -14,20 +14,27 @@ export function clientAddress(name: string): string {
  * requests and sign-ins per client; without this the whole suite would share
  * one allowance.
  */
-export const test = base.extend<{ onboarding: boolean }>({
+export const test = base.extend<{ onboarding: boolean; setup: boolean }>({
   extraHTTPHeaders: async ({}, use, testInfo) => {
     await use({ 'X-Forwarded-For': clientAddress(testInfo.testId) })
   },
   // Everyone signs in for the first time in these tests, and the welcome and
-  // checklist (spec §29.1) would stand over every page. Only specs about
-  // onboarding see them: test.use({ onboarding: true }).
+  // checklist (spec §29.1) would stand over every page, and the first-run
+  // setup wizard (§29.3) over the admin pages. Only specs about them see
+  // them: test.use({ onboarding: true }) or test.use({ setup: true }).
   onboarding: [false, { option: true }],
-  page: async ({ page, onboarding }, use) => {
+  setup: [false, { option: true }],
+  page: async ({ page, onboarding, setup }, use) => {
     if (!onboarding) {
       await page.route('**/api/me/onboarding', (route) =>
         route.request().method() === 'GET'
           ? route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: true, steps: [], whats_new: [], persona: 'developer', group_welcomes: [], welcome_note: '', path: [], required: [], nudges: false, nudges_off: false, nudges_dismissed: [] } })
           : route.continue(),
+      )
+    }
+    if (!setup) {
+      await page.route('**/api/admin/setup', (route) =>
+        route.request().method() === 'GET' ? route.fulfill({ json: { steps: [], done: 8, total: 8, finished: true, started: true } }) : route.continue(),
       )
     }
     await use(page)

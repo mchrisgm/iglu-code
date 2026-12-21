@@ -1,0 +1,73 @@
+.setup__progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-weight: 600;
+}
+
+.setup__progress progress {
+  inline-size: min(16rem, 50%);
+  accent-color: var(--color-accent-solid);
+}
+
+.setup__steps {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  margin: var(--space-4) 0;
+  list-style: none;
+}
+
+.setup__step {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+}
+
+.setup__step--next {
+  border-color: var(--color-border-control);
+}
+
+.setup__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.setup__head h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.setup__n {
+  color: var(--color-text-secondary);
+}
+
+.setup__detail {
+  margin: 0;
+  color: var(--color-text-secondary);
+}
+
+.setup__actions {
+  flex-wrap: wrap;
+}
+
+.setup__starter {
+  flex-basis: 100%;
+}
+
+.setup__extra {
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.setup-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}

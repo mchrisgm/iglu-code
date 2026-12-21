@@ -2930,6 +2930,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The first-run setup wizard's steps.
+         * @description Spec §29.3: eight steps for a fresh install, resumable, each skippable
+         *     but flagged until done. Iglu marks a step done itself where it can see
+         *     it (a sign-in with every provider, a configuration in place, enough
+         *     admins and approvers, a current template, a passing web-zone test);
+         *     network verification, storage encryption and the security review need
+         *     a person to confirm them. Needs `settings.manage`.
+         */
+        get: operations["getSetup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/setup/steps/{step}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Confirm, skip or reopen a setup step.
+         * @description `done` is only for the steps Iglu cannot check itself; `skipped`
+         *     leaves a step flagged; `todo` clears what was recorded. Needs
+         *     `settings.manage`. Audited as `setup.step`.
+         */
+        put: operations["setSetupStep"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/setup/web-zone-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test the web zone's DNS and TLS.
+         * @description Looks up a made-up name under `hosting.web_zone` (the wildcard record
+         *     must answer it) and opens TLS to it on port 443, checking the
+         *     certificate against the trusted roots and the name (spec §24.4). The
+         *     result is kept on the step. Needs `settings.manage`. Audited as
+         *     `setup.web_zone_test`.
+         */
+        post: operations["testWebZone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/setup/starter-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the starter set as a configuration import.
+         * @description Builds the starter set ("Developers" and "Analysts" groups owned by
+         *     the caller, each with a starter grant policy; Everyone keeps no
+         *     access) as a bundle signed with Iglu's own key and validates it like
+         *     an upload, so `POST /api/admin/import` applies it with the import's
+         *     diff, step-up and change approval. Needs `config.import`.
+         */
+        post: operations["validateStarterSet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/import/validate": {
         parameters: {
             query?: never;
@@ -8222,6 +8317,34 @@ export interface components {
             image?: string;
             /** @description What the image shows, in words; needed with an image. */
             image_alt?: string;
+        };
+        SetupState: {
+            steps: components["schemas"]["SetupWizardStep"][];
+            done: number;
+            total: number;
+            /** @description Every step is done; the Admin card goes away. */
+            finished: boolean;
+            /** @description Someone has recorded something; false on a fresh install. */
+            started: boolean;
+        };
+        SetupWizardStep: {
+            /** @enum {string} */
+            id: "identity" | "proxmox" | "storage" | "web_zone" | "configuration" | "admins" | "template" | "security";
+            title: string;
+            /** @enum {string} */
+            state: "done" | "skipped" | "todo";
+            /** @description Iglu marks it done itself; a person cannot. */
+            automatic: boolean;
+            /** @description What Iglu sees now, in words. */
+            detail: string;
+            /** @description The page where the step is done. */
+            href?: string;
+            test?: {
+                ok: boolean;
+                message: string;
+                /** Format: date-time */
+                at: string;
+            };
         };
         LearningReportRow: {
             /** Format: uuid */
@@ -16163,6 +16286,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfigBackups"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The steps. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupState"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    setSetupStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                step: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    state: "done" | "skipped" | "todo";
+                };
+            };
+        };
+        responses: {
+            /** @description The steps now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupState"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    testWebZone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The steps now, the web zone step carrying the result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupState"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    validateStarterSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the dry run found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportValidation"];
                 };
             };
             401: components["responses"]["Error"];

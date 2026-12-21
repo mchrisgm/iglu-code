@@ -9013,3 +9013,33 @@ Checked against the REST references (stored copies of December 2026):
   and keep-both copies follow each other's new ids. Mirror mode never deletes
   images. Required-training assignments live in policies and travel with
   them, so they need no kind of their own.
+
+## D-265: Admin first-run setup wizard (§29.3)
+
+- **Where:** Admin → Setup (`/admin/setup`, `settings.manage`). Every admin
+  page shows "Setup: 6 of 8 done · Continue setup" until all eight steps are
+  done; there is no separate Admin home page, so the card sits where the
+  admin warnings do. On a fresh install (nothing recorded) the wizard opens
+  itself once per browser for the first admin who reaches an admin page.
+- **Done means seen done where Iglu can see it:** a sign-in with every
+  enabled provider (step 1), a passing DNS and TLS test of the current web
+  zone (4), an applied import or groups in place (5), `MIN_ADMINS` admins and
+  two or more approvers (6), a current template (7). Network verification
+  (2: `scripts/verify-network.sh` runs on a host), storage encryption (3)
+  and the security review (8) need a person to confirm them, audited.
+  Storage encryption checks are §18 (P2); until they land the step is a
+  confirmed checklist item, and it will read the host check then.
+- **Skipping:** any step not done can be skipped; it stays flagged
+  ("Skipped") and counts as not done, and the card stays.
+- **Web zone test:** looks up a random name under the zone (only the
+  wildcard record answers it) and opens TLS to it on 443, verifying the
+  certificate and name against the server's trusted roots, where the firm's
+  internal CA is installed. Mock mode reports a pass without looking.
+- **Starter set:** built as a configuration bundle signed with Iglu's own key
+  ("Developers" and "Analysts" groups owned by the admin, each with a modest
+  grant policy; Everyone keeps no access, which is its state until a policy
+  grants something) and validated like an upload, so applying it is the
+  ordinary import with its diff, step-up and change approval.
+- **Demo data:** the wizard offers to register `demo-market-data` (D-255)
+  with the admin as owner through the data source route, so a fresh install
+  gets the tutorials' database without mock mode.

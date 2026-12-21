@@ -183,6 +183,10 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetAccessReviewReport":    "reviews.manage",
 	"ExportConfig":             "config.export",
 	"ValidateConfigImport":     "config.import",
+	"ValidateStarterSet":       "config.import",
+	"GetSetup":                 "settings.manage",
+	"SetSetupStep":             "settings.manage",
+	"TestWebZone":              "settings.manage",
 	"ImportConfig":             "config.import",
 	"GetConfigBackups":         "config.export",
 	"ExportSettingsCategory":   "config.export",
@@ -457,9 +461,10 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// older than any window (time.Since of the zero time is the maximum).
 	// Check access is a question asked with POST, test connection a request
 	// Iglu makes (of a registry or a data source), an export a read with a
-	// selection, and an import's validation a dry run; none changes anything.
+	// selection, an import's validation a dry run, and the setup wizard's
+	// web zone test and starter set a test and a dry run; none changes anything.
 	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "TestPackageRegistry" && operation != "TestDataSource" &&
-		operation != "ExportConfig" && operation != "ValidateConfigImport"
+		operation != "ExportConfig" && operation != "ValidateConfigImport" && operation != "TestWebZone" && operation != "ValidateStarterSet"
 	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)
 		return false

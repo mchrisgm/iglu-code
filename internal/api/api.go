@@ -273,10 +273,12 @@ type Server struct {
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
-	loginLimiter   *rateLimiter
-	mux            *http.ServeMux
-	handler        http.Handler // mux behind the standard middleware
-	routes         []string     // registered "METHOD /path" patterns, for the route check
+	// webZoneProbe tests the web zone's DNS and TLS (setup wizard); nil is the real lookup.
+	webZoneProbe func(ctx context.Context, zone string) (ok bool, message string)
+	loginLimiter *rateLimiter
+	mux          *http.ServeMux
+	handler      http.Handler // mux behind the standard middleware
+	routes       []string     // registered "METHOD /path" patterns, for the route check
 }
 
 // New builds the API server.

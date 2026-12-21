@@ -663,6 +663,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 29g1 | Custom tutorials: Admin API to list, read (answers included), publish, change and delete, built-ins duplicated not edited, prerequisites and CEL checked, versions with roll back (§13.2), four-eyes when `learning.publish_needs_approval`, deletion refused while a policy requires it, audit (D-262, mig 00124) | §29.3 | done |
 | 29g2 | Tutorial editor: Admin → Learning → Tutorials library, built-ins read-only with duplicate, form for every field, step reorder, quiz builder, persona preview, picking a target on the real page (pick mode, no iframe, CSP kept), history (D-263) | §29.3 | done |
 | 29g3 | Tutorial images (upload ≤ 2 MB, raster only, content-addressed, served sandboxed; alt text required; in editor, preview and player) and custom tutorials with their images in configuration export and import (D-264, mig 00125) | §29.3, §13.4 | done |
+| 29h | Admin first-run setup wizard: eight steps, resumable, skippable but flagged, Iglu-checked where it can see (sign-ins, web zone DNS/TLS test, configuration, admins and approvers, template) and confirmed otherwise; "Setup: 6 of 8 done" card on admin pages; starter set as a signed import; demo data registration (D-265, mig 00126) | §29.3 | done |
 | 30 | The installable PWA | §29.4 | |
 | 31 | P1 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | |
 

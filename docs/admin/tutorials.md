@@ -151,3 +151,13 @@ admin. A tutorial that a policy requires cannot be deleted.
 A step can show a picture: choose **Image** (PNG, JPEG, GIF or WebP, at most 2 MB)
 and say in words what it shows, for people who cannot see it. Custom tutorials and
 their pictures are part of configuration export and import (object type `tutorials`).
+
+## First-run setup
+
+Admin → **Setup** walks a fresh install through eight steps: test each sign-in provider,
+connect Proxmox and run `scripts/verify-network.sh`, check storage encryption, set and test
+the web zone, import a configuration or start from the starter set, give a second person the
+admin role and someone the approver role, build or register a template, and review the
+security defaults. Iglu ticks the steps it can see done itself; you confirm the others. A step
+can be skipped, but it stays flagged, and every admin page shows "Setup: 6 of 8 done" until all
+eight are done. The wizard also registers the demo market-data database that tutorials use.
