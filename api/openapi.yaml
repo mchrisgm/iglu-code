@@ -740,6 +740,9 @@ paths:
         (`jupyter`, `rstudio` or `terminal`; code-server keeps the igloo's
         own host), with its own ticket and cookie. Without it, the igloo's
         default app opens. 409 `no_app` when the igloo does not run it.
+        `port` previews a server listening in the igloo through code-server's
+        proxy (spec §24.6), private to the owner; it needs code-server, and
+        the workspace refuses the proxy to an owner without hosting.
       tags: [igloos]
       parameters:
         - $ref: "#/components/parameters/IglooId"
@@ -749,6 +752,13 @@ paths:
           schema:
             type: string
             enum: [vscode, jupyterlab, rstudio, terminal]
+        - name: port
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 65535
       responses:
         "303":
           description: Go to the workspace host with the ticket.
@@ -7577,6 +7587,49 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/sites/audience:
+    get:
+      operationId: listSiteAudienceCandidates
+      summary: The people and groups the igloo's owner may share its sites with.
+      description: |
+        Only the igloo's owner (spec §24.3): with the entitlement's audience
+        `same_group`, members of the owner's own groups and those groups;
+        with `groups`, the listed audience groups and their members; with
+        `any_user`, any active person and any group. `q` narrows by name, 20
+        of each kind at most. `named` (comma-separated ids) adds the people
+        and groups a site already names, so the picker can show them.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+        - name: named
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4000
+      responses:
+        "200":
+          description: The candidates.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [candidates]
+                properties:
+                  candidates:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AudienceCandidate"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/site-names/{name}:
     get:
       operationId: checkSiteName
@@ -12412,6 +12465,18 @@ components:
           type: string
           minLength: 1
           maxLength: 500
+    AudienceCandidate:
+      type: object
+      required: [id, name, kind]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [person, group]
     HeldSiteName:
       type: object
       required: [name, kind, reason, created_at]

@@ -547,6 +547,9 @@ export interface paths {
          *     (`jupyter`, `rstudio` or `terminal`; code-server keeps the igloo's
          *     own host), with its own ticket and cookie. Without it, the igloo's
          *     default app opens. 409 `no_app` when the igloo does not run it.
+         *     `port` previews a server listening in the igloo through code-server's
+         *     proxy (spec §24.6), private to the owner; it needs code-server, and
+         *     the workspace refuses the proxy to an owner without hosting.
          */
         get: operations["openIgloo"];
         put?: never;
@@ -4545,6 +4548,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/sites/audience": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The people and groups the igloo's owner may share its sites with.
+         * @description Only the igloo's owner (spec §24.3): with the entitlement's audience
+         *     `same_group`, members of the owner's own groups and those groups;
+         *     with `groups`, the listed audience groups and their members; with
+         *     `any_user`, any active person and any group. `q` narrows by name, 20
+         *     of each kind at most. `named` (comma-separated ids) adds the people
+         *     and groups a site already names, so the picker can show them.
+         */
+        get: operations["listSiteAudienceCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/site-names/{name}": {
         parameters: {
             query?: never;
@@ -7353,6 +7381,13 @@ export interface components {
         SiteReason: {
             reason: string;
         };
+        AudienceCandidate: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "person" | "group";
+        };
         HeldSiteName: {
             name: string;
             /** @description reserved, redirect or cooldown. */
@@ -8133,6 +8168,7 @@ export interface operations {
         parameters: {
             query?: {
                 app?: "vscode" | "jupyterlab" | "rstudio" | "terminal";
+                port?: number;
             };
             header?: never;
             path: {
@@ -14390,6 +14426,35 @@ export interface operations {
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listSiteAudienceCandidates: {
+        parameters: {
+            query?: {
+                q?: string;
+                named?: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The candidates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        candidates: components["schemas"]["AudienceCandidate"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     checkSiteName: {

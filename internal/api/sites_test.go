@@ -71,6 +71,14 @@ func TestHostingASiteThroughTheAPI(t *testing.T) {
 	if rec.Code != http.StatusCreated || site.Address != "https://myriskapp.apps.firm.internal/" || site.State != "starting" || site.EffectiveExposure != "iglu_users" {
 		t.Fatalf("create = %d %s", rec.Code, rec.Body)
 	}
+	// Any Iglu user may be picked here; Dave cannot list Alice's candidates.
+	rec = call(s, http.MethodGet, base+"/audience?q=dav", alice)
+	if got := decode[struct{ Candidates []AudienceCandidate }](t, rec).Candidates; rec.Code != http.StatusOK || len(got) != 1 || got[0].Kind != "person" {
+		t.Errorf("candidates = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(s, http.MethodGet, base+"/audience", dave); rec.Code != http.StatusNotFound {
+		t.Errorf("someone else's candidates = %d", rec.Code)
+	}
 	// Opening a site: a ticket for its owner, the same 404 page for Dave, and
 	// a sign-in that comes back here for someone signed out (spec §24.6).
 	if rec := call(s, http.MethodGet, "/sites/open?name=myriskapp&next=/x", alice); rec.Code != http.StatusSeeOther ||

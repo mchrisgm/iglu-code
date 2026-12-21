@@ -321,6 +321,24 @@ func (e AssignmentScopeType) Valid() bool {
 	}
 }
 
+// Defines values for AudienceCandidateKind.
+const (
+	AudienceCandidateKindGroup  AudienceCandidateKind = "group"
+	AudienceCandidateKindPerson AudienceCandidateKind = "person"
+)
+
+// Valid indicates whether the value is a known member of the AudienceCandidateKind enum.
+func (e AudienceCandidateKind) Valid() bool {
+	switch e {
+	case AudienceCandidateKindGroup:
+		return true
+	case AudienceCandidateKindPerson:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AuditEventOutcome.
 const (
 	AuditEventOutcomeDenied  AuditEventOutcome = "denied"
@@ -2625,6 +2643,16 @@ type AssignmentScope struct {
 
 // AssignmentScopeType defines model for AssignmentScope.Type.
 type AssignmentScopeType string
+
+// AudienceCandidate defines model for AudienceCandidate.
+type AudienceCandidate struct {
+	Id   openapi_types.UUID    `json:"id"`
+	Kind AudienceCandidateKind `json:"kind"`
+	Name string                `json:"name"`
+}
+
+// AudienceCandidateKind defines model for AudienceCandidate.Kind.
+type AudienceCandidateKind string
 
 // AuditActor defines model for AuditActor.
 type AuditActor struct {
@@ -6671,7 +6699,8 @@ type MoveIglooParams struct {
 
 // OpenIglooParams defines parameters for OpenIgloo.
 type OpenIglooParams struct {
-	App *OpenIglooParamsApp `form:"app,omitempty" json:"app,omitempty"`
+	App  *OpenIglooParamsApp `form:"app,omitempty" json:"app,omitempty"`
+	Port *int                `form:"port,omitempty" json:"port,omitempty"`
 }
 
 // OpenIglooParamsApp defines parameters for OpenIgloo.
@@ -6726,6 +6755,12 @@ type RestoreIglooParams struct {
 	// the person means. For 24 hours, the same key from the same person
 	// returns the first answer instead of acting again (spec §12.1).
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// ListSiteAudienceCandidatesParams defines parameters for ListSiteAudienceCandidates.
+type ListSiteAudienceCandidatesParams struct {
+	Q     *string `form:"q,omitempty" json:"q,omitempty"`
+	Named *string `form:"named,omitempty" json:"named,omitempty"`
 }
 
 // SnapshotIglooJSONBody defines body for SnapshotIgloo for application/json ContentType.
@@ -7620,6 +7655,9 @@ type ServerInterface interface {
 	// CreateIglooSite Host a port, a folder or a snapshot of a folder from the igloo under a web name.
 	// (POST /api/igloos/{id}/sites)
 	CreateIglooSite(w http.ResponseWriter, r *http.Request, id IglooId)
+	// ListSiteAudienceCandidates The people and groups the igloo's owner may share its sites with.
+	// (GET /api/igloos/{id}/sites/audience)
+	ListSiteAudienceCandidates(w http.ResponseWriter, r *http.Request, id IglooId, params ListSiteAudienceCandidatesParams)
 	// SnapshotIgloo Take a named save point of a running or stopped igloo.
 	// (POST /api/igloos/{id}/snapshot)
 	SnapshotIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params SnapshotIglooParams)
@@ -14330,6 +14368,19 @@ func (siw *ServerInterfaceWrapper) OpenIgloo(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// ------------- Optional query parameter "port" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "port", r.URL.Query(), &params.Port, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "port"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "port", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.OpenIgloo(w, r, id, params)
 	}))
@@ -14721,6 +14772,61 @@ func (siw *ServerInterfaceWrapper) CreateIglooSite(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateIglooSite(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListSiteAudienceCandidates operation middleware
+func (siw *ServerInterfaceWrapper) ListSiteAudienceCandidates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSiteAudienceCandidatesParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "named" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "named", r.URL.Query(), &params.Named, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "named"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "named", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSiteAudienceCandidates(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16547,6 +16653,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/ports", wrapper.ListIglooPorts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.ListIglooSites)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.CreateIglooSite)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/sites/audience", wrapper.ListSiteAudienceCandidates)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/site-names/{name}", wrapper.CheckSiteName)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/sites/{site}", wrapper.RevokeSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/sites/{site}", wrapper.GetSite)
@@ -30727,6 +30834,59 @@ func (response CreateIglooSite409JSONResponse) VisitCreateIglooSiteResponse(w ht
 	return err
 }
 
+type ListSiteAudienceCandidatesRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params ListSiteAudienceCandidatesParams
+}
+
+type ListSiteAudienceCandidatesResponseObject interface {
+	VisitListSiteAudienceCandidatesResponse(w http.ResponseWriter) error
+}
+
+type ListSiteAudienceCandidates200JSONResponse struct {
+	Candidates []AudienceCandidate `json:"candidates"`
+}
+
+func (response ListSiteAudienceCandidates200JSONResponse) VisitListSiteAudienceCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSiteAudienceCandidates401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListSiteAudienceCandidates401JSONResponse) VisitListSiteAudienceCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSiteAudienceCandidates404JSONResponse Error
+
+func (response ListSiteAudienceCandidates404JSONResponse) VisitListSiteAudienceCandidatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SnapshotIglooRequestObject struct {
 	Id     IglooId `json:"id"`
 	Params SnapshotIglooParams
@@ -34492,6 +34652,9 @@ type StrictServerInterface interface {
 	// CreateIglooSite Host a port, a folder or a snapshot of a folder from the igloo under a web name.
 	// (POST /api/igloos/{id}/sites)
 	CreateIglooSite(ctx context.Context, request CreateIglooSiteRequestObject) (CreateIglooSiteResponseObject, error)
+	// ListSiteAudienceCandidates The people and groups the igloo's owner may share its sites with.
+	// (GET /api/igloos/{id}/sites/audience)
+	ListSiteAudienceCandidates(ctx context.Context, request ListSiteAudienceCandidatesRequestObject) (ListSiteAudienceCandidatesResponseObject, error)
 	// SnapshotIgloo Take a named save point of a running or stopped igloo.
 	// (POST /api/igloos/{id}/snapshot)
 	SnapshotIgloo(ctx context.Context, request SnapshotIglooRequestObject) (SnapshotIglooResponseObject, error)
@@ -39758,6 +39921,33 @@ func (sh *strictHandler) CreateIglooSite(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateIglooSiteResponseObject); ok {
 		if err := validResponse.VisitCreateIglooSiteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSiteAudienceCandidates operation middleware
+func (sh *strictHandler) ListSiteAudienceCandidates(w http.ResponseWriter, r *http.Request, id IglooId, params ListSiteAudienceCandidatesParams) {
+	var request ListSiteAudienceCandidatesRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSiteAudienceCandidates(ctx, request.(ListSiteAudienceCandidatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSiteAudienceCandidates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSiteAudienceCandidatesResponseObject); ok {
+		if err := validResponse.VisitListSiteAudienceCandidatesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

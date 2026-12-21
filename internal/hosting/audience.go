@@ -4,6 +4,7 @@ import (
 	"context"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -105,4 +106,77 @@ func firstErr(err, otherwise error) error {
 		return err
 	}
 	return otherwise
+}
+
+// Candidate is a person or group an owner may name in a site's audience.
+type Candidate struct{ ID, Name, Kind string }
+
+// maxCandidates bounds one search's answers of each kind.
+const maxCandidates = 20
+
+// Candidates are the people and groups ig's owner may share its sites with
+// (spec §24.3) whose names contain q, and the people and groups in named
+// whoever they are, so a picker can show what a site already names.
+func (s *Service) Candidates(ctx context.Context, iglooID pgtype.UUID, q string, named []string) ([]Candidate, error) {
+	db := store.New(s.pool)
+	ig, err := db.IglooByID(ctx, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	l, err := s.limits(ctx, db, ig)
+	if err != nil {
+		return nil, err
+	}
+	all, err := db.ListGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var pool []string
+	switch l.Audience {
+	case "any_user":
+	case "groups":
+		pool = l.AudienceGroups
+	default:
+		mine, err := s.Groups(ctx, ig.OwnerID.String())
+		if err != nil {
+			return nil, err
+		}
+		for _, g := range mine {
+			if g.Name != everyone {
+				pool = append(pool, g.ID)
+			}
+		}
+	}
+	out := []Candidate{}
+	low := strings.ToLower(q)
+	for _, g := range all {
+		id := g.ID.String()
+		if slices.Contains(named, id) || g.Name != everyone && strings.Contains(strings.ToLower(g.Name), low) &&
+			(l.Audience == "any_user" || slices.Contains(pool, id)) && len(out) < maxCandidates {
+			out = append(out, Candidate{ID: id, Name: g.Name, Kind: "group"})
+		}
+	}
+	people, err := db.ListUsers(ctx, store.ListUsersParams{Everywhere: l.Audience == "any_user", Groups: uuids(pool), Status: "active", Query: q, MaxRows: maxCandidates})
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range people {
+		if p.ID != ig.OwnerID {
+			out = append(out, Candidate{ID: p.ID.String(), Name: p.DisplayName, Kind: "person"})
+		}
+	}
+	if ids := uuids(named); len(ids) > 0 {
+		// shortcut: reads every user's name; add a by-ids query past some 50,000 users.
+		names, err := db.ListUserNames(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range names {
+			id := n.ID.String()
+			if slices.Contains(named, id) && !slices.ContainsFunc(out, func(c Candidate) bool { return c.ID == id }) {
+				out = append(out, Candidate{ID: id, Name: n.DisplayName, Kind: "person"})
+			}
+		}
+	}
+	return out, nil
 }

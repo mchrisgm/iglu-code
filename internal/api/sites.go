@@ -548,3 +548,33 @@ func (s *Server) RollbackSite(ctx context.Context, request RollbackSiteRequestOb
 	}
 	return RollbackSite200JSONResponse(s.siteOut(ctx, updated)), nil
 }
+
+// ListSiteAudienceCandidates lists whom the igloo's owner may share its sites with.
+func (s *Server) ListSiteAudienceCandidates(ctx context.Context, request ListSiteAudienceCandidatesRequestObject) (ListSiteAudienceCandidatesResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ListSiteAudienceCandidates401JSONResponse{unauthenticated}, nil
+	}
+	ig, see, _, err := s.iglooFor(ctx, session, request.Id.String(), "igloos.control")
+	if err != nil {
+		return nil, err
+	}
+	if !see || ig.OwnerID.String() != session.UserID || s.hosting == nil {
+		return ListSiteAudienceCandidates404JSONResponse(noIgloo.body), nil
+	}
+	var named []string
+	if request.Params.Named != nil && *request.Params.Named != "" {
+		named = strings.Split(*request.Params.Named, ",")
+	}
+	found, err := s.hosting.Candidates(ctx, ig.ID, deref(request.Params.Q), named)
+	if err != nil {
+		return nil, err
+	}
+	out := ListSiteAudienceCandidates200JSONResponse{Candidates: []AudienceCandidate{}}
+	for _, c := range found {
+		var id pgtype.UUID
+		_ = id.Scan(c.ID) // ids from the database
+		out.Candidates = append(out.Candidates, AudienceCandidate{Id: openapi_types.UUID(id.Bytes), Name: c.Name, Kind: AudienceCandidateKind(c.Kind)})
+	}
+	return out, nil
+}

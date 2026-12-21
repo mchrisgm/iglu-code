@@ -155,6 +155,15 @@ func TestOpeningTakesATicketToTheWorkspaceAndSetsItsCookie(t *testing.T) {
 	if rec := f.do("GET", link, nil); rec.Code != http.StatusNotFound {
 		t.Errorf("a ticket used twice = %d", rec.Code)
 	}
+	// A port preview lands on code-server's proxy; any other next is ignored.
+	link, _ = f.Preview(ctx, ada, id, browser, 8501)
+	if rec := f.do("GET", link, nil); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/proxy/8501/" {
+		t.Errorf("preview = %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	link, _ = f.Open(ctx, ada, id, browser, "")
+	if rec := f.do("GET", link+"&next=//evil.example/", nil); rec.Header().Get("Location") != "/" {
+		t.Errorf("a next elsewhere = %s", rec.Header().Get("Location"))
+	}
 	if rec.Header().Get("X-Frame-Options") != "DENY" {
 		t.Error("no framing protection")
 	}
