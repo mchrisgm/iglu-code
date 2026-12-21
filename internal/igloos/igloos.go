@@ -84,6 +84,10 @@ type Service struct {
 	Drives *datasources.Drives
 	// Personal, if set with Secrets, reads owners' personal secrets.
 	Personal *secrets.Personal
+	// Starters, if set, are the initial commits projects owe their new
+	// repositories, made in the first running igloo of the project (spec
+	// §10.1).
+	Starters Starters
 	// Notices, if set, tells owners about igloos that are ready or broke,
 	// and clones that failed.
 	Notices interface {

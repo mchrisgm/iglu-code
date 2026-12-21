@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -165,6 +166,16 @@ func build(ctx context.Context, q *store.Queries, c store.AccessReviewCampaign) 
 		}
 		b.add("external_member", m.GroupID.String(), m.GroupID, m.UserID, r, "")
 	}
+	invited, err := q.ReviewPendingMembers(ctx, c.ScopeGroupIds)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range invited {
+		// Invited but never signed in (spec §4.2): removing it takes the group
+		// off the invitation.
+		r := ch.reviewer(m.GroupID.String(), "")
+		b.add("pending_member", m.PendingUserID.String()+":"+m.GroupID.String(), m.GroupID, pgtype.UUID{}, r, poolFor(r))
+	}
 	if c.ScopeGroupIds != nil {
 		return b, nil
 	}
@@ -270,6 +281,13 @@ func (s *Service) apply(ctx context.Context, item store.AccessReviewItem, fallba
 	switch item.SubjectType {
 	case "membership":
 		_, err = q.RemoveReviewedMembership(ctx, store.RemoveReviewedMembershipParams{GroupID: item.GroupID, UserID: item.UserID})
+	case "pending_member":
+		pendingID, _, _ := strings.Cut(item.SubjectID, ":")
+		var n int64
+		n, err = q.RemovePendingMembership(ctx, store.RemovePendingMembershipParams{PendingUserID: uuidOf(pendingID), GroupID: item.GroupID})
+		if err == nil && n == 0 {
+			err = errors.New("the invitation is no longer open: they signed in, or it was revoked or expired")
+		}
 	case "override":
 		_, err = q.RemoveReviewedOverride(ctx, item.UserID)
 	case "grant":

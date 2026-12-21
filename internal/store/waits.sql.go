@@ -57,7 +57,7 @@ func (q *Queries) CountHostWaitsAhead(ctx context.Context, arg CountHostWaitsAhe
 }
 
 const deleteWaitingCreate = `-- name: DeleteWaitingCreate :one
-DELETE FROM igloos WHERE id = $1 AND status = 'waiting' RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json
+DELETE FROM igloos WHERE id = $1 AND status = 'waiting' RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json
 `
 
 // A cancelled create: nothing was made for it, so its record goes.
@@ -101,6 +101,7 @@ func (q *Queries) DeleteWaitingCreate(ctx context.Context, id pgtype.UUID) (Iglo
 		&i.AgentControlSealed,
 		&i.ShortID,
 		&i.DeliveredSecrets,
+		&i.ProjectID,
 		&i.PolicyVersionsJson,
 		&i.WaitAction,
 		&i.WaitSavePoint,
@@ -125,7 +126,7 @@ UPDATE igloos SET status = CASE WHEN status = 'waiting' THEN 'error' ELSE status
     error = CASE WHEN $1::text = '' THEN error ELSE $1::text END,
     wait_action = NULL, wait_save_point = NULL, wait_group_id = NULL, wait_reason = '', wait_since = NULL, wait_until = NULL, wait_priority = 0
 WHERE id = $2 AND wait_action IS NOT NULL
-RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json
 `
 
 type EndIglooWaitParams struct {
@@ -175,6 +176,7 @@ func (q *Queries) EndIglooWait(ctx context.Context, arg EndIglooWaitParams) (Igl
 		&i.AgentControlSealed,
 		&i.ShortID,
 		&i.DeliveredSecrets,
+		&i.ProjectID,
 		&i.PolicyVersionsJson,
 		&i.WaitAction,
 		&i.WaitSavePoint,
@@ -258,7 +260,7 @@ func (q *Queries) InPriorityGroup(ctx context.Context, arg InPriorityGroupParams
 }
 
 const lockWaitingCreate = `-- name: LockWaitingCreate :one
-SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json FROM igloos WHERE id = $1 AND status = 'waiting' FOR UPDATE
+SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json FROM igloos WHERE id = $1 AND status = 'waiting' FOR UPDATE
 `
 
 func (q *Queries) LockWaitingCreate(ctx context.Context, id pgtype.UUID) (Igloo, error) {
@@ -301,6 +303,7 @@ func (q *Queries) LockWaitingCreate(ctx context.Context, id pgtype.UUID) (Igloo,
 		&i.AgentControlSealed,
 		&i.ShortID,
 		&i.DeliveredSecrets,
+		&i.ProjectID,
 		&i.PolicyVersionsJson,
 		&i.WaitAction,
 		&i.WaitSavePoint,
@@ -320,7 +323,7 @@ func (q *Queries) LockWaitingCreate(ctx context.Context, id pgtype.UUID) (Igloo,
 }
 
 const promoteIglooWait = `-- name: PromoteIglooWait :one
-UPDATE igloos SET wait_priority = 2 WHERE id = $1 AND wait_action IS NOT NULL RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json
+UPDATE igloos SET wait_priority = 2 WHERE id = $1 AND wait_action IS NOT NULL RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json
 `
 
 // An admin moves a waiting request to the front (spec §12.9).
@@ -364,6 +367,7 @@ func (q *Queries) PromoteIglooWait(ctx context.Context, id pgtype.UUID) (Igloo, 
 		&i.AgentControlSealed,
 		&i.ShortID,
 		&i.DeliveredSecrets,
+		&i.ProjectID,
 		&i.PolicyVersionsJson,
 		&i.WaitAction,
 		&i.WaitSavePoint,
@@ -385,7 +389,7 @@ func (q *Queries) PromoteIglooWait(ctx context.Context, id pgtype.UUID) (Igloo, 
 const updateIglooWait = `-- name: UpdateIglooWait :one
 UPDATE igloos SET wait_group_id = $1, wait_reason = $2
 WHERE id = $3 AND wait_action IS NOT NULL
-RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json
 `
 
 type UpdateIglooWaitParams struct {
@@ -435,6 +439,7 @@ func (q *Queries) UpdateIglooWait(ctx context.Context, arg UpdateIglooWaitParams
 		&i.AgentControlSealed,
 		&i.ShortID,
 		&i.DeliveredSecrets,
+		&i.ProjectID,
 		&i.PolicyVersionsJson,
 		&i.WaitAction,
 		&i.WaitSavePoint,
@@ -460,7 +465,7 @@ UPDATE igloos SET
     wait_reason = $4, wait_since = now(), wait_until = now() + make_interval(mins => $5::int),
     wait_priority = $6
 WHERE id = $7 AND wait_action IS NULL
-RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, project_id, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json
 `
 
 type WaitIglooParams struct {
@@ -524,6 +529,7 @@ func (q *Queries) WaitIgloo(ctx context.Context, arg WaitIglooParams) (Igloo, er
 		&i.AgentControlSealed,
 		&i.ShortID,
 		&i.DeliveredSecrets,
+		&i.ProjectID,
 		&i.PolicyVersionsJson,
 		&i.WaitAction,
 		&i.WaitSavePoint,

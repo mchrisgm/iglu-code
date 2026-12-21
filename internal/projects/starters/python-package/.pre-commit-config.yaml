@@ -1,0 +1,9 @@
+# Igloos also run the firm's code-quality profile on every commit, from
+# /etc/iglu/code-quality; these hooks keep the same checks outside an igloo.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.8.4
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format

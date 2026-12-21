@@ -77,12 +77,13 @@ ORDER BY p.id, near.depth, g.name;
 SELECT min(expires_at)::timestamptz FROM group_members
 WHERE user_id = $1 AND expires_at > now();
 
--- name: PolicySourcesOfGroup :many
--- The policies a member of one group gets through it (spec §5.7, a group's
--- Effective settings): the group's own, every group above it, and Everyone,
--- each policy once from the nearest, as in PolicySourcesOf.
+-- name: PolicySourcesOfGroups :many
+-- The policies a member of these groups gets through them (spec §5.7, a
+-- group's Effective settings; §4.2, an invited person's): the groups' own,
+-- every group above them, and Everyone, each policy once from the nearest,
+-- as in PolicySourcesOf.
 WITH RECURSIVE reach (group_id, depth) AS (
-    SELECT sqlc.arg(group_id)::uuid, 0
+    SELECT unnest(sqlc.arg(group_ids)::uuid[]), 0
     UNION
     SELECT p.parent_group_id, r.depth + 1
     FROM reach r JOIN group_parents p ON p.group_id = r.group_id

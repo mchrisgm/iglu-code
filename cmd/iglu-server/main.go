@@ -51,13 +51,16 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/ops"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/reminders"
@@ -629,6 +632,18 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	auditLog := audit.New(pool, cfg.keys)
 	notices := notify.New(pool)
 	auditLog.Broken = alertBrokenChain(access, notices)
+	// People set up before their first sign-in claim their invitation in
+	// the sign-in's own transaction; one who signed in before their start
+	// date gets their groups and roles when it comes (spec §4.2).
+	invites := pending.New(pool)
+	invites.Settings = config
+	sessions.Claim = invites.ClaimHook(auditLog)
+	go monitor.Every(ctx, "invitation-starts", time.Hour, nil, func(ctx context.Context) error {
+		if _, err := invites.ApplyDue(ctx, auditLog); err != nil {
+			return err
+		}
+		return invites.Expire(ctx, auditLog)
+	})
 	// Timed notices: roles and grants about to end, requests owners left (spec §22).
 	go monitor.Every(ctx, "reminders", 15*time.Minute, nil, reminders.New(pool, notices, access).Once)
 	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx, cfg.auditRetention) })
@@ -889,8 +904,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// its configuration is complete.
 	providers := map[identity.Provider]identity.Authenticator{}
 	var entraReady api.Check // set when Microsoft sign-in is on
+	var microsoftDirectory *entra.Provider
 	// Where people's repositories are listed from (spec §10).
 	repoSources := map[string]source.Provider{}
+	made := &source.MockMade{}
 	// The Azure DevOps push app (D-169, 5c); nil when it is off.
 	var pushApp interface {
 		api.PushApp
@@ -900,8 +917,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		pushApp = mock.PushApp{}
 		providers[identity.Microsoft] = mock.IdP(identity.Microsoft)
 		providers[identity.GitHub] = mock.IdP(identity.GitHub)
-		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix}
-		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix}
+		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix, Made: made}
+		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix, Made: made}
 	} else {
 		var tenant, client, pushClient, githubClient string
 		var githubOrgs, adoOrgs []string
@@ -918,6 +935,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			entraCfg.AzureDevOps = len(adoOrgs) > 0
 			microsoft := entra.New(entraCfg)
 			providers[identity.Microsoft] = microsoft
+			microsoftDirectory = microsoft
 			entraReady = cached(5*time.Minute, microsoft.Ready)
 			if entraCfg.AzureDevOps {
 				repoSources[source.AzureDevOps] = source.NewAzureDevOps(source.AzureDevOpsConfig{Orgs: adoOrgs})
@@ -962,6 +980,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	if iglooRecords != nil && iglooRecords.Data != nil {
 		iglooRecords.Data.Tokens = entraTokens{sessions, refreshers}
 	}
+	// Invitations not found in the directory yet are looked up again daily
+	// (spec §4.2).
+	directory := inviteDirectory(cfg.mock, microsoftDirectory, entraTokens{sessions, refreshers}, config)
+	go monitor.Every(ctx, "invitation-lookups", time.Hour, nil, func(ctx context.Context) error {
+		_, err := invites.RetryLookups(ctx, directory, auditLog)
+		return err
+	})
 	refreshCtx, stopRefresh := context.WithCancel(ctx)
 	refreshed := make(chan struct{})
 	go func() {
@@ -994,8 +1019,15 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return token, err
 		}
 	}
+	// Uploaded starters, sealed with the platform keyring (spec §10.1).
+	starterArchives := projects.NewArchives(pool, cfg.keys)
+	repoTemplates := projects.NewTemplates(pool)
+	repoTemplates.Archives = starterArchives
 	if iglooRecords != nil {
 		iglooRecords.Repos = repos
+		starters := projects.New(pool)
+		starters.Archives = starterArchives
+		iglooRecords.Starters = starters
 	}
 	startIgloos()
 
@@ -1046,7 +1078,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	exporter := &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
 		Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
 		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
-		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), DataSources: dataCatalog, Reviews: reviews, Entitlements: ents}
+		CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), DataSources: dataCatalog, Reviews: reviews, Entitlements: ents, Pending: invites}
 	// The nightly configuration backup (spec §13.4), when a folder is set.
 	go monitor.Every(ctx, "config-backup", 15*time.Minute, nil, func(ctx context.Context) error {
 		var dir string
@@ -1091,24 +1123,24 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return pools.Sample(ctx, time.Now(), notices)
 	})
 	app := api.New(api.Config{
-		Status:          statusNow,
-		StatusStore:     statusStore,
-		Ops:             controls,
-		Checks:          checks,
-		Workers:         monitor,
-		Metrics:         metrics.New(metricsState(iglooRecords, pools, room, func() capacity.Limits { return capacity.LimitsFrom(config) }, monitor, checks)).Handler(),
-		MetricsAccess:   cfg.metrics,
-		TrustedProxies:  func() []netip.Prefix { return trustedProxies(config) },
-		UI:              webui.Files(),
-		Identity:        sessions,
-		Roles:           access,
-		Settings:        config,
-		Environment:     api.Environment(os.Getenv),
-		Groups:          groups.New(pool),
-		Quotas:          pools,
-		Capacity:        room,
-		Policies:        policies.New(pool),
-		EgressSets:      egress.NewSets(pool),
+		Status:         statusNow,
+		StatusStore:    statusStore,
+		Ops:            controls,
+		Checks:         checks,
+		Workers:        monitor,
+		Metrics:        metrics.New(metricsState(iglooRecords, pools, room, func() capacity.Limits { return capacity.LimitsFrom(config) }, monitor, checks)).Handler(),
+		MetricsAccess:  cfg.metrics,
+		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
+		UI:             webui.Files(),
+		Identity:       sessions,
+		Roles:          access,
+		Settings:       config,
+		Environment:    api.Environment(os.Getenv),
+		Groups:         groups.New(pool),
+		Quotas:         pools,
+		Capacity:       room,
+		Policies:       policies.New(pool),
+		EgressSets:     egress.NewSets(pool), NamingRules: naming.NewRules(pool), RepoLocations: projects.NewLocations(pool), RepoTemplates: repoTemplates, Projects: projects.New(pool),
 		Barriers:        barriers.New(pool, groups.New(pool)),
 		Registries:      packages.NewRegistries(pool),
 		DataSources:     dataCatalog,
@@ -1123,6 +1155,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		AIProviders:     aiproviders.New(pool),
 		Learning:        learning.NewProgress(pool),
 		Search:          search.New(pool),
+		Pending:         invites,
+		Directory:       directory,
 		Runtimes:        catalogue,
 		Overrides:       overrides.New(pool),
 		Changes:         changeRequests,

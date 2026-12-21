@@ -8246,6 +8246,135 @@ Slice 9g.
   owners that role reaches (as the runtime report). `usage` is a reserved provider id.
 - Metering (§14) and anomalies (§17) are P2 and read the same counts.
 
+## D-458: Invitations are checked like the grants they hold, at invite time (§4.2)
+
+- An invitation is stored in `pending_users` with its groups (`pending_memberships`,
+  keeping each expiry) and roles (`pending_role_assignments`). Email is normalised
+  (address only, lower case) and unique among open invitations, as are the directory
+  `oid` and the GitHub login: one person, one open invitation.
+- The spec says pending role assignments "still need their approved change request".
+  Iglu governs the invitation itself: `createPendingUser` and `changePendingUser` go
+  through change approval (kind `pending_user`) when they give a role, and when they
+  give groups while `admins.membership_changes_need_approval` is on. So the claim at
+  first sign-in only applies what was approved, and no request has to wait for a person
+  who has not signed in yet.
+- Who may invite: `users.preprovision` (admin, helpdesk) for the whole organisation, or
+  for the groups their role reaches, who must name one of those groups. Roles need the
+  permission everywhere, pass the inviter's own role checks (no escalation, §4.1) and,
+  when `admins.admin_upn_pattern` is set, an email that matches it. Information barriers
+  are checked over the union of the groups and those above them.
+- An email that belongs to someone already in Iglu, or a directory account an Iglu user
+  already signed in with, is refused (`exists`): their access is managed directly.
+- Group owners invite through `POST /api/groups/{id}/pending-members` (19c), not the
+  admin routes, as the spec lists.
+
+## D-459: Directory lookups use Graph `$filter` on the admin's token (§4.2)
+
+- Verified in the Microsoft Graph docs (list users): delegated `User.ReadBasic.All` is
+  the least permission, needs no admin consent, and returns `id`, `displayName`, `mail`
+  and `userPrincipalName`; `proxyAddresses/any(x:x eq 'smtp:...')` is a supported filter
+  but may need advanced query support, so Iglu retries without it on 400 or 403. The app
+  permission is `User.Read.All` (client credentials, `/.default`).
+- `User.ReadBasic.All` joins the sign-in scopes. A lookup redeems the inviter's refresh
+  token for Graph; `identity.directory_app_lookup` (off) switches to Iglu's own app
+  token once a tenant admin grants the application permission.
+- Exactly one member account must match; guests are never resolved. A failed lookup is
+  recorded as `failed`, not refused: the invitation is kept and looked up again daily.
+- Mock mode's directory holds everyone in the mock firm with a Microsoft account.
+
+## D-460: An invitation is claimed in the sign-in's own transaction (§4.2)
+
+- `identity.Service.Claim` runs right after a new user and identity are created, in the
+  same transaction, so the user, their groups, their roles and the `claimed` mark land
+  together or not at all. Existing users never claim: the linking rule (§4) stands.
+- Matching, strongest first: the Entra `oid` the lookup stored; for a Microsoft account
+  whose directory entry says `userType` Member (the token's `tid` is already checked),
+  its UPN or primary mail on an email-only invitation, in `identity.allowed_email_domains`;
+  the GitHub login the admin entered (organisation membership is already checked); and,
+  only with `identity.match_github_by_email` on, a verified GitHub email (GET
+  `/user/emails`, the app's "Email addresses" read permission, verified in the GitHub
+  docs) in the firm's domains. An invitation tied to one directory account is never
+  claimed by email. `SELECT ... FOR UPDATE` plus `WHERE status = 'pending'` means a
+  record is claimed once; a sign-in that loses the race is an ordinary first sign-in.
+- Memberships end at the earlier of the group's own end and the invitation's
+  `expires_at`; roles end at `expires_at`. Roles are inserted directly with the inviter
+  as `created_by`: their approval happened at invite time (D-458).
+- Before `active_from` the record is claimed but not applied (`applied_at` empty): the
+  person has Everyone only, and `GET /api/me` gives `access_starts_on` and the welcome
+  note for the "access starts on" page. An hourly worker applies due records and audits
+  `pending_user.start`.
+
+## D-461: Group owners invite through `/api/groups/{id}/pending-members` (§4.2)
+
+- The spec names this path outside `/api/admin`, so the authorisation middleware now
+  checks `/api/groups/` routes exactly as admin ones: `users.preprovision` for the
+  group's part of the organisation, or owning the group, and a recent sign-in. The
+  route check test covers both prefixes.
+- Inviting someone who already has an open invitation adds the group to it (with its
+  own end date), checking barriers over all its groups; the owner then sees that
+  invitation. A person already in Iglu is refused: owners add members directly.
+- Group member lists carry `pending` (email, directory name, start date, end) beside
+  `members`; the screen shows them as "Not signed in yet".
+- The invite form gives roles only for the whole organisation; scoped roles go through
+  the API (`shortcut:` in `pendingView.ts`).
+
+## D-462: Invitation import is checked whole, then applied row by row (§4.2)
+
+- CSV with a header row; columns `email, groups, roles, persona, active_from,
+  expires_at, github_login, welcome_note, note`; groups and roles by name, `;`-separated.
+  Unknown columns, a missing email column, ragged rows and more than 500 rows refuse the
+  file; parse errors quote only the line number, never the input.
+- Without `apply` each row gets every check `createPendingUser` makes except the
+  directory lookup, plus duplicates within the file. With `apply` any failing row
+  refuses the whole file (`invalid_rows`), as the group member import does.
+- A file with any role, or any groups while membership approval is on, is one change
+  request. Roles from a file hold for the whole organisation.
+- Rows are invited one by one after the check (`shortcut:` in the handler): a row that
+  fails in between, because someone signed in meanwhile, is reported in its row while
+  the rows before it stay invited; one transaction would hold the directory lookups.
+
+## D-463: Invitations are retried, flagged, expired and reviewed by the hourly workers (§4.2)
+
+- The lookup worker runs hourly but asks about each record at most once in 20 hours,
+  100 records a pass, as the inviter (or as Iglu with `identity.directory_app_lookup`).
+  An account that already signs in, or that another open record holds, is stored as
+  `failed` with the reason in the `pending_user.lookup` event.
+- The 60-day flag is fixed by the spec; the setting only moves the expiry. Expiry counts
+  from the invitation's creation, not from its last edit.
+- "After `expires_at` … suspended if nothing else grants them access": nothing else
+  means no group membership in force (direct or through a linked group), no role
+  assignment to the person and no temporary grant. The suspension uses reason `manual`
+  so an admin lifts it as any other, and `lapsed_at` makes it happen once.
+- Access reviews list one `pending_member` item per open invitation and group in scope,
+  reviewed like a membership; `subject_id` is `<invitation>:<group>`. Removing it drops
+  that group from the invitation; if the person signed in meanwhile the removal fails
+  with a note, and their real membership is reviewed next time.
+
+## D-464: First-day onboarding lives on groups and one `FirstDay` answer (§4.2, §29.1)
+
+- Groups gain `default_persona`, `welcome_message`, `onboarding_tutorials` (up to 20
+  tutorial ids, checked by form) and `tour_mandatory`, set with the group itself
+  (`groups.manage`) and carried in config export and import. A bundle without them
+  leaves a group's as they are.
+- `users.persona` is set once at the claim: the invitation's persona, else the first
+  default among its groups by name. The welcome flow (row 29) asks only when it is empty.
+- `GET /api/me/first-day`, `GET /api/admin/pending-users/{id}/first-day` and
+  `GET /api/admin/users/{id}/first-day` return the same `FirstDay`: persona and where it
+  came from, the groups' welcome messages and the personal note, whether the tour is
+  required, entitlements (an invitation's computed from its groups alone), and the
+  tutorial path. The path holds only pinned tutorials until the learning centre orders
+  required and entitled ones around them (issue #307), as is `learning.practice_before_start`.
+
+## D-465: Invitations travel in bundles as open records only (§4.2, §13.4)
+
+- Kind `pending_users`, folder `pending-users/`, slug from the email. Only open
+  invitations are exported; claimed, expired and revoked ones are history.
+- An import goes through `createPendingUser` / `changePendingUser`, so domain, barrier,
+  role and change-approval checks and the directory lookup all apply. One open for the
+  email is changed, whatever the strategy, since an email holds one open invitation.
+- Mirror mode never revokes an invitation: revoking is a decision about a person.
+- A scoped export holds an invitation only when all its groups are in scope and it gives
+  no roles, since roles belong to the whole organisation's export.
 ## D-251: Recovering a failed node's igloos (§15.3)
 
 - **How a container leaves a dead node.** Proxmox has no API call for it: `pct migrate`
@@ -8484,3 +8613,214 @@ Slice 9g.
   and the 00400 block's owner has stopped.
 - Gaps: projects, repos, jobs and alerts (#315); scoped hosting admins, held
   names, suspended people (#316).
+
+## D-171: Naming rules and the name preview (§10.1)
+
+- **`internal/naming`** renders templates and checks names; a rule is a row in
+  `naming_rules`, managed under Admin → Settings → Projects & repositories by
+  holders of `catalog.projects.manage` and read with `policies.read`, with four-eyes
+  approval and history like the other catalogues (`naming_rule`).
+- **Template language** is the spec's: tokens `{project} {name} {user} {group}
+  {costcentre} {yyyy} {yy} {mm} {seq}` (`{seq:N}` pads to N, 1 to 9) and filters
+  `|lower |upper |kebab |snake |trunc:N |ascii`. Kebab and snake lower-case the
+  value and join its runs of letters and digits; `ascii` drops accents and then any
+  other non-ASCII. Unknown tokens, filters and bad arguments are refused when the rule
+  is saved, so a stored rule always renders.
+- **`{user}`** is the part of the email before the @, else the first sign-in login,
+  else the display name, reduced to lower-case letters and digits. **`{group}`** is the
+  chosen group's name (the person's first non-built-in group when none is chosen);
+  `{costcentre}` is the person's own, else that group's. The spec's "group slug" is the
+  kebab of the name, which templates get with `{group|kebab}`.
+- **Separator** has one job: when a name collides and the template has no `{seq}`,
+  the suggestion is the name, the separator and the next number (`risk-2`). With
+  `{seq}` the suggestion raises it.
+- **Checks** run in a fixed order (pattern, too_short, too_long, case, reserved,
+  provider) and report every failure, so the dialog can list them. Reserved words
+  match anywhere in the name, whatever the case.
+- **Provider rules.** Azure DevOps comes from Microsoft's "Naming restrictions" page
+  (Git repository names, checked 2026-12-21): at most 64 characters, none of
+  `\ / : * ? " < > ; # $ { } , + = [ ] |` or control characters, not starting with
+  `_` or `.`, not ending in `.`, not a system reserved name (AUX, COM1-10, CON,
+  DefaultCollection, LPT1-9, NUL, PRN, SERVER, SignalR, Web). GitHub publishes no
+  formal rule; Iglu holds names to what its create form keeps (letters, digits, `.`,
+  `_`, `-`, up to 100, not `.` or `..`), marked as a shortcut in the code.
+- **`POST /api/naming/preview`** renders a rule by id for the signed-in person. A repo
+  or project rule must be among their `projects.naming_rules`; igloo and site rules
+  have no policy field and are open to anyone. Holders of `catalog.projects.manage`
+  may send a draft rule and a sample user, which is how the editor shows examples.
+  `edited` checks the person's own change with `CheckEdited`: refused outright for a
+  locked rule, and the template's literal leading text must stay. Availability looks at
+  the person's igloo names for igloo rules and live site names for site rules;
+  repositories are checked against the provider once repo locations exist (row 18b).
+
+
+## D-172: Repository locations and starter templates (§10.1)
+
+- **Catalogues** `repo_locations` and `repo_templates` sit beside naming rules under
+  Admin → Settings → Projects & repositories: read with `policies.read`, changed with
+  `catalog.projects.manage`, with approval and history (`repo_location`,
+  `repo_template`), and refused deletion while a policy names them.
+- **A location** is one provider org: an Azure DevOps location must name its project
+  and adds no team; a GitHub location may add one team. Visibility is `private` or
+  `internal`, the default one of the allowed ones; the default branch is a plain git
+  branch name (`main` when empty). `branch_protection_profile_id` is stored empty
+  until branch protection profiles arrive (P2). A location can be switched off without
+  being deleted.
+- **Built-in starters** are seeded rows (`blank`, `python-package`, `data-analysis`,
+  `streamlit-app`, `fastapi-service`, `react-vite`) whose content ships with Iglu.
+  They cannot be deleted, only switched off, and their source and ref stay put on
+  change. Each suggests an igloo template by flavour (`python-data`; `base` for React).
+- **Template repositories** are the only kind added through the create call; the ref
+  is `owner/repo` on GitHub or `org/project/repo` on Azure DevOps. Uploaded tarballs
+  have their own call with the upload slice. Placeholders are lower-case names such as
+  `project` or `owner_name`, rendered from `{{project}}` in files and file names.
+
+
+## D-173: Projects, their repositories and collaborators (§10.1)
+
+- **Who sees a project:** its owner, its collaborators, and holders of
+  `catalog.projects.manage` (who also get `?all=true` on the list). Anyone else gets
+  404, so a project's existence does not leak.
+- **Who changes it:** the owner, or a manager. Collaborators read it and make igloos
+  from its repositories. Setting collaborators also needs `projects.collaborators`
+  for an owner. An archived project keeps its links and history and refuses every
+  change with 409 `archived`; repositories are never touched by archiving.
+- **Limits:** `projects.enabled` gates creating; `projects.max_projects` counts the
+  owner's open projects, taken under a per-owner advisory lock so two creates at once
+  cannot both pass. Archived projects do not count.
+- **Slug** is the name as lower-case ASCII words joined by dashes (60 characters at
+  most), with `-2`, `-3` and so on when another project has it. Project names are
+  free text; a project naming rule shapes them in the dialog (row 18f).
+- **Linking a repository** (on create or later) needs the person to be able to clone
+  it now, through the same provider listing, providers and patterns as the clone
+  dialog. Iglu stores where the repository is, never a copy of its access.
+- **Access warnings:** after collaborators change, Iglu asks each provider as each
+  collaborator, with their own sign-in and the 5-minute repository cache, whether they
+  can see each linked repository; a collaborator who has not signed in with the
+  provider gets a warning that Iglu cannot tell.
+- **Activity** on the project page is the 20 latest audit events whose target is the
+  project (create, repository linked or unlinked, collaborators changed, archive).
+- **Igloos and sites** link through `igloos.project_id`; the dialog sets it with
+  "New igloo for this project" (row 18f). Merging users moves project ownership and
+  memberships.
+
+## D-174: Creating a project's repository at the provider (§10.1)
+
+Checked against the REST references (stored copies of December 2026):
+[GitHub repositories](https://docs.github.com/en/rest/repos/repos),
+[GitHub teams](https://docs.github.com/en/rest/teams/teams),
+[Azure DevOps Repositories - Create](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/repositories/create?view=azure-devops-rest-7.1) and
+[Get Repository](https://learn.microsoft.com/en-us/rest/api/azure/devops/git/repositories/get-repository?view=azure-devops-rest-7.1).
+
+- **As the person.** Every call uses the person's own provider token, so the provider's
+  permissions and audit apply. A refusal (403) shows "ask its admins"; a missing
+  sign-in asks them to sign in with the provider.
+- **GitHub.** `POST /orgs/{org}/repos` with `name` and `visibility` (`private` or
+  `internal`, as the spec says; the reference's table lists only public and private,
+  so `internal` works only where the organisation has it, and GitHub's 422 then shows
+  as a refusal). A GitHub template repository uses `POST .../generate` with `owner`,
+  `name` and `private: true` (generate has no internal), and needs no first commit.
+  A team gets `permission: push` with `PUT /orgs/{org}/teams/{team}/repos/{org}/{repo}`
+  (204). The app needs Administration: write; this is in the GitHub sign-in guide.
+  The template section's parameters were read from a summary of the page, not its
+  verbatim text; the call is behind the provider interface and the mock.
+- **Azure DevOps.** `POST {org}/{project}/_apis/git/repositories?api-version=7.1` with
+  the name (201, scope `vso.code_manage`). Azure DevOps has no per-repository
+  internal visibility: the project's applies. 409 for a race on the name is treated as
+  taken (not in Microsoft's table, so marked `shortcut:`).
+- **Availability.** `GET` on the repository: 200 is taken, 404 free (GitHub documents
+  404; Azure DevOps documents only 200, so 404 is a `shortcut:`). A private GitHub
+  repository the person cannot see also answers 404; create then answers 422, which is
+  read as taken. The name preview takes a `location` and reports whether the provider
+  could be asked.
+- **Order and failure.** Everything is checked first (create_repos, location, rule,
+  template, visibility within both the location and `projects.allowed_visibility`,
+  default branch, name). The project row is made, then the repository. If the
+  repository cannot be made the project is deleted, so a collision returns to the name
+  step with 409 `name_taken` and the `{seq}` suggestion, and nothing is half-done.
+  After the repository exists, the team and first-commit steps are recorded in
+  `project_setups` (done, failed, pending or skipped) with the problem shown on the
+  project, and `POST /api/projects/{id}/retry` runs a failed team step again. The
+  first commit is pending until the project's igloo writes the starter (row 18e).
+- **Patterns.** A location's org is admin-chosen; a person can create a repository
+  there even if `source.repo_allow_patterns` would hide it from their clone list.
+  Admins keep locations within the patterns they grant.
+- **Mock mode.** The mock provider remembers what it creates (so it lists and
+  collides), treats names starting `taken-` as taken, and fails a team named
+  `missing`, so the demo shows a collision and a retry.
+
+## D-175: Exporting and importing the projects catalogues (§10.1, §13.4)
+
+- Naming rules, repository locations and repository templates are three more bundle
+  kinds (`naming_rules`, `repo_locations`, `repo_templates`), one file per entry named by
+  its id. Their fields are named as the admin API's create bodies, so an import sends
+  them as they are, through the same routes and four-eyes rules as a person.
+- They are imported before settings and policies, since policies name them by id; in
+  mirror mode a rule or location the bundle lacks is deleted after policies, so a
+  policy that still names it refuses the delete.
+- Repository templates are never deleted by mirror mode: they hold the built-in
+  starters, which cannot be removed. An uploaded starter's tarball is not in a bundle;
+  its definition is (uploads arrive with slice 18g).
+
+## D-176: Starter content and the initial commit (§10.1)
+
+- **When:** the initial commit is made by the first igloo of the project that reaches
+  running (after its other configure steps), since the credential broker serves only
+  running igloos. A project whose commit step is pending or failed shows it; Retry runs
+  it again in one of the person's running igloos of the project, and asks them to start
+  one when there is none (`needs_igloo`). It is never made by the server itself.
+- **How:** Iglu calls the agent's `POST /init-repo` with the folder, the default branch,
+  the placeholder values and the author. The agent downloads the starter from
+  `GET /internal/starter` with its igloo token (403 for any other caller; 404 when the
+  project owes no commit; each download audited as `project.starter_download`), so no
+  file content travels on the control channel, as the spec says.
+- **Writing safely:** the agent unpacks the gzipped tar through an `os.Root` on the
+  clone, so neither a starter entry nor a link planted in the folder can lead outside
+  it. Only plain files and folders are taken; `.git`, absolute and `..` names, existing
+  files, more than 5,000 files or 20 MB unpacked are refused. Files are owned by `dev`.
+  A repository that already has commits is left alone.
+- **Committing:** git runs as `dev`, with the author and committer from the person's
+  profile (no email: `<user id>@users.iglu.invalid`, marked `shortcut:`), and the igloo's
+  own commit hooks (code quality, secret scanning) still run: a starter they block shows
+  as a failed commit rather than being forced through. The push goes through
+  `git-credential-iglu` like any push, so `source.git_push` and provider permissions
+  apply. The result is audited as `project.initial_commit`.
+- **Placeholders:** `{{project}}`, `{{repo}}`, `{{package}}` (the repository name in snake
+  case), `{{owner_name}}`, `{{owner_email}}` and `{{year}}`, in names and in text files
+  (files holding a NUL byte are copied as they are). An unknown placeholder is kept as
+  written. Values may not hold `/`, `\`, NUL or line breaks.
+- **Built-in starters** are embedded in the server (`internal/projects/starters`), each
+  with an `.iglu.yml` naming its igloo template. The Python package's pre-commit config
+  runs ruff; igloos run the firm's code-quality profile on every commit as well (§12.21).
+
+## D-177: Uploaded starters (§10.1)
+
+- An admin with `catalog.projects.manage` uploads a starter as a `.tar.gz` to
+  `POST /api/admin/repo-templates/archives` (at most 20 MB packed and unpacked, 5,000
+  entries, only files and folders, no `..`, absolute or `.git` names: the agent checks
+  the same again when it unpacks). The archive is stored in `repo_template_archives`
+  sealed with the platform keyring, its SHA-256 as the sealing context, and that hash is
+  the upload's `ref`.
+- Uploading changes no template, so it is not four-eyes governed; creating or changing
+  an upload template (`source: upload`, `ref` = the hash) is, like any template change.
+  A template can only name an archive that is stored. Changing an upload template's
+  `ref` swaps its files; a built-in starter keeps its ref.
+- The same archive uploaded twice is stored once. An archive no template names stays
+  stored. shortcut: unused archives are not purged; add a purge when uploads become
+  frequent enough to matter.
+- A configuration bundle carries an upload template's definition but not its archive
+  (D-175): importing it elsewhere needs the same archive uploaded there first, or the
+  import reports the `ref` as invalid.
+
+## D-178: Finding collaborators, and {group} through linked groups (§10.1)
+
+- Project owners add collaborators, but the people list (`GET /api/admin/users`) needs
+  `users.read`, which owners do not hold. `GET /api/projects/people?q=` answers those
+  who may share a project (`projects.collaborators`, or `catalog.projects.manage`) with
+  the id and name of active people whose name or sign-in name contains `q` (2 to 100
+  characters), at most 20, skipping anyone across an information barrier from the
+  asker (§5.9). Nothing else about a person is shown, and `q` must be typed, so it is
+  not a directory dump.
+- `{group}` in a naming rule is the person's first group, held by hand or through an
+  Entra or GitHub link (the same union as everywhere else). It first read hand-added
+  members only, which left it empty for nearly everyone.

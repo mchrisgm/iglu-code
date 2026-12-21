@@ -185,3 +185,51 @@ export function RemoveMember({ group, member, onClose, onRemoved }: { group: Gro
     </Dialog>
   )
 }
+
+/** Inviting someone into the group by email before their first sign-in (spec §4.2). */
+export function InviteByEmail({ group, onClose, onInvited }: { group: GroupDetail; onClose: () => void; onInvited: (email: string) => void }) {
+  const [email, setEmail] = useState('')
+  const [starts, setStarts] = useState('')
+  const [ends, setEnds] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState<{ field: string; detail: string }>()
+  const [askSignIn, setAskSignIn] = useState(false)
+
+  const send = () => {
+    setBusy(true)
+    setFailed(undefined)
+    sendJSON<unknown>('POST', `/api/groups/${group.id}/pending-members`, { email: email.trim(), active_from: starts || undefined, expires_at: endOfDay(ends) }).then(
+      () => onInvited(email.trim()),
+      (error: unknown) => {
+        setBusy(false)
+        const e = error instanceof ApiError ? error : new ApiError(0)
+        if (e.code === 'step_up_required') setAskSignIn(true)
+        else if (e.code === 'change_proposed') onInvited(email.trim())
+        else setFailed({ field: typeof e.details.field === 'string' ? e.details.field : '', detail: e.detail || 'Unable to reach Iglu. Check your connection and try again.' })
+      },
+    )
+  }
+
+  if (askSignIn) return <StepUp open onClose={onClose} />
+  const on = (field: string) => (failed && (failed.field === field || (field === 'email' && !['active_from', 'expires_at'].includes(failed.field))) ? failed.detail : undefined)
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={`Invite someone to ${group.name}`}
+      footer={
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" loading={busy} disabled={email.trim() === ''} onClick={send} data-tour="group-invite-send">
+            Invite
+          </Button>
+        </>
+      }
+    >
+      <p className="page__hint">For someone who has not signed in to Iglu yet. They join the group at their first sign-in.</p>
+      <TextField label="Email" type="email" value={email} maxLength={254} autoComplete="off" onChange={(e) => setEmail(e.target.value)} error={on('email')} required />
+      <TextField label="Access starts on" type="date" value={starts} help="Optional." onChange={(e) => setStarts(e.target.value)} error={on('active_from')} />
+      <TextField label="Membership ends on" type="date" value={ends} help="Optional." onChange={(e) => setEnds(e.target.value)} error={on('expires_at')} />
+    </Dialog>
+  )
+}

@@ -24,14 +24,15 @@ import (
 // folders maps a bundle's folders to the kind of object each file holds.
 var folders = map[string]string{"settings": "settings", "policies": "policies", "groups": "groups", "roles": "roles",
 	"role-assignments": "role_assignments", "egress-sets": "egress_sets", "package-registries": "package_registries",
-	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "ai-providers": "ai_providers", "templates": "templates",
-	"access-reviews": "access_reviews", "igloos": "igloos", "presets": "presets"}
+	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "naming-rules": "naming_rules", "repo-locations": "repo_locations", "repo-templates": "repo_templates", "ai-providers": "ai_providers", "templates": "templates",
+	"access-reviews": "access_reviews", "pending-users": "pending_users", "igloos": "igloos", "presets": "presets"}
 
 // kept are the kinds mirror mode never deletes: settings always have a
 // value, templates are built images, access reviews are records once
-// created, and igloos carry disks (spec §13.4: imports never touch igloo
-// disks).
-var kept = []string{"settings", "code_quality_profiles", "ai_providers", "templates", "access_reviews", "igloos", "presets"}
+// created, an invitation is revoked only by hand, and igloos carry disks
+// (spec §13.4: imports never touch igloo disks). Repository templates hold
+// the built-in starters, which cannot be removed.
+var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "templates", "access_reviews", "pending_users", "igloos", "presets"}
 
 // Signature says whether a bundle can be trusted: "trusted" is signed by one
 // of Iglu's own keys, "foreign" by a key Iglu does not hold, and "unsigned"
@@ -293,6 +294,12 @@ func newObject(kind string) any {
 		return &caBundleFile{}
 	case "code_quality_profiles":
 		return &codeQualityFile{}
+	case "naming_rules":
+		return &namingRuleFile{}
+	case "repo_locations":
+		return &repoLocationFile{}
+	case "repo_templates":
+		return &repoTemplateFile{}
 	case "ai_providers":
 		return &aiProviderFile{}
 	case "secrets":
@@ -303,6 +310,8 @@ func newObject(kind string) any {
 		return &templateFile{}
 	case "access_reviews":
 		return &accessReviewFile{}
+	case "pending_users":
+		return &pendingFile{}
 	case "igloos":
 		return &iglooFile{}
 	case "presets":
@@ -414,6 +423,14 @@ func references(o object) []reference {
 		add("groups", f.Steward)
 		if b, _ := f.Config["ca_bundle"].(string); b != "" {
 			add("ca_bundles", b)
+		}
+	case *pendingFile:
+		for _, g := range f.Groups {
+			add("groups", g.Group)
+		}
+		for _, role := range f.Roles {
+			add("roles", role.Role)
+			add("groups", role.Scope.Groups...)
 		}
 	case *accessReviewFile:
 		add("groups", f.Groups...)
@@ -660,7 +677,7 @@ func normal(v any) any {
 // by the role, else its slug.
 func nameOf(o object) string {
 	if m, ok := o.generic.(map[string]any); ok {
-		for _, k := range []string{"name", "role"} {
+		for _, k := range []string{"name", "role", "email"} {
 			if s, ok := m[k].(string); ok && s != "" {
 				return s
 			}

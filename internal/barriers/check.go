@@ -310,3 +310,40 @@ func (s *Service) Barred(ctx context.Context, actor string) ([]string, error) {
 	}
 	return out, nil
 }
+
+// Splits names the barriers whose two sides joining all of groups would put
+// one person on, as an invitation does before the person exists (spec
+// §4.2: barriers are checked at invite time).
+func (s *Service) Splits(ctx context.Context, groups []string) ([]string, error) {
+	rows, err := store.New(s.pool).EnabledBarrierSides(ctx)
+	if err != nil || len(rows) == 0 || len(groups) == 0 {
+		return nil, err
+	}
+	in := map[string]bool{}
+	for _, g := range groups {
+		above, err := s.groups.Above(ctx, g)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range above {
+			in[a] = true
+		}
+	}
+	joins, names := sides{}, map[string]string{}
+	for _, r := range rows {
+		if in[r.GroupID.String()] {
+			b := r.BarrierID.String()
+			if joins[b] == nil {
+				joins[b] = map[string]bool{}
+			}
+			joins[b][r.Side], names[b] = true, r.Name
+		}
+	}
+	var out []string
+	for _, b := range slices.Sorted(maps.Keys(joins)) {
+		if joins[b]["a"] && joins[b]["b"] {
+			out = append(out, names[b])
+		}
+	}
+	return out, nil
+}

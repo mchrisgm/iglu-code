@@ -42,6 +42,18 @@ var catalogueRoutes = map[string]catalogueRoute{
 		p, err := im.s.codeQuality.Get(im.ctx, id)
 		return p.Version, err
 	}, "", http.MethodPatch},
+	"naming_rules": {"naming-rules", "CreateNamingRule", "ChangeNamingRule", func(im *importer, id string) (int, error) {
+		r, err := im.s.namingRules.Get(im.ctx, id)
+		return r.Version, err
+	}, "", ""},
+	"repo_locations": {"repo-locations", "CreateRepoLocation", "ChangeRepoLocation", func(im *importer, id string) (int, error) {
+		l, err := im.s.repoLocations.Get(im.ctx, id)
+		return l.Version, err
+	}, "", ""},
+	"repo_templates": {"repo-templates", "CreateRepoTemplate", "ChangeRepoTemplate", func(im *importer, id string) (int, error) {
+		t, err := im.s.repoTemplates.Get(im.ctx, id)
+		return t.Version, err
+	}, "", ""},
 	"ai_providers": {"ai-providers", "CreateAIProvider", "ChangeAIProvider", func(im *importer, id string) (int, error) {
 		p, err := im.s.aiProviders.Get(im.ctx, id)
 		return p.Version, err
@@ -126,6 +138,9 @@ func (im *importer) catalogueBody(o configio.Object) any {
 			b["review_due"] = due
 		}
 		return b
+	case *configio.NamingRuleFile, *configio.RepoLocationFile, *configio.RepoTemplateFile:
+		// Named as the create bodies; see configio.
+		return f
 	case *configio.SecretFile:
 		classification := SecretClassification(f.Classification)
 		b := CreateCatalogSecretJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, KeyvaultSecretName: f.VaultName,
@@ -359,6 +374,81 @@ func (im *importer) presets(objects []configio.Object) error {
 			return err
 		}
 		im.note(o.Path, action)
+	}
+	return nil
+}
+
+// pendingUsers sets up the bundle's invitations through the invitation
+// routes, so every check, the directory lookup and change approval apply
+// (spec §4.2, §13.4). One already open for the email is changed; keep both
+// has nothing to keep beside it, since an email has one open invitation.
+func (im *importer) pendingUsers(objects []configio.Object) error {
+	for _, o := range objects {
+		action := im.decide(o.Path)
+		if action == "" {
+			continue
+		}
+		f := o.Value.(*configio.PendingFile)
+		d := PendingUserDraft{Email: f.Email, GithubLogin: &f.GitHubLogin, WelcomeNote: &f.WelcomeNote, Note: &f.Note, ExpiresAt: f.ExpiresAt}
+		if f.Persona != "" {
+			persona := PendingUserDraftPersona(f.Persona)
+			d.Persona = &persona
+		}
+		if f.ActiveFrom != "" {
+			day, err := time.Parse(time.DateOnly, f.ActiveFrom)
+			if err != nil {
+				return &stepRefused{o.Path, "active_from is not a date (YYYY-MM-DD)."}
+			}
+			d.ActiveFrom = &openapi_types.Date{Time: day}
+		}
+		groups := []PendingMembership{}
+		for _, g := range f.Groups {
+			if id := im.id("groups", g.Group); id != "" {
+				groups = append(groups, PendingMembership{GroupId: uuidOf(id), ExpiresAt: g.ExpiresAt})
+			}
+		}
+		roles := []PendingRole{}
+		for _, r := range f.Roles {
+			role := im.id("roles", r.Role)
+			if role == "" {
+				continue
+			}
+			scope := AssignmentScope{Type: AssignmentScopeType(r.Scope.Type)}
+			var scoped []string
+			for _, g := range r.Scope.Groups {
+				scoped = append(scoped, im.id("groups", g))
+			}
+			if len(scoped) > 0 {
+				scope.GroupIds = uuidsOf(scoped)
+			}
+			if len(r.Scope.CostCentres) > 0 {
+				scope.Values = &r.Scope.CostCentres
+			}
+			if r.Scope.IncludeDescendants {
+				scope.IncludeDescendants = &r.Scope.IncludeDescendants
+			}
+			roles = append(roles, PendingRole{RoleId: uuidOf(role), Scope: scope})
+		}
+		d.Groups, d.Roles = &groups, &roles
+		open, ok, err := im.s.pending.OpenFor(im.ctx, f.Email)
+		if err != nil {
+			return err
+		}
+		if ok {
+			body := map[string]any{"version": open.Version}
+			raw, _ := json.Marshal(d) // our own type
+			_ = json.Unmarshal(raw, &body)
+			body["version"] = open.Version
+			if _, err := im.call(o.Path, "ChangePendingUser", http.MethodPatch, "/api/admin/pending-users/"+open.ID, body); err != nil {
+				return err
+			}
+			im.note(o.Path, ImportResultAppliedActionUpdate)
+			continue
+		}
+		if _, err := im.call(o.Path, "CreatePendingUser", http.MethodPost, "/api/admin/pending-users", d); err != nil {
+			return err
+		}
+		im.note(o.Path, ImportResultAppliedActionCreate)
 	}
 	return nil
 }

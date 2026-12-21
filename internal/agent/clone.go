@@ -25,12 +25,14 @@ type Git struct {
 	// Run runs git (argv[0]) with exactly env, as the dev user, and returns
 	// what it printed.
 	Run func(ctx context.Context, argv, env []string) ([]byte, error)
+	// Owner is the uid and gid that own the files init-repo writes.
+	Owner func() (uid, gid int, err error)
 }
 
 // DefaultGit clones into /home/dev/work as the dev user.
 func DefaultGit() Git {
 	work := "/home/dev/work"
-	return Git{WorkDir: work, Run: func(ctx context.Context, argv, env []string) ([]byte, error) {
+	return Git{WorkDir: work, Owner: DevOwner, Run: func(ctx context.Context, argv, env []string) ([]byte, error) {
 		dev, err := user.Lookup("dev")
 		if err != nil {
 			return nil, err

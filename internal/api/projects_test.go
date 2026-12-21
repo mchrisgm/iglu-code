@@ -1,0 +1,125 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/source"
+)
+
+func TestProjects(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	dave := signIn(t, s, "microsoft", "dave")
+	signIn(t, s, "microsoft", "erin")
+	carol := signIn(t, s, "microsoft", "carol") // admin: manages every project
+	aliceID, daveID, erinID := userID(t, pool, "Alice Adams"), userID(t, pool, "Dave Diaz"), userID(t, pool, "Erin Evans")
+	tokens := func(_ context.Context, user, _ string) (string, error) {
+		if user == erinID {
+			return "", source.ErrSignIn
+		}
+		return "tok", nil
+	}
+	s.source = source.New(map[string]source.Provider{source.GitHub: source.MockProvider{Name: source.GitHub, Prefix: "tok"}}, tokens, sourceEnts{})
+	expect := func(what, method, p, body string, who *http.Cookie, status int, code string) []byte {
+		t.Helper()
+		rec := send(s, method, p, body, who)
+		if rec.Code != status || (code != "" && decode[Error](t, rec).Error != code) {
+			t.Errorf("%s: %s %s = %d %s, want %d %s", what, method, p, rec.Code, rec.Body, status, code)
+		}
+		return rec.Body.Bytes()
+	}
+
+	create := `{"name":"Risk Dashboard","repos":[{"provider":"github","full_name":"firm/risk-dashboard"}]}`
+	expect("projects off", http.MethodPost, "/api/projects", create, alice, http.StatusForbidden, "forbidden")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO policies (name, kind, fields) VALUES ('Proj', 'grant', '{"projects.enabled": true, "projects.max_projects": 2, "projects.collaborators": true}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Proj'`); err != nil {
+		t.Fatal(err)
+	}
+	expect("a repository outside the patterns", http.MethodPost, "/api/projects", `{"name":"X","repos":[{"provider":"github","full_name":"firm-ds/notebooks"}]}`, alice, http.StatusUnprocessableEntity, "invalid")
+	rec := send(s, http.MethodPost, "/api/projects", create, alice)
+	p := decode[ProjectDetail](t, rec)
+	if rec.Code != http.StatusCreated || p.Slug != "risk-dashboard" || len(p.Repos) != 1 || !p.Mine || !p.CanManage || !p.CanShare {
+		t.Fatalf("POST = %d %s", rec.Code, rec.Body)
+	}
+	if again := decode[ProjectDetail](t, send(s, http.MethodPost, "/api/projects", `{"name":"Risk Dashboard"}`, alice)); again.Slug != "risk-dashboard-2" {
+		t.Errorf("second slug = %q", again.Slug)
+	}
+	expect("past the limit", http.MethodPost, "/api/projects", `{"name":"Third"}`, alice, http.StatusConflict, "limit")
+
+	path := "/api/projects/" + p.Id.String()
+	expect("someone else's project", http.MethodGet, path, "", dave, http.StatusNotFound, "not_found")
+	rec = send(s, http.MethodPut, path+"/members", `{"members":["`+daveID+`","`+erinID+`","`+aliceID+`"]}`, alice)
+	shared := decode[SetProjectMembers200JSONResponse](t, rec)
+	if rec.Code != http.StatusOK || len(shared.Members) != 2 || len(shared.Warnings) != 1 || shared.Warnings[0].Member.Name != "Erin Evans" {
+		t.Fatalf("members = %d %s", rec.Code, rec.Body)
+	}
+	got := decode[ProjectDetail](t, send(s, http.MethodGet, path, "", dave))
+	if got.Mine || got.CanManage || len(got.Repos) != 1 {
+		t.Errorf("a collaborator sees %+v", got)
+	}
+	if list := decode[ListProjects200JSONResponse](t, send(s, http.MethodGet, "/api/projects", "", dave)); len(list.Projects) != 1 {
+		t.Errorf("shared with dave = %+v", list.Projects)
+	}
+	expect("a collaborator links", http.MethodPost, path+"/repos", `{"provider":"github","full_name":"firm/iglu-demo"}`, dave, http.StatusForbidden, "forbidden")
+	if got := decode[ProjectDetail](t, send(s, http.MethodPost, path+"/repos", `{"provider":"github","full_name":"firm/iglu-demo"}`, alice)); len(got.Repos) != 2 {
+		t.Errorf("after linking = %+v", got.Repos)
+	}
+	expect("unlink", http.MethodDelete, path+"/repos?provider=github&full_name=firm/iglu-demo", "", alice, http.StatusOK, "")
+	expect("every project without the right", http.MethodGet, "/api/projects?all=true", "", alice, http.StatusForbidden, "forbidden")
+	if list := decode[ListProjects200JSONResponse](t, send(s, http.MethodGet, "/api/projects?all=true", "", carol)); len(list.Projects) != 2 {
+		t.Errorf("a manager sees %d projects", len(list.Projects))
+	}
+
+	if got := decode[ProjectDetail](t, send(s, http.MethodPost, path+"/archive", "", alice)); got.ArchivedAt == nil || got.CanManage || len(got.Activity) < 3 {
+		t.Errorf("archived = %+v", got)
+	}
+	expect("change an archived project", http.MethodPost, path+"/repos", `{"provider":"github","full_name":"firm/iglu-demo"}`, alice, http.StatusConflict, "archived")
+	if rec := send(s, http.MethodPost, "/api/projects", `{"name":"Third"}`, alice); rec.Code != http.StatusCreated {
+		t.Errorf("archived projects do not count: %d %s", rec.Code, rec.Body)
+	}
+
+	var actions string
+	if err := pool.QueryRow(t.Context(), `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE target_id = $1`, p.Id.String()).Scan(&actions); err != nil {
+		t.Fatal(err)
+	}
+	if actions != "project.create,project.members_change,project.repo_add,project.repo_remove,project.archive" {
+		t.Errorf("audited %q", actions)
+	}
+}
+
+// A project's owner finds collaborators by name without the admin user list
+// (spec §10.1): id and name only, active people, for those who may share.
+func TestFindProjectPeople(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	signIn(t, s, "microsoft", "dave")
+	carol := signIn(t, s, "microsoft", "carol") // admin
+	find := func(who *http.Cookie, q string) (int, string) {
+		t.Helper()
+		rec := send(s, http.MethodGet, "/api/projects/people?q="+q, "", who)
+		return rec.Code, rec.Body.String()
+	}
+	if code, _ := find(alice, "dave"); code != http.StatusForbidden {
+		t.Errorf("without projects.collaborators = %d", code)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO policies (name, kind, fields) VALUES ('Share', 'grant', '{"projects.enabled": true, "projects.collaborators": true}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Share'`); err != nil {
+		t.Fatal(err)
+	}
+	code, body := find(alice, "dav")
+	if want := `{"people":[{"id":"` + userID(t, pool, "Dave Diaz") + `","name":"Dave Diaz"}]}`; code != http.StatusOK || strings.TrimSpace(body) != want {
+		t.Errorf("find dav = %d %s, want %s", code, body, want)
+	}
+	if code, _ := find(alice, "d"); code != http.StatusUnprocessableEntity {
+		t.Errorf("one letter = %d", code)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET status = 'suspended', suspended_reason = 'manual' WHERE display_name = 'Dave Diaz'`); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := find(carol, "dav"); code != http.StatusOK || strings.TrimSpace(body) != `{"people":[]}` {
+		t.Errorf("a suspended person = %d %s", code, body)
+	}
+}

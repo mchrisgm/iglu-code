@@ -443,13 +443,17 @@ type Grant struct {
 }
 
 type Group struct {
-	ID          pgtype.UUID
-	Name        string
-	Description string
-	IsBuiltin   bool
-	CostCentre  string
-	Version     int32
-	CreatedAt   pgtype.Timestamptz
+	ID                  pgtype.UUID
+	Name                string
+	Description         string
+	IsBuiltin           bool
+	CostCentre          string
+	Version             int32
+	CreatedAt           pgtype.Timestamptz
+	DefaultPersona      pgtype.Text
+	WelcomeMessage      string
+	OnboardingTutorials []string
+	TourMandatory       bool
 }
 
 type GroupExternalLink struct {
@@ -565,6 +569,7 @@ type Igloo struct {
 	AgentControlSealed   []byte
 	ShortID              pgtype.Text
 	DeliveredSecrets     []string
+	ProjectID            pgtype.UUID
 	PolicyVersionsJson   []byte
 	WaitAction           pgtype.Text
 	WaitSavePoint        pgtype.Text
@@ -640,6 +645,25 @@ type IpAllocation struct {
 	IglooID     pgtype.UUID
 	AllocatedAt pgtype.Timestamptz
 	ReleasedAt  pgtype.Timestamptz
+}
+
+type NamingRule struct {
+	ID             string
+	Name           string
+	AppliesTo      string
+	Template       string
+	AllowedPattern string
+	MinLen         int32
+	MaxLen         int32
+	Case           string
+	Separator      string
+	ReservedWords  []string
+	Uniqueness     string
+	UserEditable   string
+	Description    string
+	Version        int32
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
 }
 
 type Notification struct {
@@ -747,6 +771,45 @@ type PackageRegistry struct {
 	CaBundleName     pgtype.Text
 }
 
+type PendingMembership struct {
+	PendingUserID pgtype.UUID
+	GroupID       pgtype.UUID
+	ExpiresAt     pgtype.Timestamptz
+}
+
+type PendingRoleAssignment struct {
+	ID            pgtype.UUID
+	PendingUserID pgtype.UUID
+	RoleID        pgtype.UUID
+	ScopeJson     []byte
+}
+
+type PendingUser struct {
+	ID              pgtype.UUID
+	EmailNormalised string
+	ResolvedOid     pgtype.Text
+	GithubLogin     pgtype.Text
+	DisplayName     string
+	Department      string
+	Persona         pgtype.Text
+	WelcomeNote     string
+	Note            string
+	ActiveFrom      pgtype.Date
+	ExpiresAt       pgtype.Timestamptz
+	InvitedBy       pgtype.UUID
+	Status          string
+	ClaimedUserID   pgtype.UUID
+	ClaimedAt       pgtype.Timestamptz
+	AppliedAt       pgtype.Timestamptz
+	LapsedAt        pgtype.Timestamptz
+	MatchMethod     pgtype.Text
+	LookupResult    pgtype.Text
+	LastLookupAt    pgtype.Timestamptz
+	Version         int32
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+}
+
 type PersonalSecret struct {
 	ID          pgtype.UUID
 	UserID      pgtype.UUID
@@ -779,6 +842,92 @@ type Policy struct {
 	Version     int32
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
+}
+
+type Project struct {
+	ID          pgtype.UUID
+	Name        string
+	Slug        string
+	Description string
+	OwnerID     pgtype.UUID
+	GroupID     pgtype.UUID
+	CreatedAt   pgtype.Timestamptz
+	ArchivedAt  pgtype.Timestamptz
+}
+
+type ProjectMember struct {
+	ProjectID pgtype.UUID
+	UserID    pgtype.UUID
+	AddedBy   pgtype.UUID
+	AddedAt   pgtype.Timestamptz
+}
+
+type ProjectRepo struct {
+	ProjectID pgtype.UUID
+	Provider  string
+	FullName  string
+	WebUrl    string
+	CloneUrl  string
+	Created   bool
+	AddedBy   pgtype.UUID
+	AddedAt   pgtype.Timestamptz
+}
+
+type ProjectSetup struct {
+	ProjectID     pgtype.UUID
+	LocationID    string
+	NamingRuleID  string
+	TemplateID    string
+	Provider      string
+	FullName      string
+	Visibility    string
+	DefaultBranch string
+	RepoStep      string
+	TeamStep      string
+	CommitStep    string
+	Problem       string
+	UpdatedAt     pgtype.Timestamptz
+}
+
+type RepoLocation struct {
+	ID                        string
+	Name                      string
+	Provider                  string
+	Org                       string
+	AdoProject                string
+	GithubTeamSlug            string
+	DefaultVisibility         string
+	AllowedVisibilities       []string
+	DefaultBranch             string
+	BranchProtectionProfileID string
+	Description               string
+	Enabled                   bool
+	Version                   int32
+	CreatedAt                 pgtype.Timestamptz
+	UpdatedAt                 pgtype.Timestamptz
+}
+
+type RepoTemplate struct {
+	ID                     string
+	Name                   string
+	Description            string
+	Source                 string
+	Ref                    string
+	Placeholders           []string
+	SuggestedIglooTemplate string
+	Enabled                bool
+	Version                int32
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
+}
+
+type RepoTemplateArchive struct {
+	Sha256     string
+	Sealed     []byte
+	Bytes      int32
+	Files      int32
+	UploadedBy pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
 }
 
 type Role struct {
@@ -1126,6 +1275,7 @@ type User struct {
 	ManagerUserID   pgtype.UUID
 	SuspendedAt     pgtype.Timestamptz
 	MergedInto      pgtype.UUID
+	Persona         pgtype.Text
 }
 
 type UserDataKey struct {

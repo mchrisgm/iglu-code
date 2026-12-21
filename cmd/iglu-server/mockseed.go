@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/netip"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -20,6 +21,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
@@ -36,7 +38,7 @@ type mockGroup struct {
 var mockGroups = []mockGroup{
 	{name: "All Staff", owner: "carol", policies: []string{"Firm-Ceilings"}},
 	{name: "Technology", owner: "carol", parent: "All Staff", costCentre: "CC-300"},
-	{name: "Developers", owner: "carol", parent: "Technology", costCentre: "CC-300", policies: []string{"Dev-Standard", "AI-Pilot", "Jobs-Scheduled", "Hosting-Firm"}},
+	{name: "Developers", owner: "carol", parent: "Technology", costCentre: "CC-300", policies: []string{"Dev-Standard", "AI-Pilot", "Jobs-Scheduled", "Hosting-Firm", "Projects-Dev"}},
 	{name: "Research", owner: "fiona", parent: "All Staff", costCentre: "CC-100"},
 	{name: "Analysts", owner: "jane", parent: "Research", costCentre: "CC-100", policies: []string{"Analyst-Notebook"}},
 	{name: "Trading", owner: "carol", parent: "All Staff", costCentre: "CC-110"},
@@ -68,6 +70,11 @@ var mockPolicies = []struct {
 			{"source": "slug:market-data-api", "mode": "read", "auth_mode": "service"}},
 		"workspace.apps": []string{"vscode", "terminal"}, "code_quality.mode": "enforce", "hygiene.secret_scanning": "block",
 		"backup.schedule": "daily", "backup.retention": map[string]int{"keep_daily": 7, "keep_weekly": 4}}},
+	{"Projects-Dev", "Projects with new repositories (spec §10.1).", policies.Grant, map[string]any{
+		"projects.enabled": true, "projects.max_projects": 5, "projects.create_repos": true, "projects.collaborators": true,
+		"projects.repo_locations": []string{"firm-github", "quant-ado"}, "projects.naming_rules": []string{"team-repos", "personal-repos"},
+		"projects.repo_templates":     []string{"blank", "python-package", "data-analysis", "streamlit-app", "fastapi-service", "react-vite"},
+		"projects.allowed_visibility": "internal"}},
 	{"AI-Pilot", "The AI assistant pilot.", policies.Grant, map[string]any{"ai.ai_providers": []string{"firm-gateway"}}},
 	{"Jobs-Scheduled", "Scheduled jobs.", policies.Grant, map[string]any{"jobs.jobs": "scheduled", "jobs.max_schedules": 5}},
 	{"Hosting-Firm", "Sites visible across the firm.", policies.Grant, map[string]any{"hosting.enabled": true, "hosting.max_exposure": "firm",
@@ -215,6 +222,16 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			return fmt.Errorf("mock data source %s: %w", ms.slug, err)
 		}
 	}
+	// Where developers' new repositories go and how they are named (spec §10.1).
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO naming_rules (id, name, description, applies_to, template) VALUES
+			('team-repos', 'Team repositories', 'The group, then the project.', 'repo', '{group|kebab}-{project|kebab}'),
+			('personal-repos', 'Personal repositories', 'Your user name, then the project.', 'repo', '{user}-{project|kebab|trunc:40}');
+		INSERT INTO repo_locations (id, name, description, provider, org, ado_project, allowed_visibilities, enabled) VALUES
+			('firm-github', 'Firm (GitHub: firm)', 'The firm''s GitHub organisation.', 'github', 'firm', '', '{private,internal}', true),
+			('quant-ado', 'Quant Research (ADO: firm / QuantResearch)', 'Quant research code.', 'azure_devops', 'firm', 'QuantResearch', '{private}', true)`); err != nil {
+		return fmt.Errorf("mock naming rules and repository locations: %w", err)
+	}
 	// Two AI providers, one through the firm's gateway (spec §30, §12.11).
 	ai := aiproviders.New(pool)
 	for _, p := range mockAIProviders {
@@ -273,7 +290,49 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			return fmt.Errorf("mock group %s link: %w", t.Name, err)
 		}
 	}
-	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockBackups(ctx, pool))
+	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockInvitations(ctx, pool, groupIDs), seedMockBackups(ctx, pool))
+}
+
+// seedMockInvitations is spec §30's pending people: Sam, found in the
+// directory and invited into Analysts, and Tess, email only, who starts in
+// two weeks and is not in the directory yet.
+func seedMockInvitations(ctx context.Context, pool *pgxpool.Pool, groupIDs map[string]string) error {
+	jane, err := mockPerson(ctx, pool, "jane")
+	if err != nil {
+		return err
+	}
+	// Analysts' first day (spec §4.2): what the preview and welcome screen show.
+	if _, err := pool.Exec(ctx, `UPDATE groups SET default_persona = 'analyst', welcome_message = $2,
+		onboarding_tutorials = '{handling-firm-data,first-igloo}', tour_mandatory = true WHERE id = $1`,
+		groupIDs["Analysts"], "Welcome to Analysts. We work in JupyterLab against the trades UAT database."); err != nil {
+		return err
+	}
+	invites := pending.New(pool)
+	sam, err := invites.Create(ctx, jane, pending.Draft{Email: "sam@firm.example", Persona: "analyst",
+		WelcomeNote: "Welcome to Analysts, Sam. Your team works in JupyterLab against the trades UAT database.",
+		Groups:      []pending.Membership{{GroupID: groupIDs["Analysts"]}}})
+	if err != nil {
+		return fmt.Errorf("mock invitation for sam: %w", err)
+	}
+	found, ok, _ := mock.Directory{}.Find(ctx, jane, "sam@firm.example")
+	if !ok {
+		return errors.New("mock directory has no sam")
+	}
+	if err := invites.Record(ctx, sam.ID, found, pending.LookupFound); err != nil {
+		return err
+	}
+	y, m, d := time.Now().UTC().AddDate(0, 0, 14).Date()
+	starts := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	tess, err := invites.Create(ctx, jane, pending.Draft{Email: "tess@firm.example", ActiveFrom: &starts, Note: "Joins Research from the graduate programme."})
+	if err != nil {
+		return fmt.Errorf("mock invitation for tess: %w", err)
+	}
+	if err := invites.Record(ctx, tess.ID, pending.Found{}, pending.LookupNotFound); err != nil {
+		return err
+	}
+	// Invited 64 days ago, so the demo shows the 60-day flag (spec §4.2).
+	_, err = pool.Exec(ctx, `UPDATE pending_users SET created_at = now() - interval '64 days' WHERE id = $1`, tess.ID)
+	return err
 }
 
 // seedMockQuotas is spec §30's pooled quotas: 40 cores for Technology and

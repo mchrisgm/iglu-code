@@ -37,10 +37,13 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
@@ -85,14 +88,23 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	config := settings.New(pool)
+	invites := pending.New(pool)
+	invites.Settings = config
+	log := audit.New(pool, keys)
+	sessions.Claim = invites.ClaimHook(log)
 	return New(Config{
 		Identity:        sessions,
 		Roles:           roles.New(pool),
-		Settings:        settings.New(pool),
+		Settings:        config,
 		Groups:          groups.New(pool),
 		Quotas:          quotas.New(pool),
 		Policies:        policies.New(pool),
 		EgressSets:      egress.NewSets(pool),
+		NamingRules:     naming.NewRules(pool),
+		RepoLocations:   projects.NewLocations(pool),
+		RepoTemplates:   templatesWithUploads(pool, keys),
+		Projects:        projects.New(pool),
 		Barriers:        barriers.New(pool, groups.New(pool)),
 		Registries:      packages.NewRegistries(pool),
 		DataSources:     datasources.NewCatalog(pool, func() []netip.Prefix { return nil }),
@@ -106,6 +118,8 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		AIProviders:     aiproviders.New(pool),
 		Learning:        learning.NewProgress(pool),
 		Search:          search.New(pool),
+		Pending:         invites,
+		Directory:       mock.Directory{},
 		Overrides:       overrides.New(pool),
 		AccessRequests:  accessrequests.New(pool),
 		AccessReviews:   accessreviews.New(pool),
@@ -114,9 +128,9 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 			EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
 			CABundles: packages.NewCABundles(pool), Secrets: secrets.NewCatalog(pool), Reviews: accessreviews.New(pool),
 			DataSources:  datasources.NewCatalog(pool, func() []netip.Prefix { return nil }),
-			Entitlements: entitlements.NewService(pool, settings.New(pool))},
+			Entitlements: entitlements.NewService(pool, settings.New(pool)), Pending: invites},
 		Entitlements: entitlements.NewService(pool, settings.New(pool)),
-		Audit:        audit.New(pool, keys),
+		Audit:        log,
 		Notify:       notify.New(pool),
 		Providers: map[identity.Provider]identity.Authenticator{
 			identity.Microsoft: mock.IdP(identity.Microsoft),
@@ -557,4 +571,12 @@ func TestMeListsThePermissionsOfTheSession(t *testing.T) {
 	if got := decode[Me](t, call(s, http.MethodGet, "/api/me", hugo)); len(got.Permissions) != 0 {
 		t.Errorf("a GitHub session holds %v", got.Permissions)
 	}
+}
+
+// templatesWithUploads is the repository templates catalogue with uploaded
+// starters sealed with keys, as the server wires it.
+func templatesWithUploads(pool *pgxpool.Pool, keys *keyring.Keyring) *projects.Templates {
+	t := projects.NewTemplates(pool)
+	t.Archives = projects.NewArchives(pool, keys)
+	return t
 }

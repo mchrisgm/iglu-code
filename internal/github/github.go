@@ -132,8 +132,9 @@ func (p *Provider) Exchange(ctx context.Context, code, secret string) (identity.
 		name = user.Login
 	}
 	return identity.Profile{
-		Groups:   teams,
-		Provider: identity.GitHub,
+		VerifiedEmails: p.verifiedEmails(ctx, token.AccessToken),
+		Groups:         teams,
+		Provider:       identity.GitHub,
 		// The numeric ID never changes. The login can be renamed, and then
 		// taken by someone else, so it must never identify anyone (spec §4).
 		Subject:      strconv.FormatInt(user.ID, 10),
@@ -273,4 +274,25 @@ func (p *Provider) get(ctx context.Context, token, path string, into any) (int, 
 		return 0, fmt.Errorf("github: %s: reading the answer: %w", path, err)
 	}
 	return http.StatusOK, nil
+}
+
+// verifiedEmails lists the addresses the person verified at GitHub (GET
+// /user/emails, the app's "Email addresses" read permission). Only
+// invitations use them, and only when an admin allows it (spec §4.2), so a
+// refusal or failure leaves none and never stops the sign-in.
+func (p *Provider) verifiedEmails(ctx context.Context, accessToken string) []string {
+	var emails []struct {
+		Email    string `json:"email"`
+		Verified bool   `json:"verified"`
+	}
+	if status, err := p.get(ctx, accessToken, "/user/emails", &emails); err != nil || status != http.StatusOK {
+		return nil
+	}
+	var out []string
+	for _, e := range emails {
+		if e.Verified {
+			out = append(out, e.Email)
+		}
+	}
+	return out
 }

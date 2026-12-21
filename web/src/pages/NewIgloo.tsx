@@ -44,12 +44,16 @@ type Props = {
   editing?: Igloo
   /** The edit was saved; restart names the changed settings that wait for its next start. */
   onSaved?: (igloo: Igloo, restart: string[]) => void
+  /** Made from a project's page (spec §10.1): the igloo joins the project and clones its repositories. */
+  project?: ForProject
 }
+
+type ForProject = { id: string; name: string; repos: { provider: Clone['provider']; full_name: string }[] }
 
 type Edited = { igloo: Igloo; restart: string[] }
 
 /** Making an igloo (spec §6): every control drawn from the person's entitlements, checked as they choose. */
-export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved }: Props) {
+export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, project }: Props) {
   const [loaded, setLoaded] = useState<Loaded>()
   const [failed, setFailed] = useState(false)
   const [created, setCreated] = useState<Igloo>()
@@ -103,6 +107,7 @@ export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved }: P
           loaded={loaded}
           taken={taken}
           editing={editing}
+          project={project}
           onDirty={() => setDirty(true)}
           onCancel={close}
           onCreated={(i) => {
@@ -146,13 +151,14 @@ type SetUpProps = {
   loaded: Loaded
   taken: string[]
   editing?: Igloo
+  project?: ForProject
   onDirty: () => void
   onCancel: () => void
   onCreated: (i: Igloo) => void
   onSaved: (r: Edited) => void
 }
 
-function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }: SetUpProps) {
+function SetUp({ loaded, taken, editing, project, onDirty, onCancel, onCreated, onSaved }: SetUpProps) {
   const { choices, ents, defaults, requestable } = loaded
   const formId = useId()
   const entValues = useMemo(() => Object.fromEntries([...ents].map(([k, e]) => [k, e.value])), [ents])
@@ -177,11 +183,13 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
   )
   const keys = useMemo(() => drawn.flatMap((s) => s.groups.flatMap((g) => g.fields.map((f) => f.def.key))), [drawn])
 
-  const [from, setFrom] = useState<'clone' | 'blank'>('clone')
+  const [from, setFrom] = useState<'clone' | 'blank'>(project && project.repos.length === 0 ? 'blank' : 'clone')
   const [name, setName] = useState(() => suggestName('', taken))
   const [named, setNamed] = useState(false) // the person typed a name: stop suggesting one
   const [description, setDescription] = useState('')
-  const [rows, setRows] = useState<Row[]>([{ id: 0, provider: 'github', repo: '' }])
+  const [rows, setRows] = useState<Row[]>(() =>
+    project?.repos.length ? project.repos.slice(0, maxRepos).map((r, id) => ({ id, provider: r.provider, repo: r.full_name })) : [{ id: 0, provider: 'github', repo: '' }],
+  )
   const [settings, setSettings] = useState<Settings>(defaults)
   // The Languages picker (spec §12.22): each language's default picked first.
   const [langs, setLangs] = useState<Record<string, string>>(() =>
@@ -260,6 +268,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
       name,
       description: description.trim() || undefined,
       template_id: template,
+      project: project?.id,
       repos: cloning ? picked.map(({ id: _, ...clone }) => clone) : undefined,
       settings: chosen(),
       runtimes: chosenRuntimes(langs),
@@ -334,6 +343,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
               </fieldset>
             </Part>
             <Part id={anchor('basics')} title="Basics">
+              {project && <p className="page__hint">For the project {project.name}.</p>}
               <TextField
                 label="Name"
                 value={name}

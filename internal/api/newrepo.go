@@ -1,0 +1,350 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/naming"
+	"github.com/mchrisgm/iglu-code/internal/projects"
+	"github.com/mchrisgm/iglu-code/internal/source"
+)
+
+// repoPlan is a new repository checked against the person's policies and
+// the naming rule, ready to create (spec §10.1).
+type repoPlan struct {
+	loc        projects.Location
+	ruleID     string
+	rule       naming.Rule
+	vars       naming.Vars
+	template   *projects.Template
+	name       string
+	visibility string
+	branch     string
+}
+
+// branchName is a default branch git and both providers take.
+var branchName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$`)
+
+// planRepo checks a new repository before anything is made: the location,
+// rule and template are the person's, the visibility within both the
+// location and projects.allowed_visibility, and the name valid.
+func (s *Server) planRepo(ctx context.Context, userID string, ents map[string]entitlements.Field, b NewProjectRepo, project string, group *openapi_types.UUID) (repoPlan, *refused, error) {
+	var p repoPlan
+	if !entitled[bool](ents, "projects.create_repos") {
+		return p, refusedP(http.StatusForbidden, "forbidden", "Your policies do not let you create repositories."), nil
+	}
+	if !slices.Contains(entitled[[]string](ents, "projects.repo_locations"), b.Location) {
+		return p, invalidField("new_repo.location", "Choose one of your repository locations."), nil
+	}
+	loc, err := s.repoLocations.Get(ctx, b.Location)
+	if ref, ok := projectsRefusal(err); ok && ref.status == http.StatusNotFound || err == nil && !loc.Enabled {
+		return p, invalidField("new_repo.location", "That repository location is not in use."), nil
+	} else if err != nil {
+		return p, nil, err
+	}
+	p.loc = loc
+
+	rules := entitled[[]string](ents, "projects.naming_rules")
+	p.ruleID = deref(b.NamingRule)
+	if p.ruleID == "" && len(rules) > 0 {
+		p.ruleID = rules[0]
+	}
+	if !slices.Contains(rules, p.ruleID) {
+		return p, invalidField("new_repo.naming_rule", "Choose one of your naming rules."), nil
+	}
+	stored, err := s.namingRules.Get(ctx, p.ruleID)
+	if _, ok := namingRefusal(err); ok || err == nil && stored.AppliesTo != "repo" {
+		return p, invalidField("new_repo.naming_rule", "That naming rule is not one for repositories."), nil
+	} else if err != nil {
+		return p, nil, err
+	}
+	p.rule = stored.Rule
+
+	if id := deref(b.Template); id != "" {
+		if !slices.Contains(entitled[[]string](ents, "projects.repo_templates"), id) {
+			return p, invalidField("new_repo.template", "Choose one of your repository templates."), nil
+		}
+		t, err := s.repoTemplates.Get(ctx, id)
+		if ref, ok := projectsRefusal(err); ok && ref.status == http.StatusNotFound || err == nil && !t.Enabled {
+			return p, invalidField("new_repo.template", "That repository template is not in use."), nil
+		} else if err != nil {
+			return p, nil, err
+		}
+		p.template = &t
+	}
+
+	p.visibility = loc.DefaultVisibility
+	if b.Visibility != nil {
+		p.visibility = string(*b.Visibility)
+	}
+	widest := entitled[string](ents, "projects.allowed_visibility")
+	if !slices.Contains(loc.AllowedVisibilities, p.visibility) || p.visibility == "internal" && widest != "internal" {
+		return p, invalidField("new_repo.visibility", "That visibility is not allowed here."), nil
+	}
+	p.branch = loc.DefaultBranch
+	if b.DefaultBranch != nil && *b.DefaultBranch != "" {
+		p.branch = *b.DefaultBranch
+	}
+	if !branchName.MatchString(p.branch) || strings.Contains(p.branch, "..") || strings.HasSuffix(p.branch, "/") || strings.HasSuffix(p.branch, ".lock") {
+		return p, invalidField("new_repo.default_branch", "Use a branch name such as main."), nil
+	}
+
+	vars, groups, err := s.namingRules.Person(ctx, userID)
+	if ref, ok := namingRefusal(err); ok {
+		return p, &ref, nil
+	}
+	if err != nil {
+		return p, nil, err
+	}
+	vars.Now, vars.Seq, vars.Project, vars.Name = time.Now(), 1, project, project
+	if g, ok := pickGroup(groups, group); ok {
+		vars.Group = g.Name
+		if vars.CostCentre == "" {
+			vars.CostCentre = g.CostCentre
+		}
+	}
+	p.vars = vars
+	generated, err := naming.Render(p.rule.Template, vars)
+	if err != nil {
+		return p, invalidField("new_repo.naming_rule", "The rule's template cannot be used."), nil
+	}
+	p.name = generated
+	violations := p.rule.Check(generated, loc.Provider)
+	if edited := deref(b.Name); edited != "" && edited != generated {
+		p.name = edited
+		violations = p.rule.CheckEdited(edited, loc.Provider)
+	}
+	if len(violations) > 0 {
+		return p, invalidField("new_repo.name", violations[0].Message), nil
+	}
+	return p, nil, nil
+}
+
+func invalidField(field, msg string) *refused {
+	r := refusedP(http.StatusUnprocessableEntity, "invalid", msg)
+	r.details = map[string]any{"field": field}
+	return r
+}
+
+// nameTaken is the 409 that sends the person back to the name step.
+func (p repoPlan) nameTaken() *refused {
+	r := refusedP(http.StatusConflict, "name_taken", p.name+" is already taken there. Choose another name.")
+	r.details = map[string]any{"field": "new_repo.name"}
+	if next, err := naming.Suggest(p.rule, p.vars); err == nil {
+		r.details["suggestion"] = next
+	}
+	return r
+}
+
+// generates says the provider makes the repository from the template
+// itself (a GitHub template repository into a GitHub location), so there
+// is no first commit to make.
+func (p repoPlan) generates() bool {
+	return p.template != nil && p.template.Source == "template_repo" && p.loc.Provider == source.GitHub &&
+		strings.Count(p.template.Ref, "/") == 1
+}
+
+// providerRefusal maps a provider failure to what the person sees.
+func providerRefusal(err error) *refused {
+	switch {
+	case errors.Is(err, source.ErrSignIn):
+		return refusedP(http.StatusForbidden, "provider_sign_in", "Sign in with this provider from your profile, then try again.")
+	case errors.Is(err, source.ErrCannotCreate):
+		return refusedP(http.StatusForbidden, "provider_refused", "The provider did not let you create a repository there. Ask its admins for the permission.")
+	}
+	return refusedP(http.StatusBadGateway, "provider_unavailable", "The provider could not be reached. Try again in a minute.")
+}
+
+// createRepo makes the planned repository for a just-made project and
+// records each step. A failure before the repository exists removes the
+// project, so nothing is left half-done; a failure after is recorded on
+// the project with Retry.
+func (s *Server) createRepo(ctx context.Context, userID string, p projects.Project, plan repoPlan) (*refused, error) {
+	if s.source == nil {
+		return refusedP(http.StatusUnprocessableEntity, "invalid", "No source control provider is set up."), s.projects.Delete(ctx, p.ID)
+	}
+	loc := plan.loc
+	nr := source.NewRepo{Org: loc.Org, Project: loc.ADOProject, Name: plan.name, Visibility: plan.visibility}
+	if plan.generates() {
+		nr.Template = plan.template.Ref
+	}
+	taken, err := s.source.Exists(ctx, userID, loc.Provider, loc.Org, loc.ADOProject, plan.name)
+	var repo source.Repo
+	if err == nil && taken {
+		err = source.ErrRepoTaken
+	}
+	if err == nil {
+		repo, err = s.source.CreateRepo(ctx, userID, loc.Provider, nr)
+	}
+	details := map[string]any{"provider": loc.Provider, "location": loc.ID, "name": plan.name, "visibility": plan.visibility}
+	if err != nil {
+		details["error"] = err.Error()
+		s.record(ctx, audit.Event{Action: "project.repo_create", TargetType: "project", TargetID: p.ID, Outcome: audit.Failure, Details: details})
+		if derr := s.projects.Delete(ctx, p.ID); derr != nil {
+			return nil, derr
+		}
+		if errors.Is(err, source.ErrRepoTaken) {
+			return plan.nameTaken(), nil
+		}
+		return providerRefusal(err), nil
+	}
+	details["repo"] = repo.FullName
+	s.record(ctx, audit.Event{Action: "project.repo_create", TargetType: "project", TargetID: p.ID, Outcome: audit.Success, Details: details})
+	if _, err := s.projects.AddRepo(ctx, p.ID, projects.Repo{Provider: repo.Provider, FullName: repo.FullName, WebURL: repo.WebURL,
+		CloneURL: repo.CloneURL, Created: true}, userID); err != nil {
+		return nil, err
+	}
+	st := projects.Setup{LocationID: loc.ID, NamingRuleID: plan.ruleID, Provider: loc.Provider, FullName: repo.FullName,
+		Visibility: plan.visibility, DefaultBranch: plan.branch, RepoStep: projects.StepDone,
+		TeamStep: projects.StepSkipped, CommitStep: projects.StepSkipped}
+	if plan.template != nil {
+		st.TemplateID = plan.template.ID
+		if !plan.generates() {
+			// The first igloo for the project writes the starter (spec
+			// §10.1 initial content), which needs git_push.
+			st.CommitStep = projects.StepPending
+		}
+	}
+	if loc.Provider == source.GitHub && loc.GitHubTeam != "" {
+		st.TeamStep = s.addTeam(ctx, userID, p.ID, loc, repo.Name, &st.Problem)
+	}
+	return nil, s.projects.SaveSetup(ctx, p.ID, st)
+}
+
+// addTeam gives the location's team the repository, audits it, and
+// returns the step's state, noting a failure in problem.
+func (s *Server) addTeam(ctx context.Context, userID, projectID string, loc projects.Location, repo string, problem *string) string {
+	err := s.source.AddTeam(ctx, userID, loc.Org, loc.GitHubTeam, repo)
+	details := map[string]any{"team": loc.GitHubTeam, "repo": loc.Org + "/" + repo}
+	if err != nil {
+		details["error"] = err.Error()
+		s.record(ctx, audit.Event{Action: "project.team_add", TargetType: "project", TargetID: projectID, Outcome: audit.Failure, Details: details})
+		*problem = "Repository created; the team " + loc.GitHubTeam + " could not be added."
+		return projects.StepFailed
+	}
+	s.record(ctx, audit.Event{Action: "project.team_add", TargetType: "project", TargetID: projectID, Outcome: audit.Success, Details: details})
+	return projects.StepDone
+}
+
+// RetryProjectSetup runs a project's failed setup steps again.
+func (s *Server) RetryProjectSetup(ctx context.Context, request RetryProjectSetupRequestObject) (RetryProjectSetupResponseObject, error) {
+	if _, ok := currentSession(ctx); !ok {
+		return RetryProjectSetup401JSONResponse{unauthenticated}, nil
+	}
+	p, session, acc, manager, ref, err := s.managedProject(ctx, request.Project.String())
+	if ref != nil {
+		return ref, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	st, ok, err := s.projects.Setup(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	if ok && st.TeamStep != projects.StepFailed && st.CommitStep == projects.StepFailed {
+		return s.retryInitialCommit(ctx, p, session, acc, manager)
+	}
+	if !ok || st.TeamStep != projects.StepFailed {
+		return projectRefused(http.StatusConflict, "nothing_to_retry", "No step of this project's setup failed."), nil
+	}
+	loc, err := s.repoLocations.Get(ctx, st.LocationID)
+	if err != nil {
+		return projectRefused(http.StatusConflict, "nothing_to_retry", "The repository location is gone, so the step cannot run again."), nil
+	}
+	st.Problem = ""
+	name := st.FullName[strings.LastIndex(st.FullName, "/")+1:]
+	st.TeamStep = s.addTeam(ctx, session.UserID, p.ID, loc, name, &st.Problem)
+	if err := s.projects.SetSteps(ctx, p.ID, st); err != nil {
+		return nil, err
+	}
+	out, err := s.projectDetail(ctx, p, session, acc, manager)
+	return RetryProjectSetup200JSONResponse(out), err
+}
+
+// retryInitialCommit runs the initial commit again in one of the person's
+// running igloos of the project, where it is made (spec §10.1).
+func (s *Server) retryInitialCommit(ctx context.Context, p projects.Project, session identity.Session, acc projects.Access, manager bool) (RetryProjectSetupResponseObject, error) {
+	igs, err := s.projects.Igloos(ctx, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(igs, func(ig projects.Igloo) bool { return ig.OwnerID == session.UserID && ig.Status == "running" })
+	if i < 0 || s.igloos == nil {
+		return projectRefused(http.StatusConflict, "needs_igloo", "Start an igloo for this project: the initial commit is made in it."), nil
+	}
+	var refusal *igloos.Refusal
+	if err := s.igloos.InitStarter(ctx, igs[i].ID); errors.As(err, &refusal) {
+		return projectRefused(http.StatusConflict, refusal.Code, refusal.Message), nil
+	} else if err != nil {
+		return nil, err
+	}
+	out, err := s.projectDetail(ctx, p, session, acc, manager)
+	return RetryProjectSetup200JSONResponse(out), err
+}
+
+func setupRow(st projects.Setup) map[string]any {
+	row := map[string]any{"location": st.LocationID, "provider": st.Provider, "full_name": st.FullName,
+		"visibility": st.Visibility, "default_branch": st.DefaultBranch, "repo_step": st.RepoStep,
+		"team_step": st.TeamStep, "commit_step": st.CommitStep, "problem": st.Problem, "updated_at": st.UpdatedAt}
+	if st.TemplateID != "" {
+		row["template"] = st.TemplateID
+	}
+	return row
+}
+
+func (r refused) VisitRetryProjectSetupResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// GetProjectChoices lists what the person may choose when making a
+// project, from their policies, in policy order (spec §10.1).
+func (s *Server) GetProjectChoices(ctx context.Context, _ GetProjectChoicesRequestObject) (GetProjectChoicesResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return GetProjectChoices401JSONResponse{unauthenticated}, nil
+	}
+	ents, err := s.entitlements.For(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	out := GetProjectChoices200JSONResponse{Enabled: entitled[bool](ents, "projects.enabled"),
+		CreateRepos: entitled[bool](ents, "projects.create_repos"), Collaborators: entitled[bool](ents, "projects.collaborators"),
+		GitPush: entitled[bool](ents, "source.git_push"), AllowedVisibility: GetProjectChoices200JSONResponseBodyAllowedVisibility(entitled[string](ents, "projects.allowed_visibility")),
+		Locations: []RepoLocation{}, NamingRules: []NamingRule{}, Templates: []RepoTemplate{}, Groups: []NamedRef{}}
+	if out.AllowedVisibility == "" {
+		out.AllowedVisibility = "private"
+	}
+	for _, id := range entitled[[]string](ents, "projects.repo_locations") {
+		if l, err := s.repoLocations.Get(ctx, id); err == nil && l.Enabled {
+			out.Locations = append(out.Locations, repoLocationRow(l))
+		}
+	}
+	for _, id := range entitled[[]string](ents, "projects.naming_rules") {
+		if r, err := s.namingRules.Get(ctx, id); err == nil && r.AppliesTo == "repo" {
+			out.NamingRules = append(out.NamingRules, namingRuleRow(r))
+		}
+	}
+	for _, id := range entitled[[]string](ents, "projects.repo_templates") {
+		if t, err := s.repoTemplates.Get(ctx, id); err == nil && t.Enabled {
+			out.Templates = append(out.Templates, repoTemplateRow(t))
+		}
+	}
+	_, groups, err := s.namingRules.Person(ctx, session.UserID)
+	if _, ok := namingRefusal(err); !ok && err != nil {
+		return nil, err
+	}
+	for _, g := range groups {
+		out.Groups = append(out.Groups, NamedRef{Id: mustUUID(g.ID), Name: g.Name})
+	}
+	return out, nil
+}

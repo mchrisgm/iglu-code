@@ -221,6 +221,9 @@ type ServerInterface interface {
 	// GetRuntimeArtifact An igloo's agent downloads a runtime artifact from the runtime store.
 	// (GET /internal/runtimes/{sha256})
 	GetRuntimeArtifact(w http.ResponseWriter, r *http.Request, sha256 string)
+	// GetStarter An igloo's agent downloads the starter its project's new repository waits for.
+	// (GET /internal/starter)
+	GetStarter(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -322,6 +325,20 @@ func (siw *ServerInterfaceWrapper) GetRuntimeArtifact(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetRuntimeArtifact(w, r, sha256)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetStarter operation middleware
+func (siw *ServerInterfaceWrapper) GetStarter(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStarter(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -455,6 +472,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/git-credential", wrapper.GitCredential)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/data-credential", wrapper.IssueDataCredential)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/internal/runtimes/{sha256}", wrapper.GetRuntimeArtifact)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/internal/starter", wrapper.GetStarter)
 
 	return m
 }
@@ -758,6 +776,61 @@ func (response GetRuntimeArtifact429JSONResponse) VisitGetRuntimeArtifactRespons
 	return err
 }
 
+type GetStarterRequestObject struct {
+}
+
+type GetStarterResponseObject interface {
+	VisitGetStarterResponse(w http.ResponseWriter) error
+}
+
+type GetStarter200ApplicationgzipResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetStarter200ApplicationgzipResponse) VisitGetStarterResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/gzip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetStarter403JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetStarter403JSONResponse) VisitGetStarterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetStarter404JSONResponse Error
+
+func (response GetStarter404JSONResponse) VisitGetStarterResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// IssueDataCredential The data broker hands an igloo the credential of an attached source.
@@ -772,6 +845,9 @@ type StrictServerInterface interface {
 	// GetRuntimeArtifact An igloo's agent downloads a runtime artifact from the runtime store.
 	// (GET /internal/runtimes/{sha256})
 	GetRuntimeArtifact(ctx context.Context, request GetRuntimeArtifactRequestObject) (GetRuntimeArtifactResponseObject, error)
+	// GetStarter An igloo's agent downloads the starter its project's new repository waits for.
+	// (GET /internal/starter)
+	GetStarter(ctx context.Context, request GetStarterRequestObject) (GetStarterResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -930,6 +1006,30 @@ func (sh *strictHandler) GetRuntimeArtifact(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetRuntimeArtifactResponseObject); ok {
 		if err := validResponse.VisitGetRuntimeArtifactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetStarter operation middleware
+func (sh *strictHandler) GetStarter(w http.ResponseWriter, r *http.Request) {
+	var request GetStarterRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetStarter(ctx, request.(GetStarterRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetStarter")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetStarterResponseObject); ok {
+		if err := validResponse.VisitGetStarterResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

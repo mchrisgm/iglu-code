@@ -214,6 +214,7 @@ const (
 	AccessReviewItemSubjectTypeGrant           AccessReviewItemSubjectType = "grant"
 	AccessReviewItemSubjectTypeMembership      AccessReviewItemSubjectType = "membership"
 	AccessReviewItemSubjectTypeOverride        AccessReviewItemSubjectType = "override"
+	AccessReviewItemSubjectTypePendingMember   AccessReviewItemSubjectType = "pending_member"
 	AccessReviewItemSubjectTypeRoleAssignment  AccessReviewItemSubjectType = "role_assignment"
 )
 
@@ -229,6 +230,8 @@ func (e AccessReviewItemSubjectType) Valid() bool {
 	case AccessReviewItemSubjectTypeMembership:
 		return true
 	case AccessReviewItemSubjectTypeOverride:
+		return true
+	case AccessReviewItemSubjectTypePendingMember:
 		return true
 	case AccessReviewItemSubjectTypeRoleAssignment:
 		return true
@@ -776,19 +779,19 @@ func (e DataConditionsMaxFileDownload) Valid() bool {
 
 // Defines values for DataConditionsMaxSiteExposure.
 const (
-	Firm      DataConditionsMaxSiteExposure = "firm"
-	IgluUsers DataConditionsMaxSiteExposure = "iglu_users"
-	Private   DataConditionsMaxSiteExposure = "private"
+	DataConditionsMaxSiteExposureFirm      DataConditionsMaxSiteExposure = "firm"
+	DataConditionsMaxSiteExposureIgluUsers DataConditionsMaxSiteExposure = "iglu_users"
+	DataConditionsMaxSiteExposurePrivate   DataConditionsMaxSiteExposure = "private"
 )
 
 // Valid indicates whether the value is a known member of the DataConditionsMaxSiteExposure enum.
 func (e DataConditionsMaxSiteExposure) Valid() bool {
 	switch e {
-	case Firm:
+	case DataConditionsMaxSiteExposureFirm:
 		return true
-	case IgluUsers:
+	case DataConditionsMaxSiteExposureIgluUsers:
 		return true
-	case Private:
+	case DataConditionsMaxSiteExposurePrivate:
 		return true
 	default:
 		return false
@@ -1270,9 +1273,13 @@ const (
 	ExportSelectionKindsEgressSets          ExportSelectionKinds = "egress_sets"
 	ExportSelectionKindsGroups              ExportSelectionKinds = "groups"
 	ExportSelectionKindsIgloos              ExportSelectionKinds = "igloos"
+	ExportSelectionKindsNamingRules         ExportSelectionKinds = "naming_rules"
 	ExportSelectionKindsPackageProfiles     ExportSelectionKinds = "package_profiles"
 	ExportSelectionKindsPackageRegistries   ExportSelectionKinds = "package_registries"
+	ExportSelectionKindsPendingUsers        ExportSelectionKinds = "pending_users"
 	ExportSelectionKindsPolicies            ExportSelectionKinds = "policies"
+	ExportSelectionKindsRepoLocations       ExportSelectionKinds = "repo_locations"
+	ExportSelectionKindsRepoTemplates       ExportSelectionKinds = "repo_templates"
 	ExportSelectionKindsRoleAssignments     ExportSelectionKinds = "role_assignments"
 	ExportSelectionKindsRoles               ExportSelectionKinds = "roles"
 	ExportSelectionKindsSecrets             ExportSelectionKinds = "secrets"
@@ -1298,11 +1305,19 @@ func (e ExportSelectionKinds) Valid() bool {
 		return true
 	case ExportSelectionKindsIgloos:
 		return true
+	case ExportSelectionKindsNamingRules:
+		return true
 	case ExportSelectionKindsPackageProfiles:
 		return true
 	case ExportSelectionKindsPackageRegistries:
 		return true
+	case ExportSelectionKindsPendingUsers:
+		return true
 	case ExportSelectionKindsPolicies:
+		return true
+	case ExportSelectionKindsRepoLocations:
+		return true
+	case ExportSelectionKindsRepoTemplates:
 		return true
 	case ExportSelectionKindsRoleAssignments:
 		return true
@@ -1329,6 +1344,30 @@ func (e ExportSelectionPolicyVersions) Valid() bool {
 	case ExportSelectionPolicyVersionsAll:
 		return true
 	case ExportSelectionPolicyVersionsCurrent:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FirstDayPersona.
+const (
+	FirstDayPersonaAnalyst   FirstDayPersona = "analyst"
+	FirstDayPersonaDeveloper FirstDayPersona = "developer"
+	FirstDayPersonaEmpty     FirstDayPersona = ""
+	FirstDayPersonaOther     FirstDayPersona = "other"
+)
+
+// Valid indicates whether the value is a known member of the FirstDayPersona enum.
+func (e FirstDayPersona) Valid() bool {
+	switch e {
+	case FirstDayPersonaAnalyst:
+		return true
+	case FirstDayPersonaDeveloper:
+		return true
+	case FirstDayPersonaEmpty:
+		return true
+	case FirstDayPersonaOther:
 		return true
 	default:
 		return false
@@ -1401,6 +1440,30 @@ func (e GroupImportRowStatus) Valid() bool {
 	case GroupImportRowStatusNotFound:
 		return true
 	case GroupImportRowStatusOk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GroupOnboardingDefaultPersona.
+const (
+	GroupOnboardingDefaultPersonaAnalyst   GroupOnboardingDefaultPersona = "analyst"
+	GroupOnboardingDefaultPersonaDeveloper GroupOnboardingDefaultPersona = "developer"
+	GroupOnboardingDefaultPersonaEmpty     GroupOnboardingDefaultPersona = ""
+	GroupOnboardingDefaultPersonaOther     GroupOnboardingDefaultPersona = "other"
+)
+
+// Valid indicates whether the value is a known member of the GroupOnboardingDefaultPersona enum.
+func (e GroupOnboardingDefaultPersona) Valid() bool {
+	switch e {
+	case GroupOnboardingDefaultPersonaAnalyst:
+		return true
+	case GroupOnboardingDefaultPersonaDeveloper:
+		return true
+	case GroupOnboardingDefaultPersonaEmpty:
+		return true
+	case GroupOnboardingDefaultPersonaOther:
 		return true
 	default:
 		return false
@@ -1833,6 +1896,282 @@ func (e LiveWorkerState) Valid() bool {
 	}
 }
 
+// Defines values for NamePreviewRequestProvider.
+const (
+	NamePreviewRequestProviderAzureDevops NamePreviewRequestProvider = "azure_devops"
+	NamePreviewRequestProviderGithub      NamePreviewRequestProvider = "github"
+)
+
+// Valid indicates whether the value is a known member of the NamePreviewRequestProvider enum.
+func (e NamePreviewRequestProvider) Valid() bool {
+	switch e {
+	case NamePreviewRequestProviderAzureDevops:
+		return true
+	case NamePreviewRequestProviderGithub:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NameViolationCode.
+const (
+	NameViolationCodeCase     NameViolationCode = "case"
+	NameViolationCodeLocked   NameViolationCode = "locked"
+	NameViolationCodePattern  NameViolationCode = "pattern"
+	NameViolationCodePrefix   NameViolationCode = "prefix"
+	NameViolationCodeProvider NameViolationCode = "provider"
+	NameViolationCodeReserved NameViolationCode = "reserved"
+	NameViolationCodeTooLong  NameViolationCode = "too_long"
+	NameViolationCodeTooShort NameViolationCode = "too_short"
+)
+
+// Valid indicates whether the value is a known member of the NameViolationCode enum.
+func (e NameViolationCode) Valid() bool {
+	switch e {
+	case NameViolationCodeCase:
+		return true
+	case NameViolationCodeLocked:
+		return true
+	case NameViolationCodePattern:
+		return true
+	case NameViolationCodePrefix:
+		return true
+	case NameViolationCodeProvider:
+		return true
+	case NameViolationCodeReserved:
+		return true
+	case NameViolationCodeTooLong:
+		return true
+	case NameViolationCodeTooShort:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleAppliesTo.
+const (
+	NamingRuleAppliesToIgloo   NamingRuleAppliesTo = "igloo"
+	NamingRuleAppliesToProject NamingRuleAppliesTo = "project"
+	NamingRuleAppliesToRepo    NamingRuleAppliesTo = "repo"
+	NamingRuleAppliesToSite    NamingRuleAppliesTo = "site"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleAppliesTo enum.
+func (e NamingRuleAppliesTo) Valid() bool {
+	switch e {
+	case NamingRuleAppliesToIgloo:
+		return true
+	case NamingRuleAppliesToProject:
+		return true
+	case NamingRuleAppliesToRepo:
+		return true
+	case NamingRuleAppliesToSite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleCase.
+const (
+	NamingRuleCaseAny   NamingRuleCase = "any"
+	NamingRuleCaseLower NamingRuleCase = "lower"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleCase enum.
+func (e NamingRuleCase) Valid() bool {
+	switch e {
+	case NamingRuleCaseAny:
+		return true
+	case NamingRuleCaseLower:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleSeparator.
+const (
+	NamingRuleSeparatorDot        NamingRuleSeparator = "."
+	NamingRuleSeparatorEmpty      NamingRuleSeparator = ""
+	NamingRuleSeparatorMinus      NamingRuleSeparator = "-"
+	NamingRuleSeparatorUnderscore NamingRuleSeparator = "_"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleSeparator enum.
+func (e NamingRuleSeparator) Valid() bool {
+	switch e {
+	case NamingRuleSeparatorDot:
+		return true
+	case NamingRuleSeparatorEmpty:
+		return true
+	case NamingRuleSeparatorMinus:
+		return true
+	case NamingRuleSeparatorUnderscore:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleUniqueness.
+const (
+	NamingRuleUniquenessGlobal      NamingRuleUniqueness = "global"
+	NamingRuleUniquenessProviderOrg NamingRuleUniqueness = "provider_org"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleUniqueness enum.
+func (e NamingRuleUniqueness) Valid() bool {
+	switch e {
+	case NamingRuleUniquenessGlobal:
+		return true
+	case NamingRuleUniquenessProviderOrg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleUserEditable.
+const (
+	NamingRuleUserEditableEditableWithinRules NamingRuleUserEditable = "editable_within_rules"
+	NamingRuleUserEditableLocked              NamingRuleUserEditable = "locked"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleUserEditable enum.
+func (e NamingRuleUserEditable) Valid() bool {
+	switch e {
+	case NamingRuleUserEditableEditableWithinRules:
+		return true
+	case NamingRuleUserEditableLocked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleDraftAppliesTo.
+const (
+	NamingRuleDraftAppliesToIgloo   NamingRuleDraftAppliesTo = "igloo"
+	NamingRuleDraftAppliesToProject NamingRuleDraftAppliesTo = "project"
+	NamingRuleDraftAppliesToRepo    NamingRuleDraftAppliesTo = "repo"
+	NamingRuleDraftAppliesToSite    NamingRuleDraftAppliesTo = "site"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleDraftAppliesTo enum.
+func (e NamingRuleDraftAppliesTo) Valid() bool {
+	switch e {
+	case NamingRuleDraftAppliesToIgloo:
+		return true
+	case NamingRuleDraftAppliesToProject:
+		return true
+	case NamingRuleDraftAppliesToRepo:
+		return true
+	case NamingRuleDraftAppliesToSite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleDraftCase.
+const (
+	NamingRuleDraftCaseAny   NamingRuleDraftCase = "any"
+	NamingRuleDraftCaseLower NamingRuleDraftCase = "lower"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleDraftCase enum.
+func (e NamingRuleDraftCase) Valid() bool {
+	switch e {
+	case NamingRuleDraftCaseAny:
+		return true
+	case NamingRuleDraftCaseLower:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleDraftSeparator.
+const (
+	NamingRuleDraftSeparatorDot        NamingRuleDraftSeparator = "."
+	NamingRuleDraftSeparatorEmpty      NamingRuleDraftSeparator = ""
+	NamingRuleDraftSeparatorMinus      NamingRuleDraftSeparator = "-"
+	NamingRuleDraftSeparatorUnderscore NamingRuleDraftSeparator = "_"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleDraftSeparator enum.
+func (e NamingRuleDraftSeparator) Valid() bool {
+	switch e {
+	case NamingRuleDraftSeparatorDot:
+		return true
+	case NamingRuleDraftSeparatorEmpty:
+		return true
+	case NamingRuleDraftSeparatorMinus:
+		return true
+	case NamingRuleDraftSeparatorUnderscore:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleDraftUniqueness.
+const (
+	NamingRuleDraftUniquenessGlobal      NamingRuleDraftUniqueness = "global"
+	NamingRuleDraftUniquenessProviderOrg NamingRuleDraftUniqueness = "provider_org"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleDraftUniqueness enum.
+func (e NamingRuleDraftUniqueness) Valid() bool {
+	switch e {
+	case NamingRuleDraftUniquenessGlobal:
+		return true
+	case NamingRuleDraftUniquenessProviderOrg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleDraftUserEditable.
+const (
+	NamingRuleDraftUserEditableEditableWithinRules NamingRuleDraftUserEditable = "editable_within_rules"
+	NamingRuleDraftUserEditableLocked              NamingRuleDraftUserEditable = "locked"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleDraftUserEditable enum.
+func (e NamingRuleDraftUserEditable) Valid() bool {
+	switch e {
+	case NamingRuleDraftUserEditableEditableWithinRules:
+		return true
+	case NamingRuleDraftUserEditableLocked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NewProjectRepoVisibility.
+const (
+	NewProjectRepoVisibilityInternal NewProjectRepoVisibility = "internal"
+	NewProjectRepoVisibilityPrivate  NewProjectRepoVisibility = "private"
+)
+
+// Valid indicates whether the value is a known member of the NewProjectRepoVisibility enum.
+func (e NewProjectRepoVisibility) Valid() bool {
+	switch e {
+	case NewProjectRepoVisibilityInternal:
+		return true
+	case NewProjectRepoVisibilityPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotificationSeverity.
 const (
 	Critical NotificationSeverity = "critical"
@@ -1992,6 +2331,93 @@ func (e PackageRegistryAuth) Valid() bool {
 	}
 }
 
+// Defines values for PendingImportRowStatus.
+const (
+	PendingImportRowStatusError PendingImportRowStatus = "error"
+	PendingImportRowStatusOk    PendingImportRowStatus = "ok"
+)
+
+// Valid indicates whether the value is a known member of the PendingImportRowStatus enum.
+func (e PendingImportRowStatus) Valid() bool {
+	switch e {
+	case PendingImportRowStatusError:
+		return true
+	case PendingImportRowStatusOk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PendingUserLookup.
+const (
+	PendingUserLookupEmpty    PendingUserLookup = ""
+	PendingUserLookupFailed   PendingUserLookup = "failed"
+	PendingUserLookupFound    PendingUserLookup = "found"
+	PendingUserLookupNotFound PendingUserLookup = "not_found"
+)
+
+// Valid indicates whether the value is a known member of the PendingUserLookup enum.
+func (e PendingUserLookup) Valid() bool {
+	switch e {
+	case PendingUserLookupEmpty:
+		return true
+	case PendingUserLookupFailed:
+		return true
+	case PendingUserLookupFound:
+		return true
+	case PendingUserLookupNotFound:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PendingUserStatus.
+const (
+	PendingUserStatusClaimed PendingUserStatus = "claimed"
+	PendingUserStatusExpired PendingUserStatus = "expired"
+	PendingUserStatusPending PendingUserStatus = "pending"
+	PendingUserStatusRevoked PendingUserStatus = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the PendingUserStatus enum.
+func (e PendingUserStatus) Valid() bool {
+	switch e {
+	case PendingUserStatusClaimed:
+		return true
+	case PendingUserStatusExpired:
+		return true
+	case PendingUserStatusPending:
+		return true
+	case PendingUserStatusRevoked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PendingUserDraftPersona.
+const (
+	PendingUserDraftPersonaAnalyst   PendingUserDraftPersona = "analyst"
+	PendingUserDraftPersonaDeveloper PendingUserDraftPersona = "developer"
+	PendingUserDraftPersonaOther     PendingUserDraftPersona = "other"
+)
+
+// Valid indicates whether the value is a known member of the PendingUserDraftPersona enum.
+func (e PendingUserDraftPersona) Valid() bool {
+	switch e {
+	case PendingUserDraftPersonaAnalyst:
+		return true
+	case PendingUserDraftPersonaDeveloper:
+		return true
+	case PendingUserDraftPersonaOther:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PersonalSecretDelivery.
 const (
 	PersonalSecretEnv  PersonalSecretDelivery = "env"
@@ -2022,6 +2448,24 @@ func (e PolicyKind) Valid() bool {
 	case PolicyKindGrant:
 		return true
 	case PolicyKindRestrict:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ProjectSetupVisibility.
+const (
+	ProjectSetupVisibilityInternal ProjectSetupVisibility = "internal"
+	ProjectSetupVisibilityPrivate  ProjectSetupVisibility = "private"
+)
+
+// Valid indicates whether the value is a known member of the ProjectSetupVisibility enum.
+func (e ProjectSetupVisibility) Valid() bool {
+	switch e {
+	case ProjectSetupVisibilityInternal:
+		return true
+	case ProjectSetupVisibilityPrivate:
 		return true
 	default:
 		return false
@@ -2076,6 +2520,156 @@ func (e ReadinessStatus) Valid() bool {
 	case ReadinessStatusFailing:
 		return true
 	case ReadinessStatusOk:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoLocationAllowedVisibilities.
+const (
+	RepoLocationAllowedVisibilitiesInternal RepoLocationAllowedVisibilities = "internal"
+	RepoLocationAllowedVisibilitiesPrivate  RepoLocationAllowedVisibilities = "private"
+)
+
+// Valid indicates whether the value is a known member of the RepoLocationAllowedVisibilities enum.
+func (e RepoLocationAllowedVisibilities) Valid() bool {
+	switch e {
+	case RepoLocationAllowedVisibilitiesInternal:
+		return true
+	case RepoLocationAllowedVisibilitiesPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoLocationDefaultVisibility.
+const (
+	RepoLocationDefaultVisibilityInternal RepoLocationDefaultVisibility = "internal"
+	RepoLocationDefaultVisibilityPrivate  RepoLocationDefaultVisibility = "private"
+)
+
+// Valid indicates whether the value is a known member of the RepoLocationDefaultVisibility enum.
+func (e RepoLocationDefaultVisibility) Valid() bool {
+	switch e {
+	case RepoLocationDefaultVisibilityInternal:
+		return true
+	case RepoLocationDefaultVisibilityPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoLocationProvider.
+const (
+	RepoLocationProviderAzureDevops RepoLocationProvider = "azure_devops"
+	RepoLocationProviderGithub      RepoLocationProvider = "github"
+)
+
+// Valid indicates whether the value is a known member of the RepoLocationProvider enum.
+func (e RepoLocationProvider) Valid() bool {
+	switch e {
+	case RepoLocationProviderAzureDevops:
+		return true
+	case RepoLocationProviderGithub:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoLocationDraftAllowedVisibilities.
+const (
+	RepoLocationDraftAllowedVisibilitiesInternal RepoLocationDraftAllowedVisibilities = "internal"
+	RepoLocationDraftAllowedVisibilitiesPrivate  RepoLocationDraftAllowedVisibilities = "private"
+)
+
+// Valid indicates whether the value is a known member of the RepoLocationDraftAllowedVisibilities enum.
+func (e RepoLocationDraftAllowedVisibilities) Valid() bool {
+	switch e {
+	case RepoLocationDraftAllowedVisibilitiesInternal:
+		return true
+	case RepoLocationDraftAllowedVisibilitiesPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoLocationDraftDefaultVisibility.
+const (
+	RepoLocationDraftDefaultVisibilityInternal RepoLocationDraftDefaultVisibility = "internal"
+	RepoLocationDraftDefaultVisibilityPrivate  RepoLocationDraftDefaultVisibility = "private"
+)
+
+// Valid indicates whether the value is a known member of the RepoLocationDraftDefaultVisibility enum.
+func (e RepoLocationDraftDefaultVisibility) Valid() bool {
+	switch e {
+	case RepoLocationDraftDefaultVisibilityInternal:
+		return true
+	case RepoLocationDraftDefaultVisibilityPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoLocationDraftProvider.
+const (
+	RepoLocationDraftProviderAzureDevops RepoLocationDraftProvider = "azure_devops"
+	RepoLocationDraftProviderGithub      RepoLocationDraftProvider = "github"
+)
+
+// Valid indicates whether the value is a known member of the RepoLocationDraftProvider enum.
+func (e RepoLocationDraftProvider) Valid() bool {
+	switch e {
+	case RepoLocationDraftProviderAzureDevops:
+		return true
+	case RepoLocationDraftProviderGithub:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoTemplateSource.
+const (
+	RepoTemplateSourceBuiltin      RepoTemplateSource = "builtin"
+	RepoTemplateSourceTemplateRepo RepoTemplateSource = "template_repo"
+	RepoTemplateSourceUpload       RepoTemplateSource = "upload"
+)
+
+// Valid indicates whether the value is a known member of the RepoTemplateSource enum.
+func (e RepoTemplateSource) Valid() bool {
+	switch e {
+	case RepoTemplateSourceBuiltin:
+		return true
+	case RepoTemplateSourceTemplateRepo:
+		return true
+	case RepoTemplateSourceUpload:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoTemplateDraftSource.
+const (
+	RepoTemplateDraftSourceBuiltin      RepoTemplateDraftSource = "builtin"
+	RepoTemplateDraftSourceTemplateRepo RepoTemplateDraftSource = "template_repo"
+	RepoTemplateDraftSourceUpload       RepoTemplateDraftSource = "upload"
+)
+
+// Valid indicates whether the value is a known member of the RepoTemplateDraftSource enum.
+func (e RepoTemplateDraftSource) Valid() bool {
+	switch e {
+	case RepoTemplateDraftSourceBuiltin:
+		return true
+	case RepoTemplateDraftSourceTemplateRepo:
+		return true
+	case RepoTemplateDraftSourceUpload:
 		return true
 	default:
 		return false
@@ -2168,25 +2762,25 @@ func (e RuntimeVersionKind) Valid() bool {
 
 // Defines values for SavePointKind.
 const (
-	Auto     SavePointKind = "auto"
-	Base     SavePointKind = "base"
-	Forensic SavePointKind = "forensic"
-	Other    SavePointKind = "other"
-	Save     SavePointKind = "save"
+	SavePointKindAuto     SavePointKind = "auto"
+	SavePointKindBase     SavePointKind = "base"
+	SavePointKindForensic SavePointKind = "forensic"
+	SavePointKindOther    SavePointKind = "other"
+	SavePointKindSave     SavePointKind = "save"
 )
 
 // Valid indicates whether the value is a known member of the SavePointKind enum.
 func (e SavePointKind) Valid() bool {
 	switch e {
-	case Auto:
+	case SavePointKindAuto:
 		return true
-	case Base:
+	case SavePointKindBase:
 		return true
-	case Forensic:
+	case SavePointKindForensic:
 		return true
-	case Other:
+	case SavePointKindOther:
 		return true
-	case Save:
+	case SavePointKindSave:
 		return true
 	default:
 		return false
@@ -2421,6 +3015,30 @@ func (e SettingViolationCode) Valid() bool {
 	case NotEntitled:
 		return true
 	case Unknown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetupStep.
+const (
+	SetupStepDone    SetupStep = "done"
+	SetupStepFailed  SetupStep = "failed"
+	SetupStepPending SetupStep = "pending"
+	SetupStepSkipped SetupStep = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the SetupStep enum.
+func (e SetupStep) Valid() bool {
+	switch e {
+	case SetupStepDone:
+		return true
+	case SetupStepFailed:
+		return true
+	case SetupStepPending:
+		return true
+	case SetupStepSkipped:
 		return true
 	default:
 		return false
@@ -2816,10 +3434,13 @@ const (
 	VersionedKindDataSource         VersionedKind = "data_source"
 	VersionedKindEgressSet          VersionedKind = "egress_set"
 	VersionedKindGroup              VersionedKind = "group"
+	VersionedKindNamingRule         VersionedKind = "naming_rule"
 	VersionedKindOverride           VersionedKind = "override"
 	VersionedKindPackageProfile     VersionedKind = "package_profile"
 	VersionedKindPackageRegistry    VersionedKind = "package_registry"
 	VersionedKindPolicy             VersionedKind = "policy"
+	VersionedKindRepoLocation       VersionedKind = "repo_location"
+	VersionedKindRepoTemplate       VersionedKind = "repo_template"
 	VersionedKindRole               VersionedKind = "role"
 	VersionedKindSecret             VersionedKind = "secret"
 	VersionedKindSetting            VersionedKind = "setting"
@@ -2840,6 +3461,8 @@ func (e VersionedKind) Valid() bool {
 		return true
 	case VersionedKindGroup:
 		return true
+	case VersionedKindNamingRule:
+		return true
 	case VersionedKindOverride:
 		return true
 	case VersionedKindPackageProfile:
@@ -2847,6 +3470,10 @@ func (e VersionedKind) Valid() bool {
 	case VersionedKindPackageRegistry:
 		return true
 	case VersionedKindPolicy:
+		return true
+	case VersionedKindRepoLocation:
+		return true
+	case VersionedKindRepoTemplate:
 		return true
 	case VersionedKindRole:
 		return true
@@ -3287,10 +3914,13 @@ const (
 	ListObjectVersionsParamsKindDataSource         ListObjectVersionsParamsKind = "data_source"
 	ListObjectVersionsParamsKindEgressSet          ListObjectVersionsParamsKind = "egress_set"
 	ListObjectVersionsParamsKindGroup              ListObjectVersionsParamsKind = "group"
+	ListObjectVersionsParamsKindNamingRule         ListObjectVersionsParamsKind = "naming_rule"
 	ListObjectVersionsParamsKindOverride           ListObjectVersionsParamsKind = "override"
 	ListObjectVersionsParamsKindPackageProfile     ListObjectVersionsParamsKind = "package_profile"
 	ListObjectVersionsParamsKindPackageRegistry    ListObjectVersionsParamsKind = "package_registry"
 	ListObjectVersionsParamsKindPolicy             ListObjectVersionsParamsKind = "policy"
+	ListObjectVersionsParamsKindRepoLocation       ListObjectVersionsParamsKind = "repo_location"
+	ListObjectVersionsParamsKindRepoTemplate       ListObjectVersionsParamsKind = "repo_template"
 	ListObjectVersionsParamsKindRole               ListObjectVersionsParamsKind = "role"
 	ListObjectVersionsParamsKindSecret             ListObjectVersionsParamsKind = "secret"
 	ListObjectVersionsParamsKindSetting            ListObjectVersionsParamsKind = "setting"
@@ -3311,6 +3941,8 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 		return true
 	case ListObjectVersionsParamsKindGroup:
 		return true
+	case ListObjectVersionsParamsKindNamingRule:
+		return true
 	case ListObjectVersionsParamsKindOverride:
 		return true
 	case ListObjectVersionsParamsKindPackageProfile:
@@ -3318,6 +3950,10 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 	case ListObjectVersionsParamsKindPackageRegistry:
 		return true
 	case ListObjectVersionsParamsKindPolicy:
+		return true
+	case ListObjectVersionsParamsKindRepoLocation:
+		return true
+	case ListObjectVersionsParamsKindRepoTemplate:
 		return true
 	case ListObjectVersionsParamsKindRole:
 		return true
@@ -3338,10 +3974,13 @@ const (
 	GetObjectVersionParamsKindDataSource         GetObjectVersionParamsKind = "data_source"
 	GetObjectVersionParamsKindEgressSet          GetObjectVersionParamsKind = "egress_set"
 	GetObjectVersionParamsKindGroup              GetObjectVersionParamsKind = "group"
+	GetObjectVersionParamsKindNamingRule         GetObjectVersionParamsKind = "naming_rule"
 	GetObjectVersionParamsKindOverride           GetObjectVersionParamsKind = "override"
 	GetObjectVersionParamsKindPackageProfile     GetObjectVersionParamsKind = "package_profile"
 	GetObjectVersionParamsKindPackageRegistry    GetObjectVersionParamsKind = "package_registry"
 	GetObjectVersionParamsKindPolicy             GetObjectVersionParamsKind = "policy"
+	GetObjectVersionParamsKindRepoLocation       GetObjectVersionParamsKind = "repo_location"
+	GetObjectVersionParamsKindRepoTemplate       GetObjectVersionParamsKind = "repo_template"
 	GetObjectVersionParamsKindRole               GetObjectVersionParamsKind = "role"
 	GetObjectVersionParamsKindSecret             GetObjectVersionParamsKind = "secret"
 	GetObjectVersionParamsKindSetting            GetObjectVersionParamsKind = "setting"
@@ -3362,6 +4001,8 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 		return true
 	case GetObjectVersionParamsKindGroup:
 		return true
+	case GetObjectVersionParamsKindNamingRule:
+		return true
 	case GetObjectVersionParamsKindOverride:
 		return true
 	case GetObjectVersionParamsKindPackageProfile:
@@ -3369,6 +4010,10 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 	case GetObjectVersionParamsKindPackageRegistry:
 		return true
 	case GetObjectVersionParamsKindPolicy:
+		return true
+	case GetObjectVersionParamsKindRepoLocation:
+		return true
+	case GetObjectVersionParamsKindRepoTemplate:
 		return true
 	case GetObjectVersionParamsKindRole:
 		return true
@@ -3389,10 +4034,13 @@ const (
 	RollBackObjectVersionParamsKindDataSource         RollBackObjectVersionParamsKind = "data_source"
 	RollBackObjectVersionParamsKindEgressSet          RollBackObjectVersionParamsKind = "egress_set"
 	RollBackObjectVersionParamsKindGroup              RollBackObjectVersionParamsKind = "group"
+	RollBackObjectVersionParamsKindNamingRule         RollBackObjectVersionParamsKind = "naming_rule"
 	RollBackObjectVersionParamsKindOverride           RollBackObjectVersionParamsKind = "override"
 	RollBackObjectVersionParamsKindPackageProfile     RollBackObjectVersionParamsKind = "package_profile"
 	RollBackObjectVersionParamsKindPackageRegistry    RollBackObjectVersionParamsKind = "package_registry"
 	RollBackObjectVersionParamsKindPolicy             RollBackObjectVersionParamsKind = "policy"
+	RollBackObjectVersionParamsKindRepoLocation       RollBackObjectVersionParamsKind = "repo_location"
+	RollBackObjectVersionParamsKindRepoTemplate       RollBackObjectVersionParamsKind = "repo_template"
 	RollBackObjectVersionParamsKindRole               RollBackObjectVersionParamsKind = "role"
 	RollBackObjectVersionParamsKindSecret             RollBackObjectVersionParamsKind = "secret"
 	RollBackObjectVersionParamsKindSetting            RollBackObjectVersionParamsKind = "setting"
@@ -3413,6 +4061,8 @@ func (e RollBackObjectVersionParamsKind) Valid() bool {
 		return true
 	case RollBackObjectVersionParamsKindGroup:
 		return true
+	case RollBackObjectVersionParamsKindNamingRule:
+		return true
 	case RollBackObjectVersionParamsKindOverride:
 		return true
 	case RollBackObjectVersionParamsKindPackageProfile:
@@ -3420,6 +4070,10 @@ func (e RollBackObjectVersionParamsKind) Valid() bool {
 	case RollBackObjectVersionParamsKindPackageRegistry:
 		return true
 	case RollBackObjectVersionParamsKindPolicy:
+		return true
+	case RollBackObjectVersionParamsKindRepoLocation:
+		return true
+	case RollBackObjectVersionParamsKindRepoTemplate:
 		return true
 	case RollBackObjectVersionParamsKindRole:
 		return true
@@ -3480,6 +4134,210 @@ func (e ListPlatformLogsParamsLevel) Valid() bool {
 	}
 }
 
+// Defines values for CreateNamingRuleJSONBodyAppliesTo.
+const (
+	CreateNamingRuleJSONBodyAppliesToIgloo   CreateNamingRuleJSONBodyAppliesTo = "igloo"
+	CreateNamingRuleJSONBodyAppliesToProject CreateNamingRuleJSONBodyAppliesTo = "project"
+	CreateNamingRuleJSONBodyAppliesToRepo    CreateNamingRuleJSONBodyAppliesTo = "repo"
+	CreateNamingRuleJSONBodyAppliesToSite    CreateNamingRuleJSONBodyAppliesTo = "site"
+)
+
+// Valid indicates whether the value is a known member of the CreateNamingRuleJSONBodyAppliesTo enum.
+func (e CreateNamingRuleJSONBodyAppliesTo) Valid() bool {
+	switch e {
+	case CreateNamingRuleJSONBodyAppliesToIgloo:
+		return true
+	case CreateNamingRuleJSONBodyAppliesToProject:
+		return true
+	case CreateNamingRuleJSONBodyAppliesToRepo:
+		return true
+	case CreateNamingRuleJSONBodyAppliesToSite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateNamingRuleJSONBodyCase.
+const (
+	CreateNamingRuleJSONBodyCaseAny   CreateNamingRuleJSONBodyCase = "any"
+	CreateNamingRuleJSONBodyCaseLower CreateNamingRuleJSONBodyCase = "lower"
+)
+
+// Valid indicates whether the value is a known member of the CreateNamingRuleJSONBodyCase enum.
+func (e CreateNamingRuleJSONBodyCase) Valid() bool {
+	switch e {
+	case CreateNamingRuleJSONBodyCaseAny:
+		return true
+	case CreateNamingRuleJSONBodyCaseLower:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateNamingRuleJSONBodySeparator.
+const (
+	CreateNamingRuleJSONBodySeparatorDot        CreateNamingRuleJSONBodySeparator = "."
+	CreateNamingRuleJSONBodySeparatorEmpty      CreateNamingRuleJSONBodySeparator = ""
+	CreateNamingRuleJSONBodySeparatorMinus      CreateNamingRuleJSONBodySeparator = "-"
+	CreateNamingRuleJSONBodySeparatorUnderscore CreateNamingRuleJSONBodySeparator = "_"
+)
+
+// Valid indicates whether the value is a known member of the CreateNamingRuleJSONBodySeparator enum.
+func (e CreateNamingRuleJSONBodySeparator) Valid() bool {
+	switch e {
+	case CreateNamingRuleJSONBodySeparatorDot:
+		return true
+	case CreateNamingRuleJSONBodySeparatorEmpty:
+		return true
+	case CreateNamingRuleJSONBodySeparatorMinus:
+		return true
+	case CreateNamingRuleJSONBodySeparatorUnderscore:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateNamingRuleJSONBodyUniqueness.
+const (
+	CreateNamingRuleJSONBodyUniquenessGlobal      CreateNamingRuleJSONBodyUniqueness = "global"
+	CreateNamingRuleJSONBodyUniquenessProviderOrg CreateNamingRuleJSONBodyUniqueness = "provider_org"
+)
+
+// Valid indicates whether the value is a known member of the CreateNamingRuleJSONBodyUniqueness enum.
+func (e CreateNamingRuleJSONBodyUniqueness) Valid() bool {
+	switch e {
+	case CreateNamingRuleJSONBodyUniquenessGlobal:
+		return true
+	case CreateNamingRuleJSONBodyUniquenessProviderOrg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateNamingRuleJSONBodyUserEditable.
+const (
+	CreateNamingRuleJSONBodyUserEditableEditableWithinRules CreateNamingRuleJSONBodyUserEditable = "editable_within_rules"
+	CreateNamingRuleJSONBodyUserEditableLocked              CreateNamingRuleJSONBodyUserEditable = "locked"
+)
+
+// Valid indicates whether the value is a known member of the CreateNamingRuleJSONBodyUserEditable enum.
+func (e CreateNamingRuleJSONBodyUserEditable) Valid() bool {
+	switch e {
+	case CreateNamingRuleJSONBodyUserEditableEditableWithinRules:
+		return true
+	case CreateNamingRuleJSONBodyUserEditableLocked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeNamingRuleJSONBodyAppliesTo.
+const (
+	ChangeNamingRuleJSONBodyAppliesToIgloo   ChangeNamingRuleJSONBodyAppliesTo = "igloo"
+	ChangeNamingRuleJSONBodyAppliesToProject ChangeNamingRuleJSONBodyAppliesTo = "project"
+	ChangeNamingRuleJSONBodyAppliesToRepo    ChangeNamingRuleJSONBodyAppliesTo = "repo"
+	ChangeNamingRuleJSONBodyAppliesToSite    ChangeNamingRuleJSONBodyAppliesTo = "site"
+)
+
+// Valid indicates whether the value is a known member of the ChangeNamingRuleJSONBodyAppliesTo enum.
+func (e ChangeNamingRuleJSONBodyAppliesTo) Valid() bool {
+	switch e {
+	case ChangeNamingRuleJSONBodyAppliesToIgloo:
+		return true
+	case ChangeNamingRuleJSONBodyAppliesToProject:
+		return true
+	case ChangeNamingRuleJSONBodyAppliesToRepo:
+		return true
+	case ChangeNamingRuleJSONBodyAppliesToSite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeNamingRuleJSONBodyCase.
+const (
+	ChangeNamingRuleJSONBodyCaseAny   ChangeNamingRuleJSONBodyCase = "any"
+	ChangeNamingRuleJSONBodyCaseLower ChangeNamingRuleJSONBodyCase = "lower"
+)
+
+// Valid indicates whether the value is a known member of the ChangeNamingRuleJSONBodyCase enum.
+func (e ChangeNamingRuleJSONBodyCase) Valid() bool {
+	switch e {
+	case ChangeNamingRuleJSONBodyCaseAny:
+		return true
+	case ChangeNamingRuleJSONBodyCaseLower:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeNamingRuleJSONBodySeparator.
+const (
+	ChangeNamingRuleJSONBodySeparatorDot        ChangeNamingRuleJSONBodySeparator = "."
+	ChangeNamingRuleJSONBodySeparatorEmpty      ChangeNamingRuleJSONBodySeparator = ""
+	ChangeNamingRuleJSONBodySeparatorMinus      ChangeNamingRuleJSONBodySeparator = "-"
+	ChangeNamingRuleJSONBodySeparatorUnderscore ChangeNamingRuleJSONBodySeparator = "_"
+)
+
+// Valid indicates whether the value is a known member of the ChangeNamingRuleJSONBodySeparator enum.
+func (e ChangeNamingRuleJSONBodySeparator) Valid() bool {
+	switch e {
+	case ChangeNamingRuleJSONBodySeparatorDot:
+		return true
+	case ChangeNamingRuleJSONBodySeparatorEmpty:
+		return true
+	case ChangeNamingRuleJSONBodySeparatorMinus:
+		return true
+	case ChangeNamingRuleJSONBodySeparatorUnderscore:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeNamingRuleJSONBodyUniqueness.
+const (
+	ChangeNamingRuleJSONBodyUniquenessGlobal      ChangeNamingRuleJSONBodyUniqueness = "global"
+	ChangeNamingRuleJSONBodyUniquenessProviderOrg ChangeNamingRuleJSONBodyUniqueness = "provider_org"
+)
+
+// Valid indicates whether the value is a known member of the ChangeNamingRuleJSONBodyUniqueness enum.
+func (e ChangeNamingRuleJSONBodyUniqueness) Valid() bool {
+	switch e {
+	case ChangeNamingRuleJSONBodyUniquenessGlobal:
+		return true
+	case ChangeNamingRuleJSONBodyUniquenessProviderOrg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeNamingRuleJSONBodyUserEditable.
+const (
+	ChangeNamingRuleJSONBodyUserEditableEditableWithinRules ChangeNamingRuleJSONBodyUserEditable = "editable_within_rules"
+	ChangeNamingRuleJSONBodyUserEditableLocked              ChangeNamingRuleJSONBodyUserEditable = "locked"
+)
+
+// Valid indicates whether the value is a known member of the ChangeNamingRuleJSONBodyUserEditable enum.
+func (e ChangeNamingRuleJSONBodyUserEditable) Valid() bool {
+	switch e {
+	case ChangeNamingRuleJSONBodyUserEditableEditableWithinRules:
+		return true
+	case ChangeNamingRuleJSONBodyUserEditableLocked:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportPackageProfileParamsFormat.
 const (
 	ExportPackageProfileParamsFormatJson ExportPackageProfileParamsFormat = "json"
@@ -3516,6 +4374,27 @@ func (e ExportPackageRegistryParamsFormat) Valid() bool {
 	}
 }
 
+// Defines values for ChangePendingUserJSONBodyPersona.
+const (
+	ChangePendingUserJSONBodyPersonaAnalyst   ChangePendingUserJSONBodyPersona = "analyst"
+	ChangePendingUserJSONBodyPersonaDeveloper ChangePendingUserJSONBodyPersona = "developer"
+	ChangePendingUserJSONBodyPersonaOther     ChangePendingUserJSONBodyPersona = "other"
+)
+
+// Valid indicates whether the value is a known member of the ChangePendingUserJSONBodyPersona enum.
+func (e ChangePendingUserJSONBodyPersona) Valid() bool {
+	switch e {
+	case ChangePendingUserJSONBodyPersonaAnalyst:
+		return true
+	case ChangePendingUserJSONBodyPersonaDeveloper:
+		return true
+	case ChangePendingUserJSONBodyPersonaOther:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportPolicyParamsPolicyVersions.
 const (
 	ExportPolicyParamsPolicyVersionsAll     ExportPolicyParamsPolicyVersions = "all"
@@ -3546,6 +4425,156 @@ func (e ExportPolicyParamsFormat) Valid() bool {
 	case ExportPolicyParamsFormatJson:
 		return true
 	case ExportPolicyParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateRepoLocationJSONBodyAllowedVisibilities.
+const (
+	CreateRepoLocationJSONBodyAllowedVisibilitiesInternal CreateRepoLocationJSONBodyAllowedVisibilities = "internal"
+	CreateRepoLocationJSONBodyAllowedVisibilitiesPrivate  CreateRepoLocationJSONBodyAllowedVisibilities = "private"
+)
+
+// Valid indicates whether the value is a known member of the CreateRepoLocationJSONBodyAllowedVisibilities enum.
+func (e CreateRepoLocationJSONBodyAllowedVisibilities) Valid() bool {
+	switch e {
+	case CreateRepoLocationJSONBodyAllowedVisibilitiesInternal:
+		return true
+	case CreateRepoLocationJSONBodyAllowedVisibilitiesPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateRepoLocationJSONBodyDefaultVisibility.
+const (
+	CreateRepoLocationJSONBodyDefaultVisibilityInternal CreateRepoLocationJSONBodyDefaultVisibility = "internal"
+	CreateRepoLocationJSONBodyDefaultVisibilityPrivate  CreateRepoLocationJSONBodyDefaultVisibility = "private"
+)
+
+// Valid indicates whether the value is a known member of the CreateRepoLocationJSONBodyDefaultVisibility enum.
+func (e CreateRepoLocationJSONBodyDefaultVisibility) Valid() bool {
+	switch e {
+	case CreateRepoLocationJSONBodyDefaultVisibilityInternal:
+		return true
+	case CreateRepoLocationJSONBodyDefaultVisibilityPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateRepoLocationJSONBodyProvider.
+const (
+	CreateRepoLocationJSONBodyProviderAzureDevops CreateRepoLocationJSONBodyProvider = "azure_devops"
+	CreateRepoLocationJSONBodyProviderGithub      CreateRepoLocationJSONBodyProvider = "github"
+)
+
+// Valid indicates whether the value is a known member of the CreateRepoLocationJSONBodyProvider enum.
+func (e CreateRepoLocationJSONBodyProvider) Valid() bool {
+	switch e {
+	case CreateRepoLocationJSONBodyProviderAzureDevops:
+		return true
+	case CreateRepoLocationJSONBodyProviderGithub:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeRepoLocationJSONBodyAllowedVisibilities.
+const (
+	ChangeRepoLocationJSONBodyAllowedVisibilitiesInternal ChangeRepoLocationJSONBodyAllowedVisibilities = "internal"
+	ChangeRepoLocationJSONBodyAllowedVisibilitiesPrivate  ChangeRepoLocationJSONBodyAllowedVisibilities = "private"
+)
+
+// Valid indicates whether the value is a known member of the ChangeRepoLocationJSONBodyAllowedVisibilities enum.
+func (e ChangeRepoLocationJSONBodyAllowedVisibilities) Valid() bool {
+	switch e {
+	case ChangeRepoLocationJSONBodyAllowedVisibilitiesInternal:
+		return true
+	case ChangeRepoLocationJSONBodyAllowedVisibilitiesPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeRepoLocationJSONBodyDefaultVisibility.
+const (
+	ChangeRepoLocationJSONBodyDefaultVisibilityInternal ChangeRepoLocationJSONBodyDefaultVisibility = "internal"
+	ChangeRepoLocationJSONBodyDefaultVisibilityPrivate  ChangeRepoLocationJSONBodyDefaultVisibility = "private"
+)
+
+// Valid indicates whether the value is a known member of the ChangeRepoLocationJSONBodyDefaultVisibility enum.
+func (e ChangeRepoLocationJSONBodyDefaultVisibility) Valid() bool {
+	switch e {
+	case ChangeRepoLocationJSONBodyDefaultVisibilityInternal:
+		return true
+	case ChangeRepoLocationJSONBodyDefaultVisibilityPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeRepoLocationJSONBodyProvider.
+const (
+	ChangeRepoLocationJSONBodyProviderAzureDevops ChangeRepoLocationJSONBodyProvider = "azure_devops"
+	ChangeRepoLocationJSONBodyProviderGithub      ChangeRepoLocationJSONBodyProvider = "github"
+)
+
+// Valid indicates whether the value is a known member of the ChangeRepoLocationJSONBodyProvider enum.
+func (e ChangeRepoLocationJSONBodyProvider) Valid() bool {
+	switch e {
+	case ChangeRepoLocationJSONBodyProviderAzureDevops:
+		return true
+	case ChangeRepoLocationJSONBodyProviderGithub:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateRepoTemplateJSONBodySource.
+const (
+	CreateRepoTemplateJSONBodySourceBuiltin      CreateRepoTemplateJSONBodySource = "builtin"
+	CreateRepoTemplateJSONBodySourceTemplateRepo CreateRepoTemplateJSONBodySource = "template_repo"
+	CreateRepoTemplateJSONBodySourceUpload       CreateRepoTemplateJSONBodySource = "upload"
+)
+
+// Valid indicates whether the value is a known member of the CreateRepoTemplateJSONBodySource enum.
+func (e CreateRepoTemplateJSONBodySource) Valid() bool {
+	switch e {
+	case CreateRepoTemplateJSONBodySourceBuiltin:
+		return true
+	case CreateRepoTemplateJSONBodySourceTemplateRepo:
+		return true
+	case CreateRepoTemplateJSONBodySourceUpload:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeRepoTemplateJSONBodySource.
+const (
+	ChangeRepoTemplateJSONBodySourceBuiltin      ChangeRepoTemplateJSONBodySource = "builtin"
+	ChangeRepoTemplateJSONBodySourceTemplateRepo ChangeRepoTemplateJSONBodySource = "template_repo"
+	ChangeRepoTemplateJSONBodySourceUpload       ChangeRepoTemplateJSONBodySource = "upload"
+)
+
+// Valid indicates whether the value is a known member of the ChangeRepoTemplateJSONBodySource enum.
+func (e ChangeRepoTemplateJSONBodySource) Valid() bool {
+	switch e {
+	case ChangeRepoTemplateJSONBodySourceBuiltin:
+		return true
+	case ChangeRepoTemplateJSONBodySourceTemplateRepo:
+		return true
+	case ChangeRepoTemplateJSONBodySourceUpload:
 		return true
 	default:
 		return false
@@ -3660,6 +4689,27 @@ func (e ListUsersParamsStatus) Valid() bool {
 	}
 }
 
+// Defines values for InvitePendingMemberJSONBodyPersona.
+const (
+	InvitePendingMemberJSONBodyPersonaAnalyst   InvitePendingMemberJSONBodyPersona = "analyst"
+	InvitePendingMemberJSONBodyPersonaDeveloper InvitePendingMemberJSONBodyPersona = "developer"
+	InvitePendingMemberJSONBodyPersonaOther     InvitePendingMemberJSONBodyPersona = "other"
+)
+
+// Valid indicates whether the value is a known member of the InvitePendingMemberJSONBodyPersona enum.
+func (e InvitePendingMemberJSONBodyPersona) Valid() bool {
+	switch e {
+	case InvitePendingMemberJSONBodyPersonaAnalyst:
+		return true
+	case InvitePendingMemberJSONBodyPersonaDeveloper:
+		return true
+	case InvitePendingMemberJSONBodyPersonaOther:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListIglooBackups200JSONResponseBodySchedule.
 const (
 	ListIglooBackups200JSONResponseBodyScheduleDaily  ListIglooBackups200JSONResponseBodySchedule = "daily"
@@ -3756,6 +4806,24 @@ func (e ExportMyConfigurationParamsFormat) Valid() bool {
 	case ExportMyConfigurationParamsFormatJson:
 		return true
 	case ExportMyConfigurationParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetProjectChoices200JSONResponseBodyAllowedVisibility.
+const (
+	GetProjectChoices200JSONResponseBodyAllowedVisibilityInternal GetProjectChoices200JSONResponseBodyAllowedVisibility = "internal"
+	GetProjectChoices200JSONResponseBodyAllowedVisibilityPrivate  GetProjectChoices200JSONResponseBodyAllowedVisibility = "private"
+)
+
+// Valid indicates whether the value is a known member of the GetProjectChoices200JSONResponseBodyAllowedVisibility enum.
+func (e GetProjectChoices200JSONResponseBodyAllowedVisibility) Valid() bool {
+	switch e {
+	case GetProjectChoices200JSONResponseBodyAllowedVisibilityInternal:
+		return true
+	case GetProjectChoices200JSONResponseBodyAllowedVisibilityPrivate:
 		return true
 	default:
 		return false
@@ -4002,10 +5070,10 @@ type AccessReviewItem struct {
 	// ReviewerPool The permission an item with no reviewer of its own is left to.
 	ReviewerPool *string `json:"reviewer_pool,omitempty"`
 
-	// SubjectId The group of a membership, the person of an override, or the grant, role assignment or wall crossing.
+	// SubjectId The group of a membership, the person of an override, or the grant, role assignment or wall crossing. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`.
 	SubjectId string `json:"subject_id"`
 
-	// SubjectType How the person has the access. `external_member` is for information only.
+	// SubjectType How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
 	SubjectType AccessReviewItemSubjectType `json:"subject_type"`
 
 	// UserId Whose access it is; left out for a role given to a group.
@@ -4016,7 +5084,7 @@ type AccessReviewItem struct {
 // AccessReviewItemDecision defines model for AccessReviewItem.Decision.
 type AccessReviewItemDecision string
 
-// AccessReviewItemSubjectType How the person has the access. `external_member` is for information only.
+// AccessReviewItemSubjectType How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
 type AccessReviewItemSubjectType string
 
 // Admin defines model for Admin.
@@ -5529,6 +6597,48 @@ type ExportSelectionKinds string
 // ExportSelectionPolicyVersions Each policy's current version only, or its whole history.
 type ExportSelectionPolicyVersions string
 
+// FirstDay What a person sees on their first day (spec §4.2, §29.1).
+type FirstDay struct {
+	Entitlements Entitlements `json:"entitlements"`
+
+	// Persona Empty when they will be asked.
+	Persona FirstDayPersona `json:"persona"`
+
+	// PersonaFrom Where the persona comes from, `invitation`, `user` or a group's name; empty when they will be asked.
+	PersonaFrom string `json:"persona_from"`
+
+	// TourMandatory Whether one of their groups makes the guided tour mandatory.
+	TourMandatory bool `json:"tour_mandatory"`
+
+	// Tutorials The ordered first-day path, each with whether it is included and
+	// why. Built by the learning centre (§29.3); until it lands, the
+	// group-pinned tutorials alone, in group order.
+	Tutorials []FirstDayStep `json:"tutorials"`
+
+	// Welcome The welcome messages of their groups, by group name.
+	Welcome []FirstDayWelcome `json:"welcome"`
+
+	// WelcomeNote The personal note on their invitation.
+	WelcomeNote string `json:"welcome_note"`
+}
+
+// FirstDayPersona Empty when they will be asked.
+type FirstDayPersona string
+
+// FirstDayStep defines model for FirstDayStep.
+type FirstDayStep struct {
+	Id       string `json:"id"`
+	Included bool   `json:"included"`
+	Reason   string `json:"reason"`
+}
+
+// FirstDayWelcome defines model for FirstDayWelcome.
+type FirstDayWelcome struct {
+	GroupId   openapi_types.UUID `json:"group_id"`
+	GroupName string             `json:"group_name"`
+	Message   string             `json:"message"`
+}
+
 // FolderUsage defines model for FolderUsage.
 type FolderUsage struct {
 	Bytes int64  `json:"bytes"`
@@ -5666,7 +6776,10 @@ type Group struct {
 	Description string             `json:"description"`
 	Id          openapi_types.UUID `json:"id"`
 	Name        string             `json:"name"`
-	Owners      []NamedRef         `json:"owners"`
+
+	// Onboarding How the group shapes its new members' first day (spec §4.2, §29.1).
+	Onboarding GroupOnboarding `json:"onboarding"`
+	Owners     []NamedRef      `json:"owners"`
 
 	// Parents The groups this one is nested under.
 	Parents []NamedRef `json:"parents"`
@@ -5680,6 +6793,9 @@ type GroupChange struct {
 	CostCentre  *string `json:"cost_centre,omitempty"`
 	Description *string `json:"description,omitempty"`
 	Name        *string `json:"name,omitempty"`
+
+	// Onboarding How the group shapes its new members' first day (spec §4.2, §29.1).
+	Onboarding *GroupOnboarding `json:"onboarding,omitempty"`
 
 	// Owners Replaces the owners.
 	Owners *[]openapi_types.UUID `json:"owners,omitempty"`
@@ -5710,7 +6826,10 @@ type GroupDetail struct {
 	Id          openapi_types.UUID `json:"id"`
 	Links       []GroupLink        `json:"links"`
 	Name        string             `json:"name"`
-	Owners      []NamedRef         `json:"owners"`
+
+	// Onboarding How the group shapes its new members' first day (spec §4.2, §29.1).
+	Onboarding GroupOnboarding `json:"onboarding"`
+	Owners     []NamedRef      `json:"owners"`
 
 	// Parents The groups this one is nested under.
 	Parents []NamedRef `json:"parents"`
@@ -5726,6 +6845,9 @@ type GroupDraft struct {
 
 	// Name 1 to 80 characters, unique whatever the case.
 	Name string `json:"name"`
+
+	// Onboarding How the group shapes its new members' first day (spec §4.2, §29.1).
+	Onboarding *GroupOnboarding `json:"onboarding,omitempty"`
 
 	// Owners The people who own the group; at least one.
 	Owners []openapi_types.UUID `json:"owners"`
@@ -5793,6 +6915,24 @@ type GroupMember struct {
 	// Via The group's links this person comes through.
 	Via []GroupLink `json:"via"`
 }
+
+// GroupOnboarding How the group shapes its new members' first day (spec §4.2, §29.1).
+type GroupOnboarding struct {
+	// DefaultPersona Used when an invitation sets no persona; empty asks the person.
+	DefaultPersona GroupOnboardingDefaultPersona `json:"default_persona"`
+
+	// TourMandatory Whether members must take the guided tour.
+	TourMandatory bool `json:"tour_mandatory"`
+
+	// Tutorials Ids of tutorials pinned for members, in order.
+	Tutorials []string `json:"tutorials"`
+
+	// WelcomeMessage Shown on members' welcome screen.
+	WelcomeMessage string `json:"welcome_message"`
+}
+
+// GroupOnboardingDefaultPersona Used when an invitation sets no persona; empty asks the person.
+type GroupOnboardingDefaultPersona string
 
 // GroupQuota defines model for GroupQuota.
 type GroupQuota struct {
@@ -5976,6 +7116,9 @@ type Igloo struct {
 		DeletesAt  time.Time `json:"deletes_at"`
 		TutorialId string    `json:"tutorial_id"`
 	} `json:"practice,omitempty"`
+
+	// ProjectId The project the igloo was made for, if any (spec §10.1).
+	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
 
 	// Repos The repositories it was made with, cloned at its first start.
 	Repos []CloneRequest `json:"repos"`
@@ -6508,6 +7651,11 @@ type LogLine struct {
 
 // Me defines model for Me.
 type Me struct {
+	// AccessStartsOn For someone set up before their first sign-in who signed in before
+	// their start date (spec §4.2): the day their groups and roles start.
+	// Absent for everyone else.
+	AccessStartsOn *openapi_types.Date `json:"access_starts_on,omitempty"`
+
 	// AuthProvider How the session signed in. `breakglass` is the break-glass account (spec §4).
 	AuthProvider SessionProvider `json:"auth_provider"`
 
@@ -6540,6 +7688,9 @@ type Me struct {
 	// ReviewItems How many items of open access reviews (spec §13.3) this person may
 	// decide, decided or not, which opens the Reviews page.
 	ReviewItems int `json:"review_items"`
+
+	// WelcomeNote The note their invitation left them, shown with the start date.
+	WelcomeNote *string `json:"welcome_note,omitempty"`
 }
 
 // MergeResult defines model for MergeResult.
@@ -6594,11 +7745,159 @@ type MyPermissions struct {
 	Note *string `json:"note,omitempty"`
 }
 
+// NamePreview defines model for NamePreview.
+type NamePreview struct {
+	// Available False when the name is taken.
+	Available bool `json:"available"`
+	Editable  bool `json:"editable"`
+
+	// Generated The name the rule renders, before any edit.
+	Generated *string `json:"generated,omitempty"`
+
+	// Name The rendered name, or `edited` when it was given.
+	Name   string `json:"name"`
+	Prefix string `json:"prefix"`
+
+	// ProviderChecked With `location`: true when the provider was asked. False with
+	// `provider_message` when it could not be (not signed in with it,
+	// or unreachable).
+	ProviderChecked *bool   `json:"provider_checked,omitempty"`
+	ProviderMessage *string `json:"provider_message,omitempty"`
+
+	// Suggestion The next name to try when this one is taken.
+	Suggestion *string         `json:"suggestion,omitempty"`
+	Violations []NameViolation `json:"violations"`
+}
+
+// NamePreviewRequest defines model for NamePreviewRequest.
+type NamePreviewRequest struct {
+	// Draft How names are made and checked (spec §10.1).
+	Draft  *NamingRuleDraft `json:"draft,omitempty"`
+	Edited *string          `json:"edited,omitempty"`
+
+	// Group The group `{group}` names; one the person is in. Empty takes their first group.
+	Group *openapi_types.UUID `json:"group,omitempty"`
+
+	// Location A repository location the person is entitled to. Takes its
+	// provider, and checks the name is free there with `GET` on the
+	// repository, as the person.
+	Location *string `json:"location,omitempty"`
+	Name     *string `json:"name,omitempty"`
+	Project  *string `json:"project,omitempty"`
+
+	// Provider Also checks that provider's rules for repository names.
+	Provider *NamePreviewRequestProvider `json:"provider,omitempty"`
+
+	// Rule The rule's id.
+	Rule *string `json:"rule,omitempty"`
+
+	// SampleUser With `draft`, the person whose name, group and cost centre fill the tokens.
+	SampleUser *openapi_types.UUID `json:"sample_user,omitempty"`
+}
+
+// NamePreviewRequestProvider Also checks that provider's rules for repository names.
+type NamePreviewRequestProvider string
+
+// NameViolation defines model for NameViolation.
+type NameViolation struct {
+	Code    NameViolationCode `json:"code"`
+	Message string            `json:"message"`
+}
+
+// NameViolationCode defines model for NameViolation.Code.
+type NameViolationCode string
+
 // NamedRef A group or a person, by id and name.
 type NamedRef struct {
 	Id   openapi_types.UUID `json:"id"`
 	Name string             `json:"name"`
 }
+
+// NamingRule defines model for NamingRule.
+type NamingRule struct {
+	// AllowedPattern A regular expression; empty means `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`.
+	AllowedPattern *string             `json:"allowed_pattern,omitempty"`
+	AppliesTo      NamingRuleAppliesTo `json:"applies_to"`
+	Case           *NamingRuleCase     `json:"case,omitempty"`
+	Description    *string             `json:"description,omitempty"`
+	Id             string              `json:"id"`
+	MaxLen         *int                `json:"max_len,omitempty"`
+	MinLen         *int                `json:"min_len,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Prefix The template's literal leading text, which an edited name must keep.
+	Prefix        string    `json:"prefix"`
+	ReservedWords *[]string `json:"reserved_words,omitempty"`
+
+	// Separator Joins the next number to a name that collides when the template has no `{seq}`.
+	Separator *NamingRuleSeparator `json:"separator,omitempty"`
+
+	// Template Tokens `{project}`, `{name}`, `{user}`, `{group}`, `{costcentre}`,
+	// `{yyyy}`, `{yy}`, `{mm}`, `{seq}` (`{seq:3}` zero-pads); filters
+	// `|lower`, `|upper`, `|kebab`, `|snake`, `|trunc:N`, `|ascii`.
+	Template     string                  `json:"template"`
+	Uniqueness   *NamingRuleUniqueness   `json:"uniqueness,omitempty"`
+	UpdatedAt    time.Time               `json:"updated_at"`
+	UserEditable *NamingRuleUserEditable `json:"user_editable,omitempty"`
+	Version      int                     `json:"version"`
+}
+
+// NamingRuleAppliesTo defines model for NamingRule.AppliesTo.
+type NamingRuleAppliesTo string
+
+// NamingRuleCase defines model for NamingRule.Case.
+type NamingRuleCase string
+
+// NamingRuleSeparator Joins the next number to a name that collides when the template has no `{seq}`.
+type NamingRuleSeparator string
+
+// NamingRuleUniqueness defines model for NamingRule.Uniqueness.
+type NamingRuleUniqueness string
+
+// NamingRuleUserEditable defines model for NamingRule.UserEditable.
+type NamingRuleUserEditable string
+
+// NamingRuleDraft How names are made and checked (spec §10.1).
+type NamingRuleDraft struct {
+	// AllowedPattern A regular expression; empty means `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`.
+	AllowedPattern *string                  `json:"allowed_pattern,omitempty"`
+	AppliesTo      NamingRuleDraftAppliesTo `json:"applies_to"`
+	Case           *NamingRuleDraftCase     `json:"case,omitempty"`
+	Description    *string                  `json:"description,omitempty"`
+	MaxLen         *int                     `json:"max_len,omitempty"`
+	MinLen         *int                     `json:"min_len,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name          string    `json:"name"`
+	ReservedWords *[]string `json:"reserved_words,omitempty"`
+
+	// Separator Joins the next number to a name that collides when the template has no `{seq}`.
+	Separator *NamingRuleDraftSeparator `json:"separator,omitempty"`
+
+	// Template Tokens `{project}`, `{name}`, `{user}`, `{group}`, `{costcentre}`,
+	// `{yyyy}`, `{yy}`, `{mm}`, `{seq}` (`{seq:3}` zero-pads); filters
+	// `|lower`, `|upper`, `|kebab`, `|snake`, `|trunc:N`, `|ascii`.
+	Template     string                       `json:"template"`
+	Uniqueness   *NamingRuleDraftUniqueness   `json:"uniqueness,omitempty"`
+	UserEditable *NamingRuleDraftUserEditable `json:"user_editable,omitempty"`
+}
+
+// NamingRuleDraftAppliesTo defines model for NamingRuleDraft.AppliesTo.
+type NamingRuleDraftAppliesTo string
+
+// NamingRuleDraftCase defines model for NamingRuleDraft.Case.
+type NamingRuleDraftCase string
+
+// NamingRuleDraftSeparator Joins the next number to a name that collides when the template has no `{seq}`.
+type NamingRuleDraftSeparator string
+
+// NamingRuleDraftUniqueness defines model for NamingRuleDraft.Uniqueness.
+type NamingRuleDraftUniqueness string
+
+// NamingRuleDraftUserEditable defines model for NamingRuleDraft.UserEditable.
+type NamingRuleDraftUserEditable string
 
 // NewIgloo defines model for NewIgloo.
 type NewIgloo struct {
@@ -6610,6 +7909,11 @@ type NewIgloo struct {
 
 	// Name Unique among the person's igloos.
 	Name string `json:"name"`
+
+	// Project The project the igloo is for ("New igloo for this project", spec
+	// §10.1): one the person owns or collaborates on, not archived; 422
+	// `invalid` otherwise.
+	Project *openapi_types.UUID `json:"project,omitempty"`
 
 	// Repos Cloned when the igloo first starts. Leave out for a blank workspace.
 	Repos *[]CloneRequest `json:"repos,omitempty"`
@@ -6630,6 +7934,30 @@ type NewIglooPreset struct {
 	Settings   map[string]any `json:"settings"`
 	TemplateId *string        `json:"template_id,omitempty"`
 }
+
+// NewProjectRepo defines model for NewProjectRepo.
+type NewProjectRepo struct {
+	// DefaultBranch Empty takes the location's default.
+	DefaultBranch *string `json:"default_branch,omitempty"`
+
+	// Location The repository location's id.
+	Location string `json:"location"`
+
+	// Name An edited name, where the rule lets the person edit it; empty takes the generated one.
+	Name *string `json:"name,omitempty"`
+
+	// NamingRule A repo naming rule's id; empty takes the person's first.
+	NamingRule *string `json:"naming_rule,omitempty"`
+
+	// Template A repository template's id; empty for no starter.
+	Template *string `json:"template,omitempty"`
+
+	// Visibility Empty takes the location's default.
+	Visibility *NewProjectRepoVisibility `json:"visibility,omitempty"`
+}
+
+// NewProjectRepoVisibility Empty takes the location's default.
+type NewProjectRepoVisibility string
 
 // NewRoleAssignment defines model for NewRoleAssignment.
 type NewRoleAssignment struct {
@@ -6904,6 +8232,116 @@ type PendingAccessRequest struct {
 	Value  any                `json:"value"`
 }
 
+// PendingImportRow defines model for PendingImportRow.
+type PendingImportRow struct {
+	Email string `json:"email"`
+
+	// Field The column at fault, when one is.
+	Field  *string  `json:"field,omitempty"`
+	Groups []string `json:"groups"`
+	Line   int      `json:"line"`
+
+	// Lookup After `apply`, what the directory said (found, not_found, failed).
+	Lookup *string `json:"lookup,omitempty"`
+
+	// Message Why the row cannot be invited.
+	Message *string                `json:"message,omitempty"`
+	Roles   []string               `json:"roles"`
+	Status  PendingImportRowStatus `json:"status"`
+}
+
+// PendingImportRowStatus defines model for PendingImportRow.Status.
+type PendingImportRowStatus string
+
+// PendingMember defines model for PendingMember.
+type PendingMember struct {
+	ActiveFrom *openapi_types.Date `json:"active_from,omitempty"`
+
+	// DisplayName From the directory; empty when not found yet.
+	DisplayName string `json:"display_name"`
+	Email       string `json:"email"`
+
+	// ExpiresAt When the membership will end.
+	ExpiresAt *time.Time         `json:"expires_at,omitempty"`
+	Id        openapi_types.UUID `json:"id"`
+}
+
+// PendingMembership defines model for PendingMembership.
+type PendingMembership struct {
+	ExpiresAt *time.Time         `json:"expires_at,omitempty"`
+	GroupId   openapi_types.UUID `json:"group_id"`
+	GroupName *string            `json:"group_name,omitempty"`
+}
+
+// PendingRole defines model for PendingRole.
+type PendingRole struct {
+	RoleId   openapi_types.UUID `json:"role_id"`
+	RoleName *string            `json:"role_name,omitempty"`
+
+	// Scope The part of the organisation an assignment covers.
+	Scope AssignmentScope `json:"scope"`
+}
+
+// PendingUser defines model for PendingUser.
+type PendingUser struct {
+	ActiveFrom    *openapi_types.Date `json:"active_from,omitempty"`
+	ClaimedAt     *time.Time          `json:"claimed_at,omitempty"`
+	ClaimedUserId *openapi_types.UUID `json:"claimed_user_id,omitempty"`
+	CreatedAt     time.Time           `json:"created_at"`
+	Department    string              `json:"department"`
+
+	// DisplayName From the directory, once found.
+	DisplayName string     `json:"display_name"`
+	Email       string     `json:"email"`
+	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
+
+	// Flagged Open for 60 days or more without a sign-in (spec §4.2). It expires after `identity.pending_expiry_days`.
+	Flagged       bool                `json:"flagged"`
+	GithubLogin   string              `json:"github_login"`
+	Groups        []PendingMembership `json:"groups"`
+	Id            openapi_types.UUID  `json:"id"`
+	InvitedByName string              `json:"invited_by_name"`
+	LastLookupAt  *time.Time          `json:"last_lookup_at,omitempty"`
+
+	// Lookup The directory lookup's result; empty before the first.
+	Lookup PendingUserLookup `json:"lookup"`
+
+	// MatchMethod How the claim matched, once claimed; empty before.
+	MatchMethod string            `json:"match_method"`
+	Note        string            `json:"note"`
+	Persona     string            `json:"persona"`
+	Roles       []PendingRole     `json:"roles"`
+	Status      PendingUserStatus `json:"status"`
+	Version     int               `json:"version"`
+	WelcomeNote string            `json:"welcome_note"`
+}
+
+// PendingUserLookup The directory lookup's result; empty before the first.
+type PendingUserLookup string
+
+// PendingUserStatus defines model for PendingUser.Status.
+type PendingUserStatus string
+
+// PendingUserDraft Someone to set up before their first sign-in (spec §4.2).
+type PendingUserDraft struct {
+	ActiveFrom *openapi_types.Date `json:"active_from,omitempty"`
+	Email      string              `json:"email"`
+	ExpiresAt  *time.Time          `json:"expires_at,omitempty"`
+
+	// GithubLogin For GitHub-only people; the claim matches only on it.
+	GithubLogin *string              `json:"github_login,omitempty"`
+	Groups      *[]PendingMembership `json:"groups,omitempty"`
+
+	// Note For admins only.
+	Note        *string                  `json:"note,omitempty"`
+	Persona     *PendingUserDraftPersona `json:"persona,omitempty"`
+	Roles       *[]PendingRole           `json:"roles,omitempty"`
+	WelcomeNote *string                  `json:"welcome_note,omitempty"`
+}
+
+// PendingUserDraftPersona defines model for PendingUserDraft.Persona.
+type PendingUserDraftPersona string
+
 // PermissionCategory defines model for PermissionCategory.
 type PermissionCategory struct {
 	Name        string           `json:"name"`
@@ -7018,6 +8456,125 @@ type PolicyVersionRef struct {
 	Name    string             `json:"name"`
 	Version int                `json:"version"`
 }
+
+// Project A light grouping of repositories, igloos and sites (spec §10.1).
+type Project struct {
+	ArchivedAt  *time.Time `json:"archived_at,omitempty"`
+	CreatedAt   time.Time  `json:"created_at"`
+	Description string     `json:"description"`
+
+	// Group A group or a person, by id and name.
+	Group      *NamedRef          `json:"group,omitempty"`
+	Id         openapi_types.UUID `json:"id"`
+	IglooCount int                `json:"igloo_count"`
+
+	// Mine The signed-in person owns it.
+	Mine bool   `json:"mine"`
+	Name string `json:"name"`
+
+	// Owner A group or a person, by id and name.
+	Owner     NamedRef `json:"owner"`
+	RepoCount int      `json:"repo_count"`
+	Slug      string   `json:"slug"`
+}
+
+// ProjectAccessWarning defines model for ProjectAccessWarning.
+type ProjectAccessWarning struct {
+	// Member A group or a person, by id and name.
+	Member  NamedRef `json:"member"`
+	Message string   `json:"message"`
+	Repo    string   `json:"repo"`
+}
+
+// ProjectDetail defines model for ProjectDetail.
+type ProjectDetail struct {
+	// Activity The 20 latest audited changes to the project.
+	Activity []struct {
+		Action string `json:"action"`
+
+		// Actor Who did it, by name.
+		Actor string    `json:"actor"`
+		At    time.Time `json:"at"`
+	} `json:"activity"`
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
+
+	// CanManage The person may link repositories, archive and (with can_share) set collaborators.
+	CanManage   bool      `json:"can_manage"`
+	CanShare    bool      `json:"can_share"`
+	CreatedAt   time.Time `json:"created_at"`
+	Description string    `json:"description"`
+
+	// Group A group or a person, by id and name.
+	Group      *NamedRef          `json:"group,omitempty"`
+	Id         openapi_types.UUID `json:"id"`
+	IglooCount int                `json:"igloo_count"`
+	Igloos     []struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+
+		// Owner A group or a person, by id and name.
+		Owner  NamedRef `json:"owner"`
+		Status string   `json:"status"`
+	} `json:"igloos"`
+	Members []struct {
+		AddedAt time.Time          `json:"added_at"`
+		Email   *string            `json:"email,omitempty"`
+		Id      openapi_types.UUID `json:"id"`
+		Name    string             `json:"name"`
+	} `json:"members"`
+
+	// Mine The signed-in person owns it.
+	Mine bool   `json:"mine"`
+	Name string `json:"name"`
+
+	// Owner A group or a person, by id and name.
+	Owner     NamedRef `json:"owner"`
+	RepoCount int      `json:"repo_count"`
+	Repos     []struct {
+		AddedAt  time.Time `json:"added_at"`
+		CloneUrl string    `json:"clone_url"`
+
+		// Created Iglu made the repository for this project.
+		Created  bool           `json:"created"`
+		FullName string         `json:"full_name"`
+		Provider SourceProvider `json:"provider"`
+		WebUrl   string         `json:"web_url"`
+	} `json:"repos"`
+
+	// Setup How the project's new repository was set up, step by step.
+	Setup *ProjectSetup `json:"setup,omitempty"`
+	Sites []struct {
+		Id    openapi_types.UUID `json:"id"`
+		Igloo openapi_types.UUID `json:"igloo"`
+		Name  string             `json:"name"`
+	} `json:"sites"`
+	Slug string `json:"slug"`
+}
+
+// ProjectSetup How the project's new repository was set up, step by step.
+type ProjectSetup struct {
+	// CommitStep pending waits on the first igloo for the project.
+	CommitStep    SetupStep `json:"commit_step"`
+	DefaultBranch string    `json:"default_branch"`
+	FullName      string    `json:"full_name"`
+	Location      string    `json:"location"`
+
+	// Problem What went wrong with the last failed step.
+	Problem  string         `json:"problem"`
+	Provider SourceProvider `json:"provider"`
+
+	// RepoStep pending waits on the first igloo for the project.
+	RepoStep SetupStep `json:"repo_step"`
+
+	// TeamStep pending waits on the first igloo for the project.
+	TeamStep   SetupStep              `json:"team_step"`
+	Template   *string                `json:"template,omitempty"`
+	UpdatedAt  time.Time              `json:"updated_at"`
+	Visibility ProjectSetupVisibility `json:"visibility"`
+}
+
+// ProjectSetupVisibility defines model for ProjectSetup.Visibility.
+type ProjectSetupVisibility string
 
 // ProviderID defines model for ProviderID.
 type ProviderID string
@@ -7172,6 +8729,111 @@ type Repo struct {
 	Provider SourceProvider `json:"provider"`
 	WebUrl   string         `json:"web_url"`
 }
+
+// RepoLocation defines model for RepoLocation.
+type RepoLocation struct {
+	// AdoProject Azure DevOps only, and needed there.
+	AdoProject          *string                            `json:"ado_project,omitempty"`
+	AllowedVisibilities *[]RepoLocationAllowedVisibilities `json:"allowed_visibilities,omitempty"`
+	DefaultBranch       *string                            `json:"default_branch,omitempty"`
+	DefaultVisibility   *RepoLocationDefaultVisibility     `json:"default_visibility,omitempty"`
+	Description         *string                            `json:"description,omitempty"`
+	Enabled             *bool                              `json:"enabled,omitempty"`
+
+	// GithubTeamSlug GitHub only; added to each new repository.
+	GithubTeamSlug *string              `json:"github_team_slug,omitempty"`
+	Id             string               `json:"id"`
+	Name           string               `json:"name"`
+	Org            string               `json:"org"`
+	Provider       RepoLocationProvider `json:"provider"`
+	UpdatedAt      time.Time            `json:"updated_at"`
+	Version        int                  `json:"version"`
+}
+
+// RepoLocationAllowedVisibilities defines model for RepoLocation.AllowedVisibilities.
+type RepoLocationAllowedVisibilities string
+
+// RepoLocationDefaultVisibility defines model for RepoLocation.DefaultVisibility.
+type RepoLocationDefaultVisibility string
+
+// RepoLocationProvider defines model for RepoLocation.Provider.
+type RepoLocationProvider string
+
+// RepoLocationDraft Where new repositories are made (spec §10.1).
+type RepoLocationDraft struct {
+	// AdoProject Azure DevOps only, and needed there.
+	AdoProject          *string                                 `json:"ado_project,omitempty"`
+	AllowedVisibilities *[]RepoLocationDraftAllowedVisibilities `json:"allowed_visibilities,omitempty"`
+	DefaultBranch       *string                                 `json:"default_branch,omitempty"`
+	DefaultVisibility   *RepoLocationDraftDefaultVisibility     `json:"default_visibility,omitempty"`
+	Description         *string                                 `json:"description,omitempty"`
+	Enabled             *bool                                   `json:"enabled,omitempty"`
+
+	// GithubTeamSlug GitHub only; added to each new repository.
+	GithubTeamSlug *string                   `json:"github_team_slug,omitempty"`
+	Name           string                    `json:"name"`
+	Org            string                    `json:"org"`
+	Provider       RepoLocationDraftProvider `json:"provider"`
+}
+
+// RepoLocationDraftAllowedVisibilities defines model for RepoLocationDraft.AllowedVisibilities.
+type RepoLocationDraftAllowedVisibilities string
+
+// RepoLocationDraftDefaultVisibility defines model for RepoLocationDraft.DefaultVisibility.
+type RepoLocationDraftDefaultVisibility string
+
+// RepoLocationDraftProvider defines model for RepoLocationDraft.Provider.
+type RepoLocationDraftProvider string
+
+// RepoRef defines model for RepoRef.
+type RepoRef struct {
+	// FullName org/repo on GitHub, org/project/repo on Azure DevOps.
+	FullName string         `json:"full_name"`
+	Provider SourceProvider `json:"provider"`
+}
+
+// RepoTemplate defines model for RepoTemplate.
+type RepoTemplate struct {
+	Description *string `json:"description,omitempty"`
+	Enabled     *bool   `json:"enabled,omitempty"`
+	Id          string  `json:"id"`
+	Name        string  `json:"name"`
+
+	// Placeholders Names rendered from `{{name}}` in file contents and file names.
+	Placeholders *[]string `json:"placeholders,omitempty"`
+
+	// Ref A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id; an uploaded starter's SHA-256, from POST /api/admin/repo-templates/archives.
+	Ref *string `json:"ref,omitempty"`
+
+	// Source Kept on change.
+	Source                 RepoTemplateSource `json:"source"`
+	SuggestedIglooTemplate *string            `json:"suggested_igloo_template,omitempty"`
+	UpdatedAt              time.Time          `json:"updated_at"`
+	Version                int                `json:"version"`
+}
+
+// RepoTemplateSource Kept on change.
+type RepoTemplateSource string
+
+// RepoTemplateDraft A starter new repositories may begin from (spec §10.1).
+type RepoTemplateDraft struct {
+	Description *string `json:"description,omitempty"`
+	Enabled     *bool   `json:"enabled,omitempty"`
+	Name        string  `json:"name"`
+
+	// Placeholders Names rendered from `{{name}}` in file contents and file names.
+	Placeholders *[]string `json:"placeholders,omitempty"`
+
+	// Ref A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id; an uploaded starter's SHA-256, from POST /api/admin/repo-templates/archives.
+	Ref *string `json:"ref,omitempty"`
+
+	// Source Kept on change.
+	Source                 *RepoTemplateDraftSource `json:"source,omitempty"`
+	SuggestedIglooTemplate *string                  `json:"suggested_igloo_template,omitempty"`
+}
+
+// RepoTemplateDraftSource Kept on change.
+type RepoTemplateDraftSource string
 
 // Role defines model for Role.
 type Role struct {
@@ -7628,6 +9290,9 @@ type SettingsRegistry struct {
 	Categories []SettingCategory   `json:"categories"`
 	Settings   []SettingDefinition `json:"settings"`
 }
+
+// SetupStep pending waits on the first igloo for the project.
+type SetupStep string
 
 // SeverityCounts defines model for SeverityCounts.
 type SeverityCounts struct {
@@ -8253,6 +9918,9 @@ type IglooId = openapi_types.UUID
 
 // NodeName defines model for NodeName.
 type NodeName = string
+
+// PendingID defines model for PendingID.
+type PendingID = openapi_types.UUID
 
 // Provider defines model for Provider.
 type Provider = ProviderID
@@ -9392,6 +11060,140 @@ type ListPlatformLogsParams struct {
 // ListPlatformLogsParamsLevel defines parameters for ListPlatformLogs.
 type ListPlatformLogsParamsLevel string
 
+// CreateNamingRuleJSONBody defines body for CreateNamingRule for application/json ContentType.
+type CreateNamingRuleJSONBody struct {
+	// AllowedPattern A regular expression; empty means `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`.
+	AllowedPattern *string                           `json:"allowed_pattern,omitempty"`
+	AppliesTo      CreateNamingRuleJSONBodyAppliesTo `json:"applies_to"`
+	Case           *CreateNamingRuleJSONBodyCase     `json:"case,omitempty"`
+	Description    *string                           `json:"description,omitempty"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes; policies name the rule by it.
+	Id     string `json:"id"`
+	MaxLen *int   `json:"max_len,omitempty"`
+	MinLen *int   `json:"min_len,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name          string    `json:"name"`
+	ReservedWords *[]string `json:"reserved_words,omitempty"`
+
+	// Separator Joins the next number to a name that collides when the template has no `{seq}`.
+	Separator *CreateNamingRuleJSONBodySeparator `json:"separator,omitempty"`
+
+	// Template Tokens `{project}`, `{name}`, `{user}`, `{group}`, `{costcentre}`,
+	// `{yyyy}`, `{yy}`, `{mm}`, `{seq}` (`{seq:3}` zero-pads); filters
+	// `|lower`, `|upper`, `|kebab`, `|snake`, `|trunc:N`, `|ascii`.
+	Template     string                                `json:"template"`
+	Uniqueness   *CreateNamingRuleJSONBodyUniqueness   `json:"uniqueness,omitempty"`
+	UserEditable *CreateNamingRuleJSONBodyUserEditable `json:"user_editable,omitempty"`
+}
+
+// CreateNamingRuleParams defines parameters for CreateNamingRule.
+type CreateNamingRuleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// CreateNamingRuleJSONBodyAppliesTo defines model for CreateNamingRuleJSONBody.AppliesTo.
+type CreateNamingRuleJSONBodyAppliesTo string
+
+// CreateNamingRuleJSONBodyCase defines model for CreateNamingRuleJSONBody.Case.
+type CreateNamingRuleJSONBodyCase string
+
+// CreateNamingRuleJSONBodySeparator defines model for CreateNamingRuleJSONBody.Separator.
+type CreateNamingRuleJSONBodySeparator string
+
+// CreateNamingRuleJSONBodyUniqueness defines model for CreateNamingRuleJSONBody.Uniqueness.
+type CreateNamingRuleJSONBodyUniqueness string
+
+// CreateNamingRuleJSONBodyUserEditable defines model for CreateNamingRuleJSONBody.UserEditable.
+type CreateNamingRuleJSONBodyUserEditable string
+
+// DeleteNamingRuleParams defines parameters for DeleteNamingRule.
+type DeleteNamingRuleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeNamingRuleJSONBody defines body for ChangeNamingRule for application/json ContentType.
+type ChangeNamingRuleJSONBody struct {
+	// AllowedPattern A regular expression; empty means `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`.
+	AllowedPattern *string                           `json:"allowed_pattern,omitempty"`
+	AppliesTo      ChangeNamingRuleJSONBodyAppliesTo `json:"applies_to"`
+	Case           *ChangeNamingRuleJSONBodyCase     `json:"case,omitempty"`
+	Description    *string                           `json:"description,omitempty"`
+	MaxLen         *int                              `json:"max_len,omitempty"`
+	MinLen         *int                              `json:"min_len,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name          string    `json:"name"`
+	ReservedWords *[]string `json:"reserved_words,omitempty"`
+
+	// Separator Joins the next number to a name that collides when the template has no `{seq}`.
+	Separator *ChangeNamingRuleJSONBodySeparator `json:"separator,omitempty"`
+
+	// Template Tokens `{project}`, `{name}`, `{user}`, `{group}`, `{costcentre}`,
+	// `{yyyy}`, `{yy}`, `{mm}`, `{seq}` (`{seq:3}` zero-pads); filters
+	// `|lower`, `|upper`, `|kebab`, `|snake`, `|trunc:N`, `|ascii`.
+	Template     string                                `json:"template"`
+	Uniqueness   *ChangeNamingRuleJSONBodyUniqueness   `json:"uniqueness,omitempty"`
+	UserEditable *ChangeNamingRuleJSONBodyUserEditable `json:"user_editable,omitempty"`
+
+	// Version The rule's version when it was read.
+	Version int `json:"version"`
+}
+
+// ChangeNamingRuleParams defines parameters for ChangeNamingRule.
+type ChangeNamingRuleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeNamingRuleJSONBodyAppliesTo defines model for ChangeNamingRuleJSONBody.AppliesTo.
+type ChangeNamingRuleJSONBodyAppliesTo string
+
+// ChangeNamingRuleJSONBodyCase defines model for ChangeNamingRuleJSONBody.Case.
+type ChangeNamingRuleJSONBodyCase string
+
+// ChangeNamingRuleJSONBodySeparator defines model for ChangeNamingRuleJSONBody.Separator.
+type ChangeNamingRuleJSONBodySeparator string
+
+// ChangeNamingRuleJSONBodyUniqueness defines model for ChangeNamingRuleJSONBody.Uniqueness.
+type ChangeNamingRuleJSONBodyUniqueness string
+
+// ChangeNamingRuleJSONBodyUserEditable defines model for ChangeNamingRuleJSONBody.UserEditable.
+type ChangeNamingRuleJSONBodyUserEditable string
+
 // DeleteOverrideParams defines parameters for DeleteOverride.
 type DeleteOverrideParams struct {
 	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
@@ -9648,6 +11450,81 @@ type ExportPackageRegistryParams struct {
 // ExportPackageRegistryParamsFormat defines parameters for ExportPackageRegistry.
 type ExportPackageRegistryParamsFormat string
 
+// CreatePendingUserParams defines parameters for CreatePendingUser.
+type CreatePendingUserParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ImportPendingUsersJSONBody defines body for ImportPendingUsers for application/json ContentType.
+type ImportPendingUsersJSONBody struct {
+	Apply *bool  `json:"apply,omitempty"`
+	Csv   string `json:"csv"`
+}
+
+// ImportPendingUsersParams defines parameters for ImportPendingUsers.
+type ImportPendingUsersParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangePendingUserJSONBody defines body for ChangePendingUser for application/json ContentType.
+type ChangePendingUserJSONBody struct {
+	ActiveFrom *openapi_types.Date `json:"active_from,omitempty"`
+	Email      string              `json:"email"`
+	ExpiresAt  *time.Time          `json:"expires_at,omitempty"`
+
+	// GithubLogin For GitHub-only people; the claim matches only on it.
+	GithubLogin *string              `json:"github_login,omitempty"`
+	Groups      *[]PendingMembership `json:"groups,omitempty"`
+
+	// Note For admins only.
+	Note        *string                           `json:"note,omitempty"`
+	Persona     *ChangePendingUserJSONBodyPersona `json:"persona,omitempty"`
+	Roles       *[]PendingRole                    `json:"roles,omitempty"`
+	Version     int                               `json:"version"`
+	WelcomeNote *string                           `json:"welcome_note,omitempty"`
+}
+
+// ChangePendingUserParams defines parameters for ChangePendingUser.
+type ChangePendingUserParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangePendingUserJSONBodyPersona defines model for ChangePendingUserJSONBody.Persona.
+type ChangePendingUserJSONBodyPersona string
+
 // CreatePolicyParams defines parameters for CreatePolicy.
 type CreatePolicyParams struct {
 	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
@@ -9725,6 +11602,206 @@ type ExportPolicyParamsPolicyVersions string
 
 // ExportPolicyParamsFormat defines parameters for ExportPolicy.
 type ExportPolicyParamsFormat string
+
+// CreateRepoLocationJSONBody defines body for CreateRepoLocation for application/json ContentType.
+type CreateRepoLocationJSONBody struct {
+	// AdoProject Azure DevOps only, and needed there.
+	AdoProject          *string                                          `json:"ado_project,omitempty"`
+	AllowedVisibilities *[]CreateRepoLocationJSONBodyAllowedVisibilities `json:"allowed_visibilities,omitempty"`
+	DefaultBranch       *string                                          `json:"default_branch,omitempty"`
+	DefaultVisibility   *CreateRepoLocationJSONBodyDefaultVisibility     `json:"default_visibility,omitempty"`
+	Description         *string                                          `json:"description,omitempty"`
+	Enabled             *bool                                            `json:"enabled,omitempty"`
+
+	// GithubTeamSlug GitHub only; added to each new repository.
+	GithubTeamSlug *string `json:"github_team_slug,omitempty"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes; policies name it by it.
+	Id       string                             `json:"id"`
+	Name     string                             `json:"name"`
+	Org      string                             `json:"org"`
+	Provider CreateRepoLocationJSONBodyProvider `json:"provider"`
+}
+
+// CreateRepoLocationParams defines parameters for CreateRepoLocation.
+type CreateRepoLocationParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// CreateRepoLocationJSONBodyAllowedVisibilities defines model for CreateRepoLocationJSONBody.AllowedVisibilities.
+type CreateRepoLocationJSONBodyAllowedVisibilities string
+
+// CreateRepoLocationJSONBodyDefaultVisibility defines model for CreateRepoLocationJSONBody.DefaultVisibility.
+type CreateRepoLocationJSONBodyDefaultVisibility string
+
+// CreateRepoLocationJSONBodyProvider defines model for CreateRepoLocationJSONBody.Provider.
+type CreateRepoLocationJSONBodyProvider string
+
+// DeleteRepoLocationParams defines parameters for DeleteRepoLocation.
+type DeleteRepoLocationParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeRepoLocationJSONBody defines body for ChangeRepoLocation for application/json ContentType.
+type ChangeRepoLocationJSONBody struct {
+	// AdoProject Azure DevOps only, and needed there.
+	AdoProject          *string                                          `json:"ado_project,omitempty"`
+	AllowedVisibilities *[]ChangeRepoLocationJSONBodyAllowedVisibilities `json:"allowed_visibilities,omitempty"`
+	DefaultBranch       *string                                          `json:"default_branch,omitempty"`
+	DefaultVisibility   *ChangeRepoLocationJSONBodyDefaultVisibility     `json:"default_visibility,omitempty"`
+	Description         *string                                          `json:"description,omitempty"`
+	Enabled             *bool                                            `json:"enabled,omitempty"`
+
+	// GithubTeamSlug GitHub only; added to each new repository.
+	GithubTeamSlug *string                            `json:"github_team_slug,omitempty"`
+	Name           string                             `json:"name"`
+	Org            string                             `json:"org"`
+	Provider       ChangeRepoLocationJSONBodyProvider `json:"provider"`
+
+	// Version The version when it was read.
+	Version int `json:"version"`
+}
+
+// ChangeRepoLocationParams defines parameters for ChangeRepoLocation.
+type ChangeRepoLocationParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeRepoLocationJSONBodyAllowedVisibilities defines model for ChangeRepoLocationJSONBody.AllowedVisibilities.
+type ChangeRepoLocationJSONBodyAllowedVisibilities string
+
+// ChangeRepoLocationJSONBodyDefaultVisibility defines model for ChangeRepoLocationJSONBody.DefaultVisibility.
+type ChangeRepoLocationJSONBodyDefaultVisibility string
+
+// ChangeRepoLocationJSONBodyProvider defines model for ChangeRepoLocationJSONBody.Provider.
+type ChangeRepoLocationJSONBodyProvider string
+
+// CreateRepoTemplateJSONBody defines body for CreateRepoTemplate for application/json ContentType.
+type CreateRepoTemplateJSONBody struct {
+	Description *string `json:"description,omitempty"`
+	Enabled     *bool   `json:"enabled,omitempty"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes; policies name it by it.
+	Id   string `json:"id"`
+	Name string `json:"name"`
+
+	// Placeholders Names rendered from `{{name}}` in file contents and file names.
+	Placeholders *[]string `json:"placeholders,omitempty"`
+
+	// Ref A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id; an uploaded starter's SHA-256, from POST /api/admin/repo-templates/archives.
+	Ref *string `json:"ref,omitempty"`
+
+	// Source Kept on change.
+	Source                 *CreateRepoTemplateJSONBodySource `json:"source,omitempty"`
+	SuggestedIglooTemplate *string                           `json:"suggested_igloo_template,omitempty"`
+}
+
+// CreateRepoTemplateParams defines parameters for CreateRepoTemplate.
+type CreateRepoTemplateParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// CreateRepoTemplateJSONBodySource defines model for CreateRepoTemplateJSONBody.Source.
+type CreateRepoTemplateJSONBodySource string
+
+// DeleteRepoTemplateParams defines parameters for DeleteRepoTemplate.
+type DeleteRepoTemplateParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeRepoTemplateJSONBody defines body for ChangeRepoTemplate for application/json ContentType.
+type ChangeRepoTemplateJSONBody struct {
+	Description *string `json:"description,omitempty"`
+	Enabled     *bool   `json:"enabled,omitempty"`
+	Name        string  `json:"name"`
+
+	// Placeholders Names rendered from `{{name}}` in file contents and file names.
+	Placeholders *[]string `json:"placeholders,omitempty"`
+
+	// Ref A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id; an uploaded starter's SHA-256, from POST /api/admin/repo-templates/archives.
+	Ref *string `json:"ref,omitempty"`
+
+	// Source Kept on change.
+	Source                 *ChangeRepoTemplateJSONBodySource `json:"source,omitempty"`
+	SuggestedIglooTemplate *string                           `json:"suggested_igloo_template,omitempty"`
+
+	// Version The version when it was read.
+	Version int `json:"version"`
+}
+
+// ChangeRepoTemplateParams defines parameters for ChangeRepoTemplate.
+type ChangeRepoTemplateParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeRepoTemplateJSONBodySource defines model for ChangeRepoTemplateJSONBody.Source.
+type ChangeRepoTemplateJSONBodySource string
 
 // CreateRoleAssignmentParams defines parameters for CreateRoleAssignment.
 type CreateRoleAssignmentParams struct {
@@ -10113,6 +12190,37 @@ type DecideDataAccessRequestJSONBody struct {
 	Note *string `json:"note,omitempty"`
 }
 
+// InvitePendingMemberJSONBody defines body for InvitePendingMember for application/json ContentType.
+type InvitePendingMemberJSONBody struct {
+	ActiveFrom *openapi_types.Date `json:"active_from,omitempty"`
+	Email      string              `json:"email"`
+
+	// ExpiresAt When the membership ends. Left out, it does not end.
+	ExpiresAt   *time.Time                          `json:"expires_at,omitempty"`
+	GithubLogin *string                             `json:"github_login,omitempty"`
+	Persona     *InvitePendingMemberJSONBodyPersona `json:"persona,omitempty"`
+	WelcomeNote *string                             `json:"welcome_note,omitempty"`
+}
+
+// InvitePendingMemberParams defines parameters for InvitePendingMember.
+type InvitePendingMemberParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// InvitePendingMemberJSONBodyPersona defines model for InvitePendingMemberJSONBody.Persona.
+type InvitePendingMemberJSONBodyPersona string
+
 // GetHelpParams defines parameters for GetHelp.
 type GetHelpParams struct {
 	// Route The page's path, such as `/igloos/9f3c…`.
@@ -10428,6 +12536,41 @@ type StartPracticeIglooJSONBody struct {
 	TutorialId string `json:"tutorial_id"`
 }
 
+// ListProjectsParams defines parameters for ListProjects.
+type ListProjectsParams struct {
+	All *bool `form:"all,omitempty" json:"all,omitempty"`
+}
+
+// CreateProjectJSONBody defines body for CreateProject for application/json ContentType.
+type CreateProjectJSONBody struct {
+	Description *string `json:"description,omitempty"`
+
+	// Group One of the person's groups, which the project is made for.
+	Group   *openapi_types.UUID `json:"group,omitempty"`
+	Name    string              `json:"name"`
+	NewRepo *NewProjectRepo     `json:"new_repo,omitempty"`
+	Repos   *[]RepoRef          `json:"repos,omitempty"`
+}
+
+// GetProjectChoices200JSONResponseBodyAllowedVisibility defines model for GetProjectChoices200JSONResponseBody.AllowedVisibility.
+type GetProjectChoices200JSONResponseBodyAllowedVisibility string
+
+// FindProjectPeopleParams defines parameters for FindProjectPeople.
+type FindProjectPeopleParams struct {
+	Q string `form:"q" json:"q"`
+}
+
+// SetProjectMembersJSONBody defines body for SetProjectMembers for application/json ContentType.
+type SetProjectMembersJSONBody struct {
+	Members []openapi_types.UUID `json:"members"`
+}
+
+// RemoveProjectRepoParams defines parameters for RemoveProjectRepo.
+type RemoveProjectRepoParams struct {
+	Provider SourceProvider `form:"provider" json:"provider"`
+	FullName string         `form:"full_name" json:"full_name"`
+}
+
 // ListReposParams defines parameters for ListRepos.
 type ListReposParams struct {
 	Refresh *bool `form:"refresh,omitempty" json:"refresh,omitempty"`
@@ -10648,6 +12791,12 @@ type ReleaseIglooJSONRequestBody = ReasonBody
 // ImportConfigJSONRequestBody defines body for ImportConfig for application/json ContentType.
 type ImportConfigJSONRequestBody = ImportRequest
 
+// CreateNamingRuleJSONRequestBody defines body for CreateNamingRule for application/json ContentType.
+type CreateNamingRuleJSONRequestBody CreateNamingRuleJSONBody
+
+// ChangeNamingRuleJSONRequestBody defines body for ChangeNamingRule for application/json ContentType.
+type ChangeNamingRuleJSONRequestBody ChangeNamingRuleJSONBody
+
 // PutOverrideJSONRequestBody defines body for PutOverride for application/json ContentType.
 type PutOverrideJSONRequestBody PutOverrideJSONBody
 
@@ -10663,11 +12812,32 @@ type CreatePackageRegistryJSONRequestBody CreatePackageRegistryJSONBody
 // ChangePackageRegistryJSONRequestBody defines body for ChangePackageRegistry for application/json ContentType.
 type ChangePackageRegistryJSONRequestBody ChangePackageRegistryJSONBody
 
+// CreatePendingUserJSONRequestBody defines body for CreatePendingUser for application/json ContentType.
+type CreatePendingUserJSONRequestBody = PendingUserDraft
+
+// ImportPendingUsersJSONRequestBody defines body for ImportPendingUsers for application/json ContentType.
+type ImportPendingUsersJSONRequestBody ImportPendingUsersJSONBody
+
+// ChangePendingUserJSONRequestBody defines body for ChangePendingUser for application/json ContentType.
+type ChangePendingUserJSONRequestBody ChangePendingUserJSONBody
+
 // CreatePolicyJSONRequestBody defines body for CreatePolicy for application/json ContentType.
 type CreatePolicyJSONRequestBody = PolicyDraft
 
 // ChangePolicyJSONRequestBody defines body for ChangePolicy for application/json ContentType.
 type ChangePolicyJSONRequestBody ChangePolicyJSONBody
+
+// CreateRepoLocationJSONRequestBody defines body for CreateRepoLocation for application/json ContentType.
+type CreateRepoLocationJSONRequestBody CreateRepoLocationJSONBody
+
+// ChangeRepoLocationJSONRequestBody defines body for ChangeRepoLocation for application/json ContentType.
+type ChangeRepoLocationJSONRequestBody ChangeRepoLocationJSONBody
+
+// CreateRepoTemplateJSONRequestBody defines body for CreateRepoTemplate for application/json ContentType.
+type CreateRepoTemplateJSONRequestBody CreateRepoTemplateJSONBody
+
+// ChangeRepoTemplateJSONRequestBody defines body for ChangeRepoTemplate for application/json ContentType.
+type ChangeRepoTemplateJSONRequestBody ChangeRepoTemplateJSONBody
 
 // CreateRoleAssignmentJSONRequestBody defines body for CreateRoleAssignment for application/json ContentType.
 type CreateRoleAssignmentJSONRequestBody = NewRoleAssignment
@@ -10741,6 +12911,9 @@ type DecideDataAccessRequestJSONRequestBody DecideDataAccessRequestJSONBody
 // GrantDataAccessJSONRequestBody defines body for GrantDataAccess for application/json ContentType.
 type GrantDataAccessJSONRequestBody = DataOwnerGrantDraft
 
+// InvitePendingMemberJSONRequestBody defines body for InvitePendingMember for application/json ContentType.
+type InvitePendingMemberJSONRequestBody InvitePendingMemberJSONBody
+
 // CreateIglooJSONRequestBody defines body for CreateIgloo for application/json ContentType.
 type CreateIglooJSONRequestBody = NewIgloo
 
@@ -10810,6 +12983,9 @@ type CreatePersonalSecretJSONRequestBody = PersonalSecretDraft
 // ChangePersonalSecretJSONRequestBody defines body for ChangePersonalSecret for application/json ContentType.
 type ChangePersonalSecretJSONRequestBody = PersonalSecretDraft
 
+// PreviewNameJSONRequestBody defines body for PreviewName for application/json ContentType.
+type PreviewNameJSONRequestBody = NamePreviewRequest
+
 // SetNotificationMuteJSONRequestBody defines body for SetNotificationMute for application/json ContentType.
 type SetNotificationMuteJSONRequestBody SetNotificationMuteJSONBody
 
@@ -10818,6 +12994,15 @@ type MarkNotificationsReadJSONRequestBody MarkNotificationsReadJSONBody
 
 // StartPracticeIglooJSONRequestBody defines body for StartPracticeIgloo for application/json ContentType.
 type StartPracticeIglooJSONRequestBody StartPracticeIglooJSONBody
+
+// CreateProjectJSONRequestBody defines body for CreateProject for application/json ContentType.
+type CreateProjectJSONRequestBody CreateProjectJSONBody
+
+// SetProjectMembersJSONRequestBody defines body for SetProjectMembers for application/json ContentType.
+type SetProjectMembersJSONRequestBody SetProjectMembersJSONBody
+
+// AddProjectRepoJSONRequestBody defines body for AddProjectRepo for application/json ContentType.
+type AddProjectRepoJSONRequestBody = RepoRef
 
 // DecideReviewItemJSONRequestBody defines body for DecideReviewItem for application/json ContentType.
 type DecideReviewItemJSONRequestBody DecideReviewItemJSONBody
@@ -11229,6 +13414,21 @@ type ServerInterface interface {
 	// ListPlatformLogs Iglu's own log lines, newest first.
 	// (GET /api/admin/logs/platform)
 	ListPlatformLogs(w http.ResponseWriter, r *http.Request, params ListPlatformLogsParams)
+	// ListNamingRules List naming rules.
+	// (GET /api/admin/naming-rules)
+	ListNamingRules(w http.ResponseWriter, r *http.Request)
+	// CreateNamingRule Create a naming rule.
+	// (POST /api/admin/naming-rules)
+	CreateNamingRule(w http.ResponseWriter, r *http.Request, params CreateNamingRuleParams)
+	// DeleteNamingRule Delete a naming rule.
+	// (DELETE /api/admin/naming-rules/{rule})
+	DeleteNamingRule(w http.ResponseWriter, r *http.Request, rule string, params DeleteNamingRuleParams)
+	// GetNamingRule One naming rule.
+	// (GET /api/admin/naming-rules/{rule})
+	GetNamingRule(w http.ResponseWriter, r *http.Request, rule string)
+	// ChangeNamingRule Replace a naming rule.
+	// (PUT /api/admin/naming-rules/{rule})
+	ChangeNamingRule(w http.ResponseWriter, r *http.Request, rule string, params ChangeNamingRuleParams)
 	// ListOverrides Every user override.
 	// (GET /api/admin/overrides)
 	ListOverrides(w http.ResponseWriter, r *http.Request)
@@ -11283,6 +13483,30 @@ type ServerInterface interface {
 	// ExportPackageRegistry Export a package registry as YAML.
 	// (GET /api/admin/package-registries/{slug}/export)
 	ExportPackageRegistry(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportPackageRegistryParams)
+	// ListPendingUsers List the people set up before their first sign-in.
+	// (GET /api/admin/pending-users)
+	ListPendingUsers(w http.ResponseWriter, r *http.Request)
+	// CreatePendingUser Set someone up before their first sign-in.
+	// (POST /api/admin/pending-users)
+	CreatePendingUser(w http.ResponseWriter, r *http.Request, params CreatePendingUserParams)
+	// ImportPendingUsers Invite people from a CSV file, with a validation preview.
+	// (POST /api/admin/pending-users/import)
+	ImportPendingUsers(w http.ResponseWriter, r *http.Request, params ImportPendingUsersParams)
+	// RevokePendingUser Revoke an open invitation.
+	// (DELETE /api/admin/pending-users/{pending})
+	RevokePendingUser(w http.ResponseWriter, r *http.Request, pending PendingID)
+	// GetPendingUser One invitation.
+	// (GET /api/admin/pending-users/{pending})
+	GetPendingUser(w http.ResponseWriter, r *http.Request, pending PendingID)
+	// ChangePendingUser Change an open invitation.
+	// (PATCH /api/admin/pending-users/{pending})
+	ChangePendingUser(w http.ResponseWriter, r *http.Request, pending PendingID, params ChangePendingUserParams)
+	// PreviewPendingFirstDay Preview an invited person's first day.
+	// (GET /api/admin/pending-users/{pending}/first-day)
+	PreviewPendingFirstDay(w http.ResponseWriter, r *http.Request, pending PendingID)
+	// LookUpPendingUser Look an open invitation's email up in the directory again.
+	// (POST /api/admin/pending-users/{pending}/lookup)
+	LookUpPendingUser(w http.ResponseWriter, r *http.Request, pending PendingID)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(w http.ResponseWriter, r *http.Request)
@@ -11313,6 +13537,39 @@ type ServerInterface interface {
 	// ListGroupQuotas Every pooled team quota, with what each group uses now.
 	// (GET /api/admin/quotas)
 	ListGroupQuotas(w http.ResponseWriter, r *http.Request)
+	// ListRepoLocations List repository locations.
+	// (GET /api/admin/repo-locations)
+	ListRepoLocations(w http.ResponseWriter, r *http.Request)
+	// CreateRepoLocation Create a repository location.
+	// (POST /api/admin/repo-locations)
+	CreateRepoLocation(w http.ResponseWriter, r *http.Request, params CreateRepoLocationParams)
+	// DeleteRepoLocation Delete a repository location.
+	// (DELETE /api/admin/repo-locations/{location})
+	DeleteRepoLocation(w http.ResponseWriter, r *http.Request, location string, params DeleteRepoLocationParams)
+	// GetRepoLocation One repository location.
+	// (GET /api/admin/repo-locations/{location})
+	GetRepoLocation(w http.ResponseWriter, r *http.Request, location string)
+	// ChangeRepoLocation Replace a repository location.
+	// (PUT /api/admin/repo-locations/{location})
+	ChangeRepoLocation(w http.ResponseWriter, r *http.Request, location string, params ChangeRepoLocationParams)
+	// ListRepoTemplates List repository templates.
+	// (GET /api/admin/repo-templates)
+	ListRepoTemplates(w http.ResponseWriter, r *http.Request)
+	// CreateRepoTemplate Create a repository template.
+	// (POST /api/admin/repo-templates)
+	CreateRepoTemplate(w http.ResponseWriter, r *http.Request, params CreateRepoTemplateParams)
+	// UploadRepoTemplateArchive Upload a starter's files, for an upload template.
+	// (POST /api/admin/repo-templates/archives)
+	UploadRepoTemplateArchive(w http.ResponseWriter, r *http.Request)
+	// DeleteRepoTemplate Delete a repository template.
+	// (DELETE /api/admin/repo-templates/{template})
+	DeleteRepoTemplate(w http.ResponseWriter, r *http.Request, template string, params DeleteRepoTemplateParams)
+	// GetRepoTemplate One repository template.
+	// (GET /api/admin/repo-templates/{template})
+	GetRepoTemplate(w http.ResponseWriter, r *http.Request, template string)
+	// ChangeRepoTemplate Replace a repository template.
+	// (PUT /api/admin/repo-templates/{template})
+	ChangeRepoTemplate(w http.ResponseWriter, r *http.Request, template string, params ChangeRepoTemplateParams)
 	// ListRoleAssignments Every role assignment, oldest first.
 	// (GET /api/admin/role-assignments)
 	ListRoleAssignments(w http.ResponseWriter, r *http.Request)
@@ -11475,6 +13732,9 @@ type ServerInterface interface {
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
+	// PreviewUserFirstDay Preview what a person's first day shows them.
+	// (GET /api/admin/users/{user}/first-day)
+	PreviewUserFirstDay(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
 	// MergeUser Merge a person into someone else.
 	// (POST /api/admin/users/{user}/merge)
 	MergeUser(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
@@ -11526,6 +13786,9 @@ type ServerInterface interface {
 	// ListFreezes Freezes in force or scheduled, for the banner every signed-in page shows.
 	// (GET /api/freezes)
 	ListFreezes(w http.ResponseWriter, r *http.Request)
+	// InvitePendingMember Invite someone into a group before their first sign-in.
+	// (POST /api/groups/{group}/pending-members)
+	InvitePendingMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params InvitePendingMemberParams)
 	// GetHelp The user guide, as the help panel shows it.
 	// (GET /api/help)
 	GetHelp(w http.ResponseWriter, r *http.Request, params GetHelpParams)
@@ -11700,6 +13963,9 @@ type ServerInterface interface {
 	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
 	// (GET /api/me/export)
 	ExportMyConfiguration(w http.ResponseWriter, r *http.Request, params ExportMyConfigurationParams)
+	// GetMyFirstDay What the signed-in person's first day shows them.
+	// (GET /api/me/first-day)
+	GetMyFirstDay(w http.ResponseWriter, r *http.Request)
 	// RefreshMyGroups Ask the provider now which groups the signed-in person holds.
 	// (POST /api/me/groups/refresh)
 	RefreshMyGroups(w http.ResponseWriter, r *http.Request)
@@ -11763,6 +14029,9 @@ type ServerInterface interface {
 	// ListMockPeople Mock mode only. The demo people who can sign in with a provider.
 	// (GET /api/mock/people)
 	ListMockPeople(w http.ResponseWriter, r *http.Request, params ListMockPeopleParams)
+	// PreviewName Render and check a name.
+	// (POST /api/naming/preview)
+	PreviewName(w http.ResponseWriter, r *http.Request)
 	// ListNotifications The signed-in person's notifications, newest first.
 	// (GET /api/notifications)
 	ListNotifications(w http.ResponseWriter, r *http.Request, params ListNotificationsParams)
@@ -11778,6 +14047,36 @@ type ServerInterface interface {
 	// StartPracticeIgloo Make, or find, the signed-in person's practice igloo.
 	// (POST /api/practice-igloo)
 	StartPracticeIgloo(w http.ResponseWriter, r *http.Request)
+	// ListProjects My projects and those shared with me.
+	// (GET /api/projects)
+	ListProjects(w http.ResponseWriter, r *http.Request, params ListProjectsParams)
+	// CreateProject Make a project.
+	// (POST /api/projects)
+	CreateProject(w http.ResponseWriter, r *http.Request)
+	// GetProjectChoices What the signed-in person may choose when making a project.
+	// (GET /api/projects/choices)
+	GetProjectChoices(w http.ResponseWriter, r *http.Request)
+	// FindProjectPeople Find people to add as project collaborators.
+	// (GET /api/projects/people)
+	FindProjectPeople(w http.ResponseWriter, r *http.Request, params FindProjectPeopleParams)
+	// GetProject One project.
+	// (GET /api/projects/{project})
+	GetProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
+	// ArchiveProject Archive a project.
+	// (POST /api/projects/{project}/archive)
+	ArchiveProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
+	// SetProjectMembers Set a project's collaborators.
+	// (PUT /api/projects/{project}/members)
+	SetProjectMembers(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
+	// RemoveProjectRepo Unlink a repository.
+	// (DELETE /api/projects/{project}/repos)
+	RemoveProjectRepo(w http.ResponseWriter, r *http.Request, project openapi_types.UUID, params RemoveProjectRepoParams)
+	// AddProjectRepo Link an existing repository.
+	// (POST /api/projects/{project}/repos)
+	AddProjectRepo(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
+	// RetryProjectSetup Retry the failed steps of a project's new repository.
+	// (POST /api/projects/{project}/retry)
+	RetryProjectSetup(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
 	// ListRepos The repositories the signed-in person may clone.
 	// (GET /api/repos)
 	ListRepos(w http.ResponseWriter, r *http.Request, params ListReposParams)
@@ -16849,6 +19148,244 @@ func (siw *ServerInterfaceWrapper) ListPlatformLogs(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListNamingRules operation middleware
+func (siw *ServerInterfaceWrapper) ListNamingRules(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNamingRules(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateNamingRule operation middleware
+func (siw *ServerInterfaceWrapper) CreateNamingRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateNamingRuleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateNamingRule(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteNamingRule operation middleware
+func (siw *ServerInterfaceWrapper) DeleteNamingRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "rule" -------------
+	var rule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule", r.PathValue("rule"), &rule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteNamingRuleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteNamingRule(w, r, rule, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNamingRule operation middleware
+func (siw *ServerInterfaceWrapper) GetNamingRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "rule" -------------
+	var rule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule", r.PathValue("rule"), &rule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNamingRule(w, r, rule)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeNamingRule operation middleware
+func (siw *ServerInterfaceWrapper) ChangeNamingRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "rule" -------------
+	var rule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule", r.PathValue("rule"), &rule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeNamingRuleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeNamingRule(w, r, rule, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListOverrides operation middleware
 func (siw *ServerInterfaceWrapper) ListOverrides(w http.ResponseWriter, r *http.Request) {
 
@@ -17639,6 +20176,313 @@ func (siw *ServerInterfaceWrapper) ExportPackageRegistry(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// ListPendingUsers operation middleware
+func (siw *ServerInterfaceWrapper) ListPendingUsers(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPendingUsers(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreatePendingUser operation middleware
+func (siw *ServerInterfaceWrapper) CreatePendingUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreatePendingUserParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreatePendingUser(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ImportPendingUsers operation middleware
+func (siw *ServerInterfaceWrapper) ImportPendingUsers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ImportPendingUsersParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportPendingUsers(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokePendingUser operation middleware
+func (siw *ServerInterfaceWrapper) RevokePendingUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pending" -------------
+	var pending PendingID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pending", r.PathValue("pending"), &pending, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pending", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokePendingUser(w, r, pending)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetPendingUser operation middleware
+func (siw *ServerInterfaceWrapper) GetPendingUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pending" -------------
+	var pending PendingID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pending", r.PathValue("pending"), &pending, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pending", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPendingUser(w, r, pending)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangePendingUser operation middleware
+func (siw *ServerInterfaceWrapper) ChangePendingUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pending" -------------
+	var pending PendingID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pending", r.PathValue("pending"), &pending, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pending", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangePendingUserParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangePendingUser(w, r, pending, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewPendingFirstDay operation middleware
+func (siw *ServerInterfaceWrapper) PreviewPendingFirstDay(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pending" -------------
+	var pending PendingID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pending", r.PathValue("pending"), &pending, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pending", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewPendingFirstDay(w, r, pending)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// LookUpPendingUser operation middleware
+func (siw *ServerInterfaceWrapper) LookUpPendingUser(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pending" -------------
+	var pending PendingID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pending", r.PathValue("pending"), &pending, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pending", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.LookUpPendingUser(w, r, pending)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListPermissions operation middleware
 func (siw *ServerInterfaceWrapper) ListPermissions(w http.ResponseWriter, r *http.Request) {
 
@@ -17979,6 +20823,496 @@ func (siw *ServerInterfaceWrapper) ListGroupQuotas(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListGroupQuotas(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRepoLocations operation middleware
+func (siw *ServerInterfaceWrapper) ListRepoLocations(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepoLocations(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRepoLocation operation middleware
+func (siw *ServerInterfaceWrapper) CreateRepoLocation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateRepoLocationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRepoLocation(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteRepoLocation operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRepoLocation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "location" -------------
+	var location string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "location", r.PathValue("location"), &location, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "location", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteRepoLocationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteRepoLocation(w, r, location, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRepoLocation operation middleware
+func (siw *ServerInterfaceWrapper) GetRepoLocation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "location" -------------
+	var location string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "location", r.PathValue("location"), &location, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "location", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRepoLocation(w, r, location)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeRepoLocation operation middleware
+func (siw *ServerInterfaceWrapper) ChangeRepoLocation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "location" -------------
+	var location string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "location", r.PathValue("location"), &location, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "location", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeRepoLocationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeRepoLocation(w, r, location, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRepoTemplates operation middleware
+func (siw *ServerInterfaceWrapper) ListRepoTemplates(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepoTemplates(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRepoTemplate operation middleware
+func (siw *ServerInterfaceWrapper) CreateRepoTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateRepoTemplateParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRepoTemplate(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UploadRepoTemplateArchive operation middleware
+func (siw *ServerInterfaceWrapper) UploadRepoTemplateArchive(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadRepoTemplateArchive(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteRepoTemplate operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRepoTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "template" -------------
+	var template string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", r.PathValue("template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteRepoTemplateParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteRepoTemplate(w, r, template, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRepoTemplate operation middleware
+func (siw *ServerInterfaceWrapper) GetRepoTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "template" -------------
+	var template string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", r.PathValue("template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRepoTemplate(w, r, template)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeRepoTemplate operation middleware
+func (siw *ServerInterfaceWrapper) ChangeRepoTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "template" -------------
+	var template string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", r.PathValue("template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeRepoTemplateParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeRepoTemplate(w, r, template, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19799,6 +23133,32 @@ func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// PreviewUserFirstDay operation middleware
+func (siw *ServerInterfaceWrapper) PreviewUserFirstDay(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewUserFirstDay(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MergeUser operation middleware
 func (siw *ServerInterfaceWrapper) MergeUser(w http.ResponseWriter, r *http.Request) {
 
@@ -20202,6 +23562,75 @@ func (siw *ServerInterfaceWrapper) ListFreezes(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListFreezes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// InvitePendingMember operation middleware
+func (siw *ServerInterfaceWrapper) InvitePendingMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params InvitePendingMemberParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.InvitePendingMember(w, r, group, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -22099,6 +25528,20 @@ func (siw *ServerInterfaceWrapper) ExportMyConfiguration(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyFirstDay operation middleware
+func (siw *ServerInterfaceWrapper) GetMyFirstDay(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyFirstDay(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RefreshMyGroups operation middleware
 func (siw *ServerInterfaceWrapper) RefreshMyGroups(w http.ResponseWriter, r *http.Request) {
 
@@ -22496,6 +25939,20 @@ func (siw *ServerInterfaceWrapper) ListMockPeople(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// PreviewName operation middleware
+func (siw *ServerInterfaceWrapper) PreviewName(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewName(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListNotifications operation middleware
 func (siw *ServerInterfaceWrapper) ListNotifications(w http.ResponseWriter, r *http.Request) {
 
@@ -22601,6 +26058,285 @@ func (siw *ServerInterfaceWrapper) StartPracticeIgloo(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StartPracticeIgloo(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListProjects operation middleware
+func (siw *ServerInterfaceWrapper) ListProjects(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListProjectsParams
+
+	// ------------- Optional query parameter "all" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "all", r.URL.Query(), &params.All, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "all"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "all", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListProjects(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateProject operation middleware
+func (siw *ServerInterfaceWrapper) CreateProject(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateProject(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProjectChoices operation middleware
+func (siw *ServerInterfaceWrapper) GetProjectChoices(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProjectChoices(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FindProjectPeople operation middleware
+func (siw *ServerInterfaceWrapper) FindProjectPeople(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FindProjectPeopleParams
+
+	// ------------- Required query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FindProjectPeople(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetProject operation middleware
+func (siw *ServerInterfaceWrapper) GetProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProject(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ArchiveProject operation middleware
+func (siw *ServerInterfaceWrapper) ArchiveProject(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ArchiveProject(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetProjectMembers operation middleware
+func (siw *ServerInterfaceWrapper) SetProjectMembers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetProjectMembers(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveProjectRepo operation middleware
+func (siw *ServerInterfaceWrapper) RemoveProjectRepo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemoveProjectRepoParams
+
+	// ------------- Required query parameter "provider" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "provider", r.URL.Query(), &params.Provider, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "provider"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "provider", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "full_name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "full_name", r.URL.Query(), &params.FullName, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "full_name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "full_name", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveProjectRepo(w, r, project, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddProjectRepo operation middleware
+func (siw *ServerInterfaceWrapper) AddProjectRepo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddProjectRepo(w, r, project)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RetryProjectSetup operation middleware
+func (siw *ServerInterfaceWrapper) RetryProjectSetup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "project" -------------
+	var project openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "project", r.PathValue("project"), &project, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "project", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RetryProjectSetup(w, r, project)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -23644,6 +27380,16 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/break-glass", wrapper.SignInBreakGlass)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entitlements", wrapper.GetEntitlements)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects", wrapper.ListProjects)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects", wrapper.CreateProject)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/people", wrapper.FindProjectPeople)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/choices", wrapper.GetProjectChoices)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/{project}", wrapper.GetProject)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/retry", wrapper.RetryProjectSetup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/archive", wrapper.ArchiveProject)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/projects/{project}/repos", wrapper.RemoveProjectRepo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/repos", wrapper.AddProjectRepo)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/projects/{project}/members", wrapper.SetProjectMembers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/repos", wrapper.ListRepos)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/repos/branches", wrapper.ListRepoBranches)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos", wrapper.ListIgloos)
@@ -23694,6 +27440,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/move", wrapper.MoveIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/clone", wrapper.CloneIntoIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/first-day", wrapper.GetMyFirstDay)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/export", wrapper.ExportMyConfiguration)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/link/{provider}", wrapper.StartLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/azure-devops-push", wrapper.UnlinkAdoPush)
@@ -23755,6 +27502,15 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates/{slug}/export", wrapper.ExportTemplate)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/access-reviews/{slug}/export", wrapper.ExportAccessReview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/verify", wrapper.VerifyAuditChain)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/groups/{group}/pending-members", wrapper.InvitePendingMember)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/pending-users", wrapper.ListPendingUsers)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/pending-users", wrapper.CreatePendingUser)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/pending-users/import", wrapper.ImportPendingUsers)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/pending-users/{pending}", wrapper.RevokePendingUser)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/pending-users/{pending}", wrapper.GetPendingUser)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/pending-users/{pending}", wrapper.ChangePendingUser)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/pending-users/{pending}/lookup", wrapper.LookUpPendingUser)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/pending-users/{pending}/first-day", wrapper.PreviewPendingFirstDay)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users", wrapper.ListUsers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups", wrapper.ListGroups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups", wrapper.CreateGroup)
@@ -23843,12 +27599,30 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/egress-sets/{set}", wrapper.DeleteEgressSet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/egress-sets/{set}", wrapper.GetEgressSet)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/egress-sets/{set}", wrapper.ChangeEgressSet)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/naming-rules", wrapper.ListNamingRules)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/naming-rules", wrapper.CreateNamingRule)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/naming-rules/{rule}", wrapper.DeleteNamingRule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/naming-rules/{rule}", wrapper.GetNamingRule)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/naming-rules/{rule}", wrapper.ChangeNamingRule)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/naming/preview", wrapper.PreviewName)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-locations", wrapper.ListRepoLocations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/repo-locations", wrapper.CreateRepoLocation)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/repo-locations/{location}", wrapper.DeleteRepoLocation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-locations/{location}", wrapper.GetRepoLocation)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/repo-locations/{location}", wrapper.ChangeRepoLocation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-templates", wrapper.ListRepoTemplates)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/repo-templates", wrapper.CreateRepoTemplate)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/repo-templates/archives", wrapper.UploadRepoTemplateArchive)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/repo-templates/{template}", wrapper.DeleteRepoTemplate)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-templates/{template}", wrapper.GetRepoTemplate)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/repo-templates/{template}", wrapper.ChangeRepoTemplate)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies", wrapper.ListPolicies)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/policies", wrapper.CreatePolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies/fields", wrapper.ListPolicyFields)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.DeletePolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.GetPolicy)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.ChangePolicy)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/first-day", wrapper.PreviewUserFirstDay)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/suspend", wrapper.SuspendUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/reinstate", wrapper.ReinstateUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/merge", wrapper.MergeUser)
@@ -31057,6 +34831,10 @@ type ListGroupMembersResponseObject interface {
 
 type ListGroupMembers200JSONResponse struct {
 	Members []GroupMember `json:"members"`
+
+	// Pending People invited into the group who have not signed in yet
+	// (spec §4.2), by email. They count as members but use nothing.
+	Pending []PendingMember `json:"pending"`
 }
 
 func (response ListGroupMembers200JSONResponse) VisitListGroupMembersResponse(w http.ResponseWriter) error {
@@ -34249,6 +38027,409 @@ func (response ListPlatformLogs403JSONResponse) VisitListPlatformLogsResponse(w 
 	return err
 }
 
+type ListNamingRulesRequestObject struct {
+}
+
+type ListNamingRulesResponseObject interface {
+	VisitListNamingRulesResponse(w http.ResponseWriter) error
+}
+
+type ListNamingRules200JSONResponse struct {
+	Rules []NamingRule `json:"rules"`
+}
+
+func (response ListNamingRules200JSONResponse) VisitListNamingRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNamingRules401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListNamingRules401JSONResponse) VisitListNamingRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNamingRules403JSONResponse Error
+
+func (response ListNamingRules403JSONResponse) VisitListNamingRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateNamingRuleRequestObject struct {
+	Params CreateNamingRuleParams
+	Body   *CreateNamingRuleJSONRequestBody
+}
+
+type CreateNamingRuleResponseObject interface {
+	VisitCreateNamingRuleResponse(w http.ResponseWriter) error
+}
+
+type CreateNamingRule201JSONResponse NamingRule
+
+func (response CreateNamingRule201JSONResponse) VisitCreateNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateNamingRule202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateNamingRule202JSONResponse) VisitCreateNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateNamingRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateNamingRule401JSONResponse) VisitCreateNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateNamingRule403JSONResponse Error
+
+func (response CreateNamingRule403JSONResponse) VisitCreateNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateNamingRule409JSONResponse Error
+
+func (response CreateNamingRule409JSONResponse) VisitCreateNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateNamingRule422JSONResponse Error
+
+func (response CreateNamingRule422JSONResponse) VisitCreateNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteNamingRuleRequestObject struct {
+	Rule   string `json:"rule"`
+	Params DeleteNamingRuleParams
+}
+
+type DeleteNamingRuleResponseObject interface {
+	VisitDeleteNamingRuleResponse(w http.ResponseWriter) error
+}
+
+type DeleteNamingRule202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteNamingRule202JSONResponse) VisitDeleteNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteNamingRule204Response struct {
+}
+
+func (response DeleteNamingRule204Response) VisitDeleteNamingRuleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteNamingRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteNamingRule401JSONResponse) VisitDeleteNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteNamingRule403JSONResponse Error
+
+func (response DeleteNamingRule403JSONResponse) VisitDeleteNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteNamingRule404JSONResponse Error
+
+func (response DeleteNamingRule404JSONResponse) VisitDeleteNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteNamingRule409JSONResponse Error
+
+func (response DeleteNamingRule409JSONResponse) VisitDeleteNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNamingRuleRequestObject struct {
+	Rule string `json:"rule"`
+}
+
+type GetNamingRuleResponseObject interface {
+	VisitGetNamingRuleResponse(w http.ResponseWriter) error
+}
+
+type GetNamingRule200JSONResponse NamingRule
+
+func (response GetNamingRule200JSONResponse) VisitGetNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNamingRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetNamingRule401JSONResponse) VisitGetNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNamingRule403JSONResponse Error
+
+func (response GetNamingRule403JSONResponse) VisitGetNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNamingRule404JSONResponse Error
+
+func (response GetNamingRule404JSONResponse) VisitGetNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeNamingRuleRequestObject struct {
+	Rule   string `json:"rule"`
+	Params ChangeNamingRuleParams
+	Body   *ChangeNamingRuleJSONRequestBody
+}
+
+type ChangeNamingRuleResponseObject interface {
+	VisitChangeNamingRuleResponse(w http.ResponseWriter) error
+}
+
+type ChangeNamingRule200JSONResponse NamingRule
+
+func (response ChangeNamingRule200JSONResponse) VisitChangeNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeNamingRule202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeNamingRule202JSONResponse) VisitChangeNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeNamingRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeNamingRule401JSONResponse) VisitChangeNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeNamingRule403JSONResponse Error
+
+func (response ChangeNamingRule403JSONResponse) VisitChangeNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeNamingRule404JSONResponse Error
+
+func (response ChangeNamingRule404JSONResponse) VisitChangeNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeNamingRule409JSONResponse Error
+
+func (response ChangeNamingRule409JSONResponse) VisitChangeNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeNamingRule422JSONResponse Error
+
+func (response ChangeNamingRule422JSONResponse) VisitChangeNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListOverridesRequestObject struct {
 }
 
@@ -35711,6 +39892,618 @@ func (response ExportPackageRegistry422JSONResponse) VisitExportPackageRegistryR
 	return err
 }
 
+type ListPendingUsersRequestObject struct {
+}
+
+type ListPendingUsersResponseObject interface {
+	VisitListPendingUsersResponse(w http.ResponseWriter) error
+}
+
+type ListPendingUsers200JSONResponse struct {
+	PendingUsers []PendingUser `json:"pending_users"`
+}
+
+func (response ListPendingUsers200JSONResponse) VisitListPendingUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPendingUsers401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListPendingUsers401JSONResponse) VisitListPendingUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPendingUsers403JSONResponse Error
+
+func (response ListPendingUsers403JSONResponse) VisitListPendingUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePendingUserRequestObject struct {
+	Params CreatePendingUserParams
+	Body   *CreatePendingUserJSONRequestBody
+}
+
+type CreatePendingUserResponseObject interface {
+	VisitCreatePendingUserResponse(w http.ResponseWriter) error
+}
+
+type CreatePendingUser201JSONResponse PendingUser
+
+func (response CreatePendingUser201JSONResponse) VisitCreatePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePendingUser202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreatePendingUser202JSONResponse) VisitCreatePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePendingUser401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreatePendingUser401JSONResponse) VisitCreatePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePendingUser403JSONResponse Error
+
+func (response CreatePendingUser403JSONResponse) VisitCreatePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePendingUser409JSONResponse Error
+
+func (response CreatePendingUser409JSONResponse) VisitCreatePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreatePendingUser422JSONResponse Error
+
+func (response CreatePendingUser422JSONResponse) VisitCreatePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportPendingUsersRequestObject struct {
+	Params ImportPendingUsersParams
+	Body   *ImportPendingUsersJSONRequestBody
+}
+
+type ImportPendingUsersResponseObject interface {
+	VisitImportPendingUsersResponse(w http.ResponseWriter) error
+}
+
+type ImportPendingUsers200JSONResponse struct {
+	Invited int                `json:"invited"`
+	Rows    []PendingImportRow `json:"rows"`
+}
+
+func (response ImportPendingUsers200JSONResponse) VisitImportPendingUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportPendingUsers202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ImportPendingUsers202JSONResponse) VisitImportPendingUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportPendingUsers401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ImportPendingUsers401JSONResponse) VisitImportPendingUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportPendingUsers403JSONResponse Error
+
+func (response ImportPendingUsers403JSONResponse) VisitImportPendingUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportPendingUsers422JSONResponse Error
+
+func (response ImportPendingUsers422JSONResponse) VisitImportPendingUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokePendingUserRequestObject struct {
+	Pending PendingID `json:"pending"`
+}
+
+type RevokePendingUserResponseObject interface {
+	VisitRevokePendingUserResponse(w http.ResponseWriter) error
+}
+
+type RevokePendingUser204Response struct {
+}
+
+func (response RevokePendingUser204Response) VisitRevokePendingUserResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokePendingUser401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RevokePendingUser401JSONResponse) VisitRevokePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokePendingUser403JSONResponse Error
+
+func (response RevokePendingUser403JSONResponse) VisitRevokePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokePendingUser404JSONResponse Error
+
+func (response RevokePendingUser404JSONResponse) VisitRevokePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokePendingUser409JSONResponse Error
+
+func (response RevokePendingUser409JSONResponse) VisitRevokePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPendingUserRequestObject struct {
+	Pending PendingID `json:"pending"`
+}
+
+type GetPendingUserResponseObject interface {
+	VisitGetPendingUserResponse(w http.ResponseWriter) error
+}
+
+type GetPendingUser200JSONResponse PendingUser
+
+func (response GetPendingUser200JSONResponse) VisitGetPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPendingUser401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetPendingUser401JSONResponse) VisitGetPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPendingUser403JSONResponse Error
+
+func (response GetPendingUser403JSONResponse) VisitGetPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPendingUser404JSONResponse Error
+
+func (response GetPendingUser404JSONResponse) VisitGetPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePendingUserRequestObject struct {
+	Pending PendingID `json:"pending"`
+	Params  ChangePendingUserParams
+	Body    *ChangePendingUserJSONRequestBody
+}
+
+type ChangePendingUserResponseObject interface {
+	VisitChangePendingUserResponse(w http.ResponseWriter) error
+}
+
+type ChangePendingUser200JSONResponse PendingUser
+
+func (response ChangePendingUser200JSONResponse) VisitChangePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePendingUser202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangePendingUser202JSONResponse) VisitChangePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePendingUser401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangePendingUser401JSONResponse) VisitChangePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePendingUser403JSONResponse Error
+
+func (response ChangePendingUser403JSONResponse) VisitChangePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePendingUser404JSONResponse Error
+
+func (response ChangePendingUser404JSONResponse) VisitChangePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePendingUser409JSONResponse Error
+
+func (response ChangePendingUser409JSONResponse) VisitChangePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangePendingUser422JSONResponse Error
+
+func (response ChangePendingUser422JSONResponse) VisitChangePendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPendingFirstDayRequestObject struct {
+	Pending PendingID `json:"pending"`
+}
+
+type PreviewPendingFirstDayResponseObject interface {
+	VisitPreviewPendingFirstDayResponse(w http.ResponseWriter) error
+}
+
+type PreviewPendingFirstDay200JSONResponse FirstDay
+
+func (response PreviewPendingFirstDay200JSONResponse) VisitPreviewPendingFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPendingFirstDay401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PreviewPendingFirstDay401JSONResponse) VisitPreviewPendingFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPendingFirstDay403JSONResponse Error
+
+func (response PreviewPendingFirstDay403JSONResponse) VisitPreviewPendingFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewPendingFirstDay404JSONResponse Error
+
+func (response PreviewPendingFirstDay404JSONResponse) VisitPreviewPendingFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookUpPendingUserRequestObject struct {
+	Pending PendingID `json:"pending"`
+}
+
+type LookUpPendingUserResponseObject interface {
+	VisitLookUpPendingUserResponse(w http.ResponseWriter) error
+}
+
+type LookUpPendingUser200JSONResponse PendingUser
+
+func (response LookUpPendingUser200JSONResponse) VisitLookUpPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookUpPendingUser401JSONResponse struct{ ErrorJSONResponse }
+
+func (response LookUpPendingUser401JSONResponse) VisitLookUpPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookUpPendingUser403JSONResponse Error
+
+func (response LookUpPendingUser403JSONResponse) VisitLookUpPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookUpPendingUser404JSONResponse Error
+
+func (response LookUpPendingUser404JSONResponse) VisitLookUpPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type LookUpPendingUser409JSONResponse Error
+
+func (response LookUpPendingUser409JSONResponse) VisitLookUpPendingUserResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListPermissionsRequestObject struct {
 }
 
@@ -36428,6 +41221,896 @@ func (response ListGroupQuotas403JSONResponse) VisitListGroupQuotasResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoLocationsRequestObject struct {
+}
+
+type ListRepoLocationsResponseObject interface {
+	VisitListRepoLocationsResponse(w http.ResponseWriter) error
+}
+
+type ListRepoLocations200JSONResponse struct {
+	Locations []RepoLocation `json:"locations"`
+}
+
+func (response ListRepoLocations200JSONResponse) VisitListRepoLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoLocations401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListRepoLocations401JSONResponse) VisitListRepoLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoLocations403JSONResponse Error
+
+func (response ListRepoLocations403JSONResponse) VisitListRepoLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoLocationRequestObject struct {
+	Params CreateRepoLocationParams
+	Body   *CreateRepoLocationJSONRequestBody
+}
+
+type CreateRepoLocationResponseObject interface {
+	VisitCreateRepoLocationResponse(w http.ResponseWriter) error
+}
+
+type CreateRepoLocation201JSONResponse RepoLocation
+
+func (response CreateRepoLocation201JSONResponse) VisitCreateRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoLocation202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateRepoLocation202JSONResponse) VisitCreateRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoLocation401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateRepoLocation401JSONResponse) VisitCreateRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoLocation403JSONResponse Error
+
+func (response CreateRepoLocation403JSONResponse) VisitCreateRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoLocation409JSONResponse Error
+
+func (response CreateRepoLocation409JSONResponse) VisitCreateRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoLocation422JSONResponse Error
+
+func (response CreateRepoLocation422JSONResponse) VisitCreateRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoLocationRequestObject struct {
+	Location string `json:"location"`
+	Params   DeleteRepoLocationParams
+}
+
+type DeleteRepoLocationResponseObject interface {
+	VisitDeleteRepoLocationResponse(w http.ResponseWriter) error
+}
+
+type DeleteRepoLocation202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteRepoLocation202JSONResponse) VisitDeleteRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoLocation204Response struct {
+}
+
+func (response DeleteRepoLocation204Response) VisitDeleteRepoLocationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteRepoLocation401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteRepoLocation401JSONResponse) VisitDeleteRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoLocation403JSONResponse Error
+
+func (response DeleteRepoLocation403JSONResponse) VisitDeleteRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoLocation404JSONResponse Error
+
+func (response DeleteRepoLocation404JSONResponse) VisitDeleteRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoLocation409JSONResponse Error
+
+func (response DeleteRepoLocation409JSONResponse) VisitDeleteRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoLocationRequestObject struct {
+	Location string `json:"location"`
+}
+
+type GetRepoLocationResponseObject interface {
+	VisitGetRepoLocationResponse(w http.ResponseWriter) error
+}
+
+type GetRepoLocation200JSONResponse RepoLocation
+
+func (response GetRepoLocation200JSONResponse) VisitGetRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoLocation401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetRepoLocation401JSONResponse) VisitGetRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoLocation403JSONResponse Error
+
+func (response GetRepoLocation403JSONResponse) VisitGetRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoLocation404JSONResponse Error
+
+func (response GetRepoLocation404JSONResponse) VisitGetRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoLocationRequestObject struct {
+	Location string `json:"location"`
+	Params   ChangeRepoLocationParams
+	Body     *ChangeRepoLocationJSONRequestBody
+}
+
+type ChangeRepoLocationResponseObject interface {
+	VisitChangeRepoLocationResponse(w http.ResponseWriter) error
+}
+
+type ChangeRepoLocation200JSONResponse RepoLocation
+
+func (response ChangeRepoLocation200JSONResponse) VisitChangeRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoLocation202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeRepoLocation202JSONResponse) VisitChangeRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoLocation401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeRepoLocation401JSONResponse) VisitChangeRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoLocation403JSONResponse Error
+
+func (response ChangeRepoLocation403JSONResponse) VisitChangeRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoLocation404JSONResponse Error
+
+func (response ChangeRepoLocation404JSONResponse) VisitChangeRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoLocation409JSONResponse Error
+
+func (response ChangeRepoLocation409JSONResponse) VisitChangeRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoLocation422JSONResponse Error
+
+func (response ChangeRepoLocation422JSONResponse) VisitChangeRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoTemplatesRequestObject struct {
+}
+
+type ListRepoTemplatesResponseObject interface {
+	VisitListRepoTemplatesResponse(w http.ResponseWriter) error
+}
+
+type ListRepoTemplates200JSONResponse struct {
+	Templates []RepoTemplate `json:"templates"`
+}
+
+func (response ListRepoTemplates200JSONResponse) VisitListRepoTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoTemplates401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListRepoTemplates401JSONResponse) VisitListRepoTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoTemplates403JSONResponse Error
+
+func (response ListRepoTemplates403JSONResponse) VisitListRepoTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoTemplateRequestObject struct {
+	Params CreateRepoTemplateParams
+	Body   *CreateRepoTemplateJSONRequestBody
+}
+
+type CreateRepoTemplateResponseObject interface {
+	VisitCreateRepoTemplateResponse(w http.ResponseWriter) error
+}
+
+type CreateRepoTemplate201JSONResponse RepoTemplate
+
+func (response CreateRepoTemplate201JSONResponse) VisitCreateRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoTemplate202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateRepoTemplate202JSONResponse) VisitCreateRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoTemplate401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateRepoTemplate401JSONResponse) VisitCreateRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoTemplate403JSONResponse Error
+
+func (response CreateRepoTemplate403JSONResponse) VisitCreateRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoTemplate409JSONResponse Error
+
+func (response CreateRepoTemplate409JSONResponse) VisitCreateRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoTemplate422JSONResponse Error
+
+func (response CreateRepoTemplate422JSONResponse) VisitCreateRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadRepoTemplateArchiveRequestObject struct {
+	Body io.Reader
+}
+
+type UploadRepoTemplateArchiveResponseObject interface {
+	VisitUploadRepoTemplateArchiveResponse(w http.ResponseWriter) error
+}
+
+type UploadRepoTemplateArchive201JSONResponse struct {
+	Bytes int `json:"bytes"`
+	Files int `json:"files"`
+
+	// Ref The archive's SHA-256, the ref of an upload template.
+	Ref string `json:"ref"`
+}
+
+func (response UploadRepoTemplateArchive201JSONResponse) VisitUploadRepoTemplateArchiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadRepoTemplateArchive401JSONResponse struct{ ErrorJSONResponse }
+
+func (response UploadRepoTemplateArchive401JSONResponse) VisitUploadRepoTemplateArchiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadRepoTemplateArchive403JSONResponse Error
+
+func (response UploadRepoTemplateArchive403JSONResponse) VisitUploadRepoTemplateArchiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadRepoTemplateArchive413JSONResponse Error
+
+func (response UploadRepoTemplateArchive413JSONResponse) VisitUploadRepoTemplateArchiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadRepoTemplateArchive422JSONResponse Error
+
+func (response UploadRepoTemplateArchive422JSONResponse) VisitUploadRepoTemplateArchiveResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoTemplateRequestObject struct {
+	Template string `json:"template"`
+	Params   DeleteRepoTemplateParams
+}
+
+type DeleteRepoTemplateResponseObject interface {
+	VisitDeleteRepoTemplateResponse(w http.ResponseWriter) error
+}
+
+type DeleteRepoTemplate202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteRepoTemplate202JSONResponse) VisitDeleteRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoTemplate204Response struct {
+}
+
+func (response DeleteRepoTemplate204Response) VisitDeleteRepoTemplateResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteRepoTemplate401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteRepoTemplate401JSONResponse) VisitDeleteRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoTemplate403JSONResponse Error
+
+func (response DeleteRepoTemplate403JSONResponse) VisitDeleteRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoTemplate404JSONResponse Error
+
+func (response DeleteRepoTemplate404JSONResponse) VisitDeleteRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoTemplate409JSONResponse Error
+
+func (response DeleteRepoTemplate409JSONResponse) VisitDeleteRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoTemplateRequestObject struct {
+	Template string `json:"template"`
+}
+
+type GetRepoTemplateResponseObject interface {
+	VisitGetRepoTemplateResponse(w http.ResponseWriter) error
+}
+
+type GetRepoTemplate200JSONResponse RepoTemplate
+
+func (response GetRepoTemplate200JSONResponse) VisitGetRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoTemplate401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetRepoTemplate401JSONResponse) VisitGetRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoTemplate403JSONResponse Error
+
+func (response GetRepoTemplate403JSONResponse) VisitGetRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoTemplate404JSONResponse Error
+
+func (response GetRepoTemplate404JSONResponse) VisitGetRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoTemplateRequestObject struct {
+	Template string `json:"template"`
+	Params   ChangeRepoTemplateParams
+	Body     *ChangeRepoTemplateJSONRequestBody
+}
+
+type ChangeRepoTemplateResponseObject interface {
+	VisitChangeRepoTemplateResponse(w http.ResponseWriter) error
+}
+
+type ChangeRepoTemplate200JSONResponse RepoTemplate
+
+func (response ChangeRepoTemplate200JSONResponse) VisitChangeRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoTemplate202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeRepoTemplate202JSONResponse) VisitChangeRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoTemplate401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeRepoTemplate401JSONResponse) VisitChangeRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoTemplate403JSONResponse Error
+
+func (response ChangeRepoTemplate403JSONResponse) VisitChangeRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoTemplate404JSONResponse Error
+
+func (response ChangeRepoTemplate404JSONResponse) VisitChangeRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoTemplate409JSONResponse Error
+
+func (response ChangeRepoTemplate409JSONResponse) VisitChangeRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoTemplate422JSONResponse Error
+
+func (response ChangeRepoTemplate422JSONResponse) VisitChangeRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -40522,6 +46205,70 @@ func (response ListUsers422JSONResponse) VisitListUsersResponse(w http.ResponseW
 	return err
 }
 
+type PreviewUserFirstDayRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+}
+
+type PreviewUserFirstDayResponseObject interface {
+	VisitPreviewUserFirstDayResponse(w http.ResponseWriter) error
+}
+
+type PreviewUserFirstDay200JSONResponse FirstDay
+
+func (response PreviewUserFirstDay200JSONResponse) VisitPreviewUserFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewUserFirstDay401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PreviewUserFirstDay401JSONResponse) VisitPreviewUserFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewUserFirstDay403JSONResponse Error
+
+func (response PreviewUserFirstDay403JSONResponse) VisitPreviewUserFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewUserFirstDay404JSONResponse Error
+
+func (response PreviewUserFirstDay404JSONResponse) VisitPreviewUserFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MergeUserRequestObject struct {
 	User openapi_types.UUID `json:"user"`
 	Body *MergeUserJSONRequestBody
@@ -41552,6 +47299,114 @@ func (response ListFreezes401JSONResponse) VisitListFreezesResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InvitePendingMemberRequestObject struct {
+	Group  openapi_types.UUID `json:"group"`
+	Params InvitePendingMemberParams
+	Body   *InvitePendingMemberJSONRequestBody
+}
+
+type InvitePendingMemberResponseObject interface {
+	VisitInvitePendingMemberResponse(w http.ResponseWriter) error
+}
+
+type InvitePendingMember201JSONResponse PendingUser
+
+func (response InvitePendingMember201JSONResponse) VisitInvitePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InvitePendingMember202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response InvitePendingMember202JSONResponse) VisitInvitePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InvitePendingMember401JSONResponse struct{ ErrorJSONResponse }
+
+func (response InvitePendingMember401JSONResponse) VisitInvitePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InvitePendingMember403JSONResponse Error
+
+func (response InvitePendingMember403JSONResponse) VisitInvitePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InvitePendingMember404JSONResponse Error
+
+func (response InvitePendingMember404JSONResponse) VisitInvitePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InvitePendingMember409JSONResponse Error
+
+func (response InvitePendingMember409JSONResponse) VisitInvitePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InvitePendingMember422JSONResponse Error
+
+func (response InvitePendingMember422JSONResponse) VisitInvitePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -45749,6 +51604,41 @@ func (response ExportMyConfiguration401JSONResponse) VisitExportMyConfigurationR
 	return err
 }
 
+type GetMyFirstDayRequestObject struct {
+}
+
+type GetMyFirstDayResponseObject interface {
+	VisitGetMyFirstDayResponse(w http.ResponseWriter) error
+}
+
+type GetMyFirstDay200JSONResponse FirstDay
+
+func (response GetMyFirstDay200JSONResponse) VisitGetMyFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyFirstDay401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetMyFirstDay401JSONResponse) VisitGetMyFirstDayResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RefreshMyGroupsRequestObject struct {
 }
 
@@ -46973,6 +52863,84 @@ func (response ListMockPeople404JSONResponse) VisitListMockPeopleResponse(w http
 	return err
 }
 
+type PreviewNameRequestObject struct {
+	Body *PreviewNameJSONRequestBody
+}
+
+type PreviewNameResponseObject interface {
+	VisitPreviewNameResponse(w http.ResponseWriter) error
+}
+
+type PreviewName200JSONResponse NamePreview
+
+func (response PreviewName200JSONResponse) VisitPreviewNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewName401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PreviewName401JSONResponse) VisitPreviewNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewName403JSONResponse Error
+
+func (response PreviewName403JSONResponse) VisitPreviewNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewName404JSONResponse Error
+
+func (response PreviewName404JSONResponse) VisitPreviewNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewName422JSONResponse Error
+
+func (response PreviewName422JSONResponse) VisitPreviewNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListNotificationsRequestObject struct {
 	Params ListNotificationsParams
 }
@@ -47228,6 +53196,781 @@ func (response StartPracticeIgloo404JSONResponse) VisitStartPracticeIglooRespons
 type StartPracticeIgloo409JSONResponse Error
 
 func (response StartPracticeIgloo409JSONResponse) VisitStartPracticeIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProjectsRequestObject struct {
+	Params ListProjectsParams
+}
+
+type ListProjectsResponseObject interface {
+	VisitListProjectsResponse(w http.ResponseWriter) error
+}
+
+type ListProjects200JSONResponse struct {
+	Projects []Project `json:"projects"`
+}
+
+func (response ListProjects200JSONResponse) VisitListProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProjects401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListProjects401JSONResponse) VisitListProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListProjects403JSONResponse Error
+
+func (response ListProjects403JSONResponse) VisitListProjectsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProjectRequestObject struct {
+	Body *CreateProjectJSONRequestBody
+}
+
+type CreateProjectResponseObject interface {
+	VisitCreateProjectResponse(w http.ResponseWriter) error
+}
+
+type CreateProject201JSONResponse ProjectDetail
+
+func (response CreateProject201JSONResponse) VisitCreateProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProject401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateProject401JSONResponse) VisitCreateProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProject403JSONResponse Error
+
+func (response CreateProject403JSONResponse) VisitCreateProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProject409JSONResponse Error
+
+func (response CreateProject409JSONResponse) VisitCreateProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateProject422JSONResponse Error
+
+func (response CreateProject422JSONResponse) VisitCreateProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectChoicesRequestObject struct {
+}
+
+type GetProjectChoicesResponseObject interface {
+	VisitGetProjectChoicesResponse(w http.ResponseWriter) error
+}
+
+type GetProjectChoices200JSONResponse struct {
+	AllowedVisibility GetProjectChoices200JSONResponseBodyAllowedVisibility `json:"allowed_visibility"`
+	Collaborators     bool                                                  `json:"collaborators"`
+	CreateRepos       bool                                                  `json:"create_repos"`
+	Enabled           bool                                                  `json:"enabled"`
+	GitPush           bool                                                  `json:"git_push"`
+	Groups            []NamedRef                                            `json:"groups"`
+	Locations         []RepoLocation                                        `json:"locations"`
+	NamingRules       []NamingRule                                          `json:"naming_rules"`
+	Templates         []RepoTemplate                                        `json:"templates"`
+}
+
+func (response GetProjectChoices200JSONResponse) VisitGetProjectChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectChoices401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetProjectChoices401JSONResponse) VisitGetProjectChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FindProjectPeopleRequestObject struct {
+	Params FindProjectPeopleParams
+}
+
+type FindProjectPeopleResponseObject interface {
+	VisitFindProjectPeopleResponse(w http.ResponseWriter) error
+}
+
+type FindProjectPeople200JSONResponse struct {
+	People []NamedRef `json:"people"`
+}
+
+func (response FindProjectPeople200JSONResponse) VisitFindProjectPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FindProjectPeople401JSONResponse struct{ ErrorJSONResponse }
+
+func (response FindProjectPeople401JSONResponse) VisitFindProjectPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FindProjectPeople403JSONResponse Error
+
+func (response FindProjectPeople403JSONResponse) VisitFindProjectPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FindProjectPeople422JSONResponse Error
+
+func (response FindProjectPeople422JSONResponse) VisitFindProjectPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectRequestObject struct {
+	Project openapi_types.UUID `json:"project"`
+}
+
+type GetProjectResponseObject interface {
+	VisitGetProjectResponse(w http.ResponseWriter) error
+}
+
+type GetProject200JSONResponse ProjectDetail
+
+func (response GetProject200JSONResponse) VisitGetProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProject401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetProject401JSONResponse) VisitGetProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProject404JSONResponse Error
+
+func (response GetProject404JSONResponse) VisitGetProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveProjectRequestObject struct {
+	Project openapi_types.UUID `json:"project"`
+}
+
+type ArchiveProjectResponseObject interface {
+	VisitArchiveProjectResponse(w http.ResponseWriter) error
+}
+
+type ArchiveProject200JSONResponse ProjectDetail
+
+func (response ArchiveProject200JSONResponse) VisitArchiveProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveProject401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ArchiveProject401JSONResponse) VisitArchiveProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveProject403JSONResponse Error
+
+func (response ArchiveProject403JSONResponse) VisitArchiveProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveProject404JSONResponse Error
+
+func (response ArchiveProject404JSONResponse) VisitArchiveProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ArchiveProject409JSONResponse Error
+
+func (response ArchiveProject409JSONResponse) VisitArchiveProjectResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetProjectMembersRequestObject struct {
+	Project openapi_types.UUID `json:"project"`
+	Body    *SetProjectMembersJSONRequestBody
+}
+
+type SetProjectMembersResponseObject interface {
+	VisitSetProjectMembersResponse(w http.ResponseWriter) error
+}
+
+type SetProjectMembers200JSONResponse struct {
+	// Activity The 20 latest audited changes to the project.
+	Activity []struct {
+		Action string `json:"action"`
+
+		// Actor Who did it, by name.
+		Actor string    `json:"actor"`
+		At    time.Time `json:"at"`
+	} `json:"activity"`
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
+
+	// CanManage The person may link repositories, archive and (with can_share) set collaborators.
+	CanManage   bool      `json:"can_manage"`
+	CanShare    bool      `json:"can_share"`
+	CreatedAt   time.Time `json:"created_at"`
+	Description string    `json:"description"`
+
+	// Group A group or a person, by id and name.
+	Group      *NamedRef          `json:"group,omitempty"`
+	Id         openapi_types.UUID `json:"id"`
+	IglooCount int                `json:"igloo_count"`
+	Igloos     []struct {
+		Id   openapi_types.UUID `json:"id"`
+		Name string             `json:"name"`
+
+		// Owner A group or a person, by id and name.
+		Owner  NamedRef `json:"owner"`
+		Status string   `json:"status"`
+	} `json:"igloos"`
+	Members []struct {
+		AddedAt time.Time          `json:"added_at"`
+		Email   *string            `json:"email,omitempty"`
+		Id      openapi_types.UUID `json:"id"`
+		Name    string             `json:"name"`
+	} `json:"members"`
+
+	// Mine The signed-in person owns it.
+	Mine bool   `json:"mine"`
+	Name string `json:"name"`
+
+	// Owner A group or a person, by id and name.
+	Owner     NamedRef `json:"owner"`
+	RepoCount int      `json:"repo_count"`
+	Repos     []struct {
+		AddedAt  time.Time `json:"added_at"`
+		CloneUrl string    `json:"clone_url"`
+
+		// Created Iglu made the repository for this project.
+		Created  bool           `json:"created"`
+		FullName string         `json:"full_name"`
+		Provider SourceProvider `json:"provider"`
+		WebUrl   string         `json:"web_url"`
+	} `json:"repos"`
+
+	// Setup How the project's new repository was set up, step by step.
+	Setup *ProjectSetup `json:"setup,omitempty"`
+	Sites []struct {
+		Id    openapi_types.UUID `json:"id"`
+		Igloo openapi_types.UUID `json:"igloo"`
+		Name  string             `json:"name"`
+	} `json:"sites"`
+	Slug     string                 `json:"slug"`
+	Warnings []ProjectAccessWarning `json:"warnings"`
+}
+
+func (response SetProjectMembers200JSONResponse) VisitSetProjectMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetProjectMembers401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SetProjectMembers401JSONResponse) VisitSetProjectMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetProjectMembers403JSONResponse Error
+
+func (response SetProjectMembers403JSONResponse) VisitSetProjectMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetProjectMembers404JSONResponse Error
+
+func (response SetProjectMembers404JSONResponse) VisitSetProjectMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetProjectMembers409JSONResponse Error
+
+func (response SetProjectMembers409JSONResponse) VisitSetProjectMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetProjectMembers422JSONResponse Error
+
+func (response SetProjectMembers422JSONResponse) VisitSetProjectMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveProjectRepoRequestObject struct {
+	Project openapi_types.UUID `json:"project"`
+	Params  RemoveProjectRepoParams
+}
+
+type RemoveProjectRepoResponseObject interface {
+	VisitRemoveProjectRepoResponse(w http.ResponseWriter) error
+}
+
+type RemoveProjectRepo200JSONResponse ProjectDetail
+
+func (response RemoveProjectRepo200JSONResponse) VisitRemoveProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveProjectRepo401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RemoveProjectRepo401JSONResponse) VisitRemoveProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveProjectRepo403JSONResponse Error
+
+func (response RemoveProjectRepo403JSONResponse) VisitRemoveProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveProjectRepo404JSONResponse Error
+
+func (response RemoveProjectRepo404JSONResponse) VisitRemoveProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveProjectRepo409JSONResponse Error
+
+func (response RemoveProjectRepo409JSONResponse) VisitRemoveProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddProjectRepoRequestObject struct {
+	Project openapi_types.UUID `json:"project"`
+	Body    *AddProjectRepoJSONRequestBody
+}
+
+type AddProjectRepoResponseObject interface {
+	VisitAddProjectRepoResponse(w http.ResponseWriter) error
+}
+
+type AddProjectRepo200JSONResponse ProjectDetail
+
+func (response AddProjectRepo200JSONResponse) VisitAddProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddProjectRepo401JSONResponse struct{ ErrorJSONResponse }
+
+func (response AddProjectRepo401JSONResponse) VisitAddProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddProjectRepo403JSONResponse Error
+
+func (response AddProjectRepo403JSONResponse) VisitAddProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddProjectRepo404JSONResponse Error
+
+func (response AddProjectRepo404JSONResponse) VisitAddProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddProjectRepo409JSONResponse Error
+
+func (response AddProjectRepo409JSONResponse) VisitAddProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddProjectRepo422JSONResponse Error
+
+func (response AddProjectRepo422JSONResponse) VisitAddProjectRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryProjectSetupRequestObject struct {
+	Project openapi_types.UUID `json:"project"`
+}
+
+type RetryProjectSetupResponseObject interface {
+	VisitRetryProjectSetupResponse(w http.ResponseWriter) error
+}
+
+type RetryProjectSetup200JSONResponse ProjectDetail
+
+func (response RetryProjectSetup200JSONResponse) VisitRetryProjectSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryProjectSetup401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RetryProjectSetup401JSONResponse) VisitRetryProjectSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryProjectSetup403JSONResponse Error
+
+func (response RetryProjectSetup403JSONResponse) VisitRetryProjectSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryProjectSetup404JSONResponse Error
+
+func (response RetryProjectSetup404JSONResponse) VisitRetryProjectSetupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RetryProjectSetup409JSONResponse Error
+
+func (response RetryProjectSetup409JSONResponse) VisitRetryProjectSetupResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -49257,6 +56000,21 @@ type StrictServerInterface interface {
 	// ListPlatformLogs Iglu's own log lines, newest first.
 	// (GET /api/admin/logs/platform)
 	ListPlatformLogs(ctx context.Context, request ListPlatformLogsRequestObject) (ListPlatformLogsResponseObject, error)
+	// ListNamingRules List naming rules.
+	// (GET /api/admin/naming-rules)
+	ListNamingRules(ctx context.Context, request ListNamingRulesRequestObject) (ListNamingRulesResponseObject, error)
+	// CreateNamingRule Create a naming rule.
+	// (POST /api/admin/naming-rules)
+	CreateNamingRule(ctx context.Context, request CreateNamingRuleRequestObject) (CreateNamingRuleResponseObject, error)
+	// DeleteNamingRule Delete a naming rule.
+	// (DELETE /api/admin/naming-rules/{rule})
+	DeleteNamingRule(ctx context.Context, request DeleteNamingRuleRequestObject) (DeleteNamingRuleResponseObject, error)
+	// GetNamingRule One naming rule.
+	// (GET /api/admin/naming-rules/{rule})
+	GetNamingRule(ctx context.Context, request GetNamingRuleRequestObject) (GetNamingRuleResponseObject, error)
+	// ChangeNamingRule Replace a naming rule.
+	// (PUT /api/admin/naming-rules/{rule})
+	ChangeNamingRule(ctx context.Context, request ChangeNamingRuleRequestObject) (ChangeNamingRuleResponseObject, error)
 	// ListOverrides Every user override.
 	// (GET /api/admin/overrides)
 	ListOverrides(ctx context.Context, request ListOverridesRequestObject) (ListOverridesResponseObject, error)
@@ -49311,6 +56069,30 @@ type StrictServerInterface interface {
 	// ExportPackageRegistry Export a package registry as YAML.
 	// (GET /api/admin/package-registries/{slug}/export)
 	ExportPackageRegistry(ctx context.Context, request ExportPackageRegistryRequestObject) (ExportPackageRegistryResponseObject, error)
+	// ListPendingUsers List the people set up before their first sign-in.
+	// (GET /api/admin/pending-users)
+	ListPendingUsers(ctx context.Context, request ListPendingUsersRequestObject) (ListPendingUsersResponseObject, error)
+	// CreatePendingUser Set someone up before their first sign-in.
+	// (POST /api/admin/pending-users)
+	CreatePendingUser(ctx context.Context, request CreatePendingUserRequestObject) (CreatePendingUserResponseObject, error)
+	// ImportPendingUsers Invite people from a CSV file, with a validation preview.
+	// (POST /api/admin/pending-users/import)
+	ImportPendingUsers(ctx context.Context, request ImportPendingUsersRequestObject) (ImportPendingUsersResponseObject, error)
+	// RevokePendingUser Revoke an open invitation.
+	// (DELETE /api/admin/pending-users/{pending})
+	RevokePendingUser(ctx context.Context, request RevokePendingUserRequestObject) (RevokePendingUserResponseObject, error)
+	// GetPendingUser One invitation.
+	// (GET /api/admin/pending-users/{pending})
+	GetPendingUser(ctx context.Context, request GetPendingUserRequestObject) (GetPendingUserResponseObject, error)
+	// ChangePendingUser Change an open invitation.
+	// (PATCH /api/admin/pending-users/{pending})
+	ChangePendingUser(ctx context.Context, request ChangePendingUserRequestObject) (ChangePendingUserResponseObject, error)
+	// PreviewPendingFirstDay Preview an invited person's first day.
+	// (GET /api/admin/pending-users/{pending}/first-day)
+	PreviewPendingFirstDay(ctx context.Context, request PreviewPendingFirstDayRequestObject) (PreviewPendingFirstDayResponseObject, error)
+	// LookUpPendingUser Look an open invitation's email up in the directory again.
+	// (POST /api/admin/pending-users/{pending}/lookup)
+	LookUpPendingUser(ctx context.Context, request LookUpPendingUserRequestObject) (LookUpPendingUserResponseObject, error)
 	// ListPermissions The permission catalogue, by category.
 	// (GET /api/admin/permissions)
 	ListPermissions(ctx context.Context, request ListPermissionsRequestObject) (ListPermissionsResponseObject, error)
@@ -49341,6 +56123,39 @@ type StrictServerInterface interface {
 	// ListGroupQuotas Every pooled team quota, with what each group uses now.
 	// (GET /api/admin/quotas)
 	ListGroupQuotas(ctx context.Context, request ListGroupQuotasRequestObject) (ListGroupQuotasResponseObject, error)
+	// ListRepoLocations List repository locations.
+	// (GET /api/admin/repo-locations)
+	ListRepoLocations(ctx context.Context, request ListRepoLocationsRequestObject) (ListRepoLocationsResponseObject, error)
+	// CreateRepoLocation Create a repository location.
+	// (POST /api/admin/repo-locations)
+	CreateRepoLocation(ctx context.Context, request CreateRepoLocationRequestObject) (CreateRepoLocationResponseObject, error)
+	// DeleteRepoLocation Delete a repository location.
+	// (DELETE /api/admin/repo-locations/{location})
+	DeleteRepoLocation(ctx context.Context, request DeleteRepoLocationRequestObject) (DeleteRepoLocationResponseObject, error)
+	// GetRepoLocation One repository location.
+	// (GET /api/admin/repo-locations/{location})
+	GetRepoLocation(ctx context.Context, request GetRepoLocationRequestObject) (GetRepoLocationResponseObject, error)
+	// ChangeRepoLocation Replace a repository location.
+	// (PUT /api/admin/repo-locations/{location})
+	ChangeRepoLocation(ctx context.Context, request ChangeRepoLocationRequestObject) (ChangeRepoLocationResponseObject, error)
+	// ListRepoTemplates List repository templates.
+	// (GET /api/admin/repo-templates)
+	ListRepoTemplates(ctx context.Context, request ListRepoTemplatesRequestObject) (ListRepoTemplatesResponseObject, error)
+	// CreateRepoTemplate Create a repository template.
+	// (POST /api/admin/repo-templates)
+	CreateRepoTemplate(ctx context.Context, request CreateRepoTemplateRequestObject) (CreateRepoTemplateResponseObject, error)
+	// UploadRepoTemplateArchive Upload a starter's files, for an upload template.
+	// (POST /api/admin/repo-templates/archives)
+	UploadRepoTemplateArchive(ctx context.Context, request UploadRepoTemplateArchiveRequestObject) (UploadRepoTemplateArchiveResponseObject, error)
+	// DeleteRepoTemplate Delete a repository template.
+	// (DELETE /api/admin/repo-templates/{template})
+	DeleteRepoTemplate(ctx context.Context, request DeleteRepoTemplateRequestObject) (DeleteRepoTemplateResponseObject, error)
+	// GetRepoTemplate One repository template.
+	// (GET /api/admin/repo-templates/{template})
+	GetRepoTemplate(ctx context.Context, request GetRepoTemplateRequestObject) (GetRepoTemplateResponseObject, error)
+	// ChangeRepoTemplate Replace a repository template.
+	// (PUT /api/admin/repo-templates/{template})
+	ChangeRepoTemplate(ctx context.Context, request ChangeRepoTemplateRequestObject) (ChangeRepoTemplateResponseObject, error)
 	// ListRoleAssignments Every role assignment, oldest first.
 	// (GET /api/admin/role-assignments)
 	ListRoleAssignments(ctx context.Context, request ListRoleAssignmentsRequestObject) (ListRoleAssignmentsResponseObject, error)
@@ -49503,6 +56318,9 @@ type StrictServerInterface interface {
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
+	// PreviewUserFirstDay Preview what a person's first day shows them.
+	// (GET /api/admin/users/{user}/first-day)
+	PreviewUserFirstDay(ctx context.Context, request PreviewUserFirstDayRequestObject) (PreviewUserFirstDayResponseObject, error)
 	// MergeUser Merge a person into someone else.
 	// (POST /api/admin/users/{user}/merge)
 	MergeUser(ctx context.Context, request MergeUserRequestObject) (MergeUserResponseObject, error)
@@ -49554,6 +56372,9 @@ type StrictServerInterface interface {
 	// ListFreezes Freezes in force or scheduled, for the banner every signed-in page shows.
 	// (GET /api/freezes)
 	ListFreezes(ctx context.Context, request ListFreezesRequestObject) (ListFreezesResponseObject, error)
+	// InvitePendingMember Invite someone into a group before their first sign-in.
+	// (POST /api/groups/{group}/pending-members)
+	InvitePendingMember(ctx context.Context, request InvitePendingMemberRequestObject) (InvitePendingMemberResponseObject, error)
 	// GetHelp The user guide, as the help panel shows it.
 	// (GET /api/help)
 	GetHelp(ctx context.Context, request GetHelpRequestObject) (GetHelpResponseObject, error)
@@ -49728,6 +56549,9 @@ type StrictServerInterface interface {
 	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
 	// (GET /api/me/export)
 	ExportMyConfiguration(ctx context.Context, request ExportMyConfigurationRequestObject) (ExportMyConfigurationResponseObject, error)
+	// GetMyFirstDay What the signed-in person's first day shows them.
+	// (GET /api/me/first-day)
+	GetMyFirstDay(ctx context.Context, request GetMyFirstDayRequestObject) (GetMyFirstDayResponseObject, error)
 	// RefreshMyGroups Ask the provider now which groups the signed-in person holds.
 	// (POST /api/me/groups/refresh)
 	RefreshMyGroups(ctx context.Context, request RefreshMyGroupsRequestObject) (RefreshMyGroupsResponseObject, error)
@@ -49791,6 +56615,9 @@ type StrictServerInterface interface {
 	// ListMockPeople Mock mode only. The demo people who can sign in with a provider.
 	// (GET /api/mock/people)
 	ListMockPeople(ctx context.Context, request ListMockPeopleRequestObject) (ListMockPeopleResponseObject, error)
+	// PreviewName Render and check a name.
+	// (POST /api/naming/preview)
+	PreviewName(ctx context.Context, request PreviewNameRequestObject) (PreviewNameResponseObject, error)
 	// ListNotifications The signed-in person's notifications, newest first.
 	// (GET /api/notifications)
 	ListNotifications(ctx context.Context, request ListNotificationsRequestObject) (ListNotificationsResponseObject, error)
@@ -49806,6 +56633,36 @@ type StrictServerInterface interface {
 	// StartPracticeIgloo Make, or find, the signed-in person's practice igloo.
 	// (POST /api/practice-igloo)
 	StartPracticeIgloo(ctx context.Context, request StartPracticeIglooRequestObject) (StartPracticeIglooResponseObject, error)
+	// ListProjects My projects and those shared with me.
+	// (GET /api/projects)
+	ListProjects(ctx context.Context, request ListProjectsRequestObject) (ListProjectsResponseObject, error)
+	// CreateProject Make a project.
+	// (POST /api/projects)
+	CreateProject(ctx context.Context, request CreateProjectRequestObject) (CreateProjectResponseObject, error)
+	// GetProjectChoices What the signed-in person may choose when making a project.
+	// (GET /api/projects/choices)
+	GetProjectChoices(ctx context.Context, request GetProjectChoicesRequestObject) (GetProjectChoicesResponseObject, error)
+	// FindProjectPeople Find people to add as project collaborators.
+	// (GET /api/projects/people)
+	FindProjectPeople(ctx context.Context, request FindProjectPeopleRequestObject) (FindProjectPeopleResponseObject, error)
+	// GetProject One project.
+	// (GET /api/projects/{project})
+	GetProject(ctx context.Context, request GetProjectRequestObject) (GetProjectResponseObject, error)
+	// ArchiveProject Archive a project.
+	// (POST /api/projects/{project}/archive)
+	ArchiveProject(ctx context.Context, request ArchiveProjectRequestObject) (ArchiveProjectResponseObject, error)
+	// SetProjectMembers Set a project's collaborators.
+	// (PUT /api/projects/{project}/members)
+	SetProjectMembers(ctx context.Context, request SetProjectMembersRequestObject) (SetProjectMembersResponseObject, error)
+	// RemoveProjectRepo Unlink a repository.
+	// (DELETE /api/projects/{project}/repos)
+	RemoveProjectRepo(ctx context.Context, request RemoveProjectRepoRequestObject) (RemoveProjectRepoResponseObject, error)
+	// AddProjectRepo Link an existing repository.
+	// (POST /api/projects/{project}/repos)
+	AddProjectRepo(ctx context.Context, request AddProjectRepoRequestObject) (AddProjectRepoResponseObject, error)
+	// RetryProjectSetup Retry the failed steps of a project's new repository.
+	// (POST /api/projects/{project}/retry)
+	RetryProjectSetup(ctx context.Context, request RetryProjectSetupRequestObject) (RetryProjectSetupResponseObject, error)
 	// ListRepos The repositories the signed-in person may clone.
 	// (GET /api/repos)
 	ListRepos(ctx context.Context, request ListReposRequestObject) (ListReposResponseObject, error)
@@ -53639,6 +60496,150 @@ func (sh *strictHandler) ListPlatformLogs(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// ListNamingRules operation middleware
+func (sh *strictHandler) ListNamingRules(w http.ResponseWriter, r *http.Request) {
+	var request ListNamingRulesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListNamingRules(ctx, request.(ListNamingRulesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListNamingRules")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListNamingRulesResponseObject); ok {
+		if err := validResponse.VisitListNamingRulesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateNamingRule operation middleware
+func (sh *strictHandler) CreateNamingRule(w http.ResponseWriter, r *http.Request, params CreateNamingRuleParams) {
+	var request CreateNamingRuleRequestObject
+
+	request.Params = params
+
+	var body CreateNamingRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateNamingRule(ctx, request.(CreateNamingRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateNamingRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateNamingRuleResponseObject); ok {
+		if err := validResponse.VisitCreateNamingRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteNamingRule operation middleware
+func (sh *strictHandler) DeleteNamingRule(w http.ResponseWriter, r *http.Request, rule string, params DeleteNamingRuleParams) {
+	var request DeleteNamingRuleRequestObject
+
+	request.Rule = rule
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteNamingRule(ctx, request.(DeleteNamingRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteNamingRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteNamingRuleResponseObject); ok {
+		if err := validResponse.VisitDeleteNamingRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetNamingRule operation middleware
+func (sh *strictHandler) GetNamingRule(w http.ResponseWriter, r *http.Request, rule string) {
+	var request GetNamingRuleRequestObject
+
+	request.Rule = rule
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetNamingRule(ctx, request.(GetNamingRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetNamingRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetNamingRuleResponseObject); ok {
+		if err := validResponse.VisitGetNamingRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeNamingRule operation middleware
+func (sh *strictHandler) ChangeNamingRule(w http.ResponseWriter, r *http.Request, rule string, params ChangeNamingRuleParams) {
+	var request ChangeNamingRuleRequestObject
+
+	request.Rule = rule
+	request.Params = params
+
+	var body ChangeNamingRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeNamingRule(ctx, request.(ChangeNamingRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeNamingRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeNamingRuleResponseObject); ok {
+		if err := validResponse.VisitChangeNamingRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListOverrides operation middleware
 func (sh *strictHandler) ListOverrides(w http.ResponseWriter, r *http.Request) {
 	var request ListOverridesRequestObject
@@ -54144,6 +61145,234 @@ func (sh *strictHandler) ExportPackageRegistry(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// ListPendingUsers operation middleware
+func (sh *strictHandler) ListPendingUsers(w http.ResponseWriter, r *http.Request) {
+	var request ListPendingUsersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPendingUsers(ctx, request.(ListPendingUsersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPendingUsers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPendingUsersResponseObject); ok {
+		if err := validResponse.VisitListPendingUsersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreatePendingUser operation middleware
+func (sh *strictHandler) CreatePendingUser(w http.ResponseWriter, r *http.Request, params CreatePendingUserParams) {
+	var request CreatePendingUserRequestObject
+
+	request.Params = params
+
+	var body CreatePendingUserJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreatePendingUser(ctx, request.(CreatePendingUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreatePendingUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreatePendingUserResponseObject); ok {
+		if err := validResponse.VisitCreatePendingUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ImportPendingUsers operation middleware
+func (sh *strictHandler) ImportPendingUsers(w http.ResponseWriter, r *http.Request, params ImportPendingUsersParams) {
+	var request ImportPendingUsersRequestObject
+
+	request.Params = params
+
+	var body ImportPendingUsersJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportPendingUsers(ctx, request.(ImportPendingUsersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportPendingUsers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportPendingUsersResponseObject); ok {
+		if err := validResponse.VisitImportPendingUsersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokePendingUser operation middleware
+func (sh *strictHandler) RevokePendingUser(w http.ResponseWriter, r *http.Request, pending PendingID) {
+	var request RevokePendingUserRequestObject
+
+	request.Pending = pending
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokePendingUser(ctx, request.(RevokePendingUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokePendingUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokePendingUserResponseObject); ok {
+		if err := validResponse.VisitRevokePendingUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPendingUser operation middleware
+func (sh *strictHandler) GetPendingUser(w http.ResponseWriter, r *http.Request, pending PendingID) {
+	var request GetPendingUserRequestObject
+
+	request.Pending = pending
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPendingUser(ctx, request.(GetPendingUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPendingUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPendingUserResponseObject); ok {
+		if err := validResponse.VisitGetPendingUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangePendingUser operation middleware
+func (sh *strictHandler) ChangePendingUser(w http.ResponseWriter, r *http.Request, pending PendingID, params ChangePendingUserParams) {
+	var request ChangePendingUserRequestObject
+
+	request.Pending = pending
+	request.Params = params
+
+	var body ChangePendingUserJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangePendingUser(ctx, request.(ChangePendingUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangePendingUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangePendingUserResponseObject); ok {
+		if err := validResponse.VisitChangePendingUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewPendingFirstDay operation middleware
+func (sh *strictHandler) PreviewPendingFirstDay(w http.ResponseWriter, r *http.Request, pending PendingID) {
+	var request PreviewPendingFirstDayRequestObject
+
+	request.Pending = pending
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewPendingFirstDay(ctx, request.(PreviewPendingFirstDayRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewPendingFirstDay")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewPendingFirstDayResponseObject); ok {
+		if err := validResponse.VisitPreviewPendingFirstDayResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// LookUpPendingUser operation middleware
+func (sh *strictHandler) LookUpPendingUser(w http.ResponseWriter, r *http.Request, pending PendingID) {
+	var request LookUpPendingUserRequestObject
+
+	request.Pending = pending
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.LookUpPendingUser(ctx, request.(LookUpPendingUserRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "LookUpPendingUser")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(LookUpPendingUserResponseObject); ok {
+		if err := validResponse.VisitLookUpPendingUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListPermissions operation middleware
 func (sh *strictHandler) ListPermissions(w http.ResponseWriter, r *http.Request) {
 	var request ListPermissionsRequestObject
@@ -54404,6 +61633,320 @@ func (sh *strictHandler) ListGroupQuotas(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListGroupQuotasResponseObject); ok {
 		if err := validResponse.VisitListGroupQuotasResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepoLocations operation middleware
+func (sh *strictHandler) ListRepoLocations(w http.ResponseWriter, r *http.Request) {
+	var request ListRepoLocationsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepoLocations(ctx, request.(ListRepoLocationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepoLocations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRepoLocationsResponseObject); ok {
+		if err := validResponse.VisitListRepoLocationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRepoLocation operation middleware
+func (sh *strictHandler) CreateRepoLocation(w http.ResponseWriter, r *http.Request, params CreateRepoLocationParams) {
+	var request CreateRepoLocationRequestObject
+
+	request.Params = params
+
+	var body CreateRepoLocationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateRepoLocation(ctx, request.(CreateRepoLocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRepoLocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRepoLocationResponseObject); ok {
+		if err := validResponse.VisitCreateRepoLocationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteRepoLocation operation middleware
+func (sh *strictHandler) DeleteRepoLocation(w http.ResponseWriter, r *http.Request, location string, params DeleteRepoLocationParams) {
+	var request DeleteRepoLocationRequestObject
+
+	request.Location = location
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteRepoLocation(ctx, request.(DeleteRepoLocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteRepoLocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteRepoLocationResponseObject); ok {
+		if err := validResponse.VisitDeleteRepoLocationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRepoLocation operation middleware
+func (sh *strictHandler) GetRepoLocation(w http.ResponseWriter, r *http.Request, location string) {
+	var request GetRepoLocationRequestObject
+
+	request.Location = location
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRepoLocation(ctx, request.(GetRepoLocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRepoLocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRepoLocationResponseObject); ok {
+		if err := validResponse.VisitGetRepoLocationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeRepoLocation operation middleware
+func (sh *strictHandler) ChangeRepoLocation(w http.ResponseWriter, r *http.Request, location string, params ChangeRepoLocationParams) {
+	var request ChangeRepoLocationRequestObject
+
+	request.Location = location
+	request.Params = params
+
+	var body ChangeRepoLocationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeRepoLocation(ctx, request.(ChangeRepoLocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeRepoLocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeRepoLocationResponseObject); ok {
+		if err := validResponse.VisitChangeRepoLocationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepoTemplates operation middleware
+func (sh *strictHandler) ListRepoTemplates(w http.ResponseWriter, r *http.Request) {
+	var request ListRepoTemplatesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepoTemplates(ctx, request.(ListRepoTemplatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepoTemplates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRepoTemplatesResponseObject); ok {
+		if err := validResponse.VisitListRepoTemplatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRepoTemplate operation middleware
+func (sh *strictHandler) CreateRepoTemplate(w http.ResponseWriter, r *http.Request, params CreateRepoTemplateParams) {
+	var request CreateRepoTemplateRequestObject
+
+	request.Params = params
+
+	var body CreateRepoTemplateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateRepoTemplate(ctx, request.(CreateRepoTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRepoTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRepoTemplateResponseObject); ok {
+		if err := validResponse.VisitCreateRepoTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UploadRepoTemplateArchive operation middleware
+func (sh *strictHandler) UploadRepoTemplateArchive(w http.ResponseWriter, r *http.Request) {
+	var request UploadRepoTemplateArchiveRequestObject
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UploadRepoTemplateArchive(ctx, request.(UploadRepoTemplateArchiveRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadRepoTemplateArchive")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadRepoTemplateArchiveResponseObject); ok {
+		if err := validResponse.VisitUploadRepoTemplateArchiveResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteRepoTemplate operation middleware
+func (sh *strictHandler) DeleteRepoTemplate(w http.ResponseWriter, r *http.Request, template string, params DeleteRepoTemplateParams) {
+	var request DeleteRepoTemplateRequestObject
+
+	request.Template = template
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteRepoTemplate(ctx, request.(DeleteRepoTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteRepoTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteRepoTemplateResponseObject); ok {
+		if err := validResponse.VisitDeleteRepoTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRepoTemplate operation middleware
+func (sh *strictHandler) GetRepoTemplate(w http.ResponseWriter, r *http.Request, template string) {
+	var request GetRepoTemplateRequestObject
+
+	request.Template = template
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRepoTemplate(ctx, request.(GetRepoTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRepoTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRepoTemplateResponseObject); ok {
+		if err := validResponse.VisitGetRepoTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeRepoTemplate operation middleware
+func (sh *strictHandler) ChangeRepoTemplate(w http.ResponseWriter, r *http.Request, template string, params ChangeRepoTemplateParams) {
+	var request ChangeRepoTemplateRequestObject
+
+	request.Template = template
+	request.Params = params
+
+	var body ChangeRepoTemplateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeRepoTemplate(ctx, request.(ChangeRepoTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeRepoTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeRepoTemplateResponseObject); ok {
+		if err := validResponse.VisitChangeRepoTemplateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -55929,6 +63472,32 @@ func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request, param
 	}
 }
 
+// PreviewUserFirstDay operation middleware
+func (sh *strictHandler) PreviewUserFirstDay(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+	var request PreviewUserFirstDayRequestObject
+
+	request.User = user
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewUserFirstDay(ctx, request.(PreviewUserFirstDayRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewUserFirstDay")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewUserFirstDayResponseObject); ok {
+		if err := validResponse.VisitPreviewUserFirstDayResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // MergeUser operation middleware
 func (sh *strictHandler) MergeUser(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
 	var request MergeUserRequestObject
@@ -56388,6 +63957,40 @@ func (sh *strictHandler) ListFreezes(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListFreezesResponseObject); ok {
 		if err := validResponse.VisitListFreezesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// InvitePendingMember operation middleware
+func (sh *strictHandler) InvitePendingMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params InvitePendingMemberParams) {
+	var request InvitePendingMemberRequestObject
+
+	request.Group = group
+	request.Params = params
+
+	var body InvitePendingMemberJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.InvitePendingMember(ctx, request.(InvitePendingMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "InvitePendingMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(InvitePendingMemberResponseObject); ok {
+		if err := validResponse.VisitInvitePendingMemberResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -58029,6 +65632,30 @@ func (sh *strictHandler) ExportMyConfiguration(w http.ResponseWriter, r *http.Re
 	}
 }
 
+// GetMyFirstDay operation middleware
+func (sh *strictHandler) GetMyFirstDay(w http.ResponseWriter, r *http.Request) {
+	var request GetMyFirstDayRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMyFirstDay(ctx, request.(GetMyFirstDayRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyFirstDay")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyFirstDayResponseObject); ok {
+		if err := validResponse.VisitGetMyFirstDayResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // RefreshMyGroups operation middleware
 func (sh *strictHandler) RefreshMyGroups(w http.ResponseWriter, r *http.Request) {
 	var request RefreshMyGroupsRequestObject
@@ -58584,6 +66211,37 @@ func (sh *strictHandler) ListMockPeople(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
+// PreviewName operation middleware
+func (sh *strictHandler) PreviewName(w http.ResponseWriter, r *http.Request) {
+	var request PreviewNameRequestObject
+
+	var body PreviewNameJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewName(ctx, request.(PreviewNameRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewName")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewNameResponseObject); ok {
+		if err := validResponse.VisitPreviewNameResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListNotifications operation middleware
 func (sh *strictHandler) ListNotifications(w http.ResponseWriter, r *http.Request, params ListNotificationsParams) {
 	var request ListNotificationsRequestObject
@@ -58722,6 +66380,284 @@ func (sh *strictHandler) StartPracticeIgloo(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StartPracticeIglooResponseObject); ok {
 		if err := validResponse.VisitStartPracticeIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListProjects operation middleware
+func (sh *strictHandler) ListProjects(w http.ResponseWriter, r *http.Request, params ListProjectsParams) {
+	var request ListProjectsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListProjects(ctx, request.(ListProjectsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListProjects")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListProjectsResponseObject); ok {
+		if err := validResponse.VisitListProjectsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateProject operation middleware
+func (sh *strictHandler) CreateProject(w http.ResponseWriter, r *http.Request) {
+	var request CreateProjectRequestObject
+
+	var body CreateProjectJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateProject(ctx, request.(CreateProjectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateProject")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateProjectResponseObject); ok {
+		if err := validResponse.VisitCreateProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProjectChoices operation middleware
+func (sh *strictHandler) GetProjectChoices(w http.ResponseWriter, r *http.Request) {
+	var request GetProjectChoicesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetProjectChoices(ctx, request.(GetProjectChoicesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProjectChoices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetProjectChoicesResponseObject); ok {
+		if err := validResponse.VisitGetProjectChoicesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FindProjectPeople operation middleware
+func (sh *strictHandler) FindProjectPeople(w http.ResponseWriter, r *http.Request, params FindProjectPeopleParams) {
+	var request FindProjectPeopleRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FindProjectPeople(ctx, request.(FindProjectPeopleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FindProjectPeople")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FindProjectPeopleResponseObject); ok {
+		if err := validResponse.VisitFindProjectPeopleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProject operation middleware
+func (sh *strictHandler) GetProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID) {
+	var request GetProjectRequestObject
+
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetProject(ctx, request.(GetProjectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProject")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetProjectResponseObject); ok {
+		if err := validResponse.VisitGetProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ArchiveProject operation middleware
+func (sh *strictHandler) ArchiveProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID) {
+	var request ArchiveProjectRequestObject
+
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ArchiveProject(ctx, request.(ArchiveProjectRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ArchiveProject")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ArchiveProjectResponseObject); ok {
+		if err := validResponse.VisitArchiveProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetProjectMembers operation middleware
+func (sh *strictHandler) SetProjectMembers(w http.ResponseWriter, r *http.Request, project openapi_types.UUID) {
+	var request SetProjectMembersRequestObject
+
+	request.Project = project
+
+	var body SetProjectMembersJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetProjectMembers(ctx, request.(SetProjectMembersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetProjectMembers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetProjectMembersResponseObject); ok {
+		if err := validResponse.VisitSetProjectMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveProjectRepo operation middleware
+func (sh *strictHandler) RemoveProjectRepo(w http.ResponseWriter, r *http.Request, project openapi_types.UUID, params RemoveProjectRepoParams) {
+	var request RemoveProjectRepoRequestObject
+
+	request.Project = project
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveProjectRepo(ctx, request.(RemoveProjectRepoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveProjectRepo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveProjectRepoResponseObject); ok {
+		if err := validResponse.VisitRemoveProjectRepoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddProjectRepo operation middleware
+func (sh *strictHandler) AddProjectRepo(w http.ResponseWriter, r *http.Request, project openapi_types.UUID) {
+	var request AddProjectRepoRequestObject
+
+	request.Project = project
+
+	var body AddProjectRepoJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddProjectRepo(ctx, request.(AddProjectRepoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddProjectRepo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddProjectRepoResponseObject); ok {
+		if err := validResponse.VisitAddProjectRepoResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RetryProjectSetup operation middleware
+func (sh *strictHandler) RetryProjectSetup(w http.ResponseWriter, r *http.Request, project openapi_types.UUID) {
+	var request RetryProjectSetupRequestObject
+
+	request.Project = project
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RetryProjectSetup(ctx, request.(RetryProjectSetupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RetryProjectSetup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RetryProjectSetupResponseObject); ok {
+		if err := validResponse.VisitRetryProjectSetupResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

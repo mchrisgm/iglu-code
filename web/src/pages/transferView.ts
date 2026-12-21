@@ -13,11 +13,15 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'package_profiles', label: 'Package profiles' },
   { id: 'ca_bundles', label: 'CA bundles' },
   { id: 'code_quality_profiles', label: 'Code-quality profiles' },
+  { id: 'naming_rules', label: 'Naming rules' },
+  { id: 'repo_locations', label: 'Repository locations' },
+  { id: 'repo_templates', label: 'Repository templates' },
   { id: 'ai_providers', label: 'AI providers' },
   { id: 'secrets', label: 'Secrets catalogue' },
   { id: 'data_sources', label: 'Data sources' },
   { id: 'templates', label: 'Template metadata' },
   { id: 'access_reviews', label: 'Access review definitions' },
+  { id: 'pending_users', label: 'Invitations' },
   { id: 'igloos', label: 'Igloo configurations and presets' },
 ]
 
