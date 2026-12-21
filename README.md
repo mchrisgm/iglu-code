@@ -344,21 +344,9 @@ notice and restart on another node. The full runbook is in
 
 ## Not implemented
 
-Iglu is built in three tiers (spec §0). The core tier (P0) is built; the gaps it
-leaves for later tiers are listed under "Known gaps" in [STATUS.md](STATUS.md).
-
-**Governed use (P1), not started:** pre-provisioning and first-day paths (§4.2),
-projects and new repositories (§10.1), configuration export and import (§13.4), data sources and data access (§8), Key Vault and
-personal secrets (§12.10), package registries and mirrors (§9), the git credential
-broker (§10), change approval, policy history and access reviews (§13.1–13.3), kill
-switch and quarantine (§15), template versions, patching and scanning (§12.7), capacity
-and admission control (§12.9), AI assistant control (§12.11),
-secret scanning (§12.12), metrics and per-igloo graphs (§19.2–19.4), the live operations
-console (§19.5), LAN hosting (§24), pooled team quotas (§5.8), information barriers
-(§5.9), workspace apps (§12.15), cluster placement, node drain and backups (§15.3),
-privacy and retention tooling (§21.1), onboarding, tutorials and search (§29.1–29.3),
-the VS Code extension and JupyterLab sidebar (§12.20), code-quality hooks (§12.21),
-runtimes (§12.22), the status page (§19.6) and the installable app (§29.4).
+Iglu is built in three tiers (spec §0). The core tier (P0) and governed use (P1) are
+built; the gaps they leave are listed under "Known gaps" in [STATUS.md](STATUS.md), each
+with its decision or issue.
 
 **Scale and convenience (P2), not started:** `iglu mcp` (§26.4), Packer VM templates
 (§12.7), the user CLI and tunnels (§24.7), branch protection (§10.1), config-as-code
