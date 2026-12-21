@@ -3583,6 +3583,9 @@ type DownloadRequest struct {
 	CreatedAt       time.Time  `json:"created_at"`
 	DecidedAt       *time.Time `json:"decided_at,omitempty"`
 
+	// DecidedByMe In My approvals, whether the caller has decided it.
+	DecidedByMe *bool `json:"decided_by_me,omitempty"`
+
 	// ExpiresAt When a pending request expires without a decision.
 	ExpiresAt     time.Time          `json:"expires_at"`
 	Files         []DownloadFile     `json:"files"`
@@ -9042,6 +9045,9 @@ type ServerInterface interface {
 	// ListAdminWarnings What the admin area should warn about.
 	// (GET /api/admin/warnings)
 	ListAdminWarnings(w http.ResponseWriter, r *http.Request)
+	// ListDownloadApprovals My approvals for downloads.
+	// (GET /api/approvals/downloads)
+	ListDownloadApprovals(w http.ResponseWriter, r *http.Request)
 	// ListMyDownloads The caller's own download requests, newest first.
 	// (GET /api/downloads)
 	ListMyDownloads(w http.ResponseWriter, r *http.Request)
@@ -16733,6 +16739,20 @@ func (siw *ServerInterfaceWrapper) ListAdminWarnings(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListDownloadApprovals operation middleware
+func (siw *ServerInterfaceWrapper) ListDownloadApprovals(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDownloadApprovals(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMyDownloads operation middleware
 func (siw *ServerInterfaceWrapper) ListMyDownloads(w http.ResponseWriter, r *http.Request) {
 
@@ -19897,6 +19917,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/ports", wrapper.ListIglooPorts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/downloads/files", wrapper.ListDownloadFiles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/downloads", wrapper.CreateDownloadRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/approvals/downloads", wrapper.ListDownloadApprovals)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads", wrapper.ListMyDownloads)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}", wrapper.GetDownloadRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.ListIglooSites)
@@ -35389,6 +35410,43 @@ func (response ListAdminWarnings403JSONResponse) VisitListAdminWarningsResponse(
 	return err
 }
 
+type ListDownloadApprovalsRequestObject struct {
+}
+
+type ListDownloadApprovalsResponseObject interface {
+	VisitListDownloadApprovalsResponse(w http.ResponseWriter) error
+}
+
+type ListDownloadApprovals200JSONResponse struct {
+	Requests []DownloadRequest `json:"requests"`
+}
+
+func (response ListDownloadApprovals200JSONResponse) VisitListDownloadApprovalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadApprovals401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListDownloadApprovals401JSONResponse) VisitListDownloadApprovalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMyDownloadsRequestObject struct {
 }
 
@@ -42150,6 +42208,9 @@ type StrictServerInterface interface {
 	// ListAdminWarnings What the admin area should warn about.
 	// (GET /api/admin/warnings)
 	ListAdminWarnings(ctx context.Context, request ListAdminWarningsRequestObject) (ListAdminWarningsResponseObject, error)
+	// ListDownloadApprovals My approvals for downloads.
+	// (GET /api/approvals/downloads)
+	ListDownloadApprovals(ctx context.Context, request ListDownloadApprovalsRequestObject) (ListDownloadApprovalsResponseObject, error)
 	// ListMyDownloads The caller's own download requests, newest first.
 	// (GET /api/downloads)
 	ListMyDownloads(ctx context.Context, request ListMyDownloadsRequestObject) (ListMyDownloadsResponseObject, error)
@@ -48081,6 +48142,30 @@ func (sh *strictHandler) ListAdminWarnings(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListAdminWarningsResponseObject); ok {
 		if err := validResponse.VisitListAdminWarningsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDownloadApprovals operation middleware
+func (sh *strictHandler) ListDownloadApprovals(w http.ResponseWriter, r *http.Request) {
+	var request ListDownloadApprovalsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDownloadApprovals(ctx, request.(ListDownloadApprovalsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDownloadApprovals")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDownloadApprovalsResponseObject); ok {
+		if err := validResponse.VisitListDownloadApprovalsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

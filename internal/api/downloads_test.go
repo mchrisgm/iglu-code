@@ -17,6 +17,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
@@ -38,8 +39,9 @@ func downloadIgloo(t *testing.T, s *Server, pool *pgxpool.Pool, level, rules str
 	s.igloos.Dial = func(netip.AddrPort, string, string) igloos.Agent { return agentapi.Fake{} }
 	staging = t.TempDir()
 	s.downloads = downloads.New(pool, staging, 72*time.Hour)
+	s.downloads.Notify = notify.New(pool)
 	if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status, ip, settings_json)
-		SELECT id, 'bobs', 'running', '10.77.0.9', jsonb_build_object('features.file_download', $1::text, 'features.download_approval', $2::jsonb)
+		SELECT id, 'bobs-' || $1, 'running', '10.77.0.9', jsonb_build_object('features.file_download', $1::text, 'features.download_approval', $2::jsonb)
 		FROM users WHERE display_name = 'Bob Brown' RETURNING id::text`, level, rules).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
@@ -59,6 +61,9 @@ func TestTheOwnerBrowsesTheWorkFolderAndAsksForFiles(t *testing.T) {
 	dave := signIn(t, s, "microsoft", "dave")
 	id, staging := downloadIgloo(t, s, pool, "approval", approvalRules)
 	base := "/api/igloos/" + id + "/downloads"
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET manager_user_id = (SELECT id FROM users WHERE display_name LIKE 'Dave%') WHERE display_name = 'Bob Brown'`); err != nil {
+		t.Fatal(err)
+	}
 
 	top := decode[IglooFolder](t, call(s, http.MethodGet, base+"/files", bob))
 	if top.Path != "." || len(top.Entries) != 3 || top.Entries[0].Name != "config" || top.Entries[1].Name != "notes.md" {
@@ -104,8 +109,23 @@ func TestTheOwnerBrowsesTheWorkFolderAndAsksForFiles(t *testing.T) {
 	if mine := decode[ListMyDownloads200JSONResponse](t, call(s, http.MethodGet, "/api/downloads", bob)); len(mine.Requests) != 2 {
 		t.Errorf("mine %+v", mine)
 	}
-	if rec := call(s, http.MethodGet, "/api/downloads/"+got.Id.String(), dave); rec.Code != http.StatusNotFound {
+	erin := signIn(t, s, "microsoft", "erin")
+	if rec := call(s, http.MethodGet, "/api/downloads/"+got.Id.String(), erin); rec.Code != http.StatusNotFound {
 		t.Errorf("someone else's request = %d", rec.Code)
+	}
+	// Dave is Bob's line manager: the request waits in his approvals, with a notice.
+	if rec := call(s, http.MethodGet, "/api/downloads/"+got.Id.String(), dave); rec.Code != http.StatusOK {
+		t.Errorf("the approver reads = %d", rec.Code)
+	}
+	if todo := decode[ListDownloadApprovals200JSONResponse](t, call(s, http.MethodGet, "/api/approvals/downloads", dave)); len(todo.Requests) != 2 || todo.Requests[0].DecidedByMe == nil || *todo.Requests[0].DecidedByMe {
+		t.Errorf("Dave's approvals %+v", todo)
+	}
+	if todo := decode[ListDownloadApprovals200JSONResponse](t, call(s, http.MethodGet, "/api/approvals/downloads", bob)); len(todo.Requests) != 0 {
+		t.Errorf("Bob approves his own: %+v", todo)
+	}
+	var notices int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.kind = 'download.pending' AND u.display_name LIKE 'Dave%'`).Scan(&notices); err != nil || notices != 2 {
+		t.Errorf("notices %d %v", notices, err)
 	}
 	var blockedEvents int
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'download.blocked' AND outcome = 'denied'`).Scan(&blockedEvents); err != nil || blockedEvents != 1 {
@@ -121,5 +141,31 @@ func TestTheOwnerBrowsesTheWorkFolderAndAsksForFiles(t *testing.T) {
 	}
 	if rec := call(s, http.MethodGet, base+"/files", bob); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "download_off" {
 		t.Errorf("downloads off = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestSmallCleanRequestsApproveThemselvesAndOnModeOnlyWarns(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	self := strings.Replace(approvalRules, `"self_approve_below_kb":0`, `"self_approve_below_kb":1`, 1)
+	id, _ := downloadIgloo(t, s, pool, "approval", self)
+	base := "/api/igloos/" + id + "/downloads"
+
+	// No line manager, and nobody else named: nobody could decide.
+	if rec := send(s, http.MethodPost, base, `{"paths":["results/curve.py"],"justification":"x"}`, bob); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "no_approvers" {
+		t.Errorf("no approvers = %d %s", rec.Code, rec.Body)
+	}
+	got := decode[DownloadRequest](t, send(s, http.MethodPost, base, `{"paths":["notes.md"],"justification":"x"}`, bob))
+	if got.Status != "approved" || !got.AutoApproved || got.UsesLeft == nil || *got.UsesLeft != 1 || got.LinkExpiresAt == nil {
+		t.Errorf("a small clean file %+v", got)
+	}
+
+	on, _ := downloadIgloo(t, s, pool, "on", approvalRules)
+	warned := decode[DownloadRequest](t, send(s, http.MethodPost, "/api/igloos/"+on+"/downloads", `{"paths":["results/curve.py"]}`, bob))
+	if warned.Status != "approved" || len(warned.Findings) != 1 {
+		t.Errorf("on mode %+v", warned)
+	}
+	if rec := send(s, http.MethodPost, "/api/igloos/"+on+"/downloads", `{"paths":["config/.env"]}`, bob); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("on mode still blocks types = %d", rec.Code)
 	}
 }

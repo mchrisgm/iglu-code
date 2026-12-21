@@ -58,6 +58,9 @@ const (
 	CrossingDecided      = "barrier.crossing_decided"
 	BarrierAttempts      = "alert.barrier_attempts"
 	BarrierReport        = "barrier.report"
+	DownloadPending      = "download.pending"
+	DownloadDecided      = "download.decided"
+	DownloadTaken        = "download.taken"
 	GroupQuotaHigh       = "alert.group_quota"
 )
 
@@ -102,6 +105,9 @@ var Kinds = []Kind{
 	{SiteInspected, "An administrator opening your hosted site", true},
 	{IglooAdmission, "An igloo that waited too long for capacity", false},
 	{IglooFinishAsked, "A team's owner asking you to finish in an igloo", false},
+	{DownloadPending, "Download requests waiting for your decision", false},
+	{DownloadDecided, "Decisions on your download requests", false},
+	{DownloadTaken, "Files downloaded from your igloo", false},
 	{CrossingPending, "Barrier crossings waiting for your decision", false},
 	{CrossingDecided, "Decisions on your barrier crossings", false},
 	{BarrierAttempts, "Someone stopped by information barriers more than 3 times in a day", false},

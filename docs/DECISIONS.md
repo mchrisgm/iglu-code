@@ -7445,3 +7445,27 @@ Slice 9g.
   code-quality profile is; patterns are never deleted, so this only happens with a typo.
 - Shortcuts, marked in the code: archives are opened one level deep, and text inside
   office files and archives is not scanned.
+
+## D-503: Approvers are resolved when a request is made (§16.2 step 5)
+
+- Each rule of `approvers` becomes people when the request is stored, in
+  `download_approvers`, so a later policy or membership change does not move a request
+  someone is already looking at: `line_manager` is `users.manager_user_id` (the Graph
+  `manager`, synced as D-037), `group_owners` the owners of the groups whose policy
+  steps offered `approval` for `features.file_download` (from the entitlement steps,
+  kept in `group_ids`), `group:<id>` that group's current members, `role:<name>` the
+  holders of that role for the whole firm, and `user:<x>` a person by id or Microsoft
+  sign-in name. Only active people, and never the requester.
+- When no group set `approval` (the global default did), `group_owners` means the
+  owners of the requester's own groups, the nearest people who answer for them.
+- A request no one could decide is refused with 409 `no_approvers` before it is stored,
+  rather than left to expire.
+- Auto-approval: `on` mode always (after the blocking checks), and `approval` mode when
+  `self_approve_below_kb` is above 0, the files together are under it, and DLP found
+  nothing. The link gets `link_expiry_hours` and `link_max_uses` at once.
+- Approvers get a `download.pending` notice (new kinds: `download.pending`,
+  `download.decided`, `download.taken`) and see the request in My approvals,
+  `GET /api/approvals/downloads`. A request is readable by its requester and its
+  approvers only.
+- Shortcut, marked in the code: holders of a role scoped to a cost centre or group are not
+  asked, only firm-wide holders.

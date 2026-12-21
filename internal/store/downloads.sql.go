@@ -11,6 +11,38 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addDownloadApprovers = `-- name: AddDownloadApprovers :exec
+INSERT INTO download_approvers (request_id, user_id)
+SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING
+`
+
+type AddDownloadApproversParams struct {
+	RequestID pgtype.UUID
+	UserIds   []pgtype.UUID
+}
+
+func (q *Queries) AddDownloadApprovers(ctx context.Context, arg AddDownloadApproversParams) error {
+	_, err := q.db.Exec(ctx, addDownloadApprovers, arg.RequestID, arg.UserIds)
+	return err
+}
+
+const autoApproveDownload = `-- name: AutoApproveDownload :exec
+UPDATE download_requests SET status = 'approved', auto_approved = true, decided_at = now(),
+    link_expires_at = $1, uses_left = $2
+WHERE id = $3
+`
+
+type AutoApproveDownloadParams struct {
+	LinkExpiresAt pgtype.Timestamptz
+	UsesLeft      pgtype.Int4
+	ID            pgtype.UUID
+}
+
+func (q *Queries) AutoApproveDownload(ctx context.Context, arg AutoApproveDownloadParams) error {
+	_, err := q.db.Exec(ctx, autoApproveDownload, arg.LinkExpiresAt, arg.UsesLeft, arg.ID)
+	return err
+}
+
 const dLPPattern = `-- name: DLPPattern :one
 SELECT id, name, description, regex, version, created_at, updated_at FROM dlp_patterns WHERE id = $1
 `
@@ -55,6 +87,139 @@ func (q *Queries) DLPPatterns(ctx context.Context) ([]DlpPattern, error) {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const directGroupsOf = `-- name: DirectGroupsOf :many
+SELECT group_id FROM group_members WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > now())
+`
+
+func (q *Queries) DirectGroupsOf(ctx context.Context, userID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, directGroupsOf, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var group_id pgtype.UUID
+		if err := rows.Scan(&group_id); err != nil {
+			return nil, err
+		}
+		items = append(items, group_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const downloadApprovals = `-- name: DownloadApprovals :many
+SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, u.display_name AS requester_name,
+       EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = $1) AS decided_by_me
+FROM download_requests r
+JOIN download_approvers a ON a.request_id = r.id AND a.user_id = $1
+JOIN users u ON u.id = r.requester_id
+ORDER BY (r.status = 'pending') DESC, r.created_at DESC
+LIMIT 200
+`
+
+type DownloadApprovalsRow struct {
+	DownloadRequest DownloadRequest
+	RequesterName   string
+	DecidedByMe     bool
+}
+
+// The requests a person may decide, waiting ones first (My approvals).
+func (q *Queries) DownloadApprovals(ctx context.Context, userID pgtype.UUID) ([]DownloadApprovalsRow, error) {
+	rows, err := q.db.Query(ctx, downloadApprovals, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DownloadApprovalsRow
+	for rows.Next() {
+		var i DownloadApprovalsRow
+		if err := rows.Scan(
+			&i.DownloadRequest.ID,
+			&i.DownloadRequest.IglooID,
+			&i.DownloadRequest.IglooName,
+			&i.DownloadRequest.RequesterID,
+			&i.DownloadRequest.Justification,
+			&i.DownloadRequest.Status,
+			&i.DownloadRequest.Files,
+			&i.DownloadRequest.TotalBytes,
+			&i.DownloadRequest.Checks,
+			&i.DownloadRequest.Rules,
+			&i.DownloadRequest.GroupIds,
+			&i.DownloadRequest.ApprovalsNeeded,
+			&i.DownloadRequest.AutoApproved,
+			&i.DownloadRequest.CreatedAt,
+			&i.DownloadRequest.ExpiresAt,
+			&i.DownloadRequest.DecidedAt,
+			&i.DownloadRequest.LinkExpiresAt,
+			&i.DownloadRequest.UsesLeft,
+			&i.DownloadRequest.Staged,
+			&i.RequesterName,
+			&i.DecidedByMe,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const downloadApproverCandidates = `-- name: DownloadApproverCandidates :many
+SELECT u.id FROM users u
+WHERE u.status = 'active' AND u.id <> $1 AND (
+       ($2::bool AND u.id = (SELECT m.manager_user_id FROM users m WHERE m.id = $1))
+    OR u.id IN (SELECT o.user_id FROM group_owners o WHERE o.group_id = ANY($3::uuid[]))
+    OR u.id IN (SELECT gm.user_id FROM group_members gm
+                WHERE gm.group_id = ANY($4::uuid[]) AND (gm.expires_at IS NULL OR gm.expires_at > now()))
+    OR u.id = ANY($5::uuid[])
+    OR u.id IN (SELECT i.user_id FROM identities i
+                WHERE i.provider = 'microsoft' AND i.status = 'active' AND lower(i.login) = ANY($6::text[])))
+`
+
+type DownloadApproverCandidatesParams struct {
+	RequesterID  pgtype.UUID
+	LineManager  bool
+	OwnerGroups  []pgtype.UUID
+	MemberGroups []pgtype.UUID
+	UserIds      []pgtype.UUID
+	Logins       []string
+}
+
+// The active people a download request's approver rules name, never its
+// requester (spec §16.2 step 5).
+func (q *Queries) DownloadApproverCandidates(ctx context.Context, arg DownloadApproverCandidatesParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, downloadApproverCandidates,
+		arg.RequesterID,
+		arg.LineManager,
+		arg.OwnerGroups,
+		arg.MemberGroups,
+		arg.UserIds,
+		arg.Logins,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -239,6 +404,46 @@ func (q *Queries) InsertDownloadRequest(ctx context.Context, arg InsertDownloadR
 		&i.Staged,
 	)
 	return i, err
+}
+
+const isDownloadApprover = `-- name: IsDownloadApprover :one
+SELECT EXISTS (SELECT 1 FROM download_approvers WHERE request_id = $1 AND user_id = $2)
+`
+
+type IsDownloadApproverParams struct {
+	RequestID pgtype.UUID
+	UserID    pgtype.UUID
+}
+
+func (q *Queries) IsDownloadApprover(ctx context.Context, arg IsDownloadApproverParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isDownloadApprover, arg.RequestID, arg.UserID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const roleIDsByName = `-- name: RoleIDsByName :many
+SELECT id FROM roles WHERE name = ANY($1::text[])
+`
+
+func (q *Queries) RoleIDsByName(ctx context.Context, names []string) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, roleIDsByName, names)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateDLPPattern = `-- name: UpdateDLPPattern :one

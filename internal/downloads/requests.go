@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -23,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -116,6 +118,10 @@ type Service struct {
 	Now func() time.Time
 	// Patterns is the DLP library a scan reads.
 	Patterns *Patterns
+	// Granting finds the groups that set a person's downloads to approval.
+	Granting Granting
+	// Notify tells approvers and requesters.
+	Notify *notify.Service
 }
 
 // New returns a Service staging files in dir.
@@ -164,17 +170,91 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 		findings = []Finding{}
 	}
 	checksJSON, _ := json.Marshal(Checks{Findings: findings})
-	_, err = store.New(s.pool).InsertDownloadRequest(ctx, store.InsertDownloadRequestParams{
-		ID: pgtype.UUID{Bytes: id, Valid: true}, IglooID: pgUUID(ask.IglooID), IglooName: ask.IglooName, RequesterID: pgUUID(ask.RequesterID),
-		Justification: ask.Justification, Files: filesJSON, TotalBytes: total, Checks: checksJSON, Rules: rulesJSON, GroupIds: []pgtype.UUID{},
-		ApprovalsNeeded: int32(min(max(rules.MinApprovals, 1), 2)), //nolint:gosec // G115: 1 or 2
-		ExpiresAt:       pgtype.Timestamptz{Time: s.Now().Add(s.TTL), Valid: true},
+	groups, err := s.grantingGroups(ctx, ask.RequesterID)
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		return Request{}, err
+	}
+	// In on mode a request is approved at once and DLP only warns (spec §16.1);
+	// under approval, small clean requests approve themselves (step 5).
+	auto := level == "on" || rules.SelfApproveBelowKB > 0 && total < int64(rules.SelfApproveBelowKB)<<10 && len(findings) == 0
+	var approvers []pgtype.UUID
+	if !auto {
+		if approvers, err = s.approvers(ctx, ask.RequesterID, rules, groups); err == nil && len(approvers) == 0 {
+			err = &Problem{Code: "no_approvers", Message: "No one can approve your downloads: your policy names approvers who are not in Iglu. Ask an admin to check the download approval settings."}
+		}
+		if err != nil {
+			_ = os.RemoveAll(dir)
+			return Request{}, err
+		}
+	}
+	pid := pgtype.UUID{Bytes: id, Valid: true}
+	err = s.inTx(ctx, func(q *store.Queries) error {
+		if _, err := q.InsertDownloadRequest(ctx, store.InsertDownloadRequestParams{
+			ID: pid, IglooID: pgUUID(ask.IglooID), IglooName: ask.IglooName, RequesterID: pgUUID(ask.RequesterID),
+			Justification: ask.Justification, Files: filesJSON, TotalBytes: total, Checks: checksJSON, Rules: rulesJSON, GroupIds: groups,
+			ApprovalsNeeded: int32(min(max(rules.MinApprovals, 1), 2)), //nolint:gosec // G115: 1 or 2
+			ExpiresAt:       pgtype.Timestamptz{Time: s.Now().Add(s.TTL), Valid: true},
+		}); err != nil {
+			return err
+		}
+		if auto {
+			return q.AutoApproveDownload(ctx, store.AutoApproveDownloadParams{ID: pid,
+				LinkExpiresAt: pgtype.Timestamptz{Time: s.Now().Add(time.Duration(max(rules.LinkExpiryHours, 1)) * time.Hour), Valid: true},
+				UsesLeft:      pgtype.Int4{Int32: int32(max(rules.LinkMaxUses, 1)), Valid: true}, //nolint:gosec // G115: a policy number, far below 2^31
+			})
+		}
+		return q.AddDownloadApprovers(ctx, store.AddDownloadApproversParams{RequestID: pid, UserIds: approvers})
 	})
 	if err != nil {
 		_ = os.RemoveAll(dir)
 		return Request{}, fmt.Errorf("downloads: store the request: %w", err)
 	}
-	return s.Get(ctx, id.String())
+	req, err := s.Get(ctx, id.String())
+	if err == nil && !auto && s.Notify != nil {
+		to := make([]string, len(approvers))
+		for i, a := range approvers {
+			to[i] = a.String()
+		}
+		// Approvers may all know who asks: they decide on it.
+		if _, nerr := s.Notify.Send(ctx, to, notify.Notice{Kind: notify.DownloadPending, Title: req.RequesterName + " asks to download files",
+			Body: fmt.Sprintf("%d file(s) from %s: %s", len(req.Files), req.IglooName, req.Justification), Link: "/approvals/downloads/" + req.ID}); nerr != nil {
+			slog.WarnContext(ctx, "approvers were not told of a download request", "event", "downloads.notify_failed", "error", nerr.Error())
+		}
+	}
+	return req, err
+}
+
+// grantingGroups are the groups whose policies set the person's downloads
+// to approval.
+func (s *Service) grantingGroups(ctx context.Context, userID string) ([]pgtype.UUID, error) {
+	out := []pgtype.UUID{}
+	if s.Granting == nil {
+		return out, nil
+	}
+	ids, err := s.Granting(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("downloads: granting groups: %w", err)
+	}
+	for _, id := range ids {
+		if g := pgUUID(id); g.Valid {
+			out = append(out, g)
+		}
+	}
+	return out, nil
+}
+
+// inTx runs fn in one transaction.
+func (s *Service) inTx(ctx context.Context, fn func(*store.Queries) error) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := fn(store.New(tx)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // receive writes the staged tar into dir, one file per chosen path, named by

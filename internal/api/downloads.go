@@ -130,7 +130,29 @@ func (s *Server) ListMyDownloads(ctx context.Context, _ ListMyDownloadsRequestOb
 	return out, nil
 }
 
-// GetDownloadRequest returns one request to its requester.
+// ListDownloadApprovals lists the requests the caller may decide.
+func (s *Server) ListDownloadApprovals(ctx context.Context, _ ListDownloadApprovalsRequestObject) (ListDownloadApprovalsResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ListDownloadApprovals401JSONResponse{unauthenticated}, nil
+	}
+	out := ListDownloadApprovals200JSONResponse{Requests: []DownloadRequest{}}
+	if s.downloads == nil {
+		return out, nil
+	}
+	all, err := s.downloads.Approvals(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range all {
+		row := downloadRow(a.Request)
+		row.DecidedByMe = &a.DecidedByMe
+		out.Requests = append(out.Requests, row)
+	}
+	return out, nil
+}
+
+// GetDownloadRequest returns one request to its requester or an approver.
 func (s *Server) GetDownloadRequest(ctx context.Context, request GetDownloadRequestRequestObject) (GetDownloadRequestResponseObject, error) {
 	session, ok := currentSession(ctx)
 	if !ok {
@@ -139,14 +161,27 @@ func (s *Server) GetDownloadRequest(ctx context.Context, request GetDownloadRequ
 	if s.downloads == nil {
 		return noDownload, nil
 	}
-	req, err := s.downloads.Get(ctx, request.Download.String())
-	if _, missing := downloadRefusal(err); missing || err == nil && req.RequesterID != session.UserID {
-		return noDownload, nil
-	}
+	req, may, err := s.readableDownload(ctx, session.UserID, request.Download.String())
 	if err != nil {
 		return nil, err
 	}
+	if !may {
+		return noDownload, nil
+	}
 	return GetDownloadRequest200JSONResponse(downloadRow(req)), nil
+}
+
+// readableDownload is a request its requester or one of its approvers may read.
+func (s *Server) readableDownload(ctx context.Context, userID, id string) (downloads.Request, bool, error) {
+	req, err := s.downloads.Get(ctx, id)
+	if _, missing := downloadRefusal(err); missing {
+		return req, false, nil
+	}
+	if err != nil || req.RequesterID == userID {
+		return req, err == nil, err
+	}
+	may, err := s.downloads.IsApprover(ctx, id, userID)
+	return req, may, err
 }
 
 func downloadAgentRefusal(ctx context.Context, err error) (refused, bool) {
@@ -167,7 +202,7 @@ func downloadAgentRefusal(ctx context.Context, err error) (refused, bool) {
 }
 
 var downloadStatuses = map[string]int{"not_found": http.StatusNotFound, "download_off": http.StatusConflict, "unavailable": http.StatusConflict,
-	"invalid": http.StatusUnprocessableEntity, "blocked": http.StatusUnprocessableEntity}
+	"invalid": http.StatusUnprocessableEntity, "blocked": http.StatusUnprocessableEntity, "no_approvers": http.StatusConflict}
 
 func downloadRefusal(err error) (refused, bool) {
 	p, ok := errors.AsType[*downloads.Problem](err)

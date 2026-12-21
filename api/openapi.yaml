@@ -9381,6 +9381,29 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /api/approvals/downloads:
+    get:
+      operationId: listDownloadApprovals
+      summary: My approvals for downloads.
+      description: |
+        The download requests the caller may decide, waiting ones first, up
+        to 200 (spec §16.2 step 5). Each carries `decided_by_me`.
+      tags: [downloads]
+      responses:
+        "200":
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requests]
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DownloadRequest"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/downloads:
     get:
       operationId: listMyDownloads
@@ -13736,6 +13759,9 @@ components:
         uses_left:
           type: integer
           description: Once approved, how many more times the link works.
+        decided_by_me:
+          type: boolean
+          description: In My approvals, whether the caller has decided it.
     DLPPattern:
       type: object
       description: A named regular expression of the DLP library that download approval scans text with (spec §16.1).

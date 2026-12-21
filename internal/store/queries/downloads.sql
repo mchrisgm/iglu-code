@@ -32,3 +32,44 @@ FROM download_requests r JOIN users u ON u.id = r.requester_id WHERE r.id = @id;
 SELECT sqlc.embed(r), u.display_name AS requester_name
 FROM download_requests r JOIN users u ON u.id = r.requester_id
 WHERE r.requester_id = @requester_id ORDER BY r.created_at DESC LIMIT 200;
+
+-- name: DownloadApproverCandidates :many
+-- The active people a download request's approver rules name, never its
+-- requester (spec §16.2 step 5).
+SELECT u.id FROM users u
+WHERE u.status = 'active' AND u.id <> @requester_id AND (
+       (@line_manager::bool AND u.id = (SELECT m.manager_user_id FROM users m WHERE m.id = @requester_id))
+    OR u.id IN (SELECT o.user_id FROM group_owners o WHERE o.group_id = ANY(@owner_groups::uuid[]))
+    OR u.id IN (SELECT gm.user_id FROM group_members gm
+                WHERE gm.group_id = ANY(@member_groups::uuid[]) AND (gm.expires_at IS NULL OR gm.expires_at > now()))
+    OR u.id = ANY(@user_ids::uuid[])
+    OR u.id IN (SELECT i.user_id FROM identities i
+                WHERE i.provider = 'microsoft' AND i.status = 'active' AND lower(i.login) = ANY(@logins::text[])));
+
+-- name: DirectGroupsOf :many
+SELECT group_id FROM group_members WHERE user_id = @user_id AND (expires_at IS NULL OR expires_at > now());
+
+-- name: RoleIDsByName :many
+SELECT id FROM roles WHERE name = ANY(@names::text[]);
+
+-- name: AddDownloadApprovers :exec
+INSERT INTO download_approvers (request_id, user_id)
+SELECT @request_id, unnest(@user_ids::uuid[]) ON CONFLICT DO NOTHING;
+
+-- name: AutoApproveDownload :exec
+UPDATE download_requests SET status = 'approved', auto_approved = true, decided_at = now(),
+    link_expires_at = @link_expires_at, uses_left = @uses_left
+WHERE id = @id;
+
+-- name: IsDownloadApprover :one
+SELECT EXISTS (SELECT 1 FROM download_approvers WHERE request_id = @request_id AND user_id = @user_id);
+
+-- name: DownloadApprovals :many
+-- The requests a person may decide, waiting ones first (My approvals).
+SELECT sqlc.embed(r), u.display_name AS requester_name,
+       EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = @user_id) AS decided_by_me
+FROM download_requests r
+JOIN download_approvers a ON a.request_id = r.id AND a.user_id = @user_id
+JOIN users u ON u.id = r.requester_id
+ORDER BY (r.status = 'pending') DESC, r.created_at DESC
+LIMIT 200;

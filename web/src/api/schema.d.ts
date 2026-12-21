@@ -5515,6 +5515,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/approvals/downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My approvals for downloads.
+         * @description The download requests the caller may decide, waiting ones first, up
+         *     to 200 (spec §16.2 step 5). Each carries `decided_by_me`.
+         */
+        get: operations["listDownloadApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/downloads": {
         parameters: {
             query?: never;
@@ -8091,6 +8112,8 @@ export interface components {
             link_expires_at?: string;
             /** @description Once approved, how many more times the link works. */
             uses_left?: number;
+            /** @description In My approvals, whether the caller has decided it. */
+            decided_by_me?: boolean;
         };
         /** @description A named regular expression of the DLP library that download approval scans text with (spec §16.1). */
         DLPPattern: {
@@ -17537,6 +17560,29 @@ export interface operations {
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             502: components["responses"]["Error"];
+        };
+    };
+    listDownloadApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        requests: components["schemas"]["DownloadRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     listMyDownloads: {

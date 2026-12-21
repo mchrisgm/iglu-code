@@ -504,6 +504,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 15a | DLP pattern library: governed catalogue, export and import (D-500) | §16.1, §5.7 | done |
 | 15b | Downloads panel API: owner browses the work folder (agent `GET /files?root=work`), agent stages 1 to 20 files, staging store with hash, size and sniffed type (D-501) | §16.2 | done |
 | 15c | Checks: blocked and allowed types, size, archive contents, gitleaks and library patterns with masked matches (D-502) | §16.2 | done |
+| 15d | Approvers resolved per request (line manager, granting group owners, groups, roles, people), auto-approval, My approvals API, `download.pending` notices (D-503) | §16.2 | done |
 | 16 | AI assistant control | §12.11 | |
 | 17 | Secret scanning | §12.12 | in review (templates thread, D-449..D-452) |
 | 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |

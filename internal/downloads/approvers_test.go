@@ -1,0 +1,86 @@
+package downloads
+
+import (
+	"context"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/store/storetest"
+)
+
+func TestApproverRulesResolveToPeopleButNeverTheRequester(t *testing.T) {
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	ids := map[string]string{}
+	for _, name := range []string{"req", "boss", "owner", "ownown", "member", "roley", "named", "upn", "gone"} {
+		var id string
+		if err := pool.QueryRow(ctx, `INSERT INTO users (display_name) VALUES ($1) RETURNING id::text`, name).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids[name] = id
+	}
+	var granting, own, named string
+	must := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	must(pool.QueryRow(ctx, `INSERT INTO groups (name) VALUES ('Granting') RETURNING id::text`).Scan(&granting))
+	must(pool.QueryRow(ctx, `INSERT INTO groups (name) VALUES ('Own') RETURNING id::text`).Scan(&own))
+	must(pool.QueryRow(ctx, `INSERT INTO groups (name) VALUES ('Named') RETURNING id::text`).Scan(&named))
+	for _, step := range []struct {
+		sql  string
+		args []any
+	}{
+		{`UPDATE users SET manager_user_id = $2 WHERE id = $1`, []any{ids["req"], ids["boss"]}},
+		{`INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2), ($1, $3), ($4, $5)`, []any{granting, ids["owner"], ids["req"], own, ids["ownown"]}},
+		{`INSERT INTO group_members (group_id, user_id, expires_at) VALUES ($1, $2, NULL), ($3, $4, NULL), ($3, $5, now() - interval '1 day')`,
+			[]any{own, ids["req"], named, ids["member"], ids["gone"]}},
+		{`INSERT INTO identities (provider, subject, user_id, login) VALUES ('microsoft', 'upn', $1, 'Upn@Firm.Example'), ('microsoft', 'roley', $2, 'roley@firm.example')`,
+			[]any{ids["upn"], ids["roley"]}},
+		{`INSERT INTO roles (name) VALUES ('desk_head')`, nil},
+		{`INSERT INTO role_assignments (role_id, principal_type, principal_id) SELECT id, 'user', $1 FROM roles WHERE name = 'desk_head'`, []any{ids["roley"]}},
+	} {
+		_, err := pool.Exec(ctx, step.sql, step.args...)
+		must(err)
+	}
+
+	s := &Service{pool: store.Route(pool), Now: time.Now}
+	names := func(got []pgtype.UUID) []string {
+		var out []string
+		for _, g := range got {
+			for n, id := range ids {
+				if id == g.String() {
+					out = append(out, n)
+				}
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	all := Rules{Approvers: []string{"line_manager", "group_owners", "group:" + named, "role:desk_head", "user:" + ids["named"], "user:UPN@firm.example", "user:" + ids["req"]}}
+	got, err := s.approvers(ctx, ids["req"], all, []pgtype.UUID{pgUUID(granting)})
+	must(err)
+	if want := []string{"boss", "member", "named", "owner", "roley", "upn"}; !slices.Equal(names(got), want) {
+		t.Errorf("approvers %v, want %v", names(got), want)
+	}
+	// With no granting group (the global default set approval), the owners of
+	// the requester's own groups decide.
+	got, err = s.approvers(ctx, ids["req"], Rules{Approvers: []string{"group_owners"}}, nil)
+	must(err)
+	if want := []string{"ownown"}; !slices.Equal(names(got), want) {
+		t.Errorf("fallback approvers %v", names(got))
+	}
+}
