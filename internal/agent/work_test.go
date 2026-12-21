@@ -45,6 +45,7 @@ func putFile(t *testing.T, path, body string, mode os.FileMode) {
 
 func TestWorkArchiveMovesTheFolderToAnotherIgloo(t *testing.T) {
 	src := t.TempDir()
+	putFile(t, filepath.Join(src, "repo", "caf\xe9"), "", 0o644) // not UTF-8
 	putFile(t, filepath.Join(src, "notes.md"), "hello", 0o644)
 	putFile(t, filepath.Join(src, "repo", "run.sh"), "#!/bin/sh\necho hi\n", 0o755)
 	if err := os.Symlink("repo/run.sh", filepath.Join(src, "run")); err != nil {
@@ -65,8 +66,8 @@ func TestWorkArchiveMovesTheFolderToAnotherIgloo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Files != 2 || got.Bytes != size {
-		t.Errorf("restored %+v, want 2 files of %d bytes", got, size)
+	if got.Files != 3 || got.Bytes != size {
+		t.Errorf("restored %+v, want 3 files of %d bytes", got, size)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dst, "notes.md")); string(b) != "hello" { //nolint:gosec // a test folder
 		t.Errorf("notes.md = %q", b)
@@ -138,6 +139,38 @@ func TestWorkArchiveSkipsWhatVanishesAndKeepsTheRest(t *testing.T) {
 	})
 	if cut || strings.Join(names, " ") != "api/ api/a web/ web/index.html" {
 		t.Errorf("cut %v, archived %v", cut, names)
+	}
+}
+
+// dev can swap a folder the walk has listed for a link: the files then
+// opened under it must not be the link target's (#335).
+func TestWorkArchiveReadsNothingThroughASwappedFolder(t *testing.T) {
+	work, outside := filepath.Join(t.TempDir(), "work"), t.TempDir()
+	putFile(t, filepath.Join(work, "a", "0decoy"), "x", 0o644)
+	putFile(t, filepath.Join(work, "a", "agent.key"), "", 0o644)
+	putFile(t, filepath.Join(outside, "agent.key"), "root-only-secret", 0o600)
+	_, raw, cut := archiveWhile(work, "a/0decoy", func() {
+		if err := os.Rename(filepath.Join(work, "a"), filepath.Join(work, "b")); err != nil {
+			t.Error(err)
+		}
+		plant(t, outside, filepath.Join(work, "a"))
+	})
+	if bytes.Contains(raw, []byte("root-only-secret")) {
+		t.Error("a file outside the work folder was archived")
+	}
+	if !cut {
+		t.Error("the stream looks complete")
+	}
+}
+
+// A work folder that is itself a link out of the home is refused (#335).
+func TestWorkArchiveOfALinkedWorkFolderIsRefused(t *testing.T) {
+	work, outside := filepath.Join(t.TempDir(), "work"), t.TempDir()
+	putFile(t, filepath.Join(outside, "token"), "root's", 0o600)
+	plant(t, outside, work)
+	if tarball, _, err := serveWork(t, work).WorkArchive(t.Context()); err == nil {
+		_ = tarball.Close()
+		t.Error("a linked work folder passed for an empty one")
 	}
 }
 
