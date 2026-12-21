@@ -3927,6 +3927,80 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/cluster:
+    get:
+      operationId: listClusterNodes
+      summary: The cluster's nodes.
+      description: |
+        Every Proxmox node Iglu has seen, with its state, labels, size,
+        storages and what its igloos have committed (spec §15.3). A node not
+        seen online for 2 minutes is `offline`. Needs `ops.live.view`;
+        `can_manage` says whether the caller holds `cluster.manage`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The nodes, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes, can_manage]
+                properties:
+                  nodes:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ClusterNode"
+                  can_manage:
+                    type: boolean
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/cluster/nodes/{node}:
+    patch:
+      operationId: changeClusterNode
+      summary: Set a node's labels and GPU count.
+      description: |
+        Labels such as `gpu`, `windows` or `fast-disk` steer placement
+        (spec §15.3): lowercase letters, digits and dashes, up to 32
+        characters, at most 20. Needs `cluster.manage`. Recorded as
+        `cluster.node.change`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/NodeName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [labels, gpus]
+              properties:
+                labels:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: string
+                    pattern: "^[a-z0-9][a-z0-9-]{0,31}$"
+                gpus:
+                  type: integer
+                  minimum: 0
+                  maximum: 64
+      responses:
+        "200":
+          description: The node as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterNode"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/capacity:
     get:
       operationId: getCapacity
@@ -10139,6 +10213,14 @@ components:
       schema:
         type: string
         format: uuid
+    NodeName:
+      name: node
+      in: path
+      required: true
+      description: A Proxmox node's name.
+      schema:
+        type: string
+        pattern: "^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$"
     SavePointName:
       name: name
       in: path
@@ -13443,6 +13525,58 @@ components:
         cores: {type: integer}
         memory_mb: {type: integer}
         idle_minutes: {type: integer}
+    ClusterNode:
+      type: object
+      description: A Proxmox node as Admin → Cluster shows it (spec §15.3).
+      required: [name, state, state_reason, labels, cores, memory_mb, storage_gb, storage_used_gb, gpus, storage_ids, igloos, running, cores_committed, memory_committed_mb]
+      properties:
+        name:
+          type: string
+        state:
+          type: string
+          enum: [active, draining, maintenance, offline]
+        state_reason:
+          type: string
+          description: Why an admin drained it, if they did.
+        state_at:
+          type: string
+          format: date-time
+        labels:
+          type: array
+          items:
+            type: string
+        cores:
+          type: integer
+        memory_mb:
+          type: integer
+          format: int64
+        storage_gb:
+          type: integer
+          format: int64
+          description: The igloo storage on this node.
+        storage_used_gb:
+          type: integer
+          format: int64
+        gpus:
+          type: integer
+        storage_ids:
+          type: array
+          items:
+            type: string
+        last_seen:
+          type: string
+          format: date-time
+          description: When the node was last seen online.
+        igloos:
+          type: integer
+          description: Igloos whose container is on this node.
+        running:
+          type: integer
+        cores_committed:
+          type: integer
+        memory_committed_mb:
+          type: integer
+          format: int64
     CapacityReport:
       type: object
       required: [cores, memory_mb, disk_gb, running, max_running, limits, range, history, queue, top_people, top_groups, idle, forecasts]

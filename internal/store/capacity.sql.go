@@ -131,7 +131,7 @@ func (q *Queries) CapacityHistory(ctx context.Context, arg CapacityHistoryParams
 }
 
 const capacityNodes = `-- name: CapacityNodes :many
-SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at FROM capacity_nodes ORDER BY node
+SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, last_seen FROM capacity_nodes ORDER BY node
 `
 
 func (q *Queries) CapacityNodes(ctx context.Context) ([]CapacityNode, error) {
@@ -151,6 +151,13 @@ func (q *Queries) CapacityNodes(ctx context.Context) ([]CapacityNode, error) {
 			&i.StorageGb,
 			&i.StorageUsedGb,
 			&i.SampledAt,
+			&i.State,
+			&i.StateReason,
+			&i.StateAt,
+			&i.Labels,
+			&i.Gpus,
+			&i.StorageIds,
+			&i.LastSeen,
 		); err != nil {
 			return nil, err
 		}
@@ -198,6 +205,76 @@ func (q *Queries) ClusterCommitment(ctx context.Context) (ClusterCommitmentRow, 
 		&i.RunningIgloos,
 	)
 	return i, err
+}
+
+const clusterNodes = `-- name: ClusterNodes :many
+SELECT n.node, n.cores, n.memory_mb, n.storage_gb, n.storage_used_gb, n.labels, n.gpus, n.storage_ids, n.last_seen,
+       n.state_reason, n.state_at,
+       (CASE WHEN n.last_seen IS NULL OR n.last_seen < $1 THEN 'offline' ELSE n.state END)::text AS state,
+       count(i.id)::int AS igloos,
+       count(i.id) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined'))::int AS running,
+       coalesce(sum((i.settings_json->>'igloos.cores')::int) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')), 0)::int AS cores_committed,
+       coalesce(sum((i.settings_json->>'igloos.memory_mb')::bigint) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')), 0)::bigint AS memory_committed_mb
+FROM capacity_nodes n LEFT JOIN igloos i ON i.node = n.node AND i.status NOT IN ('archived', 'deleting')
+GROUP BY n.node ORDER BY n.node
+`
+
+type ClusterNodesRow struct {
+	Node              string
+	Cores             int32
+	MemoryMb          int64
+	StorageGb         int64
+	StorageUsedGb     int64
+	Labels            []string
+	Gpus              int32
+	StorageIds        []string
+	LastSeen          pgtype.Timestamptz
+	StateReason       string
+	StateAt           pgtype.Timestamptz
+	State             string
+	Igloos            int32
+	Running           int32
+	CoresCommitted    int32
+	MemoryCommittedMb int64
+}
+
+// Admin → Cluster (spec §15.3): every node with what its igloos have
+// committed. Offline is a node not seen online since @offline_before.
+func (q *Queries) ClusterNodes(ctx context.Context, offlineBefore pgtype.Timestamptz) ([]ClusterNodesRow, error) {
+	rows, err := q.db.Query(ctx, clusterNodes, offlineBefore)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ClusterNodesRow
+	for rows.Next() {
+		var i ClusterNodesRow
+		if err := rows.Scan(
+			&i.Node,
+			&i.Cores,
+			&i.MemoryMb,
+			&i.StorageGb,
+			&i.StorageUsedGb,
+			&i.Labels,
+			&i.Gpus,
+			&i.StorageIds,
+			&i.LastSeen,
+			&i.StateReason,
+			&i.StateAt,
+			&i.State,
+			&i.Igloos,
+			&i.Running,
+			&i.CoresCommitted,
+			&i.MemoryCommittedMb,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteCapacityNodesBefore = `-- name: DeleteCapacityNodesBefore :exec
@@ -362,7 +439,7 @@ func (q *Queries) LatestCapacitySample(ctx context.Context) (CapacitySample, err
 }
 
 const lockCapacityNodes = `-- name: LockCapacityNodes :many
-SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at FROM capacity_nodes WHERE online ORDER BY node FOR UPDATE
+SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, last_seen FROM capacity_nodes WHERE online ORDER BY node FOR UPDATE
 `
 
 // The online nodes, locked for an admission check (spec §12.9 "No races").
@@ -383,6 +460,13 @@ func (q *Queries) LockCapacityNodes(ctx context.Context) ([]CapacityNode, error)
 			&i.StorageGb,
 			&i.StorageUsedGb,
 			&i.SampledAt,
+			&i.State,
+			&i.StateReason,
+			&i.StateAt,
+			&i.Labels,
+			&i.Gpus,
+			&i.StorageIds,
+			&i.LastSeen,
 		); err != nil {
 			return nil, err
 		}
@@ -392,6 +476,25 @@ func (q *Queries) LockCapacityNodes(ctx context.Context) ([]CapacityNode, error)
 		return nil, err
 	}
 	return items, nil
+}
+
+const setClusterNodeLabels = `-- name: SetClusterNodeLabels :one
+UPDATE capacity_nodes SET labels = $1::text[], gpus = $2 WHERE node = $3
+RETURNING node
+`
+
+type SetClusterNodeLabelsParams struct {
+	Labels []string
+	Gpus   int32
+	Node   string
+}
+
+// What an admin sets on a node (spec §15.3): its labels and GPU count.
+func (q *Queries) SetClusterNodeLabels(ctx context.Context, arg SetClusterNodeLabelsParams) (string, error) {
+	row := q.db.QueryRow(ctx, setClusterNodeLabels, arg.Labels, arg.Gpus, arg.Node)
+	var node string
+	err := row.Scan(&node)
+	return node, err
 }
 
 const topConsumersByGroup = `-- name: TopConsumersByGroup :many
@@ -485,10 +588,12 @@ func (q *Queries) TopConsumersByPerson(ctx context.Context, top int32) ([]TopCon
 }
 
 const upsertCapacityNode = `-- name: UpsertCapacityNode :exec
-INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, storage_ids, last_seen)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[],
+    CASE WHEN $2::boolean THEN $7::timestamptz END)
 ON CONFLICT (node) DO UPDATE SET online = excluded.online, cores = excluded.cores, memory_mb = excluded.memory_mb,
-    storage_gb = excluded.storage_gb, storage_used_gb = excluded.storage_used_gb, sampled_at = excluded.sampled_at
+    storage_gb = excluded.storage_gb, storage_used_gb = excluded.storage_used_gb, sampled_at = excluded.sampled_at,
+    storage_ids = excluded.storage_ids, last_seen = coalesce(excluded.last_seen, capacity_nodes.last_seen)
 `
 
 type UpsertCapacityNodeParams struct {
@@ -499,9 +604,11 @@ type UpsertCapacityNodeParams struct {
 	StorageGb     int64
 	StorageUsedGb int64
 	SampledAt     pgtype.Timestamptz
+	StorageIds    []string
 }
 
-// A node's size as the capacity sampler read it (spec §12.9).
+// A node's size as the capacity sampler read it (spec §12.9), its storages
+// and, when online, that it was seen (spec §15.3).
 func (q *Queries) UpsertCapacityNode(ctx context.Context, arg UpsertCapacityNodeParams) error {
 	_, err := q.db.Exec(ctx, upsertCapacityNode,
 		arg.Node,
@@ -511,6 +618,7 @@ func (q *Queries) UpsertCapacityNode(ctx context.Context, arg UpsertCapacityNode
 		arg.StorageGb,
 		arg.StorageUsedGb,
 		arg.SampledAt,
+		arg.StorageIds,
 	)
 	return err
 }

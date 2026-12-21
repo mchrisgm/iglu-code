@@ -2591,6 +2591,52 @@ export interface paths {
         patch: operations["changeGroup"];
         trace?: never;
     };
+    "/api/admin/cluster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The cluster's nodes.
+         * @description Every Proxmox node Iglu has seen, with its state, labels, size,
+         *     storages and what its igloos have committed (spec §15.3). A node not
+         *     seen online for 2 minutes is `offline`. Needs `ops.live.view`;
+         *     `can_manage` says whether the caller holds `cluster.manage`.
+         */
+        get: operations["listClusterNodes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/cluster/nodes/{node}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set a node's labels and GPU count.
+         * @description Labels such as `gpu`, `windows` or `fast-disk` steer placement
+         *     (spec §15.3): lowercase letters, digits and dashes, up to 32
+         *     characters, at most 20. Needs `cluster.manage`. Recorded as
+         *     `cluster.node.change`.
+         */
+        patch: operations["changeClusterNode"];
+        trace?: never;
+    };
     "/api/admin/capacity": {
         parameters: {
             query?: never;
@@ -7999,6 +8045,40 @@ export interface components {
             memory_mb: number;
             idle_minutes: number;
         };
+        /** @description A Proxmox node as Admin → Cluster shows it (spec §15.3). */
+        ClusterNode: {
+            name: string;
+            /** @enum {string} */
+            state: "active" | "draining" | "maintenance" | "offline";
+            /** @description Why an admin drained it, if they did. */
+            state_reason: string;
+            /** Format: date-time */
+            state_at?: string;
+            labels: string[];
+            cores: number;
+            /** Format: int64 */
+            memory_mb: number;
+            /**
+             * Format: int64
+             * @description The igloo storage on this node.
+             */
+            storage_gb: number;
+            /** Format: int64 */
+            storage_used_gb: number;
+            gpus: number;
+            storage_ids: string[];
+            /**
+             * Format: date-time
+             * @description When the node was last seen online.
+             */
+            last_seen?: string;
+            /** @description Igloos whose container is on this node. */
+            igloos: number;
+            running: number;
+            cores_committed: number;
+            /** Format: int64 */
+            memory_committed_mb: number;
+        };
         CapacityReport: {
             /**
              * Format: date-time
@@ -9060,6 +9140,8 @@ export interface components {
         ChangeRequestId: string;
         SiteId: string;
         IglooId: string;
+        /** @description A Proxmox node's name. */
+        NodeName: string;
         SavePointName: string;
         /**
          * @description Any value up to 255 printable ASCII characters, new for each action
@@ -12476,6 +12558,65 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listClusterNodes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The nodes, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        nodes: components["schemas"]["ClusterNode"][];
+                        can_manage: boolean;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    changeClusterNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Proxmox node's name. */
+                node: components["parameters"]["NodeName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    labels: string[];
+                    gpus: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The node as it now is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterNode"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getCapacity: {

@@ -588,6 +588,30 @@ func (e ChangeRequestStatus) Valid() bool {
 	}
 }
 
+// Defines values for ClusterNodeState.
+const (
+	ClusterNodeStateActive      ClusterNodeState = "active"
+	ClusterNodeStateDraining    ClusterNodeState = "draining"
+	ClusterNodeStateMaintenance ClusterNodeState = "maintenance"
+	ClusterNodeStateOffline     ClusterNodeState = "offline"
+)
+
+// Valid indicates whether the value is a known member of the ClusterNodeState enum.
+func (e ClusterNodeState) Valid() bool {
+	switch e {
+	case ClusterNodeStateActive:
+		return true
+	case ClusterNodeStateDraining:
+		return true
+	case ClusterNodeStateMaintenance:
+		return true
+	case ClusterNodeStateOffline:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EmergencyStopMode.
 const (
 	EmergencyStopModeHardStop    EmergencyStopMode = "hard_stop"
@@ -3648,6 +3672,37 @@ type CloneRequest struct {
 	Shallow *bool `json:"shallow,omitempty"`
 }
 
+// ClusterNode A Proxmox node as Admin → Cluster shows it (spec §15.3).
+type ClusterNode struct {
+	Cores          int `json:"cores"`
+	CoresCommitted int `json:"cores_committed"`
+	Gpus           int `json:"gpus"`
+
+	// Igloos Igloos whose container is on this node.
+	Igloos int      `json:"igloos"`
+	Labels []string `json:"labels"`
+
+	// LastSeen When the node was last seen online.
+	LastSeen          *time.Time       `json:"last_seen,omitempty"`
+	MemoryCommittedMb int64            `json:"memory_committed_mb"`
+	MemoryMb          int64            `json:"memory_mb"`
+	Name              string           `json:"name"`
+	Running           int              `json:"running"`
+	State             ClusterNodeState `json:"state"`
+	StateAt           *time.Time       `json:"state_at,omitempty"`
+
+	// StateReason Why an admin drained it, if they did.
+	StateReason string `json:"state_reason"`
+
+	// StorageGb The igloo storage on this node.
+	StorageGb     int64    `json:"storage_gb"`
+	StorageIds    []string `json:"storage_ids"`
+	StorageUsedGb int64    `json:"storage_used_gb"`
+}
+
+// ClusterNodeState defines model for ClusterNode.State.
+type ClusterNodeState string
+
 // CodeQualityBlockCount defines model for CodeQualityBlockCount.
 type CodeQualityBlockCount struct {
 	Blocks    int                `json:"blocks"`
@@ -6342,6 +6397,9 @@ type IdempotencyKey = string
 // IglooId defines model for IglooId.
 type IglooId = openapi_types.UUID
 
+// NodeName defines model for NodeName.
+type NodeName = string
+
 // Provider defines model for Provider.
 type Provider = ProviderID
 
@@ -6660,6 +6718,12 @@ type RejectChangeRequestJSONBody struct {
 // ReviewChangeRequestJSONBody defines body for ReviewChangeRequest for application/json ContentType.
 type ReviewChangeRequestJSONBody struct {
 	Comment *string `json:"comment,omitempty"`
+}
+
+// ChangeClusterNodeJSONBody defines body for ChangeClusterNode for application/json ContentType.
+type ChangeClusterNodeJSONBody struct {
+	Gpus   int      `json:"gpus"`
+	Labels []string `json:"labels"`
 }
 
 // CreateCodeQualityProfileJSONBody defines body for CreateCodeQualityProfile for application/json ContentType.
@@ -8323,6 +8387,9 @@ type ReviewChangeRequestJSONRequestBody ReviewChangeRequestJSONBody
 // CheckAccessJSONRequestBody defines body for CheckAccess for application/json ContentType.
 type CheckAccessJSONRequestBody = AccessQuestion
 
+// ChangeClusterNodeJSONRequestBody defines body for ChangeClusterNode for application/json ContentType.
+type ChangeClusterNodeJSONRequestBody ChangeClusterNodeJSONBody
+
 // CreateCodeQualityProfileJSONRequestBody defines body for CreateCodeQualityProfile for application/json ContentType.
 type CreateCodeQualityProfileJSONRequestBody CreateCodeQualityProfileJSONBody
 
@@ -8676,6 +8743,12 @@ type ServerInterface interface {
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(w http.ResponseWriter, r *http.Request)
+	// ListClusterNodes The cluster's nodes.
+	// (GET /api/admin/cluster)
+	ListClusterNodes(w http.ResponseWriter, r *http.Request)
+	// ChangeClusterNode Set a node's labels and GPU count.
+	// (PATCH /api/admin/cluster/nodes/{node})
+	ChangeClusterNode(w http.ResponseWriter, r *http.Request, node NodeName)
 	// ListCodeQualityProfiles List code-quality profiles.
 	// (GET /api/admin/code-quality-profiles)
 	ListCodeQualityProfiles(w http.ResponseWriter, r *http.Request)
@@ -10848,6 +10921,46 @@ func (siw *ServerInterfaceWrapper) CheckAccess(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CheckAccess(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListClusterNodes operation middleware
+func (siw *ServerInterfaceWrapper) ListClusterNodes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListClusterNodes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeClusterNode operation middleware
+func (siw *ServerInterfaceWrapper) ChangeClusterNode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node" -------------
+	var node NodeName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &node, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeClusterNode(w, r, node)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19796,6 +19909,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.DeleteGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.GetGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.ChangeGroup)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/cluster", wrapper.ListClusterNodes)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}", wrapper.ChangeClusterNode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/capacity", wrapper.GetCapacity)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/capacity/queue/{id}/cancel", wrapper.CancelQueuedIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/capacity/queue/{id}/promote", wrapper.PromoteQueuedIgloo)
@@ -22876,6 +22991,137 @@ func (response CheckAccess422JSONResponse) VisitCheckAccessResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClusterNodesRequestObject struct {
+}
+
+type ListClusterNodesResponseObject interface {
+	VisitListClusterNodesResponse(w http.ResponseWriter) error
+}
+
+type ListClusterNodes200JSONResponse struct {
+	CanManage bool          `json:"can_manage"`
+	Nodes     []ClusterNode `json:"nodes"`
+}
+
+func (response ListClusterNodes200JSONResponse) VisitListClusterNodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClusterNodes401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListClusterNodes401JSONResponse) VisitListClusterNodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClusterNodes403JSONResponse Error
+
+func (response ListClusterNodes403JSONResponse) VisitListClusterNodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeClusterNodeRequestObject struct {
+	Node NodeName `json:"node"`
+	Body *ChangeClusterNodeJSONRequestBody
+}
+
+type ChangeClusterNodeResponseObject interface {
+	VisitChangeClusterNodeResponse(w http.ResponseWriter) error
+}
+
+type ChangeClusterNode200JSONResponse ClusterNode
+
+func (response ChangeClusterNode200JSONResponse) VisitChangeClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeClusterNode400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeClusterNode400JSONResponse) VisitChangeClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeClusterNode401JSONResponse Error
+
+func (response ChangeClusterNode401JSONResponse) VisitChangeClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeClusterNode403JSONResponse Error
+
+func (response ChangeClusterNode403JSONResponse) VisitChangeClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeClusterNode404JSONResponse Error
+
+func (response ChangeClusterNode404JSONResponse) VisitChangeClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -41521,6 +41767,12 @@ type StrictServerInterface interface {
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(ctx context.Context, request CheckAccessRequestObject) (CheckAccessResponseObject, error)
+	// ListClusterNodes The cluster's nodes.
+	// (GET /api/admin/cluster)
+	ListClusterNodes(ctx context.Context, request ListClusterNodesRequestObject) (ListClusterNodesResponseObject, error)
+	// ChangeClusterNode Set a node's labels and GPU count.
+	// (PATCH /api/admin/cluster/nodes/{node})
+	ChangeClusterNode(ctx context.Context, request ChangeClusterNodeRequestObject) (ChangeClusterNodeResponseObject, error)
 	// ListCodeQualityProfiles List code-quality profiles.
 	// (GET /api/admin/code-quality-profiles)
 	ListCodeQualityProfiles(ctx context.Context, request ListCodeQualityProfilesRequestObject) (ListCodeQualityProfilesResponseObject, error)
@@ -43389,6 +43641,63 @@ func (sh *strictHandler) CheckAccess(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CheckAccessResponseObject); ok {
 		if err := validResponse.VisitCheckAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListClusterNodes operation middleware
+func (sh *strictHandler) ListClusterNodes(w http.ResponseWriter, r *http.Request) {
+	var request ListClusterNodesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListClusterNodes(ctx, request.(ListClusterNodesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListClusterNodes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListClusterNodesResponseObject); ok {
+		if err := validResponse.VisitListClusterNodesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeClusterNode operation middleware
+func (sh *strictHandler) ChangeClusterNode(w http.ResponseWriter, r *http.Request, node NodeName) {
+	var request ChangeClusterNodeRequestObject
+
+	request.Node = node
+
+	var body ChangeClusterNodeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeClusterNode(ctx, request.(ChangeClusterNodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeClusterNode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeClusterNodeResponseObject); ok {
+		if err := validResponse.VisitChangeClusterNodeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

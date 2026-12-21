@@ -482,6 +482,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 11e | Admin capacity page and the dialog's estimate; mock data, docs, e2e (D-244) | §12.9 | done |
 | 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | in progress (approval thread, branch `feat/p1-15.3-placement`, migrations 00116+, D-245+) |
 | 12a | Igloo backups: Proxmox backup jobs from `backup.schedule` and `backup.retention`, restore in place or as a new igloo from Save points (D-245) | §15.3 | done |
+| 12b | Admin → Cluster: node state (active, draining, maintenance, offline after 2 minutes), labels, GPUs, storages, last seen (D-246) | §15.3 | done |
 | 13 | Template versioning, patching and vulnerability scanning | §12.7 | done (#271, D-400; 13h is P2) |
 | 13a | Every version listed with its igloos; marking a version current, deprecated or blocked | §12.7 | done (#181) |
 | 13b | Vulnerability scan import (Trivy), `VULN_BLOCK_SEVERITY` deprecating a version, the admin alert (D-401) | §12.7 | done (#184) |

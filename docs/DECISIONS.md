@@ -7496,7 +7496,9 @@ Slice 9g.
   settings; the schedule and retention come from the owner's policies.
 - **One job per schedule and hour slot:** `iglu-<daily|weekly>-<n>`, an igloo's slot
   being its container id modulo the window's hours, so a large estate does not start at
-  one minute. Weekly runs on Sunday. Retention is the largest of each field across the
+  one minute. Weekly runs on Sunday. The spec says one job per schedule class, but a
+  Proxmox job has a single start time, so staggering across the window needs one job
+  per start time within each class. Retention is the largest of each field across the
   job's igloos, or `keep-last=1` when none is set, since Proxmox prunes per job.
 - **Idempotent sync every 10 minutes:** the job's comment carries a digest of its
   values, and a job is written only when the digest differs. Only `iglu-*` jobs are
@@ -7519,3 +7521,20 @@ Slice 9g.
   propagation (what Proxmox checks for backup jobs), only when the setup script is given
   a backup storage.
 - **Not yet:** backups do not count toward storage in usage reporting (§14).
+
+## D-246: Nodes in Admin → Cluster (§15.3)
+
+- **One table:** the spec's `nodes` are the `capacity_nodes` rows the sampler already
+  keeps (migration `00117` adds state, labels, GPUs, storages and `last_seen`), so
+  admission and placement lock and read the same rows.
+- **Offline is derived, not stored:** a node whose `last_seen` is over 2 minutes old
+  shows as `offline` whatever its stored state, so maintenance survives the reboot it
+  exists for, and a node that returns is back without anyone resetting it.
+- **Labels** are lowercase letters, digits and dashes (up to 32), at most 20 a node,
+  deduplicated. Setting them needs `cluster.manage`; reading the page needs
+  `ops.live.view`, as Capacity does. Labels are left out of change approval: they
+  steer placement and grant nothing.
+- **GPUs** are a count an admin enters until GPU pass-through exists: Proxmox exposes
+  devices through `/cluster/mapping/pci`, which nothing reads yet.
+- **Mock mode** adds a second fake node, `pve-mock-2`, labelled `gpu` and `fast-disk`
+  with one GPU.

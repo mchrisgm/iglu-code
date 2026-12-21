@@ -131,6 +131,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `igloo.quota_exclusion` | igloo | Security or an admin stops a quarantined igloo counting toward its owner's limit, or counts it again. | `owner`, `excluded` |
 | `igloo.forensic_export` | igloo | Someone with `forensics.export` writes a quarantined igloo's forensic bundle on the Iglu host. | `owner`, `reason`, `file`, `sha256` (of the tar), `files` |
 | `igloo.file_view` | igloo | Someone with `forensics.export` opens a file of a quarantined igloo in the read-only viewer. Listing folders is not recorded. | `owner`, `path`, `bytes` |
+| `cluster.node.change` | node | Someone with `cluster.manage` sets a node's labels and GPU count in Admin → Cluster. | `labels`, `gpus` |
 | `igloo.restore_backup` | igloo | Someone who may start an igloo replaces its disk with one of its backups, having confirmed the save points that go. The igloo then starts and enrols again. | `owner`, `from`, `backup`, `taken`, `discarded` |
 | `igloo.save_point.prune` | igloo | Iglu deletes an autosave beyond the newest three. No actor. | `owner`, `save_point` |
 | `igloo.delete` | igloo | Someone deletes an igloo, having typed its name: the owner, or an admin with `igloos.delete_any`. Iglu also deletes, with no actor and a `reason`, the igloos of people suspended longer than `identity.suspended_delete_days`. Recorded when the delete begins; the igloo's record and events go once the container is gone. | `owner`, `from` |

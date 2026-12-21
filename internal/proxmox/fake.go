@@ -30,6 +30,8 @@ type Fake struct {
 	seq        int
 	jobs       map[string]url.Values
 	backups    []fakeBackup
+	// more are nodes beyond the first, added with AddNode.
+	more []Resource
 }
 
 // FakeContainer is what the Fake knows of one container.
@@ -85,6 +87,29 @@ func NewFake(templates ...int) *Fake {
 	return f
 }
 
+// AddNode adds a node with the same storages as the first, holding no
+// containers, so mock mode and tests have a cluster of more than one node.
+func (f *Fake) AddNode(name string, cores int, memGiB int64) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.more = append(f.more, Resource{ID: "node/" + name, Type: "node", Node: name, Status: "online",
+		CPU: 0.05, MaxCPU: float64(cores), Mem: memGiB << 28, MaxMem: memGiB << 30, Uptime: 432000})
+	f.storages = append(f.storages,
+		Resource{ID: "storage/" + name + "/" + FakeStorage, Type: "storage", Node: name, Storage: FakeStorage, PluginType: "zfspool", MaxDisk: 2 << 40, Disk: 100 << 30},
+		Resource{ID: "storage/" + name + "/local", Type: "storage", Node: name, Storage: "local", PluginType: "dir"})
+}
+
+// SetNodeStatus sets an added node's status: online or offline.
+func (f *Fake) SetNodeStatus(name, status string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.more {
+		if f.more[i].Node == name {
+			f.more[i].Status = status
+		}
+	}
+}
+
 // Container returns a copy of one container, if it exists.
 func (f *Fake) Container(vmid int) (FakeContainer, bool) {
 	f.mu.Lock()
@@ -121,9 +146,9 @@ func (f *Fake) Resources(_ context.Context, kind string) ([]Resource, error) {
 	case "storage":
 		return append([]Resource(nil), f.storages...), nil
 	case "node":
-		return []Resource{{ID: "node/" + f.node, Type: "node", Node: f.node, Status: "online",
+		return append([]Resource{{ID: "node/" + f.node, Type: "node", Node: f.node, Status: "online",
 			CPU: 0.2 + 0.1*fakeWave(time.Now().Unix(), 300, 0), MaxCPU: 32, Mem: 40 << 30, MaxMem: 128 << 30,
-			Disk: 300 << 30, MaxDisk: 2 << 40, Uptime: 864000}}, nil
+			Disk: 300 << 30, MaxDisk: 2 << 40, Uptime: 864000}}, f.more...), nil
 	case "vm":
 		out := make([]Resource, 0, len(f.containers))
 		now := time.Now()

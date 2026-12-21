@@ -879,6 +879,12 @@ Each Proxmox node's size as the capacity sampler last read it (migration `00114`
 | `cores`, `memory_mb` | `integer`, `bigint` | no | The node's physical size. |
 | `storage_gb`, `storage_used_gb` | `bigint` | no | The igloo storage (`cluster.pve_storage`) on the node. |
 | `sampled_at` | `timestamptz` | no | Rows the cluster stops listing are deleted at the next sample. |
+| `state` | `text` | no | Admin → Cluster (migration `00117`, §15.3, D-246): `active`, `draining` or `maintenance`. Offline is not stored: a node not seen online for 2 minutes shows as `offline`. |
+| `state_reason`, `state_at` | `text`, `timestamptz` | no, yes | Why and when an admin last changed the state. |
+| `labels` | `text[]` | no | Labels such as `gpu`, `windows` or `fast-disk`, at most 20, which placement matches. |
+| `gpus` | `integer` | no | GPUs the node has, 0 to 64, as an admin entered it. |
+| `storage_ids` | `text[]` | no | The Proxmox storages on the node, from each sample. |
+| `last_seen` | `timestamptz` | yes | The last sample that found the node online. |
 
 ### `capacity_samples`
 

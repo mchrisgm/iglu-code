@@ -65,7 +65,9 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListEgressLogs":      "ops.logs.read",
 	"ListAuditLogLines":   "audit.read",
 	// Orphan containers are the cluster's business, not a person's.
-	"ListIglooOrphans": "cluster.manage",
+	"ListIglooOrphans":  "cluster.manage",
+	"ListClusterNodes":  "ops.live.view",
+	"ChangeClusterNode": "cluster.manage",
 	// Signing someone out everywhere is part of what users.suspend allows.
 	"RevokeAdminSessions": "users.suspend",
 	"ListUsers":           "users.read",

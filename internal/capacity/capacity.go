@@ -46,7 +46,9 @@ func (s *Service) Sample(ctx context.Context, read Resources, storage string, no
 	}
 	type disk struct{ size, used int64 }
 	disks := map[string]disk{}
+	ids := map[string][]string{} // each node's storages, for placement (spec §15.3)
 	for _, st := range stores {
+		ids[st.Node] = append(ids[st.Node], st.Storage)
 		if st.Storage == storage {
 			disks[st.Node] = disk{st.MaxDisk / gib, st.Disk / gib}
 		}
@@ -59,7 +61,8 @@ func (s *Service) Sample(ctx context.Context, read Resources, storage string, no
 			online := n.Status == "online"
 			d := disks[n.Node]
 			if err := q.UpsertCapacityNode(ctx, store.UpsertCapacityNodeParams{Node: n.Node, Online: online,
-				Cores: int32(n.MaxCPU), MemoryMb: n.MaxMem >> 20, StorageGb: d.size, StorageUsedGb: d.used, SampledAt: at}); err != nil {
+				Cores: int32(n.MaxCPU), MemoryMb: n.MaxMem >> 20, StorageGb: d.size, StorageUsedGb: d.used, SampledAt: at,
+				StorageIds: append([]string{}, ids[n.Node]...)}); err != nil {
 				return err
 			}
 			if !online {

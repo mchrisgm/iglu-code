@@ -1,0 +1,41 @@
+import type { components } from '../api/schema'
+
+export type ClusterNode = components['schemas']['ClusterNode']
+export type ClusterNodes = { nodes: ClusterNode[]; can_manage: boolean }
+
+/** A node's state as a badge (spec §15.3). */
+export const nodeState = (state: ClusterNode['state']): { label: string; tone: 'running' | 'neutral' | 'info' | 'danger' } =>
+  ({
+    active: { label: 'Active', tone: 'running' },
+    draining: { label: 'Draining', tone: 'info' },
+    maintenance: { label: 'Maintenance', tone: 'neutral' },
+    offline: { label: 'Offline', tone: 'danger' },
+  })[state] as { label: string; tone: 'running' | 'neutral' | 'info' | 'danger' }
+
+const label = /^[a-z0-9][a-z0-9-]{0,31}$/
+
+/** Reads labels typed with commas or spaces: the list, or what is wrong with it. */
+export function parseLabels(text: string): { labels: string[] } | { error: string } {
+  const labels = [...new Set(text.split(/[\s,]+/).filter(Boolean).map((l) => l.toLowerCase()))]
+  const bad = labels.find((l) => !label.test(l))
+  if (bad) return { error: `“${bad}” is not a label: use letters, digits and dashes, up to 32 characters.` }
+  if (labels.length > 20) return { error: 'A node has at most 20 labels.' }
+  return { labels }
+}
+
+/** How long ago a node was last seen online. */
+export function seenText(lastSeen: string | undefined, now = new Date()): string {
+  if (!lastSeen) return 'Never seen online'
+  const minutes = Math.floor((now.getTime() - new Date(lastSeen).getTime()) / 60000)
+  if (minutes < 2) return 'Seen just now'
+  if (minutes < 60) return `Last seen ${minutes} minutes ago`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 48) return `Last seen ${hours} ${hours === 1 ? 'hour' : 'hours'} ago`
+  return `Last seen ${Math.floor(hours / 24)} days ago`
+}
+
+/** A node's committed cores and memory against its size. */
+export function nodeLoadText(n: ClusterNode): string {
+  const gb = (mb: number) => Math.round(mb / 1024)
+  return `${n.cores_committed} of ${n.cores} cores · ${gb(n.memory_committed_mb)} of ${gb(n.memory_mb)} GB committed`
+}

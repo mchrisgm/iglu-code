@@ -1,9 +1,12 @@
 -- name: UpsertCapacityNode :exec
--- A node's size as the capacity sampler read it (spec §12.9).
-INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at)
-VALUES (@node, @online, @cores, @memory_mb, @storage_gb, @storage_used_gb, @sampled_at)
+-- A node's size as the capacity sampler read it (spec §12.9), its storages
+-- and, when online, that it was seen (spec §15.3).
+INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, storage_ids, last_seen)
+VALUES (@node, @online, @cores, @memory_mb, @storage_gb, @storage_used_gb, @sampled_at, @storage_ids::text[],
+    CASE WHEN @online::boolean THEN @sampled_at::timestamptz END)
 ON CONFLICT (node) DO UPDATE SET online = excluded.online, cores = excluded.cores, memory_mb = excluded.memory_mb,
-    storage_gb = excluded.storage_gb, storage_used_gb = excluded.storage_used_gb, sampled_at = excluded.sampled_at;
+    storage_gb = excluded.storage_gb, storage_used_gb = excluded.storage_used_gb, sampled_at = excluded.sampled_at,
+    storage_ids = excluded.storage_ids, last_seen = coalesce(excluded.last_seen, capacity_nodes.last_seen);
 
 -- name: DeleteCapacityNodesBefore :exec
 -- Nodes the cluster no longer lists.
@@ -117,3 +120,21 @@ SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.settings_json,
 FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.status = 'running' AND greatest(i.last_active_at, i.status_at) < @before
 ORDER BY active_at, i.id LIMIT @top;
+
+-- name: ClusterNodes :many
+-- Admin → Cluster (spec §15.3): every node with what its igloos have
+-- committed. Offline is a node not seen online since @offline_before.
+SELECT n.node, n.cores, n.memory_mb, n.storage_gb, n.storage_used_gb, n.labels, n.gpus, n.storage_ids, n.last_seen,
+       n.state_reason, n.state_at,
+       (CASE WHEN n.last_seen IS NULL OR n.last_seen < @offline_before THEN 'offline' ELSE n.state END)::text AS state,
+       count(i.id)::int AS igloos,
+       count(i.id) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined'))::int AS running,
+       coalesce(sum((i.settings_json->>'igloos.cores')::int) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')), 0)::int AS cores_committed,
+       coalesce(sum((i.settings_json->>'igloos.memory_mb')::bigint) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')), 0)::bigint AS memory_committed_mb
+FROM capacity_nodes n LEFT JOIN igloos i ON i.node = n.node AND i.status NOT IN ('archived', 'deleting')
+GROUP BY n.node ORDER BY n.node;
+
+-- name: SetClusterNodeLabels :one
+-- What an admin sets on a node (spec §15.3): its labels and GPU count.
+UPDATE capacity_nodes SET labels = @labels::text[], gpus = @gpus WHERE node = @node
+RETURNING node;

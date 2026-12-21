@@ -150,6 +150,13 @@ type CapacityNode struct {
 	StorageGb     int64
 	StorageUsedGb int64
 	SampledAt     pgtype.Timestamptz
+	State         string
+	StateReason   string
+	StateAt       pgtype.Timestamptz
+	Labels        []string
+	Gpus          int32
+	StorageIds    []string
+	LastSeen      pgtype.Timestamptz
 }
 
 type CapacitySample struct {
