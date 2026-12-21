@@ -1,0 +1,18 @@
+id: query-demo-data
+version: 1
+title: Query the demo database and make a chart
+summary: Load fictional market data and chart it, with no real data involved.
+audience: [analyst]
+duration_min: 8
+prerequisites: [notebook-basics]
+practice: true
+requires: "'jupyterlab' in workspace.apps"
+steps:
+  - title: Attach the data
+    body: "On the igloo's **Data** tab, the source **{{data.tutorial_source}}** is ready for you."
+    target: igloo-data
+    where: the Data tab on the igloo's page
+  - title: Query it
+    body: "Open `tutorials/02-load-demo-data.ipynb`. `iglu_data.connect('{{data.tutorial_source}}')` connects without a password."
+  - title: Chart it
+    body: "Run the next cell to chart prices over time. Change the ticker and run it again."

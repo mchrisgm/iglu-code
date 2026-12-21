@@ -1,0 +1,20 @@
+id: package-registries
+version: 1
+title: Configure package registries
+summary: Point every igloo at the firm's package mirrors.
+audience: [admin]
+duration_min: 5
+requires: "'catalog.registries.manage' in permissions"
+steps:
+  - title: New registry
+    target: registries-new
+    where: the New registry button
+    route: /admin/package-registries
+  - title: Test it
+    target: registry-test
+    where: the Test button on the registry's page
+  - title: Profiles
+    body: "Package profiles pick which registries a group uses."
+    route: /admin/package-profiles
+    target: profiles-list
+    where: the list on the Package profiles page

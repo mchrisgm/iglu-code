@@ -23,6 +23,8 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 	row(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) RETURNING user_id::text`, group, ana)
 	p := row(t, pool, `INSERT INTO projects (name, slug, owner_id) VALUES ('Bob''s project', 'bobs', $1) RETURNING id::text`, bob)
 	row(t, pool, `INSERT INTO project_members (project_id, user_id) VALUES ($1, $2) RETURNING user_id::text`, p, ana)
+	row(t, pool, `INSERT INTO tutorial_progress (user_id, tutorial_id, version, score) VALUES ($1, 'welcome', 1, 90) RETURNING tutorial_id`, ana)
+	row(t, pool, `INSERT INTO search_pins (user_id, object_type, object_id) VALUES ($1, 'igloo', 'risk') RETURNING object_id`, ana)
 	row(t, pool, `INSERT INTO notifications (user_id, kind, title) VALUES ($1, 'x.y', 'Hello Ana'), ($2, 'x.y', 'Hello Bob') RETURNING id::text`, ana, bob)
 	if err := log.Write(ctx,
 		audit.Event{Actor: audit.Actor{UserID: ana, Display: "Ana"}, Action: "igloo.create", Outcome: audit.Success},
@@ -41,6 +43,9 @@ func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
 	}
 	if !strings.Contains(string(x.Sections["groups"]), "Quants") || strings.Contains(string(x.Sections["notifications"]), "Bob") {
 		t.Errorf("sections = %s / %s", x.Sections["groups"], x.Sections["notifications"])
+	}
+	if !strings.Contains(string(x.Sections["tutorials"]), `"score": 90`) || string(x.Sections["onboarding"]) != "null" || !strings.Contains(string(x.Sections["search"]), `"risk"`) {
+		t.Errorf("learning sections = %s / %s / %s", x.Sections["tutorials"], x.Sections["onboarding"], x.Sections["search"])
 	}
 	if !strings.Contains(string(x.Sections["projects"]), `"owner": false`) {
 		t.Errorf("projects = %s, want Bob's project with Ana as a collaborator", x.Sections["projects"])

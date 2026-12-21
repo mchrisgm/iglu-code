@@ -58,6 +58,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `notification_reminders` | reminder keys hold ids of a person's grants and secrets | Reminders already sent | Iglu | `privacy.retention_notifications_days` |
 | `notifications` | user id, title, body | Notifications | Iglu | `privacy.retention_notifications_days` |
 | `object_versions` | a user id: who made or changed it; objects may name people | Version history of governed objects | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
+| `onboarding_progress` | user id, welcome, checklist and What's new state, nudge choices | First-run onboarding | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `ops_freezes` | a user id: who made or changed it | Freezes | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `ops_stop_items` | linked to an igloo, so its owner | Emergency stop results | Iglu | Until the object is deleted; the id stays a bare id once the person is gone |
 | `ops_stops` | a user id: who made or changed it | Emergency stops | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
@@ -77,6 +78,9 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `role_assignments` | user ids | Roles | Admins | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `runtime_rollout_igloos` | linked to an igloo, so its owner | Runtime rollout results | Iglu | Until the igloo is deleted |
 | `runtimes` | a user id: who made or changed it | The runtime catalogue | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
+| `search_index` | people's names, emails and departments, owner ids of igloos and other objects | Global search | Iglu, from the objects themselves | Until the object or person is deleted |
+| `search_pins` | user id, pinned results | Pinned search results | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `search_recent` | user id, recently opened results | Recent search results | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `secret_scan_events` | linked to an igloo, so its owner | Secret-scan finding ids (never the secret) | Igloos | Until the igloo is deleted |
 | `secrets_catalog` | owner user id | The secrets catalogue (names only) | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `sessions` | user id, IP, user agent | Signed-in sessions | The person's browser | `identity.session_lifetime` |
@@ -93,13 +97,15 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `status_incident_updates` | a user id: who made or changed it | Status page updates | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `status_incidents` | a user id: who made or changed it | Status page incidents | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `status_overrides` | a user id: who made or changed it | Status overrides | Admins | Until they expire |
+| `training_due` | user id, tutorials due and when | Required training | Policies | Until the person is deleted (inactive viewers, suspended people, erasure) |
+| `tutorial_progress` | user id, tutorial steps, quiz answers and scores | Tutorial progress and training records | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `user_data_keys` | user id, data key (encrypted) | Encrypts the person's audit fields | Iglu | Destroyed with the person (crypto-shredding) |
 | `user_overrides` | user id, reason | Per-person setting overrides | Admins | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `users` | name, email, department, job title, cost centre, manager, persona, status | People | Entra ID, GitHub, invitations | `privacy.retention_inactive_viewers_days`; suspended people after `privacy.pseudonymise_delay_days` |
 | `workspace_sessions` | user id | Open workspace sessions | The person's browser | 8 hours |
 | `workspace_tickets` | user id | Workspace sign-in tickets | Iglu | Minutes; expired rows are dropped |
 
-Tables with no personal data: `ai_providers`, `barrier_sides`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `group_parents`, `group_policies`, `group_quota_samples`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `status_days`, `templates`.
+Tables with no personal data: `ai_providers`, `barrier_sides`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `group_parents`, `group_policies`, `group_quota_samples`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `setup_progress`, `status_days`, `templates`, `tutorial_images`.
 
 ## Settings whose values can name people
 

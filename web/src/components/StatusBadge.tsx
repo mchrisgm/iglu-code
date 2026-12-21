@@ -1,6 +1,6 @@
 import { Icon, type IconName } from './Icon'
 
-const icons = { running: 'play', neutral: 'stop', info: 'info', danger: 'alert' } satisfies Record<string, IconName>
+const icons = { running: 'play', neutral: 'stop', info: 'info', danger: 'alert', done: 'check' } satisfies Record<string, IconName>
 
 /** A status as an icon and a word together, so it never relies on colour alone. */
 export function StatusBadge({ tone, children }: { tone: keyof typeof icons; children: string }) {

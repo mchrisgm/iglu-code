@@ -184,6 +184,10 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetAccessReviewReport":    "reviews.manage",
 	"ExportConfig":             "config.export",
 	"ValidateConfigImport":     "config.import",
+	"ValidateStarterSet":       "config.import",
+	"GetSetup":                 "settings.manage",
+	"SetSetupStep":             "settings.manage",
+	"TestWebZone":              "settings.manage",
 	"ImportConfig":             "config.import",
 	"GetConfigBackups":         "config.export",
 	"ExportSettingsCategory":   "config.export",
@@ -309,6 +313,13 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ImportPendingUsers":       "users.preprovision",
 	"CreateAIProvider":         "settings.manage",
 	"ChangeAIProvider":         "settings.manage",
+	"GetLearningReport":        "learning.report",
+	"ListAdminTutorials":       "learning.manage",
+	"GetAdminTutorial":         "learning.manage",
+	"CreateTutorial":           "learning.manage",
+	"UploadTutorialImage":      "learning.manage",
+	"ChangeTutorial":           "learning.manage",
+	"DeleteTutorial":           "learning.manage",
 	"ListDLPPatterns":          "policies.read",
 	"GetDLPPattern":            "policies.read",
 	"CreateDLPPattern":         "catalog.dlp.manage",
@@ -327,7 +338,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListDataSources": true, "GetDataSource": true,
 	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true, "ListRuntimeRollouts": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
-	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "ListAIProviders": true, "GetAIProvider": true, "GetAIUsage": true, "ListPendingUsers": true, "GetPendingUser": true, "PreviewPendingFirstDay": true, "CreatePendingUser": true, "ChangePendingUser": true, "RevokePendingUser": true, "LookUpPendingUser": true, "ImportPendingUsers": true, "GetCodeQualityReport": true, "GetDownloadReport": true, "ListDLPPatterns": true, "GetDLPPattern": true,
+	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "ListAIProviders": true, "GetLearningReport": true, "GetAIProvider": true, "GetAIUsage": true, "ListPendingUsers": true, "GetPendingUser": true, "PreviewPendingFirstDay": true, "CreatePendingUser": true, "ChangePendingUser": true, "RevokePendingUser": true, "LookUpPendingUser": true, "ImportPendingUsers": true, "GetCodeQualityReport": true, "GetDownloadReport": true, "ListDLPPatterns": true, "GetDLPPattern": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,
@@ -347,6 +358,8 @@ var ownerOperations = map[string]bool{
 	// Owners manage their team's quotas (spec §5.8), through change approval.
 	"GetGroupQuotas": false, "PutGroupQuotas": true,
 	"ListGroupIgloos": false, "GetGroupQuotaHistory": false, "AskToFinishGroupIgloo": true, "SaveStopGroupIgloo": true,
+	// Owners see their own group's tutorial completion (spec §29.3).
+	"GetLearningReport": false,
 }
 
 // owns says whether owning groups opens the operation on the group (empty
@@ -363,6 +376,8 @@ func (s *Server) owns(ctx context.Context, session identity.Session, operation, 
 		return false, err
 	case operation == "ListGroups":
 		return len(visible) > 0, nil
+	case operation == "GetLearningReport":
+		return len(owned) > 0, nil
 	case own:
 		return owned[group], nil
 	}
@@ -458,9 +473,10 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// older than any window (time.Since of the zero time is the maximum).
 	// Check access is a question asked with POST, test connection a request
 	// Iglu makes (of a registry or a data source), an export a read with a
-	// selection, and an import's validation a dry run; none changes anything.
+	// selection, an import's validation a dry run, and the setup wizard's
+	// web zone test and starter set a test and a dry run; none changes anything.
 	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "TestPackageRegistry" && operation != "TestDataSource" &&
-		operation != "ExportConfig" && operation != "ValidateConfigImport"
+		operation != "ExportConfig" && operation != "ValidateConfigImport" && operation != "TestWebZone" && operation != "ValidateStarterSet"
 	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)
 		return false

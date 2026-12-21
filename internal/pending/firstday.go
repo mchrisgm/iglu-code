@@ -98,9 +98,8 @@ func (s *Service) firstDay(ctx context.Context, persona, from, note string, grou
 			day.Welcome = append(day.Welcome, Welcome{GroupID: g.ID.String(), GroupName: g.Name, Message: g.WelcomeMessage})
 		}
 		day.TourMandatory = day.TourMandatory || g.TourMandatory
-		// shortcut: the path is the groups' pinned tutorials alone, until the
-		// learning centre orders required training and entitled tutorials
-		// around them (issue #307).
+		// The pinned tutorials; the learning centre places them on the
+		// full path after required training (api.firstDayPath).
 		for _, t := range g.OnboardingTutorials {
 			if !pinned[t] {
 				pinned[t] = true

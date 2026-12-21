@@ -31,7 +31,7 @@ import (
 
 // Kinds are the object types a bundle can hold, besides settings.
 var Kinds = []string{"policies", "groups", "roles", "role_assignments", "egress_sets", "package_registries", "package_profiles",
-	"ca_bundles", "secrets", "data_sources", "code_quality_profiles", "naming_rules", "repo_locations", "repo_templates", "ai_providers", "dlp_patterns", "templates", "access_reviews", "pending_users", "igloos"}
+	"ca_bundles", "secrets", "data_sources", "code_quality_profiles", "naming_rules", "repo_locations", "repo_templates", "ai_providers", "dlp_patterns", "templates", "access_reviews", "pending_users", "igloos", "tutorials"}
 
 // Selection is what to export.
 type Selection struct {
@@ -175,6 +175,8 @@ func (e *Exporter) files(ctx context.Context, sel Selection, owner string, withi
 				f, err = e.iglooFiles(ctx, r, "")
 			case "pending_users":
 				f, err = e.pendingFiles(ctx, r, "")
+			case "tutorials":
+				f, err = e.tutorialFiles(ctx, "")
 			case "policies":
 			default:
 				f, err = e.catalogueFiles(ctx, k, r, "")

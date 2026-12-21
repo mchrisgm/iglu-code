@@ -1,0 +1,21 @@
+id: add-data-source
+version: 1
+title: Add a data source and test it
+summary: Register a database or drive, test it, and say who may use it.
+audience: [admin]
+duration_min: 6
+requires: "'catalog.data.manage' in permissions"
+steps:
+  - title: New data source
+    target: data-sources-new
+    where: the New data source button
+    route: /admin/data-sources
+  - title: Fill it in
+    target: data-source-form
+    where: the data source form
+  - title: Test it
+    target: data-source-test
+    where: the Test button on the data source's page
+  - title: Grant access
+    target: data-source-grant
+    where: the Grant access button on the data source's page

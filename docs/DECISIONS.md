@@ -8569,12 +8569,197 @@ Slice 9g.
   comment in `followMoves`).
 - **`ha.recover_after_minutes` is not added.** Proxmox HA decides the timing: it fences a
   node it lost after its watchdog expires (about two minutes) and restarts the guests at
-  once, with no delay setting in the HA resource or group API. A setting Iglu could not
-  honour would mislead, so the gap is flagged to Chris and listed in STATUS.
+  once, with no delay setting in the HA resource or group API. Chris accepted Proxmox's
+  timing (2026-12-21, #304), so the setting is dropped rather than built.
 - **Token:** listing HA resources needs `Sys.Audit` on `/`, changing them `Sys.Console` on
   `/` (apidoc). `scripts/create-pve-token.sh` grants both, not propagated, only with
   `IGLU_HA=1`, since it lets the token put any guest under HA. While the setting is off, a
   token that cannot read HA resources is not an error.
+
+## D-253: Tutorial catalogue and progress (§29.3)
+
+- **Built-ins:** one YAML file per tutorial in `tutorials/`, embedded in the server
+  (`tutorials.Files`), parsed strictly (unknown fields refused) and checked when the
+  server first needs them: id matches the file name, audiences and events from fixed
+  lists, quiz answers among the options, prerequisites exist and do not loop. A test
+  checks every `target` is a `data-tour` id in the web app.
+- **Library:** every tutorial the spec's table lists, plus "Handling firm data in
+  Iglu", the training its examples gate on. Steps inside an editor point at the
+  in-workspace tutorials (row 29i) rather than at elements Iglu cannot spotlight.
+- **Fields beyond the spec's example:** `summary`, a step's `where` (the target named in
+  words, required with a target, for the accessibility rule) and `route` (the page the
+  target is on, for "Take me back to this step"), and `pass_mark` (default 80).
+- **Expressions:** CEL with `cel.dev/cel-go` (the module's current path; v0.33.5). The
+  only variables are the policy field groups (`hosting`, `workspace`, ...) as maps of the
+  person's effective entitlements, and `data_access`, the data sources they may use
+  (`slug`, `classification`, `environment`, `type`). Only CEL's standard functions are
+  registered, plus an `any(...)` macro so `data_access.any(source.slug == 'x')` reads as
+  the spec writes it (`source` for data_access, `it` for other lists). An enum that merges
+  by most or least permissive compares by its options' order, so
+  `hosting.max_exposure >= 'iglu_users'` means "at least iglu_users" (value on the left).
+  Expressions are capped at 500 characters and a cost limit; one that errors (such as a
+  field with no value) does not hold. Compiled programs are cached.
+- **Progress:** `tutorial_progress` per person and tutorial. The server marks quizzes:
+  answers are never sent to the browser, the score is the share of the person's quiz
+  steps answered right, and a pass is kept through later failed retries. Steps a `when`
+  rules out are left out of both the steps and the score.
+- **Not yet here:** custom tutorials stored in the database (29g), `{{...}}` step
+  variables (29b), audit of required-tutorial completions and gate unlocks (29f).
+
+## D-254: Tutorial player, live tutorial events and step variables (§29.3)
+
+- **Server events:** a step's server event comes from the person's own audit entries
+  (successful ones only), mapped to tutorial events (`igloo.finish` is `igloo.saved`,
+  `igloo.start` is both `igloo.started` and `igloo.resumed`, and so on) and sent on a new
+  `activity` topic of the live WebSocket (§19.5) that every person may subscribe to. It
+  needs no new event bus, covers actions taken from the CLI, and shows a person only their
+  own actions. `owner: me` in `complete_when` is therefore always true and is ignored.
+- **UI events** go through an in-page event bus: `page.opened` on every route change,
+  `dialog.opened` and `dialog.field_set` from the New igloo dialog. The palette and help
+  panel emit theirs when they land (29d, 29e).
+- **Player:** one panel for the whole app, mounted in the shell. The active tutorial is
+  kept in the browser so it survives a reload; the place is kept on the server. A missing
+  target with a different `route` shows "Take me back to this step"; a missing target on
+  the right page says it may appear once the step before is done.
+- **Step variables:** only `{{data.tutorial_source}}` and `{{first_entitled('<list>')}}`
+  over five fixed lists. They are checked when a tutorial is loaded and filled by the
+  server, so step text never runs an expression from the browser.
+- **Permissions in expressions:** `permissions`, the list of admin permissions a person
+  holds, joins the expression variables, and every admin, compliance and privacy tutorial
+  requires the permission for its task (a test checks the names exist). Without it every
+  person was offered the admin library.
+- **Learning path order:** tutorials for everyone first, each after its prerequisites,
+  then the rest; recommendations join in 29f.
+
+## D-255: Practice igloos and the demo data (§29.3)
+
+- **A flag, not a kind:** `igloos.practice` with the tutorial in
+  `practice_tutorial` (the spec's data model names a `practice` flag). `kind`
+  stays for pull request igloos.
+- **One a person.** `POST /api/practice-igloo` returns the open one with 200,
+  so a tutorial can always offer the button. Creating checks it under the
+  owner's create lock, so two clicks make one.
+- **Size and limits:** each practice igloo is 1 core, 2 GB, 10 GB disk and a
+  1-day lifetime; the pool settings `learning.practice_cores` (default 8) and
+  `learning.practice_memory_gb` (default 16) cap all running ones together.
+  The settings are held to the owner's entitlements with fixed values put in
+  place of theirs (network `none`, no egress sets, extra domains, AI, MCP,
+  secrets, GPUs or package profiles, sites private), at creation and on every
+  reconcile, so a practice igloo never has more than that and its size does not
+  depend on the person's own. The template comes from the global setting
+  `learning.practice_template` (default `base`), not from the person's allowed
+  templates; apps are the person's own that the template ships.
+- **Quotas:** practice igloos are left out of the personal count and have no
+  billing group, so team pools never see them. Admission takes them from the
+  practice pool under its own advisory lock and refuses with `practice_full`
+  rather than queueing: a tutorial can go on without one. Cluster capacity
+  still applies.
+- **Deleted after 24 hours** by the reconcile loop (from `created_at`), like
+  other lifetime rules; not backed up.
+- **Demo data:** `demo-market-data` is attachable only to practice igloos,
+  read-only, for everyone, and practice igloos may attach nothing else: the
+  data check replaces a practice igloo's options and grants with that one
+  option and removes the source from every other igloo's. A data source needs
+  an owner, so Iglu does not register it on a fresh install with no people;
+  mock mode seeds it and the setup wizard (29h) registers it with the admin as
+  owner. The container is a compose profile with passwords from the
+  environment, never from the repository.
+- **Practice sites:** `practice-<user>-<name>`, `<user>` from the sign-in name
+  before the @ (at most 12 name characters); private through the igloo's
+  settings; the `practice-` prefix is kept from every other site.
+
+
+## D-256: First-run onboarding, help and What's new (§29.1)
+
+- **Welcome:** a dialog over the first page after the first sign-in, with the
+  organisation's message (`onboarding.welcome_message`, plain text) and two
+  answers, **Take the tour** (starts the five-step `welcome` tutorial) and
+  **Skip for now**. Either answer is kept in `onboarding_progress.welcome`, so
+  the dialog does not come back on its own; the help panel opens it again.
+  With `onboarding.tour_mandatory` on, the dialog has no Close or Skip and
+  Escape is ignored until the person takes the tour, and the server refuses
+  `welcome: skipped` (409 `tour_mandatory`). The tour itself can still be
+  paused, as every tutorial can. The persona question waits for row 19 (#310).
+- **Checklist:** steps are ticked from the person's own successful audit
+  entries (`igloo.create` that is not a practice igloo, `igloo.open`,
+  `igloo.finish`, `site.create`, `data.attach`), not from anything the browser
+  says, and the time a step was first seen done is kept in
+  `onboarding_progress.steps` so purging old audit entries never unticks it.
+  The site and data steps show only to people entitled to them (the same
+  expressions as tutorials). "Run a sample" joins with the samples (#311).
+- **Help:** `docs/user-guide.md` is embedded and split at `## ` headings; a
+  `<!-- routes: -->` comment maps a section to pages, an exact route beating
+  the longest `/prefix/*`. The server sends each section's markdown and the
+  page renders it as text (paragraphs, lists, **bold**, `code`), never as
+  HTML, so the guide cannot carry markup into the app. Support and extra links
+  come from `onboarding.support_url` and `onboarding.help_links` (https only).
+  `?` opens the panel unless the person is typing. Report a problem waits for
+  §13.5 (#312).
+- **What's new:** release notes are YAML embedded in the server
+  (`releasenotes/notes.yaml`), newest first, each with an optional `requires`
+  expression over entitlements. A person sees notes of releases newer than
+  `whats_new_seen` that they are entitled to. A new person's record starts at
+  the newest release, so someone new is not told what is new to others; "Got
+  it" moves it to the newest. Versions compare as MAJOR.MINOR.PATCH numbers.
+- **Tests:** Playwright specs stub `GET /api/me/onboarding` as done in the
+  shared fixture, so the welcome does not stand over pages other specs test;
+  `onboarding.spec.ts` turns the stub off with `test.use({ onboarding: true })`.
+
+## D-257: Global search index and command palette (§29.2)
+
+- **Index upkeep by triggers:** the spec asks for `search_index` to follow every
+  create, update and delete. Rather than add a call to each of the dozens of
+  write paths (and miss the next one), Postgres triggers on the source tables
+  (igloos, projects and their repos, sites, site names, data sources, users and
+  group members, groups, policies and group policies, roles, templates, change
+  requests) rewrite the
+  object's row in the same transaction as the change, so the index can never
+  disagree with a committed write. Update triggers on the busiest tables fire
+  only on the indexed columns. Help sections and settings come from the binary,
+  so the server writes them once a process and drops ones that are gone.
+- **Visibility in SQL before ranking:** each query carries the caller's id,
+  groups, data sources they may see, people behind a barrier from them, and
+  their admin reach per type (everywhere, groups, cost centres). One predicate
+  decides each row: help for everyone; people unless barred (barrier-exempt
+  callers bar no one); igloos, sites, change requests and site names by
+  ownership, reserved names also by the caller's groups; projects and their
+  repos by ownership or membership (a repo's id starts with its project's id;
+  archived projects and their repos leave the index); data sources by
+  entitlement; admin objects by the permission that reads them (settings by
+  `system.read`, groups by `groups.read`, policies, templates, data sources and
+  change requests by `policies.read`, people by `users.read`, roles by
+  `roles.read`), with types that have no scope needing everywhere reach.
+  Counts per group come from the same filtered rows, so nothing hidden is
+  counted.
+- **Matching:** each typed word (up to 8, letters and digits) becomes a prefix
+  `tsquery` over a `simple`-configuration `tsvector` (names are not English
+  words, so no stemming). Only when that finds nothing does a `pg_trgm`
+  similarity match on the title run, so typos still find "risk model" from
+  "rsk modl" without slowing every query. Rank is `ts_rank` plus a bonus when
+  the title starts with the text.
+- **Speed:** measured on 100,000 synthetic rows in the dev database: typical
+  queries 7–26 ms, a query matching 20,000 visible rows about 106 ms, the
+  fuzzy fallback about 95 ms, inside the 150 ms target. An earlier version
+  with the trigram match OR'd into every query took 240 ms and was dropped.
+- **Recent and pinned:** opening a result records it; the last 20 are kept.
+  Up to 20 pins a person; pinning something not in the index is 404 and a
+  21st pin is 409. Pins and recent results are shown only while still visible
+  to the person, through the same predicate.
+- **Palette:** Ctrl/Cmd+K or the header Search button opens a dialog with an
+  ARIA 1.2 combobox and grouped listbox, arrow keys, Ctrl+Home/End, Enter, a
+  polite live region with the count, and a "Show all results" link to
+  `/search`, which filters by kind and pins. Actions (go to a page, new igloo,
+  start/open an igloo, finish all running igloos except those with unsaved
+  work, ask for data, open help) run from the palette. Settings results link
+  to their category with `?q=` set, so the Settings and Users pages read the
+  query from the URL.
+- **Migration number:** `00499` because the triggers need `sites` (`00205`)
+  and the 00400 block's owner has stopped.
+- **Repos** are the repositories linked to the caller's projects: Iglu keeps no
+  other cached provider list yet. "New project" opens the New project page,
+  which says when projects are off.
+- Gaps: jobs and alerts (#315); scoped hosting admins, held names, suspended
+  people (#316).
 
 ## D-171: Naming rules and the name preview (§10.1)
 
@@ -8786,6 +8971,276 @@ Checked against the REST references (stored copies of December 2026):
 - `{group}` in a naming rule is the person's first group, held by hand or through an
   Entra or GitHub link (the same union as everywhere else). It first read hand-added
   members only, which left it empty for nearly everyone.
+
+## D-258: First-day path, persona question and recommendations (§4.2, §29.3)
+
+- **One path:** `learning.Catalogue.Path` builds the first-day path the
+  welcome, the Learn page, the Dashboard and the admin previews share:
+  `learning.required_tutorials` first ("Required by policy"), then the
+  tutorials the person's groups pin (`groups.onboarding_tutorials`, "Pinned by
+  <group>"), then every other tutorial written for them that their
+  entitlements offer, in learning order with the welcome tour first. Each id
+  appears once. A required or pinned id that is not a tutorial, that their
+  access does not offer, or that they have passed stays on the preview as
+  skipped with that reason (#307); the person sees only what is on it.
+- **Who it is for:** audiences come from the persona (developer, or analyst
+  for analyst and "other", the path for non-technical staff), owning a group
+  (group owner) and holding `access_requests.decide`, `downloads.approve_any`
+  or `changes.approve` (approver). Admin, compliance and privacy tutorials
+  are always candidates because their `requires` names the permission they
+  need. "Features not used yet" reads as "not passed yet": a tutorial leaves
+  the path once passed, and the next one moves up.
+- **Invitations:** a preview of someone not yet in Iglu has only their
+  groups' entitlements, so tutorials gated on data sources or permissions
+  appear once they sign in.
+- **Persona question (#310):** the welcome asks "What kind of work do you
+  do?" only when neither the invitation nor a group sets a persona, and the
+  answer (optional) is saved to `users.persona` with the welcome's answer.
+  Groups' welcome messages and the invitation's note show in the welcome, and
+  the tour is mandatory when the setting or any of the person's groups says.
+- **Recommended for you:** the Dashboard shows the first three path tutorials
+  and the Learn page the first five, each with its reason and Start.
+- **Practice before the start date:** a new global setting,
+  `learning.practice_before_start` (default off), lets someone whose access
+  has not started use practice igloos; otherwise `POST /api/practice-igloo`
+  answers 403 `not_started`. It is global because before the start date the
+  person is in no group for a policy to reach.
+
+## D-259: Required training, retakes, overdue notices and data gates (§29.3)
+
+- **Due dates:** a tutorial in `learning.required_tutorials` is due
+  `due_days` after the person's first sign-in (`users.created_at`). A pass
+  counts while it is of the tutorial's current version (the integer
+  `version` is the major version; wording fixes do not bump it) and, with
+  `learning.recert_days` above 0, until that many days after it. A pass that
+  stops counting is due again `due_days` after Iglu first sees it lapse; that
+  date is kept in `training_due` (migration `00122`) so it does not move, and
+  is removed at the next pass. A policy naming a tutorial that is not in the
+  library requires nothing.
+- **Where it shows:** `GET /api/me/onboarding` carries `required` (passed,
+  due or overdue, with dates). The Dashboard lists what is due, overdue
+  first, with Start; the Learn page lists all of it, passes with their retake
+  date. A lapsed pass also returns the tutorial to the first-day path.
+- **Notices:** an hourly pass (`learning.Reminders`) tells the person when a
+  pass has lapsed (`training.due`), and the person and the owners of their
+  groups when training is overdue (`training.overdue`), once per due date
+  however many instances run it. Overdue training blocks nothing by itself.
+- **Gates:** the data checker's `require_tutorials` condition now reads the
+  person's passes that count (`learning.Progress.PassedNow`), so a pass, or a
+  lapse, takes effect at the next check with no admin action: attach checks
+  run live, and the reconcile that re-checks attachments uses the same
+  checker. `GET /api/data-sources` names the gating tutorials with their
+  titles and whether the person has passed, and the New igloo dialog shows
+  "Complete <title> to unlock." with Start. Gates on firm hosting, team
+  templates and collaboration follow (#319).
+- **Audit:** a pass of a required tutorial is `tutorial.passed` (version,
+  score); a first counting pass of a tutorial a data option needs is
+  `tutorial.gate_unlocked` with the sources. Both are written just after the
+  progress, not in its transaction (`shortcut:` in `auditPass`).
+
+## D-260: Contextual nudges and What's new tutorials (§29.3)
+
+- **When a chip shows:** "the first time someone opens a feature" is read as
+  until the person acts on it: the chip shows while `learning.nudges` is on
+  for them, they have not switched nudges off, the feature is not dismissed,
+  and its tutorial is offered and never started. Starting the tutorial also
+  dismisses it. Showing it once and hiding it on the next visit would hide
+  it from someone who never saw it (a page left in a background tab).
+- **Storage:** `onboarding_progress.nudges_off` and `nudges_dismissed text[]`
+  (migration `00123`), capped at 100 ids by a check; ids match
+  `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 40 characters. `PUT /api/me/onboarding`
+  takes `nudges_off` and `dismiss_nudge` (the spec's API list also names
+  `PUT /api/me/learning`; the persona and nudge choices sit with the rest of
+  onboarding in one row, so one endpoint keeps them). `GET` returns `nudges`
+  (policy and own choice together), so the page decides nothing itself.
+- **Features and tutorials:** new-igloo dialog → first-igloo; Data tab →
+  query-demo-data; Hosting → host-web-app; Access requests →
+  decide-access-requests; Groups → group-and-policies; Data sources →
+  add-data-source; Package registries → package-registries; Live →
+  live-console; Settings → per-group-setting. Admin pages show a chip only
+  when the person may use the tutorial (its `requires` holds).
+- **What's new:** a release note may name a `tutorial`; it is sent only when
+  that tutorial is offered to the person, and the card shows "Show me".
+
+## D-261: Tutorial completion report and training in access reviews (§29.3)
+
+- **Rows:** one per group and tutorial that someone in the group has
+  started or is required to take; a tutorial nobody touched has no row.
+  "Completed" counts passes that still count (current version, within
+  `learning.recert_days`), so a lapsed pass shows as not passed; "in
+  progress" counts started and not passed; "overdue" counts required and
+  overdue. The average is of members' last quiz scores, rounded.
+- **Groups:** a member of a nested group counts in every group above it
+  (as the Groups page says), and Everyone lists everyone, so the
+  organisation-wide figure is one row.
+- **Who sees what:** `learning.report` everywhere sees every group; a scope
+  to groups covers those groups and the ones under them, a scope to cost
+  centres the people in them. Owning a group opens the report for that
+  group (spec: "group owners see their own group") through the same admin
+  gate as Groups. Reading or downloading is audited as `learning.report`.
+- **Access reviews:** each item about a person carries `training` (required,
+  passed, overdue) when their policies require any; invitations never
+  signed in have none. Standing is worked out per person when the review
+  is read (a `shortcut:` notes the per-person entitlements).
+
+## D-262: Custom tutorials (§29.3 authoring)
+
+- **Format:** a custom tutorial is the built-in YAML format sent as JSON
+  (`TutorialDocument`), parsed by the same strict parser, so the editor,
+  the files in `tutorials/` and config bundles share one shape. Stored in
+  `custom_tutorials` (migration `00124`); the library people see is the
+  built-ins plus every custom tutorial that parses.
+- **Publishing:** saving publishes. There are no drafts on the server: the
+  editor previews before saving, and with `learning.publish_needs_approval`
+  the save waits as a change request (spec: four-eyes), even where change
+  approval is otherwise off (`always`; a `when` that lets a request through
+  now skips `always`, so the setting decides). Each publish is an object
+  version (§13.2) and can be rolled back; a roll back keeps the old
+  document's `version`, so going back does not make training due again.
+- **Built-ins:** read with answers to be duplicated under a new id; editing
+  or deleting one is refused (409 `builtin`) so upgrades can update them.
+  An id a built-in or another tutorial has is refused (409 `id_taken`).
+- **Deleting:** refused (409 `in_use`) while a policy's
+  `learning.required_tutorials` or a data rule's `require_tutorials` names
+  it, or another tutorial lists it as a prerequisite, since a policy naming
+  a missing tutorial quietly requires nothing. Progress is kept.
+- **Concurrency:** `revision` from the read must match on change (409
+  `stale`), as the other catalogues do with `version`; `version` in the
+  document is the tutorial's major version.
+
+
+## D-263: Tutorial editor (§29.3 authoring UI)
+
+- **Where:** Admin → Learning → Tutorials lists your tutorials and the
+  built-ins. Built-ins open read-only with **Duplicate to change it**; the
+  editor covers every field of the format (about, audience, prerequisites,
+  practice igloo, "offered when", pass mark, steps with markdown text, page,
+  target, words for where, "shown when", "done when" event and values, and
+  a quiz builder) and checks it before sending, the server checking again.
+- **Picking an element:** spec asks for "a picker that lets the admin click
+  an element in the real UI". The app sends `frame-ancestors 'none'` and
+  `X-Frame-Options: DENY`, so an iframe picker would mean relaxing
+  clickjacking protection. Instead the editor keeps the draft in
+  `sessionStorage`, opens the step's page in the app itself in pick mode
+  (a bar at the top; the next click on an element with a `data-tour` id is
+  taken, not acted on; or choose from the page's ids; Esc cancels), and
+  comes back to the editor with the target filled in. Only `data-tour` ids
+  can be picked, so targets survive restyling.
+- **Preview:** the step card is shown beside the form as a chosen persona
+  would see it; audience and "offered when" are shown as words.
+- **Saving:** saving publishes (D-262). When a change waits for approval the
+  editor says so and links to the request; step-up is asked for and the
+  draft kept across it.
+
+## D-264: Tutorial images and tutorials in configuration bundles (§29.3)
+
+- **Images:** uploaded as raw bytes to `POST /api/admin/tutorial-images`
+  (`learning.manage`), at most 2 MB, kept in `tutorial_images` (migration
+  `00125`) and named by their SHA-256, so the same picture is stored once
+  and a bundle can carry it under the same name. The type is read from the
+  bytes, never the uploader's word, and only PNG, JPEG, GIF and WebP are
+  kept: an SVG can carry script. `GET /api/tutorial-images/{id}` serves them
+  to anyone signed in with that type, `nosniff`, a `default-src 'none';
+  sandbox` policy and a long private cache (the name never changes).
+- **In a step:** `image` names the picture and `image_alt` says what it
+  shows (required with an image, so the picture is never the only way to
+  learn the step). Publishing refuses a step whose image was not uploaded.
+  The upload itself is not governed: it changes no tutorial; publishing one
+  that shows it is.
+- **Bundles:** kind `tutorials` holds `tutorials/<id>` (the document with
+  answers) and `tutorial-images/<sha256>` (type and base64), one file per
+  image so the 8 MB file limit holds. Import checks each image against its
+  name, publishes tutorials through their routes after their prerequisites,
+  and keep-both copies follow each other's new ids. Mirror mode never deletes
+  images. Required-training assignments live in policies and travel with
+  them, so they need no kind of their own.
+
+## D-265: Admin first-run setup wizard (§29.3)
+
+- **Where:** Admin → Setup (`/admin/setup`, `settings.manage`). Every admin
+  page shows "Setup: 6 of 8 done · Continue setup" until all eight steps are
+  done; there is no separate Admin home page, so the card sits where the
+  admin warnings do. On a fresh install (nothing recorded) the wizard opens
+  itself once per browser for the first admin who reaches an admin page.
+- **Done means seen done where Iglu can see it:** a sign-in with every
+  enabled provider (step 1), a passing DNS and TLS test of the current web
+  zone (4), an applied import or groups in place (5), `MIN_ADMINS` admins and
+  two or more approvers (6), a current template (7). Network verification
+  (2: `scripts/verify-network.sh` runs on a host), storage encryption (3)
+  and the security review (8) need a person to confirm them, audited.
+  Storage encryption checks are §18 (P2); until they land the step is a
+  confirmed checklist item, and it will read the host check then.
+- **Skipping:** any step not done can be skipped; it stays flagged
+  ("Skipped") and counts as not done, and the card stays.
+- **Web zone test:** looks up a random name under the zone (only the
+  wildcard record answers it) and opens TLS to it on 443, verifying the
+  certificate and name against the server's trusted roots, where the firm's
+  internal CA is installed. Mock mode reports a pass without looking.
+- **Starter set:** built as a configuration bundle signed with Iglu's own key
+  ("Developers" and "Analysts" groups owned by the admin, each with a modest
+  grant policy; Everyone keeps no access, which is its state until a policy
+  grants something) and validated like an upload, so applying it is the
+  ordinary import with its diff, step-up and change approval.
+- **Demo data:** the wizard offers to register `demo-market-data` (D-255)
+  with the admin as owner through the data source route, so a fresh install
+  gets the tutorials' database without mock mode.
+
+## D-266: In-workspace tutorials report progress (§29.3)
+
+- **Walkthroughs are fixed:** `vscode-start` (terminal, git, data, site,
+  help), `jupyter-start` and `rstudio-start` (basics, demo-data, charting,
+  schedule, share), listed in `internal/learning/workspace.go`. Clients and
+  Iglu share these ids; Iglu refuses any other step.
+- **Reporting:** an in-igloo client posts `{walkthrough, step}` to the
+  agent's socket (`POST /v1/tutorial-event`); the agent relays it with its
+  token to `POST /internal/tutorial-events`, which checks the caller's
+  address and token like every internal route and audits
+  `tutorial.workspace_step` as the igloo's owner. Learn reads the steps from
+  the audit log, so no new table. Only steps are reported, never file
+  contents or code.
+- **VS Code:** steps tick through `onContext:iglu.tutorial.<step>` completion
+  events, which the extension sets when the person really does the step: a
+  terminal opens; a new commit reaches its upstream (the built-in git
+  extension's API v1, `Repository.state.HEAD.commit/upstream/ahead`, checked
+  against `extensions/git/src/api/git.d.ts`); a data snippet is inserted or
+  copied; the igloo has a named site; an Iglu view is shown. Each step is
+  reported once per editor profile (`globalState`).
+- **JupyterLab and RStudio:** the agent embeds five notebooks and five R
+  Markdown files and writes `~/tutorials` on every start (the apps push
+  follows each start), for the apps the igloo has. The folder and files are
+  root's (0755, 0644): people read and copy them but cannot change them, and
+  root never writes into a folder dev controls. Anything else found at
+  `~/tutorials` is moved aside as `tutorials.moved-<time>`, never deleted.
+  Each file ends with a cell that ticks its step: `%iglu done <step>` (the
+  JupyterLab extension's magic) or `igluaddin::tutorial_done("<step>")`.
+- **JupyterLab's root is now `/home/dev`** with `preferred_dir` `work`, so
+  the file browser still opens in work and `tutorials` sits beside it
+  (jupyter_server `ContentsManager.preferred_dir`). Hidden files stay hidden.
+- **R data access:** `igluaddin::data_connect(source)` gets the credential
+  from `iglu-data get` and connects with DBI and odbc through the source's
+  ODBC data source. shortcut: it needs those R packages in the template.
+- **Learn** gains "In your igloo": each walkthrough for an app the person's
+  policies grant (`workspace.apps`), or one with steps already done, with
+  its steps ticked and where to open it.
+- **Windows desktops** ("Start here" shortcut, §12.18) are P2: issue #321.
+
+## D-267: The data-tour check (§29.3, §33)
+
+- Two Go tests, both in `go test ./...` and so in `make test` and CI:
+  `internal/learning` reads `web/src` for literal `data-tour="…"` ids (fast,
+  runs without a build), and `internal/webui` reads the embedded, built
+  bundle, which is what the spec asks for: "every built-in tutorial's
+  targets exist as data-tour ids in the built frontend".
+- Targets must be literal ids. Templated ids (`learn-start-${id}`) stay
+  usable on pages but a built-in tutorial cannot point at them, so the
+  check never guesses what a template expands to.
+- The bundle test skips when the app is not built, except under `CI`,
+  where a missing build fails it. It also fails if it finds fewer than 100
+  ids, so a change in how the bundler writes the attribute cannot make it
+  pass by finding nothing.
+- Custom tutorials pick their targets from the live page (D-263), so they
+  cannot name a missing id when written; a later UI change can still
+  orphan one, which the player shows as "Take me back to this step".
 
 ## D-466: One nightly privacy purge owns every retention period (§21.1)
 

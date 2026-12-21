@@ -49,6 +49,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/internalapi"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/mock"
@@ -68,6 +69,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/reminders"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
+	"github.com/mchrisgm/iglu-code/internal/search"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
@@ -647,6 +649,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	})
 	// Timed notices: roles and grants about to end, requests owners left (spec §22).
 	go monitor.Every(ctx, "reminders", 15*time.Minute, nil, reminders.New(pool, notices, access).Once)
+	// Required training due again or overdue (spec §29.3).
+	go monitor.Every(ctx, "training-reminders", time.Hour, nil, (&learning.Reminders{Progress: learning.NewProgress(pool), Fields: ents,
+		Groups: groups.New(pool), Notify: notices, Now: time.Now}).Once)
 	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx) })
 	downloadRequests := downloads.New(pool, stagingDir(cfg.mock, os.Getenv), requestTTL(os.Getenv))
 	downloadRequests.Policy, downloadRequests.Notify = downloads.PolicyFrom(ents.For), notices
@@ -710,7 +715,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	var sites *hosting.Service
 	var workspaces *workspace.Service
 	dataCatalog, dataAccess := datasources.NewCatalog(pool, dataNetworks(config)), datasources.NewAccess(pool)
-	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode}
+	tutorialProgress := learning.NewProgress(pool)
+	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode, Passed: tutorialProgress.PassedNow(ents)}
 	// One instance: credentials kept for a session live in its memory, for the broker.
 	dataCreds := datasources.NewCredentials(pool, cfg.keys)
 	// startIgloos starts the igloo workers once the service is complete
@@ -1173,6 +1179,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		DLPPatterns:     downloads.NewPatterns(pool),
 		Downloads:       downloadRequests,
 		AIProviders:     aiproviders.New(pool),
+		Learning:        tutorialProgress,
+		Search:          search.New(pool),
 		Pending:         invites,
 		Privacy:         privacySvc,
 		Directory:       directory,

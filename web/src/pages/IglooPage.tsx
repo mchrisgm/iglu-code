@@ -5,7 +5,7 @@ import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, StatusBadge } from '../components'
 import { IglooData } from './IglooData'
 import { bytesText, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
-import { badgeOf, hostDown, sizeText, statusLabel, statusTone, underReview, type Igloo } from './iglooView'
+import { badgeOf, hostDown, practiceText, sizeText, statusLabel, statusTone, underReview, type Igloo } from './iglooView'
 import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
 import { useLoad } from './useLoad'
 import { useOwnLive } from './useOwnLive'
@@ -84,6 +84,7 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
         ) : (
           <StatusBadge tone={statusTone(status)}>{statusLabel(status)}</StatusBadge>
         )}
+        {igloo.practice && <StatusBadge tone="info">Practice</StatusBadge>}
         {igloo.crossing && (
           <span data-tour="igloo-crossing" title={`${igloo.crossing.barrier.name}: ${igloo.crossing.reason}`}>
             <StatusBadge tone="info">{`Wall crossing until ${new Date(igloo.crossing.expires_at ?? '').toLocaleDateString()}`}</StatusBadge>
@@ -96,6 +97,11 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
       <p className="igloo-page__facts">
         {[igloo.description, `${igloo.template_id} ${igloo.template_version}`, size].filter(Boolean).join(' · ')}
       </p>
+      {igloo.practice && (
+        <p className="notice" data-tour="igloo-practice">
+          {practiceText(igloo.practice.deletes_at, new Date())}
+        </p>
+      )}
       {igloo.host_unavailable && (
         <p className="notice notice--error" data-tour="igloo-host-unavailable">
           {hostDown}

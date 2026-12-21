@@ -265,6 +265,7 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 		q := store.New(tx)
 		if a.done == "running" { // starting or resuming takes from the team's pools and the cluster
 			size := needOf(ig.SettingsJson, ig.GpuJson, false)
+			size.practice = ig.Practice
 			if size.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
 				return err
 			}

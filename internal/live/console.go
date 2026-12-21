@@ -35,7 +35,7 @@ const (
 // Topics a console may subscribe to now. Alerts and the other log sources
 // arrive with their features; until then subscribing to them is refused,
 // not silently empty.
-var topics = []string{"igloos", "host", "events", "logs:platform", "logs:audit", "logs:egress", "logs:provisioning"}
+var topics = []string{"igloos", "host", "events", "activity", "logs:platform", "logs:audit", "logs:egress", "logs:provisioning"}
 
 // DefaultTopics are what a console gets before it asks for any.
 var DefaultTopics = []string{"igloos", "host", "events"}
@@ -43,7 +43,7 @@ var DefaultTopics = []string{"igloos", "host", "events"}
 // OwnerTopics are an owner's live view's topics, and its default: their
 // igloos' stats and events. Site status and job logs arrive with sites and
 // jobs.
-var OwnerTopics = []string{"igloos", "events"}
+var OwnerTopics = []string{"igloos", "events", "activity"}
 
 // ParseTopics checks a console's topics.
 func ParseTopics(asked []string) ([]string, error) { return ParseTopicsIn(topics, asked) }
@@ -133,6 +133,10 @@ type Console struct {
 	Every, HiddenOften, Recheck time.Duration
 	// Done ends the console when the server stops.
 	Done <-chan struct{}
+	// Activity reads the viewer's own actions after a cursor, for the
+	// "activity" topic that completes tutorial steps (spec §29.3); asked
+	// with -1 it gives only the cursor to start from. Nil sends none.
+	Activity func(ctx context.Context, after int64) ([]any, int64, error)
 }
 
 // Run streams until ctx ends, the viewer is lost, Done closes or a send
@@ -157,6 +161,12 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 		}
 	} else if err := c.Send(ctx, "snapshot", prev); err != nil {
 		return err
+	}
+	var acted int64
+	if c.Activity != nil {
+		if _, acted, err = c.Activity(ctx, -1); err != nil {
+			return err
+		}
 	}
 	sent := time.Now()
 	interval := func() time.Duration {
@@ -228,6 +238,18 @@ func (c Console) Run(ctx context.Context, control <-chan Control) error {
 				}
 			}
 			prev = next
+			if c.Activity != nil && slices.Contains(c.Topics, "activity") {
+				var items []any
+				if items, acted, err = c.Activity(ctx, acted); err != nil {
+					return err
+				}
+				for _, a := range items {
+					if err := c.Send(ctx, "activity", a); err != nil {
+						return err
+					}
+					sent = time.Now()
+				}
+			}
 			if time.Since(sent) >= heartbeatEvery {
 				if err := c.Send(ctx, "heartbeat", map[string]time.Time{"sampledAt": prev.SampledAt}); err != nil {
 					return err

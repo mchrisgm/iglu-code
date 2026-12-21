@@ -1,0 +1,29 @@
+# Release notes as people see them in "What's new" (spec §29.1, §15.4).
+# Each note names the release it ships in, a short title and body, and an
+# optional `requires` expression over the person's entitlements (the same
+# language as tutorials, docs/admin/tutorials.md), so people only hear about
+# what they can use, and an optional `tutorial` about the feature, offered
+# when the person may take it. Newest release first.
+- version: 0.1.0
+  id: learn
+  title: Learn Iglu with hands-on tutorials
+  body: Open **Learn** in the top bar for short tutorials that walk you through Iglu itself, at your own pace.
+  tutorial: welcome
+- version: 0.1.0
+  id: practice-igloos
+  title: Practise without touching your work
+  body: Tutorials can give you a small practice igloo with fictional market data. It is deleted after a day.
+  requires: "learning.practice_igloos"
+  tutorial: first-igloo
+- version: 0.1.0
+  id: hosting
+  title: Share what you build on the firm's network
+  body: Host a dashboard or app from your igloo under a name of your choosing, for exactly the people you pick.
+  requires: "hosting.enabled"
+  tutorial: host-web-app
+- version: 0.1.0
+  id: data-sources
+  title: Data sources, connected for you
+  body: Attach the databases and drives you may use to an igloo, with no passwords in your code.
+  requires: "size(data_access) > 0"
+  tutorial: query-demo-data

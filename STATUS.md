@@ -512,7 +512,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 11c | Priority groups jump the queue; admins cancel and promote waiting requests (D-242) | §12.9 | done |
 | 11d | `GET /api/admin/capacity` (gauges, history, queue, top consumers, idle igloos, 14-day forecast), `GET /api/capacity/estimate`, `iglu_capacity_committed_ratio` and `iglu_host_usage_ratio` (D-243) | §12.9 | done |
 | 11e | Admin capacity page and the dialog's estimate; mock data, docs, e2e (D-244) | §12.9 | done |
-| 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | in progress (approval thread, branch `feat/p1-15.3-placement`, migrations 00116+, D-245+) |
+| 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | done (#306, D-245..D-252) |
 | 12a | Igloo backups: Proxmox backup jobs from `backup.schedule` and `backup.retention`, restore in place or as a new igloo from Save points (D-245) | §15.3 | done |
 | 12b | Admin → Cluster: node state (active, draining, maintenance, offline after 2 minutes), labels, GPUs, storages, last seen (D-246) | §15.3 | done |
 | 12c | Placement scheduler in admission: hard filters (state, labels, GPUs, storage, room per node), scoring, moves before start and after clone, reasons in igloo events; template `--node-labels` (D-247). GPU models and VM support wait on their features (#305); the drive filter is 12g | §15.3 | done |
@@ -521,7 +521,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 12g | Placement's drive filter: an igloo with SMB or NFS drives goes only to a node with iglu-hostd; drives mount on the new node before it starts (D-250) | §15.3 | done |
 | 12e1 | "Host unavailable" on the igloo card and page while its node is offline (spec §15.3) | §15.3 | done |
 | 12e2 | Recover a failed node's igloos, one or all, after the admin confirms it is powered off: iglu-hostd `adopt_guest` (quorum and offline checks), start from the shared disk or restore the newest backup (D-251) | §15.3 | done |
-| 12e3 | `ha.auto_recover`: igloos on shared storage become Proxmox HA resources, HA tasks waited to their end, Iglu follows guests Proxmox moved (D-252). `ha.recover_after_minutes` not built: Proxmox HA sets the timing (#304) | §15.3 | done |
+| 12e3 | `ha.auto_recover`: igloos on shared storage become Proxmox HA resources, HA tasks waited to their end, Iglu follows guests Proxmox moved (D-252). `ha.recover_after_minutes` dropped: Chris accepted Proxmox HA's timing (#304) | §15.3 | done |
 | 13 | Template versioning, patching and vulnerability scanning | §12.7 | done (#271, D-400; 13h is P2) |
 | 13a | Every version listed with its igloos; marking a version current, deprecated or blocked | §12.7 | done (#181) |
 | 13b | Vulnerability scan import (Trivy), `VULN_BLOCK_SEVERITY` deprecating a version, the admin alert (D-401) | §12.7 | done (#184) |
@@ -663,7 +663,22 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 28d | My data for each person: holdings, monitoring on their igloos, retention, locations, notice, self-download | §21.1 | in review (D-469) |
 | 28e | Personal data inventory `docs/privacy.md` generated from annotations; every table classified | §21.1 | in review (D-470) |
 | 28f | My data and Admin → Privacy screens, e2e at desktop and 360 px | §21.1 | in review |
-| 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | |
+| 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | in review ([#325](https://github.com/mchrisgm/iglu-code/pull/325); approval thread, branch `feat/p1-29-onboarding-learning-search`, migrations 00119+, D-253+) |
+| 29a | Tutorial catalogue: YAML format, the built-in library, CEL `requires`/`when` over entitlements, progress and quiz marking, `GET /api/tutorials` (D-253) | §29.3 | done |
+| 29b | Tutorial player (panel, spotlight, live events over the `activity` topic, quizzes, pause and resume, "Take me back"), the Learn page, step variables, `permissions` in expressions (D-254) | §29.3 | done |
+| 29c | Practice igloos (pool, no quota, network none, demo data only, 24-hour delete, Practice label, `practice-<user>-` site names) and the demo market-data database (D-255) | §29.3 | done |
+| 29d | Welcome dialog (organisation message, tour, skip unless mandatory, again from help), getting-started checklist, "?" help panel from `docs/user-guide.md`, What's new from embedded release notes, General → Onboarding settings (D-256). Gaps: persona question after row 19 ([#310](https://github.com/mchrisgm/iglu-code/issues/310)), samples and "Run a sample" after row 18 ([#311](https://github.com/mchrisgm/iglu-code/issues/311)), Report a problem with §13.5 ([#312](https://github.com/mchrisgm/iglu-code/issues/312)) | §29.1 | done |
+| 29e | Global search over igloos, projects, repos, sites, names, data, people, help and admin objects: `search_index` kept by triggers, prefix full-text with a typo-tolerant fallback, visibility (ownership, groups, admin reach, data entitlements, barriers) filtered in SQL before ranking, recent and pinned results, Ctrl+K palette (combobox, grouped counts, live region, actions) and `/search` page with filters (D-257). Gaps: jobs and alerts ([#315](https://github.com/mchrisgm/iglu-code/issues/315)); scoped hosting admins, held names, suspended people ([#316](https://github.com/mchrisgm/iglu-code/issues/316)) | §29.2 | done |
+| 29f1 | First-day path (required, then group-pinned, then entitled tutorials, each with a reason) on the welcome, previews, Dashboard and Learn; persona question in the welcome; group welcomes and required tour; `learning.practice_before_start` (D-258). Closes #307, #310 | §4.2, §29.3 | done |
+| 29f2 | Required training: due dates, retakes after a new version or `learning.recert_days`, hourly overdue and retake notices (person and group owners), Dashboard and Learn cards, data `require_tutorials` gates read real passes with "Complete … to unlock" and Start, audit of required passes and gate unlocks (D-259, mig 00122). Gap: gates on firm hosting, team templates, collaboration ([#319](https://github.com/mchrisgm/iglu-code/issues/319)) | §29.3 | done |
+| 29f3 | Contextual "New to this?" nudges on the setup dialog, Data and Hosting tabs, Access requests and admin catalogues, dismissible per feature, Profile switch, `learning.nudges` policy; What's new "Show me" for notes that name a tutorial (D-260, mig 00123) | §29.3 | done |
+| 29f4 | Admin → Learning completion report by group and tutorial (passed, in progress, overdue, average score; nested groups and Everyone counted), CSV, `learning.report` scoped and group owners; required training beside each person in access reviews (D-261) | §29.3, §13.3 | done |
+| 29g1 | Custom tutorials: Admin API to list, read (answers included), publish, change and delete, built-ins duplicated not edited, prerequisites and CEL checked, versions with roll back (§13.2), four-eyes when `learning.publish_needs_approval`, deletion refused while a policy requires it, audit (D-262, mig 00124) | §29.3 | done |
+| 29g2 | Tutorial editor: Admin → Learning → Tutorials library, built-ins read-only with duplicate, form for every field, step reorder, quiz builder, persona preview, picking a target on the real page (pick mode, no iframe, CSP kept), history (D-263) | §29.3 | done |
+| 29g3 | Tutorial images (upload ≤ 2 MB, raster only, content-addressed, served sandboxed; alt text required; in editor, preview and player) and custom tutorials with their images in configuration export and import (D-264, mig 00125) | §29.3, §13.4 | done |
+| 29h | Admin first-run setup wizard: eight steps, resumable, skippable but flagged, Iglu-checked where it can see (sign-ins, web zone DNS/TLS test, configuration, admins and approvers, template) and confirmed otherwise; "Setup: 6 of 8 done" card on admin pages; starter set as a signed import; demo data registration (D-265, mig 00126) | §29.3 | done |
+| 29i | In-workspace tutorials: VS Code walkthrough (terminal, git, iglu-data, sites, help) ticked by real actions; read-only `~/tutorials` notebooks and R Markdown written by the agent on each start; steps reported through the agent socket to `POST /internal/tutorial-events` (audited) and shown on Learn under "In your igloo" (D-266). Gap: Windows "Start here" shortcut is §12.18, P2 (#321) | §29.3 | done |
+| 29j | The `data-tour` check: every built-in tutorial's targets must be `data-tour` ids in the built web app (`internal/webui`, read from the embedded bundle; fails in CI when the app is not built) as well as in the source (`internal/learning`); closes the last gate of #1 (D-267) | §29.3, §33 | done |
 | 30 | The installable PWA | §29.4 | in review (D-509): manifest with icons from the igloo mark, a service worker that keeps only the app shell (never API answers), the offline page, the new-version toast, caches cleared on sign-out |
 | 31 | P1 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | |
 
@@ -726,9 +741,6 @@ Admin UI for each feature lands in that feature's row.
 - Access requests: no igloo reconcile and no public holidays in the escalation, until
   igloos and a holiday calendar exist
   ([#108](https://github.com/mchrisgm/iglu-code/issues/108), D-104).
-
-- Gate that has nothing to check yet (`data-tour` check, with the first tutorial):
-  [#1](https://github.com/mchrisgm/iglu-code/issues/1), decision D-004.
 
 - Paging (§3): the long lists page by keyset with `before` and `limit` rather than an
   opaque `cursor` (D-110); shorter lists are capped or searched instead, each with a

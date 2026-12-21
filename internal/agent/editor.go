@@ -57,7 +57,7 @@ func (s *Server) keptWorking() *time.Time {
 
 // Socket returns the routes of the local socket for in-igloo clients
 // (spec §12.20). Everything on it reads, except Keep working, which only
-// counts as activity. Actions with side effects go through Iglu deep links
+// counts as activity, and a tutorial step, which only records progress. Actions with side effects go through Iglu deep links
 // in the browser, never through here.
 func (s *Server) Socket() http.Handler {
 	mux := http.NewServeMux()
@@ -74,6 +74,7 @@ func (s *Server) Socket() http.Handler {
 		_ = json.NewEncoder(w).Encode(info)
 	})
 	mux.HandleFunc("POST /v1/data-credential", s.dataCredential)
+	mux.HandleFunc("POST /v1/tutorial-event", s.tutorialEvent)
 	mux.HandleFunc("POST /v1/keep-working", func(w http.ResponseWriter, _ *http.Request) {
 		s.editor.Lock()
 		s.editor.kept = s.Now()

@@ -21,6 +21,7 @@ import {
 } from './hostingView'
 import { useLoad } from './useLoad'
 import './hosting.css'
+import { Nudge } from './Nudge'
 
 type Sites = { sites: Site[]; limits: HostingLimits }
 
@@ -44,6 +45,7 @@ export function HostingTab({ iglooId, running }: { iglooId: string; running: boo
   const folderType = limits.types.includes('static_live') ? 'static_live' : limits.types.includes('static_snapshot') ? 'static_snapshot' : undefined
   return (
     <div className="hosting" data-tour="igloo-hosting">
+      <Nudge feature="hosting" tutorial="host-web-app" />
       {!limits.zone && <p className="notice">Hosting has no web zone yet, so sites can’t get an address. An admin sets one in Settings → Hosting & web names.</p>}
       {limits.types.includes('live_port') && <Detected iglooId={iglooId} running={running} sites={sites} full={full} onName={(p) => setDialog({ type: 'live_port', port: String(p.port), name: suggestName(p) })} />}
       <section aria-labelledby="sites-title" className="hosting__section" data-tour="hosting-sites">

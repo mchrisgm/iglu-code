@@ -1,0 +1,24 @@
+---
+title: "Load the demo data"
+output: html_document
+---
+
+The demo database holds fictional instruments, daily prices and trades. Nothing in it is
+real. On the igloo's **Data** tab in Iglu, attach **Demo market data** if it is not attached yet.
+
+*This file is read-only and is written again each time the igloo starts. To change it, use **File → Save As…** and save a copy in `work`.*
+
+`igluaddin::data_connect` signs you in for you, so there is no password to copy.
+
+```{r}
+con <- igluaddin::data_connect("demo-market-data")
+instruments <- DBI::dbGetQuery(con, "SELECT symbol, name, sector, currency FROM instruments ORDER BY symbol")
+instruments
+prices <- DBI::dbGetQuery(con, "SELECT symbol, day, close, volume FROM prices ORDER BY day")
+head(prices)
+DBI::dbDisconnect(con)
+```
+
+```{r done}
+igluaddin::tutorial_done("demo-data")
+```

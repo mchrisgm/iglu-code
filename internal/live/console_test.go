@@ -183,3 +183,37 @@ func TestConsoleTailsLogsFromWhereTheyWereSubscribed(t *testing.T) {
 		t.Fatalf("batch: %s, %d lines from %q, skipped %d", b.Topic, len(b.Lines), b.Lines[0].Msg, b.Skipped)
 	}
 }
+
+// Spec §29.3: the activity topic sends the viewer's own actions from the
+// cursor the console started at, never earlier ones.
+func TestConsoleSendsTheViewersActivity(t *testing.T) {
+	f := &fakeSources{now: time.Unix(1000, 0)}
+	var mu sync.Mutex
+	var asked []int64
+	rec := &recorder{got: make(chan sent, 100)}
+	done := make(chan struct{})
+	c := Console{Sampler: NewSampler(f.sources()), Send: rec.send, Every: 5 * time.Millisecond, Done: done, Topics: OwnerTopics,
+		Reach: func(context.Context) (Reach, error) { return Reach{Owner: "me"}, nil },
+		Activity: func(_ context.Context, after int64) ([]any, int64, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			asked = append(asked, after)
+			if after == -1 {
+				return nil, 41, nil
+			}
+			if after == 41 {
+				return []any{"igloo.saved"}, 42, nil
+			}
+			return nil, after, nil
+		}}
+	go func() { _ = c.Run(context.Background(), nil) }()
+	if got := rec.wait(t, "activity").data; got != "igloo.saved" {
+		t.Fatalf("activity = %v", got)
+	}
+	close(done)
+	mu.Lock()
+	defer mu.Unlock()
+	if asked[0] != -1 || asked[1] != 41 {
+		t.Errorf("asked after %v", asked)
+	}
+}

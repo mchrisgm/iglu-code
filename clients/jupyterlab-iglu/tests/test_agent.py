@@ -27,6 +27,12 @@ class AgentTest(unittest.TestCase):
         with self.assertRaises(OSError):
             agent.igloo(self.path + ".missing")
 
+    def test_reports_tutorial_steps(self):
+        agent.tutorial_step("charting", self.path)
+        self.assertEqual(self.server.steps, [{"walkthrough": "jupyter-start", "step": "charting"}])
+        with self.assertRaisesRegex(OSError, "No such step"):
+            agent.tutorial_step("nope", self.path)
+
 
 class MagicTest(unittest.TestCase):
     def test_describes_the_igloo(self):

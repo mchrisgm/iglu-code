@@ -68,6 +68,8 @@ const (
 	DownloadDecided       = "download.decided"
 	DownloadTaken         = "download.taken"
 	GroupQuotaHigh        = "alert.group_quota"
+	TrainingDue           = "training.due"
+	TrainingOverdue       = "training.overdue"
 )
 
 // Kind describes one kind of notice for the mute settings.
@@ -124,6 +126,8 @@ var Kinds = []Kind{
 	{BarrierAttempts, "Someone stopped by information barriers more than 3 times in a day", false},
 	{BarrierReport, "People on both sides of a barrier when it is switched on", false},
 	{GroupQuotaHigh, "A team you look after using 90% of a pooled quota for an hour", false},
+	{TrainingDue, "Required training due to be taken again", false},
+	{TrainingOverdue, "Your required training, or a team member's, overdue", false},
 	{TemplateVulnerable, "A template version deprecated after a vulnerability scan", false},
 	{AuditChainBroken, "A broken audit chain", true},
 	{BreakGlassUsed, "The break-glass account switched on or used", true},

@@ -190,7 +190,7 @@ function ImportForm() {
   )
 }
 
-function ImportReview({ validation: v, onDone }: { validation: ImportValidation; onDone: (r: ImportResult) => void }) {
+export function ImportReview({ validation: v, onDone }: { validation: ImportValidation; onDone: (r: ImportResult) => void }) {
   const [choice, setChoice] = useState<ImportChoice>(firstImport)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

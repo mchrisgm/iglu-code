@@ -11,6 +11,19 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Tutorials (§29.3): Iglu ships a library of tutorials for every kind of user, each offered
+  only when the person's entitlements allow it, with progress and quiz marks kept.
+- Learn (§29.3): the learning centre lists a person's tutorials, and the tutorial player
+  walks them through the real interface, moving on when they actually do each step.
+- Practice igloos (§29.3): tutorials offer a small, offline igloo that counts against no
+  quota, reads only the fictional demo market data and is deleted after 24 hours.
+- Onboarding (§29.1): a welcome on first sign-in with the organisation's message and a
+  five-step tour, a getting-started checklist on the Dashboard, a "?" help panel that
+  opens at the page you are on, and "What's new" after an upgrade, filtered to what each
+  person can use. Admins set the message, support links and whether the tour is required.
+- Global search (§29.2): Ctrl+K opens a search box that finds igloos, projects, repositories,
+  sites, data sources, people, help, settings and admin objects, showing only what each person may see, and runs
+  actions from the keyboard. A search page filters by kind, and results can be pinned.
 - Iglu installs as an app from Chrome or Edge (§29.4). It has a manifest and icons from the
   igloo mark, a service worker that keeps only the app shell (never API answers or user
   data), a "You're offline" page, a "New version available" toast with Reload, and it

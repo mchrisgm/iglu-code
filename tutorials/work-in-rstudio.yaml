@@ -1,0 +1,14 @@
+id: work-in-rstudio
+version: 1
+title: Work in RStudio
+summary: Open RStudio and run the R tutorials.
+audience: [analyst]
+duration_min: 5
+requires: "'rstudio' in workspace.apps"
+steps:
+  - title: Open RStudio
+    target: igloo-open-apps
+    where: the arrow beside the Open button
+    route: /
+  - title: Open the tutorials
+    body: "In RStudio, open `~/tutorials/01-r-basics.Rmd` and click **Knit** to run it."

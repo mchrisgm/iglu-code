@@ -311,3 +311,37 @@ func TestAnAgentDownloadsTheStarterItsProjectOwes(t *testing.T) {
 		t.Errorf("nothing owed: %d", rec.Code)
 	}
 }
+
+// Spec §29.3: in-workspace progress is reported by the agent, as the owner's
+// action, so the learning centre shows it too.
+func TestAnAgentReportsInWorkspaceTutorialSteps(t *testing.T) {
+	svc, mac, pool := startingIgloo(t)
+	_, h := New(svc)
+	raw, _ := json.Marshal(agentapi.EnrolRequest{MAC: mac, EnrolKey: enrolKey, TemplateBuildID: "b1", CertSHA256: strings.Repeat("ab", 32)})
+	var creds agentapi.Credentials
+	if err := json.Unmarshal(enrol(h, "10.77.0.3", string(raw)).Body.Bytes(), &creds); err != nil {
+		t.Fatal(err)
+	}
+	report := func(from, token, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/internal/tutorial-events", strings.NewReader(body))
+		req.RemoteAddr = from + ":40000"
+		req.Header.Set("Authorization", "Bearer "+token)
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	if rec := report("10.77.0.3", creds.Token, `{"walkthrough":"vscode-start","step":"git"}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("report: %d %s", rec.Code, rec.Body)
+	}
+	if rec := report("10.77.0.3", creds.Token, `{"walkthrough":"vscode-start","step":"rm-rf"}`); rec.Code != http.StatusBadRequest {
+		t.Errorf("an unknown step: %d", rec.Code)
+	}
+	if rec := report("10.77.0.4", creds.Token, `{"walkthrough":"vscode-start","step":"git"}`); rec.Code != http.StatusForbidden {
+		t.Errorf("another address: %d", rec.Code)
+	}
+	var owner string
+	if err := pool.QueryRow(context.Background(), `SELECT actor_user_id::text FROM audit_events WHERE action = 'tutorial.workspace_step' AND target_id = 'vscode-start/git'`).Scan(&owner); err != nil || owner == "" {
+		t.Errorf("audited as the owner: %q (%v)", owner, err)
+	}
+}

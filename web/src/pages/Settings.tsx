@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type EnvironmentSetting, type Me, type SettingCategory, type SettingDefinition, type SettingValue } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { stepUp } from './roleDraft'
@@ -14,6 +14,7 @@ import { ConfigTransfer } from './ConfigTransfer'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { Nudge } from './Nudge'
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const restart = { igloo: 'Applies when an igloo restarts', server: 'Applies when the server restarts' }
@@ -24,7 +25,9 @@ type Loaded = { categories: SettingCategory[]; registry: SettingDefinition[]; va
 export function Settings() {
   const { category } = useParams()
   const navigate = useNavigate()
-  const [q, setQ] = useState('')
+  // Search (spec §29.2) links to a setting as ?q=<key>.
+  const [params] = useSearchParams()
+  const [q, setQ] = useState(() => params.get('q') ?? '')
   const [changed, setChanged] = useState(false)
   const [fourEyes, setFourEyes] = useState(false)
   const me = useOutletContext<Me>()
@@ -102,6 +105,7 @@ export function Settings() {
         <h1>Settings</h1>
       </div>
       <p className="page__hint">How Iglu runs for everyone. Each setting shows the value in force.</p>
+      <Nudge feature="settings" tutorial="per-group-setting" />
       <div className="filters" role="search">
         <TextField
           label="Search settings"

@@ -3,8 +3,10 @@ Title: Iglu Inside RStudio
 Version: 0.1.0
 Authors@R: person("Iglu contributors", role = c("aut", "cre"), email = "noreply@example.invalid")
 Description: RStudio addins for an Iglu igloo: insert a ready snippet for an
-    attached data source, and open Finish in Iglu.
+    attached data source, open Finish in Iglu, connect to data sources
+    and tick the steps of the tutorials in ~/tutorials.
 License: Apache License (>= 2)
 Encoding: UTF-8
 Imports: jsonlite, rstudioapi, utils
+Suggests: DBI, odbc
 SystemRequirements: curl (the command)

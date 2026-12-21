@@ -377,6 +377,14 @@ SELECT json_build_object(
       FROM group_owners o JOIN groups g ON g.id = o.group_id WHERE o.user_id = $1),
   'projects', (SELECT coalesce(json_agg(json_build_object('project', p.name, 'owner', p.owner_id = $1, 'created_at', p.created_at, 'archived_at', p.archived_at) ORDER BY p.name), '[]')
       FROM projects p WHERE p.owner_id = $1 OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = $1)),
+  'tutorials', (SELECT coalesce(json_agg(json_build_object('tutorial', t.tutorial_id, 'version', t.version, 'status', t.status, 'score', t.score, 'passed_version', t.passed_version, 'passed_at', t.passed_at, 'started_at', t.started_at, 'completed_at', t.completed_at) ORDER BY t.tutorial_id), '[]')
+      FROM tutorial_progress t WHERE t.user_id = $1),
+  'training_due', (SELECT coalesce(json_agg(json_build_object('tutorial', d.tutorial_id, 'due_at', d.due_at) ORDER BY d.due_at), '[]')
+      FROM training_due d WHERE d.user_id = $1),
+  'onboarding', (SELECT to_json(o) FROM (SELECT welcome, welcome_at, steps, checklist_dismissed_at, whats_new_seen, nudges_off, nudges_dismissed, created_at FROM onboarding_progress WHERE user_id = $1) o),
+  'search', (SELECT json_build_object(
+      'pinned', (SELECT coalesce(json_agg(json_build_object('type', p.object_type, 'id', p.object_id) ORDER BY p.object_type, p.object_id), '[]') FROM search_pins p WHERE p.user_id = $1),
+      'recent', (SELECT coalesce(json_agg(json_build_object('type', r.object_type, 'id', r.object_id, 'used_at', r.used_at) ORDER BY r.used_at DESC), '[]') FROM search_recent r WHERE r.user_id = $1))),
   'downloads', (SELECT coalesce(json_agg(json_build_object('igloo', d.igloo_name, 'justification', d.justification, 'status', d.status, 'files', d.files, 'created_at', d.created_at, 'decided_at', d.decided_at) ORDER BY d.created_at), '[]')
       FROM download_requests d WHERE d.requester_id = $1),
   'download_decisions', (SELECT coalesce(json_agg(json_build_object('igloo', d.igloo_name, 'approve', x.approve, 'comment', x.comment, 'decided_at', x.decided_at) ORDER BY x.decided_at), '[]')

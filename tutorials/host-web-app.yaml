@@ -1,0 +1,25 @@
+id: host-web-app
+version: 1
+title: Host your app under a name
+summary: Give a web app in your igloo a name others can open.
+audience: [developer, analyst]
+duration_min: 4
+practice: true
+requires: "hosting.enabled"
+steps:
+  - title: Run your app
+    body: "Start your app inside the igloo on any port. Iglu notices it."
+  - title: Host it
+    body: "On the igloo's **Hosting** tab, choose **Host** next to the app Iglu found."
+    target: igloo-hosting-tab
+    where: the Hosting tab on the igloo's page
+  - title: Name it
+    body: "Pick a short name. It becomes the web address, such as `myriskapp`."
+    target: host-name
+    where: the Name box in the Host dialog
+    complete_when: { event: site.named, owner: me }
+  - title: Choose who sees it
+    body: "Pick the audience: just you, people who use Iglu, or wider where allowed."
+    target: host-audience
+    where: the Audience choice in the Host dialog
+    when: "hosting.max_exposure > 'private'"

@@ -101,6 +101,13 @@ export function notesOf(conditions: Conditions[]): string[] {
   return conditions.flatMap((c) => [
     ...(c.hours ? [`Usable only ${c.hours}.`] : []),
     ...(c.max_attached_igloos ? [`On at most ${c.max_attached_igloos} of your igloos at once.`] : []),
-    ...(c.require_tutorials?.length ? [`Needs the ${c.require_tutorials.join(', ')} tutorial first.`] : []),
   ])
+}
+
+export type GateTutorial = components['schemas']['GateTutorial']
+
+/** The tutorials still to pass before an option opens (spec §29.3), with their titles. */
+export function lockedBy(conditions: Conditions[], tutorials: GateTutorial[]): GateTutorial[] {
+  const ids = [...new Set(conditions.flatMap((c) => c.require_tutorials ?? []))]
+  return ids.map((id) => tutorials.find((t) => t.id === id) ?? { id, title: id, passed: false }).filter((t) => !t.passed)
 }

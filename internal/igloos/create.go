@@ -47,6 +47,10 @@ type NewIgloo struct {
 	// template being cloned ("Restore as new igloo", spec §15.3), and
 	// TemplateVersion the version that backup was built from; empty for none.
 	RestoreFrom, TemplateVersion string
+	// Practice is the tutorial a practice igloo is for (spec §29.3); empty
+	// for a normal igloo. A practice igloo skips the count limits and
+	// takes from the practice pool.
+	Practice string
 }
 
 // LatestTemplate is the version of a template that new igloos get.
@@ -147,16 +151,25 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		if err := q.LockOwnerIgloos(ctx, n.Owner); err != nil {
 			return err
 		}
+		if n.Practice != "" { // one practice igloo a person (spec §29.3)
+			if _, err := q.PracticeIglooOf(ctx, owner); err == nil {
+				return &Refusal{Code: "practice_exists", Message: "You already have a practice igloo."}
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
 		count, err := q.CountIgloosOf(ctx, owner)
 		switch {
 		case err != nil:
 			return err
+		case n.Practice != "": // counts against no personal quota
 		case count.Total >= int64(n.MaxIgloos):
 			return &Refusal{Code: "igloo_limit", Message: "You have as many igloos as you may. Delete one first, or ask for more."}
 		case count.Running >= int64(n.MaxRunning):
 			return &Refusal{Code: "running_limit", Message: "You have as many running igloos as you may. Stop one first, or ask for more."}
 		}
 		size := needOf(settings, nil, true)
+		size.practice = n.Practice != ""
 		if size.spot, err = spotOf(ctx, q, pgtype.UUID{}, template.ID, template.Version, ""); err != nil {
 			return err
 		}
@@ -167,8 +180,9 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		id, err := q.InsertIgloo(ctx, store.InsertIglooParams{
 			OwnerID: owner, Name: n.Name, Description: n.Description, TemplateID: template.ID,
 			TemplateVersion: template.Version, SettingsJson: settings, RepoRefsJson: refs, MovedFrom: movedFrom, RuntimesJson: chosen, BillingGroupID: billing,
-			ProjectID:   project,
-			RestoreFrom: pgtype.Text{String: n.RestoreFrom, Valid: n.RestoreFrom != ""},
+			ProjectID:        project,
+			RestoreFrom:      pgtype.Text{String: n.RestoreFrom, Valid: n.RestoreFrom != ""},
+			PracticeTutorial: pgtype.Text{String: n.Practice, Valid: n.Practice != ""},
 		})
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" { // igloos_owner_name
@@ -195,6 +209,9 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		}
 		if n.RestoreFrom != "" {
 			by.Details["restored_from"] = n.RestoreFrom
+		}
+		if n.Practice != "" {
+			by.Details["practice_for"] = n.Practice
 		}
 		if wt != nil {
 			by.Details["waiting"] = wt.reason

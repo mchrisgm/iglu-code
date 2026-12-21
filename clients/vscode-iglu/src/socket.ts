@@ -2,9 +2,10 @@ import { request } from 'node:http'
 import type { EditorInfo } from './info'
 
 /** Calls the agent's socket. Rejects when the agent is not there, as before the igloo has started. */
-function call(socketPath: string, method: 'GET' | 'POST', path: string): Promise<{ status: number; body: string }> {
+function call(socketPath: string, method: 'GET' | 'POST', path: string, json?: unknown): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
-    const req = request({ socketPath, method, path, timeout: 5000 }, (res) => {
+    const headers = json === undefined ? undefined : { 'Content-Type': 'application/json' }
+    const req = request({ socketPath, method, path, timeout: 5000, headers }, (res) => {
       let body = ''
       res.setEncoding('utf8')
       res.on('data', (chunk: string) => {
@@ -15,7 +16,7 @@ function call(socketPath: string, method: 'GET' | 'POST', path: string): Promise
     })
     req.on('timeout', () => req.destroy(new Error('the agent did not answer')))
     req.on('error', reject)
-    req.end()
+    req.end(json === undefined ? undefined : JSON.stringify(json))
   })
 }
 
@@ -30,5 +31,11 @@ export async function readIgloo(socketPath: string): Promise<EditorInfo | undefi
 /** Counts as use of the igloo, so its idle stop moves. */
 export async function keepWorking(socketPath: string): Promise<void> {
   const res = await call(socketPath, 'POST', '/v1/keep-working')
+  if (res.status !== 204) throw new Error(`the agent answered ${res.status}`)
+}
+
+/** Tells Iglu a step of the Get started walkthrough is done, so the learning centre shows it (spec §29.3). */
+export async function reportStep(socketPath: string, step: string): Promise<void> {
+  const res = await call(socketPath, 'POST', '/v1/tutorial-event', { walkthrough: 'vscode-start', step })
   if (res.status !== 204) throw new Error(`the agent answered ${res.status}`)
 }

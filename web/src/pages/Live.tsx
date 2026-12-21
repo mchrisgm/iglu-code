@@ -45,6 +45,7 @@ import './shell.css'
 import { LiveDrawer } from './LiveDrawer'
 import { LiveLogs } from './LiveLogs'
 import { useLive, type Transport } from './useLive'
+import { Nudge } from './Nudge'
 
 const rowHeight = 44
 const actionsWidth = '6rem'
@@ -83,6 +84,7 @@ export function Live() {
         )}
       </div>
       <p className="page__hint">Every igloo as it runs, sampled from Proxmox every few seconds while this page is open.</p>
+      <Nudge feature="live" tutorial="live-console" />
       {live.error ? (
         live.error.status === 403 ? (
           <ErrorState title="You don’t have access to the live console">{live.error.detail || 'Watching it needs the ops.live.view permission.'}</ErrorState>

@@ -986,6 +986,74 @@ reconciler then keeps the cut firewall in place of the baseline.
 `problems` and `quota_excluded`. Release clears it with `network_cut_at`; the
 `legal_hold` column stays until a second admin approves its removal.
 
+## Learning
+
+### `tutorial_progress`
+
+Each person's place in each tutorial (migration `00119`, spec §29.3, D-253), keyed by
+person and tutorial id; tutorials themselves are YAML, built in under `tutorials/`.
+`version` is the version being taken, `step` the index of the current step in the full
+tutorial, `answers` the quiz answers by step index. `score` is the last quiz score in
+percent (quizzes can be retried); `passed_version` and `passed_at` are from the last pass
+and are never cleared by a later failed attempt. Starting another version starts the
+answers afresh.
+
+### `custom_tutorials`
+
+Tutorials written in Iglu (migration `00124`, spec §29.3, D-262), beside the built-in
+library in `tutorials/`. `document` is the tutorial in the built-in YAML format, as JSON,
+quiz answers included; `revision` counts saves so an editor working from an old copy is
+refused. Each publish is also an object version (`object_versions`, kind `tutorial`).
+
+### `tutorial_images`
+
+Pictures shown in custom tutorial steps (migration `00125`, spec §29.3, D-264). `id` is
+the SHA-256 of `data` in hex, so a picture is stored once and keeps its name across
+configuration bundles; `content_type` is read from the bytes (PNG, JPEG, GIF or WebP);
+`data` is at most 2 MB.
+
+### `setup_progress`
+
+The admin first-run setup wizard (migration `00126`, spec §29.3, D-265): one row for the
+install. `steps` maps a step id to what a person recorded: `state` `done` (only for the
+steps Iglu cannot check itself) or `skipped`, when, and for `web_zone` the last DNS and
+TLS test. Everything else about a step is read from Iglu each time it is asked.
+
+### `onboarding_progress`
+
+Each person's first-run onboarding (migration `00121`, spec §29.1, D-256), one row a
+person, made on their first read. `welcome` is `pending`, `done` (took the tour) or
+`skipped`; `steps` maps a getting-started step id to when it was first seen done, from the
+person's own audit entries; `checklist_dismissed_at` is set when they hide the checklist;
+`whats_new_seen` is the newest release whose notes they have seen, set to the newest
+release when the row is made. `nudges_off` is the person's own switch for "New to this?"
+chips and `nudges_dismissed` the features whose chip they closed (at most 100; migration
+`00123`, D-260).
+
+### `training_due`
+
+When a required tutorial someone passed is due again (migration `00122`, spec §29.3,
+D-259): set the first time Iglu sees the pass lapse, after a new tutorial version or
+`learning.recert_days`, and removed when they pass again.
+
+### `search_index`, `search_recent`, `search_pins`
+
+Global search (migration `00499`, spec §29.2, D-257). `search_index` holds one row per
+searchable object, keyed by `(object_type, object_id)`, with the owner, the groups that
+scope it, the cost centre, a title, subtitle and keywords, and a stored `tsvector` built
+from them (title weighted highest). Triggers on the source tables keep it current; help
+sections and settings are written by the server at start. `search_recent` keeps a
+person's last 20 opened results and `search_pins` up to 20 pinned ones; both point at
+index rows by type and id and are removed with the person.
+
+### Practice igloos (`igloos.practice`, `igloos.practice_tutorial`)
+
+A practice igloo (spec §29.3) is an `igloos` row with `practice` true and the
+tutorial it was made for in `practice_tutorial` (both or neither, checked). It
+counts against no personal or team quota, takes from the practice pool, is not
+backed up, and the reconcile loop deletes it 24 hours after `created_at`. At
+most one a person is open at a time.
+
 ## Internal
 
 ### `first_start_imports`

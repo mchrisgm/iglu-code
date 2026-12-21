@@ -1,0 +1,22 @@
+---
+title: "Make a chart"
+output: html_document
+---
+
+This file charts closing prices from the demo data. Change the symbol and knit again.
+
+*This file is read-only and is written again each time the igloo starts. To change it, use **File → Save As…** and save a copy in `work`.*
+
+```{r}
+con <- igluaddin::data_connect("demo-market-data")
+prices <- DBI::dbGetQuery(con, "SELECT symbol, day, close FROM prices ORDER BY day")
+DBI::dbDisconnect(con)
+
+symbol <- "FJRD"
+one <- prices[prices$symbol == symbol, ]
+plot(as.Date(one$day), one$close, type = "l", main = paste(symbol, "closing price"), xlab = "Day", ylab = "Close")
+```
+
+```{r done}
+igluaddin::tutorial_done("charting")
+```

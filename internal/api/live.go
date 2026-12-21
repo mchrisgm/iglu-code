@@ -79,6 +79,7 @@ func (s *Server) liveConsole(ctx context.Context, session identity.Session, send
 	fresh := s.liveSession(ctx, &session)
 	return live.Console{
 		Sampler: s.live, Send: send, Done: s.liveDone, Every: s.liveEvery, Recheck: s.liveRecheck,
+		Activity: s.activityOf(session.UserID),
 		Reach: func(ctx context.Context) (live.Reach, error) {
 			if err := fresh(ctx); err != nil {
 				return live.Reach{}, err
@@ -107,6 +108,7 @@ func (s *Server) ownConsole(ctx context.Context, session identity.Session, send 
 	fresh := s.liveSession(ctx, &session)
 	return live.Console{
 		Sampler: s.live, Send: send, Done: s.liveDone, Every: s.liveEvery, Recheck: s.liveRecheck, Topics: live.OwnerTopics,
+		Activity: s.activityOf(session.UserID),
 		Reach: func(ctx context.Context) (live.Reach, error) {
 			if err := fresh(ctx); err != nil {
 				return live.Reach{}, err
@@ -343,4 +345,24 @@ func (o *openedConsoles) first(ref string, now time.Time) bool {
 	}
 	o.at[ref] = now
 	return true
+}
+
+// activityOf reads the person's own tutorial events (spec §29.3) for their
+// live connection; nil without the learning service.
+func (s *Server) activityOf(userID string) func(context.Context, int64) ([]any, int64, error) {
+	if s.learning == nil {
+		return nil
+	}
+	return func(ctx context.Context, after int64) ([]any, int64, error) {
+		if after < 0 {
+			latest, err := s.learning.LatestActivity(ctx)
+			return nil, latest, err
+		}
+		got, next, err := s.learning.ActivitySince(ctx, userID, after)
+		items := make([]any, len(got))
+		for i, a := range got {
+			items[i] = a
+		}
+		return items, next, err
+	}
 }

@@ -1,0 +1,19 @@
+id: approve-change
+version: 1
+title: Approve a change request
+summary: Check another admin's change and approve it.
+audience: [admin, approver]
+duration_min: 4
+requires: "'changes.approve' in permissions"
+steps:
+  - title: Waiting changes
+    target: changes-list
+    where: the list on the Change requests page
+    route: /admin/changes
+  - title: Read the diff and impact
+    target: change-diff
+    where: the diff on the change's page
+  - title: Approve
+    target: change-approve
+    where: the Approve button on the change's page
+    complete_when: { event: change.decided }

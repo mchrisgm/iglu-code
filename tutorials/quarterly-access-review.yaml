@@ -1,0 +1,20 @@
+id: quarterly-access-review
+version: 1
+title: Run your quarterly access review
+summary: Confirm who should keep their access, and remove the rest.
+audience: [group_owner]
+duration_min: 6
+steps:
+  - title: Open your review
+    body: "**Reviews** lists the reviews assigned to you and how far each has got."
+    target: reviews-link
+    where: the Reviews link in the top bar
+    route: /reviews
+  - title: Keep or remove
+    body: "For each person, keep or remove their access. Training status shows next to each one."
+    target: review-item
+    where: a person's row in the review
+    complete_when: { event: review.decided }
+  - title: Many at once
+    target: reviews-bulk
+    where: the bulk actions above the list

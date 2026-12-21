@@ -31,6 +31,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/notify"
@@ -45,6 +46,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
+	"github.com/mchrisgm/iglu-code/internal/search"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
@@ -147,6 +149,10 @@ type Config struct {
 	Downloads *downloads.Service
 	// AIProviders reads and changes the AI provider catalogue (§12.11).
 	AIProviders *aiproviders.Providers
+	// Learning keeps tutorial progress (spec §29.3).
+	Learning *learning.Progress
+	// Search is the global search index (spec §29.2).
+	Search *search.Service
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
 	// Changes keeps change requests (spec §13.1). Nil means governed
@@ -250,6 +256,8 @@ type Server struct {
 	dlpPatterns    *downloads.Patterns
 	downloads      *downloads.Service
 	aiProviders    *aiproviders.Providers
+	learning       *learning.Progress
+	search         *search.Service
 	runtimes       *runtimes.Service
 	overrides      *overrides.Service
 	changes        *changes.Service
@@ -276,10 +284,12 @@ type Server struct {
 	providers      map[identity.Provider]identity.Authenticator
 	allowed        func() []identity.Provider
 	mock           bool
-	loginLimiter   *rateLimiter
-	mux            *http.ServeMux
-	handler        http.Handler // mux behind the standard middleware
-	routes         []string     // registered "METHOD /path" patterns, for the route check
+	// webZoneProbe tests the web zone's DNS and TLS (setup wizard); nil is the real lookup.
+	webZoneProbe func(ctx context.Context, zone string) (ok bool, message string)
+	loginLimiter *rateLimiter
+	mux          *http.ServeMux
+	handler      http.Handler // mux behind the standard middleware
+	routes       []string     // registered "METHOD /path" patterns, for the route check
 }
 
 // New builds the API server.
@@ -330,6 +340,8 @@ func New(cfg Config) *Server {
 		dlpPatterns:    cfg.DLPPatterns,
 		downloads:      cfg.Downloads,
 		aiProviders:    cfg.AIProviders,
+		learning:       cfg.Learning,
+		search:         cfg.Search,
 		runtimes:       cfg.Runtimes,
 		overrides:      cfg.Overrides,
 		changes:        cfg.Changes,
@@ -378,6 +390,9 @@ func New(cfg Config) *Server {
 	s.handler = s.chain(s.mux)
 	if s.dataAccess != nil {
 		s.dataCheck = &datasources.Checker{Catalog: s.dataSources, Access: s.dataAccess, Fields: s.entitlements, Decode: s.settings.Decode}
+		if s.learning != nil {
+			s.dataCheck.Passed = s.learning.PassedNow(s.entitlements)
+		}
 	}
 	return s
 }

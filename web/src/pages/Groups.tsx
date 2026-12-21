@@ -10,6 +10,7 @@ import './shell.css'
 import { useLoad } from './useLoad'
 import { dayText } from './pendingView'
 import { ObjectTabs } from './History'
+import { Nudge } from './Nudge'
 
 const back = (
   <Link to="/admin/groups" className="page__back">
@@ -42,6 +43,7 @@ export function Groups() {
         <h1>Groups</h1>
       </div>
       <p className="page__hint">Iglu’s own groups. A group’s members include those of the groups nested under it.</p>
+      <Nudge feature="groups" tutorial="group-and-policies" />
       {loaded.status === 'loading' && <Skeleton label="Loading groups" lines={6} />}
       {loaded.status === 'error' &&
         (loaded.error.status === 403 ? (

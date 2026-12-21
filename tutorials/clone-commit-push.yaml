@@ -1,0 +1,21 @@
+id: clone-commit-push
+version: 1
+title: Clone, commit and push
+summary: Git through Iglu, with no passwords to type.
+audience: [developer]
+duration_min: 6
+prerequisites: [first-igloo]
+requires: "size(source.providers) > 0"
+steps:
+  - title: Clone
+    body: "In your igloo's terminal, `git clone` a repository you can reach. Iglu signs you in to the provider for you."
+  - title: Commit
+    body: "Make a change, then `git add` and `git commit`. Your name and e-mail are already set."
+  - title: Push
+    body: "`git push` works without a password or token: Iglu hands git a short-lived credential."
+    when: "source.git_push"
+  - title: Quick check
+    quiz:
+      question: "What do you type when git push asks for a password?"
+      options: ["Nothing: Iglu supplies a credential", "Your firm password", "A personal token from the provider"]
+      answer: 0

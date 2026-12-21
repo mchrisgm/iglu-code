@@ -439,26 +439,69 @@ func (s *Server) dataCredential(w http.ResponseWriter, r *http.Request) {
 // token from the agent's state folder.
 func DefaultBroker(iglu, state string, hc *http.Client) func(context.Context, agentapi.DataCredentialRequest) (int, []byte, error) {
 	return func(ctx context.Context, r agentapi.DataCredentialRequest) (int, []byte, error) {
-		token, err := os.ReadFile(filepath.Join(state, "token")) //nolint:gosec // the agent's own state folder
-		if err != nil {
-			return 0, nil, err
-		}
-		raw, err := json.Marshal(r)
-		if err != nil {
-			return 0, nil, err
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, iglu+"/internal/data-credential", bytes.NewReader(raw))
-		if err != nil {
-			return 0, nil, err
-		}
-		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
-		req.Header.Set("Content-Type", "application/json")
-		resp, err := hc.Do(req)
-		if err != nil {
-			return 0, nil, err
-		}
-		defer func() { _ = resp.Body.Close() }()
-		body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-		return resp.StatusCode, body, err
+		return relay(ctx, iglu+"/internal/data-credential", state, hc, r)
 	}
+}
+
+// DefaultTutorials relays to POST /internal/tutorial-events at iglu with the
+// token from the agent's state folder.
+func DefaultTutorials(iglu, state string, hc *http.Client) func(context.Context, agentapi.TutorialEvent) (int, []byte, error) {
+	return func(ctx context.Context, e agentapi.TutorialEvent) (int, []byte, error) {
+		return relay(ctx, iglu+"/internal/tutorial-events", state, hc, e)
+	}
+}
+
+// tutorialEvent relays an in-workspace tutorial step for in-igloo clients.
+func (s *Server) tutorialEvent(w http.ResponseWriter, r *http.Request) {
+	answer := func(code int, body string) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte(body + "\n"))
+	}
+	var e agentapi.TutorialEvent
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&e); err != nil || !e.Valid() {
+		answer(http.StatusBadRequest, `{"error":"invalid","message":"Name a walkthrough and a step, each in lower-case words joined by hyphens."}`)
+		return
+	}
+	if s.Tutorials == nil {
+		answer(http.StatusServiceUnavailable, `{"error":"not_ready","message":"This igloo cannot reach Iglu."}`)
+		return
+	}
+	code, body, err := s.Tutorials(r.Context(), e)
+	if err != nil {
+		answer(http.StatusBadGateway, `{"error":"unreachable","message":"Iglu cannot be reached. Try again in a minute."}`)
+		return
+	}
+	if code == http.StatusNoContent {
+		w.WriteHeader(code)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_, _ = w.Write(body)
+}
+
+// relay posts v to url with the agent's token, returning Iglu's answer.
+func relay(ctx context.Context, url, state string, hc *http.Client, v any) (int, []byte, error) {
+	token, err := os.ReadFile(filepath.Join(state, "token")) //nolint:gosec // the agent's own state folder
+	if err != nil {
+		return 0, nil, err
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return 0, nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(raw))
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := hc.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	return resp.StatusCode, body, err
 }

@@ -1,0 +1,210 @@
+/* First-run onboarding and help (spec §29.1): the welcome, the Dashboard's
+   getting-started checklist and What's new, and the help panel. */
+.welcome {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 34rem;
+}
+
+.welcome p {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.welcome__group {
+  display: grid;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--color-border);
+}
+
+.welcome__from {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+
+.welcome__persona {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.welcome__persona legend {
+  font-weight: var(--weight-medium);
+  margin-bottom: var(--space-2);
+}
+
+.welcome__persona label {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+}
+
+.checklist__aside {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.checklist__steps,
+.whats-new__list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.checklist__step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: 2.5rem;
+}
+
+.checklist__mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 1.5px solid var(--color-border-control);
+  border-radius: 50%;
+}
+
+.checklist__step--done .checklist__mark {
+  border-color: var(--color-accent-solid);
+  background: var(--color-accent-solid);
+  color: var(--color-text-on-solid);
+}
+
+.checklist__step--done .checklist__text {
+  color: var(--color-text-secondary);
+}
+
+.checklist__text {
+  flex: 1 1 12rem;
+}
+
+.checklist__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.whats-new__title {
+  margin: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.whats-new__list p {
+  margin: 0;
+}
+
+.whats-new__body {
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+}
+
+.help {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.help section {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.help h3 {
+  margin: 0;
+}
+
+.help__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.help__body {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 40rem;
+}
+
+.help__body p,
+.help__body ul {
+  margin: 0;
+}
+
+.help__topic {
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.help__topic summary {
+  cursor: pointer;
+  font-weight: var(--weight-medium);
+}
+
+.help__topic .help__body {
+  padding-top: var(--space-2);
+}
+
+.help__links ul {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+/* The "New to this?" chip (spec §29.3): small, inline, easy to dismiss. */
+.nudge {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-subtle-text);
+  font-size: var(--text-sm);
+}
+
+.nudge__text {
+  flex: 1 1 12rem;
+}
+
+/* Steps of an in-workspace tutorial on Learn: a ring, filled once done. */
+.workspace-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-steps > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.workspace-steps > li::before {
+  content: '';
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 1.5px solid var(--color-border-control);
+  border-radius: 50%;
+}
+
+.workspace-steps > li[data-done='true']::before {
+  border-color: var(--color-accent-solid);
+  background: var(--color-accent-solid);
+}

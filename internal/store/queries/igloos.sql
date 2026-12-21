@@ -40,9 +40,11 @@ SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY
 
 -- name: InsertIgloo :one
 -- A new igloo waits in the provision queue.
-INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id, project_id, restore_from)
+INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id, project_id, restore_from,
+                    practice, practice_tutorial)
 VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json, coalesce(sqlc.narg(repo_refs_json)::jsonb, '[]'),
-        sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'), sqlc.narg(billing_group_id), sqlc.narg(project_id), sqlc.narg(restore_from))
+        sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'), sqlc.narg(billing_group_id), sqlc.narg(project_id), sqlc.narg(restore_from),
+        sqlc.narg(practice_tutorial)::text IS NOT NULL, sqlc.narg(practice_tutorial))
 RETURNING id;
 
 -- name: ClearIglooMovedFrom :exec
@@ -158,7 +160,7 @@ SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent
        i.created_at, i.status_at, i.last_active_at, u.status AS owner_status, i.policy_versions_json,
        i.name, i.template_id, i.template_version, i.apps_json,
        (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at,
-       (i.network_cut_at IS NOT NULL)::boolean AS network_cut
+       (i.network_cut_at IS NOT NULL)::boolean AS network_cut, i.practice
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
@@ -249,9 +251,10 @@ SELECT pg_advisory_xact_lock(hashtextextended('igloos.create:' || @owner_id::tex
 -- How many igloos a person has (pull request igloos count separately), and
 -- how many of them are running, on their way to running, or waiting to.
 -- A quarantined igloo still counts, unless an admin excluded it (§15.2).
+-- Practice igloos never count (§29.3).
 SELECT count(*) FILTER (WHERE kind = 'normal' AND NOT COALESCE((quarantine_json->>'quota_excluded')::boolean, false)) AS total,
        count(*) FILTER (WHERE status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') OR wait_action IS NOT NULL) AS running
-FROM igloos WHERE owner_id = @owner_id;
+FROM igloos WHERE owner_id = @owner_id AND NOT practice;
 
 -- name: LatestTemplates :many
 -- The version new igloos get of each template (spec §12.7): the newest one
@@ -422,3 +425,24 @@ WHERE i.id = @id;
 
 -- name: SetIglooApps :exec
 UPDATE igloos SET apps_json = @apps_json WHERE id = @id;
+
+-- name: PracticePoolUse :one
+-- The cores and memory practice igloos hold now, other than self (spec
+-- §29.3), once the pool is locked for the rest of the transaction.
+WITH locked AS (SELECT pg_advisory_xact_lock(hashtextextended('igloos.practice_pool', 0)))
+SELECT coalesce(sum((settings_json->>'igloos.cores')::int), 0)::int AS cores,
+       coalesce(sum((settings_json->>'igloos.memory_mb')::int), 0)::int AS memory_mb
+FROM igloos, locked
+WHERE practice AND id IS DISTINCT FROM sqlc.narg(self)::uuid
+  AND (status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') OR wait_action IS NOT NULL);
+
+-- name: PracticeIglooOf :one
+-- A person's practice igloo, if they have one that is not being deleted.
+SELECT * FROM igloos WHERE owner_id = @owner_id AND practice AND status <> 'deleting' ORDER BY created_at DESC LIMIT 1;
+
+-- name: ExpiredPracticeIgloos :many
+-- Practice igloos made more than a day ago (spec §29.3).
+SELECT id FROM igloos WHERE practice AND created_at < now() - interval '24 hours' AND status <> 'deleting' ORDER BY created_at LIMIT 50;
+
+-- name: IglooIsPractice :one
+SELECT practice FROM igloos WHERE id = @id;

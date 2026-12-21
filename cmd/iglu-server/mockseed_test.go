@@ -83,10 +83,10 @@ func TestTheMockOrganisationIsSeededOnceAndGrantsWhatSection30Says(t *testing.T)
 	if err != nil || len(rules) != 3 || rules[1].Source != "slug:trades-uat" || rules[2].RequiresApproval != "owner" {
 		t.Errorf("Analysts' data rules = %+v, %v; want the research drive, trades UAT, and trades PROD on approval", rules, err)
 	}
-	// The data source catalogue of §30: eight sources, the PROD one restricted.
+	// The data source catalogue of §30: eight sources, the PROD one restricted, plus the demo database of §29.3.
 	sources, err := datasources.NewCatalog(pool, nil).List(ctx)
-	if err != nil || len(sources) != 8 {
-		t.Fatalf("data sources = %d, %v; want 8", len(sources), err)
+	if err != nil || len(sources) != 9 {
+		t.Fatalf("data sources = %d, %v; want 9", len(sources), err)
 	}
 	for _, s := range sources {
 		if s.Slug == "trades-prod" && (s.Classification != "restricted" || s.Discoverable || s.AuthModes[0] != "user_password") {

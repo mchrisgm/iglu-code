@@ -1,0 +1,19 @@
+id: share-dashboard
+version: 1
+title: Share a dashboard with your team
+summary: Host a notebook dashboard for your team to open.
+audience: [analyst]
+duration_min: 5
+prerequisites: [notebook-basics]
+practice: true
+requires: "hosting.enabled"
+steps:
+  - title: Build the dashboard
+    body: "Open `tutorials/05-share-a-dashboard.ipynb` and run it. It starts a small dashboard app."
+  - title: Host it
+    target: igloo-hosting-tab
+    where: the Hosting tab on the igloo's page
+  - title: Name it and pick your team
+    target: host-name
+    where: the Name box in the Host dialog
+    complete_when: { event: site.named, owner: me }

@@ -906,6 +906,318 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/tutorials:
+    get:
+      operationId: listTutorials
+      summary: The tutorials offered to the signed-in person, with their progress.
+      description: |
+        Built-in tutorials (spec §29.3) whose `requires` expression holds for
+        the person's effective entitlements, in id order, each with where the
+        person is in it. Any signed-in person may ask, for themselves.
+      tags: [learning]
+      responses:
+        "200":
+          description: The tutorials.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tutorials, workspace]
+                properties:
+                  tutorials:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TutorialSummary"
+                  workspace:
+                    type: array
+                    description: |
+                      The in-workspace tutorials (VS Code walkthroughs, ~/tutorials
+                      in JupyterLab and RStudio) for the workspace apps the person
+                      has, with the steps their igloos reported done.
+                    items:
+                      $ref: "#/components/schemas/WorkspaceTutorial"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/tutorials/{id}:
+    get:
+      operationId: getTutorial
+      summary: One tutorial as the signed-in person takes it.
+      description: |
+        Steps whose `when` expression does not hold for the person are left
+        out (spec §29.3); each step keeps its index in the full tutorial,
+        which progress refers to. Quiz answers are not sent.
+      tags: [learning]
+      parameters:
+        - $ref: "#/components/parameters/TutorialID"
+      responses:
+        "200":
+          description: The tutorial.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tutorial"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/tutorials/{id}/progress:
+    put:
+      operationId: saveTutorialProgress
+      summary: Record where the signed-in person is in a tutorial.
+      description: |
+        `step` is the index of the step the person is on. With `completed`,
+        the quiz answers given so far are marked: the score is the share of
+        quiz steps answered right, and the tutorial is passed at or above its
+        pass mark (default 80%). Quizzes can be retried; the last score is
+        kept, and a pass is never taken back by a later attempt.
+      tags: [learning]
+      parameters:
+        - $ref: "#/components/parameters/TutorialID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TutorialProgressUpdate"
+      responses:
+        "200":
+          description: The progress as recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TutorialProgress"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/practice-igloo:
+    post:
+      operationId: startPracticeIgloo
+      summary: Make, or find, the signed-in person's practice igloo.
+      description: |
+        For a tutorial with `practice: true` (spec §29.3): a small igloo from
+        the `learning.practice_template` template, in the practice pool
+        (`learning.practice_cores`, `learning.practice_memory_gb`), with
+        network mode `none`, the demo market-data source and nothing else.
+        It counts against no personal or team quota and is deleted 24 hours
+        after it is made. A person has at most one: when they already have
+        one it is returned with 200. Needs `learning.practice_igloos`.
+      tags: [learning]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tutorial_id]
+              additionalProperties: false
+              properties:
+                tutorial_id:
+                  type: string
+                  pattern: "^[a-z0-9][a-z0-9-]{0,59}$"
+      responses:
+        "200":
+          description: The practice igloo the person already has.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "202":
+          description: A practice igloo was queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/search:
+    get:
+      operationId: search
+      summary: Search everything the signed-in person may see.
+      description: |
+        The command palette and the search page (spec §29.2). Results are
+        grouped by type, each group with its total, and only objects the
+        caller may see are counted or returned: their own igloos, sites and
+        reserved names, the data sources they may use or ask for, people not
+        behind an information barrier from them, help, and for admins what
+        their permissions reach (settings, groups, policies, people, roles,
+        templates, data sources and change requests). Words match as
+        prefixes, and close spellings of a title match too. With no `q`,
+        `starting` lists the person's pinned and recent results instead.
+      tags: [search]
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+        - name: type
+          in: query
+          required: false
+          description: Only this type, for the search page's filter.
+          schema:
+            $ref: "#/components/schemas/SearchType"
+        - name: limit
+          in: query
+          required: false
+          description: Results of each type, 1 to 50 (default 5).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        "200":
+          description: What was found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResults"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/search/recent:
+    post:
+      operationId: useSearchResult
+      summary: Remember that the signed-in person chose a result.
+      description: Keeps the person's 20 latest choices, shown before they type.
+      tags: [search]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchRef"
+      responses:
+        "204":
+          description: Remembered.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/search/pins:
+    put:
+      operationId: pinSearchResult
+      summary: Pin a result to the top of the signed-in person's palette.
+      tags: [search]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchRef"
+      responses:
+        "204":
+          description: Pinned.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unpinSearchResult
+      summary: Take a pin away.
+      tags: [search]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchRef"
+      responses:
+        "204":
+          description: Not pinned now.
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/me/onboarding:
+    get:
+      operationId: getMyOnboarding
+      summary: The signed-in person's first-run onboarding.
+      description: |
+        The welcome flow's state with the organisation's message, the
+        getting-started checklist (spec §29.1) and the "What's new" notes of
+        releases newer than the last ones the person saw, filtered to what
+        they are entitled to. The first read makes the record, with "What's
+        new" already seen: a new person is not told what is new to others.
+        Checklist steps are ticked from the person's own successful actions
+        and stay ticked; the hosting and data steps appear only when the
+        person is entitled to them.
+      tags: [learning]
+      responses:
+        "200":
+          description: The person's onboarding.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Onboarding"
+        "401":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: saveMyOnboarding
+      summary: Answer the welcome, dismiss the checklist or mark "What's new" seen.
+      description: |
+        `welcome: skipped` is refused while `onboarding.tour_mandatory` is
+        on and the person has not finished the welcome. `whats_new_seen`
+        marks every current note seen.
+      tags: [learning]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OnboardingUpdate"
+      responses:
+        "200":
+          description: The onboarding as recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Onboarding"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/help:
+    get:
+      operationId: getHelp
+      summary: The user guide, as the help panel shows it.
+      description: |
+        Every section of the embedded `docs/user-guide.md`, with `section`
+        naming the one about
+        `route` when one does, plus the firm's support link and help links
+        (settings General → Onboarding). Any signed-in person may read it.
+      tags: [learning]
+      parameters:
+        - name: route
+          in: query
+          required: false
+          description: The page's path, such as `/igloos/9f3c…`.
+          schema:
+            type: string
+            maxLength: 500
+      responses:
+        "200":
+          description: The guide.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Help"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/capacity/estimate:
     get:
       operationId: getCapacityEstimate
@@ -3306,6 +3618,39 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /internal/tutorial-events:
+    post:
+      operationId: reportTutorialEvent
+      summary: An igloo's agent reports a step of an in-workspace tutorial.
+      description: |
+        Served only on the internal listener (spec §29.3: in-workspace
+        progress is reported by the agent so the learning centre shows it
+        too). The agent sends its token as a bearer token, from its igloo's
+        address, for the VS Code walkthroughs and the tutorials in
+        ~/tutorials; anything else is a bare 403. The step must be one of
+        Iglu's walkthroughs (400 otherwise). It is audited as the owner's
+        `tutorial.workspace_step` (target `walkthrough/step`), which Learn
+        shows and which completes a tutorial step waiting on that event. The
+        listener's limit of 60 a minute per igloo applies.
+      tags: [internal]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [walkthrough, step]
+              properties:
+                walkthrough: {type: string, maxLength: 60}
+                step: {type: string, maxLength: 60}
+      responses:
+        "204":
+          description: Recorded.
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /internal/runtimes/{sha256}:
     get:
       operationId: getRuntimeArtifact
@@ -3420,6 +3765,282 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /api/admin/learning/report:
+    get:
+      operationId: getLearningReport
+      summary: Tutorial completion by group.
+      description: |
+        Admin → Learning → Completion (spec §29.3): by group and tutorial,
+        how many members have passed, are part way through or are overdue,
+        and their average quiz score. Rows cover the tutorials someone in the
+        group has started or must take. Needs `learning.report` (scopeable:
+        a scope to groups or cost centres covers their people), or owning a
+        group, which covers that group (403 `forbidden`). `format=csv` returns
+        the same rows as a file to save.
+      tags: [learning]
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema: {type: string, enum: [json, csv]}
+      responses:
+        "200":
+          description: The rows, by group then tutorial.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows]
+                properties:
+                  rows:
+                    type: array
+                    items: {$ref: "#/components/schemas/LearningReportRow"}
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/tutorial-images:
+    post:
+      operationId: uploadTutorialImage
+      summary: Upload a picture for a tutorial step.
+      description: |
+        Admin → Learning (spec §29.3: "images (uploaded, max 2 MB each)").
+        Needs `learning.manage`. The body is the file's bytes, sent as
+        `application/octet-stream`; its type is read from the bytes, and only
+        PNG, JPEG, GIF and WebP are kept (an SVG can carry script). The image
+        is named by the SHA-256 of its bytes, so uploading it again gives the
+        same id. A step names it in `image`; publishing the tutorial is what
+        is governed. Audited as `tutorial.image_upload`.
+      tags: [learning]
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: The stored image.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, content_type, bytes]
+                properties:
+                  id:
+                    type: string
+                    description: The SHA-256 of the image, in hex.
+                  content_type: {type: string}
+                  bytes: {type: integer}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/tutorial-images/{image}:
+    get:
+      operationId: getTutorialImage
+      summary: A tutorial step's picture.
+      description: |
+        Any signed-in person, since tutorials show them (spec §29.3). Served
+        with the type read when it was uploaded, `nosniff`, and a policy that
+        lets it run nothing.
+      tags: [learning]
+      parameters:
+        - name: image
+          in: path
+          required: true
+          schema: {type: string, maxLength: 64}
+      responses:
+        "200":
+          description: The image.
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/tutorials:
+    get:
+      operationId: listAdminTutorials
+      summary: The tutorial library, built-in and custom.
+      description: |
+        Admin → Learning (spec §29.3 authoring): every tutorial, built-in or
+        written in Iglu, with the events a step can wait for. Needs
+        `learning.manage`.
+      tags: [learning]
+      responses:
+        "200":
+          description: The tutorials by id.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tutorials, events, audiences]
+                properties:
+                  tutorials:
+                    type: array
+                    items: {$ref: "#/components/schemas/AdminTutorialSummary"}
+                  events:
+                    type: array
+                    description: The events a step can complete on.
+                    items: {type: string}
+                  audiences:
+                    type: array
+                    items: {type: string}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createTutorial
+      summary: Publish a new custom tutorial.
+      description: |
+        Needs `learning.manage` and a recent sign-in. With
+        `learning.publish_needs_approval` on, the tutorial waits for a second
+        approver (202). 422 `invalid` says what is wrong; 409 `id_taken` when
+        a built-in or another tutorial has the id.
+      tags: [learning]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [document]
+              properties:
+                document: {$ref: "#/components/schemas/TutorialDocument"}
+      responses:
+        "201":
+          description: The tutorial.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AdminTutorial"}
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/tutorials/{tutorial}:
+    get:
+      operationId: getAdminTutorial
+      summary: One tutorial as its author edits it, quiz answers included.
+      description: Needs `learning.manage`. Built-in tutorials are read here to be duplicated.
+      tags: [learning]
+      parameters:
+        - name: tutorial
+          in: path
+          required: true
+          schema: {type: string, maxLength: 60}
+      responses:
+        "200":
+          description: The tutorial.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AdminTutorial"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeTutorial
+      summary: Publish a new version of a custom tutorial.
+      description: |
+        Needs `learning.manage` and a recent sign-in; four-eyes as for
+        create. Raise `document.version` for a change that should make
+        required training due again. 409 `builtin` for a built-in (duplicate
+        it instead), `stale` when someone saved it since `revision`.
+      tags: [learning]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: tutorial
+          in: path
+          required: true
+          schema: {type: string, maxLength: 60}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [document, revision]
+              properties:
+                document: {$ref: "#/components/schemas/TutorialDocument"}
+                revision:
+                  type: integer
+                  description: The tutorial's revision when it was read.
+      responses:
+        "200":
+          description: The tutorial after the change.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AdminTutorial"}
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteTutorial
+      summary: Delete a custom tutorial.
+      description: |
+        Needs `learning.manage` and a recent sign-in. 409 `builtin` for a
+        built-in; `in_use` while a policy requires it or another tutorial
+        lists it as a prerequisite. People's progress in it is kept.
+      tags: [learning]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: tutorial
+          in: path
+          required: true
+          schema: {type: string, maxLength: 60}
+      responses:
+        "204":
+          description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/live:
     get:
       operationId: getLiveSocket
@@ -3431,9 +4052,12 @@ paths:
         then `delta` messages with only the changed fields every 2 seconds
         (every 15 seconds while the tab is hidden), `event` messages as
         igloos change status, `error` when Proxmox cannot be read, and a
-        `heartbeat` after 30 quiet seconds. The client sends
+        `heartbeat` after 30 quiet seconds. With the `activity` topic it also
+        sends `{"type":"activity","data":{"event","target_type","target_id"}}`
+        for the person's own actions that complete tutorial steps (spec
+        §29.3), such as `igloo.saved`. The client sends
         `{"type":"subscribe","topics":[...]}` (topics `igloos`, `host`,
-        `events`; alerts and logs arrive with their features) and
+        `events`, `activity`; alerts and logs arrive with their features) and
         `{"type":"visibility","hidden":true|false}`. At most 10 consoles per
         person and 100 in all. The server rechecks the session and the
         permission every minute and closes with 1008 when either is gone.
@@ -4107,6 +4731,109 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ConfigBackups"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/setup:
+    get:
+      operationId: getSetup
+      summary: The first-run setup wizard's steps.
+      description: |
+        Spec §29.3: eight steps for a fresh install, resumable, each skippable
+        but flagged until done. Iglu marks a step done itself where it can see
+        it (a sign-in with every provider, a configuration in place, enough
+        admins and approvers, a current template, a passing web-zone test);
+        network verification, storage encryption and the security review need
+        a person to confirm them. Needs `settings.manage`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The steps.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SetupState"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/setup/steps/{step}:
+    put:
+      operationId: setSetupStep
+      summary: Confirm, skip or reopen a setup step.
+      description: |
+        `done` is only for the steps Iglu cannot check itself; `skipped`
+        leaves a step flagged; `todo` clears what was recorded. Needs
+        `settings.manage`. Audited as `setup.step`.
+      tags: [admin]
+      parameters:
+        - name: step
+          in: path
+          required: true
+          schema: {type: string, maxLength: 40}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [state]
+              properties:
+                state:
+                  type: string
+                  enum: [done, skipped, todo]
+      responses:
+        "200":
+          description: The steps now.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SetupState"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/setup/web-zone-test:
+    post:
+      operationId: testWebZone
+      summary: Test the web zone's DNS and TLS.
+      description: |
+        Looks up a made-up name under `hosting.web_zone` (the wildcard record
+        must answer it) and opens TLS to it on port 443, checking the
+        certificate against the trusted roots and the name (spec §24.4). The
+        result is kept on the step. Needs `settings.manage`. Audited as
+        `setup.web_zone_test`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The steps now, the web zone step carrying the result.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SetupState"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/setup/starter-set:
+    post:
+      operationId: validateStarterSet
+      summary: Check the starter set as a configuration import.
+      description: |
+        Builds the starter set ("Developers" and "Analysts" groups owned by
+        the caller, each with a starter grant policy; Everyone keeps no
+        access) as a bundle signed with Iglu's own key and validates it like
+        an upload, so `POST /api/admin/import` applies it with the import's
+        diff, step-up and change approval. Needs `config.import`.
+      tags: [admin]
+      responses:
+        "200":
+          description: What the dry run found.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ImportValidation"}
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -10075,12 +10802,20 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [sources]
+                required: [sources, tutorials]
                 properties:
                   sources:
                     type: array
                     items:
                       $ref: "#/components/schemas/MyDataSource"
+                  tutorials:
+                    type: array
+                    description: |
+                      The tutorials the sources' `require_tutorials`
+                      conditions name, with whether the person's pass counts
+                      now, so a locked option can say what unlocks it (spec §29.3).
+                    items:
+                      $ref: "#/components/schemas/GateTutorial"
         "401":
           $ref: "#/components/responses/Error"
   /api/data-access-requests:
@@ -13477,6 +14212,14 @@ components:
         The server-side session (spec §4). Requests that change something must
         also carry an `Origin` header naming this server, and JSON bodies.
   parameters:
+    TutorialID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+        maxLength: 60
     PendingID:
       name: pending
       in: path
@@ -13698,6 +14441,383 @@ components:
               change_request:
                 $ref: "#/components/schemas/ChangeRequest"
   schemas:
+    TutorialSummary:
+      type: object
+      required: [id, version, title, audience, duration_min, prerequisites, practice, steps, quizzes]
+      properties:
+        id: {type: string}
+        version: {type: integer}
+        title: {type: string}
+        summary: {type: string}
+        audience:
+          type: array
+          items:
+            type: string
+            enum: [everyone, developer, analyst, group_owner, approver, admin, compliance, privacy_officer]
+        duration_min: {type: integer}
+        prerequisites:
+          type: array
+          items: {type: string}
+        practice:
+          type: boolean
+          description: Whether the tutorial can run against a practice igloo.
+        steps:
+          type: integer
+          description: How many steps apply to the person.
+        quizzes:
+          type: integer
+          description: How many of those steps are quiz questions.
+        progress:
+          $ref: "#/components/schemas/TutorialProgress"
+    Tutorial:
+      allOf:
+        - $ref: "#/components/schemas/TutorialSummary"
+        - type: object
+          required: [pass_mark, step_list]
+          properties:
+            pass_mark:
+              type: integer
+              description: Percent of quiz answers needed to pass.
+            step_list:
+              type: array
+              items:
+                $ref: "#/components/schemas/TutorialStep"
+    TutorialStep:
+      type: object
+      required: [index, title]
+      properties:
+        index:
+          type: integer
+          description: The step's index in the full tutorial.
+        title: {type: string}
+        body:
+          type: string
+          description: Markdown, with {{...}} variables still to fill.
+        target:
+          type: string
+          description: The data-tour id of the element to spotlight.
+        where:
+          type: string
+          description: The target named in words.
+        route: {type: string}
+        image:
+          type: string
+          description: An image's id; GET /api/tutorial-images/{image}.
+        image_alt:
+          type: string
+          description: What the image shows, in words.
+        complete_when:
+          type: object
+          description: The event that completes the step and the values it must carry; absent means the step completes on Next.
+          additionalProperties: {type: string}
+        quiz:
+          type: object
+          required: [question, options]
+          properties:
+            question: {type: string}
+            options:
+              type: array
+              items: {type: string}
+    TutorialProgress:
+      type: object
+      required: [version, status, step, answers, started_at, updated_at]
+      properties:
+        version: {type: integer}
+        status:
+          type: string
+          enum: [in_progress, completed]
+        step: {type: integer}
+        answers:
+          type: object
+          description: Quiz answers by step index.
+          additionalProperties: {type: integer}
+        score:
+          type: integer
+          description: The last quiz score, in percent.
+        passed_version:
+          type: integer
+          description: The version last passed.
+        passed_at: {type: string, format: date-time}
+        started_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        completed_at: {type: string, format: date-time}
+    Onboarding:
+      type: object
+      required: [welcome, tour_mandatory, steps, checklist_dismissed, whats_new, persona, group_welcomes, welcome_note, path, required, nudges, nudges_off, nudges_dismissed]
+      properties:
+        welcome:
+          type: string
+          enum: [pending, done, skipped]
+          description: Whether the person has been through the welcome flow.
+        welcome_message:
+          type: string
+          description: The organisation's welcome message, plain text.
+        tour_mandatory:
+          type: boolean
+          description: The welcome cannot be skipped (`onboarding.tour_mandatory`, or any of the person's groups asks for the tour).
+        persona:
+          type: string
+          enum: ["", developer, analyst, other]
+          description: The person's persona (spec §4.2); empty asks them in the welcome.
+        group_welcomes:
+          type: array
+          description: Their groups' welcome messages, plain text.
+          items:
+            $ref: "#/components/schemas/FirstDayWelcome"
+        welcome_note:
+          type: string
+          description: The personal note on the invitation they claimed.
+        path:
+          type: array
+          description: |
+            The first-day path (spec §4.2, §29.3): required tutorials, then
+            their groups' pinned ones, then those for what they can use, not
+            yet passed. The Learn page and Dashboard recommend from it.
+          items:
+            $ref: "#/components/schemas/PathTutorial"
+        nudges:
+          type: boolean
+          description: Whether to show "New to this?" chips (spec §29.3) - the `learning.nudges` policy allows them and the person has not switched them off.
+        nudges_off:
+          type: boolean
+          description: The person switched nudges off on Profile.
+        nudges_dismissed:
+          type: array
+          description: Features whose nudge the person dismissed.
+          items:
+            type: string
+        required:
+          type: array
+          description: The tutorials the person's policies require (`learning.required_tutorials`), with where they are in each (spec §29.3).
+          items:
+            $ref: "#/components/schemas/RequiredTraining"
+        steps:
+          type: array
+          description: The getting-started checklist in order, for this person.
+          items:
+            $ref: "#/components/schemas/OnboardingStep"
+        checklist_dismissed:
+          type: boolean
+        whats_new:
+          type: array
+          description: Notes of releases newer than the person last saw, newest first.
+          items:
+            $ref: "#/components/schemas/ReleaseNote"
+    GateTutorial:
+      type: object
+      required: [id, title, passed]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+          description: The tutorial's title, or its id when it is not in the library.
+        passed:
+          type: boolean
+    RequiredTraining:
+      type: object
+      required: [id, title, duration_min, status, due_at]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        duration_min:
+          type: integer
+        status:
+          type: string
+          enum: [passed, due, overdue]
+        due_at:
+          type: string
+          format: date-time
+          description: When it is or was due; for a pass, when it was passed.
+        retake_at:
+          type: string
+          format: date-time
+          description: When a pass lapses under `learning.recert_days`.
+    PathTutorial:
+      type: object
+      required: [id, title, duration_min, reason]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        duration_min:
+          type: integer
+        reason:
+          type: string
+          description: Why it is on the path, such as "Required by policy" or "Pinned by Analysts".
+    OnboardingStep:
+      type: object
+      required: [id, done]
+      properties:
+        id:
+          type: string
+          enum: [create, open, finish, site, data]
+        done:
+          type: boolean
+        done_at:
+          type: string
+          format: date-time
+    ReleaseNote:
+      type: object
+      required: [version, id, title, body]
+      properties:
+        tutorial:
+          type: string
+          description: A tutorial about the feature, when the person is offered it (spec §29.3 New features).
+        version:
+          type: string
+        id:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+          description: Markdown (bold and code only).
+    OnboardingUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        welcome:
+          type: string
+          enum: [done, skipped, pending]
+          description: "`pending` restarts the welcome from the help menu."
+        persona:
+          type: string
+          enum: [developer, analyst, other]
+          description: The answer to the welcome's persona question.
+        nudges_off:
+          type: boolean
+          description: Switches "New to this?" chips off (true) or on again.
+        dismiss_nudge:
+          type: string
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          maxLength: 40
+          description: A feature whose nudge not to show again.
+        checklist_dismissed:
+          type: boolean
+        whats_new_seen:
+          type: boolean
+    Help:
+      type: object
+      required: [sections, help_links]
+      properties:
+        section:
+          type: string
+          description: The id of the section about the requested route.
+        sections:
+          type: array
+          items:
+            $ref: "#/components/schemas/HelpSection"
+        support_url:
+          type: string
+        help_links:
+          type: array
+          items:
+            type: object
+            required: [label, url]
+            properties:
+              label:
+                type: string
+              url:
+                type: string
+    HelpSection:
+      type: object
+      required: [id, title, body]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+          description: |
+            Markdown: paragraphs, `- ` lists, **bold** and `code`. Shown as
+            text, never as HTML.
+    SearchType:
+      type: string
+      enum: [igloo, project, repo, site, site_name, data_source, person, help, setting, setting_category, group, policy, role, template, change_request]
+    SearchRef:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          $ref: "#/components/schemas/SearchType"
+        id:
+          type: string
+          maxLength: 200
+    SearchResult:
+      type: object
+      required: [type, id, title, subtitle, pinned]
+      properties:
+        type:
+          $ref: "#/components/schemas/SearchType"
+        id:
+          type: string
+        title:
+          type: string
+        subtitle:
+          type: string
+        link:
+          type: string
+          description: The page the result opens, when it has one.
+        pinned:
+          type: boolean
+        status:
+          type: string
+          description: An igloo's status, for its Start, Open and Finish actions.
+        address:
+          type: string
+          description: A site's address, for Open site.
+    SearchGroup:
+      type: object
+      required: [type, total, results]
+      properties:
+        type:
+          $ref: "#/components/schemas/SearchType"
+        total:
+          type: integer
+          description: How many of this type matched, beyond those returned.
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchResult"
+    SearchResults:
+      type: object
+      required: [groups, starting]
+      properties:
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchGroup"
+        starting:
+          type: array
+          description: Pinned, then recent results, when nothing was typed.
+          items:
+            $ref: "#/components/schemas/SearchResult"
+    TutorialProgressUpdate:
+      type: object
+      required: [step]
+      properties:
+        step:
+          type: integer
+          minimum: 0
+          maximum: 49
+        answers:
+          type: object
+          description: Quiz answers by step index, added to those given before.
+          additionalProperties:
+            type: integer
+            minimum: 0
+            maximum: 20
+        completed:
+          type: boolean
+        restart:
+          type: boolean
+          description: Start again from the first step, clearing the answers.
     AccessReviewDraft:
       type: object
       required: [name, reviewer_rule, cadence, start_at, due_at, auto_action_on_no_response]
@@ -13845,6 +14965,197 @@ components:
         apply_error:
           type: string
           description: Why a removal could not take effect.
+        training:
+          $ref: "#/components/schemas/TrainingSummary"
+    TrainingSummary:
+      type: object
+      description: |
+        The person's required training (spec §29.3), shown beside them in
+        access reviews (§13.3). Left out when their policies require none.
+      required: [required, passed, overdue]
+      properties:
+        required: {type: integer, description: Tutorials their policies require.}
+        passed: {type: integer, description: Of those, passes that still count.}
+        overdue: {type: integer}
+    AdminTutorialSummary:
+      type: object
+      required: [id, title, version, audience, duration_min, builtin]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        version: {type: integer}
+        audience:
+          type: array
+          items: {type: string}
+        duration_min: {type: integer}
+        builtin: {type: boolean}
+        updated_at:
+          type: string
+          format: date-time
+          description: When a custom tutorial was last published.
+    AdminTutorial:
+      type: object
+      required: [id, document, builtin]
+      properties:
+        id: {type: string}
+        document: {$ref: "#/components/schemas/TutorialDocument"}
+        builtin: {type: boolean}
+        revision:
+          type: integer
+          description: A custom tutorial's save count, to send back with a change.
+        updated_at: {type: string, format: date-time}
+    TutorialDocument:
+      type: object
+      description: |
+        A tutorial in the built-in YAML format (spec §29.3), as JSON. CEL in
+        `requires` and a step's `when` is checked on save.
+      required: [id, version, title, audience, duration_min, steps]
+      additionalProperties: false
+      properties:
+        id: {type: string, maxLength: 60, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}
+        version:
+          type: integer
+          minimum: 1
+          description: The major version; raising it makes required training due again.
+        title: {type: string, maxLength: 120}
+        summary: {type: string, maxLength: 500}
+        audience:
+          type: array
+          items: {type: string}
+        duration_min: {type: integer, minimum: 1, maximum: 120}
+        prerequisites:
+          type: array
+          items: {type: string}
+        practice: {type: boolean}
+        requires: {type: string, maxLength: 2000}
+        pass_mark: {type: integer, minimum: 0, maximum: 100}
+        steps:
+          type: array
+          maxItems: 50
+          items: {$ref: "#/components/schemas/TutorialDocumentStep"}
+    TutorialDocumentStep:
+      type: object
+      required: [title]
+      additionalProperties: false
+      properties:
+        title: {type: string, maxLength: 200}
+        body: {type: string, maxLength: 10000}
+        target:
+          type: string
+          maxLength: 80
+          description: The data-tour id of the element to point at.
+        where:
+          type: string
+          maxLength: 200
+          description: The target named in words; needed with a target.
+        route: {type: string, maxLength: 200}
+        when: {type: string, maxLength: 2000}
+        complete_when:
+          type: object
+          description: '`event` names one of the events; other keys are values the event must carry.'
+          additionalProperties: {type: string}
+        quiz:
+          type: object
+          required: [question, options, answer]
+          additionalProperties: false
+          properties:
+            question: {type: string, maxLength: 500}
+            options:
+              type: array
+              maxItems: 8
+              items: {type: string, maxLength: 300}
+            answer:
+              type: integer
+              description: The index of the right option.
+        image:
+          type: string
+          maxLength: 64
+          description: An uploaded image's id, shown with the step.
+        image_alt:
+          type: string
+          maxLength: 300
+          description: What the image shows, in words; needed with an image.
+    WorkspaceTutorial:
+      type: object
+      required: [id, title, app, steps]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        app:
+          type: string
+          description: The workspace app it runs in.
+        steps:
+          type: array
+          items:
+            type: object
+            required: [id, title, done]
+            properties:
+              id: {type: string}
+              title: {type: string}
+              done: {type: boolean}
+    SetupState:
+      type: object
+      required: [steps, done, total, finished, started]
+      properties:
+        steps:
+          type: array
+          items: {$ref: "#/components/schemas/SetupWizardStep"}
+        done: {type: integer}
+        total: {type: integer}
+        finished:
+          type: boolean
+          description: Every step is done; the Admin card goes away.
+        started:
+          type: boolean
+          description: Someone has recorded something; false on a fresh install.
+    SetupWizardStep:
+      type: object
+      required: [id, title, state, automatic, detail]
+      properties:
+        id:
+          type: string
+          enum: [identity, proxmox, storage, web_zone, configuration, admins, template, security]
+        title: {type: string}
+        state:
+          type: string
+          enum: [done, skipped, todo]
+        automatic:
+          type: boolean
+          description: Iglu marks it done itself; a person cannot.
+        detail:
+          type: string
+          description: What Iglu sees now, in words.
+        href:
+          type: string
+          description: The page where the step is done.
+        test:
+          type: object
+          required: [ok, message, at]
+          properties:
+            ok: {type: boolean}
+            message: {type: string}
+            at: {type: string, format: date-time}
+    LearningReportRow:
+      type: object
+      required: [group_id, group_name, members, tutorial_id, tutorial_title, completed, in_progress, overdue]
+      properties:
+        group_id: {type: string, format: uuid}
+        group_name: {type: string}
+        members:
+          type: integer
+          description: The group's members the caller's reach covers, with those of nested groups.
+        tutorial_id: {type: string}
+        tutorial_title: {type: string}
+        completed:
+          type: integer
+          description: Members with a pass that still counts (current version, within learning.recert_days).
+        in_progress: {type: integer}
+        overdue:
+          type: integer
+          description: Members for whom the tutorial is required and overdue.
+        average_score:
+          type: integer
+          description: The average of members' last quiz scores, in percent; left out when nobody has one.
     IglooTimeline:
       type: object
       additionalProperties: false
@@ -15502,6 +16813,18 @@ components:
       type: object
       required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions, apps]
       properties:
+        practice:
+          description: |
+            Only on a practice igloo (spec §29.3): the tutorial it was made
+            for and when it is deleted. Shown as a "Practice" label.
+          type: object
+          required: [tutorial_id, deletes_at]
+          properties:
+            tutorial_id:
+              type: string
+            deletes_at:
+              type: string
+              format: date-time
         project_id:
           type: string
           format: uuid
@@ -15846,7 +17169,7 @@ components:
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, repo_locations, repo_templates, ai_providers, templates, access_reviews, pending_users, igloos]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, repo_locations, repo_templates, ai_providers, templates, access_reviews, pending_users, igloos, tutorials]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.

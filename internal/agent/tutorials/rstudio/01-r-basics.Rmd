@@ -1,0 +1,21 @@
+---
+title: "R basics"
+output: html_document
+---
+
+An R Markdown file mixes text and R code. Click **Knit** to run every chunk and see the
+results, or run one chunk with the green arrow at its top right.
+
+*This file is read-only and is written again each time the igloo starts. To change it, use **File → Save As…** and save a copy in `work`.*
+
+```{r}
+prices <- c(101.5, 102.25, 99.75)
+mean(prices)
+```
+
+Your own files belong in `work`, which is kept when the igloo stops. Commit them from the
+**Git** tab to keep a version.
+
+```{r done}
+igluaddin::tutorial_done("basics")
+```

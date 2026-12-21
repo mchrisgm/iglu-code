@@ -22,6 +22,8 @@ import { Reviews } from './pages/Reviews'
 import { AccessReviewPage, AccessReviews } from './pages/AccessReviews'
 import { BarrierPage, Barriers } from './pages/Barriers'
 import { Profile } from './pages/Profile'
+import { Learn } from './pages/Learn'
+import { SearchPage } from './pages/SearchPage'
 import { MyData } from './pages/MyData'
 import { AdminPrivacy } from './pages/AdminPrivacy'
 import { RoleEditorPage } from './pages/RoleEditor'
@@ -31,9 +33,13 @@ import { ChangeRequestPage, ChangeRequests } from './pages/ChangeRequests'
 import { HistoryPage } from './pages/History'
 import { DataSourcePage, DataSources } from './pages/DataSources'
 import { DataAccessReport } from './pages/DataAccessReport'
+import { LearningReport } from './pages/LearningReport'
+import { TutorialEditor } from './pages/TutorialEditor'
+import { TutorialLibrary } from './pages/TutorialLibrary'
 import { EgressSetPage, EgressSets } from './pages/EgressSets'
 import { CABundlePage, CABundles } from './pages/CABundles'
 import { SecretPage, Secrets } from './pages/Secrets'
+import { SetupWizard } from './pages/SetupWizard'
 import { StatusAdmin } from './pages/StatusAdmin'
 import { Operations } from './pages/Operations'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
@@ -83,6 +89,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="projects/new" element={<NewProject />} />
           <Route path="projects/:id" element={<ProjectPage />} />
           <Route path="profile" element={<Profile />} />
+          <Route path="learn" element={<Learn />} />
+          <Route path="search" element={<SearchPage />} />
           <Route path="my-data" element={<MyData />} />
           <Route path="admin/privacy" element={<AdminPrivacy />} />
           <Route path="requests" element={<Decide />} />
@@ -120,6 +128,11 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/changes/:id" element={<ChangeRequestPage />} />
           <Route path="admin/data-sources" element={<DataSources />} />
           <Route path="admin/data-sources/report" element={<DataAccessReport />} />
+          <Route path="admin/learning" element={<LearningReport />} />
+          <Route path="admin/learning/tutorials" element={<TutorialLibrary />} />
+          <Route path="admin/learning/tutorials/new" element={<TutorialEditor />} />
+          <Route path="admin/learning/tutorials/:id" element={<TutorialEditor />} />
+          <Route path="admin/learning/tutorials/:id/history" element={<HistoryPage kind="tutorial" />} />
           <Route path="admin/data-sources/:slug" element={<DataSourcePage />} />
           <Route path="admin/data-sources/:slug/history" element={<HistoryPage kind="data_source" />} />
           <Route path="admin/egress-sets" element={<EgressSets />} />
@@ -170,6 +183,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/capacity" element={<Capacity />} />
           <Route path="admin/cluster" element={<Cluster />} />
           <Route path="admin/hosting" element={<AdminHosting />} />
+          <Route path="admin/setup" element={<SetupWizard />} />
           <Route path="admin/settings" element={<Settings />} />
           <Route path="admin/settings/:category" element={<Settings />} />
           <Route path="admin/settings/history/:key" element={<HistoryPage kind="setting" />} />

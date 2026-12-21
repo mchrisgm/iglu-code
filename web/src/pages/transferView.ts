@@ -23,6 +23,7 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'access_reviews', label: 'Access review definitions' },
   { id: 'pending_users', label: 'Invitations' },
   { id: 'igloos', label: 'Igloo configurations and presets' },
+  { id: 'tutorials', label: 'Custom tutorials and their images' },
 ]
 
 /** What the export form holds. */

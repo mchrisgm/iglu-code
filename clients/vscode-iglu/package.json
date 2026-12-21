@@ -196,7 +196,7 @@
       {
         "id": "iglu.start",
         "title": "Get started in your igloo",
-        "description": "The terminal and files, saving your work with git, and getting help.",
+        "description": "The terminal and files, saving your work with git, querying data, starting a site, and getting help.",
         "steps": [
           {
             "id": "terminal",
@@ -204,7 +204,10 @@
             "description": "Your work lives in /home/dev/work and is kept when the igloo stops.\n[Open a terminal](command:workbench.action.terminal.new)",
             "media": {
               "markdown": "walkthroughs/terminal.md"
-            }
+            },
+            "completionEvents": [
+              "onContext:iglu.tutorial.terminal"
+            ]
           },
           {
             "id": "git",
@@ -212,7 +215,32 @@
             "description": "Iglu signs you in to your repositories, so git never asks for a password.\n[Open Source Control](command:workbench.view.scm)",
             "media": {
               "markdown": "walkthroughs/git.md"
-            }
+            },
+            "completionEvents": [
+              "onContext:iglu.tutorial.git"
+            ]
+          },
+          {
+            "id": "data",
+            "title": "Query a data source with iglu-data",
+            "description": "Data sources attached to the igloo connect without a password. Insert a snippet and run it.\n[Insert a data snippet](command:iglu.insertSnippet)",
+            "media": {
+              "markdown": "walkthroughs/data.md"
+            },
+            "completionEvents": [
+              "onContext:iglu.tutorial.data"
+            ]
+          },
+          {
+            "id": "site",
+            "title": "Start a site and name it",
+            "description": "Run a web app in the igloo, then give it a name in Iglu so colleagues can open it.\n[Open the igloo in Iglu](command:iglu.openIgloo)",
+            "media": {
+              "markdown": "walkthroughs/site.md"
+            },
+            "completionEvents": [
+              "onContext:iglu.tutorial.site"
+            ]
           },
           {
             "id": "help",
@@ -220,7 +248,10 @@
             "description": "The Iglu view has your igloo's status and links back to Iglu.\n[Show the Iglu view](command:workbench.view.extension.iglu)",
             "media": {
               "markdown": "walkthroughs/help.md"
-            }
+            },
+            "completionEvents": [
+              "onContext:iglu.tutorial.help"
+            ]
           }
         ]
       }

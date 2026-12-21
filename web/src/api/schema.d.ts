@@ -609,6 +609,222 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tutorials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tutorials offered to the signed-in person, with their progress.
+         * @description Built-in tutorials (spec §29.3) whose `requires` expression holds for
+         *     the person's effective entitlements, in id order, each with where the
+         *     person is in it. Any signed-in person may ask, for themselves.
+         */
+        get: operations["listTutorials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tutorials/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One tutorial as the signed-in person takes it.
+         * @description Steps whose `when` expression does not hold for the person are left
+         *     out (spec §29.3); each step keeps its index in the full tutorial,
+         *     which progress refers to. Quiz answers are not sent.
+         */
+        get: operations["getTutorial"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tutorials/{id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Record where the signed-in person is in a tutorial.
+         * @description `step` is the index of the step the person is on. With `completed`,
+         *     the quiz answers given so far are marked: the score is the share of
+         *     quiz steps answered right, and the tutorial is passed at or above its
+         *     pass mark (default 80%). Quizzes can be retried; the last score is
+         *     kept, and a pass is never taken back by a later attempt.
+         */
+        put: operations["saveTutorialProgress"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/practice-igloo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make, or find, the signed-in person's practice igloo.
+         * @description For a tutorial with `practice: true` (spec §29.3): a small igloo from
+         *     the `learning.practice_template` template, in the practice pool
+         *     (`learning.practice_cores`, `learning.practice_memory_gb`), with
+         *     network mode `none`, the demo market-data source and nothing else.
+         *     It counts against no personal or team quota and is deleted 24 hours
+         *     after it is made. A person has at most one: when they already have
+         *     one it is returned with 200. Needs `learning.practice_igloos`.
+         */
+        post: operations["startPracticeIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search everything the signed-in person may see.
+         * @description The command palette and the search page (spec §29.2). Results are
+         *     grouped by type, each group with its total, and only objects the
+         *     caller may see are counted or returned: their own igloos, sites and
+         *     reserved names, the data sources they may use or ask for, people not
+         *     behind an information barrier from them, help, and for admins what
+         *     their permissions reach (settings, groups, policies, people, roles,
+         *     templates, data sources and change requests). Words match as
+         *     prefixes, and close spellings of a title match too. With no `q`,
+         *     `starting` lists the person's pinned and recent results instead.
+         */
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remember that the signed-in person chose a result.
+         * @description Keeps the person's 20 latest choices, shown before they type.
+         */
+        post: operations["useSearchResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search/pins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Pin a result to the top of the signed-in person's palette. */
+        put: operations["pinSearchResult"];
+        post?: never;
+        /** Take a pin away. */
+        delete: operations["unpinSearchResult"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in person's first-run onboarding.
+         * @description The welcome flow's state with the organisation's message, the
+         *     getting-started checklist (spec §29.1) and the "What's new" notes of
+         *     releases newer than the last ones the person saw, filtered to what
+         *     they are entitled to. The first read makes the record, with "What's
+         *     new" already seen: a new person is not told what is new to others.
+         *     Checklist steps are ticked from the person's own successful actions
+         *     and stay ticked; the hosting and data steps appear only when the
+         *     person is entitled to them.
+         */
+        get: operations["getMyOnboarding"];
+        /**
+         * Answer the welcome, dismiss the checklist or mark "What's new" seen.
+         * @description `welcome: skipped` is refused while `onboarding.tour_mandatory` is
+         *     on and the person has not finished the welcome. `whats_new_seen`
+         *     marks every current note seen.
+         */
+        put: operations["saveMyOnboarding"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/help": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The user guide, as the help panel shows it.
+         * @description Every section of the embedded `docs/user-guide.md`, with `section`
+         *     naming the one about
+         *     `route` when one does, plus the firm's support link and help links
+         *     (settings General → Onboarding). Any signed-in person may read it.
+         */
+        get: operations["getHelp"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/capacity/estimate": {
         parameters: {
             query?: never;
@@ -2157,6 +2373,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/tutorial-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An igloo's agent reports a step of an in-workspace tutorial.
+         * @description Served only on the internal listener (spec §29.3: in-workspace
+         *     progress is reported by the agent so the learning centre shows it
+         *     too). The agent sends its token as a bearer token, from its igloo's
+         *     address, for the VS Code walkthroughs and the tutorials in
+         *     ~/tutorials; anything else is a bare 403. The step must be one of
+         *     Iglu's walkthroughs (400 otherwise). It is audited as the owner's
+         *     `tutorial.workspace_step` (target `walkthrough/step`), which Learn
+         *     shows and which completes a tutorial step waiting on that event. The
+         *     listener's limit of 60 a minute per igloo applies.
+         */
+        post: operations["reportTutorialEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/runtimes/{sha256}": {
         parameters: {
             query?: never;
@@ -2258,6 +2502,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/learning/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tutorial completion by group.
+         * @description Admin → Learning → Completion (spec §29.3): by group and tutorial,
+         *     how many members have passed, are part way through or are overdue,
+         *     and their average quiz score. Rows cover the tutorials someone in the
+         *     group has started or must take. Needs `learning.report` (scopeable:
+         *     a scope to groups or cost centres covers their people), or owning a
+         *     group, which covers that group (403 `forbidden`). `format=csv` returns
+         *     the same rows as a file to save.
+         */
+        get: operations["getLearningReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/tutorial-images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a picture for a tutorial step.
+         * @description Admin → Learning (spec §29.3: "images (uploaded, max 2 MB each)").
+         *     Needs `learning.manage`. The body is the file's bytes, sent as
+         *     `application/octet-stream`; its type is read from the bytes, and only
+         *     PNG, JPEG, GIF and WebP are kept (an SVG can carry script). The image
+         *     is named by the SHA-256 of its bytes, so uploading it again gives the
+         *     same id. A step names it in `image`; publishing the tutorial is what
+         *     is governed. Audited as `tutorial.image_upload`.
+         */
+        post: operations["uploadTutorialImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tutorial-images/{image}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A tutorial step's picture.
+         * @description Any signed-in person, since tutorials show them (spec §29.3). Served
+         *     with the type read when it was uploaded, `nosniff`, and a policy that
+         *     lets it run nothing.
+         */
+        get: operations["getTutorialImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/tutorials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tutorial library, built-in and custom.
+         * @description Admin → Learning (spec §29.3 authoring): every tutorial, built-in or
+         *     written in Iglu, with the events a step can wait for. Needs
+         *     `learning.manage`.
+         */
+        get: operations["listAdminTutorials"];
+        put?: never;
+        /**
+         * Publish a new custom tutorial.
+         * @description Needs `learning.manage` and a recent sign-in. With
+         *     `learning.publish_needs_approval` on, the tutorial waits for a second
+         *     approver (202). 422 `invalid` says what is wrong; 409 `id_taken` when
+         *     a built-in or another tutorial has the id.
+         */
+        post: operations["createTutorial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/tutorials/{tutorial}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One tutorial as its author edits it, quiz answers included.
+         * @description Needs `learning.manage`. Built-in tutorials are read here to be duplicated.
+         */
+        get: operations["getAdminTutorial"];
+        /**
+         * Publish a new version of a custom tutorial.
+         * @description Needs `learning.manage` and a recent sign-in; four-eyes as for
+         *     create. Raise `document.version` for a change that should make
+         *     required training due again. 409 `builtin` for a built-in (duplicate
+         *     it instead), `stale` when someone saved it since `revision`.
+         */
+        put: operations["changeTutorial"];
+        post?: never;
+        /**
+         * Delete a custom tutorial.
+         * @description Needs `learning.manage` and a recent sign-in. 409 `builtin` for a
+         *     built-in; `in_use` while a policy requires it or another tutorial
+         *     lists it as a prerequisite. People's progress in it is kept.
+         */
+        delete: operations["deleteTutorial"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/live": {
         parameters: {
             query?: never;
@@ -2273,9 +2653,12 @@ export interface paths {
          *     then `delta` messages with only the changed fields every 2 seconds
          *     (every 15 seconds while the tab is hidden), `event` messages as
          *     igloos change status, `error` when Proxmox cannot be read, and a
-         *     `heartbeat` after 30 quiet seconds. The client sends
+         *     `heartbeat` after 30 quiet seconds. With the `activity` topic it also
+         *     sends `{"type":"activity","data":{"event","target_type","target_id"}}`
+         *     for the person's own actions that complete tutorial steps (spec
+         *     §29.3), such as `igloo.saved`. The client sends
          *     `{"type":"subscribe","topics":[...]}` (topics `igloos`, `host`,
-         *     `events`; alerts and logs arrive with their features) and
+         *     `events`, `activity`; alerts and logs arrive with their features) and
          *     `{"type":"visibility","hidden":true|false}`. At most 10 consoles per
          *     person and 100 in all. The server rechecks the session and the
          *     permission every minute and closes with 1008 when either is gone.
@@ -2640,6 +3023,101 @@ export interface paths {
         get: operations["getConfigBackups"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The first-run setup wizard's steps.
+         * @description Spec §29.3: eight steps for a fresh install, resumable, each skippable
+         *     but flagged until done. Iglu marks a step done itself where it can see
+         *     it (a sign-in with every provider, a configuration in place, enough
+         *     admins and approvers, a current template, a passing web-zone test);
+         *     network verification, storage encryption and the security review need
+         *     a person to confirm them. Needs `settings.manage`.
+         */
+        get: operations["getSetup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/setup/steps/{step}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Confirm, skip or reopen a setup step.
+         * @description `done` is only for the steps Iglu cannot check itself; `skipped`
+         *     leaves a step flagged; `todo` clears what was recorded. Needs
+         *     `settings.manage`. Audited as `setup.step`.
+         */
+        put: operations["setSetupStep"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/setup/web-zone-test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test the web zone's DNS and TLS.
+         * @description Looks up a made-up name under `hosting.web_zone` (the wildcard record
+         *     must answer it) and opens TLS to it on port 443, checking the
+         *     certificate against the trusted roots and the name (spec §24.4). The
+         *     result is kept on the step. Needs `settings.manage`. Audited as
+         *     `setup.web_zone_test`.
+         */
+        post: operations["testWebZone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/setup/starter-set": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check the starter set as a configuration import.
+         * @description Builds the starter set ("Developers" and "Analysts" groups owned by
+         *     the caller, each with a starter grant policy; Everyone keeps no
+         *     access) as a bundle signed with Iglu's own key and validates it like
+         *     an upload, so `POST /api/admin/import` applies it with the import's
+         *     diff, step-up and change approval. Needs `config.import`.
+         */
+        post: operations["validateStarterSet"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7914,6 +8392,235 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        TutorialSummary: {
+            id: string;
+            version: number;
+            title: string;
+            summary?: string;
+            audience: ("everyone" | "developer" | "analyst" | "group_owner" | "approver" | "admin" | "compliance" | "privacy_officer")[];
+            duration_min: number;
+            prerequisites: string[];
+            /** @description Whether the tutorial can run against a practice igloo. */
+            practice: boolean;
+            /** @description How many steps apply to the person. */
+            steps: number;
+            /** @description How many of those steps are quiz questions. */
+            quizzes: number;
+            progress?: components["schemas"]["TutorialProgress"];
+        };
+        Tutorial: components["schemas"]["TutorialSummary"] & {
+            /** @description Percent of quiz answers needed to pass. */
+            pass_mark: number;
+            step_list: components["schemas"]["TutorialStep"][];
+        };
+        TutorialStep: {
+            /** @description The step's index in the full tutorial. */
+            index: number;
+            title: string;
+            /** @description Markdown, with {{...}} variables still to fill. */
+            body?: string;
+            /** @description The data-tour id of the element to spotlight. */
+            target?: string;
+            /** @description The target named in words. */
+            where?: string;
+            route?: string;
+            /** @description An image's id; GET /api/tutorial-images/{image}. */
+            image?: string;
+            /** @description What the image shows, in words. */
+            image_alt?: string;
+            /** @description The event that completes the step and the values it must carry; absent means the step completes on Next. */
+            complete_when?: {
+                [key: string]: string;
+            };
+            quiz?: {
+                question: string;
+                options: string[];
+            };
+        };
+        TutorialProgress: {
+            version: number;
+            /** @enum {string} */
+            status: "in_progress" | "completed";
+            step: number;
+            /** @description Quiz answers by step index. */
+            answers: {
+                [key: string]: number;
+            };
+            /** @description The last quiz score, in percent. */
+            score?: number;
+            /** @description The version last passed. */
+            passed_version?: number;
+            /** Format: date-time */
+            passed_at?: string;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
+            completed_at?: string;
+        };
+        Onboarding: {
+            /**
+             * @description Whether the person has been through the welcome flow.
+             * @enum {string}
+             */
+            welcome: "pending" | "done" | "skipped";
+            /** @description The organisation's welcome message, plain text. */
+            welcome_message?: string;
+            /** @description The welcome cannot be skipped (`onboarding.tour_mandatory`, or any of the person's groups asks for the tour). */
+            tour_mandatory: boolean;
+            /**
+             * @description The person's persona (spec §4.2); empty asks them in the welcome.
+             * @enum {string}
+             */
+            persona: "" | "developer" | "analyst" | "other";
+            /** @description Their groups' welcome messages, plain text. */
+            group_welcomes: components["schemas"]["FirstDayWelcome"][];
+            /** @description The personal note on the invitation they claimed. */
+            welcome_note: string;
+            /**
+             * @description The first-day path (spec §4.2, §29.3): required tutorials, then
+             *     their groups' pinned ones, then those for what they can use, not
+             *     yet passed. The Learn page and Dashboard recommend from it.
+             */
+            path: components["schemas"]["PathTutorial"][];
+            /** @description Whether to show "New to this?" chips (spec §29.3) - the `learning.nudges` policy allows them and the person has not switched them off. */
+            nudges: boolean;
+            /** @description The person switched nudges off on Profile. */
+            nudges_off: boolean;
+            /** @description Features whose nudge the person dismissed. */
+            nudges_dismissed: string[];
+            /** @description The tutorials the person's policies require (`learning.required_tutorials`), with where they are in each (spec §29.3). */
+            required: components["schemas"]["RequiredTraining"][];
+            /** @description The getting-started checklist in order, for this person. */
+            steps: components["schemas"]["OnboardingStep"][];
+            checklist_dismissed: boolean;
+            /** @description Notes of releases newer than the person last saw, newest first. */
+            whats_new: components["schemas"]["ReleaseNote"][];
+        };
+        GateTutorial: {
+            id: string;
+            /** @description The tutorial's title, or its id when it is not in the library. */
+            title: string;
+            passed: boolean;
+        };
+        RequiredTraining: {
+            id: string;
+            title: string;
+            duration_min: number;
+            /** @enum {string} */
+            status: "passed" | "due" | "overdue";
+            /**
+             * Format: date-time
+             * @description When it is or was due; for a pass, when it was passed.
+             */
+            due_at: string;
+            /**
+             * Format: date-time
+             * @description When a pass lapses under `learning.recert_days`.
+             */
+            retake_at?: string;
+        };
+        PathTutorial: {
+            id: string;
+            title: string;
+            duration_min: number;
+            /** @description Why it is on the path, such as "Required by policy" or "Pinned by Analysts". */
+            reason: string;
+        };
+        OnboardingStep: {
+            /** @enum {string} */
+            id: "create" | "open" | "finish" | "site" | "data";
+            done: boolean;
+            /** Format: date-time */
+            done_at?: string;
+        };
+        ReleaseNote: {
+            /** @description A tutorial about the feature, when the person is offered it (spec §29.3 New features). */
+            tutorial?: string;
+            version: string;
+            id: string;
+            title: string;
+            /** @description Markdown (bold and code only). */
+            body: string;
+        };
+        OnboardingUpdate: {
+            /**
+             * @description `pending` restarts the welcome from the help menu.
+             * @enum {string}
+             */
+            welcome?: "done" | "skipped" | "pending";
+            /**
+             * @description The answer to the welcome's persona question.
+             * @enum {string}
+             */
+            persona?: "developer" | "analyst" | "other";
+            /** @description Switches "New to this?" chips off (true) or on again. */
+            nudges_off?: boolean;
+            /** @description A feature whose nudge not to show again. */
+            dismiss_nudge?: string;
+            checklist_dismissed?: boolean;
+            whats_new_seen?: boolean;
+        };
+        Help: {
+            /** @description The id of the section about the requested route. */
+            section?: string;
+            sections: components["schemas"]["HelpSection"][];
+            support_url?: string;
+            help_links: {
+                label: string;
+                url: string;
+            }[];
+        };
+        HelpSection: {
+            id: string;
+            title: string;
+            /**
+             * @description Markdown: paragraphs, `- ` lists, **bold** and `code`. Shown as
+             *     text, never as HTML.
+             */
+            body: string;
+        };
+        /** @enum {string} */
+        SearchType: "igloo" | "project" | "repo" | "site" | "site_name" | "data_source" | "person" | "help" | "setting" | "setting_category" | "group" | "policy" | "role" | "template" | "change_request";
+        SearchRef: {
+            type: components["schemas"]["SearchType"];
+            id: string;
+        };
+        SearchResult: {
+            type: components["schemas"]["SearchType"];
+            id: string;
+            title: string;
+            subtitle: string;
+            /** @description The page the result opens, when it has one. */
+            link?: string;
+            pinned: boolean;
+            /** @description An igloo's status, for its Start, Open and Finish actions. */
+            status?: string;
+            /** @description A site's address, for Open site. */
+            address?: string;
+        };
+        SearchGroup: {
+            type: components["schemas"]["SearchType"];
+            /** @description How many of this type matched, beyond those returned. */
+            total: number;
+            results: components["schemas"]["SearchResult"][];
+        };
+        SearchResults: {
+            groups: components["schemas"]["SearchGroup"][];
+            /** @description Pinned, then recent results, when nothing was typed. */
+            starting: components["schemas"]["SearchResult"][];
+        };
+        TutorialProgressUpdate: {
+            step: number;
+            /** @description Quiz answers by step index, added to those given before. */
+            answers?: {
+                [key: string]: number;
+            };
+            completed?: boolean;
+            /** @description Start again from the first step, clearing the answers. */
+            restart?: boolean;
+        };
         AccessReviewDraft: {
             name: string;
             /** @description The groups whose direct members are reviewed. Left out, the review covers everything. */
@@ -8012,6 +8719,137 @@ export interface components {
             applied_at?: string;
             /** @description Why a removal could not take effect. */
             apply_error?: string;
+            training?: components["schemas"]["TrainingSummary"];
+        };
+        /**
+         * @description The person's required training (spec §29.3), shown beside them in
+         *     access reviews (§13.3). Left out when their policies require none.
+         */
+        TrainingSummary: {
+            /** @description Tutorials their policies require. */
+            required: number;
+            /** @description Of those */
+            passed: number;
+            overdue: number;
+        };
+        AdminTutorialSummary: {
+            id: string;
+            title: string;
+            version: number;
+            audience: string[];
+            duration_min: number;
+            builtin: boolean;
+            /**
+             * Format: date-time
+             * @description When a custom tutorial was last published.
+             */
+            updated_at?: string;
+        };
+        AdminTutorial: {
+            id: string;
+            document: components["schemas"]["TutorialDocument"];
+            builtin: boolean;
+            /** @description A custom tutorial's save count, to send back with a change. */
+            revision?: number;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        /**
+         * @description A tutorial in the built-in YAML format (spec §29.3), as JSON. CEL in
+         *     `requires` and a step's `when` is checked on save.
+         */
+        TutorialDocument: {
+            id: string;
+            /** @description The major version; raising it makes required training due again. */
+            version: number;
+            title: string;
+            summary?: string;
+            audience: string[];
+            duration_min: number;
+            prerequisites?: string[];
+            practice?: boolean;
+            requires?: string;
+            pass_mark?: number;
+            steps: components["schemas"]["TutorialDocumentStep"][];
+        };
+        TutorialDocumentStep: {
+            title: string;
+            body?: string;
+            /** @description The data-tour id of the element to point at. */
+            target?: string;
+            /** @description The target named in words; needed with a target. */
+            where?: string;
+            route?: string;
+            when?: string;
+            /** @description `event` names one of the events; other keys are values the event must carry. */
+            complete_when?: {
+                [key: string]: string;
+            };
+            quiz?: {
+                question: string;
+                options: string[];
+                /** @description The index of the right option. */
+                answer: number;
+            };
+            /** @description An uploaded image's id, shown with the step. */
+            image?: string;
+            /** @description What the image shows, in words; needed with an image. */
+            image_alt?: string;
+        };
+        WorkspaceTutorial: {
+            id: string;
+            title: string;
+            /** @description The workspace app it runs in. */
+            app: string;
+            steps: {
+                id: string;
+                title: string;
+                done: boolean;
+            }[];
+        };
+        SetupState: {
+            steps: components["schemas"]["SetupWizardStep"][];
+            done: number;
+            total: number;
+            /** @description Every step is done; the Admin card goes away. */
+            finished: boolean;
+            /** @description Someone has recorded something; false on a fresh install. */
+            started: boolean;
+        };
+        SetupWizardStep: {
+            /** @enum {string} */
+            id: "identity" | "proxmox" | "storage" | "web_zone" | "configuration" | "admins" | "template" | "security";
+            title: string;
+            /** @enum {string} */
+            state: "done" | "skipped" | "todo";
+            /** @description Iglu marks it done itself; a person cannot. */
+            automatic: boolean;
+            /** @description What Iglu sees now, in words. */
+            detail: string;
+            /** @description The page where the step is done. */
+            href?: string;
+            test?: {
+                ok: boolean;
+                message: string;
+                /** Format: date-time */
+                at: string;
+            };
+        };
+        LearningReportRow: {
+            /** Format: uuid */
+            group_id: string;
+            group_name: string;
+            /** @description The group's members the caller's reach covers, with those of nested groups. */
+            members: number;
+            tutorial_id: string;
+            tutorial_title: string;
+            /** @description Members with a pass that still counts (current version, within learning.recert_days). */
+            completed: number;
+            in_progress: number;
+            /** @description Members for whom the tutorial is required and overdue. */
+            overdue: number;
+            /** @description The average of members' last quiz scores, in percent; left out when nobody has one. */
+            average_score?: number;
         };
         IglooTimeline: {
             events: components["schemas"]["TimelineEvent"][];
@@ -9031,6 +9869,15 @@ export interface components {
         };
         Igloo: {
             /**
+             * @description Only on a practice igloo (spec §29.3): the tutorial it was made
+             *     for and when it is deleted. Shown as a "Practice" label.
+             */
+            practice?: {
+                tutorial_id: string;
+                /** Format: date-time */
+                deletes_at: string;
+            };
+            /**
              * Format: uuid
              * @description The project the igloo was made for, if any (spec §10.1).
              */
@@ -9236,7 +10083,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "access_reviews" | "pending_users" | "igloos")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "access_reviews" | "pending_users" | "igloos" | "tutorials")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /**
@@ -12224,6 +13071,7 @@ export interface components {
         };
     };
     parameters: {
+        TutorialID: string;
         PendingID: string;
         RolloutLang: string;
         RolloutVersion: string;
@@ -13043,6 +13891,300 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listTutorials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tutorials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tutorials: components["schemas"]["TutorialSummary"][];
+                        /**
+                         * @description The in-workspace tutorials (VS Code walkthroughs, ~/tutorials
+                         *     in JupyterLab and RStudio) for the workspace apps the person
+                         *     has, with the steps their igloos reported done.
+                         */
+                        workspace: components["schemas"]["WorkspaceTutorial"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getTutorial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["TutorialID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tutorial. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tutorial"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    saveTutorialProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["TutorialID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TutorialProgressUpdate"];
+            };
+        };
+        responses: {
+            /** @description The progress as recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TutorialProgress"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    startPracticeIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    tutorial_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The practice igloo the person already has. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            /** @description A practice igloo was queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    search: {
+        parameters: {
+            query?: {
+                q?: string;
+                /** @description Only this type, for the search page's filter. */
+                type?: components["schemas"]["SearchType"];
+                /** @description Results of each type, 1 to 50 (default 5). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResults"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+        };
+    };
+    useSearchResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRef"];
+            };
+        };
+        responses: {
+            /** @description Remembered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    pinSearchResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRef"];
+            };
+        };
+        responses: {
+            /** @description Pinned. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    unpinSearchResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRef"];
+            };
+        };
+        responses: {
+            /** @description Not pinned now. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getMyOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person's onboarding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Onboarding"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    saveMyOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingUpdate"];
+            };
+        };
+        responses: {
+            /** @description The onboarding as recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Onboarding"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getHelp: {
+        parameters: {
+            query?: {
+                /** @description The page's path, such as `/igloos/9f3c…`. */
+                route?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The guide. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Help"];
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     getCapacityEstimate: {
@@ -15171,6 +16313,33 @@ export interface operations {
             429: components["responses"]["Error"];
         };
     };
+    reportTutorialEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    walkthrough: string;
+                    step: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
     getRuntimeArtifact: {
         parameters: {
             query?: never;
@@ -15263,6 +16432,283 @@ export interface operations {
             403: components["responses"]["Error"];
             429: components["responses"]["Error"];
             503: components["responses"]["Error"];
+        };
+    };
+    getLearningReport: {
+        parameters: {
+            query?: {
+                format?: "json" | "csv";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rows, by group then tutorial. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rows: components["schemas"]["LearningReportRow"][];
+                    };
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    uploadTutorialImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The stored image. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The SHA-256 of the image, in hex. */
+                        id: string;
+                        content_type: string;
+                        bytes: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getTutorialImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listAdminTutorials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tutorials by id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tutorials: components["schemas"]["AdminTutorialSummary"][];
+                        /** @description The events a step can complete on. */
+                        events: string[];
+                        audiences: string[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createTutorial: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    document: components["schemas"]["TutorialDocument"];
+                };
+            };
+        };
+        responses: {
+            /** @description The tutorial. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTutorial"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getAdminTutorial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tutorial: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tutorial. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTutorial"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeTutorial: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                tutorial: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    document: components["schemas"]["TutorialDocument"];
+                    /** @description The tutorial's revision when it was read. */
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The tutorial after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTutorial"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteTutorial: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                tutorial: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getLiveSocket: {
@@ -15700,6 +17146,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConfigBackups"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The steps. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupState"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    setSetupStep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                step: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    state: "done" | "skipped" | "todo";
+                };
+            };
+        };
+        responses: {
+            /** @description The steps now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupState"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    testWebZone: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The steps now, the web zone step carrying the result. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupState"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    validateStarterSet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the dry run found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportValidation"];
                 };
             };
             401: components["responses"]["Error"];
@@ -21605,6 +23150,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         sources: components["schemas"]["MyDataSource"][];
+                        /**
+                         * @description The tutorials the sources' `require_tutorials`
+                         *     conditions name, with whether the person's pass counts
+                         *     now, so a locked option can say what unlocks it (spec §29.3).
+                         */
+                        tutorials: components["schemas"]["GateTutorial"][];
                     };
                 };
             };

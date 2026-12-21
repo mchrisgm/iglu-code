@@ -1,0 +1,12 @@
+id: review-pr-igloo
+version: 1
+title: Review a pull request in a PR igloo
+summary: Open a pull request in a throwaway igloo to try it out.
+audience: [developer]
+duration_min: 5
+requires: "source.pr_environments && igloos.max_pr_igloos > 0"
+steps:
+  - title: Start a PR igloo
+    body: "From a pull request link, choose **Review in Iglu**. A short-lived igloo opens with the branch checked out."
+  - title: Try it and comment
+    body: "Run the tests, open the app, then comment on the pull request as usual. The PR igloo is deleted when the pull request closes."

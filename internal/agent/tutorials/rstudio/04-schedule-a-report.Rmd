@@ -1,0 +1,26 @@
+---
+title: "Schedule a report"
+output: html_document
+---
+
+A report can be knitted on a schedule, such as at 06:00 on weekdays, so it is ready when
+you arrive.
+
+*This file is read-only and is written again each time the igloo starts. To change it, use **File → Save As…** and save a copy in `work`.*
+
+## Reports that run well unattended
+
+- They knit from top to bottom without errors in a fresh R session.
+- They ask for no input and connect with `igluaddin::data_connect`, never with a password typed in.
+- They write what they make to a file in `work`.
+- They take minutes, not hours.
+
+## Schedule it
+
+Save your own copy of a report in `work`, then schedule it from the igloo's page in Iglu.
+Each run keeps its output so you can read it later. Whether you may schedule jobs comes
+from your policies.
+
+```{r done}
+igluaddin::tutorial_done("schedule")
+```

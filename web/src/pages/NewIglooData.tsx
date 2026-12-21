@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { getJSON } from '../api/client'
 import { Button, Checkbox, ErrorState, Select, Skeleton } from '../components'
 import { AskForData } from './AskForData'
-import { askable, attachable, kindOf, modeText, notesOf, optionFor, unmetBy, type MySource } from './iglooDataView'
+import { askable, attachable, kindOf, lockedBy, modeText, notesOf, optionFor, unmetBy, type GateTutorial, type MySource } from './iglooDataView'
+import { useTutorialPlayer } from './TutorialPlayer'
 import { useLoad } from './useLoad'
 import './igloo-page.css'
 
@@ -29,15 +30,16 @@ const kinds = ['Drives', 'Databases', 'Storage', 'APIs'] as const
  * approval offer a request instead. Auto-attach sources start ticked.
  */
 export function NewIglooData({ template, settings, fixable, picks, onPicks, onFix, onAsked }: Props) {
-  const loaded = useLoad(() => getJSON<{ sources: MySource[] }>('/api/data-sources').then((r) => r.sources))
+  const loaded = useLoad(() => getJSON<{ sources: MySource[]; tutorials: GateTutorial[] }>('/api/data-sources'))
   const [asking, setAsking] = useState<MySource>()
+  const { start } = useTutorialPlayer()
   // Tick the auto-attach sources once, when the list first arrives.
   const seeded = useRef(false)
   useEffect(() => {
     if (loaded.status !== 'ready' || seeded.current) return
     seeded.current = true
     const auto: Picks = {}
-    for (const s of loaded.data) {
+    for (const s of loaded.data.sources) {
       const o = s.options.find((x) => x.auto_attach && x.requires_approval === 'none')
       if (o) auto[s.slug] = o.mode
     }
@@ -50,7 +52,7 @@ export function NewIglooData({ template, settings, fixable, picks, onPicks, onFi
         Check your connection and try again. You can attach data from the igloo’s page later.
       </ErrorState>
     )
-  const sources = loaded.data
+  const sources = loaded.data.sources
   const now = new Map(attachable(sources, []).map((a) => [a.slug, a]))
   const shown = sources.filter((s) => now.has(s.slug) || askable(s).length > 0 || s.pending_request)
   if (shown.length === 0) return <p className="igloo-page__muted">No data sources are open to you. Your policies decide which you may use.</p>
@@ -110,6 +112,15 @@ export function NewIglooData({ template, settings, fixable, picks, onPicks, onFi
                         )}
                       </p>
                     ))}
+                    {option &&
+                      lockedBy(option.conditions, loaded.data.tutorials ?? []).map((g) => (
+                        <p key={g.id} className="data-unmet" data-tour={`data-locked-${g.id}`}>
+                          Complete {g.title} to unlock.{' '}
+                          <Button variant="ghost" onClick={() => start(g.id)}>
+                            Start
+                          </Button>
+                        </p>
+                      ))}
                     {option &&
                       notesOf(option.conditions).map((n) => (
                         <p key={n} className="igloo-page__muted">

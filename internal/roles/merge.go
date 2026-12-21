@@ -102,9 +102,16 @@ var mergedColumns = map[string]string{
 	"repo_template_archives.uploaded_by": "kept: who uploaded a starter stays in the record",
 	"igloo_definitions.owner_id":         "moved, except names the user kept already has",
 	"igloo_definitions.created_by":       "kept",
-	"download_requests.requester_id":     "moved",
-	"download_approvers.user_id":         "moved; dropped where the user kept already approves, or asked",
-	"download_decisions.approver_id":     "moved; dropped where the user kept already decided",
+	// Learning and search (spec §29): a pass is never lost to a merge.
+	"tutorial_progress.user_id":      "moved; where both have a tutorial, the one passed is kept, else the kept user's",
+	"onboarding_progress.user_id":    "deleted: the kept user's own onboarding stands",
+	"search_index.owner_id":          "kept current by the search triggers as igloos and sites move",
+	"search_recent.user_id":          "deleted: recent results refill with use",
+	"search_pins.user_id":            "deleted: pins point at what the merged user could see",
+	"training_due.user_id":           "deleted: retake dates are set again from the passes kept",
+	"download_requests.requester_id": "moved",
+	"download_approvers.user_id":     "moved; dropped where the user kept already approves, or asked",
+	"download_decisions.approver_id": "moved; dropped where the user kept already decided",
 }
 
 // mergeMoves runs in order with $1 the merged-away user and $2 the one kept.
@@ -132,6 +139,14 @@ var mergeMoves = []string{
 	"UPDATE igloo_presets SET user_id = $2 WHERE user_id = $1",
 	"DELETE FROM igloo_definitions d WHERE d.owner_id = $1 AND EXISTS (SELECT 1 FROM igloo_definitions k WHERE k.owner_id = $2 AND k.name = d.name)",
 	"UPDATE igloo_definitions SET owner_id = $2 WHERE owner_id = $1",
+	`DELETE FROM tutorial_progress k WHERE k.user_id = $2 AND k.passed_at IS NULL
+	   AND EXISTS (SELECT 1 FROM tutorial_progress p WHERE p.user_id = $1 AND p.tutorial_id = k.tutorial_id AND p.passed_at IS NOT NULL)`,
+	"DELETE FROM tutorial_progress p WHERE p.user_id = $1 AND EXISTS (SELECT 1 FROM tutorial_progress k WHERE k.user_id = $2 AND k.tutorial_id = p.tutorial_id)",
+	"UPDATE tutorial_progress SET user_id = $2 WHERE user_id = $1",
+	"DELETE FROM onboarding_progress WHERE user_id = $1",
+	"DELETE FROM training_due WHERE user_id = $1",
+	"DELETE FROM search_recent WHERE user_id = $1",
+	"DELETE FROM search_pins WHERE user_id = $1",
 	"DELETE FROM personal_secrets p WHERE p.user_id = $1 AND EXISTS (SELECT 1 FROM personal_secrets k WHERE k.user_id = $2 AND k.name = p.name)",
 	"UPDATE personal_secrets SET user_id = $2 WHERE user_id = $1",
 	"DELETE FROM data_credentials WHERE user_id = $1",

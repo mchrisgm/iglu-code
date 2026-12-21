@@ -121,7 +121,8 @@
   color: var(--color-running-mark);
 }
 
-.badge--info {
+.badge--info,
+.badge--done {
   background: var(--color-accent-subtle);
   color: var(--color-accent-subtle-text);
 }

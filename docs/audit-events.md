@@ -165,6 +165,14 @@ changes nothing and records nothing, except a refused sign-in.
 | `data_credential.delete` | data_source | Someone deletes their own sign-in for a source. | `source` |
 | `data_credential.issue` | igloo | The data broker hands an igloo the credential of an attached source, or refuses it. The actor is the owner. Never the value. | `source`, `purpose`, `mode`, `auth_mode`; `reason` when refused |
 | `data.report` | data_source | Someone with `data.report.read` reads or downloads the data access report. | `format`, `rows` |
+| `learning.report` | tutorial | Someone with `learning.report`, or a group's owner, reads or downloads tutorial completion (spec §29.3). | `format`, `rows` |
+| `tutorial.passed` | tutorial | A person passes a tutorial their policies require (spec §29.3). | `version`, `score`, `required` |
+| `tutorial.gate_unlocked` | tutorial | A pass unlocks data a `require_tutorials` rule gated (spec §8.3, §29.3). | `version`, `data_sources` |
+| `setup.step` | setup_step | Someone with `settings.manage` confirms, skips or reopens a first-run setup step (spec §29.3). | `state` |
+| `setup.web_zone_test` | | The setup wizard tests the web zone's DNS and TLS; failure when it does not pass (spec §29.3, §24.4). | `zone`, `message` |
+| `tutorial.image_upload` | tutorial_image | Someone with `learning.manage` uploads a picture for a tutorial step, or an import stores one (spec §29.3). | `content_type`, `bytes`, `import` |
+| `tutorial.workspace_step` | tutorial_step | The igloo's agent reports a step of an in-workspace tutorial done (VS Code walkthrough, `~/tutorials` notebook or R Markdown file); recorded as the igloo's owner, target `walkthrough/step` (spec §29.3). | `igloo` |
+| `tutorial.create`, `tutorial.change`, `tutorial.delete` | tutorial | Someone with `learning.manage` publishes, changes or deletes a custom tutorial (spec §29.3). | `version`, `title` |
 | `ops.freeze` | freeze | Someone with `ops.freeze` freezes creates, starts and resumes, now or from a later time (§15.1). | `scope`, `targets`, `message`, `starts_at`, `eta`, `reason` |
 | `ops.freeze_lift` | freeze | They lift a freeze, or cancel one that has not started. | |
 | `ops.emergency_stop` | emergency_stop | They start an emergency stop, or the host tool does (no actor). Each igloo's own record (`igloo.park`, `igloo.hard_stop`, `igloo.network_cut`) carries its `stop_id`. | `scope`, `targets`, `mode`, `reason`, `igloos` (how many it reaches) |

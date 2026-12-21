@@ -1,0 +1,19 @@
+id: export-import-config
+version: 1
+title: Export and import configuration
+summary: Move settings, groups and policies between installs as a reviewed bundle.
+audience: [admin]
+duration_min: 6
+requires: "'config.export' in permissions"
+steps:
+  - title: Export
+    target: config-export
+    where: the Export button on the Settings page
+    route: /admin/settings
+  - title: Import
+    target: config-import
+    where: the Import button on the Settings page
+  - title: Review and propose
+    body: "An import shows every change before it becomes a change request."
+    target: config-import-review
+    where: the review list in the import dialog

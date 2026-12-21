@@ -62,6 +62,9 @@ type Server struct {
 	// Broker relays a data credential request to Iglu with the agent's
 	// token, returning Iglu's status and body (spec §8.6).
 	Broker func(ctx context.Context, r agentapi.DataCredentialRequest) (status int, body []byte, err error)
+	// Tutorials relays an in-workspace tutorial step to Iglu with the
+	// agent's token, returning Iglu's status and body (spec §29.3).
+	Tutorials func(ctx context.Context, e agentapi.TutorialEvent) (status int, body []byte, err error)
 	// Starter downloads the igloo's starter from Iglu with the agent's token,
 	// as a gzipped tar (spec §10.1).
 	Starter func(ctx context.Context) ([]byte, error)

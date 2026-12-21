@@ -27,6 +27,7 @@ import { stepUp } from './roleDraft'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { Nudge } from './Nudge'
 
 const manage = 'catalog.data.manage'
 const environments = ['dev', 'test', 'uat', 'prod']
@@ -69,6 +70,7 @@ export function DataSources() {
         </div>
       </div>
       <p className="page__hint">Drives, databases, storage and APIs igloos can be given. Policies say who may use each one; owners approve requests and review access.</p>
+      <Nudge feature="data-sources" tutorial="add-data-source" />
       {loaded.status === 'loading' && <Skeleton label="Loading data sources" lines={6} />}
       {loaded.status === 'error' &&
         (loaded.error.status === 403 ? (

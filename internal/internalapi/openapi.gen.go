@@ -198,6 +198,12 @@ type GitCredentialParams struct {
 	Authorization string `json:"Authorization"`
 }
 
+// ReportTutorialEventJSONBody defines body for ReportTutorialEvent for application/json ContentType.
+type ReportTutorialEventJSONBody struct {
+	Step        string `json:"step"`
+	Walkthrough string `json:"walkthrough"`
+}
+
 // IssueDataCredentialJSONRequestBody defines body for IssueDataCredential for application/json ContentType.
 type IssueDataCredentialJSONRequestBody IssueDataCredentialJSONBody
 
@@ -206,6 +212,9 @@ type EnrolIglooJSONRequestBody = EnrolRequest
 
 // GitCredentialJSONRequestBody defines body for GitCredential for application/json ContentType.
 type GitCredentialJSONRequestBody = GitCredentialRequest
+
+// ReportTutorialEventJSONRequestBody defines body for ReportTutorialEvent for application/json ContentType.
+type ReportTutorialEventJSONRequestBody ReportTutorialEventJSONBody
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -224,6 +233,9 @@ type ServerInterface interface {
 	// GetStarter An igloo's agent downloads the starter its project's new repository waits for.
 	// (GET /internal/starter)
 	GetStarter(w http.ResponseWriter, r *http.Request)
+	// ReportTutorialEvent An igloo's agent reports a step of an in-workspace tutorial.
+	// (POST /internal/tutorial-events)
+	ReportTutorialEvent(w http.ResponseWriter, r *http.Request)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -339,6 +351,20 @@ func (siw *ServerInterfaceWrapper) GetStarter(w http.ResponseWriter, r *http.Req
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetStarter(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportTutorialEvent operation middleware
+func (siw *ServerInterfaceWrapper) ReportTutorialEvent(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportTutorialEvent(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -471,6 +497,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/enrol", wrapper.EnrolIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/git-credential", wrapper.GitCredential)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/data-credential", wrapper.IssueDataCredential)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/tutorial-events", wrapper.ReportTutorialEvent)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/internal/runtimes/{sha256}", wrapper.GetRuntimeArtifact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/internal/starter", wrapper.GetStarter)
 
@@ -831,6 +858,50 @@ func (response GetStarter404JSONResponse) VisitGetStarterResponse(w http.Respons
 	return err
 }
 
+type ReportTutorialEventRequestObject struct {
+	Body *ReportTutorialEventJSONRequestBody
+}
+
+type ReportTutorialEventResponseObject interface {
+	VisitReportTutorialEventResponse(w http.ResponseWriter) error
+}
+
+type ReportTutorialEvent204Response struct {
+}
+
+func (response ReportTutorialEvent204Response) VisitReportTutorialEventResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReportTutorialEvent400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ReportTutorialEvent400JSONResponse) VisitReportTutorialEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportTutorialEvent403JSONResponse Error
+
+func (response ReportTutorialEvent403JSONResponse) VisitReportTutorialEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// IssueDataCredential The data broker hands an igloo the credential of an attached source.
@@ -848,6 +919,9 @@ type StrictServerInterface interface {
 	// GetStarter An igloo's agent downloads the starter its project's new repository waits for.
 	// (GET /internal/starter)
 	GetStarter(ctx context.Context, request GetStarterRequestObject) (GetStarterResponseObject, error)
+	// ReportTutorialEvent An igloo's agent reports a step of an in-workspace tutorial.
+	// (POST /internal/tutorial-events)
+	ReportTutorialEvent(ctx context.Context, request ReportTutorialEventRequestObject) (ReportTutorialEventResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1030,6 +1104,37 @@ func (sh *strictHandler) GetStarter(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetStarterResponseObject); ok {
 		if err := validResponse.VisitGetStarterResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReportTutorialEvent operation middleware
+func (sh *strictHandler) ReportTutorialEvent(w http.ResponseWriter, r *http.Request) {
+	var request ReportTutorialEventRequestObject
+
+	var body ReportTutorialEventJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReportTutorialEvent(ctx, request.(ReportTutorialEventRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReportTutorialEvent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReportTutorialEventResponseObject); ok {
+		if err := validResponse.VisitReportTutorialEventResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { EditorInfo } from '../src/info'
-import { keepWorking, readIgloo } from '../src/socket'
+import { keepWorking, readIgloo, reportStep } from '../src/socket'
 import { dataRows, hostingRows, iglooRows, learnRows, shouldWarn, statusText } from '../src/view'
 
 const now = Date.parse('2026-12-20T12:00:00Z')
@@ -52,12 +52,20 @@ test('the socket client reads the igloo and keeps it working', async () => {
   const path = join(mkdtempSync(join(tmpdir(), 'iglu-')), 'agent.sock')
   let ready = false
   let kept = 0
+  let step = ''
   const server = createServer((req, res) => {
     if (req.method === 'GET' && req.url === '/v1/igloo') {
       res.writeHead(ready ? 200 : 503, { 'Content-Type': 'application/json' }).end(ready ? JSON.stringify(info) : '{"error":"not_ready"}')
     } else if (req.method === 'POST' && req.url === '/v1/keep-working') {
       kept++
       res.writeHead(204).end()
+    } else if (req.method === 'POST' && req.url === '/v1/tutorial-event' && req.headers['content-type'] === 'application/json') {
+      let body = ''
+      req.on('data', (c) => (body += c))
+      req.on('end', () => {
+        step = body
+        res.writeHead(JSON.parse(body).step === 'nope' ? 400 : 204).end()
+      })
     } else res.writeHead(404).end()
   })
   await new Promise<void>((resolve) => server.listen(path, resolve))
@@ -67,6 +75,9 @@ test('the socket client reads the igloo and keeps it working', async () => {
     assert.equal((await readIgloo(path))?.name, 'risk-model')
     await keepWorking(path)
     assert.equal(kept, 1)
+    await reportStep(path, 'git')
+    assert.deepEqual(JSON.parse(step), { walkthrough: 'vscode-start', step: 'git' })
+    await assert.rejects(reportStep(path, 'nope'))
     await assert.rejects(readIgloo(join(tmpdir(), 'no-such-agent.sock')))
   } finally {
     server.close()

@@ -290,6 +290,14 @@ type ConfigSigningKey struct {
 	RetiredAt        pgtype.Timestamptz
 }
 
+type CustomTutorial struct {
+	ID        string
+	Document  []byte
+	Revision  int32
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
 type DataAccessGrant struct {
 	ID         pgtype.UUID
 	UserID     pgtype.UUID
@@ -624,6 +632,8 @@ type Igloo struct {
 	WaitUntil            pgtype.Timestamptz
 	WaitPriority         int16
 	RestoreFrom          pgtype.Text
+	Practice             bool
+	PracticeTutorial     pgtype.Text
 	NetworkCutAt         pgtype.Timestamptz
 	MovedFrom            pgtype.UUID
 	RuntimesJson         []byte
@@ -739,6 +749,19 @@ type ObjectVersion struct {
 	ChangeRequestID pgtype.UUID
 	AppliedBy       pgtype.UUID
 	AppliedAt       pgtype.Timestamptz
+}
+
+type OnboardingProgress struct {
+	UserID               pgtype.UUID
+	Welcome              string
+	WelcomeAt            pgtype.Timestamptz
+	Steps                []byte
+	ChecklistDismissedAt pgtype.Timestamptz
+	WhatsNewSeen         string
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	NudgesOff            bool
+	NudgesDismissed      []string
 }
 
 type OpsFreeze struct {
@@ -1053,6 +1076,33 @@ type RuntimeRolloutIgloo struct {
 	At          pgtype.Timestamptz
 }
 
+type SearchIndex struct {
+	ObjectType    string
+	ObjectID      string
+	OwnerID       pgtype.UUID
+	ScopeGroupIds []pgtype.UUID
+	CostCentre    string
+	Title         string
+	Subtitle      string
+	Keywords      string
+	Tsv           interface{}
+	UpdatedAt     pgtype.Timestamptz
+}
+
+type SearchPin struct {
+	UserID     pgtype.UUID
+	ObjectType string
+	ObjectID   string
+	PinnedAt   pgtype.Timestamptz
+}
+
+type SearchRecent struct {
+	UserID     pgtype.UUID
+	ObjectType string
+	ObjectID   string
+	UsedAt     pgtype.Timestamptz
+}
+
 type SecretScanEvent struct {
 	IglooID pgtype.UUID
 	EventID string
@@ -1104,6 +1154,12 @@ type SettingCeiling struct {
 	UpdatedBy       pgtype.UUID
 	UpdatedAt       pgtype.Timestamptz
 	ChangeRequestID pgtype.UUID
+}
+
+type SetupProgress struct {
+	ID        bool
+	Steps     []byte
+	UpdatedAt pgtype.Timestamptz
 }
 
 type Site struct {
@@ -1264,6 +1320,35 @@ type Template struct {
 	NodeLabels          []string
 	SbomJson            []byte
 	Apps                []string
+}
+
+type TrainingDue struct {
+	UserID     pgtype.UUID
+	TutorialID string
+	DueAt      pgtype.Timestamptz
+	CreatedAt  pgtype.Timestamptz
+}
+
+type TutorialImage struct {
+	ID          string
+	ContentType string
+	Data        []byte
+	CreatedAt   pgtype.Timestamptz
+}
+
+type TutorialProgress struct {
+	UserID        pgtype.UUID
+	TutorialID    string
+	Version       int32
+	Status        string
+	Step          int32
+	Answers       []byte
+	Score         pgtype.Int4
+	PassedVersion pgtype.Int4
+	PassedAt      pgtype.Timestamptz
+	StartedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+	CompletedAt   pgtype.Timestamptz
 }
 
 type User struct {

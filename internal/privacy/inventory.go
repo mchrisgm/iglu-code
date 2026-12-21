@@ -100,6 +100,12 @@ var Tables = map[string]Table{
 	"site_versions":            {actorOnly, "Published snapshot versions", "The site's owner", "Until the site is deleted"},
 	"site_viewers":             {"user id, first and last visit", "Who visited a site", "The hosting edge", "privacy.retention_edge_logs_days"},
 	"sites":                    {"owner id, audience", "Hosted sites", "The person", withAccount},
+	"onboarding_progress":      {"user id, welcome, checklist and What's new state, nudge choices", "First-run onboarding", "The person", withAccount},
+	"search_index":             {"people's names, emails and departments, owner ids of igloos and other objects", "Global search", "Iglu, from the objects themselves", "Until the object or person is deleted"},
+	"search_pins":              {"user id, pinned results", "Pinned search results", "The person", withAccount},
+	"search_recent":            {"user id, recently opened results", "Recent search results", "The person", withAccount},
+	"training_due":             {"user id, tutorials due and when", "Required training", "Policies", withAccount},
+	"tutorial_progress":        {"user id, tutorial steps, quiz answers and scores", "Tutorial progress and training records", "The person", withAccount},
 	"status_incident_updates":  {actorOnly, "Status page updates", "Admins", withObject},
 	"status_incidents":         {actorOnly, "Status page incidents", "Admins", withObject},
 	"status_overrides":         {actorOnly, "Status overrides", "Admins", "Until they expire"},
@@ -113,10 +119,10 @@ var Tables = map[string]Table{
 // Impersonal are the tables that hold nothing about people.
 var Impersonal = []string{
 	"ai_providers", "barrier_sides", "ca_bundles", "capacity_nodes", "capacity_samples", "change_approval_state",
-	"code_quality_profiles", "config_signing_keys", "dlp_patterns", "external_groups", "first_start_imports", "group_external_links",
+	"code_quality_profiles", "config_signing_keys", "custom_tutorials", "dlp_patterns", "external_groups", "first_start_imports", "group_external_links",
 	"group_parents", "group_policies", "group_quota_samples", "igloo_orphans", "internal_ca", "naming_rules", "package_profiles",
 	"package_registries", "privacy_purge_runs", "repo_locations", "repo_templates", "role_parents", "roles", "runtime_rollouts", "server_keys",
-	"status_days", "templates",
+	"setup_progress", "status_days", "templates", "tutorial_images",
 }
 
 // Log is a log outside the database that holds personal data.

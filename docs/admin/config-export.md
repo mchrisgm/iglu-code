@@ -12,7 +12,7 @@ for the whole organisation). Its JSON body chooses what goes in:
 | Field | Values |
 |---|---|
 | `settings` | Settings category ids, or `all` |
-| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `access_reviews`, `pending_users`, `igloos` |
+| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `naming_rules`, `repo_locations`, `repo_templates`, `ai_providers`, `templates`, `access_reviews`, `pending_users`, `igloos`, `tutorials` |
 | `group_members` | `true` adds each group's members added by hand |
 | `policy_versions` | `current` (default) or `all`, which adds every policy's history |
 | `format` | `yaml` (default) or `json` |
@@ -116,6 +116,18 @@ stays out), and the igloos of people inside it. The bundle's manifest says `scop
 An igloo is inside when its owner is. Settings, policies, roles and the
 catalogues belong to the whole organisation, so asking for them is refused, and a group outside the scope
 is not found.
+
+## Custom tutorials
+
+The `tutorials` object type exports every tutorial written in Iglu as
+`tutorials/<id>.yaml`, in the built-in tutorial format with quiz answers, and
+each picture they show as `tutorial-images/<sha256>.yaml` (type and base64
+bytes). An import publishes tutorials through the tutorial routes, after the
+prerequisites the bundle also holds, so four-eyes publishing and versions apply;
+keep both publishes `<id>-imported`, and a copy's prerequisites follow the
+copies. A picture whose bytes do not match its name stops the import. Mirror
+mode deletes tutorials the bundle lacks, never pictures. Required training is
+part of the policies (`learning.required_tutorials`) and travels with them.
 
 ## Igloo configurations
 

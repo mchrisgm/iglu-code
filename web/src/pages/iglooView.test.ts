@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actions, badgeOf, backupScheduleText, backupTitle, blockedText, busy, editorAction, editorActionOpen, editorActionRefused, deletable, lifetimeText, moveName, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText, restoredName, waitText, type Igloo } from './iglooView'
+import { actions, badgeOf, backupScheduleText, backupTitle, blockedText, busy, editorAction, editorActionOpen, editorActionRefused, deletable, lifetimeText, moveName, practiceText, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText, restoredName, waitText, type Igloo } from './iglooView'
 
 describe('status', () => {
   it('words every status and marks running warm, error red', () => {
@@ -63,6 +63,8 @@ describe('facts', () => {
     expect(lifetimeText(made, { 'igloos.max_lifetime_days': 30 }, new Date('2026-12-18T10:00:00Z'))).toBe('Ends in 13 days')
     expect(lifetimeText(made, { 'igloos.max_lifetime_days': 30 }, new Date('2026-12-30T22:00:00Z'))).toBe('Ends in 12 hours')
     expect(lifetimeText(made, { 'igloos.max_lifetime_days': 30 }, new Date('2027-01-02T10:00:00Z'))).toBe('Lifetime over')
+    expect(practiceText('2026-12-22T10:00:00Z', new Date('2026-12-21T11:00:00Z'))).toBe('Deleted in 23 hours, with everything in it.')
+    expect(practiceText('2026-12-22T10:00:00Z', new Date('2026-12-22T10:00:00Z'))).toBe('Being deleted, with everything in it.')
     expect(lifetimeText(made, { 'igloos.max_lifetime_days': 0 }, new Date())).toBe('No time limit')
     expect(lifetimeText(made, {}, new Date())).toBe('No time limit')
   })

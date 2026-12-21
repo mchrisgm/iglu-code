@@ -9,6 +9,7 @@ import { stepUp } from './roleDraft'
 import { showValue } from './settingsView'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { Nudge } from './Nudge'
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -49,6 +50,7 @@ export function Decide() {
   return (
     <main className="page">
       <h1>Access requests</h1>
+      <Nudge feature="approvals" tutorial="decide-access-requests" />
       <p className="page__hint">
         {decides
           ? 'Requests from people in the groups you own, and for helpdesk, those the owners left for two business days. Approving gives the person the value at once, for the days they asked; it ends by itself.'

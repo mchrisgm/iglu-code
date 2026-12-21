@@ -163,7 +163,8 @@ test('an owner without a role reaches their groups from the Admin link and manag
   await expect(page.locator('[data-tour="admin-mode-bar"]')).toHaveCount(0)
   await page.getByRole('link', { name: 'Admin' }).click()
   const sections = page.getByRole('navigation', { name: 'Admin' })
-  await expect(sections.getByRole('link')).toHaveText(['Groups'])
+  // An owner also sees Learning: the training report for their own groups (D-261).
+  await expect(sections.getByRole('link')).toHaveText(['Groups', 'Learning'])
   await page.getByRole('list', { name: 'Groups' }).getByRole('link', { name: team }).click()
   await expect(page.getByRole('heading', { level: 1, name: team })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add people' })).toBeVisible()

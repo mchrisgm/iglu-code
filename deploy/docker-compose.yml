@@ -16,3 +16,23 @@ services:
       interval: 2s
       timeout: 2s
       retries: 30
+
+  # The demo market-data database (spec §29.3): fictional prices and trades
+  # for the data tutorials, read in practice igloos only. Iglu reads it as
+  # the `reader` role, whose password goes in Key Vault as
+  # demo-market-data-reader. Nothing in it is real, so it needs no backup.
+  demo-market-data:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: ${DEMO_MARKET_DATA_ADMIN_PASSWORD:-}
+      POSTGRES_DB: market
+      DEMO_READER_PASSWORD: ${DEMO_MARKET_DATA_READER_PASSWORD:-}
+    volumes:
+      - ./demo-market-data:/docker-entrypoint-initdb.d:ro
+    profiles: [demo-data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U demo -d market"]
+      interval: 5s
+      timeout: 2s
+      retries: 30

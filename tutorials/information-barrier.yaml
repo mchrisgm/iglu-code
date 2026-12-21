@@ -1,0 +1,19 @@
+id: information-barrier
+version: 1
+title: Set up an information barrier and approve a wall crossing
+summary: Keep two sides apart, and let someone cross when it's justified.
+audience: [compliance]
+duration_min: 6
+requires: "'barriers.manage' in permissions"
+steps:
+  - title: New barrier
+    target: barriers-new
+    where: the New barrier button
+    route: /admin/barriers
+  - title: The two sides
+    target: barrier-members
+    where: the members of each side
+  - title: Wall crossings
+    body: "Requests to cross wait in the crossing register."
+    target: crossing-approve
+    where: the Approve button on a crossing request

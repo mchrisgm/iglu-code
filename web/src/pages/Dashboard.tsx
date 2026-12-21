@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useOutletContext, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import { ApiError, deleteJSON, getJSON, postJSON, sendJSON, tagSource, type Me } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { NewIgloo } from './NewIgloo'
+import { GettingStarted } from './Onboarding'
 import { byProject, type Project } from './projectView'
 import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, busy, hostDown, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo } from './iglooView'
+import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, busy, hostDown, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo } from './iglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
@@ -34,6 +35,15 @@ export function Dashboard() {
   useEffect(() => {
     if (deep) setParams({}, { replace: true })
   }, [])
+  // The palette's New igloo (spec §29.2) arrives as navigation state, cleared so a reload does not open it again.
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  useEffect(() => {
+    if ((state as { newIgloo?: boolean } | null)?.newIgloo) {
+      setMaking(true)
+      navigate('.', { replace: true, state: null })
+    }
+  }, [state])
 
   const load = () =>
     getJSON<{ igloos: Igloo[] }>('/api/igloos').then(
@@ -91,6 +101,7 @@ export function Dashboard() {
           <p>Until then you can read the Learn pages. Your groups and their access arrive on that day.</p>
         </section>
       )}
+      <GettingStarted onNewIgloo={() => setMaking(true)} firstIgloo={igloos?.find((i) => !i.practice)?.id} />
       {!igloos ? (
         failed ? (
           <ErrorState title="Can’t load your igloos" onRetry={load}>
@@ -215,10 +226,20 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
           {igloo.name}
         </Link>
       }
-      aside={<StatusBadge tone={badgeOf(igloo).tone}>{badgeOf(igloo).label}</StatusBadge>}
+      aside={
+        <>
+          {igloo.practice && <StatusBadge tone="info">Practice</StatusBadge>}
+          <StatusBadge tone={badgeOf(igloo).tone}>{badgeOf(igloo).label}</StatusBadge>
+        </>
+      }
       data-tour="igloo-card"
     >
       {igloo.description && <p className="igloo__description">{igloo.description}</p>}
+      {igloo.practice && (
+        <p className="igloo__description" data-tour="igloo-practice">
+          {practiceText(igloo.practice.deletes_at, new Date())}
+        </p>
+      )}
       <dl className="igloo__facts">
         <dt>Template</dt>
         <dd className="igloo__template">
