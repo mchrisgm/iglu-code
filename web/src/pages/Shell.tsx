@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { HelpButton, Welcome } from './Onboarding'
 import { Palette } from './Palette'
+import { PageBoundary } from './PageBoundary'
 import { PickBanner } from './PickBanner'
 import { TutorialProvider } from './TutorialPlayer'
 import { getJSON, post, type AdminWarning, type Me } from '../api/client'
@@ -151,9 +152,11 @@ export function Shell() {
         <>
           <TutorialProvider>
             <PickBanner />
-            <Suspense fallback={<main className="page"><Skeleton label="Loading the page" /></main>}>
-              <Outlet context={me.data} />
-            </Suspense>
+            <PageBoundary at={pathname}>
+              <Suspense fallback={<main className="page"><Skeleton label="Loading the page" /></main>}>
+                <Outlet context={me.data} />
+              </Suspense>
+            </PageBoundary>
             <Welcome again={welcomeAgain} onClosed={() => setWelcomeAgain(false)} />
           </TutorialProvider>
           <ChangeReasonPrompt emergencyAllowed={me.data.emergency_changes} />
