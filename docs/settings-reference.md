@@ -1034,7 +1034,7 @@ Pre-selected dialog values. Values the new-igloo dialog starts with, such as the
 
 | | |
 |---|---|
-| Type | object: igloos.cores (int, min 0, merge preference); igloos.memory_mb (int, min 0, in MB, merge preference); igloos.disk_gb (int, min 0, in GB, merge preference); igloos.max_lifetime_days (int, min 0, in days, 0 means no limit, merge preference); igloos.idle_stop_minutes (int, min 0, in minutes, 0 means no limit, merge preference); igloos.allowed_templates (list of string, merge preference); network.network_mode (enum (none, allowlist, open), merge preference); network.egress_sets (list of string, merge preference); network.extra_domains (list of domain, merge preference); features.terminal (bool, merge preference); features.extensions (enum (none, allowlist, marketplace), merge preference); features.extension_allowlist (list of string, merge preference); features.sudo (bool, merge preference); features.docker (bool, merge preference); features.snapshots (bool, merge preference); features.reset (bool, merge preference); features.file_upload (enum (off, on), merge preference); features.file_download (enum (off, approval, on), merge preference); audit.command_audit (enum (off, commands), merge preference); audit.session_recording (enum (off, on), merge preference); hygiene.secret_scanning (enum (off, warn, block), merge preference); packages.package_profiles (list of string, merge preference); workspace.apps (list of enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.kinds (list of enum (lxc, vm_linux, vm_windows), merge preference); workspace.windows_templates (list of string, merge preference); gpu.mode (enum (none, shared, mig, dedicated), merge preference); gpu.models (list of string, merge preference); gpu.max_per_igloo (int, min 0, merge preference); collab.collaboration (enum (off, watch, pair), merge preference); saving.autosave_interval_hours (int, min 0, in hours, merge preference); saving.vm_ram_snapshots (bool, merge preference); ai.ai_providers (list of string, merge preference); secrets.secret_names (list of string, merge preference); workspace.default_app (enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.vm_sizes (object: cores (int, min 0, merge max); memory_mb (int, min 0, in MB, merge max); disk_gb (int, min 0, in GB, merge max), merge preference); runtimes.allowed (object of language name → list of string (merge union), merge preference) |
+| Type | object: igloos.cores (int, min 0, merge preference); igloos.memory_mb (int, min 0, in MB, merge preference); igloos.disk_gb (int, min 0, in GB, merge preference); igloos.max_lifetime_days (int, min 0, in days, 0 means no limit, merge preference); igloos.idle_stop_minutes (int, min 0, in minutes, 0 means no limit, merge preference); igloos.allowed_templates (list of string, merge preference); network.network_mode (enum (none, allowlist, open), merge preference); network.egress_sets (list of string, merge preference); network.extra_domains (list of domain, merge preference); features.terminal (bool, merge preference); features.extensions (enum (none, allowlist, marketplace), merge preference); features.extension_allowlist (list of string, merge preference); features.sudo (bool, merge preference); features.docker (bool, merge preference); features.snapshots (bool, merge preference); features.reset (bool, merge preference); features.file_upload (enum (off, on), merge preference); features.file_download (enum (off, approval, on), merge preference); audit.command_audit (enum (off, commands), merge preference); audit.session_recording (enum (off, on), merge preference); hygiene.secret_scanning (enum (off, warn, block), merge preference); packages.package_profiles (list of string, merge preference); workspace.apps (list of enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.kinds (list of enum (lxc, vm_linux, vm_windows), merge preference); workspace.windows_templates (list of string, merge preference); gpu.mode (enum (none, shared, mig, dedicated), merge preference); gpu.models (list of string, merge preference); gpu.max_per_igloo (int, min 0, merge preference); collab.collaboration (enum (off, watch, pair), merge preference); saving.autosave_interval_hours (int, min 0, in hours, merge preference); saving.vm_ram_snapshots (bool, merge preference); hosting.max_exposure (enum (private, iglu_users, firm), merge preference); hosting.audience (enum (same_group, groups, any_user), merge preference); hosting.keep_awake (enum (off, while_shared, always_on), merge preference); hosting.wake_on_request (bool, merge preference); ai.ai_providers (list of string, merge preference); secrets.secret_names (list of string, merge preference); workspace.default_app (enum (vscode, jupyterlab, rstudio, terminal, desktop), merge preference); workspace.vm_sizes (object: cores (int, min 0, merge max); memory_mb (int, min 0, in MB, merge max); disk_gb (int, min 0, in GB, merge max), merge preference); runtimes.allowed (object of language name → list of string (merge union), merge preference) |
 | Default | `{}` |
 | Subcategory | Dialog defaults |
 | Scopes | global, policy, user_override |
@@ -1845,6 +1845,150 @@ Download approval. How downloads are approved when file download needs approval:
 
 ## Hosting & web names
 
+### `hosting.web_zone`
+
+Web zone. The DNS zone sites are named in: https://<name>.<zone>. It needs a wildcard record in the firm's internal DNS pointing at Iglu's edge, and a wildcard certificate from the firm's internal CA. Use a subdomain of the firm's internal domain or one under .internal. Never .local: it is reserved for multicast DNS, and many computers never ask the firm's DNS servers for it. Leave empty to host nothing.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Web names |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.short_names`
+
+Short names. Accept a bare name such as http://myriskapp/ and redirect it to its full https address. It works only on managed devices that get the web zone as a DNS search domain.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Web names |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.reserved_names`
+
+Reserved names. Words no site may be named, added to the built-in list (www, api, admin, iglu, ws, login, auth, mail, static, status, docs), which cannot be removed. To keep a name for one team, reserve it in Admin → Hosting.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Web names |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.name_cooldown_days`
+
+Name cooldown. How long a deleted site's name is held before someone else may take it, so nobody can catch the old site's bookmarks.
+
+| | |
+|---|---|
+| Type | int, min 0, max 365, in days |
+| Default | `7` |
+| Subcategory | Web names |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.default_exposure`
+
+Audience of a new site. Who a new site is shown to until its owner widens it, within what the igloo allows.
+
+| | |
+|---|---|
+| Type | enum (private, iglu_users, firm) |
+| Default | `"private"` |
+| Subcategory | Sites |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.snapshot_max_mb`
+
+Largest snapshot. The most a published snapshot may hold, in megabytes. A snapshot also holds at most 5,000 files.
+
+| | |
+|---|---|
+| Type | int, min 1, max 10240, in MB |
+| Default | `100` |
+| Subcategory | Sites |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.health_check_interval`
+
+Health check interval. How often Iglu asks each live site's health path. Three failures in a row mark the site down.
+
+| | |
+|---|---|
+| Type | duration, min 10, max 3600 |
+| Default | `"30s"` |
+| Subcategory | Sites |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.static_csp_sources`
+
+Sources a static site may add. Hosts an owner may add to a static site's strict Content-Security-Policy, such as the firm's own script or font server. Anything not listed stays blocked.
+
+| | |
+|---|---|
+| Type | list of domain |
+| Default | `[]` |
+| Subcategory | Sites |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `hosting.cli_local_port`
+
+Command-line local port. The port the iglu command-line tool's local name router listens on, as in http://myriskapp.localhost:7700.
+
+| | |
+|---|---|
+| Type | int, min 1, max 65535 |
+| Default | `7700` |
+| Subcategory | Sites |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `hosting.enabled`
 
 Hosting. Whether a person may host sites from their igloos.
@@ -1905,7 +2049,7 @@ Widest audience. Who a site may be shown to at most: only its owner, people who 
 | Type | enum (private, iglu_users, firm) |
 | Default | `"private"` |
 | Subcategory | Sites |
-| Scopes | global, policy, user_override |
+| Scopes | global, policy, user_override, igloo |
 | Policy merge | most_permissive |
 | Control | hard |
 | Restart needed | none |
@@ -1922,7 +2066,7 @@ Audience picker. Who the owner may pick as a site's audience: people in their gr
 | Type | enum (same_group, groups, any_user) |
 | Default | `"same_group"` |
 | Subcategory | Sites |
-| Scopes | global, policy, user_override |
+| Scopes | global, policy, user_override, igloo |
 | Policy merge | most_permissive |
 | Control | hard |
 | Restart needed | none |
@@ -1973,7 +2117,7 @@ Keep awake. Whether an igloo with a site may skip its idle stop: never, while th
 | Type | enum (off, while_shared, always_on) |
 | Default | `"off"` |
 | Subcategory | Sites |
-| Scopes | global, policy, user_override |
+| Scopes | global, policy, user_override, igloo |
 | Policy merge | most_permissive |
 | Control | hard |
 | Restart needed | none |
@@ -1990,7 +2134,7 @@ Wake on request. Whether a visit to a sleeping live site starts its igloo, if ca
 | Type | bool |
 | Default | `false` |
 | Subcategory | Sites |
-| Scopes | global, policy, user_override |
+| Scopes | global, policy, user_override, igloo |
 | Policy merge | or |
 | Control | hard |
 | Restart needed | none |

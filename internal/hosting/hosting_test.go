@@ -1,0 +1,231 @@
+package hosting
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/store"
+	"github.com/mchrisgm/iglu-code/internal/store/storetest"
+)
+
+// values is a settings store for tests: JSON by key.
+type values map[string]string
+
+func (v values) Decode(key string, into any) error {
+	raw, ok := v[key]
+	if !ok {
+		return errors.New("no setting " + key)
+	}
+	return json.Unmarshal([]byte(raw), into)
+}
+
+type fixture struct {
+	pool   *pgxpool.Pool
+	svc    *Service
+	owner  string
+	other  string
+	igloo  pgtype.UUID
+	ents   map[string]map[string]json.RawMessage
+	groups map[string][]GroupRef
+	now    time.Time
+}
+
+func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	f := &fixture{pool: pool, ents: map[string]map[string]json.RawMessage{}, groups: map[string][]GroupRef{}, now: time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)}
+	f.owner = f.row(t, `INSERT INTO users (display_name) VALUES ('Alice') RETURNING id::text`)
+	f.other = f.row(t, `INSERT INTO users (display_name) VALUES ('Bob') RETURNING id::text`)
+	var id string
+	if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status, settings_json) VALUES ($1, 'risk', 'running',
+		'{"hosting.max_exposure": "iglu_users", "hosting.audience": "any_user", "hosting.keep_awake": "while_shared"}') RETURNING id::text`, f.owner).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.igloo.Scan(id)
+	entitled := map[string]json.RawMessage{
+		"hosting.enabled": json.RawMessage(`true`), "hosting.site_types": json.RawMessage(`["live_port","static_live","static_snapshot"]`),
+		"hosting.max_exposure": json.RawMessage(`"firm"`), "hosting.audience": json.RawMessage(`"same_group"`), "hosting.ports": json.RawMessage(`["1024-65535"]`),
+		"hosting.max_sites": json.RawMessage(`3`), "hosting.max_days": json.RawMessage(`{"iglu_users": 30}`), "hosting.keep_awake": json.RawMessage(`"always_on"`),
+		"hosting.managed_processes": json.RawMessage(`true`),
+	}
+	f.ents[f.owner], f.ents[f.other] = entitled, entitled
+	f.svc = New(pool, values{"hosting.web_zone": `"apps.firm.internal"`, "hosting.reserved_names": `["risk"]`, "hosting.name_cooldown_days": `7`,
+		"hosting.default_exposure": `"private"`, "hosting.static_csp_sources": `["cdn.firm.internal"]`})
+	f.svc.Now = func() time.Time { return f.now }
+	f.svc.Entitlements = func(_ context.Context, user string) (map[string]json.RawMessage, error) { return f.ents[user], nil }
+	f.svc.Groups = func(_ context.Context, user string) ([]GroupRef, error) { return f.groups[user], nil }
+	return f
+}
+
+func (f *fixture) row(t *testing.T, sql string, args ...any) (id string) {
+	t.Helper()
+	if err := f.pool.QueryRow(t.Context(), sql, args...).Scan(&id); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+	return id
+}
+
+func code(err error) string {
+	var r *Refusal
+	if errors.As(err, &r) {
+		return r.Code
+	}
+	if err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+var alice = audit.Actor{UserID: "alice"}
+
+func TestCreateFollowsTheIgloosRules(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	for _, c := range []struct {
+		name string
+		d    Draft
+		want string
+	}{
+		{"too short", Draft{Name: "ab", Type: "live_port", Port: 8501}, "name"},
+		{"upper case", Draft{Name: "MyApp", Type: "live_port", Port: 8501}, "name"},
+		{"built-in reserved", Draft{Name: "admin", Type: "live_port", Port: 8501}, "name"},
+		{"reserved by setting", Draft{Name: "risk", Type: "live_port", Port: 8501}, "name"},
+		{"agent port", Draft{Name: "myapp", Type: "live_port", Port: 8081}, "port"},
+		{"relay range", Draft{Name: "myapp", Type: "live_port", Port: 40001}, "port"},
+		{"ssh", Draft{Name: "myapp", Type: "live_port", Port: 22}, "port"},
+		{"below the policy's ports", Draft{Name: "myapp", Type: "live_port", Port: 80}, "port"},
+		{"wider than the igloo", Draft{Name: "myapp", Type: "live_port", Port: 8501, Exposure: "firm"}, "exposure"},
+		{"folder outside work", Draft{Name: "myapp", Type: "static_live", Folder: "/etc"}, "folder"},
+		{"folder escaping work", Draft{Name: "myapp", Type: "static_live", Folder: "/home/dev/work/../.ssh"}, "folder"},
+		{"process as a shell line", Draft{Name: "myapp", Type: "live_port", Port: 8501, Process: &Process{}}, "process"},
+		{"csp source not allowed", Draft{Name: "myapp", Type: "static_live", Folder: "site", CSPSources: []string{"evil.example"}}, "csp"},
+		{"end past the share's longest", Draft{Name: "myapp", Type: "live_port", Port: 8501, Exposure: "iglu_users", ExpiresAt: new(f.now.AddDate(0, 0, 31))}, "expiry"},
+	} {
+		if _, err := f.svc.Create(ctx, alice, f.igloo, c.d); code(err) != c.want {
+			t.Errorf("%s: %v, want %s", c.name, err, c.want)
+		}
+	}
+	a, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myriskapp", Type: "live_port", Port: 8501, Exposure: "iglu_users"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Address != "https://myriskapp.apps.firm.internal/" || a.RelayPort.Int32 != 40000 || a.State != "starting" {
+		t.Errorf("site = %s relay %d %s", a.Address, a.RelayPort.Int32, a.State)
+	}
+	if want := f.now.AddDate(0, 0, 30); !a.ExpiresAt.Time.Equal(want) {
+		t.Errorf("expires %v, want the longest share %v", a.ExpiresAt.Time, want)
+	}
+	b, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "docs-site", Type: "static_live", Folder: "site/public"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Folder.String != "/home/dev/work/site/public" || b.StaticPort.Int32 != 41000 || b.Exposure != "private" || b.ExpiresAt.Valid {
+		t.Errorf("static site = %s %d %s %v", b.Folder.String, b.StaticPort.Int32, b.Exposure, b.ExpiresAt)
+	}
+	if _, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myriskapp", Type: "live_port", Port: 8502}); code(err) != "name" {
+		t.Errorf("a taken name: %v", err)
+	}
+	if _, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "third", Type: "static_snapshot", Folder: "out"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "fourth", Type: "live_port", Port: 9000}); code(err) != "max_sites" {
+		t.Errorf("past max_sites: %v", err)
+	}
+	f.ents[f.owner] = map[string]json.RawMessage{}
+	if _, err := f.svc.Update(ctx, alice, a.ID.String(), Draft{Name: "myriskapp", Port: 8502}); code(err) != "not_entitled" {
+		t.Errorf("without hosting: %v", err)
+	}
+}
+
+func TestRenameRedirectsAndEndingHoldsTheName(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	a, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myriskapp", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a, err = f.svc.Update(ctx, alice, a.ID.String(), Draft{Name: "riskboard", Port: 8502}); err != nil {
+		t.Fatal(err)
+	}
+	if a.Port.Int32 != 8502 || a.RelayPort.Int32 != 40000 {
+		t.Errorf("moved to %d via %d; the relay port stays", a.Port.Int32, a.RelayPort.Int32)
+	}
+	n, _ := f.svc.CheckName(ctx, f.other, "", "myriskapp")
+	if n.Available {
+		t.Error("an old name is free while it redirects")
+	}
+	n, _ = f.svc.CheckName(ctx, f.owner, a.ID.String(), "myriskapp")
+	if !n.Available {
+		t.Errorf("renaming back: %s", n.Problem)
+	}
+	if err := f.svc.Revoke(ctx, alice, a.ID.String(), "done"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.svc.Get(ctx, a.ID.String()); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a revoked site: %v", err)
+	}
+	if n, _ = f.svc.CheckName(ctx, f.other, "", "riskboard"); n.Available {
+		t.Error("an ended site's name is free during its cooldown")
+	}
+	f.now = f.now.AddDate(0, 0, 8)
+	if n, _ = f.svc.CheckName(ctx, f.other, "", "riskboard"); !n.Available {
+		t.Errorf("after the cooldown: %s", n.Problem)
+	}
+}
+
+func TestAudienceStaysWithinTheEntitlement(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	quant := f.row(t, `INSERT INTO groups (name) VALUES ('Quant') RETURNING id::text`)
+	ops := f.row(t, `INSERT INTO groups (name) VALUES ('Ops') RETURNING id::text`)
+	f.groups[f.owner] = []GroupRef{{ID: "e", Name: everyone}, {ID: quant, Name: "Quant"}}
+	f.groups[f.other] = []GroupRef{{ID: "e", Name: everyone}, {ID: ops, Name: "Ops"}}
+	draft := Draft{Name: "myapp", Type: "live_port", Port: 8501, Exposure: "iglu_users", Audience: Audience{Groups: []string{ops}}}
+	if _, err := f.svc.Create(ctx, alice, f.igloo, draft); code(err) != "audience" {
+		t.Errorf("a group the owner is not in: %v", err)
+	}
+	draft.Audience = Audience{Users: []string{f.other}}
+	if _, err := f.svc.Create(ctx, alice, f.igloo, draft); code(err) != "audience" {
+		t.Errorf("someone sharing only Everyone: %v", err)
+	}
+	draft.Audience = Audience{Groups: []string{quant}}
+	if _, err := f.svc.Create(ctx, alice, f.igloo, draft); err != nil {
+		t.Errorf("the owner's own group: %v", err)
+	}
+	f.ents[f.owner]["hosting.audience"] = json.RawMessage(`"any_user"`)
+	draft.Name, draft.Audience = "myapp2", Audience{Users: []string{f.other}}
+	if _, err := f.svc.Create(ctx, alice, f.igloo, draft); err != nil {
+		t.Errorf("any user: %v", err)
+	}
+}
+
+func TestATeamsReservedName(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	quant := f.row(t, `INSERT INTO groups (name) VALUES ('Quant') RETURNING id::text`)
+	if _, err := f.pool.Exec(ctx, `INSERT INTO site_names (name, kind, owner_group) VALUES ('quant-tools', 'reserved', $1)`, quant); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := f.svc.CheckName(ctx, f.owner, "", "quant-tools"); n.Available {
+		t.Error("someone outside the team took its name")
+	}
+	f.groups[f.owner] = []GroupRef{{ID: quant, Name: "Quant"}}
+	if n, _ := f.svc.CheckName(ctx, f.owner, "", "quant-tools"); !n.Available {
+		t.Errorf("the team's own: %s", n.Problem)
+	}
+}

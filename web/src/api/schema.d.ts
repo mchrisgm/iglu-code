@@ -4459,6 +4459,293 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/sites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The igloo's hosted sites and what its settings allow them.
+         * @description Only the igloo's owner (spec §24.6). `limits` are the owner's hosting
+         *     entitlements narrowed by the igloo's own hosting settings: no site is
+         *     ever shown to more people than `limits.max_exposure`, and
+         *     `limits.exposure_why` says what capped it.
+         */
+        get: operations["listIglooSites"];
+        put?: never;
+        /**
+         * Host a port, a folder or a snapshot of a folder from the igloo under a web name.
+         * @description Only the igloo's owner (spec §24.6). There is nothing to approve: a
+         *     site never goes beyond what the igloo's settings already allow.
+         *     409 says why the rules refuse it, with one of these codes:
+         *     `no_zone`, `not_entitled`, `igloo_unavailable`, `type_not_allowed`,
+         *     `name`, `port`, `folder`, `process`, `exposure`, `audience`,
+         *     `expiry`, `keep_awake`, `wake_on_request`, `csp`, `health_path`,
+         *     `max_sites`. Audited as `site.create`.
+         */
+        post: operations["createIglooSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/site-names/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the caller may give a site this name, and its address.
+         * @description Checks the shape (3–40 lowercase letters, digits and hyphens), the
+         *     built-in and admin reserved names, a team's reservations, names
+         *     still redirecting after a rename and names on cooldown after a site
+         *     ended (spec §24.4). `site` is the site being renamed, if any.
+         */
+        get: operations["checkSiteName"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sites/{site}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One of the caller's sites, with its viewers, traffic and recent requests.
+         * @description Only the site's owner (spec §24.6): the address, the state, the
+         *     viewers (first and last seen, requests), requests and errors per
+         *     hour for the last 24 hours, the last 200 requests this Iglu server
+         *     saw, and the snapshot versions.
+         */
+        get: operations["getSite"];
+        put?: never;
+        post?: never;
+        /**
+         * End one of the caller's sites.
+         * @description Only the site's owner. Its name is held for
+         *     `hosting.name_cooldown_days` before anyone else may take it.
+         *     Audited as `site.revoke`.
+         */
+        delete: operations["revokeSite"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a site, change its target, audience or end, or its options.
+         * @description Only the site's owner. The whole draft is sent; the type stays as it
+         *     was. Renaming keeps the old name as a redirect for 30 days. 409 as
+         *     for creating. Audited as `site.rename` or `site.change`.
+         */
+        patch: operations["updateSite"];
+        trace?: never;
+    };
+    "/api/sites/{site}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a site offline until its owner resumes it.
+         * @description Only the site's owner. Viewers see a paused page. Audited as `site.pause`.
+         */
+        post: operations["pauseSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sites/{site}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a paused site back online.
+         * @description Only the site's owner. 409 `suspended` while an admin or a policy change holds it. Audited as `site.resume`.
+         */
+        post: operations["resumeSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every hosted site, for Admin → Hosting.
+         * @description Needs `hosting.read_all` (spec §24.8). `filter` narrows the list:
+         *     `firm` (shown to the whole firm), `expiring` (ends within 7 days),
+         *     `down`, `keep_awake`, or empty for all. Viewers count the people who
+         *     opened each site in the last 7 days.
+         */
+        get: operations["listAdminSites"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sites/{site}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Lower a site's exposure or shorten its end.
+         * @description Needs `hosting.revoke_any`. Only narrows: a wider exposure or a
+         *     later end is refused with 409 `widens`. The owner is told. Audited
+         *     as `site.change`.
+         */
+        patch: operations["narrowSite"];
+        trace?: never;
+    };
+    "/api/admin/sites/{site}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take any site offline for good.
+         * @description Needs `hosting.revoke_any`. The name goes on cooldown; the owner is
+         *     told why. Audited as `site.revoke`.
+         */
+        post: operations["adminRevokeSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sites/{site}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hold a site offline until an admin lifts the suspension.
+         * @description Needs `hosting.revoke_any`. Viewers see a suspended page and its open
+         *     connections close; the owner cannot resume it. The owner is told
+         *     why. Audited as `site.suspend`.
+         */
+        post: operations["suspendSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/sites/{site}/unsuspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lift an admin's suspension of a site.
+         * @description Needs `hosting.revoke_any`. A site suspended because its igloo is
+         *     quarantined or its owner lost hosting stays suspended: 409
+         *     `held`. Audited as `site.unsuspend`.
+         */
+        post: operations["unsuspendSite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/site-names": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Names reserved by admins, still redirecting after a rename, or on cooldown.
+         * @description Needs `hosting.names.manage`.
+         */
+        get: operations["listSiteNames"];
+        put?: never;
+        /**
+         * Reserve a name, for everyone or for one team.
+         * @description Needs `hosting.names.manage` (spec §24.4). With `group`, only that
+         *     group's members may take it. 409 `taken` when a site holds it.
+         *     Audited as `site.name_reserve`.
+         */
+        post: operations["reserveSiteName"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/site-names/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Release a reserved name, an old name's redirect or a cooldown.
+         * @description Needs `hosting.names.manage`. Audited as `site.name_release`.
+         */
+        delete: operations["releaseSiteName"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -6773,6 +7060,180 @@ export interface components {
                 [key: string]: "ok" | "failing";
             };
         };
+        /** @description A site as its owner wants it (spec §24.6). */
+        SiteDraft: {
+            name: string;
+            /** @description live_port, static_live or static_snapshot. Fixed once the site exists. */
+            type: string;
+            /** @description live_port only. */
+            port?: number;
+            /** @description The static types only; inside /home/dev/work, absolute or relative to it. */
+            folder?: string;
+            process?: components["schemas"]["SiteProcess"];
+            /** @description private, iglu_users or firm. Empty means the firm's default for new sites, within the igloo's. */
+            exposure?: string;
+            audience?: components["schemas"]["SiteAudience"];
+            /**
+             * Format: date-time
+             * @description Empty means the longest the exposure allows, or no end.
+             */
+            expires_at?: string;
+            keep_awake?: boolean;
+            wake_on_request?: boolean;
+            health_path?: string;
+            /** @description Send the viewer's UPN and name to the app as X-Iglu-Viewer. */
+            pass_identity?: boolean;
+            /** @description Let Iglu's own pages frame the site. */
+            allow_embed?: boolean;
+            csp_sources?: string[];
+        };
+        /** @description A start command Iglu keeps running as iglu-site-<id>. */
+        SiteProcess: {
+            argv: string[];
+            workdir?: string;
+            env?: {
+                [key: string]: string;
+            };
+        };
+        SiteAudience: {
+            users: string[];
+            groups: string[];
+        };
+        Site: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            igloo_id: string;
+            /** Format: uuid */
+            owner_id: string;
+            name: string;
+            /** @description https://<name>.<web zone>/ */
+            address: string;
+            type: string;
+            port?: number;
+            folder?: string;
+            process?: components["schemas"]["SiteProcess"];
+            exposure: string;
+            /** @description The narrower of the site's own exposure and what its igloo allows now. */
+            effective_exposure: string;
+            audience: components["schemas"]["SiteAudience"];
+            /** Format: date-time */
+            expires_at?: string;
+            keep_awake: boolean;
+            wake_on_request: boolean;
+            health_path: string;
+            pass_identity: boolean;
+            allow_embed: boolean;
+            csp_sources: string[];
+            /** @description live, starting, down, asleep, waking, paused, expired, revoked or suspended. */
+            state: string;
+            state_reason: string;
+            live_version?: number;
+            /** Format: date-time */
+            created_at: string;
+            /** @description Who can open it, in plain words. */
+            summary: string;
+        };
+        HostingLimits: {
+            enabled: boolean;
+            types: string[];
+            managed_processes: boolean;
+            max_exposure: string;
+            exposure_why?: string;
+            /** @description same_group, groups or any_user. */
+            audience: string;
+            audience_groups: string[];
+            ports: string[];
+            max_sites: number;
+            /** @description How many sites the owner has now. */
+            sites: number;
+            max_days: {
+                [key: string]: number;
+            };
+            keep_awake: string;
+            wake_on_request: boolean;
+            default_exposure: string;
+            csp_sources: string[];
+            zone: string;
+        };
+        SiteNameCheck: {
+            name: string;
+            available: boolean;
+            address: string;
+            problem?: string;
+        };
+        SiteDetail: {
+            site: components["schemas"]["Site"];
+            viewers: {
+                /** Format: uuid */
+                user_id: string;
+                name: string;
+                /** Format: date-time */
+                first_seen: string;
+                /** Format: date-time */
+                last_seen: string;
+                /** Format: int64 */
+                requests: number;
+            }[];
+            /** @description The last 24 hours, oldest first, one per hour. */
+            hours: {
+                /** Format: date-time */
+                hour: string;
+                /** Format: int64 */
+                requests: number;
+                /** Format: int64 */
+                errors: number;
+            }[];
+            /** @description The last requests, newest first. */
+            requests: components["schemas"]["SiteRequest"][];
+            versions: components["schemas"]["SiteVersion"][];
+        };
+        SiteRequest: {
+            /** Format: date-time */
+            at: string;
+            method: string;
+            path: string;
+            status: number;
+            ms: number;
+            /** @description The viewer's name. */
+            viewer: string;
+        };
+        SiteVersion: {
+            number: number;
+            files: number;
+            /** Format: int64 */
+            bytes: number;
+            /** Format: date-time */
+            created_at: string;
+            created_by: string;
+            live: boolean;
+            /** @description Files added since the version before. */
+            added?: number;
+            changed?: number;
+            removed?: number;
+        };
+        AdminSite: components["schemas"]["Site"] & {
+            owner_name: string;
+            igloo_name: string;
+            viewers_7d: number;
+            exposure_why: string;
+        };
+        SiteReason: {
+            reason: string;
+        };
+        HeldSiteName: {
+            name: string;
+            /** @description reserved, redirect or cooldown. */
+            kind: string;
+            /** Format: uuid */
+            group?: string;
+            group_name?: string;
+            reason: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            until?: string;
+        };
     };
     responses: {
         /** @description The object's file, to save. */
@@ -6847,6 +7308,7 @@ export interface components {
         VersionedObject: string;
         VersionNumber: number;
         ChangeRequestId: string;
+        SiteId: string;
         IglooId: string;
         SavePointName: string;
         /**
@@ -13679,6 +14141,443 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description The override is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listIglooSites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sites, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sites: components["schemas"]["Site"][];
+                        limits: components["schemas"]["HostingLimits"];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    createIglooSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteDraft"];
+            };
+        };
+        responses: {
+            /** @description The site, live at once when its igloo runs. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Site"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    checkSiteName: {
+        parameters: {
+            query?: {
+                site?: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteNameCheck"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: components["parameters"]["SiteId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The site. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SiteDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    revokeSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: components["parameters"]["SiteId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The site has ended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    updateSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: components["parameters"]["SiteId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteDraft"];
+            };
+        };
+        responses: {
+            /** @description The site as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Site"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    pauseSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: components["parameters"]["SiteId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The site. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Site"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    resumeSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: components["parameters"]["SiteId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The site. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Site"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listAdminSites: {
+        parameters: {
+            query?: {
+                filter?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sites, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sites: components["schemas"]["AdminSite"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    narrowSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: components["parameters"]["SiteId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description private, iglu_users or firm. */
+                    exposure?: string;
+                    /** Format: date-time */
+                    expires_at?: string;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The site. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSite"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    adminRevokeSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: components["parameters"]["SiteId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteReason"];
+            };
+        };
+        responses: {
+            /** @description The site has ended. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    suspendSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: components["parameters"]["SiteId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SiteReason"];
+            };
+        };
+        responses: {
+            /** @description The site. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSite"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    unsuspendSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                site: components["parameters"]["SiteId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The site. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminSite"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listSiteNames: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The names. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        names: components["schemas"]["HeldSiteName"][];
+                        /** @description Reserved names no admin can release. */
+                        builtin: string[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    reserveSiteName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    /** Format: uuid */
+                    group?: string;
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The reservation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldSiteName"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    releaseSiteName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The name is free. */
             204: {
                 headers: {
                     [name: string]: unknown;

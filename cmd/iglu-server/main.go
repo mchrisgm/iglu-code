@@ -859,6 +859,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return string(held["hosting.enabled"].Value) == "true"
 	}
+	sites := newSites(pool, config, ents, auditLog, notices)
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime
 	if cfg.mock {
@@ -954,6 +955,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return allowed
 		},
 		Workspace: workspaces,
+		Hosting:   sites,
 		Live:      liveConsole,
 		Done:      ctx.Done(),
 		Mock:      cfg.mock,

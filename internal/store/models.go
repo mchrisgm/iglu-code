@@ -588,6 +588,93 @@ type SettingCeiling struct {
 	ChangeRequestID pgtype.UUID
 }
 
+type Site struct {
+	ID             pgtype.UUID
+	IglooID        pgtype.UUID
+	OwnerID        pgtype.UUID
+	Name           string
+	Type           string
+	Port           pgtype.Int4
+	Folder         pgtype.Text
+	RelayPort      pgtype.Int4
+	StaticPort     pgtype.Int4
+	ProcessJson    []byte
+	Exposure       string
+	AudienceJson   []byte
+	ExpiresAt      pgtype.Timestamptz
+	KeepAwake      bool
+	WakeOnRequest  bool
+	HealthPath     string
+	PassIdentity   bool
+	AllowEmbed     bool
+	CspSources     []byte
+	State          string
+	StateReason    string
+	HealthFailures int32
+	LiveVersion    pgtype.Int4
+	WarnedAt       pgtype.Timestamptz
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	EndedAt        pgtype.Timestamptz
+}
+
+type SiteName struct {
+	Name       string
+	Kind       string
+	SiteID     pgtype.UUID
+	OwnerGroup pgtype.UUID
+	Reason     string
+	CreatedBy  pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+	Until      pgtype.Timestamptz
+}
+
+type SiteRequestHour struct {
+	SiteID   pgtype.UUID
+	Hour     pgtype.Timestamptz
+	Requests int64
+	Errors   int64
+}
+
+type SiteSession struct {
+	Hash        []byte
+	SiteID      pgtype.UUID
+	UserID      pgtype.UUID
+	SessionHash []byte
+	Inspect     bool
+	ExpiresAt   pgtype.Timestamptz
+}
+
+type SiteTicket struct {
+	Hash        []byte
+	SiteID      pgtype.UUID
+	UserID      pgtype.UUID
+	SessionHash []byte
+	AgentHash   []byte
+	Inspect     pgtype.Text
+	Next        string
+	ExpiresAt   pgtype.Timestamptz
+}
+
+type SiteVersion struct {
+	SiteID    pgtype.UUID
+	Number    int32
+	Files     int32
+	Bytes     int64
+	Manifest  []byte
+	CreatedBy pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+type SiteViewer struct {
+	SiteID    pgtype.UUID
+	UserID    pgtype.UUID
+	FirstSeen pgtype.Timestamptz
+	LastSeen  pgtype.Timestamptz
+	Requests  int64
+	Unsummed  int64
+}
+
 type StatusDay struct {
 	Day         pgtype.Date
 	Component   string

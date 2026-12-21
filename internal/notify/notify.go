@@ -48,6 +48,9 @@ const (
 	IglooIdleStopped     = "igloo.idle_stopped"
 	IglooAdminMessage    = "igloo.admin_message"
 	IglooWorkspaceLogs   = "igloo.workspace_logs"
+	SiteChanged          = "site.changed"
+	SiteExpiring         = "site.expiring"
+	SiteInspected        = "site.inspected"
 )
 
 // Kind describes one kind of notice for the mute settings.
@@ -85,6 +88,9 @@ var Kinds = []Kind{
 	{IglooIdleStopped, "An igloo stopped for being idle", false},
 	{IglooAdminMessage, "Messages from administrators about your igloos", false},
 	{IglooWorkspaceLogs, "An administrator reading your igloo's logs", true},
+	{SiteChanged, "A hosted site narrowed, suspended or taken offline", false},
+	{SiteExpiring, "A hosted site about to end", false},
+	{SiteInspected, "An administrator opening your hosted site", true},
 	{TemplateVulnerable, "A template version deprecated after a vulnerability scan", false},
 	{AuditChainBroken, "A broken audit chain", true},
 	{BreakGlassUsed, "The break-glass account switched on or used", true},

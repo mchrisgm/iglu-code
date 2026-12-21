@@ -115,3 +115,10 @@ changes nothing and records nothing, except a refused sign-in.
 | `status.override_cleared` | status_component | They clear it, and the page goes back to the worked-out state. | |
 | `status.incident_create` | status_incident | Someone with `status.manage` posts an incident or schedules maintenance on the status page, or an admin posts one with `iglu-admin status post` while the database answers (no actor; `host` names the machine). | `kind`, `title`, `components`, `impact`, `host` |
 | `status.incident_change` | status_incident | They edit a post, add an update or resolve it. | `changed` (field names), `update` (whether one was added), `resolved` |
+| `site.create` | site | An igloo's owner hosts a site (§24.6). | `name`, `type`, `igloo`, `owner`, `port`, `folder`, `exposure`, `expires_at` |
+| `site.rename` | site | The owner renames it; the old name redirects for 30 days. | each changed field's `before` and `after` |
+| `site.change` | site | The owner changes its target, audience, end or options, or an admin narrows it (with `reason`). | each changed field's `before` and `after` |
+| `site.pause` / `site.resume` | site | The owner takes it offline or puts it back. | `name`, `igloo`, `owner` |
+| `site.suspend` / `site.unsuspend` | site | Someone with `hosting.revoke_any` holds it offline or lifts that. | `reason` |
+| `site.revoke` | site | The owner ends it, or an admin takes it offline; its name goes on cooldown. | `reason`, `cooldown_days` |
+| `site.name_reserve` / `site.name_release` | site_name | Someone with `hosting.names.manage` reserves a name (for everyone or one group) or frees a held one. | `group`, `reason` |

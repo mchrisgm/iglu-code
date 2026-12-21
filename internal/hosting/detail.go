@@ -1,0 +1,157 @@
+package hosting
+
+import (
+	"context"
+	"encoding/json"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// Request is one line of a site's access log.
+type Request struct {
+	At     time.Time
+	Method string
+	Path   string
+	Status int
+	Ms     int
+	Viewer string
+}
+
+// Hour is a site's traffic in one hour.
+type Hour struct {
+	Hour             time.Time
+	Requests, Errors int64
+}
+
+// Version is a published snapshot, with how it differs from the one before.
+type Version struct {
+	Number, Files           int
+	Bytes                   int64
+	CreatedAt               time.Time
+	CreatedBy               string
+	Live, Diffed            bool
+	Added, Changed, Removed int
+}
+
+// Detail is what the owner's site page shows beyond the site itself.
+type Detail struct {
+	Viewers  []store.SiteViewersRow
+	Hours    []Hour
+	Requests []Request
+	Versions []Version
+}
+
+// logSize is how many requests a site's access-log tail keeps (spec §24.6).
+const logSize = 200
+
+// accessLogs keep each site's last requests in memory.
+// shortcut: per Iglu instance and lost on restart; the counts in site_viewers and site_request_hours are durable.
+type accessLogs struct {
+	mu    sync.Mutex
+	sites map[pgtype.UUID][]Request
+}
+
+func (a *accessLogs) add(site pgtype.UUID, r Request) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.sites == nil {
+		a.sites = map[pgtype.UUID][]Request{}
+	}
+	log := append(a.sites[site], r)
+	if len(log) > logSize {
+		log = log[len(log)-logSize:]
+	}
+	a.sites[site] = log
+}
+
+// tail is the site's requests, newest first.
+func (a *accessLogs) tail(site pgtype.UUID) []Request {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	log := a.sites[site]
+	out := make([]Request, len(log))
+	for i, r := range log {
+		out[len(log)-1-i] = r
+	}
+	return out
+}
+
+// Detail reads a site's viewers, its last 24 hours, its access-log tail and
+// its snapshot versions.
+func (s *Service) Detail(ctx context.Context, site Site) (Detail, error) {
+	q := store.New(s.pool)
+	viewers, err := q.SiteViewers(ctx, site.ID)
+	if err != nil {
+		return Detail{}, err
+	}
+	now := s.Now().UTC().Truncate(time.Hour)
+	rows, err := q.SiteHours(ctx, store.SiteHoursParams{SiteID: site.ID, Since: at(now.Add(-24 * time.Hour))})
+	if err != nil {
+		return Detail{}, err
+	}
+	d := Detail{Viewers: viewers, Requests: s.logs.tail(site.ID)}
+	for h := now.Add(-23 * time.Hour); !h.After(now); h = h.Add(time.Hour) {
+		hour := Hour{Hour: h}
+		for _, r := range rows {
+			if r.Hour.Time.Equal(h) {
+				hour.Requests, hour.Errors = r.Requests, r.Errors
+			}
+		}
+		d.Hours = append(d.Hours, hour)
+	}
+	d.Versions, err = s.versions(ctx, q, site)
+	return d, err
+}
+
+// manifestEntry is one file of a snapshot.
+type manifestEntry struct {
+	Path   string `json:"path"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+// versions lists a site's snapshots, newest first, each diffed against the
+// one before it.
+func (s *Service) versions(ctx context.Context, q *store.Queries, site Site) ([]Version, error) {
+	rows, err := q.SiteVersions(ctx, site.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Version, 0, len(rows))
+	for i, r := range rows {
+		v := Version{Number: int(r.Number), Files: int(r.Files), Bytes: r.Bytes, CreatedAt: r.CreatedAt.Time, CreatedBy: r.CreatedByName.String,
+			Live: site.LiveVersion.Valid && site.LiveVersion.Int32 == r.Number}
+		if i+1 < len(rows) {
+			v.Diffed = true
+			v.Added, v.Changed, v.Removed = diff(rows[i+1].Manifest, r.Manifest)
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// diff counts the files added, changed and removed between two manifests.
+func diff(before, after []byte) (added, changed, removed int) {
+	var a, b []manifestEntry
+	_ = json.Unmarshal(before, &a) // written by this package
+	_ = json.Unmarshal(after, &b)
+	old := map[string]string{}
+	for _, e := range a {
+		old[e.Path] = e.SHA256
+	}
+	for _, e := range b {
+		sum, ok := old[e.Path]
+		switch {
+		case !ok:
+			added++
+		case sum != e.SHA256:
+			changed++
+		}
+		delete(old, e.Path)
+	}
+	return added, changed, len(old)
+}

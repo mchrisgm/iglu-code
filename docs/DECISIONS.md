@@ -6454,3 +6454,40 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **jupyter-collaboration** is installed next to JupyterLab for real-time collaboration
   (§12.19). It enables `jupyter_server_ydoc` when installed, so the agent's config needs
   nothing more.
+
+## D-330: hosted sites, web names and what caps them (§24.3–24.5)
+
+- **The igloo picks its hosting settings.** `hosting.max_exposure`, `hosting.audience`,
+  `hosting.keep_awake` and `hosting.wake_on_request` gain igloo scope, so the new-igloo
+  dialog and Edit settings choose them within the owner's entitlements, as §24.3 says.
+  An igloo made before them has none and its sites stay `private`, the narrowest choice.
+- **A site's limits are read, never stored.** Every check takes the narrower of the
+  igloo's setting and the owner's entitlement now, so a policy change reaches every site at
+  its next request without a migration. The site keeps the exposure its owner chose; the
+  API shows `effective_exposure` and the reason it is capped. `max_site_exposure` from data
+  access rules joins the cap when data sources attach to igloos (STATUS row 6).
+- **Names.** 3–40 lowercase letters, digits and hyphens, unique among sites that have not
+  ended (a partial unique index). One `site_names` table holds what blocks a name:
+  admin reservations (for everyone or one group, `owner_group`), an old name redirecting
+  for 30 days after a rename, and a cooldown of `hosting.name_cooldown_days` after a site
+  ends. The built-in list cannot be removed because it is code, not data; admins add words
+  with `hosting.reserved_names`. Renaming a site back to the name it had takes its own
+  redirect back.
+- **Naming rules (§10.1) wait for row 18.** `hosting.naming_rule` is stored but not yet
+  applied: the rule engine does not exist yet. Free choice within the checks above is
+  what the built-in `site-default` rule would allow.
+- **`.local` is refused** by the registry with RFC 6762's reason. The check is keyed on the
+  setting, because RE2 has no negative look-ahead for the pattern.
+- **Always the relay.** A live port is always reached through the agent's loopback relay
+  on 40000–40999, whether the app listens on 127.0.0.1 or 0.0.0.0. Both work the same way,
+  the firewall opens only Iglu's own ports, and the user's port stays closed.
+- **`paused`** joins the states in §24.6: the owner's own pause in the actions list needs a
+  state viewers can be shown. Admins' suspensions say so in `state_reason`; a site held
+  because its igloo is quarantined or its owner lost hosting cannot be unsuspended (409
+  `held`).
+- **Admin actions are ungoverned.** Narrowing, suspending and revoking only remove access,
+  so waiting for a second admin would leave a site open longer. Reserving and releasing
+  names give no access.
+- **Audience.** `same_group` means a non-built-in group the owner counts as a member of
+  (Everyone says nothing about a person); named people must share one. A site names at
+  most 100 people and groups. "Include project collaborators" waits for projects (row 18).

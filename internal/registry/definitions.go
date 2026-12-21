@@ -744,6 +744,83 @@ var globalSettings = []Definition{
 		Restart:     RestartNone,
 		Since:       "0.1.0",
 	},
+	// Hosting & web names (spec §24.4, §24.5).
+	{
+		Key:   "hosting.web_zone",
+		Label: "Web zone",
+		Help: "The DNS zone sites are named in: https://<name>.<zone>. It needs a wildcard record in the firm's internal DNS pointing at Iglu's edge, " +
+			"and a wildcard certificate from the firm's internal CA. Use a subdomain of the firm's internal domain or one under .internal. " +
+			"Never .local: it is reserved for multicast DNS, and many computers never ask the firm's DNS servers for it. Leave empty to host nothing.",
+		Type:        TypeString,
+		Pattern:     `^$|^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`,
+		Default:     "",
+		Category:    "hosting_web_names",
+		Subcategory: "Web names",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlHard,
+		Restart:     RestartNone,
+		FourEyes:    &yes, // it decides where every site answers
+		Since:       "0.1.0",
+	},
+	{
+		Key:   "hosting.short_names",
+		Label: "Short names",
+		Help: "Accept a bare name such as http://myriskapp/ and redirect it to its full https address. It works only on managed devices " +
+			"that get the web zone as a DNS search domain.",
+		Type: TypeBool, Default: false, Category: "hosting_web_names", Subcategory: "Web names", Scopes: []Scope{ScopeGlobal},
+		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "hosting.reserved_names",
+		Label: "Reserved names",
+		Help: "Words no site may be named, added to the built-in list (www, api, admin, iglu, ws, login, auth, mail, static, status, docs), " +
+			"which cannot be removed. To keep a name for one team, reserve it in Admin → Hosting.",
+		Type: TypeList, Elem: TypeString, Pattern: `^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$`, Default: []string{},
+		Category: "hosting_web_names", Subcategory: "Web names", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "hosting.name_cooldown_days",
+		Label: "Name cooldown",
+		Help:  "How long a deleted site's name is held before someone else may take it, so nobody can catch the old site's bookmarks.",
+		Type:  TypeInt, Default: 7, Min: zero, Max: seconds(365), Unit: "days",
+		Category: "hosting_web_names", Subcategory: "Web names", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "hosting.default_exposure",
+		Label: "Audience of a new site",
+		Help:  "Who a new site is shown to until its owner widens it, within what the igloo allows.",
+		Type:  TypeEnum, Allowed: []string{"private", "iglu_users", "firm"}, Default: "private",
+		Category: "hosting_web_names", Subcategory: "Sites", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "hosting.snapshot_max_mb",
+		Label: "Largest snapshot",
+		Help:  "The most a published snapshot may hold, in megabytes. A snapshot also holds at most 5,000 files.",
+		Type:  TypeInt, Default: 100, Min: one, Max: seconds(10240), Unit: "MB",
+		Category: "hosting_web_names", Subcategory: "Sites", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "hosting.health_check_interval",
+		Label: "Health check interval",
+		Help:  "How often Iglu asks each live site's health path. Three failures in a row mark the site down.",
+		Type:  TypeDuration, Default: "30s", Min: seconds(10), Max: seconds(3600),
+		Category: "hosting_web_names", Subcategory: "Sites", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "hosting.static_csp_sources",
+		Label: "Sources a static site may add",
+		Help: "Hosts an owner may add to a static site's strict Content-Security-Policy, such as the firm's own script or font server. " +
+			"Anything not listed stays blocked.",
+		Type: TypeList, Elem: TypeDomain, Default: []string{},
+		Category: "hosting_web_names", Subcategory: "Sites", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "hosting.cli_local_port",
+		Label: "Command-line local port",
+		Help:  "The port the iglu command-line tool's local name router listens on, as in http://myriskapp.localhost:7700.",
+		Type:  TypeInt, Default: 7700, Min: one, Max: seconds(65535),
+		Category: "hosting_web_names", Subcategory: "Sites", Scopes: []Scope{ScopeGlobal}, Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
+	},
 }
 
 var (
