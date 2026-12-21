@@ -14,7 +14,8 @@ INFO = {
               "settings": "https://iglu.example/igloos/ig-1?action=settings&source=editor",
               "save_points": "https://iglu.example/igloos/ig-1?action=save-points&source=editor"},
     "sources": [{"name": "demo-market-data", "kind": "postgres", "environment": "dev", "mode": "read", "status": "ok",
-                 "env_vars": ["DEMO_MARKET_DATA_URL"], "snippets": {"python": "import iglu_data\ndf = iglu_data.read('demo-market-data', 'select * from prices limit 10')\ndf"}}],
+                 "env_vars": ["DEMO_MARKET_DATA_URL"], "snippets": {"r": "con <- DBI::dbConnect(odbc::odbc(), .connection_string = Sys.getenv('IGLU_DATA_DEMO_MARKET_DATA_DSN'))",
+                                                       "python": "import iglu_data\ndf = iglu_data.read('demo-market-data', 'select * from prices limit 10')\ndf"}}],
     "ports": [{"port": 8501, "process": "streamlit"}], "sites": [], "jobs": [], "tutorials": [],
 }
 

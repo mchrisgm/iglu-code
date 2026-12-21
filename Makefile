@@ -70,6 +70,8 @@ test: build clients-deps ## Go tests with the race detector (which needs cgo) ag
 	npm --prefix web run e2e
 	npm --prefix $(VSCODE_IGLU) test
 	python3 -m unittest discover -s $(JUPYTERLAB_IGLU)/tests
+	@# shortcut: CI has no R, so the RStudio addin's checks run only where Rscript is installed; add R to CI with the template build.
+	if command -v Rscript >/dev/null; then Rscript clients/igluaddin/check/run.R; else echo 'igluaddin checks skipped: no Rscript'; fi
 
 audit: web-deps clients-deps ## Known vulnerabilities: reachable ones in Go, any in the npm tree
 	@# Build govulncheck with this module's Go, or it cannot load our packages.

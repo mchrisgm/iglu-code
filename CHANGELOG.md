@@ -11,6 +11,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Iglu's RStudio addin (`clients/igluaddin`): Insert data snippet and Finish in the Addins menu.
 - Iglu's JupyterLab extension (`clients/jupyterlab-iglu`): an Iglu sidebar with the igloo and
   its data sources, Insert data snippet, an idle-stop notification with Keep working, and
   the `%iglu` magic.

@@ -97,3 +97,17 @@ the same sign-in as the rest of JupyterLab.
 ![The Iglu sidebar in JupyterLab with the idle warning](../screenshots/jupyterlab-sidebar-desktop.png)
 
 Not yet in it: the same items as the VS Code extension, for the same reasons.
+
+## The RStudio addin
+
+`clients/igluaddin` is an R package. `R CMD build clients/igluaddin` makes
+`igluaddin_<version>.tar.gz`, and `R CMD INSTALL` installs it. It needs `jsonlite`,
+`rstudioapi` and the `curl` command, which every template has. Two entries appear in
+RStudio's **Addins** menu:
+
+- **Insert data snippet**: inserts the R code for an attached data source at the
+  cursor, asking which source when there are several.
+- **Finish**: opens the igloo's Finish dialog in Iglu in a new browser tab.
+
+Open-source RStudio has no sidebar API, so the addin shows no panels and no idle
+warning. The spec asks only for these two addins in RStudio.

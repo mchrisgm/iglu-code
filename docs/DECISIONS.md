@@ -6537,3 +6537,25 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   `katex` to 0.19.1 (GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g, GHSA-g3hv-75wg-m249,
   GHSA-238p-pmpm-9mq7). Both are build-time only: JupyterLab packages are shared
   singletons the extension never bundles. The wheel rebuilt and ran with them.
+
+## D-441: The RStudio addin (§12.20)
+
+- **A plain R package**, `igluaddin`, with `inst/rstudio/addins.dcf` binding
+  "Insert data snippet" and "Finish". It imports only `jsonlite` and `rstudioapi`,
+  both on CRAN, so the template installs them through the CRAN profile (§9).
+- **The socket through the `curl` command.** Base R cannot open a Unix socket, and
+  the R `curl` package would be one more compiled dependency; the template already
+  ships the `curl` command (`provision.sh`). The socket path is passed through
+  `shQuote`, and `IGLU_AGENT_SOCKET` overrides it for tests, as in JupyterLab.
+- **Finish is a deep link** opened with `utils::browseURL`, which RStudio Server
+  sends to the user's browser; nothing with side effects runs in the igloo (D-438).
+- **Several sources** are offered with `utils::select.list`, which RStudio shows as
+  a dialog; cancelling inserts nothing.
+- **Checks**: `check/run.R` runs the addins against the JupyterLab tests' fake agent
+  socket, with the RStudio calls injected. `R CMD check` on R 4.5.2 gives Status OK.
+  `make test` runs `check/run.R` only where `Rscript` exists, because CI has no R
+  (a `shortcut:` in the Makefile). Not yet run inside a real RStudio Server: that
+  comes with the template build (22f).
+- **Maintainer** in `DESCRIPTION` is a placeholder address, since R requires one and
+  the project has no contact address; a firm publishing the package to its own
+  CRAN-like repository sets its own.
