@@ -829,6 +829,24 @@ One access to keep or remove, listed when its review starts.
 | `decision` | `text` | yes | `keep` or `remove`. A removal decided by a person has a reason. |
 | `reason`, `decided_by`, `decided_at` | | | `decided_by` is null for a decision the review's rule made. |
 | `applied_at`, `apply_error` | `timestamptz`, `text` | | When a removal took effect, or why it could not. |
+### `group_quotas`
+
+A group's pooled quotas (migration `00111`, spec §5.8, D-234). A group with no
+row has no pooled limits. An igloo counts against its billing group and every
+group above it.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `group_id` | `uuid` | no | Primary key; references `groups`, deleted with it. |
+| `running_cores`, `running_memory_gb`, `running_igloos` | `integer` | yes | Limits on running igloos; null means no limit. |
+| `total_disk_gb` | `integer` | yes | Disk of every igloo that is not archived or being deleted. |
+| `gpus` | `integer` | yes | GPUs of running igloos. |
+| `team_templates`, `sites` | `integer` | yes | Stored now; counted once team templates and hosted sites are. |
+| `version` | `integer` | no | Starts at 1; a change names the version it replaces. |
+| `updated_by` | `uuid` | yes | References `users`. |
+| `change_request_id` | `uuid` | yes | The change request that made the current values. |
+| `updated_at` | `timestamptz` | no | |
+
 ## Status page
 
 ### `status_overrides`

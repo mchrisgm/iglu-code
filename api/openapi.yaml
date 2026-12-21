@@ -3656,6 +3656,111 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/quotas:
+    get:
+      operationId: listGroupQuotas
+      summary: Every pooled team quota, with what each group uses now.
+      description: |
+        Needs `groups.read` (spec §5.8). Admin → Settings → Igloos & resources
+        → Team quotas lists these.
+      tags: [admin]
+      responses:
+        "200":
+          description: The quotas, by group name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [quotas]
+                properties:
+                  quotas:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/GroupQuota"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/quotas:
+    get:
+      operationId: getGroupQuotas
+      summary: A group's pooled quotas and what it uses now.
+      description: |
+        Needs `groups.read` for the group, or owning it or a group above it
+        (spec §5.8). Usage counts the group and every group below it. A group
+        with no quotas answers version 0 and no limits.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The quotas.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupQuota"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: putGroupQuotas
+      summary: Set a group's pooled quotas.
+      description: |
+        Needs `groups.manage` for the group, or owning it, and a sign-in from
+        the last few minutes; goes through change approval (spec §5.8,
+        §13.1). The body is every limit; a limit left out or null means no
+        pooled limit. `version` is the one read (0 for a group with none).
+        409 `stale` when they changed since; 422 `invalid` names the field.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/QuotaLimits"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      minimum: 0
+      responses:
+        "200":
+          description: The quotas after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupQuota"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/groups/{group}/owners:
     put:
       operationId: setGroupOwners
@@ -10557,6 +10662,83 @@ components:
           type: array
           items:
             type: string
+    QuotaLimits:
+      type: object
+      description: A group's pooled limits (spec §5.8); null means no pooled limit.
+      properties:
+        running_cores:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000000
+        running_memory_gb:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000000
+        running_igloos:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000000
+        total_disk_gb:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000000
+        gpus:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000000
+        team_templates:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000000
+        sites:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 1000000
+    QuotaUsage:
+      type: object
+      description: |
+        What a group and every group below it use now. Cores, memory, igloos
+        and GPUs count igloos holding host resources; disk counts every igloo
+        that still has a disk, at its allocated size.
+      required: [running_cores, running_memory_gb, running_igloos, total_disk_gb, gpus]
+      properties:
+        running_cores:
+          type: integer
+        running_memory_gb:
+          type: number
+        running_igloos:
+          type: integer
+        total_disk_gb:
+          type: integer
+        gpus:
+          type: integer
+    GroupQuota:
+      allOf:
+        - $ref: "#/components/schemas/QuotaLimits"
+        - type: object
+          required: [group, version, usage]
+          properties:
+            group:
+              $ref: "#/components/schemas/NamedRef"
+            version:
+              type: integer
+              description: 0 while the group has no quotas.
+            updated_at:
+              type: string
+              format: date-time
+            change_request:
+              type: string
+              format: uuid
+              description: The change request that last set them.
+            usage:
+              $ref: "#/components/schemas/QuotaUsage"
     NamedRef:
       type: object
       description: A group or a person, by id and name.

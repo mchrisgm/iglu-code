@@ -461,6 +461,12 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 8h | Nightly signed backup bundle to `configio.backup_path`, pruned after `configio.backup_retention_days` (D-226) | §13.4 | in review (#277) |
 | 9 | Information barriers | §5.9 | |
 | 10 | Pooled team quotas | §5.8 | in progress (approval thread, D-234) |
+| 10a | `group_quotas`, the quotas API for admins and owners, use counted up the group tree, change approval and history (D-234) | §5.8 | done |
+| 10b | Billing group at create; admission checks every pooled quota up the chain at create, start and resume | §5.8 | |
+| 10c | The group's waiting room: queue, cancel, timeout, admitted when capacity frees | §5.8 | |
+| 10d | Group owners' view: running igloos by idle time, ask to finish, save & stop | §5.8 | |
+| 10e | Quotas tab with usage bars and 30-day history, Team quotas settings, the dialog's team line, Live console group filter | §5.8 | |
+| 10f | `iglu_group_quota_used_ratio`, the 90% anomaly rule, mock quotas | §5.8 | |
 | 11 | Capacity and admission control | §12.9 | |
 | 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | |
 | 13 | Template versioning, patching and vulnerability scanning | §12.7 | done (#271, D-400; 13h is P2) |

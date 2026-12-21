@@ -2409,6 +2409,57 @@ export interface paths {
         patch: operations["changeGroup"];
         trace?: never;
     };
+    "/api/admin/quotas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Every pooled team quota, with what each group uses now.
+         * @description Needs `groups.read` (spec §5.8). Admin → Settings → Igloos & resources
+         *     → Team quotas lists these.
+         */
+        get: operations["listGroupQuotas"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups/{group}/quotas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A group's pooled quotas and what it uses now.
+         * @description Needs `groups.read` for the group, or owning it or a group above it
+         *     (spec §5.8). Usage counts the group and every group below it. A group
+         *     with no quotas answers version 0 and no limits.
+         */
+        get: operations["getGroupQuotas"];
+        /**
+         * Set a group's pooled quotas.
+         * @description Needs `groups.manage` for the group, or owning it, and a sign-in from
+         *     the last few minutes; goes through change approval (spec §5.8,
+         *     §13.1). The body is every limit; a limit left out or null means no
+         *     pooled limit. `version` is the one read (0 for a group with none).
+         *     409 `stale` when they changed since; 422 `invalid` names the field.
+         */
+        put: operations["putGroupQuotas"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/groups/{group}/owners": {
         parameters: {
             query?: never;
@@ -6276,6 +6327,41 @@ export interface components {
             count: number;
             names: string[];
         };
+        /** @description A group's pooled limits (spec §5.8); null means no pooled limit. */
+        QuotaLimits: {
+            running_cores?: number | null;
+            running_memory_gb?: number | null;
+            running_igloos?: number | null;
+            total_disk_gb?: number | null;
+            gpus?: number | null;
+            team_templates?: number | null;
+            sites?: number | null;
+        };
+        /**
+         * @description What a group and every group below it use now. Cores, memory, igloos
+         *     and GPUs count igloos holding host resources; disk counts every igloo
+         *     that still has a disk, at its allocated size.
+         */
+        QuotaUsage: {
+            running_cores: number;
+            running_memory_gb: number;
+            running_igloos: number;
+            total_disk_gb: number;
+            gpus: number;
+        };
+        GroupQuota: components["schemas"]["QuotaLimits"] & {
+            group: components["schemas"]["NamedRef"];
+            /** @description 0 while the group has no quotas. */
+            version: number;
+            /** Format: date-time */
+            updated_at?: string;
+            /**
+             * Format: uuid
+             * @description The change request that last set them.
+             */
+            change_request?: string;
+            usage: components["schemas"]["QuotaUsage"];
+        };
         /** @description A group or a person, by id and name. */
         NamedRef: {
             /** Format: uuid */
@@ -10031,6 +10117,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Group"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listGroupQuotas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The quotas, by group name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        quotas: components["schemas"]["GroupQuota"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getGroupQuotas: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The quotas. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupQuota"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    putGroupQuotas: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuotaLimits"] & {
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The quotas after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupQuota"];
                 };
             };
             202: components["responses"]["ChangeProposed"];

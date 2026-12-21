@@ -3271,6 +3271,31 @@ type GroupMember struct {
 	Via []GroupLink `json:"via"`
 }
 
+// GroupQuota defines model for GroupQuota.
+type GroupQuota struct {
+	// ChangeRequest The change request that last set them.
+	ChangeRequest *openapi_types.UUID `json:"change_request,omitempty"`
+	Gpus          *int                `json:"gpus"`
+
+	// Group A group or a person, by id and name.
+	Group           NamedRef   `json:"group"`
+	RunningCores    *int       `json:"running_cores"`
+	RunningIgloos   *int       `json:"running_igloos"`
+	RunningMemoryGb *int       `json:"running_memory_gb"`
+	Sites           *int       `json:"sites"`
+	TeamTemplates   *int       `json:"team_templates"`
+	TotalDiskGb     *int       `json:"total_disk_gb"`
+	UpdatedAt       *time.Time `json:"updated_at,omitempty"`
+
+	// Usage What a group and every group below it use now. Cores, memory, igloos
+	// and GPUs count igloos holding host resources; disk counts every igloo
+	// that still has a disk, at its allocated size.
+	Usage QuotaUsage `json:"usage"`
+
+	// Version 0 while the group has no quotas.
+	Version int `json:"version"`
+}
+
 // Health defines model for Health.
 type Health struct {
 	Status HealthStatus `json:"status"`
@@ -4187,6 +4212,28 @@ type PolicyVersionRef struct {
 
 // ProviderID defines model for ProviderID.
 type ProviderID string
+
+// QuotaLimits A group's pooled limits (spec §5.8); null means no pooled limit.
+type QuotaLimits struct {
+	Gpus            *int `json:"gpus"`
+	RunningCores    *int `json:"running_cores"`
+	RunningIgloos   *int `json:"running_igloos"`
+	RunningMemoryGb *int `json:"running_memory_gb"`
+	Sites           *int `json:"sites"`
+	TeamTemplates   *int `json:"team_templates"`
+	TotalDiskGb     *int `json:"total_disk_gb"`
+}
+
+// QuotaUsage What a group and every group below it use now. Cores, memory, igloos
+// and GPUs count igloos holding host resources; disk counts every igloo
+// that still has a disk, at its allocated size.
+type QuotaUsage struct {
+	Gpus            int     `json:"gpus"`
+	RunningCores    int     `json:"running_cores"`
+	RunningIgloos   int     `json:"running_igloos"`
+	RunningMemoryGb float32 `json:"running_memory_gb"`
+	TotalDiskGb     int     `json:"total_disk_gb"`
+}
 
 // Readiness defines model for Readiness.
 type Readiness struct {
@@ -5523,6 +5570,34 @@ type DetachGroupPolicyParams struct {
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
 
+// PutGroupQuotasJSONBody defines body for PutGroupQuotas for application/json ContentType.
+type PutGroupQuotasJSONBody struct {
+	Gpus            *int `json:"gpus"`
+	RunningCores    *int `json:"running_cores"`
+	RunningIgloos   *int `json:"running_igloos"`
+	RunningMemoryGb *int `json:"running_memory_gb"`
+	Sites           *int `json:"sites"`
+	TeamTemplates   *int `json:"team_templates"`
+	TotalDiskGb     *int `json:"total_disk_gb"`
+	Version         int  `json:"version"`
+}
+
+// PutGroupQuotasParams defines parameters for PutGroupQuotas.
+type PutGroupQuotasParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
 // ExportGroupParams defines parameters for ExportGroup.
 type ExportGroupParams struct {
 	// GroupMembers Add the group's members added by hand.
@@ -6655,6 +6730,9 @@ type SetGroupOwnersJSONRequestBody SetGroupOwnersJSONBody
 // AttachGroupPolicyJSONRequestBody defines body for AttachGroupPolicy for application/json ContentType.
 type AttachGroupPolicyJSONRequestBody AttachGroupPolicyJSONBody
 
+// PutGroupQuotasJSONRequestBody defines body for PutGroupQuotas for application/json ContentType.
+type PutGroupQuotasJSONRequestBody PutGroupQuotasJSONBody
+
 // SendIglooMessageJSONRequestBody defines body for SendIglooMessage for application/json ContentType.
 type SendIglooMessageJSONRequestBody SendIglooMessageJSONBody
 
@@ -6936,6 +7014,12 @@ type ServerInterface interface {
 	// DetachGroupPolicy Take a policy off a group.
 	// (DELETE /api/admin/groups/{group}/policies/{policy})
 	DetachGroupPolicy(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, policy openapi_types.UUID, params DetachGroupPolicyParams)
+	// GetGroupQuotas A group's pooled quotas and what it uses now.
+	// (GET /api/admin/groups/{group}/quotas)
+	GetGroupQuotas(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	// PutGroupQuotas Set a group's pooled quotas.
+	// (PUT /api/admin/groups/{group}/quotas)
+	PutGroupQuotas(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params PutGroupQuotasParams)
 	// ExportGroup Export a group as YAML.
 	// (GET /api/admin/groups/{slug}/export)
 	ExportGroup(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportGroupParams)
@@ -7065,6 +7149,9 @@ type ServerInterface interface {
 	// ExportPolicy Export a policy as YAML.
 	// (GET /api/admin/policies/{slug}/export)
 	ExportPolicy(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportPolicyParams)
+	// ListGroupQuotas Every pooled team quota, with what each group uses now.
+	// (GET /api/admin/quotas)
+	ListGroupQuotas(w http.ResponseWriter, r *http.Request)
 	// ListRoleAssignments Every role assignment, oldest first.
 	// (GET /api/admin/role-assignments)
 	ListRoleAssignments(w http.ResponseWriter, r *http.Request)
@@ -9635,6 +9722,101 @@ func (siw *ServerInterfaceWrapper) DetachGroupPolicy(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// GetGroupQuotas operation middleware
+func (siw *ServerInterfaceWrapper) GetGroupQuotas(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetGroupQuotas(w, r, group)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PutGroupQuotas operation middleware
+func (siw *ServerInterfaceWrapper) PutGroupQuotas(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PutGroupQuotasParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PutGroupQuotas(w, r, group, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ExportGroup operation middleware
 func (siw *ServerInterfaceWrapper) ExportGroup(w http.ResponseWriter, r *http.Request) {
 
@@ -11433,6 +11615,20 @@ func (siw *ServerInterfaceWrapper) ExportPolicy(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportPolicy(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListGroupQuotas operation middleware
+func (siw *ServerInterfaceWrapper) ListGroupQuotas(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGroupQuotas(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15500,6 +15696,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.DeleteGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.GetGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.ChangeGroup)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/quotas", wrapper.ListGroupQuotas)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/quotas", wrapper.GetGroupQuotas)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/groups/{group}/quotas", wrapper.PutGroupQuotas)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/groups/{group}/owners", wrapper.SetGroupOwners)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/external-links", wrapper.AddGroupLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}/external-links/{provider}/{ref}", wrapper.RemoveGroupLink)
@@ -19562,6 +19761,178 @@ func (response DetachGroupPolicy404JSONResponse) VisitDetachGroupPolicyResponse(
 	return err
 }
 
+type GetGroupQuotasRequestObject struct {
+	Group openapi_types.UUID `json:"group"`
+}
+
+type GetGroupQuotasResponseObject interface {
+	VisitGetGroupQuotasResponse(w http.ResponseWriter) error
+}
+
+type GetGroupQuotas200JSONResponse GroupQuota
+
+func (response GetGroupQuotas200JSONResponse) VisitGetGroupQuotasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGroupQuotas401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetGroupQuotas401JSONResponse) VisitGetGroupQuotasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGroupQuotas403JSONResponse Error
+
+func (response GetGroupQuotas403JSONResponse) VisitGetGroupQuotasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGroupQuotas404JSONResponse Error
+
+func (response GetGroupQuotas404JSONResponse) VisitGetGroupQuotasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutGroupQuotasRequestObject struct {
+	Group  openapi_types.UUID `json:"group"`
+	Params PutGroupQuotasParams
+	Body   *PutGroupQuotasJSONRequestBody
+}
+
+type PutGroupQuotasResponseObject interface {
+	VisitPutGroupQuotasResponse(w http.ResponseWriter) error
+}
+
+type PutGroupQuotas200JSONResponse GroupQuota
+
+func (response PutGroupQuotas200JSONResponse) VisitPutGroupQuotasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutGroupQuotas202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response PutGroupQuotas202JSONResponse) VisitPutGroupQuotasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutGroupQuotas401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PutGroupQuotas401JSONResponse) VisitPutGroupQuotasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutGroupQuotas403JSONResponse Error
+
+func (response PutGroupQuotas403JSONResponse) VisitPutGroupQuotasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutGroupQuotas404JSONResponse Error
+
+func (response PutGroupQuotas404JSONResponse) VisitPutGroupQuotasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutGroupQuotas409JSONResponse Error
+
+func (response PutGroupQuotas409JSONResponse) VisitPutGroupQuotasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PutGroupQuotas422JSONResponse Error
+
+func (response PutGroupQuotas422JSONResponse) VisitPutGroupQuotasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportGroupRequestObject struct {
 	Slug   ExportSlug `json:"slug"`
 	Params ExportGroupParams
@@ -23074,6 +23445,57 @@ func (response ExportPolicy422JSONResponse) VisitExportPolicyResponse(w http.Res
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroupQuotasRequestObject struct {
+}
+
+type ListGroupQuotasResponseObject interface {
+	VisitListGroupQuotasResponse(w http.ResponseWriter) error
+}
+
+type ListGroupQuotas200JSONResponse struct {
+	Quotas []GroupQuota `json:"quotas"`
+}
+
+func (response ListGroupQuotas200JSONResponse) VisitListGroupQuotasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroupQuotas401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListGroupQuotas401JSONResponse) VisitListGroupQuotasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroupQuotas403JSONResponse Error
+
+func (response ListGroupQuotas403JSONResponse) VisitListGroupQuotasResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -31782,6 +32204,12 @@ type StrictServerInterface interface {
 	// DetachGroupPolicy Take a policy off a group.
 	// (DELETE /api/admin/groups/{group}/policies/{policy})
 	DetachGroupPolicy(ctx context.Context, request DetachGroupPolicyRequestObject) (DetachGroupPolicyResponseObject, error)
+	// GetGroupQuotas A group's pooled quotas and what it uses now.
+	// (GET /api/admin/groups/{group}/quotas)
+	GetGroupQuotas(ctx context.Context, request GetGroupQuotasRequestObject) (GetGroupQuotasResponseObject, error)
+	// PutGroupQuotas Set a group's pooled quotas.
+	// (PUT /api/admin/groups/{group}/quotas)
+	PutGroupQuotas(ctx context.Context, request PutGroupQuotasRequestObject) (PutGroupQuotasResponseObject, error)
 	// ExportGroup Export a group as YAML.
 	// (GET /api/admin/groups/{slug}/export)
 	ExportGroup(ctx context.Context, request ExportGroupRequestObject) (ExportGroupResponseObject, error)
@@ -31911,6 +32339,9 @@ type StrictServerInterface interface {
 	// ExportPolicy Export a policy as YAML.
 	// (GET /api/admin/policies/{slug}/export)
 	ExportPolicy(ctx context.Context, request ExportPolicyRequestObject) (ExportPolicyResponseObject, error)
+	// ListGroupQuotas Every pooled team quota, with what each group uses now.
+	// (GET /api/admin/quotas)
+	ListGroupQuotas(ctx context.Context, request ListGroupQuotasRequestObject) (ListGroupQuotasResponseObject, error)
 	// ListRoleAssignments Every role assignment, oldest first.
 	// (GET /api/admin/role-assignments)
 	ListRoleAssignments(ctx context.Context, request ListRoleAssignmentsRequestObject) (ListRoleAssignmentsResponseObject, error)
@@ -33735,6 +34166,66 @@ func (sh *strictHandler) DetachGroupPolicy(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// GetGroupQuotas operation middleware
+func (sh *strictHandler) GetGroupQuotas(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+	var request GetGroupQuotasRequestObject
+
+	request.Group = group
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetGroupQuotas(ctx, request.(GetGroupQuotasRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetGroupQuotas")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetGroupQuotasResponseObject); ok {
+		if err := validResponse.VisitGetGroupQuotasResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PutGroupQuotas operation middleware
+func (sh *strictHandler) PutGroupQuotas(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params PutGroupQuotasParams) {
+	var request PutGroupQuotasRequestObject
+
+	request.Group = group
+	request.Params = params
+
+	var body PutGroupQuotasJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PutGroupQuotas(ctx, request.(PutGroupQuotasRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PutGroupQuotas")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PutGroupQuotasResponseObject); ok {
+		if err := validResponse.VisitPutGroupQuotasResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ExportGroup operation middleware
 func (sh *strictHandler) ExportGroup(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportGroupParams) {
 	var request ExportGroupRequestObject
@@ -34914,6 +35405,30 @@ func (sh *strictHandler) ExportPolicy(w http.ResponseWriter, r *http.Request, sl
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportPolicyResponseObject); ok {
 		if err := validResponse.VisitExportPolicyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListGroupQuotas operation middleware
+func (sh *strictHandler) ListGroupQuotas(w http.ResponseWriter, r *http.Request) {
+	var request ListGroupQuotasRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListGroupQuotas(ctx, request.(ListGroupQuotasRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGroupQuotas")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGroupQuotasResponseObject); ok {
+		if err := validResponse.VisitListGroupQuotasResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

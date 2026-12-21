@@ -106,6 +106,7 @@ var governedOperations = map[string]governedOp{
 	"DeleteGroup":     {kind: "group", target: 4, view: own},
 	"AddGroupLink":    {kind: "group", target: 4, view: first(4)},
 	"RemoveGroupLink": {kind: "group", target: 4, view: first(4)},
+	"PutGroupQuotas":  {kind: "group_quota", target: 4, view: own, pick: withoutUsage},
 	// Members are in scope only with admins.membership_changes_need_approval.
 	"AddGroupMembers":    {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
 	"ImportGroupMembers": {kind: "group_members", target: 4, view: first(5), when: membershipNeedsApproval},
@@ -550,7 +551,7 @@ func changeEvent(action string, cr changes.Request) audit.Event {
 var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of objects, not credentials
 	"policy": "a policy", "group_policies": "a group's policies", "override": "a person's override",
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
-	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members",
+	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members", "group_quota": "a group's quotas",
 	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "secret": "a secrets catalogue entry", "template_version": "a template version",
 	"config_import": "a configuration import",
 }

@@ -6577,3 +6577,22 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   (`agent.addin_missing`), not reported: R works without it.
 - **Pushing new versions to running igloos** needs the staged agent rollout (§15.4),
   which is P2. Until then new versions come with template rebuilds.
+
+## D-234: Pooled team quotas (§5.8)
+
+- **One row per group** in `group_quotas`, with a `version` like policies, so a
+  stale change is refused (409 `stale`) instead of overwriting someone else's. No
+  row means no pooled limits; `GET` answers version 0.
+- **Owners set their own group's quotas.** The spec puts quotas on the group's page;
+  an owner of that group may read and change them, as admins with `groups.manage`
+  may. Every change goes through change approval (`group_quota` kind) and keeps a
+  version for history and rollback.
+- **Usage is shown, not versioned.** `GET` adds the group's use now, counted over the
+  group and every group below it. The version and the change view drop `usage`, so
+  a rollback or a diff shows only the limits.
+- **Disk is the size given to each igloo** (`igloos.disk_gb`), counting every igloo
+  that is not archived or being deleted. Snapshot sizes are not stored yet, so they
+  are not added (a `shortcut:` in the query).
+- **Team templates and sites** are stored and versioned now, and counted once those
+  features exist.
+- **Limits are 0 to 1,000,000**; 0 is a real limit (nothing may run), empty is none.

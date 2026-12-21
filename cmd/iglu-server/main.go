@@ -51,6 +51,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/reminders"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
@@ -924,6 +925,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Settings:        config,
 		Environment:     api.Environment(os.Getenv),
 		Groups:          groups.New(pool),
+		Quotas:          quotas.New(pool),
 		Policies:        policies.New(pool),
 		EgressSets:      egress.NewSets(pool),
 		Registries:      packages.NewRegistries(pool),

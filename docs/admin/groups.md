@@ -27,6 +27,23 @@ linked to. **Members** lists every person in the group and how they are in it:
 
 One person can be in a group in more than one way; each way is listed.
 
+## Quotas
+
+Per-person limits stop one person taking too much; a group's **pooled quotas**
+stop one team taking too much. Each is a cap on the group's running cores,
+running memory, running igloos, total disk and GPUs, plus team templates and
+hosted sites. An empty field means no pooled limit.
+
+An igloo counts against its billing group and **every group above it**, so a
+200-core limit on Technology also caps Quant Developers and Technology's other
+groups. Running cores, memory and GPUs count running igloos only; disk counts
+every igloo that is not archived.
+
+People with `groups.manage`, and the group's owners, set a group's quotas.
+Changes go through change approval like any other admin change and keep a
+version you can roll back to. Reading them needs `groups.read`, or owning the
+group. `GET /api/admin/quotas` lists every group with quotas and its use now.
+
 ## Adding and removing members
 
 If you hold `groups.members.manage` for the group, or own it, its page has

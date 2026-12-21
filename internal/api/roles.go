@@ -78,6 +78,9 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ImportGroupMembers": "groups.members.manage",
 	"RemoveGroupMember":  "groups.members.manage",
 	"SetGroupOwners":     "groups.manage",
+	"GetGroupQuotas":     "groups.read",
+	"PutGroupQuotas":     "groups.manage",
+	"ListGroupQuotas":    "groups.read",
 	"AddGroupLink":       "groups.manage",
 	"RemoveGroupLink":    "groups.manage",
 
@@ -212,6 +215,8 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 var ownerOperations = map[string]bool{
 	"ListGroups": false, "GetGroup": false, "ListGroupMembers": false,
 	"AddGroupMembers": true, "ImportGroupMembers": true, "RemoveGroupMember": true,
+	// Owners manage their team's quotas (spec §5.8), through change approval.
+	"GetGroupQuotas": false, "PutGroupQuotas": true,
 }
 
 // owns says whether owning groups opens the operation on the group (empty

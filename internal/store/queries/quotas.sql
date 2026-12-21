@@ -1,0 +1,63 @@
+-- name: GroupQuota :one
+SELECT * FROM group_quotas WHERE group_id = @group_id;
+
+-- name: GroupQuotas :many
+-- Every group with a pooled quota, by group name.
+SELECT sqlc.embed(q), g.name AS group_name FROM group_quotas q JOIN groups g ON g.id = q.group_id ORDER BY lower(g.name);
+
+-- name: InsertGroupQuota :one
+INSERT INTO group_quotas (group_id, running_cores, running_memory_gb, running_igloos, total_disk_gb, gpus, team_templates, sites, updated_by)
+VALUES (@group_id, sqlc.narg(running_cores), sqlc.narg(running_memory_gb), sqlc.narg(running_igloos), sqlc.narg(total_disk_gb),
+        sqlc.narg(gpus), sqlc.narg(team_templates), sqlc.narg(sites), sqlc.narg(updated_by))
+ON CONFLICT (group_id) DO NOTHING
+RETURNING *;
+
+-- name: UpdateGroupQuota :one
+-- Only at the version the caller read.
+UPDATE group_quotas SET running_cores = sqlc.narg(running_cores), running_memory_gb = sqlc.narg(running_memory_gb),
+    running_igloos = sqlc.narg(running_igloos), total_disk_gb = sqlc.narg(total_disk_gb), gpus = sqlc.narg(gpus),
+    team_templates = sqlc.narg(team_templates), sites = sqlc.narg(sites), updated_by = sqlc.narg(updated_by),
+    change_request_id = NULL, version = version + 1, updated_at = now()
+WHERE group_id = @group_id AND version = @version
+RETURNING *;
+
+-- name: StampGroupQuota :exec
+UPDATE group_quotas SET change_request_id = @change_request_id WHERE group_id::text = @group_id::text;
+
+-- name: GroupQuotaUsage :one
+-- What a group and every group below it use (spec §5.8): an igloo counts
+-- against its billing group and every ancestor. Cores, memory, igloos and
+-- GPUs count igloos that hold host resources; disk counts every igloo that
+-- still has a disk.
+-- shortcut: disk is the size given to each igloo, not rootfs plus its
+-- snapshots; add snapshot sizes once they are stored (D-234).
+WITH RECURSIVE below (group_id, depth) AS (
+    SELECT @group_id::uuid, 0
+    UNION
+    SELECT p.group_id, b.depth + 1 FROM below b JOIN group_parents p ON p.parent_group_id = b.group_id WHERE b.depth < 10
+), counted AS (
+    SELECT i.status, coalesce((i.settings_json->>'igloos.cores')::int, 0) AS cores,
+           coalesce((i.settings_json->>'igloos.memory_mb')::int, 0) AS memory_mb,
+           coalesce((i.settings_json->>'igloos.disk_gb')::int, 0) AS disk_gb,
+           coalesce((i.gpu_json->>'count')::int, 0) AS gpus
+    FROM igloos i WHERE i.billing_group_id IN (SELECT group_id FROM below)
+)
+SELECT coalesce(sum(cores) FILTER (WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'running', 'restoring')), 0)::int AS running_cores,
+       coalesce(sum(memory_mb) FILTER (WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'running', 'restoring')), 0)::int AS running_memory_mb,
+       (count(*) FILTER (WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'running', 'restoring')))::int AS running_igloos,
+       coalesce(sum(disk_gb) FILTER (WHERE status NOT IN ('archived', 'deleting')), 0)::int AS total_disk_gb,
+       coalesce(sum(gpus) FILTER (WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'running', 'restoring')), 0)::int AS gpus
+FROM counted;
+
+-- name: QuotaChain :many
+-- The pooled quotas up a billing group's chain, itself first, locked so two
+-- admissions cannot both take the last of a pool (spec §12.9).
+WITH RECURSIVE up (group_id, depth) AS (
+    SELECT @group_id::uuid, 0
+    UNION
+    SELECT p.parent_group_id, u.depth + 1 FROM up u JOIN group_parents p ON p.group_id = u.group_id WHERE u.depth < 10
+)
+SELECT sqlc.embed(q), g.name AS group_name FROM group_quotas q JOIN groups g ON g.id = q.group_id
+WHERE q.group_id IN (SELECT group_id FROM up)
+ORDER BY (SELECT min(depth) FROM up WHERE up.group_id = q.group_id), q.group_id
+FOR UPDATE OF q;

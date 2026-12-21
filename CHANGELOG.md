@@ -11,6 +11,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Pooled team quotas: admins and group owners cap a group's running cores, memory, igloos,
+  disk and GPUs, counted over the group and every group below it, through change approval.
 - Templates ship Iglu's editor integrations: `make clients` builds them and the template build installs them.
 - Iglu's RStudio addin (`clients/igluaddin`): Insert data snippet and Finish in the Addins menu.
 - Iglu's JupyterLab extension (`clients/jupyterlab-iglu`): an Iglu sidebar with the igloo and

@@ -29,6 +29,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
@@ -78,6 +79,8 @@ type Config struct {
 	Settings *settings.Service
 	// Groups reads and changes Iglu's own groups (spec §5.1).
 	Groups *groups.Service
+	// Quotas keeps pooled team quotas (spec §5.8).
+	Quotas *quotas.Service
 	// Policies reads and changes policies and what groups carry them (spec §5.1).
 	Policies *policies.Service
 	// EgressSets reads and changes the egress set catalogue (spec §7.6).
@@ -162,6 +165,7 @@ type Server struct {
 	settings       *settings.Service
 	environment    map[string]bool
 	groups         *groups.Service
+	quotas         *quotas.Service
 	policies       *policies.Service
 	egressSets     *egress.Sets
 	registries     *packages.Registries
@@ -220,6 +224,7 @@ func New(cfg Config) *Server {
 		roles:          cfg.Roles,
 		settings:       cfg.Settings,
 		groups:         cfg.Groups,
+		quotas:         cfg.Quotas,
 		policies:       cfg.Policies,
 		egressSets:     cfg.EgressSets,
 		registries:     cfg.Registries,

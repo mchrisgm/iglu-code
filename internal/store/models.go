@@ -248,6 +248,21 @@ type GroupPolicy struct {
 	PolicyID pgtype.UUID
 }
 
+type GroupQuota struct {
+	GroupID         pgtype.UUID
+	RunningCores    pgtype.Int4
+	RunningMemoryGb pgtype.Int4
+	RunningIgloos   pgtype.Int4
+	TotalDiskGb     pgtype.Int4
+	Gpus            pgtype.Int4
+	TeamTemplates   pgtype.Int4
+	Sites           pgtype.Int4
+	Version         int32
+	UpdatedBy       pgtype.UUID
+	ChangeRequestID pgtype.UUID
+	UpdatedAt       pgtype.Timestamptz
+}
+
 type IdempotencyKey struct {
 	UserID    pgtype.UUID
 	Key       string
