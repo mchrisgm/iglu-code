@@ -1,0 +1,129 @@
+package hosting
+
+import (
+	"archive/tar"
+	"bytes"
+	"context"
+	"encoding/base64"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// folder is a Fetch that sends these files.
+func folder(files map[string]string) Fetch {
+	return func(context.Context, string, int64, int) (io.ReadCloser, error) {
+		var buf bytes.Buffer
+		tw := tar.NewWriter(&buf)
+		for name, body := range files {
+			_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg})
+			_, _ = tw.Write([]byte(body))
+		}
+		_ = tw.Close()
+		return io.NopCloser(&buf), nil
+	}
+}
+
+func TestAPublishedSnapshotIsServedFromSiteStorage(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	keys, err := keyring.Parse("k1:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.svc.Keys = keys
+	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "ops-docs", Type: "static_snapshot", Folder: "docs/site"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := site.ID.String()
+	v1 := map[string]string{"index.html": "<h1>v1</h1>", "style.css": "body{}", "guide/index.html": "guide"}
+	if _, err := f.svc.Publish(ctx, alice, id, folder(v1)); code(err) != "download_off" {
+		t.Errorf("downloads off: %v", err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"features.file_download": "approval"}'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Publish(ctx, alice, id, folder(v1)); code(err) != "download_approval" {
+		t.Errorf("downloads with approval: %v", err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"features.file_download": "on"}'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Publish(ctx, alice, id, folder(map[string]string{"index.html": "x", ".env": "TOKEN=1"})); code(err) != "folder" {
+		t.Errorf("a dotfile from the agent: %v", err)
+	}
+	got, err := f.svc.Publish(ctx, alice, id, folder(v1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != "live" || got.LiveVersion.Int32 != 1 {
+		t.Errorf("after publishing: %s v%d", got.State, got.LiveVersion.Int32)
+	}
+	var sealed []byte
+	if err := f.pool.QueryRow(ctx, `SELECT sealed FROM site_blobs WHERE site_id = $1 LIMIT 1`, site.ID).Scan(&sealed); err != nil || bytes.Contains(sealed, []byte("body{}")) || bytes.Contains(sealed, []byte("v1")) {
+		t.Errorf("stored in the clear: %v", err)
+	}
+
+	row, _ := store.New(f.pool).SiteByID(ctx, site.ID)
+	serve := func(path string) (int, string, string) {
+		w := httptest.NewRecorder()
+		f.svc.Snapshot(row).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "https://ops-docs.apps.firm.internal"+path, nil))
+		return w.Code, w.Body.String(), w.Header().Get("Content-Type")
+	}
+	for path, want := range map[string]string{"/": "<h1>v1</h1>", "/style.css": "body{}", "/guide/": "guide", "/reports/q3": "<h1>v1</h1>"} {
+		if c, body, _ := serve(path); c != 200 || body != want {
+			t.Errorf("%s: %d %q", path, c, body)
+		}
+	}
+	if c, _, ct := serve("/style.css"); c != 200 || !strings.HasPrefix(ct, "text/css") {
+		t.Errorf("css type %q", ct)
+	}
+	if c, _, _ := serve("/missing.js"); c != 404 {
+		t.Errorf("a missing file: %d", c)
+	}
+
+	if _, err := f.svc.Publish(ctx, alice, id, folder(map[string]string{"index.html": "<h1>v2</h1>", "style.css": "body{}", "new.txt": "n"})); err != nil {
+		t.Fatal(err)
+	}
+	detail, err := f.svc.Detail(ctx, Site{Site: mustSite(t, f, site.ID.String())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(detail.Versions) != 2 || detail.Versions[0].Added != 1 || detail.Versions[0].Changed != 1 || detail.Versions[0].Removed != 1 {
+		t.Errorf("versions = %+v", detail.Versions)
+	}
+	back, err := f.svc.Rollback(ctx, alice, id, 1)
+	if err != nil || back.LiveVersion.Int32 != 1 {
+		t.Fatalf("rollback: %v %v", err, back.LiveVersion)
+	}
+	row, _ = store.New(f.pool).SiteByID(ctx, site.ID)
+	if c, body, _ := serve("/"); c != 200 || body != "<h1>v1</h1>" {
+		t.Errorf("after rollback: %d %q", c, body)
+	}
+	if _, err := f.svc.Rollback(ctx, alice, id, 9); code(err) != "version" {
+		t.Errorf("an unknown version: %v", err)
+	}
+	if err := f.svc.Revoke(ctx, alice, id, "done"); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	_ = f.pool.QueryRow(ctx, `SELECT count(*) FROM site_blobs WHERE site_id = $1`, site.ID).Scan(&left)
+	if left != 0 {
+		t.Errorf("%d files kept after the site ended", left)
+	}
+}
+
+func mustSite(t *testing.T, f *fixture, id string) store.Site {
+	t.Helper()
+	s, _, err := f.svc.Get(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s.Site
+}

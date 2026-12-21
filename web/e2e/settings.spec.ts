@@ -73,7 +73,7 @@ test('an auditor browses, searches and filters the settings', async ({ page }, t
   await expect(list.getByRole('listitem')).toHaveCount(4)
 
   // What Iglu takes from its environment is listed there too: read-only, and without the values.
-  await expect(environment.getByRole('listitem')).toHaveCount(12)
+  await expect(environment.getByRole('listitem')).toHaveCount(13)
   const mock = environment.getByRole('listitem').filter({ hasText: 'IGLU_MOCK' })
   await expect(mock).toContainText('Mock mode')
   await expect(mock).toContainText('Set in environment')

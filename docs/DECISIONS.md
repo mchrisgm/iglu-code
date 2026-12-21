@@ -6743,6 +6743,188 @@ Slice 9g.
 - **Pushing new versions to running igloos** needs the staged agent rollout (§15.4),
   which is P2. Until then new versions come with template rebuilds.
 
+## D-330: hosted sites, web names and what caps them (§24.3–24.5)
+
+- **The igloo picks its hosting settings.** `hosting.max_exposure`, `hosting.audience`,
+  `hosting.keep_awake` and `hosting.wake_on_request` gain igloo scope, so the new-igloo
+  dialog and Edit settings choose them within the owner's entitlements, as §24.3 says.
+  An igloo made before them has none and its sites stay `private`, the narrowest choice.
+- **A site's limits are read, never stored.** Every check takes the narrower of the
+  igloo's setting and the owner's entitlement now, so a policy change reaches every site at
+  its next request without a migration. The site keeps the exposure its owner chose; the
+  API shows `effective_exposure` and the reason it is capped. `max_site_exposure` from data
+  access rules joins the cap when data sources attach to igloos (STATUS row 6).
+- **Names.** 3–40 lowercase letters, digits and hyphens, unique among sites that have not
+  ended (a partial unique index). One `site_names` table holds what blocks a name:
+  admin reservations (for everyone or one group, `owner_group`), an old name redirecting
+  for 30 days after a rename, and a cooldown of `hosting.name_cooldown_days` after a site
+  ends. The built-in list cannot be removed because it is code, not data; admins add words
+  with `hosting.reserved_names`. Renaming a site back to the name it had takes its own
+  redirect back.
+- **Naming rules (§10.1) wait for row 18.** `hosting.naming_rule` is stored but not yet
+  applied: the rule engine does not exist yet. Free choice within the checks above is
+  what the built-in `site-default` rule would allow.
+- **`.local` is refused** by the registry with RFC 6762's reason. The check is keyed on the
+  setting, because RE2 has no negative look-ahead for the pattern.
+- **Always the relay.** A live port is always reached through the agent's loopback relay
+  on 40000–40999, whether the app listens on 127.0.0.1 or 0.0.0.0. Both work the same way,
+  the firewall opens only Iglu's own ports, and the user's port stays closed.
+- **`paused`** joins the states in §24.6: the owner's own pause in the actions list needs a
+  state viewers can be shown. Admins' suspensions say so in `state_reason`; a site held
+  because its igloo is quarantined or its owner lost hosting cannot be unsuspended (409
+  `held`).
+- **Admin actions are ungoverned.** Narrowing, suspending and revoking only remove access,
+  so waiting for a second admin would leave a site open longer. Reserving and releasing
+  names give no access.
+- **Audience.** `same_group` means a non-built-in group the owner counts as a member of
+  (Everyone says nothing about a person); named people must share one. A site names at
+  most 100 people and groups. "Include project collaborators" waits for projects (row 18).
+
+## D-331: the edge router shares Iglu's listener, and how viewers get in (§24.1, §24.4, §24.6, §24.8)
+
+- **One listener, routed by Host.** §2 lists 8443 for the workspace origin and the edge.
+  Workspaces already come in on the main listener behind the firm's TLS reverse proxy
+  (D-142), so sites do the same: a host under `hosting.web_zone` goes to the edge,
+  through the same request ID, access log, recovery and rate-limit middleware. One
+  TLS proxy and one wildcard certificate set-up serves all three. The access log
+  records paths, never query strings.
+- **Short names on their own listener.** `IGLU_SHORT_NAME_ADDR` (unset by default) is
+  the §2 port-80 listener. It answers a bare name with a 308 to the full HTTPS name
+  and 404 for anything else. Bare names are not accepted on the main listener, where
+  `localhost` would look like one.
+- **Sign-in.** The edge redirects a request without a valid cookie to
+  `/sites/open?name=&next=` on Iglu (a GET; other methods and upgrades get 404). With
+  no session, Iglu keeps the open address in a `__Host-iglu-return` cookie through
+  sign-in, and `finishLogin` goes back to it (only to `/sites/open?…`). The ticket is
+  bound to the user, their session, the site and the browser's user agent, lasts 30 s
+  and is burned once; the `__Host-iglu-site` cookie lasts 8 h. Both are stored as
+  SHA-256 hashes, as for workspaces.
+- **Re-checks.** A cookie is re-checked every 5 minutes and whenever the in-process
+  site generation changes (every create, change, pause, end or admin action bumps it);
+  other Iglu instances are caught by rebuilding the route table every 15 s. WebSockets
+  are re-checked each minute and on every change, and closed when no longer allowed.
+- **Inspect as admin** (`hosting.inspect`) mints the same ticket marked with its reason.
+  An inspect session skips the audience check, not the session check. The owner is told
+  unless `security_investigation` is set. Information-barrier crossings for inspection
+  wait for row 9.
+- **Pass identity** sends `X-Iglu-Viewer: upn=…; name=…`, URL-encoded, after deleting
+  any copy the browser sent.
+- **Mock mode** seeds `hosting.web_zone = apps.localhost` (only when nothing is stored):
+  browsers resolve `*.localhost` to the computer (RFC 6761), and the address keeps the
+  base URL's plain HTTP and port, such as `http://myriskapp.apps.localhost:8787/`. A
+  mock app answers for every live site.
+
+## D-332: the agent serves sites in-process, and the reconciler keeps them (§24.1, §24.2)
+
+- **Relays and static folders run inside the agent**, one listener per site on its
+  relay (40000–40999) or static (41000–41999) port, rather than as separate
+  `iglu-relay-<site>` and `iglu-static` units. The agent is already the one Go process
+  Iglu trusts in the igloo; a listener per site keeps one binary, starts and stops with
+  `POST /sites/apply`, and closes every open connection the moment a site stops being
+  served. Each listener accepts only Iglu's address, as the firewall rule does.
+- **Static folders** are served through `os.Root`, so no symlink leaves the folder;
+  any path segment starting with a dot is a 404; a folder serves its `index.html` and
+  never a listing; a missing path with no extension serves the root `index.html`, which
+  is what single-page apps need. The spec's index-file and SPA options are these fixed
+  behaviours; a per-site choice can come if anyone needs another index name.
+- **Managed processes** are systemd units `iglu-site-<id>.service` as `dev`, argv
+  quoted word by word (no shell), restarting on failure with a backoff from 2 s to
+  2 minutes and no start limit. A unit whose site is no longer served is disabled and
+  deleted.
+- **The request is desired state.** The reconciler sends every site of the igloo that
+  is not paused, suspended or ended (snapshots never go to the agent) on each pass and
+  at every start; the agent keeps the last request in `/etc/iglu/sites.json` and serves
+  it again after a restart. The firewall is the baseline plus one IN rule from
+  `network.iglu_internal_ip` per served site's port (`iglu:<igloo>:site-<port>`), so a
+  paused or ended site's port closes on the next pass.
+- **`GET /ports`** lists listening sockets with process names; the API hides ports a
+  site may never use and says when an app listens on 127.0.0.1 only.
+- **Health** (`starting`, `live`, `down`) is set by the edge's health check (row 24f),
+  not by the agent's report, so one writer owns a site's state.
+
+## D-333: published snapshots live in Postgres, sealed per file (§24.2)
+
+- **Where.** Each file of a published snapshot is sealed with Iglu's keyring (the same
+  AES-GCM keys as every stored secret, bound to the site and the file's SHA-256) and
+  stored once per site by content in `site_blobs`. Versions keep a manifest of path,
+  size and hash, so a new version stores only the files that changed, the diff summary
+  is a manifest comparison, and rollback only moves `live_version`. The database is
+  already encrypted at rest by the host and backed up; a separate file store would be a
+  second thing to back up and secure for at most 100 MB a site.
+- **How many.** A site keeps its 10 newest versions and the live one; the rest, and
+  files no kept version names, are deleted when a version goes live. Ending a site
+  deletes its files at once (the version list stays for the record).
+- **What is copied.** The agent sends regular files only: no dotfiles or dot folders,
+  no symlinks, and it refuses with 413 before sending anything when the folder is over
+  `hosting.snapshot_max_mb` or 5,000 files. Iglu checks every name and the totals again
+  as it reads.
+- **The download level.** `on` publishes. `approval` refuses with `download_approval`
+  until the download approval workflow (§16, STATUS row 15) lands, rather than letting
+  data out unapproved. `off` refuses. The "DLP warn-only" pass joins with the DLP engine.
+- **Serving** is the live folder's rules: `index.html` for a folder and for an unknown
+  path without an extension, never a listing, a strict CSP, `ETag` from the hash.
+
+## D-334: site lifecycle and health (§24.3, §24.5, §24.6)
+
+- **Two passes.** `site-lifecycle` runs every minute and holds each site's row lock
+  while it applies the rules: a site whose igloo is being deleted or has another owner
+  is revoked (name on cooldown); an expired site ends (`site.expire`, cooldown); a
+  quarantined igloo, an owner no longer entitled to hosting, to the site's type, to a
+  managed process or to its port suspends the site, and the site comes back by itself
+  once that ends. A suspension an admin made (`state_reason` starts "Suspended by an
+  admin:") is only lifted by an admin. A site wider than its owner's policies now allow
+  is narrowed (exposure, audience, longest share, keep awake, wake on request); an
+  audience the policies no longer allow makes the site private rather than guessing who
+  may stay. Owners are told of every change, and warned once a day before the end.
+- **Deletion** runs the same revoke from the delete action itself, before the igloo row
+  (and with it the site rows) is removed, so the names go on cooldown even when deletion
+  finishes inside one pass.
+- **Health.** `site-health` asks each live-port and live-folder site in a running igloo
+  `GET <health_path>` through its relay or static port, at most once per
+  `hosting.health_check_interval`, eight at a time, five seconds each. 2xx and 3xx (not
+  followed) are healthy; three failures in a row mark it `down` and tell the owner once.
+  A site whose igloo is not running is `asleep`. The verdict is written only while the
+  site is still starting, live, down or asleep, so a pause or a suspension that lands
+  during a check wins. Mock mode counts every site healthy, since the mock upstream
+  answers for them.
+- **Keep awake.** A site with keep awake, shared beyond its owner and not paused or
+  suspended, skips its igloo's idle stop (and the editor shows no idle stop time).
+  `always_on` behaves like `while_shared` until budgets exist to pay for an igloo that
+  never sleeps (follow-up); the budget hard stop that sleeps always-on sites joins then.
+- **Access summary.** `site-access-summary` runs daily and writes one
+  `site.access_summary` event per site and viewer with the requests since the last one,
+  taken atomically. Hourly counts are kept 7 days (the sparklines need 24 hours, the
+  Admin → Hosting viewer count 7 days).
+
+## D-335: the hosting screens, port preview and process logs (§24.1, §24.3, §24.6)
+
+- **Where it lives.** An igloo page gains a Hosting tab (`?tab=hosting`): detected
+  servers with Preview and "Name it…", the site list, and "Host a folder". Each site has
+  its own page (`/sites/:id`) with the address, a QR code, the audience in one sentence,
+  Change, Publish, Pause or Resume, Revoke, 24-hour sparklines, viewers, versions with
+  rollback, recent requests and the managed process's logs. Admins get Admin → Hosting
+  (`hosting.read_all`) with the filters from §24.6 and the reserved names.
+- **Preview** reuses the workspace open flow: `GET /api/igloos/{id}/open?port=N` opens
+  the editor's workspace session and lands on its `/proxy/N/` path. The workspace host
+  only follows `next` when it is exactly that path for a port 1–65535, so it cannot be
+  turned into an open redirect. Preview is the owner's alone, as the workspace is.
+- **Audience picker.** `GET /api/igloos/{id}/sites/audience` lists the groups and active
+  people the owner's audience rule allows, so the dialog never offers a choice the server
+  would refuse. Owner only.
+- **Process logs.** `GET /api/sites/{site}/logs` streams the site's managed process unit
+  (`iglu-site-<id>`) as NDJSON through the same agent path as the workspace logs; a site
+  with no managed process, or an igloo that is not running, answers 409.
+- **QR code.** `qrcode-generator` 2.0.4 (MIT, no dependencies, pinned exactly) draws the
+  matrix; the page renders it as one SVG path, so no image or canvas is needed.
+- **The end date** in the dialog is the end of the chosen local day, and the latest day
+  offered is `max_days - 1` days from today, so the server's `now + max_days` cap always
+  holds.
+- **Firm viewers** need nothing new: any Microsoft sign-in already creates a user with
+  no entitlements, and the `firm` check admits only active member accounts (an Entra
+  guest, whose UPN carries `#EXT#`, is refused).
+- **Mock mode** gives the Hosting-Firm and Analyst-Notebook entitlements hosting
+  settings. It seeds no sites, because the mock seeds no igloos (as for 20g1); the e2e
+  creates a site through the UI instead.
 ## D-443: Code-quality profiles name checks, not hook YAML (§12.21)
 
 - **A profile names checks from Iglu's catalogue** (`internal/codequality`), and Iglu

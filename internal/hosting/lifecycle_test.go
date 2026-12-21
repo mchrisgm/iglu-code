@@ -1,0 +1,185 @@
+package hosting
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+func (f *fixture) told(t *testing.T) *[]Notice {
+	t.Helper()
+	var notes []Notice
+	f.svc.Notify = func(_ context.Context, _ []string, n Notice) { notes = append(notes, n) }
+	return &notes
+}
+
+func TestTheRulesFollowTheIglooAndThePolicies(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	notes := f.told(t)
+	quant := f.row(t, `INSERT INTO groups (name) VALUES ('Quant') RETURNING id::text`)
+	f.groups[f.owner] = []GroupRef{{ID: quant, Name: "Quant"}}
+	a, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myriskapp", Type: "live_port", Port: 8501, Exposure: "iglu_users",
+		Audience: Audience{Groups: []string{quant}}, KeepAwake: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tend := func() {
+		t.Helper()
+		if err := f.svc.Tend(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tend()
+	if len(*notes) != 0 {
+		t.Errorf("a site within the rules was changed: %v", *notes)
+	}
+	if kept, _ := f.svc.KeptAwake(ctx, f.igloo); !kept {
+		t.Error("a shared keep-awake site does not keep its igloo awake")
+	}
+
+	// The owner leaves the group the site is shared with.
+	f.groups[f.owner] = nil
+	tend()
+	if s := mustSite(t, f, a.ID.String()); s.Exposure != "private" || len(*notes) != 1 {
+		t.Errorf("after leaving the group: %s, told %v", s.Exposure, *notes)
+	}
+	if kept, _ := f.svc.KeptAwake(ctx, f.igloo); kept {
+		t.Error("a private site keeps its igloo awake")
+	}
+
+	// Quarantine suspends; release brings it back. An admin's suspension stays.
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = 'quarantined' WHERE id = $1`, f.igloo); err != nil {
+		t.Fatal(err)
+	}
+	tend()
+	if s := mustSite(t, f, a.ID.String()); s.State != "suspended" {
+		t.Errorf("in a quarantined igloo: %s", s.State)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = 'running' WHERE id = $1`, f.igloo); err != nil {
+		t.Fatal(err)
+	}
+	tend()
+	if s := mustSite(t, f, a.ID.String()); s.State != "starting" {
+		t.Errorf("after release: %s", s.State)
+	}
+	if err := f.svc.Suspend(ctx, alice, a.ID.String(), "looks off", true); err != nil {
+		t.Fatal(err)
+	}
+	tend()
+	if s := mustSite(t, f, a.ID.String()); s.State != "suspended" {
+		t.Errorf("the rules lifted an admin's suspension: %s", s.State)
+	}
+
+	// Losing hosting suspends.
+	b, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "docs-site", Type: "static_live", Folder: "site", ExpiresAt: new(f.now.Add(12 * time.Hour))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ents := f.ents[f.owner]
+	f.ents[f.owner] = map[string]json.RawMessage{}
+	tend()
+	if s := mustSite(t, f, b.ID.String()); s.State != "suspended" {
+		t.Errorf("without hosting: %s", s.State)
+	}
+	f.ents[f.owner] = ents
+	tend()
+
+	// A day before the end the owner is warned, once; at the end the site expires.
+	*notes = nil
+	tend()
+	tend()
+	if len(*notes) != 1 || (*notes)[0].Kind != NoticeExpiring {
+		t.Errorf("not warned just once: %v", *notes)
+	}
+	if s := mustSite(t, f, b.ID.String()); !s.WarnedAt.Valid || s.State != "starting" {
+		t.Errorf("not warned or not back: %v %s", s.WarnedAt, s.State)
+	}
+	f.now = f.now.Add(13 * time.Hour)
+	tend()
+	if _, _, err := f.svc.Get(ctx, b.ID.String()); !errors.Is(err, ErrNotFound) {
+		t.Errorf("an expired site: %v", err)
+	}
+	if n, _ := f.svc.CheckName(ctx, f.other, "", "docs-site"); n.Available {
+		t.Error("an expired site's name is free at once")
+	}
+
+	// Deleting the igloo revokes the rest, with their names on cooldown.
+	if err := f.svc.EndIgloo(ctx, f.igloo); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := store.New(f.pool).SiteByID(ctx, a.ID); err != nil || s.State != "revoked" || !s.EndedAt.Valid {
+		t.Errorf("after the igloo's deletion: %s", s.State)
+	}
+	if n, _ := f.svc.CheckName(ctx, f.other, "", "myriskapp"); n.Available {
+		t.Error("a deleted igloo's site name is free at once")
+	}
+}
+
+func TestHealthChecksMarkASiteDownAndAsleep(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	notes := f.told(t)
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET ip = '10.20.0.5' WHERE id = $1`, f.igloo); err != nil {
+		t.Fatal(err)
+	}
+	a, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myriskapp", Type: "live_port", Port: 8501, HealthPath: "/healthz"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var asked []string
+	healthy := true
+	f.svc.Health = func(_ context.Context, s store.Site, _ store.Igloo) error {
+		asked = append(asked, s.HealthPath)
+		if !healthy {
+			return errors.New("refused")
+		}
+		return nil
+	}
+	pass := func() string {
+		t.Helper()
+		f.now = f.now.Add(30 * time.Second)
+		if err := f.svc.CheckHealth(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return mustSite(t, f, a.ID.String()).State
+	}
+	if s := pass(); s != "live" || len(asked) != 1 || asked[0] != "/healthz" {
+		t.Errorf("a healthy site: %s, asked %v", s, asked)
+	}
+	if err := f.svc.CheckHealth(ctx); err != nil || len(asked) != 1 {
+		t.Errorf("checked again before the interval: %v %d", err, len(asked))
+	}
+	healthy = false
+	for range downAfter - 1 {
+		if s := pass(); s != "live" {
+			t.Errorf("down before %d failures: %s", downAfter, s)
+		}
+	}
+	if s := pass(); s != "down" || len(*notes) != 1 {
+		t.Errorf("after %d failures: %s, told %v", downAfter, s, *notes)
+	}
+	healthy = true
+	if s := pass(); s != "live" {
+		t.Errorf("answering again: %s", s)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = 'stopped' WHERE id = $1`, f.igloo); err != nil {
+		t.Fatal(err)
+	}
+	if s := pass(); s != "asleep" {
+		t.Errorf("in a stopped igloo: %s", s)
+	}
+	if _, err := f.svc.Pause(ctx, alice, a.ID.String(), true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = 'running' WHERE id = $1`, f.igloo); err != nil {
+		t.Fatal(err)
+	}
+	if s := pass(); s != "paused" {
+		t.Errorf("the health check undid a pause: %s", s)
+	}
+}

@@ -124,7 +124,13 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app st
 		Name: s.cookieName(at), Value: token, Path: "/", MaxAge: int(sessionLife.Seconds()),
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
-	http.Redirect(w, r, s.prefix(at)+"/", http.StatusSeeOther)
+	next := "/"
+	// Only a port preview's proxy path, never an address elsewhere.
+	if n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(r.URL.Query().Get("next"), "/proxy/"), "/")); err == nil && n >= 1 && n <= 65535 &&
+		r.URL.Query().Get("next") == previewPath(n) && app == "vscode" {
+		next = previewPath(n)
+	}
+	http.Redirect(w, r, s.prefix(at)+next, http.StatusSeeOther)
 }
 
 // endExpired deletes workspace sessions past their end and audits each

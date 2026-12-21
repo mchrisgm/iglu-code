@@ -132,3 +132,15 @@ changes nothing and records nothing, except a refused sign-in.
 | `status.override_cleared` | status_component | They clear it, and the page goes back to the worked-out state. | |
 | `status.incident_create` | status_incident | Someone with `status.manage` posts an incident or schedules maintenance on the status page, or an admin posts one with `iglu-admin status post` while the database answers (no actor; `host` names the machine). | `kind`, `title`, `components`, `impact`, `host` |
 | `status.incident_change` | status_incident | They edit a post, add an update or resolve it. | `changed` (field names), `update` (whether one was added), `resolved` |
+| `site.create` | site | An igloo's owner hosts a site (§24.6). | `name`, `type`, `igloo`, `owner`, `port`, `folder`, `exposure`, `expires_at` |
+| `site.rename` | site | The owner renames it; the old name redirects for 30 days. | each changed field's `before` and `after` |
+| `site.change` | site | The owner changes its target, audience, end or options, or an admin narrows it, or *Iglu (site lifecycle)* narrows it to fit its owner's shrunken policies (with `reason`). | each changed field's `before` and `after` |
+| `site.pause` / `site.resume` | site | The owner takes it offline or puts it back. | `name`, `igloo`, `owner` |
+| `site.publish` | site | The owner copies a snapshot site's folder into a new live version (§24.2). | `version`, `files`, `bytes` |
+| `site.rollback` | site | The owner serves an earlier version again. | `version`, `from` |
+| `site.inspect` | site | Someone with `hosting.inspect` opens a site as an administrator (§24.8). The owner is told unless it is a security investigation. | `reason`, `security_investigation` |
+| `site.suspend` / `site.unsuspend` | site | Someone with `hosting.revoke_any` holds it offline or lifts that; or *Iglu (site lifecycle)* does, while its igloo is quarantined or its owner's policies no longer allow it. | `reason` |
+| `site.revoke` | site | The owner ends it, an admin takes it offline, or its igloo is deleted or changes owner; its name goes on cooldown. | `reason`, `cooldown_days` |
+| `site.expire` | site | Its sharing period ends; its name goes on cooldown. The owner was warned a day before. | `reason`, `cooldown_days` |
+| `site.access_summary` | site | Once a day, per viewer who opened it since the last summary (§24.6). | `viewer`, `requests`, `last_seen` |
+| `site.name_reserve` / `site.name_release` | site_name | Someone with `hosting.names.manage` reserves a name (for everyone or one group) or frees a held one. | `group`, `reason` |

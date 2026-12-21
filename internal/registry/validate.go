@@ -97,6 +97,10 @@ func (d Definition) validate(typ Type, raw json.RawMessage) error {
 	}
 	switch typ {
 	case TypeString:
+		if d.Key == "hosting.web_zone" && (s == "local" || strings.HasSuffix(s, ".local")) {
+			return errors.New(".local is reserved for multicast DNS (RFC 6762): macOS, iOS and many Linux computers never ask the firm's DNS servers for it, " +
+				"so names would fail unpredictably. Use a subdomain of the firm's internal domain, or one under .internal")
+		}
 		if d.Pattern == "" {
 			return nil
 		}

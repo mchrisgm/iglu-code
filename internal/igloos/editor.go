@@ -73,6 +73,23 @@ func (r *Reconciler) editor(ctx context.Context, t store.ReconcileTargetsRow, ag
 	if err != nil {
 		return err
 	}
+	sites, err := store.New(r.svc.pool).SitesOfIgloo(ctx, t.ID)
+	if err != nil {
+		return err
+	}
+	for _, site := range sites {
+		// The main origin's open link signs the owner in to the site wherever it is served (spec §24.6).
+		info.Sites = append(info.Sites, agentapi.EditorSite{Name: site.Name, State: site.State, URL: r.svc.BaseURL + "/sites/open?name=" + url.QueryEscape(site.Name)})
+	}
+	if info.IdleStopAt != nil {
+		kept, err := store.New(r.svc.pool).IglooKeptAwake(ctx, t.ID)
+		if err != nil {
+			return err
+		}
+		if kept {
+			info.IdleStopAt = nil
+		}
+	}
 	if agentapi.EditorHash(info) == st.EditorHash {
 		return nil
 	}

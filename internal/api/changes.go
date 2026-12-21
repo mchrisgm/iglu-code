@@ -199,6 +199,13 @@ var ungoverned = map[string]string{
 	"CreateStatusIncident":  "a post on the status page; it changes no setting or access",
 	"ChangeStatusIncident":  "a post on the status page; it changes no setting or access",
 	"ValidateConfigImport":  "a dry run of an import; it keeps the upload and changes no configuration",
+	"NarrowSite":            "only narrows a site; waiting for a second admin would leave it open longer",
+	"AdminRevokeSite":       "only takes a site offline; waiting for a second admin would leave it open longer",
+	"SuspendSite":           "only takes a site offline; waiting for a second admin would leave it open longer",
+	"UnsuspendSite":         "gives a site back only what its igloo's settings, which are governed, already allow",
+	"InspectSite":           "opens one site with a reason, audited and told to its owner; it changes nothing",
+	"ReserveSiteName":       "keeps a web name from being taken; it gives no access",
+	"ReleaseSiteName":       "frees a web name; it gives no access",
 
 	"ApproveChangeRequest":  "the approval itself",
 	"RejectChangeRequest":   "the approval itself",

@@ -172,12 +172,48 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /sites/open:
+    get:
+      operationId: openSite
+      summary: Where a hosted site sends a viewer to sign in; sends them back with a ticket.
+      description: |
+        The edge redirects a viewer without a site cookie here (spec §24.6).
+        Signed in, and the site shared with them, the browser goes to the
+        site's `/__iglu/auth` with a one-time ticket (30 seconds, tied to the
+        browser), which buys the site's host-only cookie. Not signed in, it
+        goes to `/sign-in` and comes back here after signing in. A site that
+        does not exist or is not shared with them goes to `/sites/not-found`,
+        so the answer says nothing about which sites exist.
+      tags: [hosting]
+      security: []
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+        - name: next
+          in: query
+          description: The path on the site to land on. Anything but a path becomes `/`.
+          schema:
+            type: string
+            maxLength: 2048
+      responses:
+        "303":
+          description: To the site, to sign in, or to the not-found page.
+          headers:
+            Location:
+              schema:
+                type: string
   /auth/callback/{provider}:
     get:
       operationId: finishLogin
       summary: The provider sends the browser back here after sign-in.
       description: |
-        Always answers with a redirect: to `/` with the session cookie set, or
+        Always answers with a redirect: to `/` with the session cookie set
+        (or back to `/sites/open` when a hosted site sent the person to sign
+        in), or
         to `/sign-in?error=<code>` when sign-in did not succeed. When the
         sign-in was started by `POST /api/me/link/{provider}` it links the
         account to the signed-in person instead and goes to
@@ -738,6 +774,9 @@ paths:
         (`jupyter`, `rstudio` or `terminal`; code-server keeps the igloo's
         own host), with its own ticket and cookie. Without it, the igloo's
         default app opens. 409 `no_app` when the igloo does not run it.
+        `port` previews a server listening in the igloo through code-server's
+        proxy (spec §24.6), private to the owner; it needs code-server, and
+        the workspace refuses the proxy to an owner without hosting.
       tags: [igloos]
       parameters:
         - $ref: "#/components/parameters/IglooId"
@@ -747,6 +786,13 @@ paths:
           schema:
             type: string
             enum: [vscode, jupyterlab, rstudio, terminal]
+        - name: port
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 65535
       responses:
         "303":
           description: Go to the workspace host with the ticket.
@@ -8481,6 +8527,685 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/ports:
+    get:
+      operationId: listIglooPorts
+      summary: The servers listening in a running igloo that could be hosted.
+      description: |
+        Only the igloo's owner (spec §24.2), from the agent's `GET /ports`:
+        each listening TCP port with its process, such as "8501 · streamlit",
+        less the ports a site can never use (22, 8080–8089, 8788 and
+        40000–41999). `bound_to_localhost` says the app listens on
+        127.0.0.1 only, which the loopback relay handles. 409 when the igloo is
+        not running, 502 when its agent does not answer.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The ports, lowest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ports]
+                properties:
+                  ports:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DetectedPort"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/sites:
+    get:
+      operationId: listIglooSites
+      summary: The igloo's hosted sites and what its settings allow them.
+      description: |
+        Only the igloo's owner (spec §24.6). `limits` are the owner's hosting
+        entitlements narrowed by the igloo's own hosting settings: no site is
+        ever shown to more people than `limits.max_exposure`, and
+        `limits.exposure_why` says what capped it.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The sites, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sites, limits]
+                properties:
+                  sites:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Site"
+                  limits:
+                    $ref: "#/components/schemas/HostingLimits"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createIglooSite
+      summary: Host a port, a folder or a snapshot of a folder from the igloo under a web name.
+      description: |
+        Only the igloo's owner (spec §24.6). There is nothing to approve: a
+        site never goes beyond what the igloo's settings already allow.
+        409 says why the rules refuse it, with one of these codes:
+        `no_zone`, `not_entitled`, `igloo_unavailable`, `type_not_allowed`,
+        `name`, `port`, `folder`, `process`, `exposure`, `audience`,
+        `expiry`, `keep_awake`, `wake_on_request`, `csp`, `health_path`,
+        `max_sites`. Audited as `site.create`.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SiteDraft"
+      responses:
+        "201":
+          description: The site, live at once when its igloo runs.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/sites/audience:
+    get:
+      operationId: listSiteAudienceCandidates
+      summary: The people and groups the igloo's owner may share its sites with.
+      description: |
+        Only the igloo's owner (spec §24.3): with the entitlement's audience
+        `same_group`, members of the owner's own groups and those groups;
+        with `groups`, the listed audience groups and their members; with
+        `any_user`, any active person and any group. `q` narrows by name, 20
+        of each kind at most. `named` (comma-separated ids) adds the people
+        and groups a site already names, so the picker can show them.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+        - name: named
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 4000
+      responses:
+        "200":
+          description: The candidates.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [candidates]
+                properties:
+                  candidates:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AudienceCandidate"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/site-names/{name}:
+    get:
+      operationId: checkSiteName
+      summary: Whether the caller may give a site this name, and its address.
+      description: |
+        Checks the shape (3–40 lowercase letters, digits and hyphens), the
+        built-in and admin reserved names, a team's reservations, names
+        still redirecting after a rename and names on cooldown after a site
+        ended (spec §24.4). `site` is the site being renamed, if any.
+      tags: [hosting]
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+        - name: site
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SiteNameCheck"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/sites/{site}:
+    get:
+      operationId: getSite
+      summary: One of the caller's sites, with its viewers, traffic and recent requests.
+      description: |
+        Only the site's owner (spec §24.6): the address, the state, the
+        viewers (first and last seen, requests), requests and errors per
+        hour for the last 24 hours, the last 200 requests this Iglu server
+        saw, and the snapshot versions.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+      responses:
+        "200":
+          description: The site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SiteDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: updateSite
+      summary: Rename a site, change its target, audience or end, or its options.
+      description: |
+        Only the site's owner. The whole draft is sent; the type stays as it
+        was. Renaming keeps the old name as a redirect for 30 days. 409 as
+        for creating. Audited as `site.rename` or `site.change`.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SiteDraft"
+      responses:
+        "200":
+          description: The site as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: revokeSite
+      summary: End one of the caller's sites.
+      description: |
+        Only the site's owner. Its name is held for
+        `hosting.name_cooldown_days` before anyone else may take it.
+        Audited as `site.revoke`.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+      responses:
+        "204":
+          description: The site has ended.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/sites/{site}/logs:
+    get:
+      operationId: streamSiteLogs
+      summary: Follow a site's managed process's logs.
+      description: |
+        Only the site's owner (spec §24.6): the journal of the `iglu-site-<id>`
+        unit that keeps the site's server running, from the last 200 lines,
+        as JSON lines (`LogLine`) until the reader closes it or an hour
+        passes, with injected secrets and common tokens masked as for every
+        workspace log. 409 `no_process` when Iglu runs no process for the
+        site, `not_running` when the igloo is not running.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+      responses:
+        "200":
+          description: The log lines, one JSON object per line.
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/sites/{site}/pause:
+    post:
+      operationId: pauseSite
+      summary: Take a site offline until its owner resumes it.
+      description: Only the site's owner. Viewers see a paused page. Audited as `site.pause`.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+      responses:
+        "200":
+          description: The site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/sites/{site}/publish:
+    post:
+      operationId: publishSite
+      summary: Copy a snapshot site's folder into a new live version.
+      description: |
+        Only the site's owner, for a `static_snapshot` site in a running igloo
+        (spec §24.2). Iglu copies the folder's files, never dotfiles or
+        symlinks, up to `hosting.snapshot_max_mb` and 5,000 files, into
+        encrypted site storage, and the edge serves that version even while
+        the igloo is stopped. Publishing copies data out of the igloo, so it
+        follows the igloo's `features.file_download` level: 409
+        `download_off` when it is off, `download_approval` when it needs
+        approval. Other 409 codes: `type`, `suspended`, `folder`,
+        `igloo_unavailable`. Audited as `site.publish`.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+      responses:
+        "200":
+          description: The site, serving the new version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /api/sites/{site}/versions/{number}/rollback:
+    post:
+      operationId: rollbackSite
+      summary: Serve an earlier published version again.
+      description: Only the site's owner. A site keeps its 10 newest versions and the live one. 409 `version` for one it does not have. Audited as `site.rollback`.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+        - name: number
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: The site, serving that version.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/sites/{site}/resume:
+    post:
+      operationId: resumeSite
+      summary: Put a paused site back online.
+      description: Only the site's owner. 409 `suspended` while an admin or a policy change holds it. Audited as `site.resume`.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+      responses:
+        "200":
+          description: The site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Site"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/sites:
+    get:
+      operationId: listAdminSites
+      summary: Every hosted site, for Admin → Hosting.
+      description: |
+        Needs `hosting.read_all` (spec §24.8). `filter` narrows the list:
+        `firm` (shown to the whole firm), `expiring` (ends within 7 days),
+        `down`, `keep_awake`, or empty for all. Viewers count the people who
+        opened each site in the last 7 days.
+      tags: [admin]
+      parameters:
+        - name: filter
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 20
+      responses:
+        "200":
+          description: The sites, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sites]
+                properties:
+                  sites:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminSite"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/sites/{site}:
+    patch:
+      operationId: narrowSite
+      summary: Lower a site's exposure or shorten its end.
+      description: |
+        Needs `hosting.revoke_any`. Only narrows: a wider exposure or a
+        later end is refused with 409 `widens`. The owner is told. Audited
+        as `site.change`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                exposure:
+                  type: string
+                  description: private, iglu_users or firm.
+                expires_at:
+                  type: string
+                  format: date-time
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+      responses:
+        "200":
+          description: The site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSite"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/sites/{site}/revoke:
+    post:
+      operationId: adminRevokeSite
+      summary: Take any site offline for good.
+      description: |
+        Needs `hosting.revoke_any`. The name goes on cooldown; the owner is
+        told why. Audited as `site.revoke`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SiteReason"
+      responses:
+        "204":
+          description: The site has ended.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/sites/{site}/suspend:
+    post:
+      operationId: suspendSite
+      summary: Hold a site offline until an admin lifts the suspension.
+      description: |
+        Needs `hosting.revoke_any`. Viewers see a suspended page and its open
+        connections close; the owner cannot resume it. The owner is told
+        why. Audited as `site.suspend`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SiteReason"
+      responses:
+        "200":
+          description: The site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSite"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/sites/{site}/unsuspend:
+    post:
+      operationId: unsuspendSite
+      summary: Lift an admin's suspension of a site.
+      description: |
+        Needs `hosting.revoke_any`. A site suspended because its igloo is
+        quarantined or its owner lost hosting stays suspended: 409
+        `held`. Audited as `site.unsuspend`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+      responses:
+        "200":
+          description: The site.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSite"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/sites/{site}/inspect:
+    post:
+      operationId: inspectSite
+      summary: Open a site as an admin, with a reason, beyond one's own viewer rights.
+      description: |
+        Needs `hosting.inspect` (spec §24.8). Admins open sites with their
+        own viewer rights like anyone; this is for a site not shared with
+        them. Audited as `site.inspect`; the owner is told unless
+        `security_investigation` is set. The address holds a one-time
+        ticket for this browser.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/SiteId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                security_investigation:
+                  type: boolean
+      responses:
+        "200":
+          description: The address to open.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url:
+                    type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/site-names:
+    get:
+      operationId: listSiteNames
+      summary: Names reserved by admins, still redirecting after a rename, or on cooldown.
+      description: Needs `hosting.names.manage`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The names.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [names, builtin]
+                properties:
+                  names:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/HeldSiteName"
+                  builtin:
+                    type: array
+                    description: Reserved names no admin can release.
+                    items:
+                      type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: reserveSiteName
+      summary: Reserve a name, for everyone or for one team.
+      description: |
+        Needs `hosting.names.manage` (spec §24.4). With `group`, only that
+        group's members may take it. 409 `taken` when a site holds it.
+        Audited as `site.name_reserve`.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 64
+                group:
+                  type: string
+                  format: uuid
+                reason:
+                  type: string
+                  maxLength: 500
+      responses:
+        "201":
+          description: The reservation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HeldSiteName"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/site-names/{name}:
+    delete:
+      operationId: releaseSiteName
+      summary: Release a reserved name, an old name's redirect or a cooldown.
+      description: Needs `hosting.names.manage`. Audited as `site.name_release`.
+      tags: [admin]
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        "204":
+          description: The name is free.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
 components:
   securitySchemes:
     session:
@@ -8578,6 +9303,13 @@ components:
         minimum: 1
     ChangeRequestId:
       name: change
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    SiteId:
+      name: site
       in: path
       required: true
       schema:
@@ -9000,6 +9732,19 @@ components:
                 type: integer
               process:
                 type: string
+    DetectedPort:
+      type: object
+      additionalProperties: false
+      description: A server listening in an igloo, which a live port site could host (spec §24.2).
+      required: [port, process, bound_to_localhost]
+      properties:
+        port:
+          type: integer
+        process:
+          type: string
+          description: The process's name, or empty when the agent could not tell.
+        bound_to_localhost:
+          type: boolean
     LogLine:
       type: object
       additionalProperties: false
@@ -12992,3 +13737,360 @@ components:
           additionalProperties:
             type: string
             enum: [ok, failing]
+    SiteDraft:
+      type: object
+      additionalProperties: false
+      required: [name, type]
+      description: A site as its owner wants it (spec §24.6).
+      properties:
+        name:
+          type: string
+          maxLength: 64
+        type:
+          type: string
+          description: live_port, static_live or static_snapshot. Fixed once the site exists.
+        port:
+          type: integer
+          description: live_port only.
+        folder:
+          type: string
+          maxLength: 1024
+          description: The static types only; inside /home/dev/work, absolute or relative to it.
+        process:
+          $ref: "#/components/schemas/SiteProcess"
+        exposure:
+          type: string
+          description: private, iglu_users or firm. Empty means the firm's default for new sites, within the igloo's.
+        audience:
+          $ref: "#/components/schemas/SiteAudience"
+        expires_at:
+          type: string
+          format: date-time
+          description: Empty means the longest the exposure allows, or no end.
+        keep_awake:
+          type: boolean
+        wake_on_request:
+          type: boolean
+        health_path:
+          type: string
+          maxLength: 200
+        pass_identity:
+          type: boolean
+          description: Send the viewer's UPN and name to the app as X-Iglu-Viewer.
+        allow_embed:
+          type: boolean
+          description: Let Iglu's own pages frame the site.
+        csp_sources:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+    SiteProcess:
+      type: object
+      additionalProperties: false
+      required: [argv]
+      description: A start command Iglu keeps running as iglu-site-<id>.
+      properties:
+        argv:
+          type: array
+          minItems: 1
+          maxItems: 64
+          items:
+            type: string
+        workdir:
+          type: string
+        env:
+          type: object
+          additionalProperties:
+            type: string
+    SiteAudience:
+      type: object
+      additionalProperties: false
+      required: [users, groups]
+      properties:
+        users:
+          type: array
+          items:
+            type: string
+            format: uuid
+        groups:
+          type: array
+          items:
+            type: string
+            format: uuid
+    Site:
+      type: object
+      required: [id, igloo_id, owner_id, name, address, type, exposure, effective_exposure, audience, keep_awake, wake_on_request,
+        health_path, pass_identity, allow_embed, csp_sources, state, state_reason, created_at, summary]
+      properties:
+        id:
+          type: string
+          format: uuid
+        igloo_id:
+          type: string
+          format: uuid
+        owner_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+          description: https://<name>.<web zone>/
+        type:
+          type: string
+        port:
+          type: integer
+        folder:
+          type: string
+        process:
+          $ref: "#/components/schemas/SiteProcess"
+        exposure:
+          type: string
+        effective_exposure:
+          type: string
+          description: The narrower of the site's own exposure and what its igloo allows now.
+        audience:
+          $ref: "#/components/schemas/SiteAudience"
+        expires_at:
+          type: string
+          format: date-time
+        keep_awake:
+          type: boolean
+        wake_on_request:
+          type: boolean
+        health_path:
+          type: string
+        pass_identity:
+          type: boolean
+        allow_embed:
+          type: boolean
+        csp_sources:
+          type: array
+          items:
+            type: string
+        state:
+          type: string
+          description: live, starting, down, asleep, waking, paused, expired, revoked or suspended.
+        state_reason:
+          type: string
+        live_version:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        summary:
+          type: string
+          description: Who can open it, in plain words.
+    HostingLimits:
+      type: object
+      required: [enabled, types, managed_processes, max_exposure, audience, audience_groups, ports, max_sites, sites, max_days, keep_awake,
+        wake_on_request, default_exposure, csp_sources, zone]
+      properties:
+        enabled:
+          type: boolean
+        types:
+          type: array
+          items:
+            type: string
+        managed_processes:
+          type: boolean
+        max_exposure:
+          type: string
+        exposure_why:
+          type: string
+        audience:
+          type: string
+          description: same_group, groups or any_user.
+        audience_groups:
+          type: array
+          items:
+            type: string
+        ports:
+          type: array
+          items:
+            type: string
+        max_sites:
+          type: integer
+        sites:
+          type: integer
+          description: How many sites the owner has now.
+        max_days:
+          type: object
+          additionalProperties:
+            type: integer
+        keep_awake:
+          type: string
+        wake_on_request:
+          type: boolean
+        default_exposure:
+          type: string
+        csp_sources:
+          type: array
+          items:
+            type: string
+        zone:
+          type: string
+    SiteNameCheck:
+      type: object
+      required: [name, available, address]
+      properties:
+        name:
+          type: string
+        available:
+          type: boolean
+        address:
+          type: string
+        problem:
+          type: string
+    SiteDetail:
+      type: object
+      required: [site, viewers, hours, requests, versions]
+      properties:
+        site:
+          $ref: "#/components/schemas/Site"
+        viewers:
+          type: array
+          items:
+            type: object
+            required: [user_id, name, first_seen, last_seen, requests]
+            properties:
+              user_id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              first_seen:
+                type: string
+                format: date-time
+              last_seen:
+                type: string
+                format: date-time
+              requests:
+                type: integer
+                format: int64
+        hours:
+          type: array
+          description: The last 24 hours, oldest first, one per hour.
+          items:
+            type: object
+            required: [hour, requests, errors]
+            properties:
+              hour:
+                type: string
+                format: date-time
+              requests:
+                type: integer
+                format: int64
+              errors:
+                type: integer
+                format: int64
+        requests:
+          type: array
+          description: The last requests, newest first.
+          items:
+            $ref: "#/components/schemas/SiteRequest"
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SiteVersion"
+    SiteRequest:
+      type: object
+      required: [at, method, path, status, ms, viewer]
+      properties:
+        at:
+          type: string
+          format: date-time
+        method:
+          type: string
+        path:
+          type: string
+        status:
+          type: integer
+        ms:
+          type: integer
+        viewer:
+          type: string
+          description: The viewer's name.
+    SiteVersion:
+      type: object
+      required: [number, files, bytes, created_at, created_by, live]
+      properties:
+        number:
+          type: integer
+        files:
+          type: integer
+        bytes:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        created_by:
+          type: string
+        live:
+          type: boolean
+        added:
+          type: integer
+          description: Files added since the version before.
+        changed:
+          type: integer
+        removed:
+          type: integer
+    AdminSite:
+      allOf:
+        - $ref: "#/components/schemas/Site"
+        - type: object
+          required: [owner_name, igloo_name, viewers_7d, exposure_why]
+          properties:
+            owner_name:
+              type: string
+            igloo_name:
+              type: string
+            viewers_7d:
+              type: integer
+            exposure_why:
+              type: string
+    SiteReason:
+      type: object
+      additionalProperties: false
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    AudienceCandidate:
+      type: object
+      required: [id, name, kind]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [person, group]
+    HeldSiteName:
+      type: object
+      required: [name, kind, reason, created_at]
+      properties:
+        name:
+          type: string
+        kind:
+          type: string
+          description: reserved, redirect or cooldown.
+        group:
+          type: string
+          format: uuid
+        group_name:
+          type: string
+        reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        until:
+          type: string
+          format: date-time

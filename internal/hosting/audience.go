@@ -1,0 +1,182 @@
+package hosting
+
+import (
+	"context"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// envName is an environment variable a managed process may be given.
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,63}$`)
+
+// everyone is the built-in group; sharing it says nothing about a person.
+const everyone = "Everyone"
+
+// maxAudience bounds the people and groups one site names.
+const maxAudience = 100
+
+// checkAudience checks the people and groups an iglu_users site names
+// against the entitlement's audience (spec §24.3): the owner's own groups,
+// the listed audience groups, or anyone who uses Iglu.
+func (s *Service) checkAudience(ctx context.Context, owner string, l Limits, exposure string, a Audience) (Audience, error) {
+	out := Audience{Users: dedupe(a.Users), Groups: dedupe(a.Groups)}
+	if exposure != "iglu_users" {
+		return Audience{Users: []string{}, Groups: []string{}}, nil
+	}
+	if len(out.Users)+len(out.Groups) > maxAudience {
+		return Audience{}, refuse("audience", "Name at most %d people and groups. Use a group for more.", maxAudience)
+	}
+	users, groups, err := uuids(out.Users), uuids(out.Groups), error(nil)
+	if users == nil || groups == nil {
+		return Audience{}, refuse("audience", "The audience names someone Iglu does not know.")
+	}
+	q := store.New(s.pool)
+	if n, err := q.CountActiveUsersIn(ctx, users); err != nil || int(n) != len(users) {
+		return Audience{}, firstErr(err, refuse("audience", "The audience names someone who does not use Iglu or is suspended."))
+	}
+	if n, err := q.CountGroupsIn(ctx, groups); err != nil || int(n) != len(groups) {
+		return Audience{}, firstErr(err, refuse("audience", "The audience names a group that does not exist."))
+	}
+	var pool []string // the groups people and groups must come from
+	switch l.Audience {
+	case "any_user":
+		return out, nil
+	case "groups":
+		pool = l.AudienceGroups
+	default:
+		mine, err := s.Groups(ctx, owner)
+		if err != nil {
+			return Audience{}, err
+		}
+		for _, g := range mine {
+			if g.Name != everyone {
+				pool = append(pool, g.ID)
+			}
+		}
+	}
+	for _, g := range out.Groups {
+		if !slices.Contains(pool, g) {
+			return Audience{}, refuse("audience", "Your policies let you share with %s only.", audienceWords[l.Audience])
+		}
+	}
+	for _, u := range out.Users {
+		theirs, err := s.Groups(ctx, u)
+		if err != nil {
+			return Audience{}, err
+		}
+		if !slices.ContainsFunc(theirs, func(g GroupRef) bool { return slices.Contains(pool, g.ID) }) {
+			return Audience{}, refuse("audience", "Your policies let you share with %s only.", audienceWords[l.Audience])
+		}
+	}
+	return out, err
+}
+
+var audienceWords = map[string]string{"same_group": "people in your own groups", "groups": "the groups your policies list", "any_user": "anyone who uses Iglu"}
+
+func dedupe(ids []string) []string {
+	out := []string{}
+	for _, id := range ids {
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// uuids parses ids, or returns nil if any is not one.
+func uuids(ids []string) []pgtype.UUID {
+	out := make([]pgtype.UUID, 0, len(ids))
+	for _, id := range ids {
+		var u pgtype.UUID
+		if u.Scan(id) != nil {
+			return nil
+		}
+		out = append(out, u)
+	}
+	return out
+}
+
+func firstErr(err, otherwise error) error {
+	if err != nil {
+		return err
+	}
+	return otherwise
+}
+
+// Candidate is a person or group an owner may name in a site's audience.
+type Candidate struct{ ID, Name, Kind string }
+
+// maxCandidates bounds one search's answers of each kind.
+const maxCandidates = 20
+
+// Candidates are the people and groups ig's owner may share its sites with
+// (spec §24.3) whose names contain q, and the people and groups in named
+// whoever they are, so a picker can show what a site already names.
+func (s *Service) Candidates(ctx context.Context, iglooID pgtype.UUID, q string, named []string) ([]Candidate, error) {
+	db := store.New(s.pool)
+	ig, err := db.IglooByID(ctx, iglooID)
+	if err != nil {
+		return nil, err
+	}
+	l, err := s.limits(ctx, db, ig)
+	if err != nil {
+		return nil, err
+	}
+	all, err := db.ListGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var pool []string
+	switch l.Audience {
+	case "any_user":
+	case "groups":
+		pool = l.AudienceGroups
+	default:
+		mine, err := s.Groups(ctx, ig.OwnerID.String())
+		if err != nil {
+			return nil, err
+		}
+		for _, g := range mine {
+			if g.Name != everyone {
+				pool = append(pool, g.ID)
+			}
+		}
+	}
+	out := []Candidate{}
+	low := strings.ToLower(q)
+	for _, g := range all {
+		id := g.ID.String()
+		if slices.Contains(named, id) || g.Name != everyone && strings.Contains(strings.ToLower(g.Name), low) &&
+			(l.Audience == "any_user" || slices.Contains(pool, id)) && len(out) < maxCandidates {
+			out = append(out, Candidate{ID: id, Name: g.Name, Kind: "group"})
+		}
+	}
+	people, err := db.ListUsers(ctx, store.ListUsersParams{Everywhere: l.Audience == "any_user", Groups: uuids(pool), Status: "active", Query: q, MaxRows: maxCandidates})
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range people {
+		if p.ID != ig.OwnerID {
+			out = append(out, Candidate{ID: p.ID.String(), Name: p.DisplayName, Kind: "person"})
+		}
+	}
+	if ids := uuids(named); len(ids) > 0 {
+		// shortcut: reads every user's name; add a by-ids query past some 50,000 users.
+		names, err := db.ListUserNames(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, n := range names {
+			id := n.ID.String()
+			if slices.Contains(named, id) && !slices.ContainsFunc(out, func(c Candidate) bool { return c.ID == id }) {
+				out = append(out, Candidate{ID: id, Name: n.DisplayName, Kind: "person"})
+			}
+		}
+	}
+	return out, nil
+}

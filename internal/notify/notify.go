@@ -48,6 +48,9 @@ const (
 	IglooIdleStopped     = "igloo.idle_stopped"
 	IglooAdminMessage    = "igloo.admin_message"
 	IglooWorkspaceLogs   = "igloo.workspace_logs"
+	SiteChanged          = "site.changed"
+	SiteExpiring         = "site.expiring"
+	SiteInspected        = "site.inspected"
 	IglooAdmission       = "igloo.admission"
 	IglooFinishAsked     = "igloo.finish_asked"
 	CrossingPending      = "barrier.crossing_pending"
@@ -92,6 +95,9 @@ var Kinds = []Kind{
 	{IglooIdleStopped, "An igloo stopped for being idle", false},
 	{IglooAdminMessage, "Messages from administrators about your igloos", false},
 	{IglooWorkspaceLogs, "An administrator reading your igloo's logs", true},
+	{SiteChanged, "A hosted site narrowed, suspended or taken offline", false},
+	{SiteExpiring, "A hosted site about to end", false},
+	{SiteInspected, "An administrator opening your hosted site", true},
 	{IglooAdmission, "An igloo that waited too long for capacity", false},
 	{IglooFinishAsked, "A team's owner asking you to finish in an igloo", false},
 	{CrossingPending, "Barrier crossings waiting for your decision", false},

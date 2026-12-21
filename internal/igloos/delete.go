@@ -56,6 +56,11 @@ func (s *Service) deleteWork(ctx context.Context, ig Igloo, _ string) error {
 			}
 		}
 	}
+	if s.EndSites != nil {
+		if err := s.EndSites(ctx, ig.ID); err != nil {
+			return err
+		}
+	}
 	if err := network.Release(ctx, s.pool, ig.ID); err != nil {
 		return err
 	}
