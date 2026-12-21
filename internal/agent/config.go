@@ -15,7 +15,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -170,25 +169,25 @@ var aptDefaults = []string{"/etc/apt/sources.list", "/etc/apt/sources.list.d/deb
 const aptDefaultsOff = "/etc/iglu/apt-defaults-off"
 
 // gradleInit writes the init script in dev's Gradle home, making the
-// folders it needs as dev's, since Gradle keeps its caches there too.
-func (f Files) gradleInit(content string) (bool, error) {
-	home := filepath.Join(f.Root, "/home/dev")
-	info, err := os.Stat(home)
-	if err != nil {
-		return false, err
-	}
-	owner := info.Sys().(*syscall.Stat_t)
-	for _, d := range []string{".gradle", ".gradle/init.d"} {
-		dir := filepath.Join(home, d)
-		if err := os.Mkdir(dir, 0o755); err == nil { //nolint:gosec // Gradle's own folders, readable as it makes them
-			if err := os.Chown(dir, int(owner.Uid), int(owner.Gid)); err != nil {
-				return false, err
-			}
-		} else if !errors.Is(err, os.ErrExist) {
+// folders it needs as dev's, since Gradle keeps its caches there too, or
+// removes it when none is sent. dev controls those folders, so both go
+// through an os.Root on the home (#320).
+func (f Files) gradleInit(content string, sent bool) (bool, error) {
+	rel, _ := inHome(agentapi.GradleInit)
+	if sent {
+		if err := devDirs(f.Root, ".gradle", ".gradle/init.d"); err != nil {
 			return false, err
 		}
 	}
-	return replace(filepath.Join(f.Root, agentapi.GradleInit), []byte(content), 0o644)
+	home, err := openHome(f.Root)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = home.Close() }()
+	if !sent {
+		return removeIn(home, rel)
+	}
+	return replaceIn(home, rel, []byte(content), 0o644)
 }
 
 // packages writes the package files sent, removes those not sent, and
@@ -200,12 +199,14 @@ func (f Files) packages(cfg agentapi.Config) (bool, error) {
 		i := slices.IndexFunc(cfg.Packages, func(p agentapi.PackageFile) bool { return p.Path == path })
 		var changed bool
 		var err error
-		if i < 0 {
+		if path == agentapi.GradleInit && i < 0 {
+			changed, err = f.gradleInit("", false)
+		} else if path == agentapi.GradleInit {
+			changed, err = f.gradleInit(cfg.Packages[i].Content, true)
+		} else if i < 0 {
 			changed, err = remove(filepath.Join(f.Root, path))
 		} else if cfg.Packages[i].Link != "" {
 			changed, err = link(filepath.Join(f.Root, path), cfg.Packages[i].Link)
-		} else if path == agentapi.GradleInit {
-			changed, err = f.gradleInit(cfg.Packages[i].Content)
 		} else {
 			changed, err = unlinked(filepath.Join(f.Root, path))
 			if err == nil {

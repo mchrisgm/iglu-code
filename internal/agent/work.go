@@ -140,10 +140,7 @@ func addToTar(tw *tar.Writer, root, path string, d fs.DirEntry) error {
 func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 	uid, gid, err := s.Work.Owner()
 	if err == nil {
-		err = os.MkdirAll(s.Work.Dir, 0o750)
-	}
-	if err == nil {
-		err = os.Chown(s.Work.Dir, uid, gid)
+		err = ownFolder(s.Work.Dir, uid, gid)
 	}
 	if err != nil {
 		http.Error(w, "the work folder cannot be prepared: "+err.Error(), http.StatusUnprocessableEntity)
@@ -158,8 +155,15 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(got)
 }
 
-func untar(r io.Reader, root string, uid, gid int) (agentapi.Restored, error) {
+func untar(r io.Reader, dir string, uid, gid int) (agentapi.Restored, error) {
 	var got agentapi.Restored
+	// dev owns the work folder, so every step goes through an os.Root: a
+	// link swapped in mid-restore still cannot lead out of it (#320).
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return got, err
+	}
+	defer func() { _ = root.Close() }()
 	tr := tar.NewReader(r)
 	for {
 		hdr, err := tr.Next()
@@ -169,62 +173,62 @@ func untar(r io.Reader, root string, uid, gid int) (agentapi.Restored, error) {
 		if err != nil {
 			return got, fmt.Errorf("the archive cannot be read: %w", err)
 		}
-		dest, err := within(root, hdr.Name)
+		name, err := within(root, hdr.Name)
 		if err != nil {
 			return got, err
 		}
 		mode := fs.FileMode(hdr.Mode).Perm() //nolint:gosec // a tar mode; only the permission bits are kept
 		switch hdr.Typeflag {
 		case tar.TypeDir:
-			if err := os.Mkdir(dest, mode|0o700); err != nil && !isDir(dest) {
+			if err := root.Mkdir(name, mode|0o700); err != nil && !isDir(root, name) {
 				return got, err
 			}
 		case tar.TypeReg:
-			n, err := writeNew(dest, tr, mode)
+			n, err := writeNew(root, name, tr, mode)
 			if err != nil {
 				return got, err
 			}
 			got.Files++
 			got.Bytes += n
 		case tar.TypeSymlink:
-			if err := os.Symlink(hdr.Linkname, dest); err != nil {
+			if err := root.Symlink(hdr.Linkname, name); err != nil {
 				return got, err
 			}
 		default:
 			return got, fmt.Errorf("%s: only folders, files and symbolic links are restored", hdr.Name)
 		}
-		if err := os.Lchown(dest, uid, gid); err != nil {
+		if err := root.Lchown(name, uid, gid); err != nil {
 			return got, err
 		}
 		if hdr.Typeflag != tar.TypeSymlink {
-			_ = os.Chtimes(dest, hdr.ModTime, hdr.ModTime)
+			_ = root.Chtimes(name, hdr.ModTime, hdr.ModTime)
 		}
 	}
 }
 
 // within is where name goes under root, refusing a name that leaves it or
 // passes through a symbolic link.
-func within(root, name string) (string, error) {
+func within(root *os.Root, name string) (string, error) {
 	clean := filepath.Clean(filepath.FromSlash(name))
 	if clean == "." || filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
 		return "", fmt.Errorf("%s: the name leaves the work folder", name)
 	}
-	dir := root
+	dir := "."
 	for _, part := range strings.Split(filepath.Dir(clean), string(filepath.Separator)) {
 		if part == "." {
 			continue
 		}
 		dir = filepath.Join(dir, part)
-		if info, err := os.Lstat(dir); err == nil && !info.IsDir() {
+		if info, err := root.Lstat(dir); err == nil && !info.IsDir() {
 			return "", fmt.Errorf("%s: the name passes through a link or a file", name)
 		}
 	}
-	return filepath.Join(root, clean), nil
+	return clean, nil
 }
 
 // writeNew writes a file that must not exist yet.
-func writeNew(dest string, r io.Reader, mode fs.FileMode) (int64, error) {
-	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) //nolint:gosec // dest is checked by within
+func writeNew(root *os.Root, name string, r io.Reader, mode fs.FileMode) (int64, error) {
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return 0, err
 	}
@@ -235,7 +239,7 @@ func writeNew(dest string, r io.Reader, mode fs.FileMode) (int64, error) {
 	return n, err
 }
 
-func isDir(path string) bool {
-	info, err := os.Lstat(path)
+func isDir(root *os.Root, name string) bool {
+	info, err := root.Lstat(name)
 	return err == nil && info.IsDir()
 }

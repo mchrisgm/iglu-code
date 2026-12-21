@@ -192,8 +192,8 @@ func writeOwned(path, content string, uid, gid int) error {
 		return err
 	}
 	_, werr := file.WriteString(content)
-	cerr := file.Close()
-	if err := errors.Join(werr, cerr, os.Chown(tmp, uid, gid)); err != nil {
+	// Chown through the open file: dev may own the folder, and a name can be swapped for a link (#320).
+	if err := errors.Join(werr, file.Chown(uid, gid), file.Close()); err != nil {
 		_ = os.Remove(tmp)
 		return err
 	}
