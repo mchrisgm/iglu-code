@@ -277,3 +277,33 @@ func TestADataRuleCapsWhoASiteMayBeShownTo(t *testing.T) {
 		t.Errorf("limits %q %q (%v)", l.MaxExposure, l.ExposureWhy, err)
 	}
 }
+
+func TestAnEndedSitesAccessLogIsForgotten(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	ended, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myapp", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "other-app", Type: "live_port", Port: 8502})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var viewer pgtype.UUID
+	_ = viewer.Scan(f.other)
+	for _, site := range []pgtype.UUID{ended.ID, kept.ID} {
+		f.svc.Count(site, viewer, Request{At: f.now, Path: "/", Status: 200, Viewer: f.other})
+	}
+	if err := f.svc.Revoke(ctx, alice, ended.ID.String(), "done"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.svc.Tail(ended.ID, logSize)); n != 0 {
+		t.Errorf("an ended site still keeps %d requests", n)
+	}
+	if n := len(f.svc.Tail(kept.ID, logSize)); n != 1 {
+		t.Errorf("a live site keeps %d requests, want 1", n)
+	}
+}

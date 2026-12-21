@@ -189,7 +189,8 @@ func (s *Service) visitor(r *http.Request, short, app string) (store.Igloo, []by
 }
 
 // sweep forgets cookies not checked within the re-check interval, at most
-// once a minute, so the cache follows the cookies in use. s.mu is held.
+// once a minute, so the cache follows the cookies in use. It forgets too
+// when an igloo last wrote its activity, once it may write again. s.mu is held.
 func (s *Service) sweep(now time.Time) {
 	if now.Sub(s.swept) < time.Minute {
 		return
@@ -198,6 +199,11 @@ func (s *Service) sweep(now time.Time) {
 	for key, v := range s.known {
 		if now.Sub(v.checked) >= recheck {
 			delete(s.known, key)
+		}
+	}
+	for id, last := range s.active {
+		if now.Sub(last) >= activeEvery {
+			delete(s.active, id)
 		}
 	}
 }

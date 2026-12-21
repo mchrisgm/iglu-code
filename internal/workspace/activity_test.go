@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -394,5 +396,16 @@ func TestQuarantineOrANetworkCutClosesTheWorkspace(t *testing.T) {
 				t.Errorf("a request after %s = %d", halt, rec.Code)
 			}
 		})
+	}
+}
+
+func TestTheSweepForgetsOldActivity(t *testing.T) {
+	now := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+	s := New(nil, nil, Config{})
+	old, fresh := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, pgtype.UUID{Bytes: [16]byte{2}, Valid: true}
+	s.active[old], s.active[fresh] = now.Add(-activeEvery), now.Add(-activeEvery/2)
+	s.sweep(now)
+	if _, ok := s.active[old]; ok || len(s.active) != 1 {
+		t.Errorf("activity kept after the sweep: %v", s.active)
 	}
 }

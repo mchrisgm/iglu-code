@@ -3,6 +3,8 @@ package hosting
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -66,6 +68,19 @@ func (a *accessLogs) add(site pgtype.UUID, r Request) {
 		log = log[len(log)-logSize:]
 	}
 	a.sites[site] = log
+}
+
+// held are the sites with a tail.
+func (a *accessLogs) held() []pgtype.UUID {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Collect(maps.Keys(a.sites))
+}
+
+func (a *accessLogs) drop(site pgtype.UUID) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	delete(a.sites, site)
 }
 
 // tail is the site's requests, newest first.

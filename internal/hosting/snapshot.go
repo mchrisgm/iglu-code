@@ -218,6 +218,23 @@ type snapshotFiles struct {
 	files   map[string]string // path to SHA-256
 }
 
+// held are the sites with a cached file list.
+func (c *snapshots) held() []pgtype.UUID {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]pgtype.UUID, 0, len(c.byID))
+	for id := range c.byID {
+		out = append(out, pgtype.UUID{Bytes: id, Valid: true})
+	}
+	return out
+}
+
+func (c *snapshots) drop(site pgtype.UUID) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.byID, site.Bytes)
+}
+
 // Snapshot serves a snapshot site's live version from site storage (spec
 // §24.2), as the agent serves a live folder: index.html for a folder and
 // for an unknown path without an extension, never a listing or a dotfile.
