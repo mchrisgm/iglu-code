@@ -133,3 +133,8 @@ export function moveName(name: string, taken: string[]): string {
     if (!taken.includes(next)) return next
   }
 }
+
+const appNames: Record<string, string> = { vscode: 'VS Code', jupyterlab: 'JupyterLab', rstudio: 'RStudio', terminal: 'Terminal', desktop: 'Desktop' }
+
+/** A workspace app as people know it (spec §12.15). */
+export const appName = (app: string) => appNames[app] ?? app

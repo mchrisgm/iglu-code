@@ -65,6 +65,9 @@ type Status struct {
 	// PackageDrift are the locked user-level package files ("~/.npmrc") the
 	// agent found changed and put back since Iglu last asked (spec §9.3).
 	PackageDrift []string `json:"package_drift,omitempty"`
+	// Apps are the workspace apps Iglu last asked for, with their health
+	// (spec §12.15).
+	Apps []AppState `json:"apps,omitempty"`
 }
 
 // DiskUsage is GET /disk-usage (spec §19.3): how much of the disk the work

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -153,6 +154,9 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 		return err
 	}
 	if err := s.applyConfig(ctx, ig.ID, now.OwnerID, agent, now.SettingsJson); err != nil {
+		return err
+	}
+	if err := s.applyApps(ctx, ig.ID, agent, now.SettingsJson, true, agentapi.Status{}); err != nil {
 		return err
 	}
 	// Resume always fetches again, so a secret rotated in the vault takes

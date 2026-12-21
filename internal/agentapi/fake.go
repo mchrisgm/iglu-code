@@ -194,6 +194,15 @@ func (f Fake) ApplyRuntimes(_ context.Context, req RuntimesRequest) (RuntimesApp
 	return out, nil
 }
 
+// ApplyApps reports every requested app running (spec §30).
+func (f Fake) ApplyApps(_ context.Context, req AppsRequest) (AppsApplied, error) {
+	out := AppsApplied{Apps: []AppState{}}
+	for _, a := range req.Apps {
+		out.Apps = append(out.Apps, AppState{App: a, Active: true})
+	}
+	return out, nil
+}
+
 // Pins reports no repository pins.
 func (Fake) Pins(context.Context) (Pins, error) {
 	return Pins{Repos: map[string]map[string]string{}}, nil

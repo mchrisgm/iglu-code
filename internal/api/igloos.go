@@ -19,6 +19,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
+	"github.com/mchrisgm/iglu-code/internal/workspace"
 )
 
 // ListIglooOrphans lists containers tagged iglu that no igloo owns (spec §12.1).
@@ -602,7 +603,7 @@ func igloo(ig igloos.Igloo) Igloo {
 		Id: ig.ID.Bytes, OwnerId: ig.OwnerID.Bytes, Name: ig.Name, Description: ig.Description,
 		Status: IglooStatus(ig.Status), StatusDetail: ig.StatusDetail, Error: ig.Error,
 		TemplateId: ig.TemplateID, TemplateVersion: ig.TemplateVersion,
-		CreatedAt: ig.CreatedAt.Time, StatusAt: ig.StatusAt.Time,
+		CreatedAt: ig.CreatedAt.Time, StatusAt: ig.StatusAt.Time, Apps: iglooApps(ig),
 	}
 	// Until its first configure is over the copy has not happened.
 	if ig.MovedFrom.Valid && !slices.Contains([]string{"queued", "creating", "starting", "configuring", "error"}, ig.Status) {
@@ -647,3 +648,26 @@ func (a answer) VisitRestoreIglooResponse(w http.ResponseWriter) error        { 
 func (a answer) VisitResetIglooResponse(w http.ResponseWriter) error          { return a.write(w) }
 func (a answer) VisitDeleteIglooResponse(w http.ResponseWriter) error         { return a.write(w) }
 func (a answer) VisitPatchIglooResponse(w http.ResponseWriter) error          { return a.write(w) }
+
+// iglooApps are the apps the igloo runs with their last reported health
+// (spec §12.15).
+func iglooApps(ig igloos.Igloo) []IglooApp {
+	var rec struct {
+		States []agentapi.AppState `json:"states"`
+	}
+	_ = json.Unmarshal(ig.AppsJson, &rec) // '[]' before the first push
+	out := []IglooApp{}
+	for _, app := range workspace.AppsOf(ig) {
+		a := IglooApp{App: IglooAppApp(app), State: IglooAppStateNotReported}
+		for _, st := range rec.States {
+			if st.App == app {
+				a.State = map[bool]IglooAppState{true: IglooAppStateRunning, false: IglooAppStateDown}[st.Active]
+				if st.Error != "" {
+					a.Error = &st.Error
+				}
+			}
+		}
+		out = append(out, a)
+	}
+	return out
+}

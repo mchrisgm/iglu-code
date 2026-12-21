@@ -43,8 +43,9 @@ const (
 func registerMockTemplate(ctx context.Context, pool *pgxpool.Pool) error {
 	q := store.New(pool)
 	if err := q.UpsertTemplate(ctx, store.UpsertTemplateParams{
-		ID: "base", Version: "2026.12.1", Name: "Base", Description: "Debian with code-server and the Iglu agent.",
+		ID: "base", Version: "2026.12.1", Name: "Base", Description: "Debian with code-server, JupyterLab, RStudio Server, a browser terminal and the Iglu agent.",
 		Flavour: "base", Status: "current", Vmid: mockTemplate,
+		Apps: []string{"vscode", "jupyterlab", "rstudio", "terminal"}, // every Linux app, so mock mode shows them all (§30)
 	}); err != nil {
 		return err
 	}

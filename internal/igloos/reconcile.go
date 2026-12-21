@@ -198,8 +198,21 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err := r.secrets(ctx, t, settings); err != nil {
 		return err
 	}
-	if cfg.PackagesLocked {
-		if err := r.packageDrift(ctx, t); err != nil {
+	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
+	if err != nil {
+		return err
+	}
+	// One status a pass: what it reports drifted is reported once.
+	st, err := agent.Status(ctx)
+	if err != nil {
+		return fmt.Errorf("agent: %w", err)
+	}
+	// Apps added or removed in Edit settings change live, with no restart (spec §12.15).
+	if err := r.svc.applyApps(ctx, t.ID, agent, settings, false, st); err != nil {
+		return err
+	}
+	if cfg.PackagesLocked && len(st.PackageDrift) > 0 {
+		if err := r.fixed(ctx, t, "package_config", map[string]any{"paths": st.PackageDrift}); err != nil {
 			return err
 		}
 	}
@@ -442,24 +455,6 @@ func (r *Reconciler) secrets(ctx context.Context, t store.ReconcileTargetsRow, s
 		return err
 	}
 	return r.fixed(ctx, t, "secrets", map[string]any{"before": had, "after": ids})
-}
-
-// packageDrift records the locked package files the agent found changed
-// and put back since the last pass (spec §9.3: the agent rechecks every
-// five minutes).
-func (r *Reconciler) packageDrift(ctx context.Context, t store.ReconcileTargetsRow) error {
-	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
-	if err != nil {
-		return err
-	}
-	st, err := agent.Status(ctx)
-	if err != nil {
-		return fmt.Errorf("agent: %w", err)
-	}
-	if len(st.PackageDrift) == 0 {
-		return nil
-	}
-	return r.fixed(ctx, t, "package_config", map[string]any{"paths": st.PackageDrift})
 }
 
 // fixed records one correction as an igloo event and in the audit log.
