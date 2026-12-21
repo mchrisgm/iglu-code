@@ -124,7 +124,11 @@ func (s *Server) GetCapacityEstimate(ctx context.Context, request GetCapacityEst
 	if err != nil {
 		return nil, err
 	}
-	reason, err := s.igloos.Estimate(ctx, session.UserID, billingGroup(ents["igloos.cores"]), request.Params.Cores, request.Params.MemoryMb, request.Params.DiskGb)
+	group, err := s.billingFor(ctx, session.UserID, ents)
+	if err != nil {
+		return nil, err
+	}
+	reason, err := s.igloos.Estimate(ctx, session.UserID, group, request.Params.Cores, request.Params.MemoryMb, request.Params.DiskGb)
 	if err != nil {
 		return nil, err
 	}

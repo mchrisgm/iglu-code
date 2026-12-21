@@ -156,6 +156,24 @@ func (s *Service) Put(ctx context.Context, group string, version int, l Limits, 
 	return quotaOf(row), nil
 }
 
+// FallbackBillingGroup is the billing group of someone whose cores no group
+// grants: one of their own groups, a pooled one first, or "" with none (spec
+// §5.8).
+func (s *Service) FallbackBillingGroup(ctx context.Context, user string) (string, error) {
+	k, ok := key(user)
+	if !ok {
+		return "", nil
+	}
+	g, err := store.New(s.db).FallbackBillingGroup(ctx, k)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("quotas: billing group: %w", err)
+	}
+	return g.String(), nil
+}
+
 // Usage is what the group and every group below it use now.
 func (s *Service) Usage(ctx context.Context, group string) (Usage, error) {
 	k, ok := key(group)

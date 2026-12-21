@@ -20,6 +20,28 @@ func (q *Queries) DeleteGroupQuotaSamplesBefore(ctx context.Context, before pgty
 	return err
 }
 
+const fallbackBillingGroup = `-- name: FallbackBillingGroup :one
+WITH RECURSIVE up (mine, group_id, depth) AS (
+    SELECT m, m, 0 FROM member_groups_of($1::uuid) AS m
+    UNION
+    SELECT u.mine, p.parent_group_id, u.depth + 1 FROM up u JOIN group_parents p ON p.group_id = u.group_id WHERE u.depth < 10
+)
+SELECT g.id FROM up JOIN groups g ON g.id = up.mine LEFT JOIN group_quotas q ON q.group_id = up.group_id
+GROUP BY g.id, g.is_builtin, g.name
+ORDER BY count(q.group_id) > 0 DESC, g.is_builtin, lower(g.name)
+LIMIT 1
+`
+
+// The billing group of someone whose cores no group grants (spec §5.8): one
+// of their own groups, first one with a pooled quota up its chain, then one
+// they were put in before a built-in one.
+func (q *Queries) FallbackBillingGroup(ctx context.Context, person pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, fallbackBillingGroup, person)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const groupOwnerIDs = `-- name: GroupOwnerIDs :many
 SELECT user_id FROM group_owners WHERE group_id = $1 ORDER BY user_id
 `

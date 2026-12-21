@@ -40,7 +40,8 @@ groups. Running cores, memory and GPUs count running igloos only; disk counts
 every igloo that is not archived.
 
 An igloo's billing group is the group whose policy gave its owner the most
-cores. Creating, starting or resuming an igloo that would take any group up that
+cores. When no group's policy sets cores, it is one of the owner's own groups,
+one with a pooled quota first; this is set when the igloo is made. Creating, starting or resuming an igloo that would take any group up that
 chain past a quota waits instead, and its owner sees "Waiting for team capacity:
 Technology is using 62 of 64 cores". Waiting requests get in first come, first
 served as the team's igloos stop: while one waits, a later request for the same pool

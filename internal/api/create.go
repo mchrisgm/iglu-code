@@ -134,7 +134,11 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 	}
 	out.Counts.Igloos, out.Counts.Running = int(count.Total), int(count.Running)
 	out.Counts.MaxIgloos, out.Counts.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
-	if group := billingGroup(ents["igloos.cores"]); group != "" && s.quotas != nil {
+	group, err := s.billingFor(ctx, session.UserID, ents)
+	if err != nil {
+		return nil, err
+	}
+	if group != "" && s.quotas != nil {
 		team, err := s.quotas.TightestCores(ctx, group)
 		if err != nil {
 			return nil, err
@@ -295,7 +299,9 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 		return *refusal, err
 	}
 	n.MaxIgloos, n.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
-	n.BillingGroup = billingGroup(ents["igloos.cores"])
+	if n.BillingGroup, err = s.billingFor(ctx, n.Owner, ents); err != nil {
+		return answer{}, err
+	}
 	ig, err := s.igloos.Create(ctx, audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)}, n)
 	var no *igloos.Refusal
 	if errors.As(err, &no) {
@@ -370,6 +376,15 @@ func billingGroup(cores entitlements.Field) string {
 		}
 	}
 	return group
+}
+
+// billingFor is the group user's new igloo counts against: the one whose
+// grant gave the most cores, else one of their own groups.
+func (s *Server) billingFor(ctx context.Context, user string, ents map[string]entitlements.Field) (string, error) {
+	if group := billingGroup(ents["igloos.cores"]); group != "" || s.quotas == nil {
+		return group, nil
+	}
+	return s.quotas.FallbackBillingGroup(ctx, user)
 }
 
 // checkSettings checks settings asked for against the owner's entitlements,
