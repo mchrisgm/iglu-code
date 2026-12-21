@@ -296,6 +296,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My projects and those shared with me.
+         * @description The projects the signed-in person owns or collaborates on (spec
+         *     §10.1), open ones first. With `all`, holders of
+         *     `catalog.projects.manage` see every project.
+         */
+        get: operations["listProjects"];
+        put?: never;
+        /**
+         * Make a project.
+         * @description Needs `projects.enabled`; refused with 409 `limit` at
+         *     `projects.max_projects` open projects. `repos` links existing
+         *     repositories the person can already clone ("New project from an
+         *     existing repository"); 422 `invalid` names the field.
+         */
+        post: operations["createProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One project.
+         * @description For its owner, its collaborators and holders of
+         *     `catalog.projects.manage`; 404 for anyone else.
+         */
+        get: operations["getProject"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive a project.
+         * @description For its owner or a holder of `catalog.projects.manage`. The project
+         *     keeps its links and history and can no longer be changed; repositories
+         *     are not touched. 409 `archived` when it already is.
+         */
+        post: operations["archiveProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/repos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link an existing repository.
+         * @description For the owner or a holder of `catalog.projects.manage`. The
+         *     repository must be one the person can clone now (spec §10, held to
+         *     their providers and patterns); 422 `invalid` otherwise.
+         */
+        post: operations["addProjectRepo"];
+        /**
+         * Unlink a repository.
+         * @description The repository itself stays at the provider.
+         */
+        delete: operations["removeProjectRepo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a project's collaborators.
+         * @description For the owner with `projects.collaborators`, or a holder of
+         *     `catalog.projects.manage`. Collaborators see the project and may make
+         *     igloos from its repositories; the provider still decides access to
+         *     each, so `warnings` names a collaborator Iglu cannot see a repository
+         *     for.
+         */
+        put: operations["setProjectMembers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/repos": {
         parameters: {
             query?: never;
@@ -7369,6 +7491,79 @@ export interface components {
         };
         /** @enum {string} */
         SourceProvider: "github" | "azure_devops";
+        RepoRef: {
+            provider: components["schemas"]["SourceProvider"];
+            /** @description org/repo on GitHub, org/project/repo on Azure DevOps. */
+            full_name: string;
+        };
+        /** @description A light grouping of repositories, igloos and sites (spec §10.1). */
+        Project: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            slug: string;
+            description: string;
+            owner: components["schemas"]["NamedRef"];
+            group?: components["schemas"]["NamedRef"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            archived_at?: string;
+            repo_count: number;
+            igloo_count: number;
+            /** @description The signed-in person owns it. */
+            mine: boolean;
+        };
+        ProjectDetail: components["schemas"]["Project"] & {
+            repos: {
+                provider: components["schemas"]["SourceProvider"];
+                full_name: string;
+                web_url: string;
+                clone_url: string;
+                /** @description Iglu made the repository for this project. */
+                created: boolean;
+                /** Format: date-time */
+                added_at: string;
+            }[];
+            igloos: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                status: string;
+                owner: components["schemas"]["NamedRef"];
+            }[];
+            sites: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                /** Format: uuid */
+                igloo: string;
+            }[];
+            members: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                email?: string;
+                /** Format: date-time */
+                added_at: string;
+            }[];
+            /** @description The 20 latest audited changes to the project. */
+            activity: {
+                /** Format: date-time */
+                at: string;
+                action: string;
+                /** @description Who did it, by name. */
+                actor: string;
+            }[];
+            /** @description The person may link repositories, archive and (with can_share) set collaborators. */
+            can_manage: boolean;
+            can_share: boolean;
+        };
+        ProjectAccessWarning: {
+            member: components["schemas"]["NamedRef"];
+            repo: string;
+            message: string;
+        };
         Repo: {
             provider: components["schemas"]["SourceProvider"];
             org: string;
@@ -10509,6 +10704,214 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    listProjects: {
+        parameters: {
+            query?: {
+                all?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The projects. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        projects: components["schemas"]["Project"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    description?: string;
+                    /**
+                     * Format: uuid
+                     * @description One of the person's groups, which the project is made for.
+                     */
+                    group?: string;
+                    repos?: components["schemas"]["RepoRef"][];
+                };
+            };
+        };
+        responses: {
+            /** @description The project. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project with its repositories, igloos, sites, members and recent activity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    archiveProject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archived project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    addProjectRepo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoRef"];
+            };
+        };
+        responses: {
+            /** @description The project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    removeProjectRepo: {
+        parameters: {
+            query: {
+                provider: components["schemas"]["SourceProvider"];
+                full_name: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setProjectMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    members: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description The project, and any access warnings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"] & {
+                        warnings: components["schemas"]["ProjectAccessWarning"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listRepos: {

@@ -324,6 +324,273 @@ paths:
                 $ref: "#/components/schemas/Entitlements"
         "401":
           $ref: "#/components/responses/Error"
+  /api/projects:
+    get:
+      operationId: listProjects
+      summary: My projects and those shared with me.
+      description: |
+        The projects the signed-in person owns or collaborates on (spec
+        §10.1), open ones first. With `all`, holders of
+        `catalog.projects.manage` see every project.
+      tags: [projects]
+      parameters:
+        - name: all
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: The projects.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [projects]
+                properties:
+                  projects:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Project"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createProject
+      summary: Make a project.
+      description: |
+        Needs `projects.enabled`; refused with 409 `limit` at
+        `projects.max_projects` open projects. `repos` links existing
+        repositories the person can already clone ("New project from an
+        existing repository"); 422 `invalid` names the field.
+      tags: [projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                  maxLength: 500
+                group:
+                  type: string
+                  format: uuid
+                  description: One of the person's groups, which the project is made for.
+                repos:
+                  type: array
+                  maxItems: 20
+                  items:
+                    $ref: "#/components/schemas/RepoRef"
+      responses:
+        "201":
+          description: The project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}:
+    get:
+      operationId: getProject
+      summary: One project.
+      description: |
+        For its owner, its collaborators and holders of
+        `catalog.projects.manage`; 404 for anyone else.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The project with its repositories, igloos, sites, members and recent activity.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}/archive:
+    post:
+      operationId: archiveProject
+      summary: Archive a project.
+      description: |
+        For its owner or a holder of `catalog.projects.manage`. The project
+        keeps its links and history and can no longer be changed; repositories
+        are not touched. 409 `archived` when it already is.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The archived project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}/repos:
+    post:
+      operationId: addProjectRepo
+      summary: Link an existing repository.
+      description: |
+        For the owner or a holder of `catalog.projects.manage`. The
+        repository must be one the person can clone now (spec §10, held to
+        their providers and patterns); 422 `invalid` otherwise.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RepoRef"
+      responses:
+        "200":
+          description: The project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: removeProjectRepo
+      summary: Unlink a repository.
+      description: The repository itself stays at the provider.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: provider
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/SourceProvider"
+        - name: full_name
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}/members:
+    put:
+      operationId: setProjectMembers
+      summary: Set a project's collaborators.
+      description: |
+        For the owner with `projects.collaborators`, or a holder of
+        `catalog.projects.manage`. Collaborators see the project and may make
+        igloos from its repositories; the provider still decides access to
+        each, so `warnings` names a collaborator Iglu cannot see a repository
+        for.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [members]
+              properties:
+                members:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        "200":
+          description: The project, and any access warnings.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ProjectDetail"
+                  - type: object
+                    required: [warnings]
+                    properties:
+                      warnings:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/ProjectAccessWarning"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/repos:
     get:
       operationId: listRepos
@@ -12706,6 +12973,147 @@ components:
     SourceProvider:
       type: string
       enum: [github, azure_devops]
+    RepoRef:
+      type: object
+      required: [provider, full_name]
+      properties:
+        provider:
+          $ref: "#/components/schemas/SourceProvider"
+        full_name:
+          type: string
+          description: org/repo on GitHub, org/project/repo on Azure DevOps.
+    Project:
+      type: object
+      description: A light grouping of repositories, igloos and sites (spec §10.1).
+      required: [id, name, slug, description, owner, created_at, repo_count, igloo_count, mine]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+        owner:
+          $ref: "#/components/schemas/NamedRef"
+        group:
+          $ref: "#/components/schemas/NamedRef"
+        created_at:
+          type: string
+          format: date-time
+        archived_at:
+          type: string
+          format: date-time
+        repo_count:
+          type: integer
+        igloo_count:
+          type: integer
+        mine:
+          type: boolean
+          description: The signed-in person owns it.
+    ProjectDetail:
+      allOf:
+        - $ref: "#/components/schemas/Project"
+        - type: object
+          required: [repos, igloos, sites, members, activity, can_manage, can_share]
+          properties:
+            repos:
+              type: array
+              items:
+                type: object
+                required: [provider, full_name, web_url, clone_url, created, added_at]
+                properties:
+                  provider:
+                    $ref: "#/components/schemas/SourceProvider"
+                  full_name:
+                    type: string
+                  web_url:
+                    type: string
+                  clone_url:
+                    type: string
+                  created:
+                    type: boolean
+                    description: Iglu made the repository for this project.
+                  added_at:
+                    type: string
+                    format: date-time
+            igloos:
+              type: array
+              items:
+                type: object
+                required: [id, name, status, owner]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  status:
+                    type: string
+                  owner:
+                    $ref: "#/components/schemas/NamedRef"
+            sites:
+              type: array
+              items:
+                type: object
+                required: [id, name, igloo]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  igloo:
+                    type: string
+                    format: uuid
+            members:
+              type: array
+              items:
+                type: object
+                required: [id, name, added_at]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  email:
+                    type: string
+                  added_at:
+                    type: string
+                    format: date-time
+            activity:
+              type: array
+              description: The 20 latest audited changes to the project.
+              items:
+                type: object
+                required: [at, action, actor]
+                properties:
+                  at:
+                    type: string
+                    format: date-time
+                  action:
+                    type: string
+                  actor:
+                    type: string
+                    description: Who did it, by name.
+            can_manage:
+              type: boolean
+              description: The person may link repositories, archive and (with can_share) set collaborators.
+            can_share:
+              type: boolean
+    ProjectAccessWarning:
+      type: object
+      required: [member, repo, message]
+      properties:
+        member:
+          $ref: "#/components/schemas/NamedRef"
+        repo:
+          type: string
+        message:
+          type: string
     Repo:
       type: object
       required: [provider, org, name, full_name, clone_url, web_url, default_branch, private, can_push]

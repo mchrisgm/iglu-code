@@ -104,6 +104,8 @@ type Config struct {
 	// and what they start from (spec §10.1).
 	RepoLocations *projects.Locations
 	RepoTemplates *projects.Templates
+	// Projects keeps projects (spec §10.1).
+	Projects *projects.Service
 	// Barriers keeps information barriers (spec §5.9).
 	Barriers *barriers.Service
 	// Registries reads and changes the package registry catalogue (§9.1).
@@ -209,6 +211,7 @@ type Server struct {
 	namingRules    *naming.Rules
 	repoLocations  *projects.Locations
 	repoTemplates  *projects.Templates
+	projects       *projects.Service
 	barriers       *barriers.Service
 	registries     *packages.Registries
 	dataSources    *datasources.Catalog
@@ -282,6 +285,7 @@ func New(cfg Config) *Server {
 		namingRules:    cfg.NamingRules,
 		repoLocations:  cfg.RepoLocations,
 		repoTemplates:  cfg.RepoTemplates,
+		projects:       cfg.Projects,
 		barriers:       cfg.Barriers,
 		registries:     cfg.Registries,
 		dataSources:    cfg.DataSources,

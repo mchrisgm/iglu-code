@@ -1,0 +1,335 @@
+package projects
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/naming"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// Project is a light grouping of repositories, igloos and sites.
+type Project struct {
+	ID, Name, Slug, Description string
+	OwnerID, OwnerName          string
+	GroupID, GroupName          string
+	CreatedAt                   time.Time
+	ArchivedAt                  *time.Time
+	RepoCount, IglooCount       int
+}
+
+// Repo is a repository a project links.
+type Repo struct {
+	Provider, FullName, WebURL, CloneURL string
+	// Created says Iglu made the repository for the project.
+	Created bool
+	AddedAt time.Time
+}
+
+// Member is a collaborator.
+type Member struct {
+	UserID, Name, Email string
+	AddedAt             time.Time
+}
+
+// Igloo and Site are what a project's page lists of them.
+type (
+	Igloo struct{ ID, Name, Status, OwnerID, OwnerName string }
+	Site  struct{ ID, Name, IglooID string }
+)
+
+// Service keeps projects.
+type Service struct{ pool *store.DB }
+
+// New returns a Service on pool.
+func New(pool *pgxpool.Pool) *Service { return &Service{pool: store.Route(pool)} }
+
+var errNoProject = &Problem{Code: "not_found", Message: "There is no such project."}
+
+func pgUUID(id string) (pgtype.UUID, bool) {
+	u, err := uuid.Parse(id)
+	return pgtype.UUID{Bytes: u, Valid: err == nil}, err == nil
+}
+
+func idOf(u pgtype.UUID) string {
+	if !u.Valid {
+		return ""
+	}
+	return uuid.UUID(u.Bytes).String()
+}
+
+// Draft is a project as its owner wants it made.
+type Draft struct {
+	Name, Description string
+	// GroupID is the group it is made for; empty for none.
+	GroupID string
+}
+
+// Create makes a project owned by ownerID. max is the owner's
+// projects.max_projects; archived projects do not count.
+func (s *Service) Create(ctx context.Context, ownerID string, d Draft, max int) (Project, error) {
+	owner, ok := pgUUID(ownerID)
+	if !ok {
+		return Project{}, errNoProject
+	}
+	if err := checkName(d.Name, d.Description); err != nil {
+		return Project{}, err
+	}
+	var group pgtype.UUID
+	if d.GroupID != "" {
+		if group, ok = pgUUID(d.GroupID); !ok {
+			return Project{}, invalid("group", "Choose one of your groups.")
+		}
+	}
+	var id pgtype.UUID
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		// One owner's creates are taken in turn, so two at once cannot both
+		// pass the count.
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtext('projects:' || $1::text))", ownerID); err != nil {
+			return err
+		}
+		n, err := q.CountOwnedProjects(ctx, owner)
+		if err != nil {
+			return err
+		}
+		if n >= int64(max) {
+			return &Problem{Code: "limit", Message: fmt.Sprintf("You already have %d projects, the most your policies allow. Archive one first.", n)}
+		}
+		slug, err := freeSlug(ctx, q, d.Name)
+		if err != nil {
+			return err
+		}
+		id, err = q.InsertProject(ctx, store.InsertProjectParams{Name: d.Name, Slug: slug, Description: d.Description, OwnerID: owner, GroupID: group})
+		return err
+	})
+	if err != nil {
+		var p *Problem
+		if errors.As(err, &p) {
+			return Project{}, err
+		}
+		return Project{}, fmt.Errorf("projects: create: %w", err)
+	}
+	return s.Get(ctx, idOf(id))
+}
+
+// freeSlug is the name as lower-case words joined by dashes, with -2, -3
+// and so on when another project has it.
+func freeSlug(ctx context.Context, q *store.Queries, name string) (string, error) {
+	base, _ := naming.Render("{name|ascii|kebab|trunc:60}", naming.Vars{Name: name}) // a fixed template always renders
+	if len(base) < 2 {
+		base = "project"
+	}
+	for i := 1; i < 1000; i++ {
+		slug := base
+		if i > 1 {
+			slug += "-" + strconv.Itoa(i)
+		}
+		taken, err := q.ProjectSlugTaken(ctx, slug)
+		if err != nil || !taken {
+			return slug, err
+		}
+	}
+	return "", errors.New("projects: no free slug")
+}
+
+// Get returns one project.
+func (s *Service) Get(ctx context.Context, id string) (Project, error) {
+	pid, ok := pgUUID(id)
+	if !ok {
+		return Project{}, errNoProject
+	}
+	r, err := store.New(s.pool).Project(ctx, pid)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Project{}, errNoProject
+	}
+	if err != nil {
+		return Project{}, fmt.Errorf("projects: get: %w", err)
+	}
+	return projectOf(store.ProjectsOfRow{ID: r.ID, Name: r.Name, Slug: r.Slug, Description: r.Description, OwnerID: r.OwnerID,
+		GroupID: r.GroupID, CreatedAt: r.CreatedAt, ArchivedAt: r.ArchivedAt, OwnerName: r.OwnerName, GroupName: r.GroupName}), nil
+}
+
+// List returns the projects userID owns or collaborates on, or every
+// project when all is set; open ones first.
+func (s *Service) List(ctx context.Context, userID string, all bool) ([]Project, error) {
+	uid, _ := pgUUID(userID) // an invalid id matches no project
+	rows, err := store.New(s.pool).ProjectsOf(ctx, store.ProjectsOfParams{Every: all, UserID: uid})
+	if err != nil {
+		return nil, fmt.Errorf("projects: list: %w", err)
+	}
+	out := make([]Project, len(rows))
+	for i, r := range rows {
+		out[i] = projectOf(r)
+	}
+	return out, nil
+}
+
+func projectOf(r store.ProjectsOfRow) Project {
+	p := Project{ID: idOf(r.ID), Name: r.Name, Slug: r.Slug, Description: r.Description, OwnerID: idOf(r.OwnerID), OwnerName: r.OwnerName,
+		GroupID: idOf(r.GroupID), GroupName: r.GroupName, CreatedAt: r.CreatedAt.Time, RepoCount: int(r.RepoCount), IglooCount: int(r.IglooCount)}
+	if r.ArchivedAt.Valid {
+		t := r.ArchivedAt.Time
+		p.ArchivedAt = &t
+	}
+	return p
+}
+
+// Archive marks a project archived; it keeps its links and history.
+func (s *Service) Archive(ctx context.Context, id string) error {
+	pid, ok := pgUUID(id)
+	if !ok {
+		return errNoProject
+	}
+	n, err := store.New(s.pool).ArchiveProject(ctx, pid)
+	if err != nil {
+		return fmt.Errorf("projects: archive: %w", err)
+	}
+	if n == 0 {
+		return &Problem{Code: "archived", Message: "This project is already archived."}
+	}
+	return nil
+}
+
+// Repos lists the project's repositories, oldest first.
+func (s *Service) Repos(ctx context.Context, id string) ([]Repo, error) {
+	pid, _ := pgUUID(id)
+	rows, err := store.New(s.pool).ProjectRepos(ctx, pid)
+	if err != nil {
+		return nil, fmt.Errorf("projects: repos: %w", err)
+	}
+	out := make([]Repo, len(rows))
+	for i, r := range rows {
+		out[i] = Repo{Provider: r.Provider, FullName: r.FullName, WebURL: r.WebUrl, CloneURL: r.CloneUrl, Created: r.Created, AddedAt: r.AddedAt.Time}
+	}
+	return out, nil
+}
+
+// AddRepo links a repository; false when it was linked already.
+func (s *Service) AddRepo(ctx context.Context, id string, r Repo, by string) (bool, error) {
+	pid, _ := pgUUID(id)
+	byID, _ := pgUUID(by)
+	n, err := store.New(s.pool).AddProjectRepo(ctx, store.AddProjectRepoParams{ProjectID: pid, Provider: r.Provider, FullName: r.FullName,
+		WebUrl: r.WebURL, CloneUrl: r.CloneURL, Created: r.Created, AddedBy: byID})
+	if err != nil {
+		return false, fmt.Errorf("projects: add repo: %w", err)
+	}
+	return n > 0, nil
+}
+
+// RemoveRepo unlinks a repository; the repository itself stays.
+func (s *Service) RemoveRepo(ctx context.Context, id, provider, fullName string) error {
+	pid, _ := pgUUID(id)
+	n, err := store.New(s.pool).RemoveProjectRepo(ctx, store.RemoveProjectRepoParams{ProjectID: pid, Provider: provider, FullName: fullName})
+	if err != nil {
+		return fmt.Errorf("projects: remove repo: %w", err)
+	}
+	if n == 0 {
+		return &Problem{Code: "not_found", Message: "The project does not link that repository."}
+	}
+	return nil
+}
+
+// Members lists the collaborators by name.
+func (s *Service) Members(ctx context.Context, id string) ([]Member, error) {
+	pid, _ := pgUUID(id)
+	rows, err := store.New(s.pool).ProjectMembers(ctx, pid)
+	if err != nil {
+		return nil, fmt.Errorf("projects: members: %w", err)
+	}
+	out := make([]Member, len(rows))
+	for i, r := range rows {
+		out[i] = Member{UserID: idOf(r.UserID), Name: r.DisplayName, Email: r.Email, AddedAt: r.AddedAt.Time}
+	}
+	return out, nil
+}
+
+// SetMembers makes the collaborators exactly userIDs, all active users; the
+// owner is left out, since they have the project already.
+func (s *Service) SetMembers(ctx context.Context, p Project, userIDs []string, by string) error {
+	ids := make([]pgtype.UUID, 0, len(userIDs))
+	for _, u := range userIDs {
+		id, ok := pgUUID(u)
+		if !ok {
+			return invalid("members", "Name each collaborator by their user id.")
+		}
+		if u != p.OwnerID && !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) > 100 {
+		return invalid("members", "A project has at most 100 collaborators.")
+	}
+	q := store.New(s.pool)
+	active, err := q.ActiveUsersByID(ctx, ids)
+	if err != nil {
+		return fmt.Errorf("projects: members: %w", err)
+	}
+	if len(active) != len(ids) {
+		return invalid("members", "Every collaborator must be an active user of Iglu.")
+	}
+	pid, _ := pgUUID(p.ID)
+	byID, _ := pgUUID(by)
+	if err := q.SetProjectMembers(ctx, store.SetProjectMembersParams{ProjectID: pid, UserIds: ids, AddedBy: byID}); err != nil {
+		return fmt.Errorf("projects: set members: %w", err)
+	}
+	return nil
+}
+
+// Igloos lists the project's igloos, whoever owns them.
+func (s *Service) Igloos(ctx context.Context, id string) ([]Igloo, error) {
+	pid, _ := pgUUID(id)
+	rows, err := store.New(s.pool).ProjectIgloos(ctx, pid)
+	if err != nil {
+		return nil, fmt.Errorf("projects: igloos: %w", err)
+	}
+	out := make([]Igloo, len(rows))
+	for i, r := range rows {
+		out[i] = Igloo{ID: idOf(r.ID), Name: r.Name, Status: r.Status, OwnerID: idOf(r.OwnerID), OwnerName: r.OwnerName}
+	}
+	return out, nil
+}
+
+// Sites lists the live sites the project's igloos host.
+func (s *Service) Sites(ctx context.Context, id string) ([]Site, error) {
+	pid, _ := pgUUID(id)
+	rows, err := store.New(s.pool).ProjectSites(ctx, pid)
+	if err != nil {
+		return nil, fmt.Errorf("projects: sites: %w", err)
+	}
+	out := make([]Site, len(rows))
+	for i, r := range rows {
+		out[i] = Site{ID: idOf(r.ID), Name: r.Name, IglooID: idOf(r.IglooID)}
+	}
+	return out, nil
+}
+
+// Access is what a person may do with a project.
+type Access struct{ See, Owner, Member bool }
+
+// AccessOf says whether userID owns the project or collaborates on it.
+func (s *Service) AccessOf(ctx context.Context, p Project, userID string) (Access, error) {
+	if p.OwnerID == userID {
+		return Access{See: true, Owner: true}, nil
+	}
+	members, err := s.Members(ctx, p.ID)
+	if err != nil {
+		return Access{}, err
+	}
+	in := slices.ContainsFunc(members, func(m Member) bool { return m.UserID == userID })
+	return Access{See: in, Member: in}, nil
+}
+
+// SameRepo says whether two full names name one repository; providers
+// compare names whatever the case.
+func SameRepo(a, b string) bool { return strings.EqualFold(a, b) }

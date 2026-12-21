@@ -520,6 +520,7 @@ type Igloo struct {
 	AgentControlSealed   []byte
 	ShortID              pgtype.Text
 	DeliveredSecrets     []string
+	ProjectID            pgtype.UUID
 	PolicyVersionsJson   []byte
 	WaitAction           pgtype.Text
 	WaitSavePoint        pgtype.Text
@@ -739,6 +740,35 @@ type Policy struct {
 	Version     int32
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
+}
+
+type Project struct {
+	ID          pgtype.UUID
+	Name        string
+	Slug        string
+	Description string
+	OwnerID     pgtype.UUID
+	GroupID     pgtype.UUID
+	CreatedAt   pgtype.Timestamptz
+	ArchivedAt  pgtype.Timestamptz
+}
+
+type ProjectMember struct {
+	ProjectID pgtype.UUID
+	UserID    pgtype.UUID
+	AddedBy   pgtype.UUID
+	AddedAt   pgtype.Timestamptz
+}
+
+type ProjectRepo struct {
+	ProjectID pgtype.UUID
+	Provider  string
+	FullName  string
+	WebUrl    string
+	CloneUrl  string
+	Created   bool
+	AddedBy   pgtype.UUID
+	AddedAt   pgtype.Timestamptz
 }
 
 type RepoLocation struct {

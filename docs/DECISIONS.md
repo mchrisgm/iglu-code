@@ -8000,3 +8000,32 @@ Slice 9g.
   is `owner/repo` on GitHub or `org/project/repo` on Azure DevOps. Uploaded tarballs
   have their own call with the upload slice. Placeholders are lower-case names such as
   `project` or `owner_name`, rendered from `{{project}}` in files and file names.
+
+
+## D-173: Projects, their repositories and collaborators (§10.1)
+
+- **Who sees a project:** its owner, its collaborators, and holders of
+  `catalog.projects.manage` (who also get `?all=true` on the list). Anyone else gets
+  404, so a project's existence does not leak.
+- **Who changes it:** the owner, or a manager. Collaborators read it and make igloos
+  from its repositories. Setting collaborators also needs `projects.collaborators`
+  for an owner. An archived project keeps its links and history and refuses every
+  change with 409 `archived`; repositories are never touched by archiving.
+- **Limits:** `projects.enabled` gates creating; `projects.max_projects` counts the
+  owner's open projects, taken under a per-owner advisory lock so two creates at once
+  cannot both pass. Archived projects do not count.
+- **Slug** is the name as lower-case ASCII words joined by dashes (60 characters at
+  most), with `-2`, `-3` and so on when another project has it. Project names are
+  free text; a project naming rule shapes them in the dialog (row 18f).
+- **Linking a repository** (on create or later) needs the person to be able to clone
+  it now, through the same provider listing, providers and patterns as the clone
+  dialog. Iglu stores where the repository is, never a copy of its access.
+- **Access warnings:** after collaborators change, Iglu asks each provider as each
+  collaborator, with their own sign-in and the 5-minute repository cache, whether they
+  can see each linked repository; a collaborator who has not signed in with the
+  provider gets a warning that Iglu cannot tell.
+- **Activity** on the project page is the 20 latest audit events whose target is the
+  project (create, repository linked or unlinked, collaborators changed, archive).
+- **Igloos and sites** link through `igloos.project_id`; the dialog sets it with
+  "New igloo for this project" (row 18f). Merging users moves project ownership and
+  memberships.

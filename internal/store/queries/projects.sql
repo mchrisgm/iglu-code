@@ -1,0 +1,65 @@
+-- name: InsertProject :one
+INSERT INTO projects (name, slug, description, owner_id, group_id)
+VALUES (@name, @slug, @description, @owner_id, @group_id)
+RETURNING id;
+
+-- name: ProjectSlugTaken :one
+SELECT EXISTS (SELECT 1 FROM projects WHERE slug = @slug);
+
+-- name: CountOwnedProjects :one
+-- Projects a person owns that are not archived, against projects.max_projects.
+SELECT count(*) FROM projects WHERE owner_id = @owner_id AND archived_at IS NULL;
+
+-- name: Project :one
+SELECT p.*, u.display_name AS owner_name, coalesce(g.name, '')::text AS group_name
+FROM projects p JOIN users u ON u.id = p.owner_id LEFT JOIN groups g ON g.id = p.group_id
+WHERE p.id = @id;
+
+-- name: ProjectsOf :many
+-- The projects a person owns or collaborates on; all of them for a manager.
+SELECT p.*, u.display_name AS owner_name, coalesce(g.name, '')::text AS group_name,
+    (SELECT count(*) FROM project_repos r WHERE r.project_id = p.id) AS repo_count,
+    (SELECT count(*) FROM igloos i WHERE i.project_id = p.id) AS igloo_count
+FROM projects p JOIN users u ON u.id = p.owner_id LEFT JOIN groups g ON g.id = p.group_id
+WHERE @every::boolean OR p.owner_id = @user_id
+   OR EXISTS (SELECT 1 FROM project_members m WHERE m.project_id = p.id AND m.user_id = @user_id)
+ORDER BY p.archived_at IS NOT NULL, lower(p.name);
+
+-- name: ArchiveProject :execrows
+UPDATE projects SET archived_at = now() WHERE id = @id AND archived_at IS NULL;
+
+-- name: AddProjectRepo :execrows
+INSERT INTO project_repos (project_id, provider, full_name, web_url, clone_url, created, added_by)
+VALUES (@project_id, @provider, @full_name, @web_url, @clone_url, @created, @added_by)
+ON CONFLICT DO NOTHING;
+
+-- name: ProjectRepos :many
+SELECT * FROM project_repos WHERE project_id = @project_id ORDER BY added_at, full_name;
+
+-- name: RemoveProjectRepo :execrows
+DELETE FROM project_repos WHERE project_id = @project_id AND provider = @provider AND full_name = @full_name;
+
+-- name: ProjectMembers :many
+SELECT m.user_id, u.display_name, coalesce(u.email, '')::text AS email, m.added_at
+FROM project_members m JOIN users u ON u.id = m.user_id
+WHERE m.project_id = @project_id ORDER BY lower(u.display_name);
+
+-- name: SetProjectMembers :exec
+-- Makes the members exactly user_ids (the owner never among them).
+WITH gone AS (
+    DELETE FROM project_members m WHERE m.project_id = @project_id AND NOT (m.user_id = ANY(@user_ids::uuid[]))
+)
+INSERT INTO project_members (project_id, user_id, added_by)
+SELECT @project_id, u, @added_by FROM unnest(@user_ids::uuid[]) AS u
+ON CONFLICT DO NOTHING;
+
+-- name: ProjectIgloos :many
+SELECT i.id, i.name, i.status, i.owner_id, u.display_name AS owner_name
+FROM igloos i JOIN users u ON u.id = i.owner_id WHERE i.project_id = @project_id ORDER BY lower(i.name);
+
+-- name: ProjectSites :many
+SELECT s.id, s.name, s.igloo_id FROM sites s JOIN igloos i ON i.id = s.igloo_id
+WHERE i.project_id = @project_id AND s.ended_at IS NULL ORDER BY s.name;
+
+-- name: ActiveUsersByID :many
+SELECT id FROM users WHERE id = ANY(@ids::uuid[]) AND status = 'active';
