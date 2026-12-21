@@ -56,6 +56,9 @@ func (s *Server) ListMyDataSources(ctx context.Context, _ ListMyDataSourcesReque
 	out := []MyDataSource{}
 	gates := []string{}
 	for _, src := range v.Sources {
+		if v.Barred[src.Slug] {
+			continue
+		}
 		opts := v.Options[src.Slug]
 		for _, o := range opts {
 			for _, c := range o.All {
@@ -349,7 +352,7 @@ func (s *Server) DecideDataAccessRequest(ctx context.Context, request DecideData
 var dataRequestStatus = map[string]int{
 	"not_found": http.StatusNotFound, "forbidden": http.StatusForbidden, "decided": http.StatusConflict, "pending": http.StatusConflict,
 	"not_needed": http.StatusConflict, "not_entitled": http.StatusUnprocessableEntity, "no_manager": http.StatusUnprocessableEntity,
-	"invalid": http.StatusUnprocessableEntity,
+	"invalid": http.StatusUnprocessableEntity, "barred": http.StatusForbidden,
 }
 
 func dataRefused(status int, code, message, field string) refused {

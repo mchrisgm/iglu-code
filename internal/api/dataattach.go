@@ -34,6 +34,8 @@ func dataChoiceRefused(no *datasources.Refusal) refused {
 	switch no.Code {
 	case "not_found":
 		return dataRefused(http.StatusNotFound, "not_found", "There is no such data source.", "source")
+	case "barred":
+		return dataRefused(http.StatusForbidden, "barred", datasources.BarredReason, "source")
 	case "blocked":
 		r := dataRefused(http.StatusConflict, "blocked", strings.Join(no.Unmet, ". ")+".", "source")
 		r.details["unmet"] = no.Unmet

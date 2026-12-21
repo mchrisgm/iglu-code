@@ -21,8 +21,9 @@ type Use struct {
 	Grant          *Grant   // the grant, when the use stands on one
 }
 
-// Refusal says why an igloo may not use a source: not_entitled, or blocked
-// with the conditions the igloo does not meet.
+// Refusal says why an igloo may not use a source: not_entitled, barred by an
+// information barrier, not_found, or blocked with the conditions the igloo
+// does not meet.
 type Refusal struct {
 	Code  string
 	Unmet []string

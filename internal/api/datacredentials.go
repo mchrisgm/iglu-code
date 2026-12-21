@@ -25,7 +25,7 @@ func (s *Server) credentialSources(ctx context.Context, user string) (map[string
 	}
 	for _, src := range v.Sources {
 		_, granted := v.Grants[src.Slug]
-		if src.Enabled && slices.Contains(src.AuthModes, "user_password") && (len(v.Options[src.Slug]) > 0 || granted || src.Discoverable) {
+		if src.Enabled && !v.Barred[src.Slug] && slices.Contains(src.AuthModes, "user_password") && (len(v.Options[src.Slug]) > 0 || granted || src.Discoverable) {
 			out[src.Slug] = src
 		}
 	}

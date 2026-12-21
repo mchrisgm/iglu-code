@@ -33,6 +33,9 @@ type View struct {
 	Sources []Source
 	Options map[string][]Option
 	Grants  map[string]Grant // in force and still usable, by slug
+	// Barred are the sources an information barrier keeps the person from,
+	// whatever Options say.
+	Barred map[string]bool
 }
 
 // Check is a View with one igloo's settings as conditions.
@@ -62,6 +65,9 @@ func (c *Checker) View(ctx context.Context, userID string) (View, error) {
 		return v, err
 	}
 	v.Options = Options(v.Sources, rules, limits, GuardrailsFrom(c.Decode))
+	if v.Barred, err = c.Access.Barred(ctx, userID, v.Sources...); err != nil {
+		return v, err
+	}
 	grants, err := c.Access.Grants(ctx, userID)
 	if err != nil {
 		return v, err
@@ -69,7 +75,7 @@ func (c *Checker) View(ctx context.Context, userID string) (View, error) {
 	v.Grants = map[string]Grant{}
 	for _, src := range v.Sources {
 		for _, g := range grants {
-			if g.Source == src.Slug && src.Enabled && Usable(g, src, v.Options[src.Slug]) {
+			if g.Source == src.Slug && src.Enabled && !v.Barred[src.Slug] && Usable(g, src, v.Options[src.Slug]) {
 				v.Grants[src.Slug] = g
 			}
 		}
@@ -207,6 +213,9 @@ func (c *Checker) Choose(ctx context.Context, ch Check, slug, mode string) (Sour
 		return Source{}, Use{}, &Refusal{Code: "not_found"}, nil
 	}
 	src := ch.Sources[i]
+	if ch.Barred[slug] {
+		return src, Use{}, &Refusal{Code: "barred"}, nil
+	}
 	ig := ch.Igloo
 	igloo := ch.IglooID
 	if igloo == "" {
@@ -234,6 +243,8 @@ func StatusOf(no *Refusal) (status, reason string) {
 		return "outside_hours", strings.Join(no.Unmet, ". ") + "."
 	case no.Code == "blocked":
 		return "blocked", strings.Join(no.Unmet, ". ") + "."
+	case no.Code == "barred":
+		return "expired", BarredReason
 	case no.Code == "not_found":
 		return "expired", "This source is disabled or no longer in the catalogue."
 	}
