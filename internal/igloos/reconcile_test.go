@@ -543,3 +543,30 @@ func TestReconcileHoldsAPracticeIglooToItsLimitsAndDeletesItAfterADay(t *testing
 		t.Error("the deletion was not audited")
 	}
 }
+
+// Spec §8.6: Reset puts back a disk without the data files, so they are sent
+// again though nothing about them changed.
+func TestReconcileSendsDataFilesAgainAfterAReset(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, agent, r := f.running(t, generous)
+	allowed := func() []netip.Prefix { return nil }
+	r.Data = &datasources.Delivery{Allowed: allowed, Checker: &datasources.Checker{Catalog: datasources.NewCatalog(f.pool, allowed),
+		Access: datasources.NewAccess(f.pool), Fields: dataRules{new(bool)}, Decode: func(string, any) error { return nil }}}
+	pass := func(want int) {
+		t.Helper()
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if len(agent.data) != want {
+			t.Fatalf("data files sent %d times, want %d", len(agent.data), want)
+		}
+	}
+	pass(1)
+	pass(1)
+	if _, err := f.Reset(ctx, id.String(), audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	pass(2)
+}

@@ -221,7 +221,8 @@ the data networks. Iglu also keeps its own entries of the cluster IPSet
 `iglu_services`, which the igloo gateway forwards to: create the IPSet once
 (see the network guide) and leave entries marked `iglu:data` to Iglu.
 
-Within a minute of an attach or detach the igloo's agent also rewrites its
+Within a minute of an attach or detach, and after a reset or restore puts an
+older disk back, the igloo's agent also rewrites its
 connection files, which never hold a password or token:
 
 | Type | In the igloo |

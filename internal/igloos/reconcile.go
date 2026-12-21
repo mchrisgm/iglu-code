@@ -86,7 +86,8 @@ type Reconciler struct {
 	flows       map[flowKey]hostapi.FlowCount
 	flowsPrimed bool
 	dataTargets sync.Map
-	// dataSent is, by igloo, the hash of the data files its agent last took.
+	// dataSent is, by igloo, the hash of the data files its agent last took
+	// and the status time they were sent at.
 	// shortcut: in memory, so a restarted server sends each igloo its files once more.
 	dataSent sync.Map
 }
@@ -427,14 +428,15 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 
 // dataFiles sends the agent the attached sources when they changed since it
 // last took them, so the igloo's connection files and ~/data/README.md
-// follow attach and detach within a pass (spec §8.6).
+// follow attach and detach within a pass (spec §8.6). A change of status
+// sends them again: a reset or restore puts back a disk without them.
 func (r *Reconciler) dataFiles(ctx context.Context, t store.ReconcileTargetsRow, agent Agent, files []agentapi.DataSource) error {
 	if files == nil {
 		return nil
 	}
 	raw, _ := json.Marshal(files) // strings and ints always marshal
 	sum := sha256.Sum256(raw)
-	hash := hex.EncodeToString(sum[:])
+	hash := hex.EncodeToString(sum[:]) + t.StatusAt.Time.UTC().Format(time.RFC3339Nano)
 	if last, ok := r.dataSent.Load(t.ID.String()); ok && last == hash {
 		return nil
 	}
