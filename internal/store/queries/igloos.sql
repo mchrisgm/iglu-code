@@ -246,9 +246,9 @@ SELECT pg_advisory_xact_lock(hashtextextended('igloos.create:' || @owner_id::tex
 
 -- name: CountIgloosOf :one
 -- How many igloos a person has (pull request igloos count separately), and
--- how many of them are running or on their way to running.
+-- how many of them are running, on their way to running, or waiting to.
 SELECT count(*) FILTER (WHERE kind = 'normal') AS total,
-       count(*) FILTER (WHERE status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')) AS running
+       count(*) FILTER (WHERE status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') OR wait_action IS NOT NULL) AS running
 FROM igloos WHERE owner_id = @owner_id;
 
 -- name: LatestTemplates :many

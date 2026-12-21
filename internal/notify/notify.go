@@ -48,6 +48,7 @@ const (
 	IglooIdleStopped     = "igloo.idle_stopped"
 	IglooAdminMessage    = "igloo.admin_message"
 	IglooWorkspaceLogs   = "igloo.workspace_logs"
+	IglooAdmission       = "igloo.admission"
 	CrossingPending      = "barrier.crossing_pending"
 	CrossingDecided      = "barrier.crossing_decided"
 	BarrierAttempts      = "alert.barrier_attempts"
@@ -89,6 +90,7 @@ var Kinds = []Kind{
 	{IglooIdleStopped, "An igloo stopped for being idle", false},
 	{IglooAdminMessage, "Messages from administrators about your igloos", false},
 	{IglooWorkspaceLogs, "An administrator reading your igloo's logs", true},
+	{IglooAdmission, "An igloo that waited too long for capacity", false},
 	{CrossingPending, "Barrier crossings waiting for your decision", false},
 	{CrossingDecided, "Decisions on your barrier crossings", false},
 	{BarrierAttempts, "Someone stopped by information barriers more than 3 times in a day", false},

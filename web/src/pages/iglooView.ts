@@ -7,6 +7,7 @@ type UnsavedRepo = components['schemas']['UnsavedRepo']
 type Settings = Record<string, unknown>
 
 const labels: Record<IglooStatus, string> = {
+  waiting: 'Waiting',
   queued: 'Queued',
   creating: 'Creating',
   starting: 'Starting',

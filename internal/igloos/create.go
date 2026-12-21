@@ -135,7 +135,8 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		case count.Running >= int64(n.MaxRunning):
 			return &Refusal{Code: "running_limit", Message: "You have as many running igloos as you may. Stop one first, or ask for more."}
 		}
-		if err := admitTeam(ctx, q, billing, needOf(settings, nil, true)); err != nil {
+		wt, err := admitTeam(ctx, q, billing, needOf(settings, nil, true))
+		if err != nil {
 			return err
 		}
 		id, err := q.InsertIgloo(ctx, store.InsertIglooParams{
@@ -149,7 +150,12 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		if err != nil {
 			return err
 		}
-		if ig, err = q.IglooByID(ctx, id); err != nil {
+		if wt != nil { // it waits for its team's capacity (spec §5.8)
+			ig, _, err = s.enqueue(ctx, q, id, "create", "", wt)
+		} else {
+			ig, err = q.IglooByID(ctx, id)
+		}
+		if err != nil {
 			return err
 		}
 		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.create", "igloo", id.String(), audit.Success
@@ -157,12 +163,15 @@ func (s *Service) Create(ctx context.Context, by audit.Event, n NewIgloo) (Igloo
 		if n.MovedFrom != "" {
 			by.Details["moved_from"] = n.MovedFrom
 		}
+		if wt != nil {
+			by.Details["waiting"] = wt.reason
+		}
 		return s.audit.Record(ctx, tx, by)
 	})
 	if err != nil {
 		return Igloo{}, err
 	}
-	if s.Queued != nil {
+	if s.Queued != nil && ig.Status == "queued" {
 		s.Queued()
 	}
 	return ig, nil

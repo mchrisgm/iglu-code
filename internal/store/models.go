@@ -364,6 +364,12 @@ type Igloo struct {
 	ShortID              pgtype.Text
 	DeliveredSecrets     []string
 	PolicyVersionsJson   []byte
+	WaitAction           pgtype.Text
+	WaitSavePoint        pgtype.Text
+	WaitGroupID          pgtype.UUID
+	WaitReason           string
+	WaitSince            pgtype.Timestamptz
+	WaitUntil            pgtype.Timestamptz
 	MovedFrom            pgtype.UUID
 	RuntimesJson         []byte
 }

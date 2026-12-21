@@ -16,6 +16,7 @@ delivery are not part of Iglu.
 | `grant.expiring` | The person | A day before a temporary grant from an access request ends |
 | `secret.expiring` | The secret's owner | 7 days and again 1 day before one of their [personal secrets](secrets.md#personal-secrets) expires (warning); a new expiry date counts down again |
 | `igloo.settings_tightened` | The igloo's owner | The reconcile loop lowered an igloo's settings because the owner's entitlements shrank (warning) |
+| `igloo.admission` | The igloo's owner | A create, start or resume waited longer than `capacity.queue_timeout_minutes` for capacity and was given up, with why (warning) |
 | `igloo.workspace_logs` | The igloo's owner | An administrator opens a session on the logs inside their igloo, with who, which service and the reason (warning, critical so it cannot be muted). Not sent for a security investigation |
 | `alert.barrier_attempts` | `barriers.manage` holders other than the person stopped | Someone was stopped by information barriers a fourth time in a day (warning) |
 | `barrier.report` | `barriers.manage` holders and the barrier's owner | A barrier comes into force while people are on both sides, naming them (warning) |

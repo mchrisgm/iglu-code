@@ -41,7 +41,7 @@ WITH RECURSIVE below (group_id, depth) AS (
     UNION
     SELECT p.group_id, b.depth + 1 FROM below b JOIN group_parents p ON p.parent_group_id = b.group_id WHERE b.depth < 10
 ), counted AS (
-    SELECT i.status, i.status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') AS running,
+    SELECT i.status, i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') AS running,
            coalesce((i.settings_json->>'igloos.cores')::int, 0) AS cores,
            coalesce((i.settings_json->>'igloos.memory_mb')::int, 0) AS memory_mb,
            coalesce((i.settings_json->>'igloos.disk_gb')::int, 0) AS disk_gb,
@@ -51,7 +51,7 @@ WITH RECURSIVE below (group_id, depth) AS (
 SELECT coalesce(sum(cores) FILTER (WHERE running), 0)::int AS running_cores,
        coalesce(sum(memory_mb) FILTER (WHERE running), 0)::int AS running_memory_mb,
        (count(*) FILTER (WHERE running))::int AS running_igloos,
-       coalesce(sum(disk_gb) FILTER (WHERE status NOT IN ('archived', 'deleting')), 0)::int AS total_disk_gb,
+       coalesce(sum(disk_gb) FILTER (WHERE status NOT IN ('waiting', 'archived', 'deleting')), 0)::int AS total_disk_gb,
        coalesce(sum(gpus) FILTER (WHERE running), 0)::int AS gpus
 FROM counted
 `
@@ -66,8 +66,8 @@ type GroupQuotaUsageRow struct {
 
 // What a group and every group below it use (spec §5.8): an igloo counts
 // against its billing group and every ancestor. Cores, memory, igloos and
-// GPUs count running igloos, as CountIgloosOf counts them; disk counts every
-// igloo that still has a disk.
+// GPUs count running igloos; disk counts every igloo that has a disk. Waiting
+// requests count once admitted.
 // shortcut: disk is the size given to each igloo, not rootfs plus its
 // snapshots; add snapshot sizes once they are stored (D-234).
 func (q *Queries) GroupQuotaUsage(ctx context.Context, groupID pgtype.UUID) (GroupQuotaUsageRow, error) {

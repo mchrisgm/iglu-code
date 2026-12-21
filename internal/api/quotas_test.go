@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
@@ -124,10 +125,12 @@ func TestPooledQuotasAdmitCreatingAndStartingUpTheChain(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT billing_group_id::text FROM igloos WHERE name = 'one'`).Scan(&billed); err != nil || billed != quant {
 		t.Errorf("billed to %q (%v), want Quant Developers", billed, err)
 	}
+	// Past the team's cores, a new igloo waits for room instead.
 	rec = sendJSONKeyed(s, "/api/igloos", "", `{"name":"two","template_id":"base","settings":{"igloos.cores":4}}`, dave)
-	if no := decode[Error](t, rec); rec.Code != http.StatusConflict || no.Error != "team_capacity" ||
-		no.Message != "Waiting for team capacity: Technology is using 4 of 6 cores." {
-		t.Errorf("past the team's cores = %d %s", rec.Code, rec.Body)
+	two := decode[Igloo](t, rec)
+	if rec.Code != http.StatusAccepted || two.Status != IglooStatusWaiting || two.Waiting == nil ||
+		two.Waiting.Reason != "Waiting for team capacity: Technology is using 4 of 6 cores." || two.Waiting.Action != IglooWaitActionCreate {
+		t.Fatalf("past the team's cores = %d %s", rec.Code, rec.Body)
 	}
 
 	// Starting a stopped igloo takes from the same pool; disk is not asked again.
@@ -136,13 +139,65 @@ func TestPooledQuotasAdmitCreatingAndStartingUpTheChain(t *testing.T) {
 		VALUES ($1, 'three', 'stopped', $2, 'base', '1', '{"igloos.cores": 4, "igloos.memory_mb": 4096, "igloos.disk_gb": 20}') RETURNING id::text`, daveID, quant).Scan(&stopped); err != nil {
 		t.Fatal(err)
 	}
-	if rec := sendKeyed(s, "/api/igloos/"+stopped+"/start", "start-1", dave); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "team_capacity" {
-		t.Errorf("starting past the team's cores = %d %s", rec.Code, rec.Body)
+	start := func(key string) Igloo {
+		t.Helper()
+		rec := sendKeyed(s, "/api/igloos/"+stopped+"/start", key, dave)
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("start = %d %s", rec.Code, rec.Body)
+		}
+		return decode[Igloo](t, rec)
 	}
+	if three := start("start-1"); three.Status != IglooStatusStopped || three.Waiting == nil || three.Waiting.Action != IglooWaitActionStart {
+		t.Errorf("a start past the team's cores waits: %+v", three)
+	}
+
+	// Room for one more: the oldest request gets in, the next keeps waiting.
 	if _, err := pool.Exec(ctx, `UPDATE group_quotas SET running_cores = 8`); err != nil {
 		t.Fatal(err)
 	}
-	if rec := sendKeyed(s, "/api/igloos/"+stopped+"/start", "start-2", dave); rec.Code != http.StatusAccepted {
-		t.Errorf("starting within the team's cores = %d %s", rec.Code, rec.Body)
+	if err := s.igloos.AdmitWaiting(ctx); err != nil {
+		t.Fatal(err)
+	}
+	statusOf := func(name string) (status, waits, failed string) {
+		t.Helper()
+		if err := pool.QueryRow(ctx, `SELECT status, coalesce(wait_action, ''), error FROM igloos WHERE name = $1`, name).Scan(&status, &waits, &failed); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if st, w, _ := statusOf("two"); st != "queued" || w != "" {
+		t.Errorf("the oldest wait = %s %q, want queued", st, w)
+	}
+	if st, w, _ := statusOf("three"); st != "stopped" || w != "start" {
+		t.Errorf("the next wait = %s %q, want still waiting", st, w)
+	}
+
+	// The owner can stop waiting.
+	if rec := sendKeyed(s, "/api/igloos/"+stopped+"/cancel-wait", "cancel-1", dave); rec.Code != http.StatusAccepted || decode[Igloo](t, rec).Waiting != nil {
+		t.Errorf("cancelling a start = %d %s", rec.Code, rec.Body)
+	}
+	if rec := sendKeyed(s, "/api/igloos/"+stopped+"/cancel-wait", "cancel-2", dave); rec.Code != http.StatusConflict {
+		t.Errorf("cancelling what does not wait = %d %s", rec.Code, rec.Body)
+	}
+
+	// A wait past the queue timeout fails, with the reason kept on the igloo.
+	start("start-2")
+	s.igloos.Now = func() time.Time { return time.Now().Add(31 * time.Minute) }
+	if err := s.igloos.AdmitWaiting(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st, w, failed := statusOf("three"); st != "stopped" || w != "" || !strings.HasPrefix(failed, "Waited too long for capacity") {
+		t.Errorf("a timed-out start = %s %q %q", st, w, failed)
+	}
+
+	// A new igloo that stops waiting is deleted: nothing was made for it.
+	rec = sendJSONKeyed(s, "/api/igloos", "", `{"name":"four","template_id":"base","settings":{"igloos.cores":4}}`, dave)
+	four := decode[Igloo](t, rec)
+	if rec := sendKeyed(s, "/api/igloos/"+four.Id.String()+"/cancel-wait", "cancel-3", dave); rec.Code != http.StatusAccepted || decode[Igloo](t, rec).Status != IglooStatusDeleting {
+		t.Errorf("cancelling a create = %d %s", rec.Code, rec.Body)
+	}
+	var left int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM igloos WHERE name = 'four'`).Scan(&left); err != nil || left != 0 {
+		t.Errorf("a cancelled create left %d rows (%v)", left, err)
 	}
 }

@@ -1081,6 +1081,24 @@ Team templates. How many team templates a person may publish.
 | Sensitive | no |
 | Since | 0.1.0 |
 
+## Capacity & queue
+
+### `capacity.queue_timeout_minutes`
+
+Queue timeout. How long a create, start or resume may wait for capacity, including a team's pooled quota, before it fails with a message to its owner.
+
+| | |
+|---|---|
+| Type | int, min 1, max 1440, in minutes |
+| Default | `30` |
+| Subcategory | Queue |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Saving & archive
 
 ### `features.duplicate`

@@ -6777,6 +6777,25 @@ Slice 9g.
   saved, archived, error, deleting and quarantined. Memory in use is rounded up to
   whole GB, as the limit is set in GB. Creating also asks for its disk; starting does
   not, as a stopped igloo's disk is counted already.
-- **Over a pool, the request is refused for now** with 409 `team_capacity` and the
-  spec's words ("Waiting for team capacity: Technology is using 4 of 6 cores."). The
-  waiting room (10c) turns that refusal into a place in the group's queue.
+- **Over a pool, the request waits** with the spec's words ("Waiting for team
+  capacity: Technology is using 4 of 6 cores."), in the waiting room of D-236.
+
+## D-236: The waiting room (§5.8, §12.9)
+
+- **The queue lives on the igloo.** Six `wait_*` columns on `igloos` say what waits,
+  for which group, why and until when; the queue is every igloo with a `wait_action`,
+  oldest first. The Igloo answer carries `waiting`, so the Dashboard needs no second
+  call, and row 11's host-capacity admission can wait the same way.
+- **A new igloo waits as `waiting`**, a status of its own, so the provisioner never
+  takes it and nothing is made for it. A start or resume leaves the igloo stopped or
+  saved with the wait recorded, so nothing else about it changes while it waits.
+- **Waiting requests count against the owner's own running limit**, so nobody queues
+  more starts than they may run. They count against a team's pool only once let in.
+- **First in, first out per group.** A worker goes through the queue every 15 seconds
+  (and the same check runs on every new request). Once a request for a group does
+  not fit, later ones for that group wait their turn even if smaller.
+- **Cancel** (`POST /api/igloos/{id}/cancel-wait`) is open to whoever may start the
+  igloo. A waiting new igloo is deleted outright, as there is no container to remove.
+- **Timeout** is `capacity.queue_timeout_minutes` (default 30, spec §12.9). A new
+  igloo that times out goes to `error` with the reason; a start or resume is dropped
+  with the reason in `error`. The owner gets an `igloo.admission` notice.

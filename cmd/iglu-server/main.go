@@ -722,6 +722,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			// an igloo this instance is building.
 			go func() {
 				recoverIgloos(ctx, iglooRecords)
+				// Requests waiting for capacity get in as it frees (spec §5.8, §12.9).
+				go monitor.Every(ctx, "admission", 15*time.Second, nil, iglooRecords.AdmitWaiting)
 				provisioner.Run(ctx)
 				monitor.Every(ctx, "reconciler", time.Minute, reconciler.Woken(), reconciler.Pass)
 			}()

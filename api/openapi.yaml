@@ -403,7 +403,9 @@ paths:
         person already has an igloo of that name, `igloo_limit` or
         `running_limit` at their count limits, `template_blocked`, and
         `app_not_shipped` when `workspace.apps` names an app the template
-        does not ship (spec §12.15). The
+        does not ship (spec §12.15). An igloo that would take its billing group
+        past a pooled quota (spec §5.8) is answered `waiting` and queued when
+        there is room. The
         chosen `runtimes` must be among the choices' `languages`; the first
         configure installs them.
         Repeating a request with the same `Idempotency-Key` returns the
@@ -1081,10 +1083,44 @@ paths:
         an igloo that is starting or running changes nothing. An igloo whose
         owner is suspended (`owner_suspended`) or that has reached its
         maximum lifetime (`expired`) stays stopped: 409, as does one whose
-        owner already runs as many igloos as they may (`running_limit`). Open to the owner and to holders of
+        owner already runs as many igloos as they may (`running_limit`). One that would take its billing group past a pooled quota (spec §5.8) answers 202 still stopped or saved, with `waiting` set, and starts when there is room. Open to the owner and to holders of
         `igloos.control` (with a fresh sign-in) for the owner's part of the
         organisation. Repeating a request with the same `Idempotency-Key`
         returns the first answer.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/cancel-wait:
+    post:
+      operationId: cancelIglooWait
+      summary: Stop waiting for capacity.
+      description: |
+        Takes the igloo out of the admission queue (spec §5.8, §12.9). A new
+        igloo still waiting is deleted, as nothing was made for it, and comes
+        back as `deleting`; a start or resume that waits is dropped and the
+        igloo stays stopped or saved. 409 `not_waiting` when it does not wait.
+        Open to whoever may start it. Repeating a request with the same
+        `Idempotency-Key` returns the first answer.
       tags: [igloos]
       parameters:
         - $ref: "#/components/parameters/IglooId"
@@ -9453,6 +9489,25 @@ components:
         error:
           type: string
           description: Why it is down, in the agent's words.
+    IglooWait:
+      type: object
+      description: A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
+      required: [action, reason, since, until]
+      properties:
+        action:
+          type: string
+          enum: [create, start, resume]
+        reason:
+          type: string
+          description: "What it waits for, as its owner reads it (\"Waiting for team capacity: Quant Developers is using 62 of 64 cores.\")."
+        since:
+          type: string
+          format: date-time
+        until:
+          type: string
+          format: date-time
+          description: When it gives up (capacity.queue_timeout_minutes).
+
     Igloo:
       type: object
       required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions, apps]
@@ -9493,7 +9548,10 @@ components:
           type: string
         status:
           type: string
-          enum: [queued, creating, starting, configuring, cloning, running, stopping, stopped, saving, saved, restoring, archived, quarantined, error, deleting]
+          enum: [waiting, queued, creating, starting, configuring, cloning, running, stopping, stopped, saving, saved, restoring, archived, quarantined, error, deleting]
+          description: "`waiting` is a new igloo waiting for capacity (see `waiting`)."
+        waiting:
+          $ref: "#/components/schemas/IglooWait"
         status_detail:
           type: string
           description: What the igloo is doing within its status; empty when nothing.

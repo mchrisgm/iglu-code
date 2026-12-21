@@ -338,7 +338,9 @@ export interface paths {
          *     person already has an igloo of that name, `igloo_limit` or
          *     `running_limit` at their count limits, `template_blocked`, and
          *     `app_not_shipped` when `workspace.apps` names an app the template
-         *     does not ship (spec §12.15). The
+         *     does not ship (spec §12.15). An igloo that would take its billing group
+         *     past a pooled quota (spec §5.8) is answered `waiting` and queued when
+         *     there is room. The
          *     chosen `runtimes` must be among the choices' `languages`; the first
          *     configure installs them.
          *     Repeating a request with the same `Idempotency-Key` returns the
@@ -777,12 +779,37 @@ export interface paths {
          *     an igloo that is starting or running changes nothing. An igloo whose
          *     owner is suspended (`owner_suspended`) or that has reached its
          *     maximum lifetime (`expired`) stays stopped: 409, as does one whose
-         *     owner already runs as many igloos as they may (`running_limit`). Open to the owner and to holders of
+         *     owner already runs as many igloos as they may (`running_limit`). One that would take its billing group past a pooled quota (spec §5.8) answers 202 still stopped or saved, with `waiting` set, and starts when there is room. Open to the owner and to holders of
          *     `igloos.control` (with a fresh sign-in) for the owner's part of the
          *     organisation. Repeating a request with the same `Idempotency-Key`
          *     returns the first answer.
          */
         post: operations["startIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/cancel-wait": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop waiting for capacity.
+         * @description Takes the igloo out of the admission queue (spec §5.8, §12.9). A new
+         *     igloo still waiting is deleted, as nothing was made for it, and comes
+         *     back as `deleting`; a start or resume that waits is dropped and the
+         *     igloo stays stopped or saved. 409 `not_waiting` when it does not wait.
+         *     Open to whoever may start it. Repeating a request with the same
+         *     `Idempotency-Key` returns the first answer.
+         */
+        post: operations["cancelIglooWait"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5516,6 +5543,20 @@ export interface components {
             /** @description Why it is down, in the agent's words. */
             error?: string;
         };
+        /** @description A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait. */
+        IglooWait: {
+            /** @enum {string} */
+            action: "create" | "start" | "resume";
+            /** @description What it waits for, as its owner reads it ("Waiting for team capacity: Quant Developers is using 62 of 64 cores."). */
+            reason: string;
+            /** Format: date-time */
+            since: string;
+            /**
+             * Format: date-time
+             * @description When it gives up (capacity.queue_timeout_minutes).
+             */
+            until: string;
+        };
         Igloo: {
             /**
              * @description On one igloo read by someone other than its owner: the wall crossing
@@ -5542,8 +5583,12 @@ export interface components {
             owner_id: string;
             name: string;
             description: string;
-            /** @enum {string} */
-            status: "queued" | "creating" | "starting" | "configuring" | "cloning" | "running" | "stopping" | "stopped" | "saving" | "saved" | "restoring" | "archived" | "quarantined" | "error" | "deleting";
+            /**
+             * @description `waiting` is a new igloo waiting for capacity (see `waiting`).
+             * @enum {string}
+             */
+            status: "waiting" | "queued" | "creating" | "starting" | "configuring" | "cloning" | "running" | "stopping" | "stopped" | "saving" | "saved" | "restoring" | "archived" | "quarantined" | "error" | "deleting";
+            waiting?: components["schemas"]["IglooWait"];
             /** @description What the igloo is doing within its status; empty when nothing. */
             status_detail: string;
             /** @description Why the igloo is in error; empty otherwise. */
@@ -8190,6 +8235,41 @@ export interface operations {
         };
     };
     startIgloo: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Any value up to 255 printable ASCII characters, new for each action
+                 *     the person means. For 24 hours, the same key from the same person
+                 *     returns the first answer instead of acting again (spec §12.1).
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo as it is now. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    cancelIglooWait: {
         parameters: {
             query?: never;
             header?: {

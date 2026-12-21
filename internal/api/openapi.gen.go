@@ -665,6 +665,7 @@ const (
 	IglooStatusStarting    IglooStatus = "starting"
 	IglooStatusStopped     IglooStatus = "stopped"
 	IglooStatusStopping    IglooStatus = "stopping"
+	IglooStatusWaiting     IglooStatus = "waiting"
 )
 
 // Valid indicates whether the value is a known member of the IglooStatus enum.
@@ -699,6 +700,8 @@ func (e IglooStatus) Valid() bool {
 	case IglooStatusStopped:
 		return true
 	case IglooStatusStopping:
+		return true
+	case IglooStatusWaiting:
 		return true
 	default:
 		return false
@@ -786,6 +789,27 @@ func (e IglooLanguageSource) Valid() bool {
 	case IglooLanguageSourceRepo:
 		return true
 	case IglooLanguageSourceUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IglooWaitAction.
+const (
+	IglooWaitActionCreate IglooWaitAction = "create"
+	IglooWaitActionResume IglooWaitAction = "resume"
+	IglooWaitActionStart  IglooWaitAction = "start"
+)
+
+// Valid indicates whether the value is a known member of the IglooWaitAction enum.
+func (e IglooWaitAction) Valid() bool {
+	switch e {
+	case IglooWaitActionCreate:
+		return true
+	case IglooWaitActionResume:
+		return true
+	case IglooWaitActionStart:
 		return true
 	default:
 		return false
@@ -3601,7 +3625,9 @@ type Igloo struct {
 
 	// Settings Its igloo settings, as stored (key → value).
 	Settings map[string]any `json:"settings"`
-	Status   IglooStatus    `json:"status"`
+
+	// Status `waiting` is a new igloo waiting for capacity (see `waiting`).
+	Status IglooStatus `json:"status"`
 
 	// StatusAt When the status last changed.
 	StatusAt time.Time `json:"status_at"`
@@ -3616,9 +3642,12 @@ type Igloo struct {
 	// TemplateUpdate A newer current version of its template, so the Dashboard shows "Update available" (spec §12.7); absent when there is none.
 	TemplateUpdate  *string `json:"template_update,omitempty"`
 	TemplateVersion string  `json:"template_version"`
+
+	// Waiting A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
+	Waiting *IglooWait `json:"waiting,omitempty"`
 }
 
-// IglooStatus defines model for Igloo.Status.
+// IglooStatus `waiting` is a new igloo waiting for capacity (see `waiting`).
 type IglooStatus string
 
 // IglooApp defines model for IglooApp.
@@ -3778,6 +3807,21 @@ type IglooTimeline struct {
 	// NextBefore Present when there may be older events.
 	NextBefore *int64 `json:"nextBefore,omitempty"`
 }
+
+// IglooWait A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
+type IglooWait struct {
+	Action IglooWaitAction `json:"action"`
+
+	// Reason What it waits for, as its owner reads it ("Waiting for team capacity: Quant Developers is using 62 of 64 cores.").
+	Reason string    `json:"reason"`
+	Since  time.Time `json:"since"`
+
+	// Until When it gives up (capacity.queue_timeout_minutes).
+	Until time.Time `json:"until"`
+}
+
+// IglooWaitAction defines model for IglooWait.Action.
+type IglooWaitAction string
 
 // ImpactNames How many, and the names of the first twenty.
 type ImpactNames struct {
@@ -6714,6 +6758,14 @@ type EditIglooSettingsJSONBody struct {
 	Settings map[string]any `json:"settings"`
 }
 
+// CancelIglooWaitParams defines parameters for CancelIglooWait.
+type CancelIglooWaitParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // CloneIntoIglooParams defines parameters for CloneIntoIgloo.
 type CloneIntoIglooParams struct {
 	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
@@ -7685,6 +7737,9 @@ type ServerInterface interface {
 	// EditIglooSettings Edit a running, stopped or saved igloo's settings.
 	// (PATCH /api/igloos/{id})
 	EditIglooSettings(w http.ResponseWriter, r *http.Request, id IglooId)
+	// CancelIglooWait Stop waiting for capacity.
+	// (POST /api/igloos/{id}/cancel-wait)
+	CancelIglooWait(w http.ResponseWriter, r *http.Request, id IglooId, params CancelIglooWaitParams)
 	// CloneIntoIgloo Clone a repository into a running igloo.
 	// (POST /api/igloos/{id}/clone)
 	CloneIntoIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params CloneIntoIglooParams)
@@ -14243,6 +14298,56 @@ func (siw *ServerInterfaceWrapper) EditIglooSettings(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// CancelIglooWait operation middleware
+func (siw *ServerInterfaceWrapper) CancelIglooWait(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CancelIglooWaitParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelIglooWait(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CloneIntoIgloo operation middleware
 func (siw *ServerInterfaceWrapper) CloneIntoIgloo(w http.ResponseWriter, r *http.Request) {
 
@@ -16321,6 +16426,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restore", wrapper.RestoreIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/reset", wrapper.ResetIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/start", wrapper.StartIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/cancel-wait", wrapper.CancelIglooWait)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/stop", wrapper.StopIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restart", wrapper.RestartIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/patch", wrapper.PatchIgloo)
@@ -29295,6 +29401,113 @@ func (response EditIglooSettings422JSONResponse) VisitEditIglooSettingsResponse(
 	return err
 }
 
+type CancelIglooWaitRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params CancelIglooWaitParams
+}
+
+type CancelIglooWaitResponseObject interface {
+	VisitCancelIglooWaitResponse(w http.ResponseWriter) error
+}
+
+type CancelIglooWait202JSONResponse Igloo
+
+func (response CancelIglooWait202JSONResponse) VisitCancelIglooWaitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelIglooWait400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CancelIglooWait400JSONResponse) VisitCancelIglooWaitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelIglooWait401JSONResponse Error
+
+func (response CancelIglooWait401JSONResponse) VisitCancelIglooWaitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelIglooWait403JSONResponse Error
+
+func (response CancelIglooWait403JSONResponse) VisitCancelIglooWaitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelIglooWait404JSONResponse Error
+
+func (response CancelIglooWait404JSONResponse) VisitCancelIglooWaitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelIglooWait409JSONResponse Error
+
+func (response CancelIglooWait409JSONResponse) VisitCancelIglooWaitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelIglooWait422JSONResponse Error
+
+func (response CancelIglooWait422JSONResponse) VisitCancelIglooWaitResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CloneIntoIglooRequestObject struct {
 	Id     IglooId `json:"id"`
 	Params CloneIntoIglooParams
@@ -34085,6 +34298,9 @@ type StrictServerInterface interface {
 	// EditIglooSettings Edit a running, stopped or saved igloo's settings.
 	// (PATCH /api/igloos/{id})
 	EditIglooSettings(ctx context.Context, request EditIglooSettingsRequestObject) (EditIglooSettingsResponseObject, error)
+	// CancelIglooWait Stop waiting for capacity.
+	// (POST /api/igloos/{id}/cancel-wait)
+	CancelIglooWait(ctx context.Context, request CancelIglooWaitRequestObject) (CancelIglooWaitResponseObject, error)
 	// CloneIntoIgloo Clone a repository into a running igloo.
 	// (POST /api/igloos/{id}/clone)
 	CloneIntoIgloo(ctx context.Context, request CloneIntoIglooRequestObject) (CloneIntoIglooResponseObject, error)
@@ -38922,6 +39138,33 @@ func (sh *strictHandler) EditIglooSettings(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(EditIglooSettingsResponseObject); ok {
 		if err := validResponse.VisitEditIglooSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelIglooWait operation middleware
+func (sh *strictHandler) CancelIglooWait(w http.ResponseWriter, r *http.Request, id IglooId, params CancelIglooWaitParams) {
+	var request CancelIglooWaitRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CancelIglooWait(ctx, request.(CancelIglooWaitRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelIglooWait")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelIglooWaitResponseObject); ok {
+		if err := validResponse.VisitCancelIglooWaitResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
