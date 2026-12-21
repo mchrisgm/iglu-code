@@ -81,6 +81,11 @@ func (c *Client) Backups(ctx context.Context, node, storage string, vmid int) ([
 	return out, nil
 }
 
+// DeleteBackup implements API.
+func (c *Client) DeleteBackup(ctx context.Context, node, storage, volid string) (string, error) {
+	return c.task(ctx, http.MethodDelete, "/nodes/"+url.PathEscape(node)+"/storage/"+url.PathEscape(storage)+"/content/"+url.PathEscape(volid), nil)
+}
+
 // Restore implements API.
 func (c *Client) Restore(ctx context.Context, req RestoreRequest) (string, error) {
 	form := url.Values{"vmid": {strconv.Itoa(req.VMID)}, "ostemplate": {req.Volid}, "restore": {"1"}}

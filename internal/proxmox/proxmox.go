@@ -83,6 +83,9 @@ type API interface {
 	DeleteBackupJob(ctx context.Context, id string) error
 	// Backups lists a guest's backups on a backup storage, as node sees it.
 	Backups(ctx context.Context, node, storage string, vmid int) ([]Backup, error)
+	// DeleteBackup removes one backup volume. The task id is empty when
+	// Proxmox did it at once.
+	DeleteBackup(ctx context.Context, node, storage, volid string) (string, error)
 	// Restore restores a container backup, a task.
 	Restore(ctx context.Context, req RestoreRequest) (string, error)
 	// Migrate moves a container to another node; it returns the task.

@@ -15,9 +15,10 @@ import (
 // fakeBackup is a backup the Fake holds: the container as it was.
 type fakeBackup struct {
 	Backup
-	storage string
-	config  url.Values
-	disks   map[string]string
+	storage   string
+	config    url.Values
+	disks     map[string]string
+	protected bool
 }
 
 // BackupJobs implements API.
@@ -60,13 +61,51 @@ func (f *Fake) SetBackupJob(_ context.Context, id string, values url.Values, exi
 		if !ok || slices.ContainsFunc(f.backups, func(b fakeBackup) bool { return b.VMID == vmid && b.storage == storage }) {
 			continue
 		}
-		at := time.Now().UTC() // after the container was made, as a real backup is
-		f.backups = append(f.backups, fakeBackup{
-			Backup:  Backup{Volid: fmt.Sprintf("%s:backup/ct/%d/%s", storage, vmid, at.Format(time.RFC3339)), VMID: vmid, Time: at, Size: 2 << 30},
-			storage: storage, config: cloneValues(c.Config), disks: maps.Clone(c.Disks),
-		})
+		f.backUp(c, storage, time.Now().UTC()) // after the container was made, as a real backup is
 	}
 	return nil
+}
+
+func (f *Fake) backUp(c *FakeContainer, storage string, at time.Time) {
+	f.backups = append(f.backups, fakeBackup{
+		Backup:  Backup{Volid: fmt.Sprintf("%s:backup/ct/%d/%s", storage, c.VMID, at.Format(time.RFC3339)), VMID: c.VMID, Time: at, Size: 2 << 30},
+		storage: storage, config: cloneValues(c.Config), disks: maps.Clone(c.Disks),
+	})
+}
+
+// BackUp makes a backup of a container as if taken at that time, for tests.
+func (f *Fake) BackUp(vmid int, storage string, at time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.backUp(f.containers[vmid], storage, at.UTC())
+}
+
+// Protect sets or clears a backup's protected flag, for tests.
+func (f *Fake) Protect(volid string, on bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for i := range f.backups {
+		if f.backups[i].Volid == volid {
+			f.backups[i].protected = on
+		}
+	}
+}
+
+// DeleteBackup implements API: it is done at once, so there is no task, and a
+// protected backup is refused.
+func (f *Fake) DeleteBackup(_ context.Context, node, storage, volid string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	op := "DELETE content"
+	i := slices.IndexFunc(f.backups, func(b fakeBackup) bool { return b.Volid == volid && b.storage == storage })
+	if i < 0 || !f.online(node) {
+		return "", &Error{Kind: NotFound, Op: op, Status: http.StatusNotFound}
+	}
+	if f.backups[i].protected {
+		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: "can't remove protected volume " + volid}
+	}
+	f.backups = slices.Delete(f.backups, i, i+1)
+	return "", nil
 }
 
 // DeleteBackupJob implements API.
