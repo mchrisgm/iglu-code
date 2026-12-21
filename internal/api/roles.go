@@ -11,6 +11,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -342,6 +343,8 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,
+	// The drawer's row actions check the igloo's owner themselves.
+	"GetIglooLiveDetail": true, "GetIglooProcesses": true, "StreamWorkspaceLogs": true, "SendIglooMessage": true,
 	// Capacity lists only the people the role reaches; queue actions check the igloo's owner.
 	"GetCapacity": true, "CancelQueuedIgloo": true, "PromoteQueuedIgloo": true,
 	"ExportConfig":           true,
@@ -426,6 +429,19 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 			return false
 		}
 	}
+	// And one on a site ({site}). Its handlers check no owner, so this is
+	// the only scope check they get.
+	if target := r.PathValue("site"); target != "" && s.hosting != nil {
+		site, _, err := s.hosting.Get(ctx, target)
+		if err == nil {
+			on, err = s.roles.ResourceOf(ctx, site.OwnerID.String())
+		}
+		if err != nil && !errors.Is(err, hosting.ErrNotFound) {
+			slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())
+			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
+			return false
+		}
+	}
 	// The same for a group ({group}): its cost centre and itself. A group
 	// that does not exist is nowhere, so only a role for the whole
 	// organisation gets as far as being told so.
@@ -475,8 +491,9 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// Iglu makes (of a registry or a data source), an export a read with a
 	// selection, an import's validation a dry run, and the setup wizard's
 	// web zone test and starter set a test and a dry run; none changes anything.
+	// A message to an igloo's owner changes nothing of theirs (D-312).
 	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "TestPackageRegistry" && operation != "TestDataSource" &&
-		operation != "ExportConfig" && operation != "ValidateConfigImport" && operation != "TestWebZone" && operation != "ValidateStarterSet"
+		operation != "ExportConfig" && operation != "ValidateConfigImport" && operation != "TestWebZone" && operation != "ValidateStarterSet" && operation != "SendIglooMessage"
 	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)
 		return false
