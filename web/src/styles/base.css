@@ -41,6 +41,8 @@ h3 {
   line-height: var(--leading-tight);
   font-weight: var(--weight-semibold);
   text-wrap: balance;
+  /* Names such as a setting's key have no spaces; at 360 px they must still wrap. */
+  overflow-wrap: anywhere;
 }
 
 h1 {

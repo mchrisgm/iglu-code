@@ -82,7 +82,8 @@ export function Palette({ me }: { me: Me }) {
           Ctrl K
         </kbd>
       </button>
-      <p className="visually-hidden" role="status">
+      {/* aria-live rather than role="status": it sits on every page, beside each page's own status. */}
+      <p className="visually-hidden" aria-live="polite">
         {said}
       </p>
       {open && <PaletteDialog me={me} onClose={() => setOpen(false)} onRun={run} />}

@@ -11,7 +11,7 @@ test('an auditor searches the audit log, checks the chain and exports it', async
 
   await page.getByRole('textbox', { name: 'Action' }).fill('auth.login')
   await page.getByRole('combobox', { name: 'Outcome' }).selectOption({ label: 'Succeeded' })
-  await page.getByRole('button', { name: 'Search' }).click()
+  await page.getByRole('search', { name: 'Filter the audit log' }).getByRole('button', { name: 'Search' }).click()
   await expect(page).toHaveURL(/action=auth\.login/)
   const first = events.getByRole('listitem').first()
   await expect(first).toContainText('auth.login')
@@ -33,7 +33,7 @@ test('an auditor searches the audit log, checks the chain and exports it', async
 
   // A filter that matches nothing says so and offers a way back.
   await page.getByRole('textbox', { name: 'Action' }).fill('nothing.matches.this')
-  await page.getByRole('button', { name: 'Search' }).click()
+  await page.getByRole('search', { name: 'Filter the audit log' }).getByRole('button', { name: 'Search' }).click()
   await expect(page.getByText('No events match these filters')).toBeVisible()
   await page.getByRole('button', { name: 'Clear filters' }).first().click()
   await expect(events).toBeVisible()
