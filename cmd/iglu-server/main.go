@@ -1128,8 +1128,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if err := config.Decode("configio.backup_retention_days", &keep); err != nil {
 			return err
 		}
+		// A clean-up that fails must not cost the night's backup.
 		if err := exporter.DropStaleImports(ctx); err != nil {
-			return err
+			slog.ErrorContext(ctx, "old import dry runs not dropped", "event", "config.import_cleanup_failed", "error", err.Error())
 		}
 		path, err := exporter.BackUpDaily(ctx, dir, keep)
 		if path != "" {
