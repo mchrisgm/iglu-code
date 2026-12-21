@@ -55,7 +55,7 @@ func run(ctx context.Context, args []string, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	srv := &hostd.Server{Creds: *creds, MountInfo: "/proc/self/mountinfo", Run: hostd.Exec, Output: hostd.Output}
+	srv := &hostd.Server{Creds: *creds, MountInfo: "/proc/self/mountinfo", Run: hostd.Exec, Output: hostd.Output, Probe: hostd.Statfs}
 	hs := &http.Server{
 		Addr: addr.String(), Handler: srv.Handler(), TLSConfig: tlsConf,
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,

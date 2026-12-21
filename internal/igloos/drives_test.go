@@ -8,12 +8,14 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // driveRules grant the research share by the service account and one
@@ -111,13 +113,52 @@ func TestDrivesAreMountedOnTheNodeBeforeAStartAndTheirOwnReleasedAfterAStop(t *t
 }
 
 func TestTheContainerConfigurationSaysWhichDrivesAreBound(t *testing.T) {
-	got := drivesBound(map[string]string{
+	r := &Reconciler{drives: &nodeDrives{used: map[string]bool{}, mounts: map[string][]hostapi.Mount{
+		"pve1": {{Path: "/srv/iglu/drives/igloo-x/team+q4", Stale: true}}}}}
+	got := r.driveStates(store.ReconcileTargetsRow{Node: "pve1"}, map[string]string{
 		"mp0":    "/srv/iglu/drives/shared/research/ro,mp=/mnt/drives/research,backup=0,replicate=0,ro=1",
 		"mp1":    "/srv/iglu/drives/igloo-x/team+q4,mp=/mnt/drives/team/q4,ro=0",
 		"mp2":    "/opt/tools,mp=/opt/tools",
 		"rootfs": "local-lvm:vm-1-disk-0,mp=/mnt/drives/fake",
 	})
-	if len(got) != 2 || !got["research"] || !got["team"] {
-		t.Errorf("bound = %v", got)
+	if len(got) != 2 || !got["research"].Bound || got["research"].Unavailable || !got["team"].Bound || !got["team"].Unavailable {
+		t.Errorf("states = %+v", got)
+	}
+	if !r.drives.used["/srv/iglu/drives/shared/research/ro"] || len(r.drives.used) != 2 {
+		t.Errorf("used = %v", r.drives.used)
+	}
+}
+
+func TestUnusedDriveMountsGoAfterAGraceAndStaleOnesAreTimed(t *testing.T) {
+	ctx := context.Background()
+	node := hostapi.NewFake()
+	for _, d := range []hostapi.Drive{{Source: "research", Mode: "ro"}, {Source: "scratch", Mode: "rw"}} {
+		if _, err := node.Mount(ctx, hostapi.MountRequest{Drive: d, Type: "nfs", Remote: "nas:/" + d.Source}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	now := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+	r := &Reconciler{svc: &Service{Now: func() time.Time { return now }}, Hosts: node.Hosts()}
+	pass := func(incomplete bool) {
+		t.Helper()
+		r.readMounts(ctx, []store.ReconcileTargetsRow{{Node: "pve1"}})
+		r.drives.used[hostapi.DrivesRoot+"/shared/research/ro"] = true // a running igloo binds research
+		r.services.incomplete = incomplete
+		r.driveUpkeep(ctx, now)
+	}
+	pass(false)
+	now = now.Add(DriveUnusedFor + time.Minute)
+	pass(true) // an igloo failed this pass: nothing is unmounted
+	if m, _ := node.ListMounts(ctx); len(m) != 2 {
+		t.Fatalf("unmounted after an incomplete pass: %+v", m)
+	}
+	pass(false)
+	if m, _ := node.ListMounts(ctx); len(m) != 2 {
+		t.Fatalf("unmounted before its grace after the incomplete pass: %+v", m)
+	}
+	now = now.Add(DriveUnusedFor)
+	pass(false)
+	if m, _ := node.ListMounts(ctx); len(m) != 1 || m[0].Path != hostapi.DrivesRoot+"/shared/research/ro" {
+		t.Errorf("after the grace: %+v", m)
 	}
 }

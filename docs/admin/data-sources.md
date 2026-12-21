@@ -225,3 +225,17 @@ the igloo runs says it appears at the next start; one detached stays until
 then. The igloo's own mounts are unmounted when it stops. Drive traffic goes
 from the node, not the igloo, so drives open no igloo firewall rule: the nodes
 must reach the file servers on TCP 445 (SMB) or 2049 (NFS).
+
+Every minute Iglu asks each node with running igloos for its drive mounts, and
+iglu-hostd checks each one still answers (a file-system call with a 5 second
+limit). An igloo whose drive stops answering shows **Drive unavailable** in its
+Data section; after 10 minutes the source's owners get an
+`alert.drive_unavailable` notice, once per outage. A host mount no running
+igloo has bound for 5 minutes is unmounted; the next start mounts it again.
+
+Files copied from a drive into the igloo leave it through the download
+workflow and its checks like any other file: the download level is the control
+for that path. The policy field **Download from drives**
+(`data.download_from_drives`) is for Iglu's own file viewer, download panel and
+site snapshots, which refuse `/mnt/drives` unless it is on; they arrive with
+download approval (row 15) and site hosting.

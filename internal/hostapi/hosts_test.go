@@ -96,3 +96,21 @@ func TestASubpathHasItsOwnMountAndBindsOnlyWhenMounted(t *testing.T) {
 		t.Error("the same binds changed")
 	}
 }
+
+func TestDriveAtReadsAPathBack(t *testing.T) {
+	for _, d := range []Drive{
+		{Source: "research", Mode: "ro"},
+		{Source: "research", Mode: "rw", Sub: "q4-close"},
+		{Source: "team-share", Igloo: "7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b", Mode: "ro", Sub: "x"},
+	} {
+		p, _ := d.Path()
+		if got, ok := DriveAt(p); !ok || got != d {
+			t.Errorf("DriveAt(%s) = %+v, %v", p, got, ok)
+		}
+	}
+	for _, p := range []string{"/etc/passwd", DrivesRoot + "/shared/research", DrivesRoot + "/igloo-nope/x", DrivesRoot + "/shared/r/ro/extra"} {
+		if _, ok := DriveAt(p); ok {
+			t.Errorf("DriveAt(%s) found a drive", p)
+		}
+	}
+}

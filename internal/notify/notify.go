@@ -36,6 +36,7 @@ const (
 	BreakGlassUsed        = "alert.break_glass"
 	TemplateVulnerable    = "alert.template_vulnerable"
 	ChangeApprovalAlert   = "alert.change_approval"
+	DriveUnavailable      = "alert.drive_unavailable"
 	IglooReady            = "igloo.ready"
 	IglooError            = "igloo.error"
 	IglooTightened        = "igloo.settings_tightened"
@@ -97,6 +98,7 @@ var Kinds = []Kind{
 	{AuditChainBroken, "A broken audit chain", true},
 	{BreakGlassUsed, "The break-glass account switched on or used", true},
 	{ChangeApprovalAlert, "Unreviewed emergency changes, or too few approvers", true},
+	{DriveUnavailable, "A network drive you own that stopped answering for 10 minutes", true},
 }
 
 func kind(id string) (Kind, bool) {

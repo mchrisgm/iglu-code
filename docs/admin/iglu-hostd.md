@@ -7,8 +7,8 @@ for Iglu under `/srv/iglu/drives/`; Proxmox then bind-mounts them into igloos (s
 node's management address, and logs every action to journald.
 
 > Status: the daemon, its certificates, credentials, mounting, drive mount
-> points and conntrack are built, and Iglu uses them. Drive health checks and
-> suspending mounts for data hours windows arrive in later slices of P1.
+> points, health checks and conntrack are built, and Iglu uses them.
+> Suspending mounts for data hours windows arrives in a later slice of P1.
 
 ## Certificates
 
@@ -72,7 +72,7 @@ connections are not ended when access goes. Mock mode uses an in-memory helper.
 
 | Action | What it does |
 |---|---|
-| `list_mounts` | Lists the mounts under `/srv/iglu/drives/` from the node's mount table. |
+| `list_mounts` | Lists the mounts under `/srv/iglu/drives/` from the node's mount table, each marked `stale` when a file-system call on it fails or takes more than 5 seconds. A mount still hanging from an earlier call stays stale without being asked again. |
 | `put_credential` | Stores a mount credentials file (at most 4 KiB) as `/run/iglu-hostd/creds/<id>`, mode 0600. The id is lower-case letters, digits and hyphens. The content is never logged. |
 | `drop_credential` | Removes a credentials file; one already gone is fine. |
 | `mount_source` | Mounts an SMB or NFS drive. Iglu names the source, mode (`ro` or `rw`), and for per-user mounts the igloo; iglu-hostd works out the path: `/srv/iglu/drives/shared/<source>/<mode>`, or `/srv/iglu/drives/igloo-<igloo>/<source>`. A drive already mounted there is left as it is. |

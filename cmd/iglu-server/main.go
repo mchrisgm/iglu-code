@@ -765,6 +765,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		if cfg.mock {
 			reconciler.Data.Resolve = mockResolve
 		}
+		reconciler.Hosts = cfg.hosts
 		if cfg.hosts != nil {
 			reconciler.Flush = func(ctx context.Context, node string, f hostapi.Flows) error {
 				h, err := cfg.hosts.For(node)

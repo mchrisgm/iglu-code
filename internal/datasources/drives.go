@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"regexp"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -26,6 +28,16 @@ const DriveFailed = "The drive could not be mounted at the last start: "
 // until its next start, when Proxmox adds its mount point (spec §8.5).
 const DrivePending = "It appears in /mnt/drives when the igloo next starts."
 
+// DriveUnavailable is the reason a bound drive shows while its file server
+// does not answer the node's checks (spec §8.5).
+const DriveUnavailable = "Drive unavailable: its file server is not answering. Files on it cannot be opened until it is back."
+
+// DriveState is what the reconcile loop knows of an attached drive.
+type DriveState struct {
+	Bound       bool // the container has its mount point
+	Unavailable bool // a host mount behind it is stale
+}
+
 // IsDrive says whether a source type is a network drive the node mounts.
 func IsDrive(typ string) bool { return typ == "smb" || typ == "nfs" }
 
@@ -34,6 +46,20 @@ func IsDrive(typ string) bool { return typ == "smb" || typ == "nfs" }
 type Drives struct {
 	Hosts  hostapi.Hosts
 	Broker *Broker
+
+	// prepared is when each host mount was last made or found for a start,
+	// so the upkeep pass does not unmount it before its igloo is running.
+	// shortcut: in this instance's memory; with several Iglu instances a
+	// start on another one is covered only by the upkeep's grace period.
+	prepared sync.Map
+}
+
+// Prepared says when a host mount path was last mounted for a start.
+func (d *Drives) Prepared(path string) time.Time {
+	if t, ok := d.prepared.Load(path); ok {
+		return t.(time.Time)
+	}
+	return time.Time{}
 }
 
 // DriveTarget is the igloo a start prepares drives for.
@@ -189,13 +215,15 @@ func (d *Drives) mount(ctx context.Context, host hostapi.Host, t DriveTarget, sr
 				return nil, err
 			}
 		}
-		if _, err := host.Mount(ctx, m.req); err != nil {
+		path, err := host.Mount(ctx, m.req)
+		if err != nil {
 			var he *hostapi.Error
 			if errors.As(err, &he) {
 				return nil, errors.New(he.Message)
 			}
 			return nil, err
 		}
+		d.prepared.Store(path, time.Now())
 		binds = append(binds, m.bind)
 	}
 	return binds, nil

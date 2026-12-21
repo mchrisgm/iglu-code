@@ -35,6 +35,11 @@ type Server struct {
 	Run func(ctx context.Context, name string, args ...string) error
 	// Output runs pct config and returns what it printed (Output outside tests).
 	Output func(ctx context.Context, name string, args ...string) ([]byte, error)
+	// Probe checks a mounted drive still answers (Statfs outside tests); nil
+	// reports none stale.
+	Probe func(path string) error
+
+	probes probes
 
 	mu sync.Mutex
 }
@@ -81,6 +86,9 @@ func (s *Server) listMounts(w http.ResponseWriter, r *http.Request) {
 		slog.Error("the mount table cannot be read", "error", err.Error())
 		http.Error(w, "the mount table cannot be read", http.StatusInternalServerError)
 		return
+	}
+	if s.Probe != nil {
+		s.probes.stale(s.Probe, mounts, ProbeTimeout)
 	}
 	done(r, "mounts", len(mounts))
 	w.Header().Set("Content-Type", "application/json")

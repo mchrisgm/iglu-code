@@ -34,6 +34,8 @@ type Mount struct {
 	Source   string `json:"source"`
 	FSType   string `json:"fstype"`
 	ReadOnly bool   `json:"read_only"`
+	// Stale says the drive's server did not answer a check in time (§8.5).
+	Stale bool `json:"stale,omitempty"`
 }
 
 // Mounts is the answer to list_mounts.
@@ -175,6 +177,32 @@ func (d Drive) Path() (string, error) {
 		return "", errors.New("the igloo must be its id")
 	}
 	return DrivesRoot + "/igloo-" + d.Igloo + "/" + d.Source + sub, nil
+}
+
+// DriveAt is the drive mounted at path, the reverse of Drive.Path; false
+// for a path that no drive has. A per-igloo path holds no mode, so ro is
+// given, which unmount_source does not mind.
+func DriveAt(path string) (Drive, bool) {
+	rest, ok := strings.CutPrefix(path, DrivesRoot+"/")
+	if !ok {
+		return Drive{}, false
+	}
+	parts := strings.Split(rest, "/")
+	var d Drive
+	switch {
+	case len(parts) == 3 && parts[0] == "shared":
+		d.Source = parts[1]
+		d.Mode, d.Sub, _ = strings.Cut(parts[2], "+")
+	case len(parts) == 2 && strings.HasPrefix(parts[0], "igloo-"):
+		d.Igloo, d.Mode = strings.TrimPrefix(parts[0], "igloo-"), "ro"
+		d.Source, d.Sub, _ = strings.Cut(parts[1], "+")
+	default:
+		return Drive{}, false
+	}
+	if p, err := d.Path(); err != nil || p != path {
+		return Drive{}, false
+	}
+	return d, true
 }
 
 // Error is a refusal from iglu-hostd.

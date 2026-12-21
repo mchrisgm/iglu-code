@@ -6190,6 +6190,25 @@ reporting and activity; 6j the admin pages.
   checking real CIFS and NFS behaviour (D-153) and comes with hours windows
   in 6i (shortcut, marked in `Drives.Prepare`). Shared mounts nobody binds
   are unmounted by the health pass in 6h3.
+- **6h3, health is checked by the helper on each call.** `list_mounts`
+  runs `statfs` on each drive with a 5 second limit, one call per path at a
+  time (a dead CIFS server can hang a call for minutes; such a path stays
+  stale until it returns). The reconcile loop reads each node once a pass,
+  every minute, which is §8.5's 60-second report without a second timer.
+- **6h3, the alert goes to the source's owners** (`alert.drive_unavailable`,
+  critical, once per outage keyed by node, path and start), since they run
+  the file server relationship; the igloo's owner already gets the attachment
+  change notice when the drive turns to error.
+- **6h3, unused mounts.** A host mount (shared or an igloo's own) that no
+  running igloo binds for 5 minutes is unmounted, not after an incomplete
+  pass, and not within 5 minutes of a start that mounted it (kept in the
+  instance's memory, shortcut). The next start mounts it again.
+- **6h3, `download_from_drives` waits for its consumers.** §8.5 has Iglu's
+  file viewer, download panel and published-site snapshots refuse
+  `/mnt/drives`; none of the three exists yet (download approval is row 15,
+  site snapshots come with hosting), so the check lands with them; the
+  STATUS row 6h3 says so for whoever builds them. The README note on copying files out of drives is the
+  admin guide's.
 
 ## D-408: Patch now (§12.7)
 

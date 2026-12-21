@@ -63,9 +63,10 @@ type resolved struct {
 // that changed, and returns what the attached ones may reach. A name that
 // does not resolve, or resolves outside DATA_ALLOWED_CIDRS, puts its source
 // in error rather than opening anything. Drives are the node's to reach
-// (§8.5), so they open no igloo rule; bound names the drives the container
-// has mount points for, and one it lacks says it arrives at the next start.
-func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string, settings map[string]json.RawMessage, bound map[string]bool) ([]Reach, []Changed, error) {
+// (§8.5), so they open no igloo rule; drives says which the container has
+// mount points for (one it lacks arrives at the next start) and which have
+// stopped answering.
+func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string, settings map[string]json.RawMessage, drives map[string]DriveState) ([]Reach, []Changed, error) {
 	attached, err := d.Checker.Access.Attachments(ctx, iglooID)
 	if err != nil || len(attached) == 0 {
 		return nil, nil, err
@@ -91,10 +92,14 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 				status, reason = "error", "Its settings cannot be written to the igloo: "+r.File.Problem()
 			}
 		}
-		if status == "attached" && IsDrive(src.Type) && !bound[src.Slug] {
-			reason = DrivePending
-			if at.Status == "error" && strings.HasPrefix(at.StatusReason, DriveFailed) {
+		if status == "attached" && IsDrive(src.Type) {
+			switch st := drives[src.Slug]; {
+			case !st.Bound && at.Status == "error" && strings.HasPrefix(at.StatusReason, DriveFailed):
 				status, reason = at.Status, at.StatusReason
+			case !st.Bound:
+				reason = DrivePending
+			case st.Unavailable:
+				status, reason = "error", DriveUnavailable
 			}
 		}
 		if status == "attached" {

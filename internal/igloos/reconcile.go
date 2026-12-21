@@ -11,7 +11,6 @@ import (
 	"net/netip"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -45,9 +44,9 @@ type Entitlements interface {
 // entitlements say (spec §12.5).
 // shortcut: settings re-clamping, the agent configuration, the baseline
 // firewall, resources waiting for a restart, lifetime, suspended owners,
-// blocked templates and autosave intervals only. Drive mounts (§8.5, P1),
-// idle stop (row 18), budgets, PR cleanup and the rest join the loop with
-// their own features.
+// blocked templates, autosave intervals, data delivery and drive health
+// only. Idle stop (row 18), budgets, PR cleanup and the rest join the loop
+// with their own features.
 type Reconciler struct {
 	svc     *Service
 	network network.Config
@@ -69,6 +68,14 @@ type Reconciler struct {
 	Flush func(ctx context.Context, node string, f hostapi.Flows) error
 	// services is the data addresses igloos reach this pass.
 	services services
+	// Hosts reaches each node's iglu-hostd for drive health (§8.5); nil
+	// when none is configured.
+	Hosts hostapi.Hosts
+	// drives is the nodes' drive mounts read this pass; staleSince and
+	// unusedSince are, by node and path, since when a mount has not answered
+	// or not been bound by a running igloo.
+	drives                  *nodeDrives
+	staleSince, unusedSince map[string]time.Time
 	// dataSent is, by igloo, the hash of the data files its agent last took.
 	// shortcut: in memory, so a restarted server sends each igloo its files once more.
 	dataSent sync.Map
@@ -171,6 +178,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 			return err
 		}
 		r.services = services{at: map[netip.Addr]bool{}}
+		r.readMounts(ctx, targets)
 		work := make(chan store.ReconcileTargetsRow)
 		var wg sync.WaitGroup
 		for range max(r.Workers, 1) {
@@ -188,6 +196,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		}
 		close(work)
 		wg.Wait()
+		r.driveUpkeep(ctx, r.svc.Now())
 		if r.Data != nil {
 			if err := r.syncServices(ctx); err != nil {
 				slog.ErrorContext(ctx, "the iglu_services IPSet could not be updated", "event", "reconcile.ipset_failed", "error", err.Error())
@@ -314,7 +323,7 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err != nil {
 		return err
 	}
-	files, err := r.firewall(ctx, t, settings, drivesBound(have))
+	files, err := r.firewall(ctx, t, settings, r.driveStates(t, have))
 	if err != nil {
 		return err
 	}
@@ -324,28 +333,11 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	return r.restartNeeded(ctx, t, settings, have)
 }
 
-// drivesBound names the sources the container has drive mount points for,
-// from its Proxmox configuration (mpN: <host path>,mp=/mnt/drives/<slug>...).
-func drivesBound(have map[string]string) map[string]bool {
-	bound := map[string]bool{}
-	for key, value := range have {
-		if !strings.HasPrefix(key, "mp") {
-			continue
-		}
-		for _, opt := range strings.Split(value, ",") {
-			if name, ok := strings.CutPrefix(opt, "mp="+hostapi.DriveMount+"/"); ok {
-				bound[strings.Split(name, "/")[0]] = true
-			}
-		}
-	}
-	return bound
-}
-
 // firewall keeps the igloo's rules to the baseline plus what its attached
 // data sources may reach, records data attachments whose status changed,
 // and ends the flows of rules it removed. It returns the attached sources
 // for the igloo's connection files, nil when data sources are off.
-func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, settings []byte, bound map[string]bool) ([]agentapi.DataSource, error) {
+func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, settings []byte, drives map[string]datasources.DriveState) ([]agentapi.DataSource, error) {
 	want := network.Baseline(r.network, t.ID)
 	var files []agentapi.DataSource
 	if r.Data != nil {
@@ -353,7 +345,7 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 		if err := json.Unmarshal(settings, &stored); err != nil {
 			return nil, err
 		}
-		reach, changed, err := r.Data.Deliver(ctx, t.ID.String(), t.OwnerID.String(), t.TemplateID, stored, bound)
+		reach, changed, err := r.Data.Deliver(ctx, t.ID.String(), t.OwnerID.String(), t.TemplateID, stored, drives)
 		if err != nil {
 			return nil, fmt.Errorf("data: %w", err)
 		}
