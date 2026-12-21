@@ -8503,3 +8503,16 @@ Checked against the REST references (stored copies of December 2026):
 - A configuration bundle carries an upload template's definition but not its archive
   (D-175): importing it elsewhere needs the same archive uploaded there first, or the
   import reports the `ref` as invalid.
+
+## D-178: Finding collaborators, and {group} through linked groups (§10.1)
+
+- Project owners add collaborators, but the people list (`GET /api/admin/users`) needs
+  `users.read`, which owners do not hold. `GET /api/projects/people?q=` answers those
+  who may share a project (`projects.collaborators`, or `catalog.projects.manage`) with
+  the id and name of active people whose name or sign-in name contains `q` (2 to 100
+  characters), at most 20, skipping anyone across an information barrier from the
+  asker (§5.9). Nothing else about a person is shown, and `q` must be typed, so it is
+  not a directory dump.
+- `{group}` in a naming rule is the person's first group, held by hand or through an
+  Entra or GitHub link (the same union as everywhere else). It first read hand-added
+  members only, which left it empty for nearly everyone.

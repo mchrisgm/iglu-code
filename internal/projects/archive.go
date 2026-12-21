@@ -50,6 +50,7 @@ type Uploaded struct {
 
 // Save checks an uploaded starter and stores it sealed, by its SHA-256.
 // The same archive twice is stored once.
+// shortcut: an archive no template names is never purged; add a purge when uploads are frequent enough to matter (#309).
 func (a *Archives) Save(ctx context.Context, archive []byte, by string) (Uploaded, error) {
 	files, err := CheckArchive(archive)
 	if err != nil {

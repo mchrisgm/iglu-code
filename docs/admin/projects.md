@@ -1,0 +1,120 @@
+# Projects and new repositories
+
+A **project** groups the repositories, igloos and sites that belong to one piece of
+work (spec §10.1). People see their projects, and those shared with them, under
+**Projects** in the top bar. From there they can make a project with a new repository
+that Iglu creates at GitHub or Azure DevOps, named by the firm's rules and started from
+a template.
+
+What people may do comes from their policies (category *Projects and repositories*):
+
+| Field | What it allows |
+|---|---|
+| `projects.enabled` | Making projects at all |
+| `projects.max_projects` | Open (not archived) projects a person may own |
+| `projects.create_repos` | Asking Iglu to create a repository at the provider |
+| `projects.repo_locations` | Where those repositories may be made |
+| `projects.naming_rules` | The naming rules people may choose; the first is the default |
+| `projects.repo_templates` | The starters people may begin from |
+| `projects.allowed_visibility` | `private`, or `internal` as well |
+| `projects.collaborators` | Sharing a project with other people |
+| `source.git_push` | Needed for starters: the first igloo pushes the starter's commit |
+
+The three catalogues below live under **Admin**. Anyone with `policies.read` can read
+them, so policy editors can choose entries. Changing them needs
+`catalog.projects.manage` and a recent sign-in. Changes go through change approval
+(four-eyes) when it is on, appear on each object's **History** tab, are audited as
+`naming_rule.*`, `repo_location.*` and `repo_template.*`, and travel in configuration
+bundles ([Configuration export](config-export.md)).
+
+## Naming rules
+
+**Admin → Naming rules** (`/api/admin/naming-rules`). A rule makes a name from a
+template and checks names people type. It applies to repositories, projects, igloos or
+sites.
+
+- **Template**: tokens `{project}`, `{name}`, `{user}`, `{group}`, `{costcentre}`,
+  `{yyyy}`, `{yy}`, `{mm}` and `{seq}` (`{seq:3}` pads to three digits), with filters
+  `|lower`, `|upper`, `|kebab`, `|snake`, `|trunc:N` and `|ascii`. For example
+  `{group|kebab}-{project|kebab}` or `quant-{yyyy}-{project|kebab|trunc:30}`.
+  `{group}` is the person's first group, counting groups they hold through an Entra or
+  GitHub link.
+- **Allowed pattern**, **shortest** and **longest**, **letter case** and **reserved
+  words** check the result. Each provider's own rules for repository names are checked
+  as well.
+- **Must be unique** within the provider organisation, or across all of Iglu.
+- When the name is taken and the template has no `{seq}`, Iglu offers the next free
+  name, joined with the rule's **separator** (`name-2`).
+- **People may change the name**: *locked* uses the generated name as it is;
+  *editable within the rule* lets people change it, keeping the template's fixed start
+  (for `quant-{project}`, `quant-`).
+
+While you edit a rule, the **Example** box renders it for a project name and a person
+you pick, and shows what breaks the rule. The same check runs for everyone through
+`POST /api/naming/preview`.
+
+A rule that a policy names cannot be deleted. Remove it from those policies first.
+
+## Repository locations
+
+**Admin → Repository locations** (`/api/admin/repo-locations`). Where new repositories
+are made: a GitHub organisation, or an Azure DevOps organisation and project. A
+location also holds the visibilities people may pick and the one chosen first, the
+default branch, and, for GitHub, a team added to every new repository. A location that
+is turned off stays in policies but takes no new repositories.
+
+Iglu creates the repository **as the person**, with the token from their own sign-in,
+so the provider's permissions still apply. Someone who has not signed in with that
+provider is asked to sign in from their Profile first; someone the provider refuses is
+told to ask its admins.
+
+## Repository templates (starters)
+
+**Admin → Repository templates** (`/api/admin/repo-templates`). A starter is the first
+commit of a new repository. Iglu ships six built-in starters: Blank, Python package,
+Data analysis, Streamlit app, FastAPI service and React + Vite app, each with a
+`.iglu.yml`. You can add:
+
+- **Uploaded files**: a `.tar.gz` of at most 20 MB (packed and unpacked) and 5,000
+  entries, holding only files and folders. It is uploaded when you choose the file, and
+  stored encrypted with the platform keyring under its SHA-256, which becomes the
+  template's reference. Uploading alone changes no template.
+- **A template repository**: `owner/repo` on GitHub, or `org/project/repo` on Azure
+  DevOps. Into a GitHub location, GitHub copies a GitHub template repository itself.
+
+Write `{{project}}`, `{{repo}}`, `{{package}}` (the repository name in snake case),
+`{{owner_name}}`, `{{owner_email}}` or `{{year}}` in file contents or file names, and
+Iglu fills them in. List any other placeholders the files use.
+
+The starter is committed **by the person's first running igloo for the project**, as
+the person, and pushed through Iglu's credential broker ([Git
+credentials](git-credentials.md)). Until then the project page says the starter is
+waiting for an igloo.
+
+## What happens when someone makes a project
+
+1. Iglu checks the name against the rule and, with the person's token, that it is free
+   at the provider. A taken name comes back with a suggestion; the project is not made.
+2. It creates the repository, then adds the location's team (GitHub). Each step is
+   recorded on the project page.
+3. If a step after creation fails, the project stays and its owner (or a holder of
+   `catalog.projects.manage`) can press **Retry**. A failed starter commit is retried
+   from a running igloo of the owner's for the project.
+4. Collaborators the owner adds see the project and can make igloos for it. Owners find
+   them by name (`GET /api/projects/people`), without the admin list of people, and
+   never across an information barrier. The provider still decides who can use each
+   repository, and the project page warns when a collaborator cannot.
+
+**New igloo for this project** opens the igloo dialog with the project's repositories
+ready to clone. The dashboard groups igloo cards by project.
+
+Everything above is audited: `project.create`, `project.repo_create`, `project.team_add`,
+`project.initial_commit`, `project.repo_add`, `project.repo_remove`,
+`project.members_change`, `project.archive`, and the starter download.
+
+## Mock mode
+
+`make demo` seeds two naming rules (`team-repos`, `personal-repos`), two locations
+(`firm-github` and `quant-ado`) and a **Projects-Dev** policy on Developers, so Alice
+can make a project at once. Mock repositories are created in memory and named
+`taken-…` collide, to show a suggestion.
