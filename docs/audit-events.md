@@ -164,6 +164,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `learning.report` | tutorial | Someone with `learning.report`, or a group's owner, reads or downloads tutorial completion (spec §29.3). | `format`, `rows` |
 | `tutorial.passed` | tutorial | A person passes a tutorial their policies require (spec §29.3). | `version`, `score`, `required` |
 | `tutorial.gate_unlocked` | tutorial | A pass unlocks data a `require_tutorials` rule gated (spec §8.3, §29.3). | `version`, `data_sources` |
+| `tutorial.create`, `tutorial.change`, `tutorial.delete` | tutorial | Someone with `learning.manage` publishes, changes or deletes a custom tutorial (spec §29.3). | `version`, `title` |
 | `ops.freeze` | freeze | Someone with `ops.freeze` freezes creates, starts and resumes, now or from a later time (§15.1). | `scope`, `targets`, `message`, `starts_at`, `eta`, `reason` |
 | `ops.freeze_lift` | freeze | They lift a freeze, or cancel one that has not started. | |
 | `ops.emergency_stop` | emergency_stop | They start an emergency stop, or the host tool does (no actor). Each igloo's own record (`igloo.park`, `igloo.hard_stop`, `igloo.network_cut`) carries its `stop_id`. | `scope`, `targets`, `mode`, `reason`, `igloos` (how many it reaches) |

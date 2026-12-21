@@ -5,6 +5,7 @@ package learning
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -175,6 +176,20 @@ func (t Tutorial) Validate() error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// Document is the tutorial in its file format as JSON, quiz answers
+// included: what an author edits and what is stored.
+func (t Tutorial) Document() ([]byte, error) {
+	y, err := yaml.Marshal(t)
+	if err != nil {
+		return nil, err
+	}
+	var v any
+	if err := yaml.Unmarshal(y, &v); err != nil {
+		return nil, err
+	}
+	return json.Marshal(v)
 }
 
 // Quizzes counts the tutorial's quiz steps.

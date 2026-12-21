@@ -8942,3 +8942,28 @@ Checked against the REST references (stored copies of December 2026):
   signed in have none. Standing is worked out per person when the review
   is read (a `shortcut:` notes the per-person entitlements).
 
+## D-262: Custom tutorials (§29.3 authoring)
+
+- **Format:** a custom tutorial is the built-in YAML format sent as JSON
+  (`TutorialDocument`), parsed by the same strict parser, so the editor,
+  the files in `tutorials/` and config bundles share one shape. Stored in
+  `custom_tutorials` (migration `00124`); the library people see is the
+  built-ins plus every custom tutorial that parses.
+- **Publishing:** saving publishes. There are no drafts on the server: the
+  editor previews before saving, and with `learning.publish_needs_approval`
+  the save waits as a change request (spec: four-eyes), even where change
+  approval is otherwise off (`always`; a `when` that lets a request through
+  now skips `always`, so the setting decides). Each publish is an object
+  version (§13.2) and can be rolled back; a roll back keeps the old
+  document's `version`, so going back does not make training due again.
+- **Built-ins:** read with answers to be duplicated under a new id; editing
+  or deleting one is refused (409 `builtin`) so upgrades can update them.
+  An id a built-in or another tutorial has is refused (409 `id_taken`).
+- **Deleting:** refused (409 `in_use`) while a policy's
+  `learning.required_tutorials` or a data rule's `require_tutorials` names
+  it, or another tutorial lists it as a prerequisite, since a policy naming
+  a missing tutorial quietly requires nothing. Progress is kept.
+- **Concurrency:** `revision` from the read must match on change (409
+  `stale`), as the other catalogues do with `version`; `version` in the
+  document is the tutorial's major version.
+

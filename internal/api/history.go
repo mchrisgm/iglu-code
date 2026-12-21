@@ -53,6 +53,7 @@ var versionedKinds = map[string]versionedKind{
 	"override":             {path: under("/api/admin/overrides/"), method: http.MethodPut, body: rollbackAs[PutOverrideJSONRequestBody]()},
 	"secret":               {path: under("/api/admin/secrets/"), method: http.MethodPut, body: rollbackAs[ChangeCatalogSecretJSONRequestBody]()},
 	"data_source":          {path: under("/api/admin/data-sources/"), method: http.MethodPut, body: rollbackAs[ChangeDataSourceJSONRequestBody]()},
+	"tutorial":             {path: under("/api/admin/tutorials/"), method: http.MethodPut, body: tutorialRollback},
 	"group_quota": {path: func(id string) string { return "/api/admin/groups/" + url.PathEscape(id) + "/quotas" }, method: http.MethodPut,
 		body: rollbackAs[PutGroupQuotasJSONRequestBody](), pick: withoutUsage},
 	// A setting's history is its value and ceiling (spec §5.7), kept per key
@@ -63,6 +64,20 @@ var versionedKinds = map[string]versionedKind{
 			_ = json.Unmarshal(settingsView(view, settingsBody(key)), &one) // our own view; nothing when it is not
 			return one[key]
 		}},
+}
+
+// tutorialRollback publishes an old version's document again over the
+// current revision; its version number is the old one's, so required
+// training is not made due again by going back.
+func tutorialRollback(old, current json.RawMessage, _ string) ([]byte, error) {
+	var was, now AdminTutorial
+	if err := errors.Join(json.Unmarshal(old, &was), json.Unmarshal(current, &now)); err != nil {
+		return nil, err
+	}
+	if now.Revision == nil {
+		return nil, errors.New("tutorial: no revision to roll back over")
+	}
+	return json.Marshal(ChangeTutorialJSONRequestBody{Document: was.Document, Revision: *now.Revision})
 }
 
 // settingsBody is a settings change naming only key, for settingsView.

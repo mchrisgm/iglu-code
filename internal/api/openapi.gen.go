@@ -5268,6 +5268,33 @@ type AdminSite struct {
 	WakeOnRequest bool   `json:"wake_on_request"`
 }
 
+// AdminTutorial defines model for AdminTutorial.
+type AdminTutorial struct {
+	Builtin bool `json:"builtin"`
+
+	// Document A tutorial in the built-in YAML format (spec §29.3), as JSON. CEL in
+	// `requires` and a step's `when` is checked on save.
+	Document TutorialDocument `json:"document"`
+	Id       string           `json:"id"`
+
+	// Revision A custom tutorial's save count, to send back with a change.
+	Revision  *int       `json:"revision,omitempty"`
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+}
+
+// AdminTutorialSummary defines model for AdminTutorialSummary.
+type AdminTutorialSummary struct {
+	Audience    []string `json:"audience"`
+	Builtin     bool     `json:"builtin"`
+	DurationMin int      `json:"duration_min"`
+	Id          string   `json:"id"`
+	Title       string   `json:"title"`
+
+	// UpdatedAt When a custom tutorial was last published.
+	UpdatedAt *time.Time `json:"updated_at,omitempty"`
+	Version   int        `json:"version"`
+}
+
 // AdminUser defines model for AdminUser.
 type AdminUser struct {
 	Accounts []Identity `json:"accounts"`
@@ -9969,6 +9996,47 @@ type Tutorial struct {
 // TutorialAudience defines model for Tutorial.Audience.
 type TutorialAudience string
 
+// TutorialDocument A tutorial in the built-in YAML format (spec §29.3), as JSON. CEL in
+// `requires` and a step's `when` is checked on save.
+type TutorialDocument struct {
+	Audience      []string               `json:"audience"`
+	DurationMin   int                    `json:"duration_min"`
+	Id            string                 `json:"id"`
+	PassMark      *int                   `json:"pass_mark,omitempty"`
+	Practice      *bool                  `json:"practice,omitempty"`
+	Prerequisites *[]string              `json:"prerequisites,omitempty"`
+	Requires      *string                `json:"requires,omitempty"`
+	Steps         []TutorialDocumentStep `json:"steps"`
+	Summary       *string                `json:"summary,omitempty"`
+	Title         string                 `json:"title"`
+
+	// Version The major version; raising it makes required training due again.
+	Version int `json:"version"`
+}
+
+// TutorialDocumentStep defines model for TutorialDocumentStep.
+type TutorialDocumentStep struct {
+	Body *string `json:"body,omitempty"`
+
+	// CompleteWhen `event` names one of the events; other keys are values the event must carry.
+	CompleteWhen *map[string]string `json:"complete_when,omitempty"`
+	Quiz         *struct {
+		// Answer The index of the right option.
+		Answer   int      `json:"answer"`
+		Options  []string `json:"options"`
+		Question string   `json:"question"`
+	} `json:"quiz,omitempty"`
+	Route *string `json:"route,omitempty"`
+
+	// Target The data-tour id of the element to point at.
+	Target *string `json:"target,omitempty"`
+	Title  string  `json:"title"`
+	When   *string `json:"when,omitempty"`
+
+	// Where The target named in words; needed with a target.
+	Where *string `json:"where,omitempty"`
+}
+
 // TutorialProgress defines model for TutorialProgress.
 type TutorialProgress struct {
 	// Answers Quiz answers by step index.
@@ -12379,6 +12447,71 @@ type SetTemplateStatusParams struct {
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
 
+// CreateTutorialJSONBody defines body for CreateTutorial for application/json ContentType.
+type CreateTutorialJSONBody struct {
+	// Document A tutorial in the built-in YAML format (spec §29.3), as JSON. CEL in
+	// `requires` and a step's `when` is checked on save.
+	Document TutorialDocument `json:"document"`
+}
+
+// CreateTutorialParams defines parameters for CreateTutorial.
+type CreateTutorialParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// DeleteTutorialParams defines parameters for DeleteTutorial.
+type DeleteTutorialParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeTutorialJSONBody defines body for ChangeTutorial for application/json ContentType.
+type ChangeTutorialJSONBody struct {
+	// Document A tutorial in the built-in YAML format (spec §29.3), as JSON. CEL in
+	// `requires` and a step's `when` is checked on save.
+	Document TutorialDocument `json:"document"`
+
+	// Revision The tutorial's revision when it was read.
+	Revision int `json:"revision"`
+}
+
+// ChangeTutorialParams defines parameters for ChangeTutorial.
+type ChangeTutorialParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
 	Q      *string                `form:"q,omitempty" json:"q,omitempty"`
@@ -13108,6 +13241,12 @@ type ChangeStatusIncidentJSONRequestBody = StatusIncidentChange
 
 // SetTemplateStatusJSONRequestBody defines body for SetTemplateStatus for application/json ContentType.
 type SetTemplateStatusJSONRequestBody SetTemplateStatusJSONBody
+
+// CreateTutorialJSONRequestBody defines body for CreateTutorial for application/json ContentType.
+type CreateTutorialJSONRequestBody CreateTutorialJSONBody
+
+// ChangeTutorialJSONRequestBody defines body for ChangeTutorial for application/json ContentType.
+type ChangeTutorialJSONRequestBody ChangeTutorialJSONBody
 
 // MergeUserJSONRequestBody defines body for MergeUser for application/json ContentType.
 type MergeUserJSONRequestBody = MergeUser
@@ -13945,6 +14084,21 @@ type ServerInterface interface {
 	// SetTemplateStatus Mark a template version current, deprecated or blocked.
 	// (PUT /api/admin/templates/{template}/versions/{version}/status)
 	SetTemplateStatus(w http.ResponseWriter, r *http.Request, template string, version string, params SetTemplateStatusParams)
+	// ListAdminTutorials The tutorial library, built-in and custom.
+	// (GET /api/admin/tutorials)
+	ListAdminTutorials(w http.ResponseWriter, r *http.Request)
+	// CreateTutorial Publish a new custom tutorial.
+	// (POST /api/admin/tutorials)
+	CreateTutorial(w http.ResponseWriter, r *http.Request, params CreateTutorialParams)
+	// DeleteTutorial Delete a custom tutorial.
+	// (DELETE /api/admin/tutorials/{tutorial})
+	DeleteTutorial(w http.ResponseWriter, r *http.Request, tutorial string, params DeleteTutorialParams)
+	// GetAdminTutorial One tutorial as its author edits it, quiz answers included.
+	// (GET /api/admin/tutorials/{tutorial})
+	GetAdminTutorial(w http.ResponseWriter, r *http.Request, tutorial string)
+	// ChangeTutorial Publish a new version of a custom tutorial.
+	// (PUT /api/admin/tutorials/{tutorial})
+	ChangeTutorial(w http.ResponseWriter, r *http.Request, tutorial string, params ChangeTutorialParams)
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -23336,6 +23490,244 @@ func (siw *ServerInterfaceWrapper) SetTemplateStatus(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListAdminTutorials operation middleware
+func (siw *ServerInterfaceWrapper) ListAdminTutorials(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAdminTutorials(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateTutorial operation middleware
+func (siw *ServerInterfaceWrapper) CreateTutorial(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateTutorialParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateTutorial(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteTutorial operation middleware
+func (siw *ServerInterfaceWrapper) DeleteTutorial(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tutorial" -------------
+	var tutorial string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tutorial", r.PathValue("tutorial"), &tutorial, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tutorial", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteTutorialParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteTutorial(w, r, tutorial, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdminTutorial operation middleware
+func (siw *ServerInterfaceWrapper) GetAdminTutorial(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tutorial" -------------
+	var tutorial string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tutorial", r.PathValue("tutorial"), &tutorial, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tutorial", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdminTutorial(w, r, tutorial)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeTutorial operation middleware
+func (siw *ServerInterfaceWrapper) ChangeTutorial(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "tutorial" -------------
+	var tutorial string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "tutorial", r.PathValue("tutorial"), &tutorial, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tutorial", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeTutorialParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeTutorial(w, r, tutorial, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListUsers operation middleware
 func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
 
@@ -27720,6 +28112,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/orphans", wrapper.ListIglooOrphans)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/live", wrapper.GetOwnLiveSocket)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/learning/report", wrapper.GetLearningReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/tutorials", wrapper.ListAdminTutorials)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/tutorials", wrapper.CreateTutorial)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/tutorials/{tutorial}", wrapper.DeleteTutorial)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/tutorials/{tutorial}", wrapper.GetAdminTutorial)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/tutorials/{tutorial}", wrapper.ChangeTutorial)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/live", wrapper.GetLiveSocket)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/logs/platform", wrapper.ListPlatformLogs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/logs/egress", wrapper.ListEgressLogs)
@@ -46486,6 +46883,413 @@ func (response SetTemplateStatus422JSONResponse) VisitSetTemplateStatusResponse(
 	return err
 }
 
+type ListAdminTutorialsRequestObject struct {
+}
+
+type ListAdminTutorialsResponseObject interface {
+	VisitListAdminTutorialsResponse(w http.ResponseWriter) error
+}
+
+type ListAdminTutorials200JSONResponse struct {
+	Audiences []string `json:"audiences"`
+
+	// Events The events a step can complete on.
+	Events    []string               `json:"events"`
+	Tutorials []AdminTutorialSummary `json:"tutorials"`
+}
+
+func (response ListAdminTutorials200JSONResponse) VisitListAdminTutorialsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminTutorials401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListAdminTutorials401JSONResponse) VisitListAdminTutorialsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAdminTutorials403JSONResponse Error
+
+func (response ListAdminTutorials403JSONResponse) VisitListAdminTutorialsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTutorialRequestObject struct {
+	Params CreateTutorialParams
+	Body   *CreateTutorialJSONRequestBody
+}
+
+type CreateTutorialResponseObject interface {
+	VisitCreateTutorialResponse(w http.ResponseWriter) error
+}
+
+type CreateTutorial201JSONResponse AdminTutorial
+
+func (response CreateTutorial201JSONResponse) VisitCreateTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTutorial202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateTutorial202JSONResponse) VisitCreateTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTutorial401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateTutorial401JSONResponse) VisitCreateTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTutorial403JSONResponse Error
+
+func (response CreateTutorial403JSONResponse) VisitCreateTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTutorial409JSONResponse Error
+
+func (response CreateTutorial409JSONResponse) VisitCreateTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateTutorial422JSONResponse Error
+
+func (response CreateTutorial422JSONResponse) VisitCreateTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTutorialRequestObject struct {
+	Tutorial string `json:"tutorial"`
+	Params   DeleteTutorialParams
+}
+
+type DeleteTutorialResponseObject interface {
+	VisitDeleteTutorialResponse(w http.ResponseWriter) error
+}
+
+type DeleteTutorial202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteTutorial202JSONResponse) VisitDeleteTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTutorial204Response struct {
+}
+
+func (response DeleteTutorial204Response) VisitDeleteTutorialResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteTutorial401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteTutorial401JSONResponse) VisitDeleteTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTutorial403JSONResponse Error
+
+func (response DeleteTutorial403JSONResponse) VisitDeleteTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTutorial404JSONResponse Error
+
+func (response DeleteTutorial404JSONResponse) VisitDeleteTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteTutorial409JSONResponse Error
+
+func (response DeleteTutorial409JSONResponse) VisitDeleteTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminTutorialRequestObject struct {
+	Tutorial string `json:"tutorial"`
+}
+
+type GetAdminTutorialResponseObject interface {
+	VisitGetAdminTutorialResponse(w http.ResponseWriter) error
+}
+
+type GetAdminTutorial200JSONResponse AdminTutorial
+
+func (response GetAdminTutorial200JSONResponse) VisitGetAdminTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminTutorial401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdminTutorial401JSONResponse) VisitGetAdminTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminTutorial403JSONResponse Error
+
+func (response GetAdminTutorial403JSONResponse) VisitGetAdminTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdminTutorial404JSONResponse Error
+
+func (response GetAdminTutorial404JSONResponse) VisitGetAdminTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTutorialRequestObject struct {
+	Tutorial string `json:"tutorial"`
+	Params   ChangeTutorialParams
+	Body     *ChangeTutorialJSONRequestBody
+}
+
+type ChangeTutorialResponseObject interface {
+	VisitChangeTutorialResponse(w http.ResponseWriter) error
+}
+
+type ChangeTutorial200JSONResponse AdminTutorial
+
+func (response ChangeTutorial200JSONResponse) VisitChangeTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTutorial202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeTutorial202JSONResponse) VisitChangeTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTutorial401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeTutorial401JSONResponse) VisitChangeTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTutorial403JSONResponse Error
+
+func (response ChangeTutorial403JSONResponse) VisitChangeTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTutorial404JSONResponse Error
+
+func (response ChangeTutorial404JSONResponse) VisitChangeTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTutorial409JSONResponse Error
+
+func (response ChangeTutorial409JSONResponse) VisitChangeTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeTutorial422JSONResponse Error
+
+func (response ChangeTutorial422JSONResponse) VisitChangeTutorialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListUsersRequestObject struct {
 	Params ListUsersParams
 }
@@ -56671,6 +57475,21 @@ type StrictServerInterface interface {
 	// SetTemplateStatus Mark a template version current, deprecated or blocked.
 	// (PUT /api/admin/templates/{template}/versions/{version}/status)
 	SetTemplateStatus(ctx context.Context, request SetTemplateStatusRequestObject) (SetTemplateStatusResponseObject, error)
+	// ListAdminTutorials The tutorial library, built-in and custom.
+	// (GET /api/admin/tutorials)
+	ListAdminTutorials(ctx context.Context, request ListAdminTutorialsRequestObject) (ListAdminTutorialsResponseObject, error)
+	// CreateTutorial Publish a new custom tutorial.
+	// (POST /api/admin/tutorials)
+	CreateTutorial(ctx context.Context, request CreateTutorialRequestObject) (CreateTutorialResponseObject, error)
+	// DeleteTutorial Delete a custom tutorial.
+	// (DELETE /api/admin/tutorials/{tutorial})
+	DeleteTutorial(ctx context.Context, request DeleteTutorialRequestObject) (DeleteTutorialResponseObject, error)
+	// GetAdminTutorial One tutorial as its author edits it, quiz answers included.
+	// (GET /api/admin/tutorials/{tutorial})
+	GetAdminTutorial(ctx context.Context, request GetAdminTutorialRequestObject) (GetAdminTutorialResponseObject, error)
+	// ChangeTutorial Publish a new version of a custom tutorial.
+	// (PUT /api/admin/tutorials/{tutorial})
+	ChangeTutorial(ctx context.Context, request ChangeTutorialRequestObject) (ChangeTutorialResponseObject, error)
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -63821,6 +64640,150 @@ func (sh *strictHandler) SetTemplateStatus(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetTemplateStatusResponseObject); ok {
 		if err := validResponse.VisitSetTemplateStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAdminTutorials operation middleware
+func (sh *strictHandler) ListAdminTutorials(w http.ResponseWriter, r *http.Request) {
+	var request ListAdminTutorialsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAdminTutorials(ctx, request.(ListAdminTutorialsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAdminTutorials")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAdminTutorialsResponseObject); ok {
+		if err := validResponse.VisitListAdminTutorialsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateTutorial operation middleware
+func (sh *strictHandler) CreateTutorial(w http.ResponseWriter, r *http.Request, params CreateTutorialParams) {
+	var request CreateTutorialRequestObject
+
+	request.Params = params
+
+	var body CreateTutorialJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateTutorial(ctx, request.(CreateTutorialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateTutorial")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateTutorialResponseObject); ok {
+		if err := validResponse.VisitCreateTutorialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteTutorial operation middleware
+func (sh *strictHandler) DeleteTutorial(w http.ResponseWriter, r *http.Request, tutorial string, params DeleteTutorialParams) {
+	var request DeleteTutorialRequestObject
+
+	request.Tutorial = tutorial
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteTutorial(ctx, request.(DeleteTutorialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteTutorial")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteTutorialResponseObject); ok {
+		if err := validResponse.VisitDeleteTutorialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdminTutorial operation middleware
+func (sh *strictHandler) GetAdminTutorial(w http.ResponseWriter, r *http.Request, tutorial string) {
+	var request GetAdminTutorialRequestObject
+
+	request.Tutorial = tutorial
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAdminTutorial(ctx, request.(GetAdminTutorialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdminTutorial")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdminTutorialResponseObject); ok {
+		if err := validResponse.VisitGetAdminTutorialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeTutorial operation middleware
+func (sh *strictHandler) ChangeTutorial(w http.ResponseWriter, r *http.Request, tutorial string, params ChangeTutorialParams) {
+	var request ChangeTutorialRequestObject
+
+	request.Tutorial = tutorial
+	request.Params = params
+
+	var body ChangeTutorialJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeTutorial(ctx, request.(ChangeTutorialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeTutorial")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeTutorialResponseObject); ok {
+		if err := validResponse.VisitChangeTutorialResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

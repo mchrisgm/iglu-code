@@ -14,7 +14,6 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
-	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 )
 
@@ -410,7 +409,7 @@ func (s *Server) gateTutorials(ctx context.Context, userID string, ids []string)
 	if len(ids) == 0 {
 		return out, nil
 	}
-	cat, err := learning.Builtins()
+	cat, err := s.learning.Catalogue(ctx)
 	if err != nil {
 		return nil, err
 	}

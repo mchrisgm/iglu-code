@@ -136,7 +136,7 @@ func (s *Server) trainingInItems(ctx context.Context, items []AccessReviewItem) 
 	if len(users) == 0 {
 		return nil
 	}
-	cat, err := learning.Builtins()
+	cat, err := s.learning.Catalogue(ctx)
 	if err != nil {
 		return err
 	}

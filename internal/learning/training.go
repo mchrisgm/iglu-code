@@ -68,7 +68,7 @@ type Fields interface {
 // their own learning.recert_days, for the data checks.
 func (p *Progress) PassedNow(fields Fields) func(ctx context.Context, userID string) ([]string, error) {
 	return func(ctx context.Context, userID string) ([]string, error) {
-		cat, err := Builtins()
+		cat, err := p.Catalogue(ctx)
 		if err != nil {
 			return nil, err
 		}

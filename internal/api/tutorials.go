@@ -148,7 +148,7 @@ func (s *Server) SaveTutorialProgress(ctx context.Context, req SaveTutorialProgr
 // tutorialsFor gathers what deciding a person's tutorials needs: the
 // catalogue, their facts and their progress by tutorial.
 func (s *Server) tutorialsFor(ctx context.Context, session identity.Session) (learning.Catalogue, learning.Facts, map[string]store.TutorialProgress, error) {
-	cat, err := learning.Builtins()
+	cat, err := s.learning.Catalogue(ctx)
 	if err != nil {
 		return nil, learning.Facts{}, nil, err
 	}

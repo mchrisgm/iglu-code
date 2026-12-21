@@ -140,7 +140,7 @@ func (s *Server) onboardingOf(ctx context.Context, session identity.Session) (On
 		}
 		out.Steps = append(out.Steps, step)
 	}
-	cat, err := learning.Builtins()
+	cat, err := s.learning.Catalogue(ctx)
 	if err != nil {
 		return Onboarding{}, err
 	}
@@ -202,7 +202,7 @@ func (s *Server) firstDayInto(ctx context.Context, session identity.Session, fac
 	if err != nil {
 		return err
 	}
-	cat, err := learning.Builtins()
+	cat, err := s.learning.Catalogue(ctx)
 	if err != nil {
 		return err
 	}
@@ -217,7 +217,7 @@ func (s *Server) firstDayInto(ctx context.Context, session identity.Session, fac
 // trainingInto adds where the person is with the training their policies
 // require (spec §29.3).
 func (s *Server) trainingInto(ctx context.Context, userID string, facts learning.Facts, out *Onboarding) error {
-	cat, err := learning.Builtins()
+	cat, err := s.learning.Catalogue(ctx)
 	if err != nil {
 		return err
 	}

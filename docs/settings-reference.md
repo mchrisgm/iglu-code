@@ -108,6 +108,22 @@ Practice pool cores. How many CPU cores all running practice igloos may use toge
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `learning.publish_needs_approval`
+
+Tutorials need a second approver. Whether publishing a custom tutorial waits for a second approver. Recommended when a tutorial gates data access.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Learning |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `learning.practice_before_start`
 
 Practice before access starts. Whether people invited with a later start date may use practice igloos for tutorials before their access starts.

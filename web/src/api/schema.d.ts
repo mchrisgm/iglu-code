@@ -2429,6 +2429,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/tutorials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tutorial library, built-in and custom.
+         * @description Admin → Learning (spec §29.3 authoring): every tutorial, built-in or
+         *     written in Iglu, with the events a step can wait for. Needs
+         *     `learning.manage`.
+         */
+        get: operations["listAdminTutorials"];
+        put?: never;
+        /**
+         * Publish a new custom tutorial.
+         * @description Needs `learning.manage` and a recent sign-in. With
+         *     `learning.publish_needs_approval` on, the tutorial waits for a second
+         *     approver (202). 422 `invalid` says what is wrong; 409 `id_taken` when
+         *     a built-in or another tutorial has the id.
+         */
+        post: operations["createTutorial"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/tutorials/{tutorial}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One tutorial as its author edits it, quiz answers included.
+         * @description Needs `learning.manage`. Built-in tutorials are read here to be duplicated.
+         */
+        get: operations["getAdminTutorial"];
+        /**
+         * Publish a new version of a custom tutorial.
+         * @description Needs `learning.manage` and a recent sign-in; four-eyes as for
+         *     create. Raise `document.version` for a change that should make
+         *     required training due again. 409 `builtin` for a built-in (duplicate
+         *     it instead), `stale` when someone saved it since `revision`.
+         */
+        put: operations["changeTutorial"];
+        post?: never;
+        /**
+         * Delete a custom tutorial.
+         * @description Needs `learning.manage` and a recent sign-in. 409 `builtin` for a
+         *     built-in; `in_use` while a policy requires it or another tutorial
+         *     lists it as a prerequisite. People's progress in it is kept.
+         */
+        delete: operations["deleteTutorial"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/live": {
         parameters: {
             query?: never;
@@ -8044,6 +8106,66 @@ export interface components {
             /** @description Of those */
             passed: number;
             overdue: number;
+        };
+        AdminTutorialSummary: {
+            id: string;
+            title: string;
+            version: number;
+            audience: string[];
+            duration_min: number;
+            builtin: boolean;
+            /**
+             * Format: date-time
+             * @description When a custom tutorial was last published.
+             */
+            updated_at?: string;
+        };
+        AdminTutorial: {
+            id: string;
+            document: components["schemas"]["TutorialDocument"];
+            builtin: boolean;
+            /** @description A custom tutorial's save count, to send back with a change. */
+            revision?: number;
+            /** Format: date-time */
+            updated_at?: string;
+        };
+        /**
+         * @description A tutorial in the built-in YAML format (spec §29.3), as JSON. CEL in
+         *     `requires` and a step's `when` is checked on save.
+         */
+        TutorialDocument: {
+            id: string;
+            /** @description The major version; raising it makes required training due again. */
+            version: number;
+            title: string;
+            summary?: string;
+            audience: string[];
+            duration_min: number;
+            prerequisites?: string[];
+            practice?: boolean;
+            requires?: string;
+            pass_mark?: number;
+            steps: components["schemas"]["TutorialDocumentStep"][];
+        };
+        TutorialDocumentStep: {
+            title: string;
+            body?: string;
+            /** @description The data-tour id of the element to point at. */
+            target?: string;
+            /** @description The target named in words; needed with a target. */
+            where?: string;
+            route?: string;
+            when?: string;
+            /** @description `event` names one of the events; other keys are values the event must carry. */
+            complete_when?: {
+                [key: string]: string;
+            };
+            quiz?: {
+                question: string;
+                options: string[];
+                /** @description The index of the right option. */
+                answer: number;
+            };
         };
         LearningReportRow: {
             /** Format: uuid */
@@ -15299,6 +15421,198 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listAdminTutorials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tutorials by id. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tutorials: components["schemas"]["AdminTutorialSummary"][];
+                        /** @description The events a step can complete on. */
+                        events: string[];
+                        audiences: string[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createTutorial: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    document: components["schemas"]["TutorialDocument"];
+                };
+            };
+        };
+        responses: {
+            /** @description The tutorial. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTutorial"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getAdminTutorial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tutorial: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tutorial. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTutorial"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeTutorial: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                tutorial: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    document: components["schemas"]["TutorialDocument"];
+                    /** @description The tutorial's revision when it was read. */
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The tutorial after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTutorial"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteTutorial: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                tutorial: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getLiveSocket: {

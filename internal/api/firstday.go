@@ -59,7 +59,7 @@ func (s *Server) firstDayOut(ctx context.Context, day pending.FirstDay, userID s
 // firstDayPath orders a person's first-day tutorials around their groups'
 // pinned ones, leaving out what they have passed (none, for an invitation).
 func (s *Server) firstDayPath(ctx context.Context, facts learning.Facts, audiences []string, pinned []pending.Step, userID string) ([]learning.PathStep, error) {
-	cat, err := learning.Builtins()
+	cat, err := s.learning.Catalogue(ctx)
 	if err != nil {
 		return nil, err
 	}

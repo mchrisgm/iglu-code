@@ -32,7 +32,7 @@ type Reminders struct {
 // thousands of people at an hourly pass, select only members of groups
 // with required training if it shows in profiles.
 func (r *Reminders) Once(ctx context.Context) error {
-	cat, err := Builtins()
+	cat, err := r.Progress.Catalogue(ctx)
 	if err != nil {
 		return err
 	}

@@ -290,6 +290,14 @@ type ConfigSigningKey struct {
 	RetiredAt        pgtype.Timestamptz
 }
 
+type CustomTutorial struct {
+	ID        string
+	Document  []byte
+	Revision  int32
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
 type DataAccessGrant struct {
 	ID         pgtype.UUID
 	UserID     pgtype.UUID

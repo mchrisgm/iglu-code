@@ -302,6 +302,11 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"CreateAIProvider":         "settings.manage",
 	"ChangeAIProvider":         "settings.manage",
 	"GetLearningReport":        "learning.report",
+	"ListAdminTutorials":       "learning.manage",
+	"GetAdminTutorial":         "learning.manage",
+	"CreateTutorial":           "learning.manage",
+	"ChangeTutorial":           "learning.manage",
+	"DeleteTutorial":           "learning.manage",
 }
 
 // reachLists are the lists that show each caller what their role reaches,

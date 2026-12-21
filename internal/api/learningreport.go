@@ -48,7 +48,7 @@ func (s *Server) GetLearningReport(ctx context.Context, request GetLearningRepor
 	if err != nil {
 		return nil, err
 	}
-	cat, err := learning.Builtins()
+	cat, err := s.learning.Catalogue(ctx)
 	if err != nil {
 		return nil, err
 	}

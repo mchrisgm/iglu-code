@@ -199,9 +199,14 @@ var governedOperations = map[string]governedOp{
 	"ChangeCodeQualityProfile": {kind: "code_quality_profile", target: 4, view: own},
 	"CreateAIProvider":         {kind: "ai_provider"},
 	"ChangeAIProvider":         {kind: "ai_provider", target: 4, view: own},
-	"CreatePackageProfile":     {kind: "package_profile"},
-	"ChangePackageProfile":     {kind: "package_profile", target: 4, view: own},
-	"DeletePackageProfile":     {kind: "package_profile", target: 4, view: own},
+	// Publishing a tutorial waits for a second approver only with
+	// learning.publish_needs_approval (spec §29.3); it is versioned either way.
+	"CreateTutorial":       {kind: "tutorial", when: tutorialNeedsApproval, always: true},
+	"ChangeTutorial":       {kind: "tutorial", target: 4, view: own, when: tutorialNeedsApproval, always: true},
+	"DeleteTutorial":       {kind: "tutorial", target: 4, view: own, when: tutorialNeedsApproval, always: true},
+	"CreatePackageProfile": {kind: "package_profile"},
+	"ChangePackageProfile": {kind: "package_profile", target: 4, view: own},
+	"DeletePackageProfile": {kind: "package_profile", target: 4, view: own},
 }
 
 // ungoverned names the admin operations that change something without a
@@ -354,6 +359,12 @@ func importNeedsApproval(ctx context.Context, s *Server, target string, body []b
 		}
 	}
 	return membershipNeedsApproval(ctx, s, target, body)
+}
+
+func tutorialNeedsApproval(_ context.Context, s *Server, _ string, _ []byte) (bool, error) {
+	var on bool
+	err := s.settings.Decode("learning.publish_needs_approval", &on)
+	return on, err
 }
 
 func membershipNeedsApproval(_ context.Context, s *Server, _ string, _ []byte) (bool, error) {
@@ -513,7 +524,8 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	if direct {
 		mode = changes.Off
 	}
-	if g.always && (mode == changes.Off || mode == changes.Bootstrap) {
+	// always is for a request in scope: one its when lets through goes direct.
+	if g.always && !direct && (mode == changes.Off || mode == changes.Bootstrap) {
 		mode = changes.FourEyes
 	}
 	session, _ := currentSession(ctx) // admitted, so there is one

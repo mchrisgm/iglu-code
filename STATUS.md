@@ -660,6 +660,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 29f2 | Required training: due dates, retakes after a new version or `learning.recert_days`, hourly overdue and retake notices (person and group owners), Dashboard and Learn cards, data `require_tutorials` gates read real passes with "Complete … to unlock" and Start, audit of required passes and gate unlocks (D-259, mig 00122). Gap: gates on firm hosting, team templates, collaboration ([#319](https://github.com/mchrisgm/iglu-code/issues/319)) | §29.3 | done |
 | 29f3 | Contextual "New to this?" nudges on the setup dialog, Data and Hosting tabs, Access requests and admin catalogues, dismissible per feature, Profile switch, `learning.nudges` policy; What's new "Show me" for notes that name a tutorial (D-260, mig 00123) | §29.3 | done |
 | 29f4 | Admin → Learning completion report by group and tutorial (passed, in progress, overdue, average score; nested groups and Everyone counted), CSV, `learning.report` scoped and group owners; required training beside each person in access reviews (D-261) | §29.3, §13.3 | done |
+| 29g1 | Custom tutorials: Admin API to list, read (answers included), publish, change and delete, built-ins duplicated not edited, prerequisites and CEL checked, versions with roll back (§13.2), four-eyes when `learning.publish_needs_approval`, deletion refused while a policy requires it, audit (D-262, mig 00124) | §29.3 | done |
 | 30 | The installable PWA | §29.4 | |
 | 31 | P1 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | |
 

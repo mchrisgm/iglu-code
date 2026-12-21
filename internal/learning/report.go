@@ -86,7 +86,7 @@ func (p *Progress) StandingsOf(ctx context.Context, fields Fields, cat Catalogue
 // the tutorials someone in the group has started or is required to take,
 // by group name then tutorial id.
 func (p *Progress) Report(ctx context.Context, fields Fields, reach Reach, now time.Time) ([]ReportRow, error) {
-	cat, err := Builtins()
+	cat, err := p.Catalogue(ctx)
 	if err != nil {
 		return nil, err
 	}

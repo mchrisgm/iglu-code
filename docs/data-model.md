@@ -998,6 +998,13 @@ percent (quizzes can be retried); `passed_version` and `passed_at` are from the 
 and are never cleared by a later failed attempt. Starting another version starts the
 answers afresh.
 
+### `custom_tutorials`
+
+Tutorials written in Iglu (migration `00124`, spec §29.3, D-262), beside the built-in
+library in `tutorials/`. `document` is the tutorial in the built-in YAML format, as JSON,
+quiz answers included; `revision` counts saves so an editor working from an old copy is
+refused. Each publish is also an object version (`object_versions`, kind `tutorial`).
+
 ### `onboarding_progress`
 
 Each person's first-run onboarding (migration `00121`, spec §29.1, D-256), one row a
