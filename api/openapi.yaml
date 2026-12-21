@@ -3175,6 +3175,33 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /api/admin/igloos/{id}/live:
+    get:
+      operationId: getIglooLiveDetail
+      summary: The live console drawer's data attachments and hosted sites.
+      description: |
+        Spec §19.5. Needs `ops.live.view` for the owner's part of the
+        organisation. Each attached data source carries the connections
+        the broker counted this hour; each live site its address, requests
+        and errors this hour. The last 20 requests the edge saw (paths
+        only, never query strings) come with `ops.logs.read`, as for the
+        Edge log source.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The igloo's data and sites.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LiveIglooDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/igloos/{id}/workspace-logs:
     post:
       operationId: streamWorkspaceLogs
@@ -14131,7 +14158,7 @@ components:
       type: object
       additionalProperties: false
       description: One row of the console's igloos table. Usage is null while the container is not running.
-      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, quarantined, legalHold]
+      required: [id, name, status, kind, owner, ownerId, groups, template, version, node, ip, uptime, idle, cpu, memory, memoryMax, netIn, netOut, disk, apps, gpus, dataSources, sites, sessions, quarantined, legalHold, updateAvailable, templateBlocked, setupFailed]
       properties:
         id:
           type: string
@@ -14204,10 +14231,145 @@ components:
           format: double
           nullable: true
           description: Share of the disk in use, 0 to 1.
+        apps:
+          type: array
+          description: The workspace apps it runs (spec §12.15).
+          items:
+            type: string
+        gpus:
+          type: integer
+          description: How many GPUs it has.
+        dataSources:
+          type: array
+          description: The data sources attached to it (spec §8); PROD ones show red.
+          items:
+            type: object
+            required: [slug, name, prod]
+            properties:
+              slug:
+                type: string
+              name:
+                type: string
+              prod:
+                type: boolean
+        sites:
+          type: array
+          description: The sites it hosts that have not ended (spec §24).
+          items:
+            $ref: "#/components/schemas/LiveSite"
+        sessions:
+          type: array
+          description: |
+            The people using it now. Only browser sessions exist until the SSH
+            gateway, CLI tunnels, desktops and collaboration are built.
+          items:
+            $ref: "#/components/schemas/LiveSession"
         quarantined:
           type: boolean
         legalHold:
           type: boolean
+        updateAvailable:
+          type: boolean
+          description: A newer current version of its template exists (spec §12.7).
+        templateBlocked:
+          type: boolean
+          description: Its template version is blocked (spec §12.8).
+        setupFailed:
+          type: boolean
+          description: Its latest repository clone failed.
+    LiveIglooDetail:
+      type: object
+      required: [data, sites]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveIglooData"
+        sites:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveIglooSite"
+    LiveIglooData:
+      type: object
+      required: [slug, name, prod, mode, connections]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        prod:
+          type: boolean
+        mode:
+          type: string
+          description: read or write.
+        connections:
+          type: integer
+          format: int64
+          description: Connections counted this hour.
+    LiveIglooSite:
+      type: object
+      required: [id, name, exposure, state, address, requests, errors]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        exposure:
+          type: string
+          enum: [private, iglu_users, firm]
+        state:
+          type: string
+        address:
+          type: string
+        requests:
+          type: integer
+          format: int64
+          description: Requests this hour.
+        errors:
+          type: integer
+          format: int64
+          description: Answers of 500 or more this hour.
+        recent:
+          type: array
+          description: The last 20 requests, newest first; only with ops.logs.read.
+          items:
+            $ref: "#/components/schemas/SiteRequest"
+    LiveSite:
+      type: object
+      description: A site's chip in the live console (spec §19.5).
+      required: [id, name, exposure, state, address]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        exposure:
+          type: string
+          enum: [private, iglu_users, firm]
+        state:
+          type: string
+        address:
+          type: string
+    LiveSession:
+      type: object
+      description: Someone using an igloo now.
+      required: [kind, userId, user, app, since]
+      properties:
+        kind:
+          type: string
+          enum: [browser]
+        userId:
+          type: string
+          format: uuid
+        user:
+          type: string
+        app:
+          type: string
+        since:
+          type: string
+          format: date-time
     GraphPoint:
       type: object
       additionalProperties: false

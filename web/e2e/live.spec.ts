@@ -21,6 +21,7 @@ test('the live console connects and shows the hosts and the platform', async ({ 
 const running = (id: string, name: string, cpu: number, over: Record<string, unknown> = {}) => ({
   id, name, status: 'running', kind: 'lxc', owner: 'Maya Moore', ownerId: '6a1f0c52-0000-4000-8000-000000000001', groups: [], template: 'base', version: '2026.12.1',
   node: 'pve-mock', ip: '10.77.0.12', uptime: 5400, idle: 120, cpu, memory: 1.5 * 2 ** 30, memoryMax: 4 * 2 ** 30, netIn: 42_000, netOut: 8_100, disk: 0.31,
+  apps: ['vscode'], gpus: 0, dataSources: [], sites: [], sessions: [], updateAvailable: false, templateBlocked: false, setupFailed: false,
   quarantined: false, legalHold: false, ...over,
 })
 
@@ -33,13 +34,22 @@ const playBack = async (page: Page) => {
   await page.route('**/api/admin/live/snapshot', async (route) => {
     const real = await (await route.fetch()).json()
     real.igloos = [
-      running('3e0c1a52-0000-4000-8000-000000000001', 'pricing-model', 0.92, { groups: [rates, quants] }),
-      running('3e0c1a52-0000-4000-8000-000000000002', 'churn-notebook', 0.18, { owner: 'Sam Singh', ownerId: '6a1f0c52-0000-4000-8000-000000000002', idle: 3 * 3600, groups: [quants] }),
+      running('3e0c1a52-0000-4000-8000-000000000001', 'pricing-model', 0.92, {
+        groups: [rates, quants],
+        apps: ['vscode', 'jupyter'],
+        gpus: 1,
+        updateAvailable: true,
+        dataSources: [{ slug: 'trades', name: 'Trades', prod: true }],
+        sites: [{ id: '5c1d0e20-0000-4000-8000-000000000001', name: 'riskapp', exposure: 'firm', state: 'live', address: 'https://riskapp.apps.firm.internal/' }],
+        sessions: [{ kind: 'browser', userId: '6a1f0c52-0000-4000-8000-000000000001', user: 'Maya Moore', app: 'jupyter', since: '2026-12-20T09:12:00Z' }],
+      }),
+      running('3e0c1a52-0000-4000-8000-000000000002', 'churn-notebook', 0.18, { owner: 'Sam Singh', ownerId: '6a1f0c52-0000-4000-8000-000000000002', idle: 3 * 3600, groups: [quants], setupFailed: true }),
       running('3e0c1a52-0000-4000-8000-000000000003', 'old-report', 0, { status: 'saved', cpu: null, memory: null, netIn: null, netOut: null, disk: null, uptime: 0, legalHold: true }),
     ]
     real.history = Object.fromEntries(real.igloos.map((ig: { id: string; cpu: number | null }) => [ig.id, { cpu: Array.from({ length: 60 }, (_, i) => Math.abs(Math.sin(i / 6)) * (ig.cpu ?? 0)), memory: Array(60).fill(2 ** 30) }]))
     await route.fulfill({ json: real })
   })
+  await page.route(/\/api\/admin\/igloos\/[^/]+\/live$/, (route) => route.fulfill({ json: { data: [], sites: [] } }))
 }
 
 test('without WebSocket or event stream the console polls, and its table sorts and filters', async ({ page }, testInfo) => {
@@ -55,6 +65,16 @@ test('without WebSocket or event stream the console polls, and its table sorts a
   await expect(hot).toContainText('1.5 GB of 4 GB')
   await expect(hot.getByRole('img', { name: 'CPU over the last ten minutes' })).toBeVisible()
   await expect(rows.filter({ hasText: 'old-report' })).toContainText('Legal hold')
+  // Apps, GPUs, sessions, data (PROD marked in words too), site chips and flags (spec §19.5).
+  await expect(hot).toContainText('vscode, jupyter')
+  await expect(hot).toContainText('Update available')
+  await expect(hot).toContainText('Maya Moore in jupyter')
+  await expect(hot).toContainText('Trades PROD')
+  await expect(hot.getByRole('link', { name: 'Open riskapp: Live, Everyone at the firm in a new tab' })).toHaveAttribute('href', 'https://riskapp.apps.firm.internal/')
+  await expect(rows.filter({ hasText: 'churn-notebook' })).toContainText('Setup failed')
+  await page.getByRole('checkbox', { name: 'Has a firm-wide site' }).check()
+  await expect(rows).toHaveCount(2)
+  await page.getByRole('checkbox', { name: 'Has a firm-wide site' }).uncheck()
 
   // Sorting is announced on the column header; missing values go last.
   const cpu = page.getByRole('columnheader', { name: /CPU/ })
@@ -151,6 +171,14 @@ test('the detail drawer shows an igloo and acts on it', async ({ page }, testInf
   await page.route(`**/api/igloos/${id}/disk-usage`, (route) =>
     route.fulfill({ json: { checked: true, path: '/home/dev/work', folders: [{ name: 'data', bytes: 3e9 }, { name: 'notebooks', bytes: 4e8 }], restBytes: 1e8, complete: true, measuredAt: minutes[29] } }),
   )
+  await page.route(`**/api/admin/igloos/${id}/live`, (route) =>
+    route.fulfill({
+      json: {
+        data: [{ slug: 'trades', name: 'Trades', prod: true, mode: 'read', connections: 14 }],
+        sites: [{ id: '5c1d0e20-0000-4000-8000-000000000001', name: 'riskapp', exposure: 'firm', state: 'live', address: 'https://riskapp.apps.firm.internal/', requests: 230, errors: 3 }],
+      },
+    }),
+  )
   await page.route(`**/api/admin/igloos/${id}/message`, (route) => {
     sent.push(route.request().postData() ?? '')
     return route.fulfill({ json: { delivered: true } })
@@ -169,6 +197,13 @@ test('the detail drawer shows an igloo and acts on it', async ({ page }, testInf
   await expect(drawer.getByRole('list', { name: 'Largest folders' })).toContainText('data')
   await expect(drawer.getByRole('list', { name: 'Events, newest first' }).getByRole('listitem').last()).toContainText('Created')
   await expect(drawer.getByRole('button', { name: 'Start' })).toHaveCount(0)
+  await expect(drawer.getByRole('list', { name: 'Open sessions' })).toContainText('Maya Moore in jupyter')
+  await expect(drawer.getByRole('list', { name: 'Attached data sources' })).toContainText('Read only · 14 connections this hour')
+  await expect(drawer.getByRole('list', { name: 'Hosted sites' })).toContainText('Live · Everyone at the firm · 230 requests, 3 errors this hour')
+  // Jane holds none of hosting.inspect, hosting.revoke_any, igloos.legal_hold or ops.logs.read.
+  await expect(drawer.getByRole('button', { name: 'Revoke' })).toHaveCount(0)
+  await expect(drawer.getByRole('button', { name: 'Legal hold' })).toHaveCount(0)
+  await expect(drawer.getByText(/Last requests/)).toHaveCount(0)
   // Jane is helpdesk, without ops.logs.read_workspace.
   await expect(drawer.getByRole('region', { name: 'Logs inside the igloo' })).toHaveCount(0)
   await expect(drawer.getByRole('list', { name: 'Busiest processes over the last second' })).toHaveCount(0)
@@ -191,6 +226,69 @@ test('the detail drawer shows an igloo and acts on it', async ({ page }, testInf
 
   await drawer.getByRole('button', { name: 'Close' }).click()
   await expect(drawer).toBeHidden()
+})
+
+test('an admin sees the access log, puts a legal hold on and revokes a site from the drawer', async ({ page }, testInfo) => {
+  await playBack(page)
+  const id = '3e0c1a52-0000-4000-8000-000000000001'
+  const site = '5c1d0e20-0000-4000-8000-000000000001'
+  const sent: string[] = []
+  await page.route(`**/api/admin/igloos/${id}/live`, (route) =>
+    route.fulfill({
+      json: {
+        data: [],
+        sites: [
+          {
+            id: site, name: 'riskapp', exposure: 'firm', state: 'live', address: 'https://riskapp.apps.firm.internal/', requests: 2, errors: 0,
+            recent: [{ at: '2026-12-20T10:01:00Z', method: 'GET', path: '/report', status: 200, ms: 12, viewer: 'Sam Singh' }],
+          },
+        ],
+      },
+    }),
+  )
+  await page.route(`**/api/igloos/${id}/timeline*`, (route) => route.fulfill({ json: { events: [{ at: '2026-12-20T09:00:00Z', kind: 'created' }] } }))
+  await page.route(`**/api/igloos/${id}/disk-usage`, (route) =>
+    route.fulfill({ json: { checked: true, path: '/home/dev/work', folders: [{ name: 'data', bytes: 3e9 }], restBytes: 1e8, complete: true, measuredAt: '2026-12-20T10:00:00Z' } }),
+  )
+  await page.route(`**/api/admin/igloos/${id}/processes`, (route) =>
+    route.fulfill({ json: { processes: [{ pid: 412, user: 'dev', cpu: 0.62, memory: 9e8, command: 'streamlit run app.py' }], ports: [{ port: 8501, address: '0.0.0.0', pid: 412, process: 'streamlit' }] } }),
+  )
+  await page.route(`**/api/admin/igloos/${id}/legal-hold`, (route) => {
+    sent.push(`${route.request().method()} ${route.request().postData()}`)
+    return route.fulfill({ status: 204 })
+  })
+  await page.route(`**/api/admin/sites/${site}/revoke`, (route) => {
+    sent.push(`revoke ${route.request().postData()}`)
+    return route.fulfill({ status: 204 })
+  })
+  await signInAs(page, 'Microsoft', 'Carol Clark')
+  await page.goto('/admin/live')
+  const row = page.getByRole('table', { name: 'Igloos' }).getByRole('row').filter({ has: page.getByRole('link', { name: 'pricing-model' }) })
+  await row.getByRole('button', { name: 'Details and actions for pricing-model' }).click()
+  const drawer = page.getByRole('dialog', { name: 'pricing-model' })
+
+  await drawer.getByText('Last requests (1)').click()
+  await expect(drawer.getByRole('list', { name: 'Last requests to riskapp, newest first' })).toContainText('GET /report 200 · 12 ms · Sam Singh')
+  await drawer.getByRole('heading', { name: 'Data sources' }).scrollIntoViewIfNeeded()
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/live-drawer-sites-${testInfo.project.name}.png` })
+
+  await drawer.getByRole('group', { name: 'Actions' }).getByRole('button', { name: 'Legal hold' }).click()
+  const hold = drawer.getByRole('form', { name: 'Put pricing-model on legal hold?' })
+  await hold.getByRole('textbox', { name: 'Reason' }).fill('Litigation LIT-42')
+  await hold.getByRole('button', { name: 'Put on legal hold' }).click()
+  await expect(drawer.getByRole('status')).toContainText('pricing-model is on legal hold')
+
+  await drawer.getByRole('button', { name: 'Revoke' }).click()
+  const revoke = page.getByRole('dialog', { name: 'Revoke riskapp' })
+  await revoke.getByRole('textbox', { name: 'Reason' }).fill('Shares client data firm-wide')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await revoke.getByRole('button', { name: 'Revoke the site' }).click()
+  await expect(revoke).toBeHidden()
+  expect(sent).toEqual(['PUT {"reason":"Litigation LIT-42"}', 'revoke {"reason":"Shares client data firm-wide"}'])
 })
 
 test('logs inside an igloo need a reason, and a security investigation can skip the owner notice', async ({ page }, testInfo) => {

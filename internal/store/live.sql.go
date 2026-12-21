@@ -11,6 +11,104 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const liveIglooData = `-- name: LiveIglooData :many
+SELECT d.slug, d.name, (d.environment = 'prod')::bool AS prod, a.mode,
+       coalesce((SELECT sum(u.connections) FROM data_usage u
+                 WHERE u.igloo_id = a.igloo_id AND u.source_id = a.source_id AND u.hour >= $1), 0)::bigint AS connections
+FROM data_attachments a JOIN data_sources d ON d.id = a.source_id
+WHERE a.igloo_id = $2
+ORDER BY d.name
+`
+
+type LiveIglooDataParams struct {
+	Since   pgtype.Timestamptz
+	IglooID pgtype.UUID
+}
+
+type LiveIglooDataRow struct {
+	Slug        string
+	Name        string
+	Prod        bool
+	Mode        string
+	Connections int64
+}
+
+func (q *Queries) LiveIglooData(ctx context.Context, arg LiveIglooDataParams) ([]LiveIglooDataRow, error) {
+	rows, err := q.db.Query(ctx, liveIglooData, arg.Since, arg.IglooID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveIglooDataRow
+	for rows.Next() {
+		var i LiveIglooDataRow
+		if err := rows.Scan(
+			&i.Slug,
+			&i.Name,
+			&i.Prod,
+			&i.Mode,
+			&i.Connections,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const liveIglooSites = `-- name: LiveIglooSites :many
+SELECT s.id, s.name, s.exposure, s.state,
+       coalesce(sum(h.requests), 0)::bigint AS requests, coalesce(sum(h.errors), 0)::bigint AS errors
+FROM sites s LEFT JOIN site_request_hours h ON h.site_id = s.id AND h.hour >= $1
+WHERE s.igloo_id = $2 AND s.ended_at IS NULL
+GROUP BY s.id
+ORDER BY s.name
+`
+
+type LiveIglooSitesParams struct {
+	Since   pgtype.Timestamptz
+	IglooID pgtype.UUID
+}
+
+type LiveIglooSitesRow struct {
+	ID       pgtype.UUID
+	Name     string
+	Exposure string
+	State    string
+	Requests int64
+	Errors   int64
+}
+
+func (q *Queries) LiveIglooSites(ctx context.Context, arg LiveIglooSitesParams) ([]LiveIglooSitesRow, error) {
+	rows, err := q.db.Query(ctx, liveIglooSites, arg.Since, arg.IglooID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LiveIglooSitesRow
+	for rows.Next() {
+		var i LiveIglooSitesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Exposure,
+			&i.State,
+			&i.Requests,
+			&i.Errors,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const liveIgloos = `-- name: LiveIgloos :many
 SELECT i.id, i.name, i.status, i.workspace_kind, i.template_id, i.template_version, i.node,
        coalesce(host(i.ip), '')::text AS ip, coalesce(i.vmid, 0)::int AS vmid,
@@ -28,7 +126,20 @@ SELECT i.id, i.name, i.status, i.workspace_kind, i.template_id, i.template_versi
                  FROM member_groups_of(i.owner_id) AS mg(id)
                  JOIN groups g ON g.id = mg.id AND NOT g.is_builtin
                  LEFT JOIN group_members m ON m.group_id = g.id AND m.user_id = i.owner_id),
-                '{}')::text[] AS group_names
+                '{}')::text[] AS group_names,
+       -- The columns that came with later rows (26g): apps, GPUs, data
+       -- sources (PROD shown red), live sites, and the template and setup flags.
+       i.apps_json, coalesce((i.gpu_json->>'count')::int, 0)::int AS gpus,
+       coalesce((SELECT json_agg(json_build_object('slug', d.slug, 'name', d.name, 'prod', d.environment = 'prod') ORDER BY d.name)
+                 FROM data_attachments a JOIN data_sources d ON d.id = a.source_id WHERE a.igloo_id = i.id), '[]')::jsonb AS data_sources,
+       coalesce((SELECT json_agg(json_build_object('id', s.id, 'name', s.name, 'exposure', s.exposure, 'state', s.state) ORDER BY s.name)
+                 FROM sites s WHERE s.igloo_id = i.id AND s.ended_at IS NULL), '[]')::jsonb AS sites,
+       EXISTS (SELECT 1 FROM templates mine JOIN templates n ON n.id = mine.id AND n.status = 'current' AND n.built_at > mine.built_at
+               WHERE mine.id = i.template_id AND mine.version = i.template_version)::bool AS update_available,
+       EXISTS (SELECT 1 FROM templates t WHERE t.id = i.template_id AND t.version = i.template_version AND t.status = 'blocked')::bool AS template_blocked,
+       -- Setup failed: the igloo's latest clone ended in failure.
+       coalesce((SELECT e.kind = 'clone.failed' FROM igloo_events e WHERE e.igloo_id = i.id AND e.kind IN ('clone.done', 'clone.failed')
+                 ORDER BY e.ts DESC, e.id DESC LIMIT 1), false)::bool AS setup_failed
 FROM igloos i
 JOIN users u ON u.id = i.owner_id
 ORDER BY i.name, i.id
@@ -51,6 +162,13 @@ type LiveIgloosRow struct {
 	OwnerName       string
 	GroupIds        []pgtype.UUID
 	GroupNames      []string
+	AppsJson        []byte
+	Gpus            int32
+	DataSources     []byte
+	Sites           []byte
+	UpdateAvailable bool
+	TemplateBlocked bool
+	SetupFailed     bool
 }
 
 // Every igloo with what the live console shows of it (spec §19.5), read on
@@ -81,6 +199,13 @@ func (q *Queries) LiveIgloos(ctx context.Context) ([]LiveIgloosRow, error) {
 			&i.OwnerName,
 			&i.GroupIds,
 			&i.GroupNames,
+			&i.AppsJson,
+			&i.Gpus,
+			&i.DataSources,
+			&i.Sites,
+			&i.UpdateAvailable,
+			&i.TemplateBlocked,
+			&i.SetupFailed,
 		); err != nil {
 			return nil, err
 		}

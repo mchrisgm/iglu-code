@@ -446,3 +446,61 @@
   list-style: none;
   font-size: var(--text-sm);
 }
+
+/* Data sources and hosted sites in a row: one line, cut at the cell's end. */
+.live__chips {
+  display: flex;
+  gap: var(--space-1);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.live__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+a.live__chip:hover {
+  border-color: var(--color-border-control);
+}
+
+.live__chip--prod {
+  border-color: var(--color-border-danger);
+  color: var(--color-danger-text);
+}
+
+.live__site-dot {
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: var(--color-border-control);
+}
+
+.live__site-dot--running {
+  background: var(--color-running-mark);
+}
+
+.live__site-dot--danger {
+  background: var(--color-danger-solid);
+}
+
+.live__site-dot--info {
+  background: var(--color-accent-solid);
+}
+
+.live__access ol {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}

@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useOutletContext } from 'react-router'
 import type { Me } from '../api/client'
-import { Button, Card, Checkbox, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { Button, Card, Checkbox, Dialog, EmptyState, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { exposureNames, stateOf } from './hostingView'
 import { bytesText, percentText } from './iglooPageView'
 import { statusTone, type IglooStatus } from './iglooView'
 import './live.css'
@@ -14,6 +15,7 @@ import {
   eventText,
   filterIgloos,
   fixedColumns,
+  flags,
   groups,
   kindText,
   liveStatus,
@@ -23,6 +25,7 @@ import {
   owners,
   parseViews,
   primaryGroup,
+  sessionText,
   sortIgloos,
   sparkline,
   toCSV,
@@ -211,6 +214,7 @@ function IglooFilters({ snap, filters, onChange }: { snap: Snapshot; filters: Fi
       </Select>
       <Checkbox label="CPU over 80%" checked={filters.hot} onChange={(e) => set('hot', e.target.checked)} />
       <Checkbox label="Idle over 2 hours" checked={filters.idle} onChange={(e) => set('idle', e.target.checked)} />
+      <Checkbox label="Has a firm-wide site" checked={filters.firm} onChange={(e) => set('firm', e.target.checked)} />
     </div>
   )
 }
@@ -392,8 +396,11 @@ function IglooRow(props: { igloo: LiveIgloo; history?: Snapshot['history'][strin
     name: (
       <span className="live__name">
         <Link to={`/igloos/${ig.id}`}>{ig.name}</Link>
-        {ig.quarantined && <StatusBadge tone="danger">Quarantined</StatusBadge>}
-        {ig.legalHold && <StatusBadge tone="neutral">Legal hold</StatusBadge>}
+        {flags(ig).map((f) => (
+          <StatusBadge key={f.label} tone={f.tone}>
+            {f.label}
+          </StatusBadge>
+        ))}
       </span>
     ),
     owner: (
@@ -403,6 +410,7 @@ function IglooRow(props: { igloo: LiveIgloo; history?: Snapshot['history'][strin
       </span>
     ),
     kind: kindText(ig.kind) || '–',
+    apps: ig.apps.join(', ') || '–',
     template: ig.template ? `${ig.template} ${ig.version}` : '–',
     node: (
       <>
@@ -427,6 +435,21 @@ function IglooRow(props: { igloo: LiveIgloo; history?: Snapshot['history'][strin
     netIn: netText(ig.netIn),
     netOut: netText(ig.netOut),
     disk: diskText(ig),
+    gpus: ig.gpus || '–',
+    sessions: sessionText(ig) || '–',
+    data: ig.dataSources.length ? (
+      <span className="live__chips">
+        {ig.dataSources.map((d) => (
+          <span key={d.slug} className={`live__chip${d.prod ? ' live__chip--prod' : ''}`}>
+            {d.name}
+            {d.prod && <strong> PROD</strong>}
+          </span>
+        ))}
+      </span>
+    ) : (
+      '–'
+    ),
+    sites: ig.sites.length ? <SiteChips sites={ig.sites} /> : '–',
   }
   return (
     <div role="row" aria-rowindex={index + 2} className="live__row" style={{ ...grid, position: 'absolute', insetBlockStart: index * rowHeight, blockSize: rowHeight }}>
@@ -441,6 +464,36 @@ function IglooRow(props: { igloo: LiveIgloo; history?: Snapshot['history'][strin
         </Button>
       </div>
     </div>
+  )
+}
+
+const exposureIcon = { private: 'lock', iglu_users: 'people', firm: 'globe' } as const
+
+/** A row's hosted sites as chips: exposure icon, status dot and name; each opens the site with the admin's own rights (spec §19.5). */
+function SiteChips({ sites }: { sites: LiveIgloo['sites'] }) {
+  return (
+    <span className="live__chips">
+      {sites.map((s) => {
+        const state = stateOf(s.state)
+        const label = `${s.name}: ${state.label}, ${exposureNames[s.exposure]}`
+        const inner = (
+          <>
+            <Icon name={exposureIcon[s.exposure]} />
+            <span className={`live__site-dot live__site-dot--${state.tone}`} aria-hidden="true" />
+            {s.name}
+          </>
+        )
+        return s.address ? (
+          <a key={s.id} className="live__chip" href={s.address} target="_blank" rel="noopener noreferrer" aria-label={`Open ${label} in a new tab`} title={label}>
+            {inner}
+          </a>
+        ) : (
+          <span key={s.id} className="live__chip" title={label} aria-label={label}>
+            {inner}
+          </span>
+        )
+      })}
+    </span>
   )
 }
 

@@ -249,16 +249,22 @@ func TestAnOpenWebSocketClosesWhenTheSessionEnds(t *testing.T) {
 	}
 	_ = res.Body.Close()
 
-	// Still signed in: the connection stays.
+	// Still signed in: the connection stays, and the live console sees it.
 	_ = conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
 	if _, err := rd.ReadByte(); !errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Fatalf("while signed in the connection ended: %v", err)
 	}
-	// Signed out: it is closed within a re-check.
+	if open := f.OpenSessions(); len(open) != 1 || open[0].IglooID != id || open[0].App != "vscode" {
+		t.Errorf("open sessions = %+v, want one vscode session on %s", open, id)
+	}
+	// Signed out: it is closed within a re-check, and no longer listed.
 	f.sessions.end(ada.Key)
 	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	if _, err := rd.ReadByte(); !errors.Is(err, io.EOF) {
 		t.Errorf("after sign-out: %v, want the connection closed", err)
+	}
+	if open := f.OpenSessions(); len(open) != 0 {
+		t.Errorf("after close, open sessions = %+v", open)
 	}
 }
 

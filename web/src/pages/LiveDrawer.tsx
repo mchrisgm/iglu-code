@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, sendJSON } from '../api/client'
 import { Button, Checkbox, Dialog, StatusBadge, TextField } from '../components'
+import { DrawerDataAndSites, DrawerSessions } from './LiveDrawerParts'
 import { DrawerCharts, DrawerProcesses } from './DrawerStats'
 import { Disk, Events } from './IglooPage'
 import { statusTone, type IglooStatus } from './iglooView'
@@ -10,9 +11,9 @@ import { StepUp } from './StepUp'
 import { WorkspaceLogs } from './WorkspaceLogs'
 import './igloo-page.css'
 
-type Action = 'start' | 'stop' | 'finish' | 'message' | 'quarantine'
+type Action = 'start' | 'stop' | 'finish' | 'message' | 'quarantine' | 'hold'
 
-const confirmText: Record<Exclude<Action, 'message' | 'quarantine'>, { label: string; text: (ig: LiveIgloo) => string; verb: string }> = {
+const confirmText: Record<Exclude<Action, 'message' | 'quarantine' | 'hold'>, { label: string; text: (ig: LiveIgloo) => string; verb: string }> = {
   start: { label: 'Start', verb: 'Starting', text: (ig) => `${ig.name} starts with the size its settings ask for. ${ig.owner} can open it as soon as it is running.` },
   stop: { label: 'Stop', verb: 'Stopping', text: (ig) => `Running programs in ${ig.name} stop. Its disk is kept, so ${ig.owner}’s files are safe, and they can start it again.` },
   finish: {
@@ -36,6 +37,7 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
   const running = ig.status === 'running'
   const startable = ig.status === 'stopped' || ig.status === 'saved'
   const quarantinable = (permissions.includes('igloos.quarantine') || permissions.includes('igloos.control')) && !ig.quarantined && ig.status !== 'deleting'
+  const holdable = permissions.includes('igloos.legal_hold')
 
   const fail = (fallback: string) => (error: unknown) => {
     setBusy(false)
@@ -44,7 +46,7 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
     if (code === 'step_up_required') setAskSignIn(true)
     else setFailed(detail || fallback)
   }
-  const act = (what: Exclude<Action, 'message' | 'quarantine'>) => {
+  const act = (what: Exclude<Action, 'message' | 'quarantine' | 'hold'>) => {
     setBusy(true)
     setFailed(undefined)
     // An admin cannot push someone else's work, so saving keeps it rather than refusing.
@@ -79,6 +81,24 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
     }, fail(`Unable to quarantine ${ig.name}. Check your connection and try again.`))
   }
 
+  // Legal hold (spec §19.5 row actions): put on with a reason, or taken off.
+  const hold = (on: boolean) => {
+    setBusy(true)
+    setFailed(undefined)
+    sendJSON(on ? 'PUT' : 'DELETE', `/api/admin/igloos/${ig.id}/legal-hold`, on ? { reason: text.trim() } : undefined).then(() => {
+      setBusy(false)
+      setDoing(undefined)
+      setText('')
+      setNotice(on ? `${ig.name} is on legal hold. It can’t be deleted and its save points are kept.` : `${ig.name} is no longer on legal hold.`)
+    }, (e: unknown) => {
+      // Removing a hold always waits for a second admin; the client has already opened that request.
+      if (e instanceof ApiError && e.code === 'change_proposed') {
+        setBusy(false)
+        setNotice('Sent for approval. The hold comes off when a second admin approves it.')
+      } else fail(`Unable to change the legal hold on ${ig.name}. Check your connection and try again.`)(e)
+    })
+  }
+
   if (askSignIn) return <StepUp open onClose={() => setAskSignIn(false)} />
   return (
     <Dialog open onClose={onClose} title={ig.name} size="large">
@@ -97,6 +117,16 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
           {running && <Button onClick={() => setDoing('finish')}>Save and stop</Button>}
           {running && <Button onClick={() => setDoing('stop')}>Stop</Button>}
           <Button onClick={() => setDoing('message')}>Message the owner</Button>
+          {holdable && !ig.legalHold && (
+            <Button onClick={() => setDoing('hold')} data-tour="live-legal-hold">
+              Legal hold
+            </Button>
+          )}
+          {holdable && ig.legalHold && !ig.quarantined && (
+            <Button loading={busy && doing === undefined} onClick={() => hold(false)} data-tour="live-legal-hold">
+              Remove legal hold
+            </Button>
+          )}
           {quarantinable && (
             <Button variant="danger" onClick={() => setDoing('quarantine')} data-tour="live-quarantine">
               Quarantine
@@ -134,7 +164,29 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
             </div>
           </form>
         )}
-        {doing && doing !== 'message' && doing !== 'quarantine' && (
+        {doing === 'hold' && (
+          <form
+            className="live-drawer__confirm"
+            aria-labelledby="live-hold"
+            onSubmit={(e) => {
+              e.preventDefault()
+              hold(true)
+            }}
+          >
+            <h3 id="live-hold">Put {ig.name} on legal hold?</h3>
+            <p>Nobody can delete it and its save points are not pruned until the hold is removed. {ig.owner} can still use it. This is recorded in the audit log.</p>
+            <TextField label="Reason" value={text} maxLength={500} required onChange={(e) => setText(e.target.value)} autoComplete="off" />
+            <div className="page__actions">
+              <Button type="button" onClick={() => setDoing(undefined)}>
+                Cancel
+              </Button>
+              <Button variant="primary" type="submit" loading={busy} disabled={!text.trim()}>
+                Put on legal hold
+              </Button>
+            </div>
+          </form>
+        )}
+        {doing && doing !== 'message' && doing !== 'quarantine' && doing !== 'hold' && (
           <section className="live-drawer__confirm" aria-labelledby="live-confirm">
             <h3 id="live-confirm">
               {confirmText[doing].label} {ig.name}?
@@ -182,6 +234,10 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
           </p>
         )}
         <DrawerCharts id={ig.id} running={running} />
+        <div className="igloo-page__columns">
+          <DrawerSessions igloo={ig} />
+        </div>
+        <DrawerDataAndSites igloo={ig} permissions={permissions} />
         <div className="igloo-page__columns">
           <Disk id={ig.id} running={running} />
           <Events id={ig.id} />
