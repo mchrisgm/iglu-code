@@ -266,6 +266,13 @@ func (s *Server) GetProject(ctx context.Context, request GetProjectRequestObject
 		return nil, err
 	}
 	out, err := s.projectDetail(ctx, p, session, acc, manager)
+	if err == nil && s.barriers != nil && !acc.Owner {
+		var c *barriers.Crossing
+		if c, err = s.barriers.Between(ctx, session.UserID, p.OwnerID); c != nil {
+			row := crossingRow(*c)
+			out.Crossing = &row
+		}
+	}
 	return GetProject200JSONResponse(out), err
 }
 

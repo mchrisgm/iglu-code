@@ -9315,10 +9315,13 @@ type ProjectDetail struct {
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 
 	// CanManage The person may link repositories, archive and (with can_share) set collaborators.
-	CanManage   bool      `json:"can_manage"`
-	CanShare    bool      `json:"can_share"`
-	CreatedAt   time.Time `json:"created_at"`
-	Description string    `json:"description"`
+	CanManage bool      `json:"can_manage"`
+	CanShare  bool      `json:"can_share"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Crossing A time-boxed crossing of an information barrier between two people (spec §5.9).
+	Crossing    *BarrierCrossing `json:"crossing,omitempty"`
+	Description string           `json:"description"`
 
 	// Group A group or a person, by id and name.
 	Group      *NamedRef          `json:"group,omitempty"`
@@ -58414,10 +58417,13 @@ type SetProjectMembers200JSONResponse struct {
 	ArchivedAt *time.Time `json:"archived_at,omitempty"`
 
 	// CanManage The person may link repositories, archive and (with can_share) set collaborators.
-	CanManage   bool      `json:"can_manage"`
-	CanShare    bool      `json:"can_share"`
-	CreatedAt   time.Time `json:"created_at"`
-	Description string    `json:"description"`
+	CanManage bool      `json:"can_manage"`
+	CanShare  bool      `json:"can_share"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Crossing A time-boxed crossing of an information barrier between two people (spec §5.9).
+	Crossing    *BarrierCrossing `json:"crossing,omitempty"`
+	Description string           `json:"description"`
 
 	// Group A group or a person, by id and name.
 	Group      *NamedRef          `json:"group,omitempty"`

@@ -30,8 +30,9 @@ approve, reject and revoke, a CSV download of the register, and the attempts bar
 stopped in the last 30 days. Each barrier's page shows its mode, owner, the people on
 each side (and anyone on both), its crossings and its stopped attempts, with a History
 tab for its versions and roll back. People ask for a crossing from **Profile →
-Information barriers**. An igloo reached through a crossing carries a "Wall crossing
-until …" badge on its page.
+Information barriers**. An igloo or project reached through a crossing carries a
+"Wall crossing until …" badge on its page. A crossing names a person, not one site,
+project or data source.
 
 In mock mode Iglu seeds the barrier "Research and Trading" owned by quinn, with an
 approved two-week crossing between bob and pete.

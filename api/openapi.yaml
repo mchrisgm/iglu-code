@@ -16654,6 +16654,9 @@ components:
         - type: object
           required: [repos, igloos, sites, members, activity, can_manage, can_share]
           properties:
+            crossing:
+              $ref: "#/components/schemas/BarrierCrossing"
+              description: The wall crossing that lets the caller see someone else's project (spec §5.9).
             setup:
               $ref: "#/components/schemas/ProjectSetup"
             repos:

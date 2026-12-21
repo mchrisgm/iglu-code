@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, TextField } from '../components'
+import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, TextField, StatusBadge } from '../components'
 import { NewIgloo } from './NewIgloo'
 import { PersonPicker } from './PersonPicker'
 import { activityText, newProjectBody, setupSummary, stepText, type Project, type ProjectChoices, type ProjectDetail, type ProjectDraft, type RepoRef } from './projectView'
@@ -125,6 +125,11 @@ function ProjectView({ project: p, onChanged, onReload }: { project: ProjectDeta
       {back}
       <div className="page__section-header">
         <h1>{p.name}</h1>
+        {p.crossing && (
+          <span data-tour="project-crossing" title={`${p.crossing.barrier.name}: ${p.crossing.reason}`}>
+            <StatusBadge tone="info">{`Wall crossing until ${new Date(p.crossing.expires_at ?? '').toLocaleDateString()}`}</StatusBadge>
+          </span>
+        )}
         {!p.archived_at && (
           <Button variant="primary" icon="plus" onClick={() => setMaking(true)} data-tour="project-new-igloo">
             New igloo for this project

@@ -11,6 +11,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
@@ -269,6 +270,21 @@ func TestAWallCrossingIsAskedForApprovedAndEnds(t *testing.T) {
 	}
 	if rec := send(s, http.MethodPost, decide+"reject", `{}`, quinn); rec.Code != http.StatusConflict {
 		t.Errorf("deciding twice = %d", rec.Code)
+	}
+	// The crossing is badged on what it lets Bob see.
+	var project string
+	if err := pool.QueryRow(ctx, `INSERT INTO projects (name, slug, owner_id) VALUES ('Model', 'model', $1) RETURNING id::text`, peteID).Scan(&project); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO project_members (project_id, user_id) VALUES ($1, $2)`, project, bobID); err != nil {
+		t.Fatal(err)
+	}
+	s.projects = projects.New(pool)
+	for who, want := range map[*http.Cookie]bool{bob: true, pete: false} {
+		rec := call(s, http.MethodGet, "/api/projects/"+project, who)
+		if got := decode[ProjectDetail](t, rec); rec.Code != http.StatusOK || (got.Crossing != nil) != want {
+			t.Errorf("project badge, want %t = %d %s", want, rec.Code, rec.Body)
+		}
 	}
 	if got := decode[ListMyBarrierCrossings200JSONResponse](t, call(s, http.MethodGet, mine, pete)); len(got.Crossings) != 1 {
 		t.Errorf("Pete's crossings = %+v", got)

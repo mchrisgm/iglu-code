@@ -9781,6 +9781,8 @@ export interface components {
          */
         SetupStep: "done" | "failed" | "pending" | "skipped";
         ProjectDetail: components["schemas"]["Project"] & {
+            /** @description The wall crossing that lets the caller see someone else's project (spec §5.9). */
+            crossing?: components["schemas"]["BarrierCrossing"];
             setup?: components["schemas"]["ProjectSetup"];
             repos: {
                 provider: components["schemas"]["SourceProvider"];
