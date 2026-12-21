@@ -177,6 +177,17 @@ func Cut(cfg Config, iglooID pgtype.UUID) []proxmox.Rule {
 	}
 }
 
+// Sites are the IN rules for hosted sites (spec §24.1): Iglu's host may
+// reach each relay or static port of a site the igloo serves, and nothing else.
+func Sites(cfg Config, iglooID pgtype.UUID, ports []int) []proxmox.Rule {
+	out := make([]proxmox.Rule, 0, len(ports))
+	for _, p := range ports {
+		out = append(out, proxmox.Rule{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: cfg.Internal.String(), Dport: strconv.Itoa(p),
+			Comment: comment(iglooID, "site-"+strconv.Itoa(p)), Enable: 1})
+	}
+	return out
+}
+
 // Apply makes a container's firewall exactly the options and rules wanted:
 // it removes every rule that is not wanted, whoever added it, and adds what
 // is missing. It reports whether anything changed.

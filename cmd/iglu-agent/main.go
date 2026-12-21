@@ -90,6 +90,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 		Apps:        agent.DefaultApps(),
 		CodeQuality: agentapi.CodeQualityDir,
 		HooksSpool:  agentapi.HooksSpool,
+		Sites:       agent.DefaultSites(igluIP),
 		// The internal CA is in the template's system trust store (spec §12.3).
 		Runtimes: agent.DefaultRuntimes(*iglu, *state, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 		Files: agent.DefaultFiles(func(unit string) error {
@@ -112,6 +113,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 			}
 		}
 	}()
+	srv.Sites.Restore(ctx)
 	sock := serveSocket(srv)
 	go func() {
 		<-ctx.Done()

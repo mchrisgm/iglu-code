@@ -55,6 +55,10 @@ type Agent interface {
 	// Files and File read the dev user's home for the viewer (§15.2).
 	Files(ctx context.Context, path string) (agentapi.Listing, error)
 	File(ctx context.Context, path string) (agentapi.FileContent, error)
+	// ListeningPorts and ApplySites serve hosted sites (spec §24.1, §24.2).
+	ListeningPorts(ctx context.Context) (agentapi.Ports, error)
+	ApplySites(ctx context.Context, req agentapi.SitesRequest) (agentapi.SitesApplied, error)
+	SnapshotFolder(ctx context.Context, req agentapi.SnapshotRequest) (io.ReadCloser, error)
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the

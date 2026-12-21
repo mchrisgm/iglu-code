@@ -58,7 +58,10 @@ var mockPolicies = []struct {
 		"workspace.apps": []string{"vscode", "terminal"}, "code_quality.mode": "enforce", "hygiene.secret_scanning": "block"}},
 	{"AI-Pilot", "The AI assistant pilot.", policies.Grant, map[string]any{"ai.ai_providers": []string{"firm-gateway"}}},
 	{"Jobs-Scheduled", "Scheduled jobs.", policies.Grant, map[string]any{"jobs.jobs": "scheduled", "jobs.max_schedules": 5}},
-	{"Hosting-Firm", "Sites visible across the firm.", policies.Grant, map[string]any{"hosting.enabled": true, "hosting.max_exposure": "firm"}},
+	{"Hosting-Firm", "Sites visible across the firm.", policies.Grant, map[string]any{"hosting.enabled": true, "hosting.max_exposure": "firm",
+		"hosting.site_types": []string{"live_port", "static_live", "static_snapshot"}, "hosting.managed_processes": true, "hosting.audience": "any_user",
+		"hosting.ports": []string{"1024-65535"}, "hosting.max_sites": 5, "hosting.max_days": map[string]int{"firm": 90}, "hosting.keep_awake": "while_shared",
+		"hosting.wake_on_request": true}},
 	{"Analyst-Notebook", "Notebooks for analysts.", policies.Grant, map[string]any{
 		"igloos.max_igloos": 2, "igloos.max_running_igloos": 1, "igloos.cores": 4, "igloos.memory_mb": 8192, "igloos.disk_gb": 50,
 		"igloos.allowed_templates": []string{"base"}, "network.network_mode": "allowlist",
@@ -66,7 +69,9 @@ var mockPolicies = []struct {
 		"features.file_download": "approval", "saving.save_points_max": 3, "source.providers": []string{"azure_devops"},
 		"runtimes.allowed": map[string][]string{"python": {"3.11.*", "3.12.*"}}, "runtimes.defaults": map[string]string{"python": "3.12"},
 		"secrets.secret_names": []string{"market-*"},
-		"workspace.apps":       []string{"jupyterlab", "rstudio", "vscode"}, "workspace.default_app": "jupyterlab",
+		"hosting.enabled":      true, "hosting.max_exposure": "iglu_users", "hosting.site_types": []string{"live_port", "static_snapshot"},
+		"hosting.ports": []string{"1024-65535"}, "hosting.max_sites": 2, "hosting.max_days": map[string]int{"iglu_users": 30},
+		"workspace.apps": []string{"jupyterlab", "rstudio", "vscode"}, "workspace.default_app": "jupyterlab",
 		"code_quality.profile": "analysts", "code_quality.mode": "warn", "hygiene.secret_scanning": "warn"}},
 	{"Contractor-Basic", "A small igloo for contractors.", policies.Grant, map[string]any{
 		"igloos.max_igloos": 1, "igloos.max_running_igloos": 1, "igloos.cores": 2, "igloos.memory_mb": 4096, "igloos.disk_gb": 20,

@@ -5,6 +5,11 @@
 #       As root on the Proxmox node: runs the checks inside container VMID.
 #   scripts/verify-network.sh here IGLU_IP [HOST:PORT ...]
 #       Inside an igloo: runs the checks there.
+#   scripts/verify-network.sh edge HOST [PORT ...]
+#       From a machine outside the firm's network: checks that Iglu's
+#       listeners for hosted sites cannot be reached (spec §24.1). HOST is the
+#       public address or name to try, such as the firm's internet-facing
+#       address or <name>.<web_zone>. Without ports, 80, 443, 8443 and 8787.
 #
 # IGLU_IP is network.iglu_internal_ip. Each HOST:PORT is an internal address
 # (RFC 1918) the igloo has no grant for; give ones that answer, such as a file
@@ -19,6 +24,23 @@
 set -eu
 
 die() { echo "verify-network: $*" >&2; exit 2; }
+
+if [ "${1:-}" = edge ]; then
+	[ $# -ge 2 ] || die "usage: $0 edge HOST [PORT ...]"
+	HOST=$2
+	shift 2
+	[ $# -gt 0 ] || set -- 80 443 8443 8787
+	FAILED=0
+	for port in "$@"; do
+		if timeout 5 bash -c "exec 3<>/dev/tcp/$HOST/$port" 2>/dev/null; then
+			echo "FAIL $HOST:$port answers from outside: hosted sites must be reachable from the firm's network only"
+			FAILED=1
+		else
+			echo "ok   $HOST:$port cannot be reached from here"
+		fi
+	done
+	exit $FAILED
+fi
 [ $# -ge 2 ] || die "usage: $0 VMID|here IGLU_IP [HOST:PORT ...]"
 WHERE=$1
 IGLU=$2

@@ -23,6 +23,12 @@ Iglu has no release yet. Progress towards the first one is tracked in
   releases it to saved; removing the legal hold always needs a second admin. Agent
   tokens are now rotated on every start.
 
+- Hosted sites (§24): share an app or folder from an igloo at `https://<name>.<web zone>/`
+  on the firm network, from the igloo page's Hosting tab. Owners pick who can open it, see
+  its traffic, viewers, versions and process logs, preview a port first, and get a QR code.
+  Iglu keeps sites in step with their igloo and policies, checks their health, and ends
+  them on time. Admins see, narrow, suspend, revoke and inspect every site and reserve
+  names under Admin → Hosting.
 - Pooled team quotas: admins and group owners cap a group's running cores, memory, igloos,
   disk and GPUs, counted over the group and every group below it, through change approval.
 - Information barriers (§5.9): compliance defines barriers between two sides of

@@ -58,6 +58,8 @@ type Server struct {
 	Runtimes Runtimes
 	// Apps runs the workspace apps.
 	Apps Apps
+	// Sites serves hosted sites (spec §24).
+	Sites *Sites
 	// CodeQuality is where the firm's code-quality checks are written
 	// (agentapi.CodeQualityDir outside tests).
 	CodeQuality string
@@ -105,6 +107,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /rotate", s.rotate)
 	mux.HandleFunc("GET /files", s.files)
 	mux.HandleFunc("GET /file", s.file)
+	mux.HandleFunc("GET /ports", s.listeningPorts)
+	mux.HandleFunc("POST /sites/apply", s.applySites)
+	mux.HandleFunc("POST /sites/snapshot", s.snapshot)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.control.RLock()
 		hash := s.ControlHash

@@ -554,7 +554,13 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 17b | The dispatcher scans commits and pushes in warn or block mode, with the firm rules, and notes each detection (rule, file, line, repo; never the secret) | §12.12 | done (D-450) |
 | 17c | Detections reach Iglu's audit log through the agent; README advisory note; mock | §12.12, §30 | done (D-451) |
 | 17d | Personal secrets' values are flagged if committed (§12.10 rule): the agent writes a per-user gitleaks config on tmpfs | §12.10, §12.12 | done (D-452) |
-| 24 | LAN hosting with web names (not the CLI) | §24 | |
+| 24 | LAN hosting with web names (not the CLI) | §24 | built on `feat/p1-24-lan-hosting` (D-330–D-335) |
+| 24a | Sites, web names, cooldowns, reserved names, hosting settings and the sites API | §24.3–24.5 | built on the row branch (D-330) |
+| 24b | Edge router on Iglu's listener: Host routing, ticket handshake, re-checks, pass identity, short-name listener, inspect | §24.1, §24.4, §24.8 | built on the row branch (D-331) |
+| 24c | Agent serves sites in-process (relay, static folder, managed process units); reconciler keeps them | §24.1, §24.2 | built on the row branch (D-332) |
+| 24d | Published snapshots in Postgres, sealed per file, with versions and rollback | §24.2 | built on the row branch (D-333) |
+| 24f | Lifecycle: follows the igloo and policies, expiry and warning, health checks, keep awake, daily access summary | §24.3, §24.5, §24.6 | built on the row branch (D-334) |
+| 24e | Hosting tab, host dialog, site page (QR, traffic, viewers, versions, process logs), port preview, sites in the editor, Admin → Hosting | §24.1, §24.3, §24.6 | built on the row branch (D-335). Gaps: the mock seeds no sites, because it seeds no igloos (as 20g1); naming rules wait on row 18, data `max_site_exposure` on row 6, publish approval on row 15, project collaborators and information-barrier crossings on their rows, budgets and the always-on hard stop on the budgets row; DLP is warn-only for now; the Finish warning for kept-awake sites and live console chips (26g, 26c3) follow; the CLI (§24.7) is a separate row. All tracked in #285 |
 | 25 | Metrics and per-igloo graphs | §19.1–19.4 | done (D-300) |
 | 25a | `GET /metrics` behind `METRICS_TOKEN` or `METRICS_ALLOW_CIDRS`; igloos by status and template, agent versions, queue length, worker last run | §19.2 | done (#182) |
 | 25b | Counters and histograms of what exists: provision steps, queue wait, egress, reconcile, sign-ins, external systems. Metrics of later rows arrive with those rows (D-301) | §19.2 | done |

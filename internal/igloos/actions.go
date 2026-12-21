@@ -159,6 +159,9 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 	if err := s.applyApps(ctx, ig.ID, agent, now.SettingsJson, true, agentapi.Status{}); err != nil {
 		return err
 	}
+	if err := s.applySites(ctx, ig.ID, agent); err != nil {
+		return err
+	}
 	// Resume always fetches again, so a secret rotated in the vault takes
 	// effect without anyone acting (spec §12.10).
 	return s.applySecrets(ctx, ig.ID, now.OwnerID, agent, now.SettingsJson)

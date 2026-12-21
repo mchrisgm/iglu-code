@@ -219,6 +219,9 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err := r.svc.applyApps(ctx, t.ID, agent, settings, false, st); err != nil {
 		return err
 	}
+	if err := r.svc.applySites(ctx, t.ID, agent); err != nil {
+		return err
+	}
 	if err := r.editor(ctx, t, agent, settings, st); err != nil {
 		return err
 	}
@@ -236,11 +239,15 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 			return err
 		}
 	}
-	want, restored := network.Baseline(r.network, t.ID), "the baseline firewall was restored"
-	if t.NetworkCut {
-		want, restored = network.Cut(r.network, t.ID), "the network cut was restored"
+	// A cut igloo gets the cut firewall and no site ports (spec §15, §24.1).
+	rules, restored := network.Cut(r.network, t.ID), "the network cut was restored"
+	if !t.NetworkCut {
+		restored = "the baseline firewall was restored"
+		if rules, err = r.svc.firewall(ctx, r.network, t.ID); err != nil {
+			return err
+		}
 	}
-	changed, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), want)
+	changed, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), rules)
 	if err != nil {
 		return fmt.Errorf("firewall: %w", err)
 	}
@@ -300,6 +307,16 @@ func (r *Reconciler) rules(ctx context.Context, t store.ReconcileTargetsRow) (bo
 	idle, idleMinutes, err := idleEnd(t.SettingsJson, t.LastActiveAt.Time, t.StatusAt.Time)
 	if err != nil {
 		return false, err
+	}
+	if idleMinutes > 0 {
+		// A shared site set to keep its igloo awake skips the idle stop (spec §24.5).
+		kept, err := store.New(r.svc.pool).IglooKeptAwake(ctx, t.ID)
+		if err != nil {
+			return false, err
+		}
+		if kept {
+			idleMinutes = 0
+		}
 	}
 	blocked := t.TemplateBlockedAt.Valid
 	grace := r.svc.graceEnd(t.TemplateBlockedAt.Time)

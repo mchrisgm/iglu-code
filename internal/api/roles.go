@@ -141,6 +141,15 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ClearStatusOverride":         "status.manage",
 	"DeleteOverride":              "policies.propose",
 	"SetGroupValue":               "policies.propose",
+	"ListAdminSites":              "hosting.read_all",
+	"NarrowSite":                  "hosting.revoke_any",
+	"AdminRevokeSite":             "hosting.revoke_any",
+	"SuspendSite":                 "hosting.revoke_any",
+	"UnsuspendSite":               "hosting.revoke_any",
+	"InspectSite":                 "hosting.inspect",
+	"ListSiteNames":               "hosting.names.manage",
+	"ReserveSiteName":             "hosting.names.manage",
+	"ReleaseSiteName":             "hosting.names.manage",
 
 	// Whoever reads policies reads the changes proposed to them; everyone
 	// else with an admin screen sees and withdraws their own. Approving is

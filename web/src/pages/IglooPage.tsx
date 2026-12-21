@@ -8,6 +8,7 @@ import { sizeText, statusLabel, statusTone, underReview, type Igloo } from './ig
 import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
 import { useLoad } from './useLoad'
 import { useOwnLive } from './useOwnLive'
+import { HostingTab } from './Hosting'
 import './igloo-page.css'
 
 type Graphs = components['schemas']['IglooGraphs']
@@ -65,6 +66,8 @@ function IglooDetails({ id }: { id: string }) {
 }
 
 function IglooOverview({ igloo }: { igloo: Igloo }) {
+  const [params] = useSearchParams()
+  const tab = params.get('tab')
   const live = useOwnLive(igloo.id)
   const status = (live.igloo?.status as Igloo['status'] | undefined) ?? igloo.status
   const size = sizeText(igloo.settings)
@@ -91,12 +94,26 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
           {underReview}
         </p>
       )}
-      {status === 'running' && <Now igloo={live.igloo} off={live.off} />}
-      <Usage id={igloo.id} />
-      <div className="igloo-page__columns">
-        <Disk id={igloo.id} running={status === 'running'} />
-        <Events id={igloo.id} changes={live.changes} />
-      </div>
+      <nav className="tabs" aria-label="Views of this igloo" data-tour="igloo-tabs">
+        <Link to={`/igloos/${igloo.id}`} aria-current={tab === 'hosting' ? undefined : 'page'}>
+          Overview
+        </Link>
+        <Link to={`/igloos/${igloo.id}?tab=hosting`} aria-current={tab === 'hosting' ? 'page' : undefined} data-tour="igloo-hosting-tab">
+          Hosting
+        </Link>
+      </nav>
+      {tab === 'hosting' ? (
+        <HostingTab iglooId={igloo.id} running={status === 'running'} />
+      ) : (
+        <>
+          {status === 'running' && <Now igloo={live.igloo} off={live.off} />}
+          <Usage id={igloo.id} />
+          <div className="igloo-page__columns">
+            <Disk id={igloo.id} running={status === 'running'} />
+            <Events id={igloo.id} changes={live.changes} />
+          </div>
+        </>
+      )}
     </main>
   )
 }

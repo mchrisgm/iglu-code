@@ -58,6 +58,7 @@ func TestHaltCutsTheNetworkAndTheReconcilerKeepsItCut(t *testing.T) {
 	f.Internal = testNetwork.Internal
 	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
 	cut, _, r := f.running(t, generous)
+	f.site(t, cut, "cut-site", "live", 40000, `null`) // a cut igloo opens no site ports either
 	if did, err := f.Halt(ctx, cut.String(), NetworkCut, by); err != nil || !did {
 		t.Fatalf("network cut = %v %v", did, err)
 	}
@@ -87,8 +88,8 @@ func TestHaltCutsTheNetworkAndTheReconcilerKeepsItCut(t *testing.T) {
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := rules(); len(got) != len(network.Baseline(testNetwork, cut)) {
-		t.Errorf("once restored, the baseline is back: %+v", got)
+	if got := rules(); len(got) != len(network.Baseline(testNetwork, cut))+1 {
+		t.Errorf("once restored, the baseline and the site's port are back: %+v", got)
 	}
 }
 

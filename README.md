@@ -98,6 +98,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 | `AUDIT_ARCHIVE_DIR` | none | An absolute path to an existing folder for audit archive files. Unset, old audit events are kept forever. Back this folder up: it is the only copy of purged events. See [Audit log](docs/admin/audit.md). |
 | `IGLU_WORKSPACE_DOMAIN` | none (required, except in mock mode and with `IGLU_ALLOW_INSECURE_DEV`) | The domain igloos' workspaces are served under, such as `ws.iglu.firm.example`: each igloo opens at `https://<short id>.ws.iglu.firm.example/`. It needs a wildcard DNS record (`*.ws.iglu.firm.example`) pointing at Iglu's reverse proxy and a wildcard TLS certificate for it. Keep it off the main address's cookie scope: not a parent of `IGLU_BASE_URL`'s host. See [Workspaces](docs/admin/workspaces.md). |
 | `IGLU_ALLOW_PATH_WORKSPACES` | off | `1` serves workspaces at `/w/<short id>/` on Iglu's own address instead. Only with `IGLU_MOCK=1` or `IGLU_ALLOW_INSECURE_DEV=1`: a workspace on the main origin runs its JavaScript next to Iglu's, so it could call Iglu's API as you. Never with real users or data. |
+| `IGLU_SHORT_NAME_ADDR` | none | Where Iglu listens on plain HTTP for bare site names, such as `:80` on the internal interface. It only redirects `http://myriskapp/` to `https://myriskapp.<web zone>/`. Unset, short names are not served. See [Hosted sites](docs/admin/hosting.md#short-names). |
 | `IGLU_ALLOW_INSECURE_DEV` | off | `1` accepts a plain-HTTP `IGLU_BASE_URL`. For local development only, never with real users or data. |
 | `IGLU_MOCK` | off | `1` simulates every external system (identity provider, Proxmox, source control and the rest). For demos and tests only, never with real users or data. |
 | `IGLU_TEST_DATABASE_URL` | the compose database | Tests only. A Postgres server on which the tests may create and drop databases. |
@@ -317,6 +318,10 @@ and the check that proves an igloo cannot reach an internal address it was not g
   `network.igloo_dns`, which should answer public names and only the internal names of
   data sources, and the proxy refuses any name that resolves to an internal address.
   Nothing reads the queries themselves, so data could leave in DNS lookups.
+- **Hosted sites are for the firm's network only.** The web zone (`hosting.web_zone`)
+  must exist only in internal DNS and must never be published or forwarded by an
+  internet-facing proxy. `scripts/verify-network.sh edge <address>`, run from outside,
+  checks that no site answers. See [Hosted sites](docs/admin/hosting.md).
 - **SSH to git hosts is blocked.** Igloos clone and push over HTTPS only.
 - **An allowed domain can still carry data out.** Anything an igloo may reach, such as
   a code host or a package registry, can be used to send data the firm did not mean to
