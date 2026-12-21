@@ -85,6 +85,47 @@ type Service struct {
 	// so signing out also closes the socket within that time.
 	liveRecheck time.Duration
 	active      map[pgtype.UUID]time.Time // when each igloo's activity was last written
+	sockets     map[*watched]OpenSession  // open WebSockets, for the live console
+}
+
+// OpenSession is a browser's session in an igloo's app: one per igloo and
+// app, since its earliest open WebSocket (spec §19.5). The person is always
+// the igloo's owner, because only the owner's cookie opens a workspace.
+type OpenSession struct {
+	IglooID, App string
+	Since        time.Time
+}
+
+// OpenSessions lists the browser sessions open on this instance.
+// shortcut: one entry per igloo and app, so two tabs on the same app read as
+// one session; tell tabs apart if the console ever needs to kill one.
+func (s *Service) OpenSessions() []OpenSession {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	first := map[[2]string]OpenSession{}
+	for _, o := range s.sockets {
+		k := [2]string{o.IglooID, o.App}
+		if f, ok := first[k]; !ok || o.Since.Before(f.Since) {
+			first[k] = o
+		}
+	}
+	out := make([]OpenSession, 0, len(first))
+	for _, o := range first {
+		out = append(out, o)
+	}
+	return out
+}
+
+// opened records an open WebSocket and returns what forgets it.
+func (s *Service) opened(c *watched, o OpenSession) func() {
+	s.mu.Lock()
+	s.sockets[c] = o
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		delete(s.sockets, c)
+		s.mu.Unlock()
+	}
 }
 
 // visit is a workspace cookie checked within the last recheck interval.
@@ -137,7 +178,7 @@ func AppsOf(ig store.Igloo) []string {
 
 // New returns a Service proxying to each igloo's apps.
 func New(pool *pgxpool.Pool, sessions Sessions, cfg Config) *Service {
-	s := &Service{pool: pool, sessions: sessions, cfg: cfg, Now: time.Now, known: map[string]*visit{}, liveRecheck: recheck, active: map[pgtype.UUID]time.Time{}}
+	s := &Service{pool: pool, sessions: sessions, cfg: cfg, Now: time.Now, known: map[string]*visit{}, liveRecheck: recheck, active: map[pgtype.UUID]time.Time{}, sockets: map[*watched]OpenSession{}}
 	s.Upstream = Proxy
 	return s
 }

@@ -136,6 +136,9 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 		if ig.Sessions == nil {
 			ig.Sessions = []Session{}
 		}
+		for i := range ig.Sessions { // only the owner opens a workspace
+			ig.Sessions[i].UserID, ig.Sessions[i].User = ig.OwnerID, ig.Owner
+		}
 		for i := range ig.Sites {
 			if s.src.SiteAddress != nil {
 				ig.Sites[i].Address = s.src.SiteAddress(ig.Sites[i].Name)

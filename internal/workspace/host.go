@@ -72,7 +72,9 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w = hijackWatch{ResponseWriter: w, active: func() { s.touch(ctx, ig) }, still: func() bool {
 			_, err := s.check(ctx, key)
 			return err == nil
-		}, every: s.liveRecheck}
+		}, every: s.liveRecheck, open: func(c *watched) func() {
+			return s.opened(c, OpenSession{IglooID: ig.ID.String(), App: app, Since: s.Now()})
+		}}
 	case !polls(rest):
 		s.touch(r.Context(), ig)
 	}
