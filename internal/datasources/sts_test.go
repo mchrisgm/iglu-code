@@ -2,8 +2,11 @@ package datasources
 
 import (
 	"context"
+	"crypto/x509"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -51,7 +54,7 @@ func TestAssumeRoleAsksTheSourcesEndpointAndReadsTheCredentials(t *testing.T) {
 	defer srv.Close()
 	s := STS{Client: srv.Client()}
 	src := Source{Config: Config{Endpoint: srv.URL, RoleARN: "arn:aws:iam::1:role/research-read"}}
-	got, err := s.AssumeRole(context.Background(), src, AWSKeys{AccessKeyID: "AKIAIGLU", SecretAccessKey: "s"}, "maya@firm.example")
+	got, err := s.AssumeRole(context.Background(), src, AWSKeys{AccessKeyID: "AKIAIGLU", SecretAccessKey: "s"}, "maya@firm.example", "read_write")
 	if err != nil || got.AccessKeyID != "ASIATEMP" || got.SessionToken != "tok" || got.Expires.IsZero() {
 		t.Fatalf("AssumeRole = %+v, %v", got, err)
 	}
@@ -63,8 +66,46 @@ func TestAssumeRoleAsksTheSourcesEndpointAndReadsTheCredentials(t *testing.T) {
 	if !strings.HasPrefix(auth, "AWS4-HMAC-SHA256 Credential=AKIAIGLU/") || !strings.Contains(auth, "/us-east-1/sts/aws4_request") {
 		t.Errorf("Authorization = %q", auth)
 	}
+	if strings.Contains(form, "Policy=") {
+		t.Errorf("read_write request %q narrows the role", form)
+	}
+	// Read mode narrows the role to reading the source's bucket and prefix,
+	// whatever the role itself may do (spec §8.6).
+	src.Config.Bucket, src.Config.Prefix = "research", "curated/2026"
+	if _, err := s.AssumeRole(context.Background(), src, AWSKeys{AccessKeyID: "A", SecretAccessKey: "s"}, "maya", "read"); err != nil {
+		t.Fatal(err)
+	}
+	values, err := url.ParseQuery(form)
+	want := `{"Version":"2012-10-17","Statement":[` +
+		`{"Effect":"Allow","Action":["s3:ListBucket","s3:GetBucketLocation"],"Resource":["arn:aws:s3:::research"]},` +
+		`{"Effect":"Allow","Action":["s3:GetObject","s3:GetObjectVersion"],"Resource":["arn:aws:s3:::research/curated/2026/*"]}]}`
+	if got := values.Get("Policy"); err != nil || got != want {
+		t.Errorf("read policy = %s, %v\nwant %s", got, err, want)
+	}
 	src.Config.RoleARN = "arn:aws:iam::1:role/denied"
-	if _, err := s.AssumeRole(context.Background(), src, AWSKeys{AccessKeyID: "A", SecretAccessKey: "s"}, "maya"); err == nil || !strings.Contains(err.Error(), "AccessDenied") || strings.Contains(err.Error(), "arn:") {
+	if _, err := s.AssumeRole(context.Background(), src, AWSKeys{AccessKeyID: "A", SecretAccessKey: "s"}, "maya", "read"); err == nil || !strings.Contains(err.Error(), "AccessDenied") || strings.Contains(err.Error(), "arn:") {
 		t.Errorf("refused AssumeRole = %v; want the code only", err)
+	}
+}
+
+// The broker's STS call is held to the data networks like any other dial to a
+// source, and follows no redirect (spec §8.4).
+func TestSTSCallsStayInsideTheDataNetworks(t *testing.T) {
+	calls := 0
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+	roots := x509.NewCertPool()
+	roots.AddCert(srv.Certificate())
+	src := Source{Config: Config{Endpoint: srv.URL, RoleARN: "arn:aws:iam::1:role/r", Bucket: "b"}}
+	for network, want := range map[string]int{"10.0.0.0/8": 0, "127.0.0.0/8": 1} {
+		calls = 0
+		cat := &Catalog{Allowed: func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix(network)} }}
+		s := STS{Client: cat.Prober(roots).HTTPClient(Target{})}
+		if _, err := s.AssumeRole(context.Background(), src, AWSKeys{AccessKeyID: "A", SecretAccessKey: "s"}, "maya", "read"); err == nil || calls != want {
+			t.Errorf("allowed %s: %d calls (want %d), err %v", network, calls, want, err)
+		}
 	}
 }

@@ -367,3 +367,64 @@ func TestInvitedPeopleWhoNeverSignedInAreReviewed(t *testing.T) {
 		t.Fatalf("%d invited groups left; want only Others", n)
 	}
 }
+
+// A review that removes what nobody answers needs a week for people to
+// answer, or one person strips access at once without approval.
+func TestARemovingReviewGivesAWeekToAnswer(t *testing.T) {
+	pool := newPool(t)
+	admin := person(t, pool, "Admin")
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	for name, w := range map[string][2]time.Time{
+		"due in a second":            {day0, day0.Add(time.Second)},
+		"started long ago":           {day0.AddDate(0, 0, -30), day0.Add(time.Second)},
+		"due date already passed":    {day0.AddDate(0, 0, -30), day0.AddDate(0, 0, -20)},
+		"short window in the future": {day0.AddDate(0, 0, 30), day0.AddDate(0, 0, 36)},
+	} {
+		_, err := s.Create(t.Context(), Draft{Name: name, ReviewerRule: "managers", Cadence: "one_off",
+			StartAt: w[0], DueAt: w[1], AutoAction: "remove"}, admin)
+		if problem(err) != "invalid" {
+			t.Errorf("%s: %v; want it refused", name, err)
+		}
+	}
+	for _, d := range []Draft{
+		{Name: "a week", StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "remove"},
+		{Name: "keeps", StartAt: day0, DueAt: day0.Add(time.Hour), AutoAction: "keep"},
+	} {
+		d.ReviewerRule, d.Cadence = "managers", "one_off"
+		if _, err := s.Create(t.Context(), d, admin); err != nil {
+			t.Errorf("%s: %v", d.Name, err)
+		}
+	}
+}
+
+// A server that stops after closing a review leaves removals to apply: the
+// next pass of the sweeper makes them.
+func TestTheSweeperAppliesRemovalsACloseLeftBehind(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	olga, mia := person(t, pool, "Olga"), person(t, pool, "Mia")
+	group := row(t, pool, `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`)
+	sqlDo(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, group, mia)
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	c, err := s.Create(ctx, Draft{Name: "Desk", GroupIDs: []string{group}, ReviewerRule: "managers", Cadence: "one_off",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "remove"}, olga)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The close committed, then the server stopped before any removal.
+	sqlDo(t, pool, `UPDATE access_review_items SET decision = 'remove', decided_at = now() WHERE campaign_id = $1`, c.ID)
+	sqlDo(t, pool, `UPDATE access_review_campaigns SET status = 'closed', closed_at = now() WHERE id = $1`, c.ID)
+
+	w := Sweeper{Reviews: s, Notify: notify.New(pool), Holders: func(context.Context, string) ([]string, error) { return nil, nil }}
+	if err := w.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM group_members WHERE group_id = $1`, group); n != 0 {
+		t.Fatalf("members left = %d", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM access_review_items WHERE campaign_id = $1 AND applied_at IS NOT NULL`, c.ID); n != 1 {
+		t.Fatalf("items applied = %d", n)
+	}
+}

@@ -197,10 +197,13 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 	// In on mode a request is approved at once and DLP only warns (spec §16.1);
 	// under approval, small clean requests approve themselves (step 5).
 	auto := level == "on" || rules.SelfApproveBelowKB > 0 && total < int64(rules.SelfApproveBelowKB)<<10 && len(findings) == 0
+	needed := min(max(rules.MinApprovals, 1), 2)
 	var approvers []pgtype.UUID
 	if !auto {
 		if approvers, err = s.approvers(ctx, ask.RequesterID, rules, groups); err == nil && len(approvers) == 0 {
 			err = &Problem{Code: "no_approvers", Message: "No one can approve your downloads: your policy names approvers who are not in Iglu. Ask an admin to check the download approval settings."}
+		} else if err == nil && len(approvers) < needed {
+			err = &Problem{Code: "no_approvers", Message: fmt.Sprintf("Your download needs %d approvals, but your policy names only %d person who can give one. Ask an admin to check the download approval settings.", needed, len(approvers))}
 		}
 		if err != nil {
 			_ = os.RemoveAll(dir)
@@ -212,7 +215,7 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 		if _, err := q.InsertDownloadRequest(ctx, store.InsertDownloadRequestParams{
 			ID: pid, IglooID: pgUUID(ask.IglooID), IglooName: ask.IglooName, RequesterID: pgUUID(ask.RequesterID),
 			Justification: ask.Justification, Files: filesJSON, TotalBytes: total, Checks: checksJSON, Rules: rulesJSON, GroupIds: groups,
-			ApprovalsNeeded: int32(min(max(rules.MinApprovals, 1), 2)), //nolint:gosec // G115: 1 or 2
+			ApprovalsNeeded: int32(needed), //nolint:gosec // G115: 1 or 2
 			ExpiresAt:       pgtype.Timestamptz{Time: s.Now().Add(s.TTL), Valid: true},
 		}); err != nil {
 			return err

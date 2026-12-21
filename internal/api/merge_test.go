@@ -38,9 +38,9 @@ func TestAnAdminMergesAPersonIntoAnother(t *testing.T) {
 		t.Errorf("GitHub sign-in after the merge is user %q (%v), want Dave %s", me.ID, err, daveID)
 	}
 
-	// Signing in took the name from GitHub, so Dave is now called Hugo Hale too.
+	// Dave keeps his Microsoft name after the GitHub sign-in.
 	list := call(s, http.MethodGet, "/api/admin/users?q=hugo&status=suspended", carol).Body.String()
-	if !strings.Contains(list, `"suspended_by":"merged"`) || !strings.Contains(list, `"merged_into":"Hugo Hale"`) || !strings.Contains(list, `"can_merge":false`) {
+	if !strings.Contains(list, `"suspended_by":"merged"`) || !strings.Contains(list, `"merged_into":"Dave Diaz"`) || !strings.Contains(list, `"can_merge":false`) {
 		t.Errorf("the list does not show Hugo as merged into Dave: %s", list)
 	}
 	var n int
@@ -83,6 +83,29 @@ func TestMergeMeetsTheGroupChecks(t *testing.T) {
 		t.Fatalf("merge across a barrier = %d %s", rec.Code, rec.Body)
 	}
 	if _, err := pool.Exec(t.Context(), `DELETE FROM group_members WHERE group_id = $1`, trading); err != nil {
+		t.Fatal(err)
+	}
+
+	// Membership through a linked GitHub team or Entra group moves with the
+	// account, so it counts as much as one added by hand.
+	for provider, who := range map[string]string{"github": hugoID, "microsoft": daveID} {
+		if _, err := pool.Exec(t.Context(), `INSERT INTO external_groups (provider, subject, group_id, name)
+			SELECT provider, subject, 'team-1', 'Team' FROM identities WHERE user_id = $1 AND provider = $2`, who, provider); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(sql string) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), sql, trading); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link(`INSERT INTO group_external_links (group_id, provider, group_ref) VALUES ($1, 'github', 'team-1')`)
+	if rec := merge(); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "barrier_conflict" {
+		t.Fatalf("merge across a barrier held through a GitHub team = %d %s", rec.Code, rec.Body)
+	}
+	link(`DELETE FROM group_external_links WHERE group_id = $1`)
+	if _, err := pool.Exec(t.Context(), `DELETE FROM external_groups WHERE group_id = 'team-1'`); err != nil {
 		t.Fatal(err)
 	}
 

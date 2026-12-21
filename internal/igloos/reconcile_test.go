@@ -508,6 +508,32 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	if err != nil || len(at) != 2 || at[0].Status != "expired" || at[1].Status != "expired" {
 		t.Errorf("attachment %+v %v", at, err)
 	}
+
+	// With several Iglu instances, passes alternate between them: a detach
+	// sent by one and an attach again must still reach the agent through the
+	// other.
+	on = true
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	other := NewReconciler(f.Service, testNetwork, generous, notify.New(f.pool))
+	other.Data = r.Data
+	if err := access.Detach(ctx, id.String(), prices); err != nil {
+		t.Fatal(err)
+	}
+	if err := other.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := access.Attach(ctx, id.String(), prices, datasources.Use{Mode: "read", AuthMode: "anonymous"}); err != nil {
+		t.Fatal(err)
+	}
+	sent := len(agent.data)
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(agent.data) != sent+1 || len(agent.data[sent].Sources) != 2 {
+		t.Errorf("the attach again did not reach the agent: %d sends after %d", len(agent.data), sent)
+	}
 }
 
 // Spec §29.3: a practice igloo keeps to the practice limits whatever its

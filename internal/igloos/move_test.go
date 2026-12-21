@@ -24,10 +24,21 @@ func (d *dialled) WorkArchive(ctx context.Context) (io.ReadCloser, int64, error)
 	if d.workSize != 0 {
 		size = d.workSize
 	}
+	if d.workStream != nil {
+		return io.NopCloser(d.workStream), 0, nil
+	}
 	return tarball, size, err
 }
 
 func (d *dialled) RestoreWork(ctx context.Context, r io.Reader) (agentapi.Restored, error) {
+	if d.workStream != nil {
+		n, err := io.Copy(io.Discard, r)
+		return agentapi.Restored{Bytes: n}, err
+	}
+	if d.aroundRestore != nil {
+		d.aroundRestore(false)
+		defer d.aroundRestore(true)
+	}
 	got, err := agentapi.Fake{}.RestoreWork(ctx, r)
 	d.restored = append(d.restored, got)
 	return got, err
@@ -210,5 +221,30 @@ func TestAMovedIglooCopiesInsteadOfCloning(t *testing.T) {
 	}
 	if got := f.events(t, id, "move.failed"); len(got) != 1 || got[0]["error"] != "enrolling is configuring, so its work folder cannot be read" {
 		t.Errorf("move.failed events %v", got)
+	}
+}
+
+type zeros struct{}
+
+func (zeros) Read(b []byte) (int, error) { clear(b); return len(b), nil }
+
+// The header is counted before the second walk, so the stream may be longer.
+func TestCopyStopsAStreamLongerThanTheCapWhateverItsHeaderSaid(t *testing.T) {
+	old := tarSlack
+	tarSlack = 1 << 20
+	t.Cleanup(func() { tarSlack = old })
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Settings = settingsMap{"igloos.migrate_max_gb": 0}
+	d := &dialled{}
+	id := f.built(t, d)
+	ig, err := f.Get(ctx, id.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.workStream = io.LimitReader(zeros{}, 3<<20)
+	got, err := f.copyWork(ctx, ig, d, func(string) error { return nil })
+	if err == nil || got.Bytes > 1<<20 {
+		t.Errorf("copied %d bytes, %v; want a refusal at the cap", got.Bytes, err)
 	}
 }

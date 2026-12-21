@@ -12,6 +12,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
 func TestAStageShareHoldsTheEarlierStagesIgloos(t *testing.T) {
@@ -56,6 +57,17 @@ func TestAPatchRollsOutToRunningIgloosAndTheOldPatchGoesAtFinish(t *testing.T) {
 	f.exec(t, `INSERT INTO igloo_runtimes (igloo_id, lang, version, source) VALUES ($1, 'python', '3.12.7', 'policy')`, id)
 	f.exec(t, `INSERT INTO runtime_rollouts (lang, version, stage) VALUES ('python', '3.12.8', 100)`)
 
+	had, err := f.fake.FirewallRules(ctx, proxmox.FakeNode, f.vmidOf(t, id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A rule went missing: it is back before the install, which may take 20 minutes.
+	node, vmid := proxmox.FakeNode, f.vmidOf(t, id)
+	if err := f.fake.DeleteFirewallRule(ctx, node, vmid, 0); err != nil {
+		t.Fatal(err)
+	}
+	f.onRulesAt(t, d, node, vmid, len(had))
+
 	// The pass installs it beside the old patch and makes it the default; a second pass leaves it.
 	for range 2 {
 		if err := r.Pass(ctx); err != nil {
@@ -94,6 +106,19 @@ func TestAPatchRollsOutToRunningIgloosAndTheOldPatchGoesAtFinish(t *testing.T) {
 	}
 	if !reflect.DeepEqual(left, []string{"3.12.8"}) {
 		t.Errorf("installed after Finish %v", left)
+	}
+}
+
+// onRulesAt fails the test if the agent is asked to install languages while
+// the igloo's firewall lacks a rule.
+func (f *fixture) onRulesAt(t *testing.T, d *dialled, node string, vmid, want int) {
+	t.Helper()
+	d.onRuntimes = func() {
+		rules, err := f.fake.FirewallRules(context.Background(), node, vmid)
+		if err != nil || len(rules) != want {
+			t.Errorf("the install ran before the firewall was restored: %d rules, %v", len(rules), err)
+		}
+		d.onRuntimes = nil
 	}
 }
 

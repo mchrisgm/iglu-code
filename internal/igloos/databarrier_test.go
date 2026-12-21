@@ -131,3 +131,51 @@ func TestABarrierClosesABoundDrive(t *testing.T) {
 		t.Error("a bound drive across the barrier stays open")
 	}
 }
+
+// The agent drops a source's cached credential when it takes the data files
+// (spec §8.6). A source already out of them can have been cached again since,
+// so barring it sends them once more, though they read the same.
+func TestBarringASourceAlreadyInErrorSendsTheDataFilesAgain(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, agent, r := f.running(t, generous)
+	var research, trading string
+	if err := f.pool.QueryRow(ctx, `WITH g AS (INSERT INTO groups (name) VALUES ('Research'), ('Trading') RETURNING id, name)
+		SELECT (SELECT id::text FROM g WHERE name = 'Research'), (SELECT id::text FROM g WHERE name = 'Trading')`).Scan(&research, &trading); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `WITH b AS (INSERT INTO barriers (name, mode, enabled) VALUES ('Wall', 'block', true) RETURNING id)
+		INSERT INTO barrier_sides (barrier_id, side, group_id) SELECT b.id, s.side, s.g FROM b, (VALUES ('a', $1::uuid), ('b', $2::uuid)) s(side, g)`, research, trading); err != nil {
+		t.Fatal(err)
+	}
+	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
+	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
+	src, err := catalog.Create(ctx, "warehouse", datasources.Draft{Name: "Warehouse", Type: "postgres", Environment: "uat", Classification: "internal",
+		Owners: []string{f.owner}, BarrierSide: research, Config: datasources.Config{Host: "gone.firm.example", Database: "w"}, AuthModes: []string{"user_password"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := access.Attach(ctx, id.String(), src, datasources.Use{Mode: "read", AuthMode: "user_password"}); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	r.Data = &datasources.Delivery{Allowed: allowed,
+		Resolve: func(context.Context, string) ([]netip.Addr, error) { return nil, errors.New("no such host") },
+		Checker: &datasources.Checker{Catalog: catalog, Access: access, Fields: dataRules{&on}, Decode: func(string, any) error { return nil }}}
+	pass := func(want int) {
+		t.Helper()
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if len(agent.data) != want {
+			t.Fatalf("data files sent %d times, want %d", len(agent.data), want)
+		}
+	}
+	pass(1)
+	pass(1)
+	if _, err := f.pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, trading, f.owner); err != nil {
+		t.Fatal(err)
+	}
+	pass(2)
+	pass(2)
+}

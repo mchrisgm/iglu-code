@@ -25,7 +25,12 @@ SELECT * FROM access_review_campaigns WHERE id = $1 FOR UPDATE;
 SELECT id FROM access_review_campaigns WHERE status = 'scheduled' AND start_at <= @now ORDER BY start_at;
 
 -- name: ReviewCampaignsToClose :many
-SELECT id FROM access_review_campaigns WHERE status = 'open' AND due_at <= @now ORDER BY due_at;
+-- Those due, and closed ones with removals still to make.
+SELECT c.id FROM access_review_campaigns c
+WHERE (c.status = 'open' AND c.due_at <= @now)
+   OR (c.status = 'closed' AND EXISTS (SELECT 1 FROM access_review_items i
+       WHERE i.campaign_id = c.id AND i.decision = 'remove' AND i.applied_at IS NULL))
+ORDER BY c.due_at;
 
 -- name: OpenReviewCampaigns :many
 SELECT * FROM access_review_campaigns WHERE status = 'open' ORDER BY due_at;

@@ -18,6 +18,9 @@ import (
 
 func (d *dialled) Clone(_ context.Context, req agentapi.CloneRequest) (agentapi.Cloned, error) {
 	d.cloned = append(d.cloned, req)
+	if d.onClone != nil {
+		d.onClone()
+	}
 	if d.cloneErr != nil {
 		return agentapi.Cloned{}, d.cloneErr
 	}

@@ -486,7 +486,7 @@ function ProjectForm({ choices }: { choices: ProjectChoices }) {
         rule: d.rule || undefined,
         project: d.name.trim(),
         location: d.location,
-        name: d.name_edit.trim() || undefined,
+        edited: d.name_edit.trim() || undefined,
       }).then(setPreview, () => setPreview(undefined))
     }, 300)
     return () => clearTimeout(timer)
@@ -520,7 +520,7 @@ function ProjectForm({ choices }: { choices: ProjectChoices }) {
       {back}
       <h1>New project</h1>
       <form id={formId} className="page__form" onSubmit={submit} noValidate data-tour="project-form">
-        <TextField label="Name" value={d.name} maxLength={100} onChange={(e) => edit({ name: e.target.value })} error={failed('name')} required />
+        <TextField label="Name" value={d.name} maxLength={100} onChange={(e) => edit({ name: e.target.value, ...(rule?.user_editable !== 'editable_within_rules' && { name_edit: '' }) })} error={failed('name')} required />
         <TextField label="Description" value={d.description} maxLength={500} help="Optional. Say what the work is." onChange={(e) => edit({ description: e.target.value })} />
         <fieldset className="checks" data-tour="project-start-from">
           <legend>Start from</legend>

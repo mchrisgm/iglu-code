@@ -2,7 +2,9 @@ package notify
 
 import (
 	"context"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -151,5 +153,23 @@ func TestATimedNoticeGoesOutOnce(t *testing.T) {
 	}
 	if sent, err := s.SendOnce(ctx, "grant:2/24h", []string{ann}, n); err != nil || !sent {
 		t.Errorf("after a failed send: sent = %v %v", sent, err)
+	}
+}
+
+// A sender may build a title or body from text a person wrote; too long a
+// one is cut, never refused, or everyone on the list would miss the notice.
+func TestALongNoticeIsCutNotRefused(t *testing.T) {
+	s, pool := newService(t)
+	bob := person(t, pool, "Bob")
+	long := strings.Repeat("é", 3000)
+	if n, err := s.Send(t.Context(), []string{bob}, Notice{Kind: DownloadPending, Title: long, Body: long}); err != nil || n != 1 {
+		t.Fatalf("send = %d, %v", n, err)
+	}
+	got, err := s.List(t.Context(), bob, "", 1)
+	if err != nil || len(got) != 1 {
+		t.Fatal(got, err)
+	}
+	if utf8.RuneCountInString(got[0].Title) != 200 || utf8.RuneCountInString(got[0].Body) != 2000 || !strings.HasSuffix(got[0].Body, "é…") {
+		t.Errorf("title %d, body %d characters", utf8.RuneCountInString(got[0].Title), utf8.RuneCountInString(got[0].Body))
 	}
 }

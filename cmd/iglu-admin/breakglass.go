@@ -82,7 +82,7 @@ func breakGlass(ctx context.Context, args []string, getenv func(string) string, 
 		}
 		event.Details["until"] = until.UTC().Format(time.RFC3339)
 		say(stdout, "The break-glass account is on until %s.\nOne-time password: %s\n"+
-			"Sign in at %s/break-glass with it and a code from the authenticator app. Every admin has been told.",
+			"Sign in at %s/break-glass with it and a code from the authenticator app. Every admin is being told.",
 			until.Local().Format("15:04 MST"), password, getenv("IGLU_BASE_URL"))
 	case "disable":
 		if err := people.DisableBreakGlass(ctx); err != nil && !errors.Is(err, identity.ErrNoBreakGlass) {
@@ -91,15 +91,17 @@ func breakGlass(ctx context.Context, args []string, getenv func(string) string, 
 		}
 		say(stdout, "The break-glass account is off, and its sessions have ended.")
 	}
+	// Before the audit write: a failed write must not leave the account on
+	// with nobody told.
+	if args[0] == "enable" {
+		alertAdmins(ctx, pool, event.Details["until"].(string))
+	}
 	if id, err := people.BreakGlassUser(ctx); err == nil {
 		event.TargetID = id
 	}
 	if err := audit.New(pool, keys).Write(ctx, event); err != nil {
 		say(stderr, "Done, but the audit event was not written: %v", err)
 		return 1
-	}
-	if args[0] == "enable" {
-		alertAdmins(ctx, pool, event.Details["until"].(string))
 	}
 	return 0
 }

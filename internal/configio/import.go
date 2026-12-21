@@ -3,14 +3,17 @@ package configio
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"path"
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -117,6 +120,22 @@ func (e *Exporter) Validate(ctx context.Context, bundle []byte, by string) (Vali
 	return v, nil
 }
 
+// signedByVaultKey reports whether public is the key named by
+// configio.signing_key_ref, which the database does not hold. Without a name
+// it asks for no key, since Current would make one. A vault that cannot be
+// read leaves the bundle foreign.
+func (e *Exporter) signedByVaultKey(ctx context.Context, public string) bool {
+	if e.Keys == nil || e.Keys.Ref == nil || e.Keys.Ref() == "" {
+		return false
+	}
+	key, err := e.Keys.Current(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "signing key not read", "event", "configio.signing_key_failed", "error", err.Error())
+		return false
+	}
+	return public == base64.StdEncoding.EncodeToString(key.Public)
+}
+
 // Inspect is Validate without keeping anything: the findings, and the
 // bundle's objects read into their types when it has no problems.
 func (e *Exporter) Inspect(ctx context.Context, bundle []byte) (Validation, []Object, error) {
@@ -134,7 +153,7 @@ func (e *Exporter) Inspect(ctx context.Context, bundle []byte) (Validation, []Ob
 		if err != nil {
 			return v, nil, fmt.Errorf("configio: signing key: %w", err)
 		}
-		if known {
+		if known || e.signedByVaultKey(ctx, m.Signature.PublicKey) {
 			v.Signature.Status = "trusted"
 		}
 	}
@@ -727,4 +746,17 @@ func nameOf(o object) string {
 		}
 	}
 	return slugOf(o.path)
+}
+
+// importKept is how long a dry run waits to be imported.
+const importKept = 30 * 24 * time.Hour
+
+// DropStaleImports removes the dry runs nobody proposed or applied in 30
+// days, bundle included.
+func (e *Exporter) DropStaleImports(ctx context.Context) error {
+	before := pgtype.Timestamptz{Time: e.Now().Add(-importKept), Valid: true}
+	if err := store.New(e.Pool).DeleteStaleConfigImports(ctx, before); err != nil {
+		return fmt.Errorf("configio: drop old imports: %w", err)
+	}
+	return nil
 }

@@ -50,16 +50,25 @@ type dialled struct {
 	patch         agentapi.Patched
 	patchErr      error
 	runtimesErr   error
+	onRuntimes    func() // runs while the agent installs languages
+	onClone       func() // runs while the agent clones
+	// aroundRestore runs before and after the agent reads a work folder.
+	aroundRestore func(after bool)
 	repoPins      agentapi.Pins
 	workSize      int64
 	workErr       error
+	workStream    io.Reader
 	restored      []agentapi.Restored
 	runtimes      []agentapi.RuntimesRequest
 	pins          map[string]string
 	rotations     []agentapi.Credentials
-	apps          []agentapi.AppsRequest
-	appsDown      string // an app that will not start
-	sites         []agentapi.SitesRequest
+	// accepts, if set, is the only control token the agent answers;
+	// rotateLost makes the answer to /rotate go missing, after the agent
+	// took the new tokens ("after") or before it did ("before").
+	accepts, rotateLost string
+	apps                []agentapi.AppsRequest
+	appsDown            string // an app that will not start
+	sites               []agentapi.SitesRequest
 }
 
 func (d *dialled) ApplySites(ctx context.Context, req agentapi.SitesRequest) (agentapi.SitesApplied, error) {
@@ -96,6 +105,12 @@ func (d *dialled) Rotate(_ context.Context, creds agentapi.Credentials) error {
 		return errors.New("connection refused")
 	}
 	d.rotations = append(d.rotations, creds)
+	if d.rotateLost != "before" && d.accepts != "" {
+		d.accepts = creds.Control
+	}
+	if d.rotateLost != "" {
+		return errors.New("the agent cannot be reached: i/o timeout")
+	}
 	return nil
 }
 
@@ -112,6 +127,9 @@ func (d *dialled) ApplyApps(ctx context.Context, req agentapi.AppsRequest) (agen
 
 func (d *dialled) ApplyRuntimes(ctx context.Context, req agentapi.RuntimesRequest) (agentapi.RuntimesApplied, error) {
 	d.runtimes = append(d.runtimes, req)
+	if d.onRuntimes != nil {
+		d.onRuntimes()
+	}
 	if d.runtimesErr != nil {
 		return agentapi.RuntimesApplied{}, d.runtimesErr
 	}
@@ -151,6 +169,9 @@ func (d *dialled) dial(addr netip.AddrPort, pin, control string) Agent {
 func (d *dialled) Status(context.Context) (agentapi.Status, error) {
 	if d.down {
 		return agentapi.Status{}, errors.New("connection refused")
+	}
+	if d.accepts != "" && d.control != d.accepts {
+		return agentapi.Status{}, errors.New("the agent answered 401 Unauthorized to GET /status")
 	}
 	d.statusAnswers++
 	drift := d.drift

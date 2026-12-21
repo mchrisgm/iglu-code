@@ -214,7 +214,7 @@ var policyFields = []Definition{
 		Type: TypeEnum, Allowed: []string{"off", "while_shared", "always_on"}, Default: "off", Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeMostPermissive, Control: ControlHard, Scopes: igloo}),
 	policy(Definition{Key: "hosting.wake_on_request", Label: "Wake on request", Help: "Whether a visit to a sleeping live site starts its igloo, if capacity and budget allow.",
 		Type: TypeBool, Default: false, Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeOr, Control: ControlHard, Scopes: igloo}),
-	policy(Definition{Key: "hosting.naming_rule", Label: "Site naming rules", Help: "The naming rules site names follow, by rule ID. The first is the default.",
+	policy(Definition{Key: "hosting.naming_rule", Label: "Site naming rules", Help: "The naming rules site names follow, by rule ID. A name must follow one of them. None means any free name.",
 		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeUnion, Control: ControlHard}),
 	policy(Definition{Key: "hosting.local_forward", Label: "Local forwarding", Help: "Whether the iglu command-line tool may forward an igloo's ports to the person's computer. It needs file download on, since it would bypass it.",
 		Type: TypeBool, Default: false, Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeOr, Control: ControlHard}),
@@ -246,7 +246,7 @@ var policyFields = []Definition{
 		}, Default: map[string]any{}, Category: "igloos_resources", Subcategory: "Size", Merge: MergeFieldwise, Control: ControlHard, Restart: RestartIgloo, Scopes: igloo}),
 	policy(Definition{Key: "hosting.ports", Label: "Site ports", Help: "The ports a live site may use, as single ports or ranges such as 1024-65535. Iglu's own ports are always excluded.",
 		Type: TypeList, Elem: TypeString, Pattern: "^" + port + "(-" + port + ")?$", Default: []string{}, Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeUnion, Control: ControlHard}),
-	policy(Definition{Key: "hosting.max_days", Label: "Longest share", Help: "How long a site may stay shared with each audience before it must be renewed. 0 means no end.",
+	policy(Definition{Key: "hosting.max_days", Label: "Longest share", Help: "How long a site may stay shared with each audience before it must be renewed. 0, or an audience left out, means no end.",
 		Type: TypeObject, Fields: []Definition{
 			{Key: "private", Label: "Only the owner", Type: TypeInt, Min: zero, Unit: "days", ZeroIsUnlimited: true, Merge: MergeMax},
 			{Key: "iglu_users", Label: "People who use Iglu", Type: TypeInt, Min: zero, Unit: "days", ZeroIsUnlimited: true, Merge: MergeMax},

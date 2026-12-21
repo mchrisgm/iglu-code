@@ -33,7 +33,7 @@ var mockAWS = datasources.AWSKeys{AccessKeyID: "AKIAMOCKIGLU", SecretAccessKey: 
 // after the session, valid for an hour.
 type mockRoles struct{}
 
-func (mockRoles) AssumeRole(_ context.Context, _ datasources.Source, _ datasources.AWSKeys, session string) (datasources.Temporary, error) {
+func (mockRoles) AssumeRole(_ context.Context, _ datasources.Source, _ datasources.AWSKeys, session, _ string) (datasources.Temporary, error) {
 	return datasources.Temporary{AccessKeyID: "ASIAMOCK", SecretAccessKey: "mock-role-secret", SessionToken: "mock-session-" + datasources.SessionName(session),
 		Expires: time.Now().Add(time.Hour)}, nil
 }

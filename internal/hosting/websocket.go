@@ -14,12 +14,29 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// watched is an open WebSocket through the edge, closed as soon as its
-// viewer no longer qualifies.
+// watched is an open WebSocket, or a request still being answered, closed as
+// soon as its viewer no longer qualifies.
 type watched struct {
-	conn net.Conn
-	key  string
-	site pgtype.UUID
+	close func()
+	key   string
+	site  pgtype.UUID
+}
+
+// watch keeps a connection on the edge's list until the returned func is
+// called.
+func (e *Edge) watch(key string, site pgtype.UUID, closeIt func()) (forget func()) {
+	w := &watched{close: closeIt, key: key, site: site}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.conns == nil {
+		e.conns = map[*watched]struct{}{}
+	}
+	e.conns[w] = struct{}{}
+	return func() {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		delete(e.conns, w)
+	}
 }
 
 // hijacker hands the proxy the connection for a WebSocket and keeps it on
@@ -41,18 +58,8 @@ func (h *hijacker) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	w := &watched{conn: conn, key: h.key, site: h.site}
-	h.edge.mu.Lock()
-	if h.edge.conns == nil {
-		h.edge.conns = map[*watched]struct{}{}
-	}
-	h.edge.conns[w] = struct{}{}
-	h.edge.mu.Unlock()
-	return &closing{Conn: conn, done: func() {
-		h.edge.mu.Lock()
-		delete(h.edge.conns, w)
-		h.edge.mu.Unlock()
-	}}, rw, nil
+	forget := h.edge.watch(h.key, h.site, func() { _ = conn.Close() })
+	return &closing{Conn: conn, done: forget}, rw, nil
 }
 
 // closing takes a connection off the list when it closes.
@@ -66,7 +73,7 @@ func (c *closing) Close() error {
 	return c.Conn.Close()
 }
 
-// recheckConns closes every open WebSocket whose cookie no longer lets its
+// recheckConns closes every open WebSocket and unfinished answer whose cookie no longer lets its
 // holder open the site, or whose site no longer serves, checking each again
 // now.
 func (e *Edge) recheckConns(ctx context.Context) {
@@ -85,8 +92,8 @@ func (e *Edge) recheckConns(ctx context.Context) {
 		if err == nil && v.allowed && v.site == w.site && e.serving(ctx, w.site) {
 			continue
 		}
-		slog.InfoContext(ctx, "a site's WebSocket closed: its viewer or site no longer qualifies", "event", "hosting.socket_closed", "site_id", w.site.String())
-		_ = w.conn.Close() // the proxy's copy loop ends and removes it
+		slog.InfoContext(ctx, "a site's connection closed: its viewer or site no longer qualifies", "event", "hosting.socket_closed", "site_id", w.site.String())
+		w.close() // the proxy's copy loop ends
 		e.mu.Lock()
 		delete(e.conns, w)
 		delete(e.known, w.key)

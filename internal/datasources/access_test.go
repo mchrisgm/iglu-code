@@ -185,3 +185,25 @@ func TestARequestWithNoFoldersKeepsTheRulesFolders(t *testing.T) {
 		t.Errorf("grant %+v (%v)", g, err)
 	}
 }
+
+// A request goes through the lightest rule that covers the mode, not the
+// widest one (spec §8.3).
+func TestARequestUsesTheLightestRuleThatCoversItsMode(t *testing.T) {
+	ctx := context.Background()
+	pool, person := accessDB(t)
+	olga, rita := person("olga", ""), person("rita", "")
+	c := NewCatalog(pool, func() []netip.Prefix { return nil })
+	src, err := c.Create(ctx, "trades-uat", Draft{Name: "Trades", Type: "postgres", Environment: "uat", Classification: "internal",
+		Owners: []string{olga}, Config: Config{Host: "trades.db.firm.example", Database: "t"}, AuthModes: []string{"user_password"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := []Option{ // widest first, as Options sorts them
+		{Rule: Rule{Mode: "read_write", RequiresApproval: "owner_and_manager", AuthMode: "user_password", MaxGrantDays: 7}},
+		{Rule: Rule{Mode: "read", RequiresApproval: "owner", AuthMode: "user_password", MaxGrantDays: 30, From: Origin{PolicyID: "read"}}},
+	}
+	r, err := NewAccess(pool).Request(ctx, rita, RequestDraft{Source: "trades-uat", Mode: "read", Justification: "x", Days: 20}, src, opts)
+	if err != nil || r.Approval != "owner" || r.Rule.PolicyID != "read" {
+		t.Fatalf("request %+v (%v)", r, err)
+	}
+}

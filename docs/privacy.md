@@ -27,13 +27,14 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `change_requests` | author and decider ids, reasons, before and after | Change approval | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `code_quality_blocks` | igloo and owner ids, daily counts | Code-quality hook blocks | Igloos | Until the igloo is deleted |
 | `config_exports` | a user id: who made or changed it | Configuration exports | Admins | `configio.backup_retention_days` for backups; otherwise until deleted |
-| `config_imports` | a user id: who made or changed it; bundles may name people by UPN | Configuration imports | Admins | Until deleted by an admin |
+| `config_imports` | a user id: who made or changed it; bundles may name people by UPN | Configuration imports | Admins | 30 days for a bundle validated and not imported; otherwise kept |
 | `data_access_grants` | user ids, approver ids | Data access grants | Approvers | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `data_access_requests` | user ids, justification, manager and decider ids | Data access requests | The person; approvers | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `data_attachments` | linked to an igloo, so its owner | Data sources attached to igloos | The igloo's owner | Until the igloo is deleted |
 | `data_credential_issues` | user id, igloo id | Data credentials issued | Iglu | `privacy.retention_usage_months` |
 | `data_credentials` | user id, user name, secret (encrypted) | A person's own data source sign-in | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `data_flow_reads` | linked to an igloo's address, so its owner | Counting data traffic once: the gateway counters as last read | The igloo gateway | Replaced at each read of the node's gateway; dropped once the node has no igloo |
+| `data_session_credentials` | user id, user name, secret (encrypted) | A data source sign-in kept for one session only | The person | Until the session ends; never in the WAL, a backup or a replica |
 | `data_sources` | owner user ids | The data source catalogue | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `data_usage` | user id, igloo id, hourly counts | Data source usage | The egress proxy | `privacy.retention_usage_months` |
 | `download_approvers` | user ids | Who may decide a download request | Iglu, from the requester's policies | `privacy.retention_downloads_days` |
@@ -106,7 +107,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `workspace_sessions` | user id | Open workspace sessions | The person's browser | 8 hours |
 | `workspace_tickets` | user id | Workspace sign-in tickets | Iglu | Minutes; expired rows are dropped |
 
-Tables with no personal data: `ai_providers`, `barrier_sides`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `group_parents`, `group_policies`, `group_quota_samples`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `setup_progress`, `status_days`, `templates`, `tutorial_images`.
+Tables with no personal data: `ai_providers`, `barrier_sides`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `custom_tutorials`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `group_parents`, `group_policies`, `group_quota_samples`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `setup_progress`, `site_health_checks`, `status_days`, `templates`, `tutorial_images`.
 
 ## Settings whose values can name people
 

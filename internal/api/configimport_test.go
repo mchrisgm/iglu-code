@@ -107,6 +107,10 @@ func TestAnImportIsOneChangeRequestThatPutsTheBundleBack(t *testing.T) {
 	}
 
 	body := `{"import_id":"` + v.Id.String() + `","strategy":"overwrite"}`
+	// An import is always four-eyes: an admin cannot push it through alone.
+	if rec := emergency(s, http.MethodPost, "/api/admin/import", body, "Outage", carol); rec.Code != http.StatusForbidden {
+		t.Fatalf("an emergency import = %d %s", rec.Code, rec.Body)
+	}
 	rec := propose(s, http.MethodPost, "/api/admin/import", body, "Restore the desk", carol)
 	cr := decode[proposed](t, rec).ChangeRequest
 	if rec.Code != http.StatusAccepted || cr.Kind != "config_import" {
@@ -298,6 +302,11 @@ func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
 			t.Fatalf("%s = %d %s", c.path, rec.Code, rec.Body)
 		}
 	}
+	// An open removing review close to its due date cannot be started again.
+	if _, err := pool.Exec(ctx, `INSERT INTO access_review_campaigns (name, reviewer_rule, cadence, start_at, due_at, auto_action_on_no_response, status)
+		VALUES ('Sweep', 'managers', 'one_off', now() - interval '20 days', now() + interval '1 day', 'remove', 'open')`); err != nil {
+		t.Fatal(err)
+	}
 	bundle := send(s, http.MethodPost, "/api/admin/export",
 		`{"kinds":["ca_bundles","package_registries","package_profiles","egress_sets","secrets","code_quality_profiles","dlp_patterns","templates","access_reviews"]}`, carol).Body.Bytes()
 
@@ -343,7 +352,7 @@ func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
 	}
 	want := map[string]ImportValidationObjectsAction{"ca-bundles/firm-root": "create", "package-registries/nexus-pypi": "create",
 		"package-profiles/data-science": "create", "egress-sets/github": "update", "egress-sets/stray": "delete", "secrets/db-pass": "unchanged",
-		"code-quality-profiles/analysts": "update", "code-quality-profiles/firm": "unchanged", "dlp-patterns/client-id": "update", "dlp-patterns/isin": "unchanged", "templates/base": "update", "access-reviews/desk-q1": "create"}
+		"code-quality-profiles/analysts": "update", "code-quality-profiles/firm": "unchanged", "dlp-patterns/client-id": "update", "dlp-patterns/isin": "unchanged", "templates/base": "update", "access-reviews/desk-q1": "create", "access-reviews/sweep": "create"}
 	for path, action := range want {
 		if got[path] != action {
 			t.Fatalf("diff = %v, want %v", got, want)
@@ -378,6 +387,10 @@ func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
 	var reviews int
 	if err := pool.QueryRow(ctx, `SELECT (SELECT status FROM templates WHERE version = '2'), (SELECT count(*) FROM access_review_campaigns WHERE name = 'Desk Q1')`).Scan(&status, &reviews); err != nil {
 		t.Fatal(err)
+	}
+	var sweeps int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM access_review_campaigns WHERE name = 'Sweep'`).Scan(&sweeps); err != nil || sweeps != 0 {
+		t.Fatalf("the removing review came back: %d %v", sweeps, err)
 	}
 	if status != "current" || reviews != 1 {
 		t.Fatalf("template status %s, reviews %d", status, reviews)

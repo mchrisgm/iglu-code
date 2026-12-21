@@ -158,7 +158,13 @@ func (q *Queries) DataAttachmentsOf(ctx context.Context, iglooID pgtype.UUID) ([
 }
 
 const dataCredential = `-- name: DataCredential :one
-SELECT user_id, source_id, username, secret_enc, updated_at FROM data_credentials WHERE user_id = $1 AND source_id = $2
+SELECT c.username, c.secret_enc, c.updated_at, true AS remember
+FROM data_credentials c WHERE c.user_id = $1 AND c.source_id = $2
+UNION ALL
+SELECT c.username, c.secret_enc, c.updated_at, false
+FROM data_session_credentials c JOIN sessions x ON x.id_hash = c.session_hash AND x.expires_at > now()
+WHERE c.user_id = $1 AND c.source_id = $2
+LIMIT 1
 `
 
 type DataCredentialParams struct {
@@ -166,22 +172,36 @@ type DataCredentialParams struct {
 	SourceID pgtype.UUID
 }
 
-func (q *Queries) DataCredential(ctx context.Context, arg DataCredentialParams) (DataCredential, error) {
+type DataCredentialRow struct {
+	Username  string
+	SecretEnc []byte
+	UpdatedAt pgtype.Timestamptz
+	Remember  bool
+}
+
+// Put keeps at most one of the two for a person and source.
+func (q *Queries) DataCredential(ctx context.Context, arg DataCredentialParams) (DataCredentialRow, error) {
 	row := q.db.QueryRow(ctx, dataCredential, arg.UserID, arg.SourceID)
-	var i DataCredential
+	var i DataCredentialRow
 	err := row.Scan(
-		&i.UserID,
-		&i.SourceID,
 		&i.Username,
 		&i.SecretEnc,
 		&i.UpdatedAt,
+		&i.Remember,
 	)
 	return i, err
 }
 
 const dataCredentialsOf = `-- name: DataCredentialsOf :many
-SELECT c.source_id, s.slug, c.username, c.updated_at FROM data_credentials c JOIN data_sources s ON s.id = c.source_id
-WHERE c.user_id = $1 ORDER BY s.slug
+SELECT c.source_id, s.slug, c.username, c.updated_at, true AS remember
+FROM data_credentials c JOIN data_sources s ON s.id = c.source_id
+WHERE c.user_id = $1
+UNION ALL
+SELECT c.source_id, s.slug, c.username, c.updated_at, false
+FROM data_session_credentials c JOIN data_sources s ON s.id = c.source_id
+    JOIN sessions x ON x.id_hash = c.session_hash AND x.expires_at > now()
+WHERE c.user_id = $1
+ORDER BY slug
 `
 
 type DataCredentialsOfRow struct {
@@ -189,9 +209,11 @@ type DataCredentialsOfRow struct {
 	Slug      string
 	Username  string
 	UpdatedAt pgtype.Timestamptz
+	Remember  bool
 }
 
-// A person's stored data credentials, without the secrets (spec §8.2).
+// A person's data credentials, without the secrets (spec §8.2). One kept for
+// a session only is there while that session is.
 func (q *Queries) DataCredentialsOf(ctx context.Context, userID pgtype.UUID) ([]DataCredentialsOfRow, error) {
 	rows, err := q.db.Query(ctx, dataCredentialsOf, userID)
 	if err != nil {
@@ -206,6 +228,7 @@ func (q *Queries) DataCredentialsOf(ctx context.Context, userID pgtype.UUID) ([]
 			&i.Slug,
 			&i.Username,
 			&i.UpdatedAt,
+			&i.Remember,
 		); err != nil {
 			return nil, err
 		}
@@ -561,6 +584,21 @@ func (q *Queries) DataSource(ctx context.Context, slug string) (DataSource, erro
 	return i, err
 }
 
+const dataSourceInUse = `-- name: DataSourceInUse :one
+SELECT EXISTS (SELECT 1 FROM data_sources s WHERE s.slug = $1 AND (
+    EXISTS (SELECT 1 FROM data_attachments a WHERE a.source_id = s.id)
+    OR EXISTS (SELECT 1 FROM data_access_grants g WHERE g.source_id = s.id AND g.revoked_at IS NULL AND g.expires_at > now())
+    OR EXISTS (SELECT 1 FROM data_access_requests r WHERE r.source_id = s.id AND r.status = 'pending')))
+`
+
+// Whether someone can still reach the source, or is asking to.
+func (q *Queries) DataSourceInUse(ctx context.Context, slug string) (bool, error) {
+	row := q.db.QueryRow(ctx, dataSourceInUse, slug)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const dataSources = `-- name: DataSources :many
 SELECT id, slug, name, description, type, owner_user_ids, steward_group_id, environment, classification, config_json, auth_modes_allowed, secret_refs_json, discoverable, barrier_side, tags, docs_url, review_due_at, owner_can_grant_directly, enabled, version, created_at, updated_at FROM data_sources ORDER BY lower(name)
 `
@@ -720,8 +758,10 @@ func (q *Queries) DeleteDataAttachment(ctx context.Context, arg DeleteDataAttach
 	return result.RowsAffected(), nil
 }
 
-const deleteDataCredential = `-- name: DeleteDataCredential :execrows
-DELETE FROM data_credentials WHERE user_id = $1 AND source_id = $2
+const deleteDataCredential = `-- name: DeleteDataCredential :one
+WITH stored AS (DELETE FROM data_credentials d WHERE d.user_id = $1 AND d.source_id = $2 RETURNING 1),
+kept AS (DELETE FROM data_session_credentials k WHERE k.user_id = $1 AND k.source_id = $2 RETURNING 1)
+SELECT ((SELECT count(*) FROM stored) + (SELECT count(*) FROM kept))::int
 `
 
 type DeleteDataCredentialParams struct {
@@ -729,12 +769,12 @@ type DeleteDataCredentialParams struct {
 	SourceID pgtype.UUID
 }
 
-func (q *Queries) DeleteDataCredential(ctx context.Context, arg DeleteDataCredentialParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteDataCredential, arg.UserID, arg.SourceID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+// How many were removed, stored or kept for a session.
+func (q *Queries) DeleteDataCredential(ctx context.Context, arg DeleteDataCredentialParams) (int32, error) {
+	row := q.db.QueryRow(ctx, deleteDataCredential, arg.UserID, arg.SourceID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const deleteDataFlowReads = `-- name: DeleteDataFlowReads :exec
@@ -1078,6 +1118,7 @@ func (q *Queries) PeopleNamed(ctx context.Context, ids []pgtype.UUID) ([]PeopleN
 }
 
 const putDataCredential = `-- name: PutDataCredential :one
+WITH gone AS (DELETE FROM data_session_credentials k WHERE k.user_id = $1 AND k.source_id = $2)
 INSERT INTO data_credentials (user_id, source_id, username, secret_enc, updated_at)
 VALUES ($1, $2, $3, $4, now())
 ON CONFLICT (user_id, source_id) DO UPDATE SET username = EXCLUDED.username, secret_enc = EXCLUDED.secret_enc, updated_at = now()
@@ -1091,10 +1132,41 @@ type PutDataCredentialParams struct {
 	SecretEnc []byte
 }
 
+// Stores it for later sessions, in place of one kept for a session only.
 func (q *Queries) PutDataCredential(ctx context.Context, arg PutDataCredentialParams) (pgtype.Timestamptz, error) {
 	row := q.db.QueryRow(ctx, putDataCredential,
 		arg.UserID,
 		arg.SourceID,
+		arg.Username,
+		arg.SecretEnc,
+	)
+	var updated_at pgtype.Timestamptz
+	err := row.Scan(&updated_at)
+	return updated_at, err
+}
+
+const putDataSessionCredential = `-- name: PutDataSessionCredential :one
+WITH gone AS (DELETE FROM data_credentials d WHERE d.user_id = $1 AND d.source_id = $2)
+INSERT INTO data_session_credentials (user_id, source_id, session_hash, username, secret_enc, updated_at)
+VALUES ($1, $2, $3, $4, $5, now())
+ON CONFLICT (user_id, source_id) DO UPDATE SET session_hash = EXCLUDED.session_hash, username = EXCLUDED.username, secret_enc = EXCLUDED.secret_enc, updated_at = now()
+RETURNING updated_at
+`
+
+type PutDataSessionCredentialParams struct {
+	UserID      pgtype.UUID
+	SourceID    pgtype.UUID
+	SessionHash []byte
+	Username    string
+	SecretEnc   []byte
+}
+
+// Keeps it for one session only, in place of a stored one.
+func (q *Queries) PutDataSessionCredential(ctx context.Context, arg PutDataSessionCredentialParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, putDataSessionCredential,
+		arg.UserID,
+		arg.SourceID,
+		arg.SessionHash,
 		arg.Username,
 		arg.SecretEnc,
 	)
@@ -1134,19 +1206,6 @@ func (q *Queries) RevokeDataGrant(ctx context.Context, arg RevokeDataGrantParams
 		&i.RevokedBy,
 	)
 	return i, err
-}
-
-const sessionAlive = `-- name: SessionAlive :one
-SELECT EXISTS (SELECT 1 FROM sessions WHERE id_hash = $1 AND expires_at > now())
-`
-
-// Whether the session with this key has not ended, for credentials kept for
-// one session only.
-func (q *Queries) SessionAlive(ctx context.Context, idHash []byte) (bool, error) {
-	row := q.db.QueryRow(ctx, sessionAlive, idHash)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const setDataAttachmentStatus = `-- name: SetDataAttachmentStatus :exec

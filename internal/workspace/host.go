@@ -77,9 +77,42 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case !polls(rest):
 		s.touch(r.Context(), ig)
 	}
+	if !isUpgrade(r) {
+		// An answer can stream for hours, so it is re-checked like a socket.
+		ctx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		check := context.WithoutCancel(ctx)
+		go keepChecking(ctx.Done(), s.liveRecheck, func() bool { return s.stillOpen(check, key) }, cancel)
+		r = r.WithContext(ctx)
+		w = &kept{ResponseWriter: w, own: h.Clone()}
+	}
 	r.URL.Path, r.URL.RawPath = rest, ""
 	s.Upstream(ig, app).ServeHTTP(w, r)
 }
+
+// kept puts Iglu's own headers back on the real answer when the app answered
+// 1xx first: the reverse proxy clears every header after an early answer.
+type kept struct {
+	http.ResponseWriter
+	own   http.Header
+	early bool
+}
+
+func (k *kept) WriteHeader(code int) {
+	switch {
+	case code < http.StatusOK:
+		k.early = true
+	case k.early:
+		k.early = false
+		for name, v := range k.own {
+			k.Header()[name] = append(slices.Clone(v), k.Header()[name]...)
+		}
+	}
+	k.ResponseWriter.WriteHeader(code)
+}
+
+// Unwrap lets the reverse proxy flush through kept.
+func (k *kept) Unwrap() http.ResponseWriter { return k.ResponseWriter }
 
 // exchange burns a ticket from Open and gives the browser the workspace
 // cookie for it (spec §20, step 3).
@@ -189,7 +222,8 @@ func (s *Service) visitor(r *http.Request, short, app string) (store.Igloo, []by
 }
 
 // sweep forgets cookies not checked within the re-check interval, at most
-// once a minute, so the cache follows the cookies in use. s.mu is held.
+// once a minute, so the cache follows the cookies in use. It forgets too
+// when an igloo last wrote its activity, once it may write again. s.mu is held.
 func (s *Service) sweep(now time.Time) {
 	if now.Sub(s.swept) < time.Minute {
 		return
@@ -198,6 +232,11 @@ func (s *Service) sweep(now time.Time) {
 	for key, v := range s.known {
 		if now.Sub(v.checked) >= recheck {
 			delete(s.known, key)
+		}
+	}
+	for id, last := range s.active {
+		if now.Sub(last) >= activeEvery {
+			delete(s.active, id)
 		}
 	}
 }

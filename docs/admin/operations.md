@@ -41,7 +41,12 @@ An emergency stop reaches every igloo with a container in its scope. It needs
 
 The stop works on ten igloos at a time. The page shows done, failed and remaining as it
 goes, and lists any igloo that failed with the error. An igloo busy with another action
-is waited for. If Iglu restarts during a stop, it carries on afterwards.
+is waited for. If Iglu restarts during a stop, it carries on afterwards, and if
+the server working on it is gone, another one takes the stop over after 15 minutes without
+progress.
+
+An igloo still being built when a freeze or stop begins is not started: it ends in error
+with the freeze's message.
 
 After a stop:
 
@@ -87,7 +92,8 @@ Quarantine a person's igloos**. A reason is required. In order, Iglu:
 4. puts it on legal hold and marks it **Quarantined**.
 
 A step that fails is listed on the igloo's row and in the audit event; the quarantine
-holds anyway. The owner sees "This igloo is under review by IT" and can't open, start,
+holds anyway. A failed firewall cut, secrets wipe or token revocation can be run again
+(**Try again** on the Quarantine list, or quarantine it again). The owner sees "This igloo is under review by IT" and can't open, start,
 delete or share it. It still counts toward their igloo limit unless you choose
 **Exclude from quota**.
 
@@ -112,7 +118,8 @@ Ed25519 signature, base64, by the key that signs configuration bundles), and
 snapshot references), `events.json` (its history, settings edits included),
 `audit.json` (its audit events, egress denials among them), `egress.json` (allowed
 egress per host and minute) and `connections.json` (the proxy's recent decisions for
-it). The manifest's `not_included` names what the spec lists that this Iglu cannot add
+it). `connections.json` is partial: it holds only what the exporting server still has in
+memory, and the manifest says so with the time of the oldest line. The manifest's `not_included` names what the spec lists that this Iglu cannot add
 yet: command events, alerts and job logs. To check a bundle, verify `manifest.sig`
 against `public_key` and compare each file's SHA-256 with the manifest.
 

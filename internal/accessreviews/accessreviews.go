@@ -204,11 +204,25 @@ func check(d Draft) (Draft, error) {
 	return d, nil
 }
 
+// TooSoonToRemove reports whether a review that removes what nobody answers
+// gives less than 7 days (the first reminder) to answer: from its start, or
+// from now when the start has passed. Its removals need no second person, so
+// without this one person could take access away at once.
+func TooSoonToRemove(start, due, now time.Time) bool {
+	if start.Before(now) {
+		start = now
+	}
+	return due.Before(start.Add(7 * 24 * time.Hour))
+}
+
 // Create schedules a campaign, and starts it at once when its start has come.
 func (s *Service) Create(ctx context.Context, d Draft, by string) (Campaign, error) {
 	d, err := check(d)
 	if err != nil {
 		return Campaign{}, err
+	}
+	if d.AutoAction == "remove" && TooSoonToRemove(d.StartAt, d.DueAt, s.now()) {
+		return Campaign{}, &Problem{"invalid", "A review that removes unanswered access must be due at least 7 days after it starts, and at least 7 days from now."}
 	}
 	reviewers, ok := uuids(d.ReviewerIDs)
 	var groups []pgtype.UUID

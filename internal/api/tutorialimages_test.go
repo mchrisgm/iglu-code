@@ -33,7 +33,9 @@ func TestTutorialImagesAreUploadedCheckedAndServedSafely(t *testing.T) {
 	if err := png.Encode(&b, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
 		t.Fatal(err)
 	}
-	pic := b.Bytes()
+	// What an upload hides behind its pixels is not kept (spec §31).
+	hidden := []byte("PK\x03\x04 a zip behind the picture")
+	pic := append(b.Bytes(), hidden...)
 
 	if rec := sendImage(s, pic, dave); rec.Code != http.StatusForbidden {
 		t.Errorf("an upload without learning.manage = %d", rec.Code)
@@ -50,7 +52,7 @@ func TestTutorialImagesAreUploadedCheckedAndServedSafely(t *testing.T) {
 		t.Fatalf("upload = %d %s", rec.Code, rec.Body)
 	}
 	got := decode[UploadTutorialImage201JSONResponse](t, rec)
-	if len(got.Id) != 64 || got.ContentType != "image/png" || got.Bytes != len(pic) {
+	if len(got.Id) != 64 || got.ContentType != "image/png" || got.Bytes == 0 || got.Bytes >= len(pic) {
 		t.Fatalf("uploaded = %+v", got)
 	}
 	if again := decode[UploadTutorialImage201JSONResponse](t, sendImage(s, pic, frank)); again.Id != got.Id {
@@ -62,8 +64,11 @@ func TestTutorialImagesAreUploadedCheckedAndServedSafely(t *testing.T) {
 	}
 
 	served := call(s, http.MethodGet, "/api/tutorial-images/"+got.Id, dave)
-	if served.Code != http.StatusOK || !bytes.Equal(served.Body.Bytes(), pic) {
-		t.Fatalf("serve = %d", served.Code)
+	if served.Code != http.StatusOK || served.Body.Len() != got.Bytes || bytes.Contains(served.Body.Bytes(), hidden) {
+		t.Fatalf("serve = %d, %d bytes", served.Code, served.Body.Len())
+	}
+	if drawn, err := png.Decode(bytes.NewReader(served.Body.Bytes())); err != nil || drawn.Bounds().Dx() != 4 {
+		t.Fatalf("the served picture: %v", err)
 	}
 	h := served.Header()
 	if h.Get("Content-Type") != "image/png" || h.Get("X-Content-Type-Options") != "nosniff" || !strings.Contains(h.Get("Content-Security-Policy"), "sandbox") {

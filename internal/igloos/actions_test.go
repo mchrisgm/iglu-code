@@ -246,3 +246,43 @@ func TestTwoStartsAtOnceLeaveNoWaitOnTheStartedIgloo(t *testing.T) {
 		t.Errorf("%d starts", n)
 	}
 }
+
+// The agent may take new tokens and its answer be lost: throwing them away
+// then would lock Iglu out of the igloo for good.
+func TestALostAnswerToRotationKeepsTheTokensTheAgentTook(t *testing.T) {
+	for lost, want := range map[string]string{"after": "running", "before": "error"} {
+		t.Run(lost, func(t *testing.T) {
+			ctx := context.Background()
+			f := newFixture(t, 20000, 20099)
+			d := &dialled{}
+			id, creds, p := f.enrolled(t, d)
+			if _, err := p.Next(ctx); err != nil {
+				t.Fatal(err)
+			}
+			by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+			if _, err := f.Stop(ctx, id.String(), by); err != nil {
+				t.Fatal(err)
+			}
+			f.actions.Wait()
+			d.accepts, d.rotateLost = creds.Control, lost
+			if _, err := f.Start(ctx, id.String(), by); err != nil {
+				t.Fatal(err)
+			}
+			f.actions.Wait()
+			if status, reason := f.statusOf(t, id); status != want {
+				t.Fatalf("after the start: %s (%s)", status, reason)
+			}
+			ig, err := f.Get(ctx, id.String())
+			if err != nil {
+				t.Fatal(err)
+			}
+			held, err := f.keys.Open(ig.AgentControlSealed, controlContext(ig.ID))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(held) != d.accepts {
+				t.Error("Iglu no longer holds the control token the agent accepts")
+			}
+		})
+	}
+}

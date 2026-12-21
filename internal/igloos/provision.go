@@ -87,37 +87,38 @@ func (p *Provisioner) Run(ctx context.Context) {
 	}
 }
 
-// Next takes the igloo that has waited longest and builds it up to starting,
-// where it waits to enrol (§12.3); with none queued, it takes an enrolled
-// igloo through its first configure to running. It reports whether there
-// was one. A build that fails leaves the igloo in error with a readable
-// reason, not an error here.
+// Next takes an enrolled igloo through its first configure to running; with
+// none waiting, it takes the igloo that has been queued longest and builds it
+// up to starting, where it waits to enrol (§12.3). An igloo that is almost
+// ready goes first, so a burst does not make everybody wait for the whole
+// queue. It reports whether there was one. A build that fails leaves the
+// igloo in error with a readable reason, not an error here.
 func (p *Provisioner) Next(ctx context.Context) (bool, error) {
 	q := store.New(p.svc.pool)
-	claimed, err := q.ClaimQueuedIgloo(ctx)
+	row, err := q.ClaimEnrolledIgloo(ctx)
 	switch {
 	case err == nil:
-		metrics.QueueWait.Observe(claimed.WaitedSeconds)
-		b := &build{p: p, id: claimed.ID, status: "creating", step: "plan"}
-		if err := b.run(ctx); err != nil {
+		b := &build{p: p, id: row.ID, status: "configuring", step: "agent"}
+		if err := b.configure(ctx, row); err != nil {
 			b.fail(ctx, err)
+		} else {
+			p.svc.ready(ctx, row.ID)
 		}
 		return true, nil
 	case !errors.Is(err, pgx.ErrNoRows):
 		return false, err
 	}
-	row, err := q.ClaimEnrolledIgloo(ctx)
+	claimed, err := q.ClaimQueuedIgloo(ctx)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	b := &build{p: p, id: row.ID, status: "configuring", step: "agent"}
-	if err := b.configure(ctx, row); err != nil {
+	metrics.QueueWait.Observe(claimed.WaitedSeconds)
+	b := &build{p: p, id: claimed.ID, status: "creating", step: "plan"}
+	if err := b.run(ctx); err != nil {
 		b.fail(ctx, err)
-	} else {
-		p.svc.ready(ctx, row.ID)
 	}
 	return true, nil
 }
@@ -221,6 +222,11 @@ func (b *build) run(ctx context.Context) error {
 	q := store.New(svc.pool)
 	plan, err := q.ProvisionPlan(ctx, b.id)
 	if err != nil {
+		return err
+	}
+	// An emergency stop does not list an igloo being built, so the build asks
+	// about its freeze, here and before the start (spec §15.1).
+	if err := svc.frozen(ctx, plan.OwnerID, plan.TemplateID); err != nil {
 		return err
 	}
 	size, err := readSizes(plan.SettingsJson)
@@ -367,6 +373,10 @@ func (b *build) run(ctx context.Context) error {
 	}
 
 	if err := b.move(ctx, "starting"); err != nil {
+		return err
+	}
+	// Asked after the move: a stop that lists igloos from now on lists this one.
+	if err := svc.frozen(ctx, plan.OwnerID, plan.TemplateID); err != nil {
 		return err
 	}
 	err = b.do(ctx, "start", "Starting", func() error {

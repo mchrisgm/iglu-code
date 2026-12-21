@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -56,11 +57,15 @@ func QuarantineOf(ig Igloo) *Quarantine {
 // when stop is set, a graceful stop and a second snapshot of the still disk;
 // then legal hold and the status quarantined. A step that fails is recorded
 // and the rest go on: an igloo under review must not stay open because one
-// step failed. An igloo already quarantined is returned as it is.
+// step failed. Quarantining an igloo again runs the cut, the token revocation
+// and the secrets wipe that failed; with none, it is returned as it is.
 func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, by audit.Event) (Igloo, error) {
 	ig, err := s.Get(ctx, id)
-	if err != nil || ig.Status == "quarantined" {
+	if err != nil {
 		return ig, err
+	}
+	if ig.Status == "quarantined" {
+		return s.requarantine(ctx, ig, by)
 	}
 	if !slices.Contains(quarantinable, ig.Status) {
 		return Igloo{}, &Busy{Status: ig.Status}
@@ -85,15 +90,8 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 		}
 	}
 	if running {
-		if agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed); err != nil {
+		if q.SecretsCleared, err = s.wipeSecrets(ctx, ig); err != nil {
 			problem("secrets", err)
-		} else if err := agent.ApplySecrets(ctx, agentapi.Secrets{Secrets: []agentapi.Secret{}}); err != nil {
-			problem("secrets", err)
-		} else {
-			q.SecretsCleared = true
-			if err := store.New(s.pool).SetDeliveredSecrets(ctx, store.SetDeliveredSecretsParams{ID: ig.ID, Ids: []string{}}); err != nil {
-				problem("secrets", err)
-			}
 		}
 	} else if known {
 		q.SecretsCleared = true // tmpfs is empty while the container is stopped
@@ -144,6 +142,91 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 	if err != nil {
 		return Igloo{}, err
 	}
+	return ig, nil
+}
+
+// wipeSecrets has the agent delete an igloo's secrets from tmpfs. It reports
+// true once the agent has, whatever recording that then does.
+func (s *Service) wipeSecrets(ctx context.Context, ig Igloo) (bool, error) {
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err != nil {
+		return false, err
+	}
+	if err := agent.ApplySecrets(ctx, agentapi.Secrets{Secrets: []agentapi.Secret{}}); err != nil {
+		return false, err
+	}
+	return true, store.New(s.pool).SetDeliveredSecrets(ctx, store.SetDeliveredSecretsParams{ID: ig.ID, Ids: []string{}})
+}
+
+// requarantine runs again the steps of a quarantine that failed and left the
+// igloo open: the cut, the token revocation and the secrets wipe.
+func (s *Service) requarantine(ctx context.Context, ig Igloo, by audit.Event) (Igloo, error) {
+	q := QuarantineOf(ig)
+	if q == nil {
+		return ig, nil
+	}
+	var again, problems []string
+	for _, p := range q.Problems {
+		switch step, _, _ := strings.Cut(p, ": "); step {
+		case "firewall", "agent token", "secrets", "container state":
+			again = append(again, step)
+		default:
+			problems = append(problems, p) // a save point or a stop: not retried
+		}
+	}
+	if len(again) == 0 {
+		return ig, nil
+	}
+	problem := func(step string, err error) { problems = append(problems, step+": "+err.Error()) }
+	if slices.Contains(again, "firewall") {
+		cut := by
+		cut.Details = map[string]any{"quarantine": true}
+		if err := s.cutNetwork(ctx, ig.ID.String(), cut); err != nil {
+			problem("firewall", err)
+		}
+	}
+	if !q.TokenRevoked {
+		if err := revokeAgentToken(ctx, store.New(s.pool), ig); err != nil {
+			problem("agent token", err)
+		} else {
+			q.TokenRevoked = true
+		}
+	}
+	if !q.SecretsCleared {
+		running, err := true, error(nil)
+		if ig.Vmid.Valid && ig.Node != "" {
+			running, err = s.containerRuns(ctx, ig)
+		}
+		switch {
+		case err != nil:
+			problem("container state", err)
+		case !running:
+			q.SecretsCleared = true // tmpfs is empty while the container is stopped
+		default:
+			if q.SecretsCleared, err = s.wipeSecrets(ctx, ig); err != nil {
+				problem("secrets", err)
+			}
+		}
+	}
+	q.Problems = problems
+	raw, err := json.Marshal(q)
+	if err != nil {
+		return Igloo{}, err
+	}
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := store.New(tx).SetQuarantineJSON(ctx, store.SetQuarantineJSONParams{ID: ig.ID, QuarantineJson: raw}); err != nil {
+			return err
+		}
+		given := by.Details
+		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.quarantine", "igloo", ig.ID.String(), audit.Success
+		by.Details = map[string]any{"owner": ig.OwnerID.String(), "retried": again, "secrets_cleared": q.SecretsCleared, "token_revoked": q.TokenRevoked, "problems": q.Problems}
+		maps.Copy(by.Details, given)
+		return s.audit.Record(ctx, tx, by)
+	})
+	if err != nil {
+		return Igloo{}, err
+	}
+	ig.QuarantineJson = raw
 	return ig, nil
 }
 

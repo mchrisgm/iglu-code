@@ -11,11 +11,14 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -306,5 +309,282 @@ func TestHaltingAnIglooClosesItsSitesWebSockets(t *testing.T) {
 	e.ServeHTTP(w, r)
 	if w.Code != http.StatusServiceUnavailable {
 		t.Errorf("a request after a network cut: %d", w.Code)
+	}
+}
+
+// shared is a fixture with a live site that Bob may view, and a way to sign
+// in to it through an edge.
+type shared struct {
+	*fixture
+	site     Site
+	sessions keys
+}
+
+const sharedHost = "myapp.apps.firm.internal"
+
+func newShared(t *testing.T) *shared {
+	t.Helper()
+	f := &shared{fixture: newFixture(t)}
+	ctx := t.Context()
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET ip = '10.20.0.5'`); err != nil {
+		t.Fatal(err)
+	}
+	f.ents[f.owner]["hosting.audience"] = json.RawMessage(`"any_user"`)
+	var err error
+	if f.site, err = f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myapp", Type: "live_port", Port: 8501, Exposure: "iglu_users",
+		Audience: Audience{Users: []string{f.other}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE sites SET state = 'live'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO sessions (id_hash, user_id, auth_provider, user_agent, created_at, last_seen_at, expires_at)
+		VALUES ('bob-session', $1, 'microsoft', '', now(), now(), now() + interval '1 day')`, f.other); err != nil {
+		t.Fatal(err)
+	}
+	f.sessions = keys{"bob-session": f.other}
+	return f
+}
+
+// edge is an edge over svc whose live sites answer with app.
+func (f *shared) edge(svc *Service, app http.Handler) *Edge {
+	return &Edge{Sites: svc, Sessions: f.sessions, BaseURL: "https://iglu.firm.internal", Now: func() time.Time { return f.now },
+		Upstream: func(store.Site, store.Igloo) http.Handler { return app }}
+}
+
+// bob signs Bob in to the site through e and returns his site cookie.
+func (f *shared) bob(t *testing.T, e *Edge) *http.Cookie {
+	t.Helper()
+	address, err := f.svc.Open(t.Context(), audit.Actor{UserID: f.other}, []byte("bob-session"), browser, "myapp", "/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodGet, address, nil)
+	r.Header.Set("User-Agent", browser)
+	w := httptest.NewRecorder()
+	e.ServeHTTP(w, r)
+	cookies := w.Result().Cookies()
+	if len(cookies) != 1 {
+		t.Fatalf("handshake: %d", w.Code)
+	}
+	return cookies[0]
+}
+
+// removeBob takes Bob off the site's audience, through svc.
+func (f *shared) removeBob(t *testing.T, svc *Service) {
+	t.Helper()
+	if _, err := svc.Update(t.Context(), alice, f.site.ID.String(), Draft{Name: "myapp", Port: 8501, Exposure: "iglu_users"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// rawBackend is a site's app that answers any request with exactly head, then
+// reads until the edge hangs up.
+func rawBackend(t *testing.T, head string) http.Handler {
+	t.Helper()
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		c, brw, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			return
+		}
+		defer func() { _ = c.Close() }()
+		_, _ = brw.WriteString(head)
+		_ = brw.Flush()
+		_, _ = io.Copy(io.Discard, brw)
+	}))
+	t.Cleanup(backend.Close)
+	at := netip.MustParseAddrPort(strings.TrimPrefix(backend.URL, "http://"))
+	ip := at.Addr()
+	return Proxy(store.Site{Type: "live_port", RelayPort: pgtype.Int4{Int32: int32(at.Port()), Valid: true}}, store.Igloo{Ip: &ip})
+}
+
+// ask sends one request to the edge served at front, over its own connection.
+func ask(t *testing.T, front string, cookie *http.Cookie, extra string) (net.Conn, *bufio.Reader) {
+	t.Helper()
+	conn, err := net.Dial("tcp", strings.TrimPrefix(front, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	_, _ = fmt.Fprintf(conn, "GET /x HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\nCookie: %s\r\n%s\r\n", sharedHost, browser, cookie.String(), extra)
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	return conn, bufio.NewReader(conn)
+}
+
+const upgrade = "Origin: https://" + sharedHost + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+
+const switching = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n"
+
+// Spec §30: revocation closes WebSockets.
+func TestRemovingAViewerClosesTheirWebSocket(t *testing.T) {
+	for _, how := range []struct {
+		name   string
+		revoke func(t *testing.T, f *shared, e *Edge)
+	}{
+		{"the minute's re-check after the audience changed", func(t *testing.T, f *shared, e *Edge) {
+			f.removeBob(t, f.svc)
+			e.recheckConns(t.Context())
+		}},
+		{"the route table noticing the change", func(t *testing.T, f *shared, e *Edge) {
+			f.removeBob(t, f.svc)
+			if _, err := e.table(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"the minute's re-check after sign-out", func(t *testing.T, f *shared, e *Edge) {
+			delete(f.sessions, "bob-session")
+			e.recheckConns(t.Context())
+		}},
+	} {
+		t.Run(how.name, func(t *testing.T) {
+			f := newShared(t)
+			e := f.edge(f.svc, rawBackend(t, switching))
+			front := httptest.NewServer(e)
+			defer front.Close()
+			conn, rd := ask(t, front.URL, f.bob(t, e), upgrade)
+			res, err := http.ReadResponse(rd, nil)
+			if err != nil || res.StatusCode != http.StatusSwitchingProtocols {
+				t.Fatalf("upgrade: %v %v", res, err)
+			}
+			_ = res.Body.Close()
+			e.recheckConns(t.Context())
+			_ = conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+			if _, err := rd.ReadByte(); !errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Fatalf("an allowed viewer's socket ended: %v", err)
+			}
+			how.revoke(t, f, e)
+			_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+			if _, err := rd.ReadByte(); !errors.Is(err, io.EOF) {
+				t.Errorf("after revocation: %v, want the connection closed", err)
+			}
+		})
+	}
+}
+
+// The header rules cover every answer a site gives, early ones and switched
+// protocols too (spec §24.6).
+func TestTheHeaderRulesCoverEarlyAndSwitchingAnswers(t *testing.T) {
+	const hostile = "Set-Cookie: sid=x; Domain=firm.internal\r\nSet-Cookie: __Host-iglu-site=forged; Path=/; Secure\r\nServer: x\r\nX-Powered-By: y\r\n"
+	check := func(t *testing.T, res *http.Response) {
+		t.Helper()
+		if got := res.Header.Values("Set-Cookie"); len(got) != 1 || got[0] != "sid=x" {
+			t.Errorf("cookies: %q, want sid=x without its domain", got)
+		}
+		if res.Header.Get("Server") != "" || res.Header.Get("X-Powered-By") != "" {
+			t.Errorf("response headers: %v", res.Header)
+		}
+	}
+	t.Run("103 then 200", func(t *testing.T) {
+		f := newShared(t)
+		e := f.edge(f.svc, rawBackend(t, "HTTP/1.1 103 Early Hints\r\nLink: </a.css>; rel=preload\r\n"+hostile+
+			"\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n"+hostile+"\r\nhi"))
+		front := httptest.NewServer(e)
+		defer front.Close()
+		_, rd := ask(t, front.URL, f.bob(t, e), "")
+		early, err := http.ReadResponse(rd, nil)
+		if err != nil || early.StatusCode != http.StatusEarlyHints {
+			t.Fatalf("early answer: %v %v", early, err)
+		}
+		_ = early.Body.Close()
+		if early.Header.Get("Set-Cookie") != "" || early.Header.Get("Server") != "" || early.Header.Get("Link") == "" {
+			t.Errorf("early headers: %v", early.Header)
+		}
+		res, err := http.ReadResponse(rd, nil)
+		if err != nil || res.StatusCode != http.StatusOK {
+			t.Fatalf("answer: %v %v", res, err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		check(t, res)
+		h := res.Header
+		if h.Get("Content-Security-Policy") != "frame-ancestors 'none'" || h.Get("Referrer-Policy") == "" ||
+			h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Strict-Transport-Security") == "" {
+			t.Errorf("the edge's own headers: %v", h)
+		}
+	})
+	t.Run("101", func(t *testing.T) {
+		f := newShared(t)
+		e := f.edge(f.svc, rawBackend(t, strings.TrimSuffix(switching, "\r\n")+hostile+"\r\n"))
+		front := httptest.NewServer(e)
+		defer front.Close()
+		_, rd := ask(t, front.URL, f.bob(t, e), upgrade)
+		res, err := http.ReadResponse(rd, nil)
+		if err != nil || res.StatusCode != http.StatusSwitchingProtocols {
+			t.Fatalf("upgrade: %v %v", res, err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		check(t, res)
+	})
+}
+
+// Spec §24.6: a change made through one server reaches the others' edges with
+// their route table, not the next 5-minute cookie check.
+func TestAnAudienceChangeReachesAnotherServersEdge(t *testing.T) {
+	f := newShared(t)
+	other := New(f.pool, f.svc.Settings)
+	other.Now, other.Entitlements, other.Groups = f.svc.Now, f.svc.Entitlements, f.svc.Groups
+	app := &upstream{}
+	e := f.edge(other, app)
+	cookie := f.bob(t, e)
+	get := func() int {
+		r := httptest.NewRequest(http.MethodGet, "https://"+sharedHost+"/", nil)
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		e.ServeHTTP(w, r)
+		return w.Code
+	}
+	if code := get(); code != http.StatusOK {
+		t.Fatalf("Bob before: %d", code)
+	}
+	f.removeBob(t, f.svc)
+	f.now = f.now.Add(rebuildEvery)
+	if code := get(); code != http.StatusNotFound {
+		t.Errorf("Bob after he was removed on another server: %d, want 404", code)
+	}
+}
+
+// An answer still streaming is cut like a socket (spec §15.2, §24.6).
+func TestAHaltCutsAnAnswerStillStreaming(t *testing.T) {
+	for _, halt := range []string{`UPDATE igloos SET status = 'quarantined'`, `UPDATE igloos SET network_cut_at = now()`, `DELETE FROM sessions`} {
+		t.Run(halt, func(t *testing.T) {
+			f := newShared(t)
+			e := f.edge(f.svc, rawBackend(t, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n"))
+			front := httptest.NewServer(e)
+			defer front.Close()
+			conn, rd := ask(t, front.URL, f.bob(t, e), "")
+			defer func() { _ = conn.Close() }() // before front.Close, which waits for the request
+			res, err := http.ReadResponse(rd, nil)
+			if err != nil || res.StatusCode != http.StatusOK {
+				t.Fatalf("answer: %v %v", res, err)
+			}
+			defer func() { _ = res.Body.Close() }()
+			first := make([]byte, 5)
+			if _, err := io.ReadFull(res.Body, first); err != nil {
+				t.Fatal(err)
+			}
+			e.recheckConns(t.Context())
+			_ = conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+			if _, err := rd.Peek(1); !errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Fatalf("before the halt the answer ended: %v", err)
+			}
+			// A read that timed out stays failed in the body's reader, so
+			// watch the connection itself.
+			if _, err := f.pool.Exec(t.Context(), halt); err != nil {
+				t.Fatal(err)
+			}
+			if strings.HasPrefix(halt, "DELETE") {
+				delete(f.sessions, "bob-session")
+			}
+			e.recheckConns(t.Context())
+			_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+			if _, err := io.ReadAll(rd); err != nil {
+				t.Errorf("after the halt: %v, want the answer cut off", err)
+			}
+			// The request it cut is still in the access log.
+			for deadline := time.Now().Add(2 * time.Second); len(f.svc.Tail(f.site.ID, 1)) == 0; time.Sleep(10 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("the cut request was not logged")
+				}
+			}
+		})
 	}
 }

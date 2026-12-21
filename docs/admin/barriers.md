@@ -94,6 +94,10 @@ through a time-boxed crossing:
 3. An approved crossing lets the two meet for its days, then ends by itself. It can
    be ended early with `/revoke`.
 
+Where several barriers stand between two people, each needs its own crossing: ask,
+and once that one is approved, ask again for the next. A block barrier among them
+cannot be crossed, so no crossing is accepted.
+
 Access reviews over everything list each crossing in force for compliance to keep or
 revoke (see [change approval](change-approval.md#access-reviews)).
 

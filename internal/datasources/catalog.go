@@ -184,10 +184,17 @@ func (c *Catalog) Change(ctx context.Context, slugName string, version int, d Dr
 	return c.Get(ctx, slugName)
 }
 
-// Delete removes a source.
-// shortcut: no attachment or grant tables exist yet; once they do (row 6c),
-// Delete must refuse a source in use and point at Disable instead.
+// Delete removes a source nobody can reach any more. One with an attachment,
+// a live grant or an open request is disabled instead: deleting it would take
+// those records with it.
 func (c *Catalog) Delete(ctx context.Context, slugName string) error {
+	used, err := store.New(c.pool).DataSourceInUse(ctx, slugName)
+	if err != nil {
+		return fmt.Errorf("datasources: delete: %w", err)
+	}
+	if used {
+		return &Problem{Code: "in_use", Message: "This data source is attached to igloos, or has access that is live or asked for. Disable it instead."}
+	}
 	n, err := store.New(c.pool).DeleteDataSource(ctx, slugName)
 	if err != nil {
 		return fmt.Errorf("datasources: delete: %w", err)

@@ -30,7 +30,7 @@ func TestReadPinsFromTheFilesReposUse(t *testing.T) {
 		}
 	}
 	want := map[string]string{"python": "3.13", "node": "22.12.0", "go": "1.23.4", "java": "temurin-21", "dotnet": "10.0.405"}
-	if got := readPins(dir); !reflect.DeepEqual(got, want) {
+	if got := readPins(rootAt(t, dir)); !reflect.DeepEqual(got, want) {
 		t.Errorf("pins = %v, want %v", got, want)
 	}
 }
@@ -50,7 +50,7 @@ func TestReadPinsFollowsNoLinkAndSkipsAliases(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(dir, "go.mod"), 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if got := readPins(dir); len(got) != 0 {
+	if got := readPins(rootAt(t, dir)); len(got) != 0 {
 		t.Errorf("pins = %v, want none", got)
 	}
 }
@@ -149,4 +149,14 @@ func TestTheTerminalWarnsOnceInARepositoryWithAFallback(t *testing.T) {
 	if strings.Count(text, "Iglu: node 18 is pinned; 22.12.0 is used.") != 1 || strings.Count(text, "request access to Language versions") != 1 || !strings.Contains(text, "told") {
 		t.Errorf("the terminal said:\n%s", text)
 	}
+}
+
+func rootAt(t *testing.T, dir string) *os.Root {
+	t.Helper()
+	r, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = r.Close() })
+	return r
 }

@@ -25,7 +25,7 @@ func TestApproverRulesResolveToPeopleButNeverTheRequester(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := map[string]string{}
-	for _, name := range []string{"req", "boss", "owner", "ownown", "member", "roley", "named", "upn", "gone"} {
+	for _, name := range []string{"req", "boss", "owner", "ownown", "member", "roley", "named", "upn", "linked", "off", "gone"} {
 		var id string
 		if err := pool.QueryRow(ctx, `INSERT INTO users (display_name) VALUES ($1) RETURNING id::text`, name).Scan(&id); err != nil {
 			t.Fatal(err)
@@ -42,6 +42,8 @@ func TestApproverRulesResolveToPeopleButNeverTheRequester(t *testing.T) {
 	must(pool.QueryRow(ctx, `INSERT INTO groups (name) VALUES ('Granting') RETURNING id::text`).Scan(&granting))
 	must(pool.QueryRow(ctx, `INSERT INTO groups (name) VALUES ('Own') RETURNING id::text`).Scan(&own))
 	must(pool.QueryRow(ctx, `INSERT INTO groups (name) VALUES ('Named') RETURNING id::text`).Scan(&named))
+	var linked string
+	must(pool.QueryRow(ctx, `INSERT INTO groups (name) VALUES ('Linked') RETURNING id::text`).Scan(&linked))
 	for _, step := range []struct {
 		sql  string
 		args []any
@@ -52,6 +54,10 @@ func TestApproverRulesResolveToPeopleButNeverTheRequester(t *testing.T) {
 			[]any{own, ids["req"], named, ids["member"], ids["gone"]}},
 		{`INSERT INTO identities (provider, subject, user_id, login) VALUES ('microsoft', 'upn', $1, 'Upn@Firm.Example'), ('microsoft', 'roley', $2, 'roley@firm.example')`,
 			[]any{ids["upn"], ids["roley"]}},
+		{`INSERT INTO group_external_links (group_id, provider, group_ref, display_name) VALUES ($1, 'microsoft', 'sg-1', 'SG-Compliance')`, []any{linked}},
+		{`INSERT INTO identities (provider, subject, user_id, login, status) VALUES ('microsoft', 'linked', $1, 'l@firm.example', 'active'), ('microsoft', 'off', $2, 'o@firm.example', 'disabled')`,
+			[]any{ids["linked"], ids["off"]}},
+		{`INSERT INTO external_groups (provider, subject, group_id, name) VALUES ('microsoft', 'linked', 'sg-1', ''), ('microsoft', 'off', 'sg-1', '')`, nil},
 		{`INSERT INTO roles (name) VALUES ('desk_head')`, nil},
 		{`INSERT INTO role_assignments (role_id, principal_type, principal_id) SELECT id, 'user', $1 FROM roles WHERE name = 'desk_head'`, []any{ids["roley"]}},
 	} {
@@ -72,10 +78,10 @@ func TestApproverRulesResolveToPeopleButNeverTheRequester(t *testing.T) {
 		slices.Sort(out)
 		return out
 	}
-	all := Rules{Approvers: []string{"line_manager", "group_owners", "group:" + named, "role:desk_head", "user:" + ids["named"], "user:UPN@firm.example", "user:" + ids["req"]}}
+	all := Rules{Approvers: []string{"line_manager", "group_owners", "group:" + named, "group:" + linked, "role:desk_head", "user:" + ids["named"], "user:UPN@firm.example", "user:" + ids["req"]}}
 	got, err := s.approvers(ctx, ids["req"], all, []pgtype.UUID{pgUUID(granting)})
 	must(err)
-	if want := []string{"boss", "member", "named", "owner", "roley", "upn"}; !slices.Equal(names(got), want) {
+	if want := []string{"boss", "linked", "member", "named", "owner", "roley", "upn"}; !slices.Equal(names(got), want) {
 		t.Errorf("approvers %v, want %v", names(got), want)
 	}
 	// With no granting group (the global default set approval), the owners of

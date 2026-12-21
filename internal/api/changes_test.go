@@ -2,18 +2,19 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"go.yaml.in/yaml/v3"
-
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"go.yaml.in/yaml/v3"
 )
 
 // changeServer is authServer with change approval on. Carol and Lucy (admins)
@@ -512,5 +513,54 @@ func TestNobodyApprovesARoleForAGroupTheyAreIn(t *testing.T) {
 	}
 	if rec := send(s, http.MethodPost, path, `{}`, fiona); rec.Code != http.StatusOK {
 		t.Errorf("someone outside the group approving = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Spec §4.1 again, for the other ways a group's role can reach the approver:
+// a link to a Microsoft group they hold, their own group put under it, and
+// being added as a member.
+func TestNobodyApprovesTheirWayIntoAGroupWithARole(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	fiona := signIn(t, s, "microsoft", "fiona") // approver
+	ctx := t.Context()
+	if err := s.settings.Set(ctx, "admins.membership_changes_need_approval", json.RawMessage(`true`)); err != nil {
+		t.Fatal(err)
+	}
+	insert := func(sql string, args ...any) string {
+		t.Helper()
+		var id string
+		if err := pool.QueryRow(ctx, sql, args...).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	desk := insert(`INSERT INTO groups (name) VALUES ('Desk') RETURNING id::text`)
+	team := insert(`INSERT INTO groups (name) VALUES ('Team') RETURNING id::text`)
+	me := userID(t, pool, "Fiona Fox")
+	insert(`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) RETURNING group_id::text`, team, me)
+	insert(`INSERT INTO role_assignments (role_id, principal_type, principal_id) SELECT id, 'iglu_group', $1 FROM roles WHERE name = 'approver' RETURNING id::text`, desk)
+	insert(`INSERT INTO external_groups (provider, subject, group_id, name) SELECT provider, subject, '3f2c0a9e-6f0b-4c2e-9d1a-5b7e8c9d0a1b', 'Desk' FROM identities WHERE user_id = $1 RETURNING group_id`, me)
+
+	insert(`INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2) RETURNING group_id::text`, team, userID(t, pool, "Carol Clark"))
+	var version int
+	if err := pool.QueryRow(ctx, `SELECT version FROM groups WHERE id = $1`, team).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct{ method, path, body string }{
+		"link":   {http.MethodPost, "/api/admin/groups/" + desk + "/external-links", `{"provider":"microsoft","ref":"3f2c0a9e-6f0b-4c2e-9d1a-5b7e8c9d0a1b","name":"Desk"}`},
+		"nest":   {http.MethodPatch, "/api/admin/groups/" + team, `{"version":` + strconv.Itoa(version) + `,"parents":["` + desk + `"]}`},
+		"add":    {http.MethodPost, "/api/admin/groups/" + desk + "/members", `{"users":["` + me + `"]}`},
+		"import": {http.MethodPost, "/api/admin/groups/" + desk + "/members/import", `{"format":"list","text":"fiona@firm.example","apply":true}`},
+	} {
+		rec := propose(s, c.method, c.path, c.body, name, carol)
+		if rec.Code != http.StatusAccepted {
+			t.Errorf("%s: propose = %d %s", name, rec.Code, rec.Body)
+			continue
+		}
+		path := "/api/admin/change-requests/" + decode[proposed](t, rec).ChangeRequest.Id.String() + "/approve"
+		if rec := send(s, http.MethodPost, path, `{}`, fiona); rec.Code != http.StatusForbidden || decode[Error](t, rec).Error != "own_change" {
+			t.Errorf("%s: the beneficiary approving = %d %s", name, rec.Code, rec.Body)
+		}
 	}
 }

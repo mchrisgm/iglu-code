@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/notify"
@@ -29,6 +31,7 @@ type nodeDrives struct {
 	mu     sync.Mutex
 	mounts map[string][]hostapi.Mount // by node, for the nodes read this pass
 	used   map[string]bool            // host mount paths a running igloo binds
+	judged []pgtype.UUID              // the running igloos this pass reads
 }
 
 // readMounts asks each node with running igloos for its drive mounts, and
@@ -39,6 +42,7 @@ func (r *Reconciler) readMounts(ctx context.Context, targets []store.ReconcileTa
 		return
 	}
 	for _, t := range targets {
+		r.drives.judged = append(r.drives.judged, t.ID)
 		if _, done := r.drives.mounts[t.Node]; done {
 			continue
 		}
@@ -141,6 +145,13 @@ func (r *Reconciler) driveUpkeep(ctx context.Context, now time.Time) {
 			if now.Sub(r.unusedSince[key]) < DriveUnusedFor {
 				continue
 			}
+			if wanted, err := r.awaited(ctx, node, m.Path); err != nil || wanted {
+				if err != nil {
+					slog.WarnContext(ctx, "it is not known whether an igloo needs a drive, so it stays mounted", "event", "data.drive_unmount_failed", "node", node, "path", m.Path, "error", err.Error())
+				}
+				delete(r.unusedSince, key) // the grace starts again
+				continue
+			}
 			if err := r.unmount(ctx, node, m.Path); err != nil {
 				slog.WarnContext(ctx, "an unused drive could not be unmounted", "event", "data.drive_unmount_failed", "node", node, "path", m.Path, "error", err.Error())
 				continue
@@ -158,6 +169,16 @@ func (r *Reconciler) driveUpkeep(ctx context.Context, now time.Time) {
 			}
 		}
 	}
+}
+
+// awaited says whether an igloo this pass did not read may need the mount:
+// one that is starting, perhaps on another Iglu instance.
+func (r *Reconciler) awaited(ctx context.Context, node, path string) (bool, error) {
+	d, ok := hostapi.DriveAt(path)
+	if !ok {
+		return false, nil // unmount refuses it
+	}
+	return store.New(r.svc.pool).DriveAwaited(ctx, store.DriveAwaitedParams{Node: node, Slug: d.Source, Igloo: d.Igloo, Judged: r.drives.judged})
 }
 
 func (r *Reconciler) unmount(ctx context.Context, node, path string) error {

@@ -44,6 +44,10 @@ func DefaultWork() Work {
 	}}
 }
 
+// maxEntries is the most files, folders and links one restore unpacks
+// (spec §31: every archive has a count limit). Iglu bounds the bytes.
+var maxEntries = 2_000_000
+
 // archive streams the work folder as a tar: folders, regular files and
 // symbolic links, nothing else. The header agentapi.WorkBytesHeader says how
 // many bytes of file content follow, so Iglu can refuse a folder over its
@@ -207,13 +211,16 @@ func untar(r io.Reader, dir string, uid, gid int) (agentapi.Restored, error) {
 	}
 	defer func() { _ = root.Close() }()
 	tr := tar.NewReader(r)
-	for {
+	for entries := 0; ; entries++ {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
 			return got, nil
 		}
 		if err != nil {
 			return got, fmt.Errorf("the archive cannot be read: %w", err)
+		}
+		if entries == maxEntries {
+			return got, fmt.Errorf("the work folder holds more than %d files, folders and links", maxEntries)
 		}
 		name, err := within(root, hdr.Name)
 		if err != nil {

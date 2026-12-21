@@ -19,6 +19,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/pending"
@@ -540,7 +541,9 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	}
 	session, _ := currentSession(ctx) // admitted, so there is one
 	emergency := !direct && strings.EqualFold(r.Header.Get("Iglu-Change-Emergency"), "true")
-	if emergency && g.always {
+	// An import can rewrite all of governance, so it is always four-eyes
+	// (spec §13.4). Not g.always: bootstrap mode still applies it (D-222).
+	if emergency && (g.always || g.kind == "config_import") {
 		WriteError(w, http.StatusForbidden, "forbidden", "Denied: this change always waits for a second approver, so it cannot be an emergency change.", nil)
 		return true
 	}
@@ -1067,44 +1070,109 @@ func (s *Server) ApproveChangeRequest(ctx context.Context, request ApproveChange
 var errStale = errors.New("api: the change request is stale")
 
 // forSelf reports whether a request gives a role to the person userID,
-// directly or through a group they belong to (spec §4.1: "The approver must
-// not be the beneficiary").
-//
-// shortcut: only role assignments are looked at; a role given through
-// AddGroupLink, a group's parents or a member added under a membership
-// approval is not, and may follow.
+// directly or through a group they belong to, or brings them into a group
+// that has one: by a Microsoft group link, by nesting a group they are in, or
+// by adding them (spec §4.1: "The approver must not be the beneficiary").
 func (s *Server) forSelf(ctx context.Context, cr changes.Request, userID string) (bool, error) {
-	if cr.Operation != "CreateRoleAssignment" {
-		return false, nil
-	}
 	var in struct {
-		PrincipalType string `json:"principal_type"`
-		PrincipalID   string `json:"principal_id"`
+		PrincipalType string   `json:"principal_type"`
+		PrincipalID   string   `json:"principal_id"`
+		Provider      string   `json:"provider"`
+		Ref           string   `json:"ref"`
+		Parents       []string `json:"parents"`
+		Users         []string `json:"users"`
+		Format        string   `json:"format"`
+		Text          string   `json:"text"`
+		Apply         bool     `json:"apply"`
 	}
 	if json.Unmarshal(cr.Body, &in) != nil {
 		return false, nil
 	}
 	var user, group pgtype.UUID
+	if user.Scan(userID) != nil {
+		return false, nil
+	}
 	q := store.New(s.export.Pool)
-	switch in.PrincipalType {
-	case "user":
-		return strings.EqualFold(in.PrincipalID, userID), nil
-	case "entra_group":
-		if user.Scan(userID) != nil {
-			return false, nil
-		}
-		return q.HoldsEntraGroup(ctx, store.HoldsEntraGroupParams{UserID: user, GroupID: in.PrincipalID})
-	case "iglu_group":
-		if user.Scan(userID) != nil || group.Scan(in.PrincipalID) != nil {
-			return false, nil
-		}
-		g, err := q.IgluGroupForRoles(ctx, store.IgluGroupForRolesParams{Giver: user, ID: group})
+	// counts says whether the approver already counts in a group for roles.
+	counts := func(id pgtype.UUID) (bool, error) {
+		g, err := q.IgluGroupForRoles(ctx, store.IgluGroupForRolesParams{Giver: user, ID: id})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, nil // the replay refuses a group that is gone
 		}
 		return g.GiverIn, err
 	}
-	return false, nil
+	if cr.Operation == "CreateRoleAssignment" {
+		switch in.PrincipalType {
+		case "user":
+			return strings.EqualFold(in.PrincipalID, userID), nil
+		case "entra_group":
+			return q.HoldsEntraGroup(ctx, store.HoldsEntraGroupParams{UserID: user, GroupID: in.PrincipalID})
+		case "iglu_group":
+			if group.Scan(in.PrincipalID) != nil {
+				return false, nil
+			}
+			return counts(group)
+		}
+		return false, nil
+	}
+
+	path, err := url.Parse(cr.Path)
+	if err != nil || group.Scan(segment(path.Path, 4)) != nil {
+		return false, nil //nolint:nilerr // not a change to one group
+	}
+	// joins are the groups the approver would start to count in.
+	var joins []pgtype.UUID
+	in4, err := counts(group)
+	if err != nil {
+		return false, err
+	}
+	switch cr.Operation {
+	case "AddGroupLink":
+		if !in4 && in.Provider == "microsoft" { // only Microsoft links give roles
+			held, err := q.HoldsEntraGroup(ctx, store.HoldsEntraGroupParams{UserID: user, GroupID: in.Ref})
+			if err != nil {
+				return false, err
+			}
+			if held {
+				joins = []pgtype.UUID{group}
+			}
+		}
+	case "ChangeGroup":
+		if in4 {
+			above, err := q.GroupsAbove(ctx, []pgtype.UUID{group})
+			if err != nil {
+				return false, err
+			}
+			for _, p := range in.Parents {
+				var id pgtype.UUID
+				if id.Scan(p) == nil && !slices.Contains(above, id.String()) {
+					joins = append(joins, id)
+				}
+			}
+		}
+	case "AddGroupMembers":
+		if !in4 && slices.ContainsFunc(in.Users, func(u string) bool { return strings.EqualFold(u, userID) }) {
+			joins = []pgtype.UUID{group}
+		}
+	case "ImportGroupMembers":
+		if !in4 && in.Apply {
+			rows, _, err := s.groups.Import(ctx, group.String(), userID, in.Format, in.Text, nil, false)
+			var problem *groups.Problem
+			if errors.As(err, &problem) {
+				return false, nil // the replay refuses it too
+			} else if err != nil {
+				return false, err
+			}
+			if slices.ContainsFunc(rows, func(r groups.ImportRow) bool { return r.Status == "ok" && r.User.ID == userID }) {
+				joins = []pgtype.UUID{group}
+			}
+		}
+	}
+	if len(joins) == 0 {
+		return false, nil
+	}
+	given, err := q.RolesGivenToGroupsOrAbove(ctx, store.RolesGivenToGroupsOrAboveParams{Groups: joins, At: pgtype.Timestamptz{Time: time.Now(), Valid: true}})
+	return len(given) > 0, err
 }
 
 // changedSince reports whether someone else changed what a request changes:

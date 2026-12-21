@@ -84,10 +84,6 @@ type Reconciler struct {
 	// address and port belongs to, as this pass delivered them.
 	flowsPrimed bool
 	dataTargets sync.Map
-	// dataSent is, by igloo, the hash of the data files its agent last took
-	// and the status time they were sent at.
-	// shortcut: in memory, so a restarted server sends each igloo its files once more.
-	dataSent sync.Map
 }
 
 // ServicesIPSet is the cluster IPSet of data source addresses the igloo
@@ -316,9 +312,6 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 	if err != nil {
 		return err
 	}
-	if err := r.svc.patch(ctx, r.rollouts, t.ID, ents, settings); err != nil {
-		return err
-	}
 	agent, agentErr := r.agentSteps(ctx, t, ents, settings)
 	defer func() { err = errors.Join(agentErr, err) }()
 	have, err := r.svc.pve.Config(ctx, t.Node, int(t.Vmid.Int32))
@@ -339,7 +332,11 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 			return err
 		}
 	}
-	return r.restartNeeded(ctx, t, settings, have)
+	if err := r.restartNeeded(ctx, t, settings, have); err != nil {
+		return err
+	}
+	// Last: installing a language patch may take 20 minutes (spec §12.22).
+	return r.svc.patch(ctx, r.rollouts, t.ID, ents, settings)
 }
 
 // agentSteps configures the igloo's agent and records what it reports. It
@@ -426,6 +423,13 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 		}
 		r.dataTargets.Store(t.ID.String(), targets)
 		for _, c := range changed {
+			// A source that changed state may have a cached credential in the
+			// igloo, which the agent drops as it takes the files (§8.6).
+			if c.From != c.To {
+				if err := store.New(r.svc.pool).SetIglooDataFilesHash(ctx, store.SetIglooDataFilesHashParams{ID: t.ID}); err != nil {
+					return nil, err
+				}
+			}
 			if err := r.dataChanged(ctx, t, c); err != nil {
 				return nil, err
 			}
@@ -453,14 +457,15 @@ func (r *Reconciler) dataFiles(ctx context.Context, t store.ReconcileTargetsRow,
 	raw, _ := json.Marshal(files) // strings and ints always marshal
 	sum := sha256.Sum256(raw)
 	hash := hex.EncodeToString(sum[:]) + t.StatusAt.Time.UTC().Format(time.RFC3339Nano)
-	if last, ok := r.dataSent.Load(t.ID.String()); ok && last == hash {
-		return nil
+	// In the database: the last pass may have been another instance's.
+	q := store.New(r.svc.pool)
+	if last, err := q.IglooDataFilesHash(ctx, t.ID); err != nil || last == hash {
+		return err
 	}
 	if err := agent.ApplyData(ctx, agentapi.Data{Sources: files}); err != nil {
 		return fmt.Errorf("agent: data files: %w", err)
 	}
-	r.dataSent.Store(t.ID.String(), hash)
-	return nil
+	return q.SetIglooDataFilesHash(ctx, store.SetIglooDataFilesHashParams{ID: t.ID, DataFilesHash: hash})
 }
 
 // hoursEnding tells the owner, once a day, that a source's hours window

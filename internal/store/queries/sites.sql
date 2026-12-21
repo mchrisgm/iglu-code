@@ -56,6 +56,10 @@ SELECT * FROM site_names WHERE name = @name;
 -- name: DeleteSiteName :execrows
 DELETE FROM site_names WHERE name = @name;
 
+-- name: DeleteSiteRedirect :exec
+-- A name taken into use stops redirecting. An admin's reservation stays.
+DELETE FROM site_names WHERE name = @name AND kind = 'redirect';
+
 -- name: DeleteEndedSiteNames :exec
 -- Redirects and cooldowns past their end free the name.
 DELETE FROM site_names WHERE kind <> 'reserved' AND until <= @now;
@@ -64,7 +68,9 @@ DELETE FROM site_names WHERE kind <> 'reserved' AND until <= @now;
 INSERT INTO site_names (name, kind, site_id, owner_group, reason, created_by, until)
 VALUES (@name, @kind, @site_id, @owner_group, @reason, @created_by, @until)
 ON CONFLICT (name) DO UPDATE SET kind = EXCLUDED.kind, site_id = EXCLUDED.site_id, owner_group = EXCLUDED.owner_group,
-    reason = EXCLUDED.reason, created_by = EXCLUDED.created_by, until = EXCLUDED.until, created_at = now();
+    reason = EXCLUDED.reason, created_by = EXCLUDED.created_by, until = EXCLUDED.until, created_at = now()
+-- A site's redirect or cooldown never replaces an admin's reservation.
+WHERE site_names.kind <> 'reserved' OR EXCLUDED.kind = 'reserved';
 
 -- name: ListSiteNames :many
 SELECT n.*, g.name AS group_name FROM site_names n LEFT JOIN groups g ON g.id = n.owner_group
@@ -121,8 +127,11 @@ DELETE FROM site_request_hours WHERE hour < @before;
 -- name: TakeSiteSummaries :many
 -- The daily access summary per viewer (spec §24.6): what each viewer did
 -- since the last one, taken once.
-UPDATE site_viewers v SET unsummed = 0 FROM site_viewers old
-WHERE v.site_id = old.site_id AND v.user_id = old.user_id AND old.unsummed > 0
+-- The rows are locked as they are read, so a second server doing the same waits
+-- and then finds nothing left.
+WITH old AS (SELECT site_id, user_id, unsummed FROM site_viewers WHERE unsummed > 0 FOR UPDATE)
+UPDATE site_viewers v SET unsummed = 0 FROM old
+WHERE v.site_id = old.site_id AND v.user_id = old.user_id
 RETURNING v.site_id, v.user_id, old.unsummed AS requests, v.last_seen;
 
 -- name: RecentViewerCounts :many
@@ -184,6 +193,15 @@ DELETE FROM site_blobs b WHERE b.site_id = @site_id AND NOT EXISTS (
 
 -- name: DeleteSiteBlobs :exec
 DELETE FROM site_blobs WHERE site_id = @site_id;
+
+-- name: ClaimSiteHealth :execrows
+-- One server checks a site once per interval: no row comes back to the others.
+INSERT INTO site_health_checks (site_id, checked_at) VALUES (@site_id, @now)
+ON CONFLICT (site_id) DO UPDATE SET checked_at = EXCLUDED.checked_at
+WHERE site_health_checks.checked_at <= @due;
+
+-- name: DeleteSiteHealthCheck :exec
+DELETE FROM site_health_checks WHERE site_id = @site_id;
 
 -- name: SetSiteHealth :execrows
 -- The health checker's verdict, unless the site was paused, suspended or

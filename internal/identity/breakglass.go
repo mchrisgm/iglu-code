@@ -96,9 +96,16 @@ func (s *Service) EnableBreakGlass(ctx context.Context, d time.Duration) (passwo
 	password = base32NoPad.EncodeToString(raw) // 24 letters and digits, easy to type
 	until = s.now().Add(d)
 	q := store.New(s.pool)
-	if _, err := q.BreakGlass(ctx); errors.Is(err, pgx.ErrNoRows) {
+	row, err := q.BreakGlass(ctx)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return "", time.Time{}, ErrNoBreakGlass
-	} else if err != nil {
+	}
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("identity: enable break-glass: %w", err)
+	}
+	// An account suspended before suspending it was refused would take the
+	// password and then have no session.
+	if err := q.ReinstateUser(ctx, row.UserID); err != nil {
 		return "", time.Time{}, fmt.Errorf("identity: enable break-glass: %w", err)
 	}
 	if err := q.EnableBreakGlass(ctx, store.EnableBreakGlassParams{PasswordHash: hash(password), EnabledUntil: timestamp(until)}); err != nil {

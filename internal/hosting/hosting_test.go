@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
 )
@@ -229,6 +232,33 @@ func TestATeamsReservedName(t *testing.T) {
 	if n, _ := f.svc.CheckName(ctx, f.owner, "", "quant-tools"); !n.Available {
 		t.Errorf("the team's own: %s", n.Problem)
 	}
+	// Using the name, leaving it and ending the site keep the reservation.
+	reserved := func(after string) {
+		t.Helper()
+		var kind string
+		var group pgtype.UUID
+		if err := f.pool.QueryRow(ctx, `SELECT kind, owner_group FROM site_names WHERE name = 'quant-tools'`).Scan(&kind, &group); err != nil ||
+			kind != "reserved" || group.String() != quant {
+			t.Fatalf("after %s the reservation is %q for %q: %v", after, kind, group.String(), err)
+		}
+	}
+	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "quant-tools", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reserved("creating the site")
+	if _, err := f.svc.Update(ctx, alice, site.ID.String(), Draft{Name: "elsewhere", Port: 8501}); err != nil {
+		t.Fatal(err)
+	}
+	reserved("renaming away")
+	if _, err := f.svc.Update(ctx, alice, site.ID.String(), Draft{Name: "quant-tools", Port: 8501}); err != nil {
+		t.Fatal(err)
+	}
+	reserved("renaming back")
+	if err := f.svc.Revoke(ctx, alice, site.ID.String(), "done"); err != nil {
+		t.Fatal(err)
+	}
+	reserved("ending the site")
 }
 
 func TestAViewerAcrossABarrierFromTheOwnerMayNotView(t *testing.T) {
@@ -251,6 +281,20 @@ func TestAViewerAcrossABarrierFromTheOwnerMayNotView(t *testing.T) {
 	}
 	if ok, err := f.svc.MayView(ctx, site, f.other); err != nil || ok {
 		t.Errorf("a viewer across a barrier: %v, %v", ok, err)
+	}
+	// Nor can the owner name them anew, or find them in the picker. Someone
+	// already named stays: the edge refuses them, and the site can still be saved.
+	draft := Draft{Name: "second", Type: "live_port", Port: 8502, Exposure: "iglu_users", Audience: Audience{Users: []string{f.other}}}
+	if _, err := f.svc.Create(ctx, alice, f.igloo, draft); code(err) != "audience" {
+		t.Errorf("naming someone across a barrier: %v", err)
+	}
+	found, err := f.svc.Candidates(ctx, f.igloo, "", nil)
+	if err != nil || slices.ContainsFunc(found, func(c Candidate) bool { return c.ID == f.other }) {
+		t.Errorf("the picker offers someone across a barrier: %+v, %v", found, err)
+	}
+	keep := Draft{Name: "myapp", Port: int(site.Port.Int32), Exposure: "iglu_users", Audience: Audience{Users: []string{f.other}}}
+	if _, err := f.svc.Update(ctx, alice, site.ID.String(), keep); err != nil {
+		t.Errorf("saving a site that already names them: %v", err)
 	}
 }
 
@@ -275,5 +319,143 @@ func TestADataRuleCapsWhoASiteMayBeShownTo(t *testing.T) {
 	_, l, err := f.svc.Get(ctx, site.ID.String())
 	if err != nil || l.MaxExposure != "private" || !strings.Contains(l.ExposureWhy, "trades-prod") {
 		t.Errorf("limits %q %q (%v)", l.MaxExposure, l.ExposureWhy, err)
+	}
+}
+
+func TestAnEndedSitesAccessLogIsForgotten(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	ended, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myapp", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "other-app", Type: "live_port", Port: 8502})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var viewer pgtype.UUID
+	_ = viewer.Scan(f.other)
+	for _, site := range []pgtype.UUID{ended.ID, kept.ID} {
+		f.svc.Count(site, viewer, Request{At: f.now, Path: "/", Status: 200, Viewer: f.other})
+	}
+	if err := f.svc.Revoke(ctx, alice, ended.ID.String(), "done"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(f.svc.Tail(ended.ID, logSize)); n != 0 {
+		t.Errorf("an ended site still keeps %d requests", n)
+	}
+	if n := len(f.svc.Tail(kept.ID, logSize)); n != 1 {
+		t.Errorf("a live site keeps %d requests, want 1", n)
+	}
+}
+
+// Two servers run the daily summary at once: each request is summed once.
+func TestTheAccessSummaryCountsARequestOnce(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myapp", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var viewer pgtype.UUID
+	_ = viewer.Scan(f.other)
+	f.svc.Count(site.ID, viewer, Request{At: f.now, Status: 200})
+	if err := f.svc.Flush(ctx); err != nil {
+		t.Fatal(err)
+	}
+	first, err := f.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = first.Rollback(ctx) }()
+	if rows, err := store.New(first).TakeSiteSummaries(ctx); err != nil || len(rows) != 1 {
+		t.Fatalf("the first server: %v %v", rows, err)
+	}
+	second := make(chan []store.TakeSiteSummariesRow, 1)
+	go func() {
+		rows, err := store.New(f.pool).TakeSiteSummaries(ctx)
+		if err != nil {
+			t.Error(err)
+		}
+		second <- rows
+	}()
+	// Commit only once the second server is waiting on the first one's rows.
+	for waiting := false; !waiting; time.Sleep(10 * time.Millisecond) {
+		if err := f.pool.QueryRow(ctx, `SELECT count(*) > 0 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := first.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if rows := <-second; len(rows) != 0 {
+		t.Errorf("the second server summed the same requests again: %+v", rows)
+	}
+}
+
+// Spec §24.4: site names follow the owner's site naming rules.
+func TestASiteNameFollowsTheOwnersNamingRule(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	quant := f.row(t, `INSERT INTO groups (name) VALUES ('Quant Research') RETURNING id::text`)
+	f.row(t, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) RETURNING group_id::text`, quant, f.owner)
+	rules := naming.NewRules(f.pool)
+	for id, r := range map[string]naming.Rule{
+		"team":    {AppliesTo: "site", Template: "{group}-{name}"},
+		"desk":    {AppliesTo: "site", Template: "desk-{name}", UserEditable: naming.Editable, ReservedWords: []string{"payroll"}},
+		"igloos":  {AppliesTo: "igloo", Template: "ig-{name}"},
+		"by-user": {AppliesTo: "site", Template: "{name}-{user}"},
+	} {
+		if _, err := rules.Create(ctx, id, naming.Draft{Name: id, Rule: r}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		rules string
+		name  string
+		ok    bool
+	}{
+		{`[]`, "payroll", true},
+		{`["igloos", "gone"]`, "payroll", true},
+		{`["team"]`, "payroll", false},
+		{`["team"]`, "ops-payroll", false},
+		{`["team"]`, "quant-research-payroll", true},
+		{`["by-user"]`, "payroll", false},
+		{`["by-user"]`, "payroll-alice", true},
+		{`["desk"]`, "payroll", false},
+		{`["desk"]`, "desk-payroll", false}, // a reserved word
+		{`["desk"]`, "desk-prices", true},
+		{`["team", "desk"]`, "desk-prices", true}, // any of them
+		{`["team", "desk"]`, "prices", false},
+	} {
+		f.ents[f.owner] = maps.Clone(f.ents[f.other])
+		f.ents[f.owner]["hosting.naming_rule"] = json.RawMessage(c.rules)
+		n, err := f.svc.CheckName(ctx, f.owner, "", c.name)
+		if err != nil || n.Available != c.ok {
+			t.Errorf("%s under %s: available %v %q %v, want %v", c.name, c.rules, n.Available, n.Problem, err, c.ok)
+		}
+	}
+	f.ents[f.owner]["hosting.naming_rule"] = json.RawMessage(`["team"]`)
+	if _, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "payroll", Type: "live_port", Port: 8501}); code(err) != "name" {
+		t.Errorf("creating a name against the rule: %v", err)
+	}
+	// A site named before the rule keeps its name, but cannot take another against it.
+	f.ents[f.owner]["hosting.naming_rule"] = json.RawMessage(`[]`)
+	old, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "payroll", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.ents[f.owner]["hosting.naming_rule"] = json.RawMessage(`["team"]`)
+	if _, err := f.svc.Update(ctx, alice, old.ID.String(), Draft{Name: "payroll", Port: 8502}); err != nil {
+		t.Errorf("changing a site's port: %v", err)
+	}
+	if n, _ := f.svc.CheckName(ctx, f.owner, old.ID.String(), "payroll"); !n.Available {
+		t.Errorf("its own name: %s", n.Problem)
+	}
+	if _, err := f.svc.Update(ctx, alice, old.ID.String(), Draft{Name: "salaries", Port: 8502}); code(err) != "name" {
+		t.Errorf("renaming against the rule: %v", err)
 	}
 }

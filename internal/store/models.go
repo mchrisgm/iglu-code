@@ -375,6 +375,15 @@ type DataFlowRead struct {
 	BytesDown   int64
 }
 
+type DataSessionCredential struct {
+	UserID      pgtype.UUID
+	SourceID    pgtype.UUID
+	SessionHash []byte
+	Username    string
+	SecretEnc   []byte
+	UpdatedAt   pgtype.Timestamptz
+}
+
 type DataSource struct {
 	ID                    pgtype.UUID
 	Slug                  string
@@ -633,6 +642,7 @@ type Igloo struct {
 	ShortID              pgtype.Text
 	DeliveredSecrets     []string
 	ProjectID            pgtype.UUID
+	DataFilesHash        string
 	PolicyVersionsJson   []byte
 	WaitAction           pgtype.Text
 	WaitSavePoint        pgtype.Text
@@ -1207,6 +1217,11 @@ type SiteBlob struct {
 	Sha256 []byte
 	Size   int64
 	Sealed []byte
+}
+
+type SiteHealthCheck struct {
+	SiteID    pgtype.UUID
+	CheckedAt pgtype.Timestamptz
 }
 
 type SiteName struct {

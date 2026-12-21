@@ -175,7 +175,12 @@ func (s *Server) PreviewName(ctx context.Context, request PreviewNameRequestObje
 	violations := rule.Check(generated, provider)
 	if b.Edited != nil && *b.Edited != generated {
 		out.Name = *b.Edited
-		violations = rule.CheckEdited(*b.Edited, provider)
+		if next, ok := rule.Offered(vars, *b.Edited); ok {
+			vars = next
+			violations = rule.Check(*b.Edited, provider)
+		} else {
+			violations = rule.CheckEdited(*b.Edited, provider)
+		}
 	}
 	out.Violations = make([]NameViolation, len(violations))
 	for i, v := range violations {

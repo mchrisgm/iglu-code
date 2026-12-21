@@ -96,21 +96,25 @@ test('a quiz needs the pass mark, and a retry starts again', async ({ page }, te
   }
   await toQuiz()
   await expect(panel.getByRole('button', { name: 'Answer' })).toBeDisabled()
-  await panel.getByRole('radio', { name: 'E-mail a CSV extract' }).check()
-  await panel.getByRole('button', { name: 'Answer' }).click()
-  await panel.getByRole('radio', { name: 'Nowhere: Iglu connects for you' }).check()
-  if (project === 'desktop') {
-    await settled(page)
-    expect((await scan(page)).violations).toEqual([])
-    const quizShot = shoot('tutorial-quiz-desktop')
-    if (quizShot) await page.screenshot({ path: quizShot })
-  }
-  await panel.getByRole('button', { name: 'Answer' }).click()
-  await expect(panel.getByRole('status')).toHaveText('50%: you need 80% to pass. You can try again.')
+  // A pass stays a pass. A learner who passed in an earlier run against this
+  // database cannot fail again, so that run checks the pass alone (#373).
+  if ((await item.getByText('Passed').count()) === 0) {
+    await panel.getByRole('radio', { name: 'E-mail a CSV extract' }).check()
+    await panel.getByRole('button', { name: 'Answer' }).click()
+    await panel.getByRole('radio', { name: 'Nowhere: Iglu connects for you' }).check()
+    if (project === 'desktop') {
+      await settled(page)
+      expect((await scan(page)).violations).toEqual([])
+      const quizShot = shoot('tutorial-quiz-desktop')
+      if (quizShot) await page.screenshot({ path: quizShot })
+    }
+    await panel.getByRole('button', { name: 'Answer' }).click()
+    await expect(panel.getByRole('status')).toHaveText('50%: you need 80% to pass. You can try again.')
 
-  await panel.getByRole('button', { name: 'Try again' }).click()
-  await expect(panel.getByRole('heading', { name: 'Data stays in your igloo' })).toBeVisible()
-  await toQuiz()
+    await panel.getByRole('button', { name: 'Try again' }).click()
+    await expect(panel.getByRole('heading', { name: 'Data stays in your igloo' })).toBeVisible()
+    await toQuiz()
+  }
   await panel.getByRole('radio', { name: 'Host it in Iglu for the right audience' }).check()
   await panel.getByRole('button', { name: 'Answer' }).click()
   await panel.getByRole('radio', { name: 'Nowhere: Iglu connects for you' }).check()

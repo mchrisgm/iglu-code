@@ -254,6 +254,14 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	if err != nil {
 		return answer{}, err
 	}
+	// A move copies what Iglu stored, which may be above today's rights: it is
+	// cut back to them, and nothing left over was typed by anyone.
+	moved := n.MovedFrom != ""
+	if moved {
+		if asked, err = withinRights(ents, asked); err != nil {
+			return answer{}, err
+		}
+	}
 	allowed := entitled[[]string](ents, "igloos.allowed_templates")
 	var wrong []entitlements.Violation
 	if !slices.Contains(allowed, n.Template) {
@@ -277,7 +285,7 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	} else if err != nil {
 		return answer{}, err
 	}
-	normalised, refusal, err := s.checkSettings(ctx, n.Owner, ents, asked, wrong...)
+	normalised, refusal, err := s.checkSettings(ctx, n.Owner, ents, asked, func(string) bool { return !moved }, wrong...)
 	if refusal != nil || err != nil {
 		return *refusal, err
 	}
@@ -366,10 +374,11 @@ func billingGroup(cores entitlements.Field) string {
 
 // checkSettings checks settings asked for against the owner's entitlements,
 // with any other violations found, and normalises them (spec §6). A
-// violation answers 422 and records settings.tamper: the dialog never offers
-// one, so the request was changed on the way.
+// violation answers 422 and, if the request itself held that field (typed),
+// records settings.tamper: the dialog never offers one, so the request was
+// changed on the way.
 func (s *Server) checkSettings(ctx context.Context, owner string, ents map[string]entitlements.Field, asked map[string]any,
-	wrong ...entitlements.Violation) (map[string]json.RawMessage, *answer, error) {
+	typed func(field string) bool, wrong ...entitlements.Violation) (map[string]json.RawMessage, *answer, error) {
 	settings := make(map[string]json.RawMessage, len(asked))
 	for key, v := range asked {
 		raw, err := json.Marshal(v)
@@ -414,12 +423,36 @@ func (s *Server) checkSettings(ctx context.Context, owner string, ents map[strin
 	for i, v := range violations {
 		fields[i] = v.Field
 	}
-	s.record(ctx, audit.Event{Action: "settings.tamper", TargetType: "user", TargetID: owner, Outcome: audit.Denied,
-		Details: map[string]any{"fields": fields}})
+	if slices.ContainsFunc(fields, typed) {
+		s.record(ctx, audit.Event{Action: "settings.tamper", TargetType: "user", TargetID: owner, Outcome: audit.Denied,
+			Details: map[string]any{"fields": fields}})
+	}
 	a, err := refusedAnswer(refused{status: http.StatusUnprocessableEntity,
 		body:    Error{Error: "settings_not_allowed", Message: "Some settings are beyond what you may choose."},
 		details: map[string]any{"violations": violationsOut(violations)}})
 	return nil, &a, err
+}
+
+// withinRights cuts settings Iglu stored back to what the owner may have
+// now, as the reconcile loop does for a running igloo (spec §5.4).
+func withinRights(ents map[string]entitlements.Field, stored map[string]any) (map[string]any, error) {
+	raws := make(map[string]json.RawMessage, len(stored))
+	for key, v := range stored {
+		raw, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		raws[key] = raw
+	}
+	held, _, err := entitlements.ValidateSettings(registry.All(), ents, raws)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]any, len(held))
+	for key, raw := range held {
+		out[key] = raw
+	}
+	return out, nil
 }
 
 // lockedReason says why a profile cannot be picked.

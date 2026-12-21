@@ -13,6 +13,8 @@ create, change and delete needs a recent sign-in, goes through
 (`/api/admin/history/data_source/{slug}`). Changes are audited as
 `data_source.create`, `.change` and `.delete`. To disable a source, change it with
 `enabled: false`.
+A source with an attachment, a live grant or a pending request cannot be deleted
+(`in_use`): disable it instead.
 
 In the web app the catalogue is **Admin → Data sources**: a list you can search and
 filter by environment, and a page per source with its facts, **Test connection**
@@ -161,8 +163,14 @@ own requests and can withdraw one still open.
 A source that allows `user_password` uses each person's own account. People
 set it in **Profile → Data credentials**: Iglu seals the password with its
 keyring and never shows it again, to them or to admins. Unticking **Keep it
-for later sessions** keeps it in the server's memory only, until they sign
-out. The audit log records that a sign-in was stored or deleted, never the
+for later sessions** keeps it for that browser session only: it is deleted
+when the session ends (sign-out, revocation or the session clean-up) and is not
+issued after the session expires. So that every Iglu server can issue it, it is
+held sealed in a Postgres table of its own that is unlogged: it is never
+written to the WAL, so it is in no WAL archive, base backup or replica, and it
+is emptied after a database crash or failover (people then enter it again). A
+`pg_dump` does include unlogged tables: pass `--no-unlogged-table-data` if you
+take one. The audit log records that a sign-in was stored or deleted, never the
 user name or password.
 
 ## Credentials for igloos
@@ -176,7 +184,7 @@ the source, mode, auth mode and purpose, never the value.
 | Auth mode | What the igloo gets |
 |---|---|
 | `service` | The Key Vault secret: a JSON object with `username` and `password` (or `token`, or `access_key_id` and `secret_access_key`), or a plain value, which is the password (the token for `http_api`). |
-| `service` on `s3` with `role_arn` | Temporary credentials from STS `AssumeRole`, one hour, with the session named after the owner's sign-in name. Iglu calls STS with the source's service account if it names one, else with `IGLU_DATA_AWS_ACCESS_KEY_ID` and `IGLU_DATA_AWS_SECRET_ACCESS_KEY`. The role's trust policy must allow that key. |
+| `service` on `s3` with `role_arn` | Temporary credentials from STS `AssumeRole`, one hour, with the session named after the owner's sign-in name. Iglu calls STS with the source's service account if it names one, else with `IGLU_DATA_AWS_ACCESS_KEY_ID` and `IGLU_DATA_AWS_SECRET_ACCESS_KEY`. The role's trust policy must allow that key. In read mode Iglu adds a session policy that only lists the bucket and reads objects under `prefix`, so the store must honour session policies (AWS and MinIO do). Make the read service account read-only too. |
 | `user_password` | The person's own sign-in from Profile → Data credentials. |
 | `entra_token` | A Microsoft access token for the source's resource that acts as the person, valid up to an hour. Azure SQL, Azure storage and Databricks use their standard scopes; Snowflake and APIs use `token_scope`. Iglu's app registration needs delegated permission (and consent) for each resource. |
 | `anonymous` | Nothing. |
@@ -287,7 +295,8 @@ iglu-hostd checks each one still answers (a file-system call with a 5 second
 limit). An igloo whose drive stops answering shows **Drive unavailable** in its
 Data section; after 10 minutes the source's owners get an
 `alert.drive_unavailable` notice, once per outage. A host mount no running
-igloo has bound for 5 minutes is unmounted; the next start mounts it again.
+igloo has bound for 5 minutes is unmounted, unless an igloo that attaches the
+drive is starting on that node; the next start mounts it again.
 
 Files copied from a drive into the igloo leave it through the download
 workflow and its checks like any other file: the download level is the control

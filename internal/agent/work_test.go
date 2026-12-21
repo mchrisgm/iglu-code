@@ -288,3 +288,27 @@ func TestRestoreRefusalReachesIgloo(t *testing.T) {
 		t.Errorf("RestoreWork = %v, want a refusal", err)
 	}
 }
+
+func TestRestoreStopsAtTheMostEntries(t *testing.T) {
+	old := maxEntries
+	maxEntries = 2
+	t.Cleanup(func() { maxEntries = old })
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	for _, name := range []string{"a", "b", "c"} {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Typeflag: tar.TypeReg, Mode: 0o600}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "work")
+	if err := os.Mkdir(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	got, err := untar(&buf, dir, os.Getuid(), os.Getgid())
+	if err == nil || !strings.Contains(err.Error(), "more than 2 files, folders") || got.Files != 2 {
+		t.Errorf("untar = %+v, %v; want a refusal after 2 files", got, err)
+	}
+}

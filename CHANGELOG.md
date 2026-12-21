@@ -703,6 +703,40 @@ Iglu has no release yet. Progress towards the first one is tracked in
   has **Retry**, which shuts down whatever still runs and leaves it stopped.
 - New database table `data_flow_reads` (migration 00060) keeps the gateway's data counters
   as Iglu last read them.
+- A data password kept "for this session only" now works when several Iglu servers run.
+  It is kept encrypted in a database table that Postgres leaves out of its log, its base
+  backups and its replicas (`data_session_credentials`, migration 00065), and it is gone
+  at sign-out or when the database restarts after a crash. **If you back up with
+  `pg_dump`, add `--no-unlogged-table-data`.**
+- The break-glass account can no longer be suspended.
+- A data source that is attached, granted or asked for cannot be deleted. Disable it.
+- A download request is refused at once when its rule names fewer approvers than the
+  approvals it needs. It used to wait 72 hours and expire.
+- An uploaded tutorial image is drawn again before it is kept (§31). An animated GIF is
+  kept as its first frame, and a photo that needs its metadata to stand upright shows as
+  the camera held it.
+- An access review that removes access by itself needs at least seven days before its
+  due date.
+- Closing an access review finishes its removals even if the server stops meanwhile. **On
+  upgrade, removals of earlier closed reviews that never ran are applied at the first
+  pass.**
+- A configuration import always waits for the second approval; the emergency override is
+  refused for it. A dry run nobody proposed is deleted after 30 days.
+- Site naming rules (`hosting.naming_rule`) are now applied. A new or renamed site must
+  follow one of its owner's rules; sites keep the names they have.
+- `hosting.snapshot_max_mb` stops at 1000. A browser that already has a published file is
+  answered without the file being read again.
+- Moving or editing an igloo whose owner's limits have shrunk applies today's limits. It
+  used to be refused and recorded as tampering.
+- Starters made with `git archive` unpack. Igloos need the new agent for them: update the
+  agent or rebuild the template.
+- New database tables `data_session_credentials` (00065) and `site_health_checks` (00078),
+  and the column `igloos.data_files_hash` (00082).
+- An igloo still being built when a freeze or an emergency stop begins does not start. It
+  ends in `error` with the freeze's message.
+- A quarantine step that failed (network cut, agent token, secrets) can be tried again
+  from the Quarantine list. The forensic bundle says that its connection log is partial.
+- An emergency stop whose server died is finished by another server after 15 minutes.
 
 ### Fixed
 
@@ -721,6 +755,32 @@ Iglu has no release yet. Progress towards the first one is tracked in
   freed core first.
 - Moving an igloo to a new template version no longer drops the rest of the work folder
   when one file disappears during the copy.
+- Roles limited to some groups now work on an igloo's details in the live console
+  (details, processes, logs, message) and on those groups' sites.
+- Signing in with GitHub no longer replaces the name and email a person has from Microsoft.
+- Check access counts a person's groups and cost centre, as the real request does.
+- Under a locked naming rule, the next suggested name is accepted when the first is taken.
+- A new repository is recorded even if the browser drops the request, so Retry finds it.
+- A request to read a data source goes through the lightest rule that covers it.
+- Download approvers named as a group include members who belong through a linked Entra
+  group or GitHub team.
+- The tutorials "Download a file" and "Team templates" are offered, and tutorial steps
+  tick for the actions they wait for. A quiz retaken with a lower mark keeps its pass and
+  says so.
+- A long download reason no longer stops the notice to approvers.
+- A configuration bundle signed with the Key Vault key is no longer shown as foreign.
+- A person kept apart by several information barriers can ask to cross each of them.
+- A team's reserved site name stays reserved after a site uses it.
+- With several Iglu servers: removing someone from a site applies everywhere within 15
+  seconds; site health checks run once per interval, where a site used to be marked down
+  too soon; the daily access summary is written once; a drive stays mounted while an
+  igloo starts with it; attaching a data source again always reaches the igloo.
+- In a burst of new igloos, each becomes usable as it checks in, not after the whole queue
+  is built.
+- A lost answer while an igloo starts no longer locks Iglu out of its agent.
+- "Show older events" on an igloo's timeline stops at the first event.
+- A server no longer keeps the last requests and file lists of sites that have ended.
+- A move stops if the work folder grows past the size cap while it is copied.
 
 ### Security
 
@@ -754,3 +814,21 @@ Iglu has no release yet. Progress towards the first one is tracked in
   quotas like a start.
 - The emergency stop and quarantine also stop the container of an igloo in `error`, which
   can still be running.
+- A hosted site can no longer get past the edge's header rules with an early (103) or
+  WebSocket answer, and an app in a workspace can no longer strip the framing protection
+  that way.
+- Quarantine, a network cut and removing a viewer now also end downloads, uploads and
+  streams in progress, at hosted sites and in workspaces.
+- Someone whose role is limited to some groups cannot change or revoke an invitation that
+  reaches beyond those groups.
+- Enabling the break-glass account alerts the admins before anything else is written.
+- Read-only access to an S3 source through a role is read-only at the store too, and the
+  token service for a data source is reached only inside the allowed data networks.
+- A data source that stops being usable in an igloo loses the credential cached there.
+- An igloo's firewall is put right before a language patch installs, not after.
+- Approvers who have come to stand across an information barrier no longer see the
+  download request, and a site's owner can no longer find or add people across one.
+- An approver can no longer approve a change that gives them a role through a group: a
+  linked Microsoft group, a nested group, or their own membership.
+- Disk usage and version pins no longer follow a work folder linked outside the home.
+

@@ -133,7 +133,7 @@ export function draftFrom(form: { name: string; scope: 'all' | 'groups'; groups:
 }
 
 /** What is wrong with the form, by field, before it is sent. */
-export function draftProblems(form: Parameters<typeof draftFrom>[0]): Partial<Record<'name' | 'groups' | 'reviewers' | 'start' | 'due', string>> {
+export function draftProblems(form: Parameters<typeof draftFrom>[0], now = Date.now()): Partial<Record<'name' | 'groups' | 'reviewers' | 'start' | 'due', string>> {
   const p: Partial<Record<'name' | 'groups' | 'reviewers' | 'start' | 'due', string>> = {}
   if (!form.name.trim()) p.name = 'Give the review a name.'
   if (form.scope === 'groups' && form.groups.length === 0) p.groups = 'Choose at least one group, or review everything.'
@@ -141,5 +141,7 @@ export function draftProblems(form: Parameters<typeof draftFrom>[0]): Partial<Re
   if (!form.start) p.start = 'Choose when the review starts.'
   if (!form.due) p.due = 'Choose when it is due.'
   else if (form.start && form.due <= form.start) p.due = 'The due date must come after the start.'
+  else if (form.auto === 'remove' && Date.parse(`${form.due}T00:00:00`) < Math.max(Date.parse(`${form.start}T00:00:00`) || 0, now) + 7 * 86_400_000)
+    p.due = 'To remove unanswered access, choose a date at least 8 days after today and at least 7 days after the start.'
   return p
 }

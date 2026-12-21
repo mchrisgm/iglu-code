@@ -160,7 +160,7 @@ func (a *Access) Request(ctx context.Context, userID string, d RequestDraft, src
 		if o.RequiresApproval == "none" {
 			return Request{}, &Problem{Code: "not_needed", Message: "You may already use this source without approval: attach it to an igloo.", Field: "source"}
 		}
-		if chosen == nil {
+		if chosen == nil || lighter(src, o, *chosen, d.Subpaths) {
 			chosen = &opts[i]
 		}
 	}
@@ -225,6 +225,19 @@ func (a *Access) Request(ctx context.Context, userID string, d RequestDraft, src
 		return Request{}, fmt.Errorf("datasources: request: %w", err)
 	}
 	return requestOf(row, src)
+}
+
+// lighter reports whether a is an easier rule to ask through than b: it covers
+// the folders asked for when b does not, else needs less approval, else
+// allows a longer grant.
+func lighter(src Source, a, b Option, asked []string) bool {
+	if in := subpathsWithin(src, a.Subpaths, asked) == nil; in != (subpathsWithin(src, b.Subpaths, asked) == nil) {
+		return in
+	}
+	if d := approvalRank[a.RequiresApproval] - approvalRank[b.RequiresApproval]; d != 0 {
+		return d < 0
+	}
+	return a.MaxGrantDays > b.MaxGrantDays
 }
 
 // subpathsWithin checks asked subpaths of a drive: each inside one the rule

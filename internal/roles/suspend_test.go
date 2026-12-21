@@ -114,3 +114,16 @@ func TestResourceOfIsThePersonsCostCentre(t *testing.T) {
 		}
 	}
 }
+
+// Suspending the emergency account would switch off the way in for when the
+// sign-in provider is down.
+func TestTheBreakGlassAccountCannotBeSuspended(t *testing.T) {
+	f := newAuthFixture(t)
+	carol, _ := f.admin(t, "carol")
+	glass := f.user(t, "glass")
+	exec(t, f.pool, `INSERT INTO break_glass (user_id, totp_secret_enc) VALUES ($1::uuid, '\x00')`, glass)
+	wantProblem(t, "suspending break-glass", f.Suspend(context.Background(), carol, glass), "conflict", "emergency")
+	if status, _ := f.standing(t, glass); status != "active" {
+		t.Errorf("break-glass is %s", status)
+	}
+}

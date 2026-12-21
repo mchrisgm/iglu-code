@@ -124,6 +124,8 @@ func CheckArchive(archive []byte) (int, error) {
 			continue
 		case path.IsAbs(name) || name == ".." || strings.HasPrefix(name, "../") || name == ".git" || strings.HasPrefix(name, ".git/"):
 			return 0, fmt.Errorf("%s is outside the repository or inside .git", h.Name)
+		case h.Typeflag == tar.TypeXGlobalHeader: // git archive's commit id, not a file
+			continue
 		case h.Typeflag == tar.TypeDir:
 			continue
 		case h.Typeflag != tar.TypeReg:

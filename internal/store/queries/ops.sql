@@ -64,6 +64,16 @@ SELECT i.igloo_id FROM ops_stop_items i WHERE i.stop_id = @stop_id AND i.status 
 -- name: UnfinishedStops :many
 SELECT id, mode FROM ops_stops WHERE finished_at IS NULL ORDER BY created_at;
 
+-- name: StalledStops :many
+-- Unfinished stops on which no igloo has ended for a while: their server is
+-- gone (spec §15.1).
+SELECT s.id FROM ops_stops s
+WHERE s.finished_at IS NULL
+  AND s.created_at < now() - make_interval(secs => @idle_seconds::float8)
+  AND NOT EXISTS (SELECT 1 FROM ops_stop_items i
+                  WHERE i.stop_id = s.id AND i.finished_at >= now() - make_interval(secs => @idle_seconds::float8))
+ORDER BY s.created_at;
+
 -- name: GroupNames :many
 SELECT id::text, name FROM groups WHERE id = ANY(@ids::uuid[]);
 

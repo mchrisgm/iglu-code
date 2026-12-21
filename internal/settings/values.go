@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"reflect"
 	"time"
 
@@ -86,6 +87,8 @@ func (s *Service) Ceilings(ctx context.Context) (map[string]json.RawMessage, err
 	for _, row := range rows {
 		if def, ok := registry.Lookup(row.Key); ok && def.HasCeiling() && def.Validate(row.ValueJson) == nil {
 			out[row.Key] = row.ValueJson
+		} else {
+			slog.WarnContext(ctx, "stored ceiling ignored", "event", "settings.ceiling_ignored", "key", row.Key)
 		}
 	}
 	return out, nil

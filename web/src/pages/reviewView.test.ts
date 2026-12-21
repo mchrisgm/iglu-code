@@ -77,4 +77,13 @@ describe('reviewView', () => {
     expect(draft).toMatchObject({ name: 'Q1', group_ids: ['g1'], reviewer_ids: ['u1'], cadence: 'quarterly' })
     expect(draftFrom({ ...form, scope: 'all', rule: 'managers' })).not.toHaveProperty('group_ids')
   })
+
+  it('gives a week before a review removes unanswered access', () => {
+    const at = new Date('2027-01-05T12:00:00').getTime()
+    const form = { name: 'Q1', scope: 'all' as const, groups: [], rule: 'managers' as const, reviewers: [], cadence: 'one_off' as const, start: '2027-01-05', due: '2027-01-12', auto: 'remove' as const }
+    expect(draftProblems(form, at).due).toMatch(/at least 8 days/)
+    expect(draftProblems({ ...form, due: '2027-01-13' }, at)).toEqual({})
+    expect(draftProblems({ ...form, start: '2027-02-01', due: '2027-02-08' }, at)).toEqual({})
+    expect(draftProblems({ ...form, auto: 'keep' }, at)).toEqual({})
+  })
 })

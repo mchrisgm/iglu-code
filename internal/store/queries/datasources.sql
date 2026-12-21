@@ -25,6 +25,13 @@ UPDATE data_sources SET name = @name, description = @description, owner_user_ids
 WHERE slug = @slug AND version = @version
 RETURNING slug;
 
+-- name: DataSourceInUse :one
+-- Whether someone can still reach the source, or is asking to.
+SELECT EXISTS (SELECT 1 FROM data_sources s WHERE s.slug = @slug AND (
+    EXISTS (SELECT 1 FROM data_attachments a WHERE a.source_id = s.id)
+    OR EXISTS (SELECT 1 FROM data_access_grants g WHERE g.source_id = s.id AND g.revoked_at IS NULL AND g.expires_at > now())
+    OR EXISTS (SELECT 1 FROM data_access_requests r WHERE r.source_id = s.id AND r.status = 'pending')));
+
 -- name: DeleteDataSource :execrows
 DELETE FROM data_sources WHERE slug = @slug;
 
@@ -115,26 +122,49 @@ SELECT * FROM data_access_requests WHERE user_id = @user_id AND status = 'pendin
 UPDATE data_attachments SET status = @status, status_reason = @status_reason WHERE igloo_id = @igloo_id AND source_id = @source_id;
 
 -- name: DataCredentialsOf :many
--- A person's stored data credentials, without the secrets (spec §8.2).
-SELECT c.source_id, s.slug, c.username, c.updated_at FROM data_credentials c JOIN data_sources s ON s.id = c.source_id
-WHERE c.user_id = @user_id ORDER BY s.slug;
+-- A person's data credentials, without the secrets (spec §8.2). One kept for
+-- a session only is there while that session is.
+SELECT c.source_id, s.slug, c.username, c.updated_at, true AS remember
+FROM data_credentials c JOIN data_sources s ON s.id = c.source_id
+WHERE c.user_id = @user_id
+UNION ALL
+SELECT c.source_id, s.slug, c.username, c.updated_at, false
+FROM data_session_credentials c JOIN data_sources s ON s.id = c.source_id
+    JOIN sessions x ON x.id_hash = c.session_hash AND x.expires_at > now()
+WHERE c.user_id = @user_id
+ORDER BY slug;
 
 -- name: DataCredential :one
-SELECT * FROM data_credentials WHERE user_id = @user_id AND source_id = @source_id;
+-- Put keeps at most one of the two for a person and source.
+SELECT c.username, c.secret_enc, c.updated_at, true AS remember
+FROM data_credentials c WHERE c.user_id = @user_id AND c.source_id = @source_id
+UNION ALL
+SELECT c.username, c.secret_enc, c.updated_at, false
+FROM data_session_credentials c JOIN sessions x ON x.id_hash = c.session_hash AND x.expires_at > now()
+WHERE c.user_id = @user_id AND c.source_id = @source_id
+LIMIT 1;
 
 -- name: PutDataCredential :one
+-- Stores it for later sessions, in place of one kept for a session only.
+WITH gone AS (DELETE FROM data_session_credentials k WHERE k.user_id = @user_id AND k.source_id = @source_id)
 INSERT INTO data_credentials (user_id, source_id, username, secret_enc, updated_at)
 VALUES (@user_id, @source_id, @username, @secret_enc, now())
 ON CONFLICT (user_id, source_id) DO UPDATE SET username = EXCLUDED.username, secret_enc = EXCLUDED.secret_enc, updated_at = now()
 RETURNING updated_at;
 
--- name: DeleteDataCredential :execrows
-DELETE FROM data_credentials WHERE user_id = @user_id AND source_id = @source_id;
+-- name: PutDataSessionCredential :one
+-- Keeps it for one session only, in place of a stored one.
+WITH gone AS (DELETE FROM data_credentials d WHERE d.user_id = @user_id AND d.source_id = @source_id)
+INSERT INTO data_session_credentials (user_id, source_id, session_hash, username, secret_enc, updated_at)
+VALUES (@user_id, @source_id, @session_hash, @username, @secret_enc, now())
+ON CONFLICT (user_id, source_id) DO UPDATE SET session_hash = EXCLUDED.session_hash, username = EXCLUDED.username, secret_enc = EXCLUDED.secret_enc, updated_at = now()
+RETURNING updated_at;
 
--- name: SessionAlive :one
--- Whether the session with this key has not ended, for credentials kept for
--- one session only.
-SELECT EXISTS (SELECT 1 FROM sessions WHERE id_hash = @id_hash AND expires_at > now());
+-- name: DeleteDataCredential :one
+-- How many were removed, stored or kept for a session.
+WITH stored AS (DELETE FROM data_credentials d WHERE d.user_id = @user_id AND d.source_id = @source_id RETURNING 1),
+kept AS (DELETE FROM data_session_credentials k WHERE k.user_id = @user_id AND k.source_id = @source_id RETURNING 1)
+SELECT ((SELECT count(*) FROM stored) + (SELECT count(*) FROM kept))::int;
 
 -- name: DataIssuesSince :one
 -- How many credentials the broker gave the igloo since @since.

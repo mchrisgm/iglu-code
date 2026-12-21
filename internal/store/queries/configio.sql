@@ -58,6 +58,10 @@ INSERT INTO config_imports (bundle, manifest_json, diff_json, created_by)
 VALUES (@bundle, @manifest_json, @diff_json, sqlc.narg(created_by))
 RETURNING id;
 
+-- name: DeleteStaleConfigImports :exec
+-- Dry runs nobody imported: the bundle is large and may name people.
+DELETE FROM config_imports WHERE status = 'validated' AND created_at < @before;
+
 -- name: ConfigImport :one
 SELECT id, bundle, status FROM config_imports WHERE id = $1;
 

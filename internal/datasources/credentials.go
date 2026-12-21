@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 
@@ -37,29 +36,16 @@ const (
 var errNoCredential = &Problem{Code: "not_found", Message: "You have no credentials stored for this source."}
 
 // Credentials keeps people's own credentials for user_password sources,
-// sealed with the keyring; one kept for a session only stays in memory.
+// sealed with the keyring. One kept for a session only goes with the session
+// and is in a table that never reaches the WAL or a backup (migration 00065).
 type Credentials struct {
 	db   *store.DB
 	keys *keyring.Keyring
-	now  func() time.Time
-
-	mu sync.Mutex
-	// shortcut: session-only credentials live in this server's memory, so behind
-	// several servers the broker on another one does not see them; share them when Iglu runs replicas.
-	session map[credKey]sessionCred
-}
-
-type credKey struct{ user, source string }
-
-type sessionCred struct {
-	sessionKey         []byte
-	username, password string
-	at                 time.Time
 }
 
 // NewCredentials returns Credentials on pool.
 func NewCredentials(pool *pgxpool.Pool, keys *keyring.Keyring) *Credentials {
-	return &Credentials{db: store.Route(pool), keys: keys, now: time.Now, session: map[credKey]sessionCred{}}
+	return &Credentials{db: store.Route(pool), keys: keys}
 }
 
 // credContext binds a sealed password to its person and source.
@@ -73,7 +59,7 @@ func printable(s string) bool {
 }
 
 // Put stores user's credentials for src. With remember false they are kept
-// for the session with sessionKey only, and any stored ones are deleted.
+// for the session with sessionKey only, in place of any stored ones.
 func (c *Credentials) Put(ctx context.Context, user string, sessionKey []byte, src Source, username, password string, remember bool) (Credential, error) {
 	switch {
 	case !slices.Contains(src.AuthModes, "user_password"):
@@ -83,39 +69,30 @@ func (c *Credentials) Put(ctx context.Context, user string, sessionKey []byte, s
 	case password == "" || len(password) > MaxCredentialPassword || strings.ContainsRune(password, 0):
 		return Credential{}, invalid("password", fmt.Sprintf("Use a password of up to %d characters.", MaxCredentialPassword))
 	}
-	key := credKey{user, src.ID}
 	params, err := credParams(user, src.ID)
 	if err != nil {
 		return Credential{}, err
-	}
-	q := store.New(c.db)
-	if !remember {
-		if _, err := q.DeleteDataCredential(ctx, store.DeleteDataCredentialParams(params)); err != nil {
-			return Credential{}, fmt.Errorf("datasources: credentials: %w", err)
-		}
-		now := c.now()
-		c.mu.Lock()
-		c.session[key] = sessionCred{sessionKey: sessionKey, username: username, password: password, at: now}
-		c.mu.Unlock()
-		return Credential{Source: src.Slug, Username: username, Updated: now}, nil
 	}
 	sealed, err := c.keys.Seal([]byte(password), credContext(user, src.ID))
 	if err != nil {
 		return Credential{}, err
 	}
-	at, err := q.PutDataCredential(ctx, store.PutDataCredentialParams{UserID: params.UserID, SourceID: params.SourceID, Username: username, SecretEnc: sealed})
+	q := store.New(c.db)
+	var at pgtype.Timestamptz
+	if remember {
+		at, err = q.PutDataCredential(ctx, store.PutDataCredentialParams{UserID: params.UserID, SourceID: params.SourceID, Username: username, SecretEnc: sealed})
+	} else {
+		at, err = q.PutDataSessionCredential(ctx, store.PutDataSessionCredentialParams{UserID: params.UserID, SourceID: params.SourceID, SessionHash: sessionKey, Username: username, SecretEnc: sealed})
+	}
 	if err != nil {
 		return Credential{}, fmt.Errorf("datasources: credentials: %w", err)
 	}
-	c.mu.Lock()
-	delete(c.session, key)
-	c.mu.Unlock()
-	return Credential{Source: src.Slug, Username: username, Remember: true, Updated: at.Time}, nil
+	return Credential{Source: src.Slug, Username: username, Remember: remember, Updated: at.Time}, nil
 }
 
 // List returns user's credentials by source, the session-only ones of a
 // session that has not ended included.
-func (c *Credentials) List(ctx context.Context, user string, catalog *Catalog) ([]Credential, error) {
+func (c *Credentials) List(ctx context.Context, user string) ([]Credential, error) {
 	var u pgtype.UUID
 	if err := u.Scan(user); err != nil {
 		return nil, err
@@ -126,39 +103,8 @@ func (c *Credentials) List(ctx context.Context, user string, catalog *Catalog) (
 	}
 	out := make([]Credential, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, Credential{Source: r.Slug, Username: r.Username, Remember: true, Updated: r.UpdatedAt.Time})
+		out = append(out, Credential{Source: r.Slug, Username: r.Username, Remember: r.Remember, Updated: r.UpdatedAt.Time})
 	}
-	c.mu.Lock()
-	mine := map[string]sessionCred{}
-	for k, v := range c.session {
-		if k.user == user {
-			mine[k.source] = v
-		}
-	}
-	c.mu.Unlock()
-	var slugs map[string]string
-	for id, v := range mine {
-		if alive, err := c.alive(ctx, user, id, v); err != nil || !alive {
-			if err != nil {
-				return nil, err
-			}
-			continue
-		}
-		if slugs == nil {
-			all, err := catalog.List(ctx)
-			if err != nil {
-				return nil, err
-			}
-			slugs = map[string]string{}
-			for _, s := range all {
-				slugs[s.ID] = s.Slug
-			}
-		}
-		if slug, ok := slugs[id]; ok { // a source deleted since is left out
-			out = append(out, Credential{Source: slug, Username: v.username, Updated: v.at})
-		}
-	}
-	slices.SortFunc(out, func(a, b Credential) int { return strings.Compare(a.Source, b.Source) })
 	return out, nil
 }
 
@@ -179,18 +125,6 @@ func (c *Credentials) Secret(ctx context.Context, user, sourceID string) (userna
 }
 
 func (c *Credentials) secret(ctx context.Context, user, sourceID string, open bool) (string, string, bool, time.Time, error) {
-	c.mu.Lock()
-	v, ok := c.session[credKey{user, sourceID}]
-	c.mu.Unlock()
-	if ok {
-		alive, err := c.alive(ctx, user, sourceID, v)
-		if err != nil {
-			return "", "", false, time.Time{}, err
-		}
-		if alive {
-			return v.username, v.password, false, v.at, nil
-		}
-	}
 	params, err := credParams(user, sourceID)
 	if err != nil {
 		return "", "", false, time.Time{}, err
@@ -210,31 +144,11 @@ func (c *Credentials) secret(ctx context.Context, user, sourceID string, open bo
 		}
 		password = string(plain)
 	}
-	return row.Username, password, true, row.UpdatedAt.Time, nil
-}
-
-// alive says whether v's session has not ended, forgetting v when it has.
-func (c *Credentials) alive(ctx context.Context, user, sourceID string, v sessionCred) (bool, error) {
-	ok, err := store.New(c.db).SessionAlive(ctx, v.sessionKey)
-	if err != nil {
-		return false, fmt.Errorf("datasources: credentials: %w", err)
-	}
-	if !ok {
-		c.mu.Lock()
-		if cur, still := c.session[credKey{user, sourceID}]; still && cur.at.Equal(v.at) {
-			delete(c.session, credKey{user, sourceID})
-		}
-		c.mu.Unlock()
-	}
-	return ok, nil
+	return row.Username, password, row.Remember, row.UpdatedAt.Time, nil
 }
 
 // Delete removes user's credentials for src, stored or session-only.
 func (c *Credentials) Delete(ctx context.Context, user string, src Source) error {
-	c.mu.Lock()
-	_, had := c.session[credKey{user, src.ID}]
-	delete(c.session, credKey{user, src.ID})
-	c.mu.Unlock()
 	params, err := credParams(user, src.ID)
 	if err != nil {
 		return err
@@ -243,7 +157,7 @@ func (c *Credentials) Delete(ctx context.Context, user string, src Source) error
 	if err != nil {
 		return fmt.Errorf("datasources: credentials: %w", err)
 	}
-	if n == 0 && !had {
+	if n == 0 {
 		return errNoCredential
 	}
 	return nil

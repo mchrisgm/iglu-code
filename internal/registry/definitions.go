@@ -1152,7 +1152,7 @@ var globalSettings = []Definition{
 		Key:   "hosting.snapshot_max_mb",
 		Label: "Largest snapshot",
 		Help:  "The most a published snapshot may hold, in megabytes. A snapshot also holds at most 5,000 files.",
-		Type:  TypeInt, Default: 100, Min: one, Max: seconds(10240), Unit: "MB",
+		Type:  TypeInt, Default: 100, Min: one, Max: seconds(1000), Unit: "MB", // Postgres holds under 1 GB in one value
 		Category: "hosting_web_names", Subcategory: "Sites", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
 	{

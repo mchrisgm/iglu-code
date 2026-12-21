@@ -183,3 +183,50 @@ func TestHealthChecksMarkASiteDownAndAsleep(t *testing.T) {
 		t.Errorf("the health check undid a pause: %s", s)
 	}
 }
+
+// Spec §24.6: a site is down after three checks an interval apart, however
+// many servers run the checker.
+func TestServersShareOneHealthCheckPerInterval(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myapp", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET ip = '10.20.0.5'`); err != nil {
+		t.Fatal(err)
+	}
+	probes := 0
+	silent := func(context.Context, store.Site, store.Igloo) error { probes++; return errors.New("no answer") }
+	servers := make([]*Service, 3)
+	for i := range servers {
+		servers[i] = New(f.pool, f.svc.Settings)
+		servers[i].Now, servers[i].Health = f.svc.Now, silent
+	}
+	pass := func() {
+		t.Helper()
+		for _, s := range servers {
+			if err := s.CheckHealth(ctx); err != nil {
+				t.Fatal(err)
+			}
+			f.now = f.now.Add(10 * time.Second)
+		}
+	}
+	row := func() store.Site {
+		t.Helper()
+		got, err := store.New(f.pool).SiteByID(ctx, site.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	pass() // 0 s, 10 s and 20 s
+	if got := row(); probes != 1 || got.HealthFailures != 1 || got.State == "down" {
+		t.Errorf("within one interval: %d probes, %d failures, %s", probes, got.HealthFailures, got.State)
+	}
+	pass()
+	pass()
+	if got := row(); probes != 3 || got.HealthFailures != 3 || got.State != "down" {
+		t.Errorf("after three intervals: %d probes, %d failures, %s", probes, got.HealthFailures, got.State)
+	}
+}

@@ -127,11 +127,29 @@ func (s *Service) Approvals(ctx context.Context, userID string) ([]Approval, err
 	if err != nil {
 		return nil, fmt.Errorf("downloads: approvals: %w", err)
 	}
-	out := make([]Approval, len(rows))
-	for i, r := range rows {
-		out[i] = Approval{Request: requestOf(r.DownloadRequest, r.RequesterName), DecidedByMe: r.DecidedByMe}
+	out := make([]Approval, 0, len(rows))
+	for _, r := range rows {
+		if barred, err := s.barred(ctx, r.DownloadRequest.RequesterID.String(), userID); err != nil {
+			return nil, err
+		} else if barred {
+			continue
+		}
+		out = append(out, Approval{Request: requestOf(r.DownloadRequest, r.RequesterName), DecidedByMe: r.DecidedByMe})
 	}
 	return out, nil
+}
+
+// barred says whether a barrier has come to stand between a request's
+// requester and one of its approvers, who were fixed when it was made (§5.9).
+func (s *Service) barred(ctx context.Context, requester, approver string) (bool, error) {
+	if s.Across == nil {
+		return false, nil
+	}
+	across, err := s.Across(ctx, requester, approver)
+	if err != nil {
+		return false, fmt.Errorf("downloads: approver barriers: %w", err)
+	}
+	return across, nil
 }
 
 // IsApprover says whether a person may decide a request.
@@ -140,7 +158,15 @@ func (s *Service) IsApprover(ctx context.Context, requestID, userID string) (boo
 	if err != nil {
 		return false, fmt.Errorf("downloads: approver: %w", err)
 	}
-	return ok, nil
+	if !ok {
+		return false, nil
+	}
+	req, err := s.Get(ctx, requestID)
+	if err != nil {
+		return false, err
+	}
+	barred, err := s.barred(ctx, req.RequesterID, userID)
+	return !barred && err == nil, err
 }
 
 // GroupStats is one group's download requests in a period (spec §16.3).
@@ -169,9 +195,19 @@ func (s *Service) Report(ctx context.Context, since time.Time) ([]GroupStats, er
 
 // ToDecide counts the pending requests a person may still decide.
 func (s *Service) ToDecide(ctx context.Context, userID string) (int, error) {
-	n, err := store.New(s.pool).CountDownloadsToDecide(ctx, pgUUID(userID))
+	requesters, err := store.New(s.pool).DownloadRequestersToDecide(ctx, pgUUID(userID))
 	if err != nil {
 		return 0, fmt.Errorf("downloads: to decide: %w", err)
 	}
-	return int(n), nil
+	n := 0
+	for _, r := range requesters {
+		barred, err := s.barred(ctx, r.String(), userID)
+		if err != nil {
+			return 0, err
+		}
+		if !barred {
+			n++
+		}
+	}
+	return n, nil
 }

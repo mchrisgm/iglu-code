@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -763,8 +762,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords.Entitlements = ents
 		iglooRecords.Secrets = &secrets.Delivery{Catalog: secrets.NewCatalog(pool), Vault: vault}
 		iglooRecords.Personal = secrets.NewPersonal(pool, cfg.keys)
+		sts := dataCatalog.Prober(nil) // STS is asked at the source's endpoint
+		sts.Timeout = 15 * time.Second
 		iglooRecords.Data = &datasources.Broker{Checker: dataCheck, Credentials: dataCreds, Vault: vault,
-			Roles: datasources.STS{Client: &http.Client{Timeout: 15 * time.Second}}, AWS: cfg.dataAWS}
+			Roles: datasources.STS{Client: sts.HTTPClient(datasources.Target{})}, AWS: cfg.dataAWS}
 		if cfg.mock {
 			iglooRecords.Data.Roles = mockRoles{}
 			iglooRecords.Data.AWS = mockAWS
@@ -885,6 +886,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				recoverIgloos(ctx, iglooRecords)
 				// A stop a restart interrupted carries on (spec §15.1).
 				go controls.Resume(ctx)
+				// And one whose server never came back is taken over.
+				go controls.Watch(ctx)
 				// Requests waiting for capacity get in as it frees (spec §5.8, §12.9).
 				go monitor.Every(ctx, "admission", 15*time.Second, nil, iglooRecords.AdmitWaiting)
 				// Draining nodes move their igloos off one at a time (spec §15.3).
@@ -1093,14 +1096,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		return string(held["hosting.enabled"].Value) == "true"
 	}
-	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices)
+	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
 	sites.Barred = func(ctx context.Context, owner, viewer string) (bool, error) {
 		return barredFor(ctx, barrierSvc, access, viewer, owner)
-	}
-	sites.DataCap = func(ctx context.Context, ig store.Igloo) (string, string, error) {
-		var held map[string]json.RawMessage
-		_ = json.Unmarshal(ig.SettingsJson, &held) // an igloo without settings meets no condition on them
-		return dataCheck.SiteCap(ctx, ig.OwnerID.String(), ig.ID.String(), ig.TemplateID, held)
 	}
 	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor)
 	catalogue := runtimes.New(pool)
@@ -1125,6 +1123,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 		if err := config.Decode("configio.backup_retention_days", &keep); err != nil {
 			return err
+		}
+		// A clean-up that fails must not cost the night's backup.
+		if err := exporter.DropStaleImports(ctx); err != nil {
+			slog.ErrorContext(ctx, "old import dry runs not dropped", "event", "config.import_cleanup_failed", "error", err.Error())
 		}
 		path, err := exporter.BackUpDaily(ctx, dir, keep)
 		if path != "" {

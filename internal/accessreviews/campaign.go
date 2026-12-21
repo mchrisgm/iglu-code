@@ -224,7 +224,8 @@ func build(ctx context.Context, q *store.Queries, c store.AccessReviewCampaign) 
 }
 
 // Close ends an open campaign: what nobody answered follows its rule, and
-// every removal takes effect.
+// every removal takes effect. On a closed campaign it makes the removals an
+// interrupted close left behind.
 func (s *Service) Close(ctx context.Context, id string) error {
 	key := uuidOf(id)
 	var c store.AccessReviewCampaign
@@ -246,18 +247,31 @@ func (s *Service) Close(ctx context.Context, id string) error {
 		closed = true
 		return q.SetReviewCampaignStatus(ctx, store.SetReviewCampaignStatusParams{Status: "closed", ID: key})
 	})
-	if err != nil || !closed {
-		if err != nil {
-			return fmt.Errorf("accessreviews: close: %w", err)
-		}
-		return nil
-	}
-	removals, err := store.New(s.pool).ReviewRemovalsToApply(ctx, key)
 	if err != nil {
 		return fmt.Errorf("accessreviews: close: %w", err)
 	}
-	for _, item := range removals {
-		s.apply(ctx, item, idOf(c.CreatedBy))
+	// The campaign stays locked while its removals are made, so two servers
+	// sweeping at once never make one twice.
+	var removals []store.AccessReviewItem
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		locked, err := q.LockReviewCampaign(ctx, key)
+		if err != nil || locked.Status != "closed" {
+			return err
+		}
+		if removals, err = q.ReviewRemovalsToApply(ctx, key); err != nil {
+			return err
+		}
+		for _, item := range removals {
+			s.apply(ctx, item, idOf(c.CreatedBy))
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("accessreviews: close: %w", err)
+	}
+	if !closed && len(removals) == 0 {
+		return nil
 	}
 	// The report's summary is kept with the audit log (§13.3).
 	details := map[string]any{"removals": len(removals), "auto_action": c.AutoActionOnNoResponse}

@@ -224,7 +224,7 @@ func (b *Broker) role(ctx context.Context, src Source, mode, upn string, c *Issu
 	if caller.AccessKeyID == "" || caller.SecretAccessKey == "" || b.Roles == nil {
 		return &Problem{Code: "not_available", Message: "Iglu has no AWS key to assume " + src.Name + "'s role with. Ask a platform admin to set one."}
 	}
-	t, err := b.Roles.AssumeRole(ctx, src, caller, upn)
+	t, err := b.Roles.AssumeRole(ctx, src, caller, upn, mode)
 	if err != nil {
 		return &Problem{Code: "not_available", Message: src.Name + "'s role refused Iglu (" + err.Error() + "). Ask its owner to check the role's trust policy."}
 	}

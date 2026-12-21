@@ -30,6 +30,9 @@ func starterTar(t *testing.T, entries ...tarEntry) []byte {
 	tw := tar.NewWriter(zw)
 	for _, e := range entries {
 		h := &tar.Header{Name: e.name, Mode: 0o644, Size: int64(len(e.body)), Typeflag: e.kind}
+		if e.kind == tar.TypeXGlobalHeader { // as git archive writes it
+			h = &tar.Header{Name: e.name, Typeflag: e.kind, PAXRecords: map[string]string{"comment": "0123abc"}}
+		}
 		if e.kind == tar.TypeSymlink {
 			h.Linkname, h.Size = "/etc/passwd", 0
 		}
@@ -103,6 +106,7 @@ func initReq() agentapi.InitRepoRequest {
 
 func TestInitRepoCommitsTheRenderedStarterAsThePersonAndPushes(t *testing.T) {
 	archive := starterTar(t,
+		tarEntry{name: "pax_global_header", kind: tar.TypeXGlobalHeader},
 		tarEntry{name: "README.md", body: "# {{project}}\n{{unknown}}\n", kind: tar.TypeReg},
 		tarEntry{name: "src/{{package}}/__init__.py", body: `"""{{project}}."""` + "\n", kind: tar.TypeReg},
 		tarEntry{name: "notebooks/", kind: tar.TypeDir},

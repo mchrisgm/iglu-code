@@ -39,8 +39,8 @@ type counterpart struct {
 }
 
 // Request asks for user to cross the barrier between them and other for
-// days, for reason. The barrier is the one between them; it must allow
-// crossings.
+// days, for reason. The barrier is the first between them that no crossing
+// in force opens; it must allow crossings.
 func (s *Service) Request(ctx context.Context, user, other, reason string, days int) (Crossing, error) {
 	reason = strings.TrimSpace(reason)
 	if n := utf8.RuneCountInString(reason); n < 10 || n > 1000 {
@@ -53,7 +53,14 @@ func (s *Service) Request(ctx context.Context, user, other, reason string, days 
 	if u.Scan(user) != nil || o.Scan(other) != nil || user == other {
 		return Crossing{}, invalid("counterpart", "Choose the person on the other side.")
 	}
-	stop, err := s.between(ctx, user, other, false)
+	stop, err := s.between(ctx, user, other, true)
+	if err == nil && stop == nil {
+		// Either nothing is between them, or crossings open all of it.
+		var crossed *Stop
+		if crossed, err = s.between(ctx, user, other, false); crossed != nil {
+			return Crossing{}, &Problem{Code: "duplicate", Message: "A crossing between you is already in force."}
+		}
+	}
 	if _, unknown := errors.AsType[*groups.Problem](err); unknown {
 		return Crossing{}, invalid("counterpart", "Choose the person on the other side.")
 	}

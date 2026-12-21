@@ -404,6 +404,40 @@ func (s *Service) Resume(ctx context.Context) {
 	}
 }
 
+// StalledAfter is how long a stop may go without an igloo ending before
+// another server takes it over; longer than StopItemTimeout.
+const StalledAfter = 15 * time.Minute
+
+// ResumeStalled runs the unfinished stops nothing has moved on for idle: the
+// server working them is gone. Two servers may work one stop (D-325).
+func (s *Service) ResumeStalled(ctx context.Context, idle time.Duration) {
+	ids, err := store.New(s.pool).StalledStops(ctx, idle.Seconds())
+	if err != nil {
+		slog.Error("unfinished emergency stops were not read", "event", "ops.emergency_stop_resume_failed", "error", err.Error())
+		return
+	}
+	for _, id := range ids {
+		if err := s.Run(ctx, id.String(), audit.Event{}); err != nil {
+			slog.Error("an emergency stop was not resumed", "event", "ops.emergency_stop_resume_failed", "stop_id", id.String(), "error", err.Error())
+		}
+	}
+}
+
+// Watch looks every minute, until ctx ends, for stops to take over. It is not
+// a monitored worker: one pass lasts as long as the stop it takes over.
+func (s *Service) Watch(ctx context.Context) {
+	tick := time.NewTicker(time.Minute)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			s.ResumeStalled(ctx, StalledAfter)
+		}
+	}
+}
+
 // Stops lists the newest emergency stops with their counts, without items.
 func (s *Service) Stops(ctx context.Context) ([]Stop, error) {
 	return s.stops(ctx, pgtype.UUID{})

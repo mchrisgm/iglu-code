@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -55,5 +56,16 @@ func TestMeasureSaysWhenItRanOutOfTime(t *testing.T) {
 	}
 	if got := measure(context.Background(), filepath.Join(dir, "missing")); !got.Complete || len(got.Folders) != 0 || got.Folders == nil {
 		t.Errorf("no work folder = %+v", got)
+	}
+}
+
+// dev can nest folders without end, and each level holds a folder open.
+func TestDiskUsageStopsCountingBelowTheDeepestLevel(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, strings.Repeat("d/", maxDepth+2)), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if got := measure(context.Background(), dir); got.Complete || len(got.Folders) != 1 {
+		t.Errorf("a tree deeper than is counted: %+v", got)
 	}
 }

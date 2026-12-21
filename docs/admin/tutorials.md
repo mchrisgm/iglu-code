@@ -149,8 +149,13 @@ answer. **Publish** makes it live, as a new version you can roll back from
 admin. A tutorial that a policy requires cannot be deleted.
 
 A step can show a picture: choose **Image** (PNG, JPEG, GIF or WebP, at most 2 MB)
-and say in words what it shows, for people who cannot see it. Custom tutorials and
-their pictures are part of configuration export and import (object type `tutorials`).
+and say in words what it shows, for people who cannot see it. Iglu draws an uploaded
+picture again and keeps only that, so a photo's metadata (place, author) and anything
+hidden behind the image are gone. A JPEG stays a JPEG; a PNG, a WebP and a GIF are kept
+as a PNG, and a GIF animation becomes its first frame. A photo that relies on its
+metadata to stand upright shows as the camera held it: rotate it before uploading.
+Custom tutorials and their pictures are part of configuration export and import
+(object type `tutorials`); an imported picture is kept as the bundle carries it.
 
 ## Tutorials inside the editors
 

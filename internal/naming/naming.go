@@ -253,6 +253,52 @@ func (r Rule) CheckEdited(name, provider string) []Violation {
 	return append(out, r.Check(name, provider)...)
 }
 
+// Follows reports whether the template could have given name: {project}, {name}
+// and {seq} take anything, and every other token its value from v as a slug.
+// For names a person types whole, where nothing is generated.
+func (r Rule) Follows(name string, v Vars) bool {
+	var pattern strings.Builder
+	last := 0
+	for _, m := range tokenRe.FindAllStringSubmatchIndex(r.Template, -1) {
+		pattern.WriteString(regexp.QuoteMeta(r.Template[last:m[0]]))
+		last = m[1]
+		expr := r.Template[m[2]:m[3]]
+		head, _, _ := strings.Cut(expr, "|")
+		switch t, _, _ := strings.Cut(head, ":"); t {
+		case "project", "name":
+			// shortcut: a free part's filters, such as |trunc:30, are not checked.
+			pattern.WriteString(".+")
+		case "seq":
+			pattern.WriteString("[0-9]+")
+		default:
+			value, err := token(expr, v)
+			if value = join(ascii(value), "-"); err != nil || value == "" {
+				return false // a part the rule asks for that the person has no value for
+			}
+			pattern.WriteString(regexp.QuoteMeta(value))
+		}
+	}
+	pattern.WriteString(regexp.QuoteMeta(r.Template[last:]))
+	re, err := regexp.Compile("^" + pattern.String() + "$")
+	return err == nil && re.MatchString(name)
+}
+
+// Offered reports whether name is one Suggest gives after v's, so it counts
+// as generated even under a locked rule, and returns v moved on to it.
+func (r Rule) Offered(v Vars, name string) (Vars, bool) {
+	for range 99 {
+		next, err := Suggest(r, v)
+		if err != nil {
+			break
+		}
+		v.Seq++
+		if next == name {
+			return v, true
+		}
+	}
+	return v, false
+}
+
 // Suggest gives the next name to try after a collision: {seq} raised by one,
 // or the separator and the next number appended when the template has none.
 func Suggest(r Rule, v Vars) (string, error) {

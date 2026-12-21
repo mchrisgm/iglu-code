@@ -290,3 +290,20 @@ func TestAnIglooThatCannotBeBuiltSaysWhy(t *testing.T) {
 		})
 	}
 }
+
+func TestACheckedInIglooIsFinishedBeforeTheNextOneIsBuilt(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, p := f.enrolled(t, &dialled{})
+	queued := f.queue(t, "next-in-line", "2026.12.1", size(1, 2048, 10, false))
+
+	if took, err := p.Next(ctx); err != nil || !took {
+		t.Fatalf("Next = %v, %v", took, err)
+	}
+	if status, reason := f.statusOf(t, id); status != "running" {
+		t.Errorf("the checked-in igloo is %s (%s)", status, reason)
+	}
+	if status, _ := f.statusOf(t, queued); status != "queued" {
+		t.Errorf("the queued igloo is %s, want it to wait", status)
+	}
+}

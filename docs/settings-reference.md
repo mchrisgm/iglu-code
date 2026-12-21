@@ -2423,7 +2423,7 @@ Largest snapshot. The most a published snapshot may hold, in megabytes. A snapsh
 
 | | |
 |---|---|
-| Type | int, min 1, max 10240, in MB |
+| Type | int, min 1, max 1000, in MB |
 | Default | `100` |
 | Subcategory | Sites |
 | Scopes | global |
@@ -2636,7 +2636,7 @@ Wake on request. Whether a visit to a sleeping live site starts its igloo, if ca
 
 ### `hosting.naming_rule`
 
-Site naming rules. The naming rules site names follow, by rule ID. The first is the default.
+Site naming rules. The naming rules site names follow, by rule ID. A name must follow one of them. None means any free name.
 
 | | |
 |---|---|
@@ -2687,7 +2687,7 @@ Site ports. The ports a live site may use, as single ports or ranges such as 102
 
 ### `hosting.max_days`
 
-Longest share. How long a site may stay shared with each audience before it must be renewed. 0 means no end.
+Longest share. How long a site may stay shared with each audience before it must be renewed. 0, or an audience left out, means no end.
 
 | | |
 |---|---|

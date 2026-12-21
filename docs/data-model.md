@@ -770,6 +770,7 @@ Every configuration bundle made (migration `00106`, spec §13.4, D-220).
 ### `config_imports`
 
 Configuration bundles uploaded for import (migration `00107`, spec §13.4, D-221).
+A `validated` row is deleted after 30 days.
 
 | Column | Type | Null | Notes |
 |---|---|---|---|

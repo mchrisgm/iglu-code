@@ -41,7 +41,8 @@ func (s *Server) GetIglooTimeline(ctx context.Context, request GetIglooTimelineR
 		}
 		out.Events[i] = ev
 	}
-	if len(got) == limit {
+	// The "created" entry has no ID and nothing is older than it.
+	if len(got) == limit && got[len(got)-1].ID != 0 {
 		next := got[len(got)-1].ID
 		out.NextBefore = &next
 	}
