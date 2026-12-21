@@ -58,6 +58,22 @@ interface). That listener only ever answers with a redirect to
   stops being shared with them. Open WebSocket connections are checked each minute and
   closed then.
 
+## Inside the igloo
+
+- **Live port.** The owner picks a port from the servers the agent sees listening, or
+  types one. Apps that listen only on `127.0.0.1` work as they are: the agent relays
+  its relay port (40000–40999) to them.
+- **Live folder.** The agent serves a folder under `/home/dev/work` on a port from
+  41000–41999: `index.html` for a folder, the root `index.html` for unknown paths without
+  an extension (single-page apps), never a listing, never a dotfile, and no symlink out
+  of the folder. Edits show at once.
+- **Managed process.** For a live port, the owner can give a command (a list of
+  arguments, never a shell line), a folder and environment variables. The agent runs
+  it as `iglu-site-<id>` (systemd, as `dev`), restarts it after a crash, and starts it
+  again when the igloo resumes. Its logs are in the journal.
+- Each served site gets one firewall rule: Iglu's host may reach its relay or static
+  port, nothing else. Ports 22, 8080–8089, 8788 and 40000–41999 can never be hosted.
+
 ## What the edge does to traffic
 
 - Requests reach the site without Iglu's own cookies or an `X-Iglu-Viewer` header the

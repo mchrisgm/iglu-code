@@ -54,6 +54,8 @@ type Server struct {
 	Runtimes Runtimes
 	// Apps runs the workspace apps.
 	Apps Apps
+	// Sites serves hosted sites (spec §24).
+	Sites *Sites
 	// ProcRoot and CgroupRoot are where /proc and the container's cgroup
 	// are mounted ("/proc" and "/sys/fs/cgroup" when empty; tests set them).
 	ProcRoot, CgroupRoot string
@@ -89,6 +91,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /work-archive", s.restore)
 	mux.HandleFunc("GET /stats/stream", s.statsStream)
 	mux.HandleFunc("GET /ps", s.ps)
+	mux.HandleFunc("GET /ports", s.listeningPorts)
+	mux.HandleFunc("POST /sites/apply", s.applySites)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if reason := agentapi.Authorize(r, s.Iglu, s.ControlHash, s.Now()); reason != "" {
 			slog.Warn("a call to the agent was refused", "from", r.RemoteAddr, "path", r.URL.Path, "reason", reason)

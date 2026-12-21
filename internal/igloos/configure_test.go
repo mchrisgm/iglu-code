@@ -50,6 +50,16 @@ type dialled struct {
 	pins          map[string]string
 	apps          []agentapi.AppsRequest
 	appsDown      string // an app that will not start
+	sites         []agentapi.SitesRequest
+}
+
+func (d *dialled) ApplySites(ctx context.Context, req agentapi.SitesRequest) (agentapi.SitesApplied, error) {
+	d.sites = append(d.sites, req)
+	return agentapi.Fake{}.ApplySites(ctx, req)
+}
+
+func (d *dialled) ListeningPorts(ctx context.Context) (agentapi.Ports, error) {
+	return agentapi.Fake{}.ListeningPorts(ctx)
 }
 
 func (d *dialled) ApplyApps(ctx context.Context, req agentapi.AppsRequest) (agentapi.AppsApplied, error) {

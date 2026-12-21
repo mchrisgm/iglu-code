@@ -216,6 +216,9 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err := r.svc.applyApps(ctx, t.ID, agent, settings, false, st); err != nil {
 		return err
 	}
+	if err := r.svc.applySites(ctx, t.ID, agent); err != nil {
+		return err
+	}
 	if err := r.editor(ctx, t, agent, settings, st); err != nil {
 		return err
 	}
@@ -224,7 +227,11 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 			return err
 		}
 	}
-	changed, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), network.Baseline(r.network, t.ID))
+	rules, err := r.svc.firewall(ctx, r.network, t.ID)
+	if err != nil {
+		return err
+	}
+	changed, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), rules)
 	if err != nil {
 		return fmt.Errorf("firewall: %w", err)
 	}

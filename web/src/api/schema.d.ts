@@ -4487,6 +4487,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/ports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The servers listening in a running igloo that could be hosted.
+         * @description Only the igloo's owner (spec §24.2), from the agent's `GET /ports`:
+         *     each listening TCP port with its process, such as "8501 · streamlit",
+         *     less the ports a site can never use (22, 8080–8089, 8788 and
+         *     40000–41999). `bound_to_localhost` says the app listens on
+         *     127.0.0.1 only, which the loopback relay handles. 409 when the igloo is
+         *     not running, 502 when its agent does not answer.
+         */
+        get: operations["listIglooPorts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/sites": {
         parameters: {
             query?: never;
@@ -4993,6 +5018,13 @@ export interface components {
                 pid?: number;
                 process?: string;
             }[];
+        };
+        /** @description A server listening in an igloo, which a live port site could host (spec §24.2). */
+        DetectedPort: {
+            port: number;
+            /** @description The process's name, or empty when the agent could not tell. */
+            process: string;
+            bound_to_localhost: boolean;
         };
         /** @description One log line of the live console (spec §19.5). */
         LogLine: {
@@ -14225,6 +14257,34 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listIglooPorts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ports, lowest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ports: components["schemas"]["DetectedPort"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
         };
     };
     listIglooSites: {

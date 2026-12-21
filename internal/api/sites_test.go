@@ -94,6 +94,13 @@ func TestHostingASiteThroughTheAPI(t *testing.T) {
 	if got := decode[SiteNameCheck](t, call(s, http.MethodGet, "/api/site-names/myriskapp", dave)); got.Available || got.Problem == nil {
 		t.Errorf("a taken name = %+v", got)
 	}
+	// The igloo has no container in this test, so its agent cannot be asked.
+	if rec := call(s, http.MethodGet, "/api/igloos/"+igloo+"/ports", alice); rec.Code != http.StatusBadGateway && rec.Code != http.StatusConflict {
+		t.Errorf("ports = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(s, http.MethodGet, "/api/igloos/"+igloo+"/ports", dave); rec.Code != http.StatusNotFound {
+		t.Errorf("Dave's view of Alice's ports = %d", rec.Code)
+	}
 	if got := decode[SiteNameCheck](t, call(s, http.MethodGet, "/api/site-names/riskboard", dave)); !got.Available || got.Address != "https://riskboard.apps.firm.internal/" {
 		t.Errorf("a free name = %+v", got)
 	}

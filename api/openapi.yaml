@@ -7476,6 +7476,41 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/ports:
+    get:
+      operationId: listIglooPorts
+      summary: The servers listening in a running igloo that could be hosted.
+      description: |
+        Only the igloo's owner (spec §24.2), from the agent's `GET /ports`:
+        each listening TCP port with its process, such as "8501 · streamlit",
+        less the ports a site can never use (22, 8080–8089, 8788 and
+        40000–41999). `bound_to_localhost` says the app listens on
+        127.0.0.1 only, which the loopback relay handles. 409 when the igloo is
+        not running, 502 when its agent does not answer.
+      tags: [hosting]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The ports, lowest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ports]
+                properties:
+                  ports:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DetectedPort"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/sites:
     get:
       operationId: listIglooSites
@@ -8514,6 +8549,19 @@ components:
                 type: integer
               process:
                 type: string
+    DetectedPort:
+      type: object
+      additionalProperties: false
+      description: A server listening in an igloo, which a live port site could host (spec §24.2).
+      required: [port, process, bound_to_localhost]
+      properties:
+        port:
+          type: integer
+        process:
+          type: string
+          description: The process's name, or empty when the agent could not tell.
+        bound_to_localhost:
+          type: boolean
     LogLine:
       type: object
       additionalProperties: false

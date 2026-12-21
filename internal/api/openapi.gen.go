@@ -2939,6 +2939,15 @@ type ConfigBackups struct {
 	RetentionDays int    `json:"retention_days"`
 }
 
+// DetectedPort A server listening in an igloo, which a live port site could host (spec §24.2).
+type DetectedPort struct {
+	BoundToLocalhost bool `json:"bound_to_localhost"`
+	Port             int  `json:"port"`
+
+	// Process The process's name, or empty when the agent could not tell.
+	Process string `json:"process"`
+}
+
 // DiskUsage defines model for DiskUsage.
 type DiskUsage struct {
 	Checked  bool `json:"checked"`
@@ -7584,6 +7593,9 @@ type ServerInterface interface {
 	// PatchIgloo Install a running igloo's security updates.
 	// (POST /api/igloos/{id}/patch)
 	PatchIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params PatchIglooParams)
+	// ListIglooPorts The servers listening in a running igloo that could be hosted.
+	// (GET /api/igloos/{id}/ports)
+	ListIglooPorts(w http.ResponseWriter, r *http.Request, id IglooId)
 	// RefreshIglooSecrets Fetch a running igloo's secrets again.
 	// (POST /api/igloos/{id}/refresh-secrets)
 	RefreshIglooSecrets(w http.ResponseWriter, r *http.Request, id IglooId, params RefreshIglooSecretsParams)
@@ -14373,6 +14385,32 @@ func (siw *ServerInterfaceWrapper) PatchIgloo(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// ListIglooPorts operation middleware
+func (siw *ServerInterfaceWrapper) ListIglooPorts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIglooPorts(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // RefreshIglooSecrets operation middleware
 func (siw *ServerInterfaceWrapper) RefreshIglooSecrets(w http.ResponseWriter, r *http.Request) {
 
@@ -16439,6 +16477,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/status/incidents/{incident}", wrapper.ChangeStatusIncident)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/status/components/{component}/override", wrapper.ClearStatusOverride)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/status/components/{component}/override", wrapper.SetStatusOverride)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/ports", wrapper.ListIglooPorts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.ListIglooSites)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.CreateIglooSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/site-names/{name}", wrapper.CheckSiteName)
@@ -29818,6 +29857,86 @@ func (response PatchIgloo422JSONResponse) VisitPatchIglooResponse(w http.Respons
 	return err
 }
 
+type ListIglooPortsRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type ListIglooPortsResponseObject interface {
+	VisitListIglooPortsResponse(w http.ResponseWriter) error
+}
+
+type ListIglooPorts200JSONResponse struct {
+	Ports []DetectedPort `json:"ports"`
+}
+
+func (response ListIglooPorts200JSONResponse) VisitListIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooPorts401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListIglooPorts401JSONResponse) VisitListIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooPorts404JSONResponse Error
+
+func (response ListIglooPorts404JSONResponse) VisitListIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooPorts409JSONResponse Error
+
+func (response ListIglooPorts409JSONResponse) VisitListIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooPorts502JSONResponse Error
+
+func (response ListIglooPorts502JSONResponse) VisitListIglooPortsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type RefreshIglooSecretsRequestObject struct {
 	Id     IglooId `json:"id"`
 	Params RefreshIglooSecretsParams
@@ -34134,6 +34253,9 @@ type StrictServerInterface interface {
 	// PatchIgloo Install a running igloo's security updates.
 	// (POST /api/igloos/{id}/patch)
 	PatchIgloo(ctx context.Context, request PatchIglooRequestObject) (PatchIglooResponseObject, error)
+	// ListIglooPorts The servers listening in a running igloo that could be hosted.
+	// (GET /api/igloos/{id}/ports)
+	ListIglooPorts(ctx context.Context, request ListIglooPortsRequestObject) (ListIglooPortsResponseObject, error)
 	// RefreshIglooSecrets Fetch a running igloo's secrets again.
 	// (POST /api/igloos/{id}/refresh-secrets)
 	RefreshIglooSecrets(ctx context.Context, request RefreshIglooSecretsRequestObject) (RefreshIglooSecretsResponseObject, error)
@@ -39158,6 +39280,32 @@ func (sh *strictHandler) PatchIgloo(w http.ResponseWriter, r *http.Request, id I
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PatchIglooResponseObject); ok {
 		if err := validResponse.VisitPatchIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListIglooPorts operation middleware
+func (sh *strictHandler) ListIglooPorts(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request ListIglooPortsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIglooPorts(ctx, request.(ListIglooPortsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIglooPorts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIglooPortsResponseObject); ok {
+		if err := validResponse.VisitListIglooPortsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

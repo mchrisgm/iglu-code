@@ -183,3 +183,19 @@ func (f Fake) ApplyApps(_ context.Context, req AppsRequest) (AppsApplied, error)
 func (Fake) Pins(context.Context) (Pins, error) {
 	return Pins{Repos: map[string]map[string]string{}}, nil
 }
+
+// ListeningPorts reports a made-up Streamlit app beside code-server and the
+// agent (spec §30).
+func (f Fake) ListeningPorts(context.Context) (Ports, error) {
+	return Ports{Ports: []Listener{{Port: 8080, Address: "127.0.0.1", PID: 188, Process: "node"}, {Port: 8081, Address: "::", PID: 97, Process: "iglu-agent"},
+		{Port: 8501, Address: "0.0.0.0", PID: 412, Process: "streamlit"}}}, nil
+}
+
+// ApplySites reports every site up (spec §30).
+func (f Fake) ApplySites(_ context.Context, req SitesRequest) (SitesApplied, error) {
+	out := SitesApplied{Sites: []SiteState{}}
+	for _, s := range req.Sites {
+		out.Sites = append(out.Sites, SiteState{ID: s.ID, Up: true})
+	}
+	return out, nil
+}

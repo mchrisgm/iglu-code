@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/url"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 )
 
 var (
@@ -442,4 +444,41 @@ func (s *Server) InspectSite(ctx context.Context, request InspectSiteRequestObje
 		return nil, err
 	}
 	return InspectSite200JSONResponse{Url: address}, nil
+}
+
+// ListIglooPorts lists the servers running in the owner's igloo that a live
+// port site could host (spec §24.2).
+func (s *Server) ListIglooPorts(ctx context.Context, request ListIglooPortsRequestObject) (ListIglooPortsResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ListIglooPorts401JSONResponse{unauthenticated}, nil
+	}
+	ig, see, _, err := s.iglooFor(ctx, session, request.Id.String(), "igloos.control")
+	if err != nil {
+		return nil, err
+	}
+	if !see || ig.OwnerID.String() != session.UserID || s.hosting == nil {
+		return ListIglooPorts404JSONResponse(noIgloo.body), nil
+	}
+	got, err := s.igloos.ListeningPorts(ctx, ig)
+	switch {
+	case errors.Is(err, igloos.ErrNotRunning):
+		return ListIglooPorts409JSONResponse{Error: "not_running", Message: "Start the igloo to see the servers running in it."}, nil
+	case err != nil:
+		slog.WarnContext(ctx, "an igloo's agent did not list its ports", "event", "igloo_ports.failed", "error", err.Error())
+		return ListIglooPorts502JSONResponse{Error: "agent_unavailable", Message: "The igloo's agent did not answer. Try again in a moment."}, nil
+	}
+	out := ListIglooPorts200JSONResponse{Ports: []DetectedPort{}}
+	for _, l := range got.Ports {
+		if !hosting.Hostable(l.Port) {
+			continue
+		}
+		local := l.Address == "127.0.0.1" || l.Address == "::1"
+		if n := len(out.Ports); n > 0 && out.Ports[n-1].Port == l.Port {
+			out.Ports[n-1].BoundToLocalhost = out.Ports[n-1].BoundToLocalhost && local
+			continue
+		}
+		out.Ports = append(out.Ports, DetectedPort{Port: l.Port, Process: l.Process, BoundToLocalhost: local})
+	}
+	return out, nil
 }

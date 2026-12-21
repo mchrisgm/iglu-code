@@ -131,8 +131,11 @@ func narrowerAwake(a, b string) string {
 	return b
 }
 
-// forbiddenPorts can never be hosted (spec §24.1): SSH, Iglu's own agent
-// and app ports, the collaboration port and the relay and static ranges.
+// Hostable says whether any site may ever use port p.
+func Hostable(p int) bool { return p >= 1 && p <= 65535 && !forbiddenPort(p) }
+
+// forbiddenPort says p can never be hosted (spec §24.1): SSH, Iglu's own
+// agent and app ports, the collaboration port and the relay and static ranges.
 func forbiddenPort(p int) bool {
 	return p == 22 || p >= 8080 && p <= 8089 || p == 8788 || p >= 40000 && p <= 41999
 }

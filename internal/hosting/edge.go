@@ -130,6 +130,7 @@ func (e *Edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if to, moved := t.redirects[name]; moved {
+		//nolint:gosec // G710: the host is a name from the route table in the web zone; only the path is the request's
 		http.Redirect(w, r, e.Sites.origin(to, t.zone)+r.URL.RequestURI(), http.StatusMovedPermanently)
 		return
 	}
@@ -184,6 +185,7 @@ func (e *Edge) ShortNames() http.Handler {
 			render(w, http.StatusNotFound, pageNotFound, e.data(""))
 			return
 		}
+		//nolint:gosec // G710: the host matched nameShape (one DNS label) and goes under the web zone
 		http.Redirect(w, r, e.Sites.origin(host, t.zone)+r.URL.RequestURI(), http.StatusPermanentRedirect)
 	})
 }

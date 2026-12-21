@@ -6648,3 +6648,31 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   browsers resolve `*.localhost` to the computer (RFC 6761), and the address keeps the
   base URL's plain HTTP and port, such as `http://myriskapp.apps.localhost:8787/`. A
   mock app answers for every live site.
+
+## D-332: the agent serves sites in-process, and the reconciler keeps them (§24.1, §24.2)
+
+- **Relays and static folders run inside the agent**, one listener per site on its
+  relay (40000–40999) or static (41000–41999) port, rather than as separate
+  `iglu-relay-<site>` and `iglu-static` units. The agent is already the one Go process
+  Iglu trusts in the igloo; a listener per site keeps one binary, starts and stops with
+  `POST /sites/apply`, and closes every open connection the moment a site stops being
+  served. Each listener accepts only Iglu's address, as the firewall rule does.
+- **Static folders** are served through `os.Root`, so no symlink leaves the folder;
+  any path segment starting with a dot is a 404; a folder serves its `index.html` and
+  never a listing; a missing path with no extension serves the root `index.html`, which
+  is what single-page apps need. The spec's index-file and SPA options are these fixed
+  behaviours; a per-site choice can come if anyone needs another index name.
+- **Managed processes** are systemd units `iglu-site-<id>.service` as `dev`, argv
+  quoted word by word (no shell), restarting on failure with a backoff from 2 s to
+  2 minutes and no start limit. A unit whose site is no longer served is disabled and
+  deleted.
+- **The request is desired state.** The reconciler sends every site of the igloo that
+  is not paused, suspended or ended (snapshots never go to the agent) on each pass and
+  at every start; the agent keeps the last request in `/etc/iglu/sites.json` and serves
+  it again after a restart. The firewall is the baseline plus one IN rule from
+  `network.iglu_internal_ip` per served site's port (`iglu:<igloo>:site-<port>`), so a
+  paused or ended site's port closes on the next pass.
+- **`GET /ports`** lists listening sockets with process names; the API hides ports a
+  site may never use and says when an app listens on 127.0.0.1 only.
+- **Health** (`starting`, `live`, `down`) is set by the edge's health check (row 24f),
+  not by the agent's report, so one writer owns a site's state.

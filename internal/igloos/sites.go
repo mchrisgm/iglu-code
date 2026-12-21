@@ -1,0 +1,82 @@
+package igloos
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/network"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// served says whether the agent serves a site in this state: not one its
+// owner paused, an admin suspended or that has ended, and never a snapshot,
+// which the edge serves itself.
+func served(s store.Site) bool {
+	return s.Type != "static_snapshot" && !slices.Contains([]string{"paused", "suspended", "expired", "revoked"}, s.State)
+}
+
+// sitesRequest is what the igloo's sites ask of its agent.
+func sitesRequest(sites []store.Site) agentapi.SitesRequest {
+	req := agentapi.SitesRequest{Sites: []agentapi.SiteSpec{}}
+	for _, s := range sites {
+		if !served(s) {
+			continue
+		}
+		spec := agentapi.SiteSpec{ID: s.ID.String(), Type: s.Type, Port: int(s.Port.Int32), Relay: int(s.RelayPort.Int32),
+			Static: int(s.StaticPort.Int32), Folder: s.Folder.String}
+		if len(s.ProcessJson) > 0 && string(s.ProcessJson) != "null" {
+			spec.Process = &agentapi.SiteProcess{}
+			_ = json.Unmarshal(s.ProcessJson, spec.Process) // written by the hosting package
+		}
+		req.Sites = append(req.Sites, spec)
+	}
+	return req
+}
+
+// applySites has the agent serve the igloo's sites (spec §24.1, §24.2).
+// Whether each answers is the edge's health check's to say (§24.6).
+func (s *Service) applySites(ctx context.Context, id pgtype.UUID, agent Agent) error {
+	sites, err := store.New(s.pool).SitesOfIgloo(ctx, id)
+	if err != nil {
+		return err
+	}
+	if _, err := agent.ApplySites(ctx, sitesRequest(sites)); err != nil {
+		return fmt.Errorf("agent: sites: %w", err)
+	}
+	return nil
+}
+
+// ListeningPorts asks a running igloo's agent which ports something listens
+// on, for the Hosting tab's detected servers (spec §24.2).
+func (s *Service) ListeningPorts(ctx context.Context, ig Igloo) (agentapi.Ports, error) {
+	if ig.Status != "running" {
+		return agentapi.Ports{}, ErrNotRunning
+	}
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err != nil {
+		return agentapi.Ports{}, err
+	}
+	return agent.ListeningPorts(ctx)
+}
+
+// firewall is the igloo's firewall: the baseline, and an IN rule from Iglu
+// to each relay and static port of a site its agent serves (spec §24.1).
+func (s *Service) firewall(ctx context.Context, cfg network.Config, id pgtype.UUID) ([]proxmox.Rule, error) {
+	sites, err := store.New(s.pool).SitesOfIgloo(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	var ports []int
+	for _, site := range sites {
+		if served(site) {
+			ports = append(ports, int(site.RelayPort.Int32+site.StaticPort.Int32))
+		}
+	}
+	return append(network.Baseline(cfg, id), network.Sites(cfg, id, ports)...), nil
+}

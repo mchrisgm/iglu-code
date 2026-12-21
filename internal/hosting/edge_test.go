@@ -3,6 +3,7 @@ package hosting
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -124,7 +125,7 @@ func TestTheEdgeLetsInOnlyTheAudience(t *testing.T) {
 		t.Errorf("a ticket from another browser: %d", w.Code)
 	}
 	stranger := f.row(t, `INSERT INTO users (display_name) VALUES ('Eve') RETURNING id::text`)
-	if _, err := f.svc.Open(ctx, audit.Actor{UserID: stranger}, []byte("eve"), browser, "myapp", "/", nil); err != ErrNotFound {
+	if _, err := f.svc.Open(ctx, audit.Actor{UserID: stranger}, []byte("eve"), browser, "myapp", "/", nil); !errors.Is(err, ErrNotFound) {
 		t.Errorf("someone outside the audience opened it: %v", err)
 	}
 
