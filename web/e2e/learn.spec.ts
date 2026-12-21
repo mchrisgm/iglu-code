@@ -63,6 +63,23 @@ test('a person takes the welcome tour from the learning centre', async ({ page }
   await expect(welcome.getByRole('button', { name: 'Take again' })).toBeVisible()
 })
 
+test('Learn shows the editors’ own tutorials for the apps a person has', async ({ page }, testInfo) => {
+  // Kim is in Developers and Analysts: VS Code, JupyterLab and RStudio (spec §29.3).
+  await signInAs(page, 'Microsoft', 'Kim Khan')
+  await page.goto('/learn')
+  const inIgloo = page.getByRole('list', { name: 'In your igloo', exact: true })
+  const vscode = inIgloo.getByRole('listitem').filter({ hasText: 'Get started in your igloo (VS Code)' }).first()
+  await expect(vscode).toContainText('Help → Welcome')
+  await expect(vscode.getByRole('list', { name: /Steps of/ }).getByRole('listitem')).toHaveCount(5)
+  await expect(inIgloo.getByRole('listitem').filter({ hasText: 'Notebooks in your igloo (JupyterLab)' }).first()).toContainText('the tutorials folder')
+  await expect(inIgloo.getByRole('listitem').filter({ hasText: 'R in your igloo (RStudio)' }).first()).toBeVisible()
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  const shot = shoot(`learn-in-your-igloo-${testInfo.project.name}`)
+  if (shot) await inIgloo.screenshot({ path: shot })
+})
+
 test('a quiz needs the pass mark, and a retry starts again', async ({ page }, testInfo) => {
   const project = testInfo.project.name
   await signInAs(page, 'Microsoft', learner[project])

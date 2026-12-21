@@ -10294,6 +10294,19 @@ type UserOverride struct {
 	Version int                `json:"version"`
 }
 
+// WorkspaceTutorial defines model for WorkspaceTutorial.
+type WorkspaceTutorial struct {
+	// App The workspace app it runs in.
+	App   string `json:"app"`
+	Id    string `json:"id"`
+	Steps []struct {
+		Done  bool   `json:"done"`
+		Id    string `json:"id"`
+		Title string `json:"title"`
+	} `json:"steps"`
+	Title string `json:"title"`
+}
+
 // AccessRequestId defines model for AccessRequestId.
 type AccessRequestId = openapi_types.UUID
 
@@ -56784,6 +56797,11 @@ type ListTutorialsResponseObject interface {
 
 type ListTutorials200JSONResponse struct {
 	Tutorials []TutorialSummary `json:"tutorials"`
+
+	// Workspace The in-workspace tutorials (VS Code walkthroughs, ~/tutorials
+	// in JupyterLab and RStudio) for the workspace apps the person
+	// has, with the steps their igloos reported done.
+	Workspace []WorkspaceTutorial `json:"workspace"`
 }
 
 func (response ListTutorials200JSONResponse) VisitListTutorialsResponse(w http.ResponseWriter) error {

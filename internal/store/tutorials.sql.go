@@ -261,3 +261,30 @@ func (q *Queries) TutorialProgressOfUsers(ctx context.Context, users []pgtype.UU
 	}
 	return items, nil
 }
+
+const workspaceStepsOf = `-- name: WorkspaceStepsOf :many
+SELECT DISTINCT target_id FROM audit_events
+WHERE action = 'tutorial.workspace_step' AND actor_user_id = $1 AND outcome = 'success'
+ORDER BY target_id
+`
+
+// The walkthrough steps a person's igloos reported, as walkthrough/step.
+func (q *Queries) WorkspaceStepsOf(ctx context.Context, actorUserID pgtype.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, workspaceStepsOf, actorUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var target_id string
+		if err := rows.Scan(&target_id); err != nil {
+			return nil, err
+		}
+		items = append(items, target_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

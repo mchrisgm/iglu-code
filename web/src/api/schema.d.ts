@@ -2302,6 +2302,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/tutorial-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An igloo's agent reports a step of an in-workspace tutorial.
+         * @description Served only on the internal listener (spec §29.3: in-workspace
+         *     progress is reported by the agent so the learning centre shows it
+         *     too). The agent sends its token as a bearer token, from its igloo's
+         *     address, for the VS Code walkthroughs and the tutorials in
+         *     ~/tutorials; anything else is a bare 403. The step must be one of
+         *     Iglu's walkthroughs (400 otherwise). It is audited as the owner's
+         *     `tutorial.workspace_step` (target `walkthrough/step`), which Learn
+         *     shows and which completes a tutorial step waiting on that event. The
+         *     listener's limit of 60 a minute per igloo applies.
+         */
+        post: operations["reportTutorialEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/runtimes/{sha256}": {
         parameters: {
             query?: never;
@@ -8318,6 +8346,17 @@ export interface components {
             /** @description What the image shows, in words; needed with an image. */
             image_alt?: string;
         };
+        WorkspaceTutorial: {
+            id: string;
+            title: string;
+            /** @description The workspace app it runs in. */
+            app: string;
+            steps: {
+                id: string;
+                title: string;
+                done: boolean;
+            }[];
+        };
         SetupState: {
             steps: components["schemas"]["SetupWizardStep"][];
             done: number;
@@ -13151,6 +13190,12 @@ export interface operations {
                 content: {
                     "application/json": {
                         tutorials: components["schemas"]["TutorialSummary"][];
+                        /**
+                         * @description The in-workspace tutorials (VS Code walkthroughs, ~/tutorials
+                         *     in JupyterLab and RStudio) for the workspace apps the person
+                         *     has, with the steps their igloos reported done.
+                         */
+                        workspace: components["schemas"]["WorkspaceTutorial"][];
                     };
                 };
             };
@@ -15478,6 +15523,33 @@ export interface operations {
             400: components["responses"]["Error"];
             403: components["responses"]["Error"];
             429: components["responses"]["Error"];
+        };
+    };
+    reportTutorialEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    walkthrough: string;
+                    step: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     getRuntimeArtifact: {

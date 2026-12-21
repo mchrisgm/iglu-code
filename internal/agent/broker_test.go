@@ -67,3 +67,54 @@ func TestTheSocketRelaysDataCredentialRequestsToIglu(t *testing.T) {
 		t.Errorf("Iglu unreachable = %d %s", code, body)
 	}
 }
+
+func TestTheSocketRelaysTutorialStepsToIglu(t *testing.T) {
+	ctx := context.Background()
+	var got []agentapi.TutorialEvent
+	s := &Server{Iglu: netip.MustParseAddr("127.0.0.1"), Now: time.Now,
+		Tutorials: func(_ context.Context, e agentapi.TutorialEvent) (int, []byte, error) {
+			got = append(got, e)
+			if e.Step == "nope" {
+				return http.StatusBadRequest, []byte(`{"error":"invalid","message":"No such step."}`), nil
+			}
+			return http.StatusNoContent, nil, nil
+		}}
+	path := filepath.Join(t.TempDir(), "agent.sock")
+	l, err := ListenSocket(path, os.Getgid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := &http.Server{Handler: s.Socket(), ReadHeaderTimeout: time.Second}
+	go func() { _ = hs.Serve(l) }()
+	t.Cleanup(func() { _ = hs.Close() })
+	hc := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", path)
+	}}}
+	call := func(body string) (int, string) {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://iglu/v1/tutorial-event", strings.NewReader(body))
+		resp, err := hc.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+
+	if code, _ := call(`{"walkthrough":"vscode-start","step":"git"}`); code != http.StatusNoContent || len(got) != 1 || got[0].Step != "git" {
+		t.Errorf("relayed = %d (%+v)", code, got)
+	}
+	if code, body := call(`{"walkthrough":"vscode-start","step":"nope"}`); code != http.StatusBadRequest || !strings.Contains(body, "No such step") {
+		t.Errorf("Iglu's refusal = %d %s", code, body)
+	}
+	got = nil
+	for _, bad := range []string{`{"walkthrough":"../x","step":"git"}`, `{"walkthrough":"vscode-start","step":"Git Push"}`, `not json`} {
+		if code, _ := call(bad); code != http.StatusBadRequest || got != nil {
+			t.Errorf("%s = %d, relayed %+v", bad, code, got)
+		}
+	}
+	s.Tutorials = func(context.Context, agentapi.TutorialEvent) (int, []byte, error) { return 0, nil, io.ErrUnexpectedEOF }
+	if code, body := call(`{"walkthrough":"vscode-start","step":"git"}`); code != http.StatusBadGateway || strings.Contains(body, "EOF") {
+		t.Errorf("Iglu unreachable = %d %s", code, body)
+	}
+}

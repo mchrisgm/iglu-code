@@ -59,3 +59,9 @@ ORDER BY g.name, g.id, u.id;
 
 -- name: TutorialProgressOfUsers :many
 SELECT * FROM tutorial_progress WHERE user_id = ANY(@users::uuid[]);
+
+-- name: WorkspaceStepsOf :many
+-- The walkthrough steps a person's igloos reported, as walkthrough/step.
+SELECT DISTINCT target_id FROM audit_events
+WHERE action = 'tutorial.workspace_step' AND actor_user_id = $1 AND outcome = 'success'
+ORDER BY target_id;

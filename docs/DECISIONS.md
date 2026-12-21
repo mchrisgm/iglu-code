@@ -9043,3 +9043,42 @@ Checked against the REST references (stored copies of December 2026):
 - **Demo data:** the wizard offers to register `demo-market-data` (D-255)
   with the admin as owner through the data source route, so a fresh install
   gets the tutorials' database without mock mode.
+
+## D-266: In-workspace tutorials report progress (§29.3)
+
+- **Walkthroughs are fixed:** `vscode-start` (terminal, git, data, site,
+  help), `jupyter-start` and `rstudio-start` (basics, demo-data, charting,
+  schedule, share), listed in `internal/learning/workspace.go`. Clients and
+  Iglu share these ids; Iglu refuses any other step.
+- **Reporting:** an in-igloo client posts `{walkthrough, step}` to the
+  agent's socket (`POST /v1/tutorial-event`); the agent relays it with its
+  token to `POST /internal/tutorial-events`, which checks the caller's
+  address and token like every internal route and audits
+  `tutorial.workspace_step` as the igloo's owner. Learn reads the steps from
+  the audit log, so no new table. Only steps are reported, never file
+  contents or code.
+- **VS Code:** steps tick through `onContext:iglu.tutorial.<step>` completion
+  events, which the extension sets when the person really does the step: a
+  terminal opens; a new commit reaches its upstream (the built-in git
+  extension's API v1, `Repository.state.HEAD.commit/upstream/ahead`, checked
+  against `extensions/git/src/api/git.d.ts`); a data snippet is inserted or
+  copied; the igloo has a named site; an Iglu view is shown. Each step is
+  reported once per editor profile (`globalState`).
+- **JupyterLab and RStudio:** the agent embeds five notebooks and five R
+  Markdown files and writes `~/tutorials` on every start (the apps push
+  follows each start), for the apps the igloo has. The folder and files are
+  root's (0755, 0644): people read and copy them but cannot change them, and
+  root never writes into a folder dev controls. Anything else found at
+  `~/tutorials` is moved aside as `tutorials.moved-<time>`, never deleted.
+  Each file ends with a cell that ticks its step: `%iglu done <step>` (the
+  JupyterLab extension's magic) or `igluaddin::tutorial_done("<step>")`.
+- **JupyterLab's root is now `/home/dev`** with `preferred_dir` `work`, so
+  the file browser still opens in work and `tutorials` sits beside it
+  (jupyter_server `ContentsManager.preferred_dir`). Hidden files stay hidden.
+- **R data access:** `igluaddin::data_connect(source)` gets the credential
+  from `iglu-data get` and connects with DBI and odbc through the source's
+  ODBC data source. shortcut: it needs those R packages in the template.
+- **Learn** gains "In your igloo": each walkthrough for an app the person's
+  policies grant (`workspace.apps`), or one with steps already done, with
+  its steps ticked and where to open it.
+- **Windows desktops** ("Start here" shortcut, §12.18) are P2: issue #321.

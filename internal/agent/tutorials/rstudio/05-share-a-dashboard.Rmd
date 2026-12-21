@@ -1,0 +1,35 @@
+---
+title: "Share a dashboard"
+output: html_document
+---
+
+This file writes a small page of the latest closing prices and serves it on port 8050. You
+then name it in Iglu, and the people you choose can open it.
+
+*This file is read-only and is written again each time the igloo starts. To change it, use **File → Save As…** and save a copy in `work`.*
+
+```{r}
+con <- igluaddin::data_connect("demo-market-data")
+latest <- DBI::dbGetQuery(con, "
+  SELECT p.symbol, i.name, p.close
+  FROM prices p JOIN instruments i USING (symbol)
+  WHERE p.day = (SELECT max(day) FROM prices)
+  ORDER BY p.symbol")
+DBI::dbDisconnect(con)
+
+site <- file.path(path.expand("~/work"), "dashboard")
+dir.create(site, showWarnings = FALSE)
+rows <- paste0("<tr><td>", latest$symbol, "</td><td>", latest$name, "</td><td>", latest$close, "</td></tr>", collapse = "")
+writeLines(paste0("<!doctype html><title>Latest prices</title><h1>Latest prices</h1><table>", rows, "</table>"),
+           file.path(site, "index.html"))
+system2("python3", c("-m", "http.server", "8050", "--directory", shQuote(site)), wait = FALSE)
+```
+
+## Name it in Iglu
+
+Open the igloo's page in Iglu and go to **Hosting**. Port 8050 shows under **Detected
+servers**: choose **Name it…**, give it a web name and pick who may open it.
+
+```{r done}
+igluaddin::tutorial_done("share")
+```

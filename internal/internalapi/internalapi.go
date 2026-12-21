@@ -223,3 +223,30 @@ func (s *Server) GetStarter(ctx context.Context, _ GetStarterRequestObject) (Get
 	}
 	return GetStarter200ApplicationgzipResponse{Body: bytes.NewReader(archive), ContentLength: int64(len(archive))}, nil
 }
+
+// ReportTutorialEvent implements StrictServerInterface: the agent reports a
+// step of an in-workspace tutorial for the igloo's owner (spec §29.3).
+func (s *Server) ReportTutorialEvent(ctx context.Context, req ReportTutorialEventRequestObject) (ReportTutorialEventResponseObject, error) {
+	token, _ := ctx.Value(bearerKey{}).(string)
+	refused := ReportTutorialEvent403JSONResponse{Error: "refused", Message: "Refused."}
+	if s.igloos == nil || req.Body == nil {
+		return refused, nil
+	}
+	igloo, err := s.igloos.AgentAt(ctx, api.ClientIP(ctx), token)
+	if err != nil {
+		return nil, err
+	}
+	if igloo == "" {
+		slog.WarnContext(ctx, "tutorial event refused to an unknown caller", "event", "tutorial.event_refused", "source", api.ClientIP(ctx).String())
+		return refused, nil
+	}
+	err = s.igloos.TutorialStep(ctx, igloo, req.Body.Walkthrough, req.Body.Step)
+	var no *igloos.Refusal
+	if errors.As(err, &no) {
+		return ReportTutorialEvent400JSONResponse{ErrorJSONResponse{Error: no.Code, Message: no.Message}}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return ReportTutorialEvent204Response{}, nil
+}

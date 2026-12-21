@@ -28,5 +28,9 @@ finish(info, open = function(url) opened <<- url)
 stopifnot(opened == "https://iglu.example/igloos/ig-1?action=finish&source=editor")
 
 stopifnot(is.null(suppressMessages(finish(NULL, open = stop))))
+
+stopifnot(isTRUE(suppressMessages(tutorial_done("charting", sock))))
+stopifnot(isFALSE(suppressMessages(tutorial_done("nope", sock))))
+stopifnot(inherits(try(tutorial_done("../x", sock), silent = TRUE), "try-error"))
 system2("pkill", c("-f", shQuote(sock)))
 cat("igluaddin: all checks passed\n")

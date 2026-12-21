@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -60,9 +61,10 @@ func appFiles(req agentapi.AppsRequest) []appFile {
 	// refuses what JupyterLab's uploader sends (spec §12.15, D-435).
 	server := map[string]any{
 		"ip": "0.0.0.0", "port": agentapi.AppPorts["jupyterlab"], "base_url": "/", "allow_remote_access": true,
-		"open_browser": false, "root_dir": "/home/dev/work",
+		"open_browser": false, "root_dir": "/home/dev",
 	}
-	contents := map[string]any{}
+	// The file browser opens in work; ~/tutorials sits beside it (spec §29.3).
+	contents := map[string]any{"preferred_dir": "work"}
 	if !req.FileDownloads {
 		contents["files_handler_class"] = nil
 	}
@@ -156,6 +158,10 @@ func (a Apps) apply(ctx context.Context, req agentapi.AppsRequest) (agentapi.App
 		}
 		changed[f.app] = changed[f.app] || did
 		units = units || did && strings.HasSuffix(f.path, ".service")
+	}
+	// Written afresh on every start, which always pushes the apps.
+	if err := writeTutorials(a.Root, req.Apps, time.Now()); err != nil {
+		slog.Warn("the tutorials in ~/tutorials were not written", "event", "agent.tutorials_failed", "error", err.Error())
 	}
 	if units {
 		if out, err := a.Systemctl(ctx, "daemon-reload"); err != nil {

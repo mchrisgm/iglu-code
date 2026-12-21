@@ -152,6 +152,18 @@ A step can show a picture: choose **Image** (PNG, JPEG, GIF or WebP, at most 2 M
 and say in words what it shows, for people who cannot see it. Custom tutorials and
 their pictures are part of configuration export and import (object type `tutorials`).
 
+## Tutorials inside the editors
+
+Igloos also teach inside the editors. The Iglu VS Code extension contributes a **Get
+started in your igloo** walkthrough (the terminal and files, commit and push, querying data
+with `iglu-data`, naming a site, getting help), and its steps tick as people do them. In
+igloos with JupyterLab or RStudio, the agent writes five read-only notebooks or R Markdown
+files to `~/tutorials` on every start: basics, loading the demo data, a chart, scheduling,
+and sharing a dashboard. The last cell of each ticks its step. Every step is reported through
+the igloo's agent, audited as `tutorial.workspace_step`, and shown on Learn under **In your
+igloo**. The data notebooks need the `demo-market-data` source attached to the igloo; R
+needs the `DBI` and `odbc` packages in the template.
+
 ## First-run setup
 
 Admin → **Setup** walks a fresh install through eight steps: test each sign-in provider,

@@ -103,3 +103,18 @@ func (r DataCredentialRequest) Valid() bool {
 }
 
 var dataPurpose = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+
+// TutorialEvent is a step of an in-workspace tutorial done in the igloo
+// (spec §29.3), as an in-igloo client reports it on the socket.
+type TutorialEvent struct {
+	Walkthrough string `json:"walkthrough"`
+	Step        string `json:"step"`
+}
+
+var tutorialPart = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// Valid reports whether e names a walkthrough and a step in the shape Iglu
+// accepts; Iglu checks they exist.
+func (e TutorialEvent) Valid() bool {
+	return len(e.Walkthrough) <= 60 && len(e.Step) <= 60 && tutorialPart.MatchString(e.Walkthrough) && tutorialPart.MatchString(e.Step)
+}

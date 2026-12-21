@@ -38,6 +38,9 @@ var activityEvents = map[string][]string{
 	"access_review.decide":   {"review.decided"},
 	"change_request.approve": {"change.decided"},
 	"change_request.reject":  {"change.decided"},
+	// A step done inside the workspace, reported by the igloo's agent;
+	// target_id is walkthrough/step.
+	"tutorial.workspace_step": {"tutorial.workspace_step"},
 }
 
 // LatestActivity is where a new live connection starts: only actions after

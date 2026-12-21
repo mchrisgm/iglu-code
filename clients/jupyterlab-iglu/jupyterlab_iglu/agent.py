@@ -20,11 +20,14 @@ class _UnixConnection(http.client.HTTPConnection):
         self.sock.connect(self._path)
 
 
-def call(method: str, path: str, sock: str | None = None) -> tuple[int, bytes]:
+def call(method: str, path: str, sock: str | None = None, body: dict | None = None) -> tuple[int, bytes]:
     """One request to the agent; raises OSError when it is not there."""
     conn = _UnixConnection(sock or SOCKET)
     try:
-        conn.request(method, path)
+        if body is None:
+            conn.request(method, path)
+        else:
+            conn.request(method, path, json.dumps(body), {"Content-Type": "application/json"})
         res = conn.getresponse()
         return res.status, res.read(1 << 20)
     finally:
@@ -46,3 +49,14 @@ def keep_working(sock: str | None = None) -> None:
     status, _ = call("POST", "/v1/keep-working", sock)
     if status != 204:
         raise OSError(f"the agent answered {status}")
+
+
+def tutorial_step(step: str, sock: str | None = None) -> None:
+    """Tells Iglu a step of the notebooks in ~/tutorials is done (spec §29.3)."""
+    status, body = call("POST", "/v1/tutorial-event", sock, {"walkthrough": "jupyter-start", "step": step})
+    if status != 204:
+        try:
+            message = json.loads(body)["message"]
+        except (ValueError, KeyError, TypeError):
+            message = f"the agent answered {status}"
+        raise OSError(message)

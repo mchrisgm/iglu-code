@@ -1,6 +1,6 @@
 import * as vscode from 'vscode'
 import { socketPath, type EditorInfo } from './info'
-import { keepWorking, readIgloo } from './socket'
+import { keepWorking, readIgloo, reportStep } from './socket'
 import { dataRows, hostingRows, iglooRows, jobRows, learnRows, shouldWarn, snippetLanguages, statusText, type Row } from './view'
 
 /** How often the extension asks the agent again. */
@@ -49,7 +49,30 @@ export function activate(context: vscode.ExtensionContext) {
       ...(info ? [{ label: 'Open the igloo in Iglu', command: { id: 'iglu.openIgloo' }, icon: 'link-external' }] : []),
     ]),
   }
-  for (const [id, panel] of Object.entries(panels)) context.subscriptions.push(vscode.window.registerTreeDataProvider(id, panel))
+  const views = Object.entries(panels).map(([id, panel]) => vscode.window.createTreeView(id, { treeDataProvider: panel }))
+  context.subscriptions.push(...views)
+
+  /**
+   * Marks a Get started step done when the person really does it: VS Code
+   * ticks the step through its onContext completion event, and Iglu hears of
+   * it once so the learning centre shows it too (spec §29.3).
+   */
+  const reported = new Set(context.globalState.get<string[]>('iglu.tutorialSteps', []))
+  const done = (step: string) => {
+    void vscode.commands.executeCommand('setContext', `iglu.tutorial.${step}`, true)
+    if (reported.has(step)) return
+    reportStep(socketPath, step).then(
+      () => {
+        reported.add(step)
+        void context.globalState.update('iglu.tutorialSteps', [...reported])
+      },
+      () => undefined, // Iglu hears of it the next time the step is done.
+    )
+  }
+  if (vscode.window.terminals.length > 0) done('terminal')
+  context.subscriptions.push(vscode.window.onDidOpenTerminal(() => done('terminal')))
+  for (const view of views) context.subscriptions.push(view.onDidChangeVisibility((e) => e.visible && done('help')))
+  watchPushes(() => done('git'), context)
 
   const refresh = async () => {
     try {
@@ -58,6 +81,7 @@ export function activate(context: vscode.ExtensionContext) {
       info = undefined
     }
     for (const panel of Object.values(panels)) panel.refresh()
+    if (info && info.sites.length > 0) done('site')
     if (!info) {
       status.hide()
       return
@@ -115,13 +139,16 @@ export function activate(context: vscode.ExtensionContext) {
       const text = s && (await pickSnippet(s))
       const editor = vscode.window.activeTextEditor
       if (!text) return
+      done('data')
       if (!editor) return void vscode.env.clipboard.writeText(text).then(() => vscode.window.showInformationMessage('No file is open, so the snippet was copied.'))
       await editor.insertSnippet(new vscode.SnippetString().appendText(text))
     }),
     vscode.commands.registerCommand('iglu.copySnippet', async (i?: unknown) => {
       const s = source(i) ?? (await pickSource())
       const text = s && (await pickSnippet(s))
-      if (text) await vscode.env.clipboard.writeText(text)
+      if (!text) return
+      await vscode.env.clipboard.writeText(text)
+      done('data')
     }),
     vscode.commands.registerCommand('iglu.copyEnvVars', async (i?: unknown) => {
       const s = source(i)
@@ -136,6 +163,35 @@ export function activate(context: vscode.ExtensionContext) {
   void refresh()
   const timer = setInterval(() => void refresh(), every)
   context.subscriptions.push({ dispose: () => clearInterval(timer) })
+}
+
+/** The part of the built-in git extension's API this uses (vscode.git, API version 1). */
+interface GitRepository {
+  state: { HEAD?: { commit?: string; upstream?: unknown; ahead?: number }; onDidChange: vscode.Event<void> }
+}
+interface GitAPI {
+  repositories: GitRepository[]
+  onDidOpenRepository: vscode.Event<GitRepository>
+}
+
+/** Calls pushed once a repository has a new commit that is also on its upstream: committed and pushed. */
+function watchPushes(pushed: () => void, context: vscode.ExtensionContext) {
+  const git = vscode.extensions.getExtension<{ getAPI(version: 1): GitAPI }>('vscode.git')
+  if (!git) return
+  const watch = (repo: GitRepository) => {
+    const first = repo.state.HEAD?.commit
+    context.subscriptions.push(
+      repo.state.onDidChange(() => {
+        const head = repo.state.HEAD
+        if (head?.commit && head.commit !== first && head.upstream && head.ahead === 0) pushed()
+      }),
+    )
+  }
+  void Promise.resolve(git.isActive ? git.exports : git.activate()).then((exports) => {
+    const api = exports.getAPI(1)
+    api.repositories.forEach(watch)
+    context.subscriptions.push(api.onDidOpenRepository(watch))
+  }, () => undefined)
 }
 
 export function deactivate() {}

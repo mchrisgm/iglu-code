@@ -44,6 +44,12 @@ The first few times you open a feature, a small **New to this?** note offers its
 Close it and that feature stops asking; turn the notes off altogether under Profile →
 Learning. What's new on the Dashboard has **Show me** where a new feature has a tutorial.
 
+**In your igloo** lists the tutorials that run inside your editors: the **Get started in
+your igloo** walkthrough in VS Code (Help → Welcome), and the notebooks or R Markdown files
+in the `tutorials` folder of JupyterLab and RStudio. That folder is written afresh each time
+the igloo starts, so save a copy in `work` to change one. Steps tick on Learn as you do them
+in the editor.
+
 ## Your profile
 <!-- routes: /profile -->
 

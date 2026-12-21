@@ -922,12 +922,20 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [tutorials]
+                required: [tutorials, workspace]
                 properties:
                   tutorials:
                     type: array
                     items:
                       $ref: "#/components/schemas/TutorialSummary"
+                  workspace:
+                    type: array
+                    description: |
+                      The in-workspace tutorials (VS Code walkthroughs, ~/tutorials
+                      in JupyterLab and RStudio) for the workspace apps the person
+                      has, with the steps their igloos reported done.
+                    items:
+                      $ref: "#/components/schemas/WorkspaceTutorial"
         "401":
           $ref: "#/components/responses/Error"
   /api/tutorials/{id}:
@@ -3539,6 +3547,39 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "429":
+          $ref: "#/components/responses/Error"
+  /internal/tutorial-events:
+    post:
+      operationId: reportTutorialEvent
+      summary: An igloo's agent reports a step of an in-workspace tutorial.
+      description: |
+        Served only on the internal listener (spec §29.3: in-workspace
+        progress is reported by the agent so the learning centre shows it
+        too). The agent sends its token as a bearer token, from its igloo's
+        address, for the VS Code walkthroughs and the tutorials in
+        ~/tutorials; anything else is a bare 403. The step must be one of
+        Iglu's walkthroughs (400 otherwise). It is audited as the owner's
+        `tutorial.workspace_step` (target `walkthrough/step`), which Learn
+        shows and which completes a tutorial step waiting on that event. The
+        listener's limit of 60 a minute per igloo applies.
+      tags: [internal]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [walkthrough, step]
+              properties:
+                walkthrough: {type: string, maxLength: 60}
+                step: {type: string, maxLength: 60}
+      responses:
+        "204":
+          description: Recorded.
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
           $ref: "#/components/responses/Error"
   /internal/runtimes/{sha256}:
     get:
@@ -14349,6 +14390,24 @@ components:
           type: string
           maxLength: 300
           description: What the image shows, in words; needed with an image.
+    WorkspaceTutorial:
+      type: object
+      required: [id, title, app, steps]
+      properties:
+        id: {type: string}
+        title: {type: string}
+        app:
+          type: string
+          description: The workspace app it runs in.
+        steps:
+          type: array
+          items:
+            type: object
+            required: [id, title, done]
+            properties:
+              id: {type: string}
+              title: {type: string}
+              done: {type: boolean}
     SetupState:
       type: object
       required: [steps, done, total, finished, started]

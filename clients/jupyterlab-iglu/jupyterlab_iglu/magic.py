@@ -27,7 +27,16 @@ def describe(info: dict | None, now: datetime | None = None) -> str:
 
 
 def iglu(line: str = ""):
-    """%iglu shows the igloo; %iglu sources lists only the data sources."""
+    """%iglu shows the igloo; %iglu sources lists only the data sources; %iglu done <step> ticks a tutorial step."""
+    words = line.split()
+    if len(words) == 2 and words[0] == "done":
+        try:
+            agent.tutorial_step(words[1])
+        except OSError as e:
+            print(f"Iglu could not be told this time ({e}). Run the cell again later.")
+            return
+        print("Done: Iglu's learning centre shows this step.")
+        return
     try:
         info = agent.igloo()
     except OSError:

@@ -40,7 +40,28 @@ func (s *Server) ListTutorials(ctx context.Context, _ ListTutorialsRequestObject
 		}
 		out = append(out, tutorialSummary(t, t.For(facts), progress[id]))
 	}
-	return ListTutorials200JSONResponse{Tutorials: out}, nil
+	done, err := s.learning.WorkspaceSteps(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	var apps []string
+	_ = json.Unmarshal(facts.Entitlements["workspace.apps"], &apps) // none when unset
+	workspace := []WorkspaceTutorial{}
+	for _, w := range learning.Walkthroughs {
+		if !slices.Contains(apps, w.App) && len(done[w.ID]) == 0 {
+			continue
+		}
+		wt := WorkspaceTutorial{Id: w.ID, Title: w.Title, App: w.App}
+		for _, st := range w.Steps {
+			wt.Steps = append(wt.Steps, struct {
+				Done  bool   `json:"done"`
+				Id    string `json:"id"`
+				Title string `json:"title"`
+			}{slices.Contains(done[w.ID], st.ID), st.ID, st.Title})
+		}
+		workspace = append(workspace, wt)
+	}
+	return ListTutorials200JSONResponse{Tutorials: out, Workspace: workspace}, nil
 }
 
 // GetTutorial gives one tutorial as the signed-in person takes it.

@@ -179,3 +179,32 @@
 .nudge__text {
   flex: 1 1 12rem;
 }
+
+/* Steps of an in-workspace tutorial on Learn: a ring, filled once done. */
+.workspace-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workspace-steps > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.workspace-steps > li::before {
+  content: '';
+  width: 0.75rem;
+  height: 0.75rem;
+  border: 1.5px solid var(--color-border-control);
+  border-radius: 50%;
+}
+
+.workspace-steps > li[data-done='true']::before {
+  border-color: var(--color-accent-solid);
+  background: var(--color-accent-solid);
+}

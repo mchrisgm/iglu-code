@@ -72,3 +72,19 @@ export function progressText(t: TutorialSummary): string {
   if (p?.status === 'in_progress' && p.version === t.version) return 'In progress'
   return `${t.duration_min} min`
 }
+
+/** A tutorial inside the workspace and the steps the agent has reported (spec §29.3). */
+export type WorkspaceTutorial = { id: string; title: string; app: string; steps: { id: string; title: string; done: boolean }[] }
+
+/** Where to open a workspace tutorial, by its app. */
+const opens: Record<string, string> = {
+  vscode: 'In VS Code: Help → Welcome → Get started in your igloo.',
+  jupyterlab: 'In JupyterLab: the tutorials folder, beside work.',
+  rstudio: 'In RStudio: ~/tutorials in the Files pane.',
+}
+
+/** "2 of 5 steps done" and where to open it. */
+export function workspaceText(w: WorkspaceTutorial): { progress: string; opens: string } {
+  const done = w.steps.filter((s) => s.done).length
+  return { progress: done === w.steps.length ? 'Done' : `${done} of ${w.steps.length} steps done`, opens: opens[w.app] ?? '' }
+}

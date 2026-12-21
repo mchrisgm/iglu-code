@@ -4,8 +4,9 @@ import { Button, EmptyState, ErrorState, Skeleton, StatusBadge } from '../compon
 import { Recommended, RequiredTraining } from './Onboarding'
 import type { Onboarding } from './onboardingView'
 import { useTutorialPlayer } from './TutorialPlayer'
-import { progressText, type TutorialSummary } from './tutorialView'
+import { progressText, workspaceText, type TutorialSummary, type WorkspaceTutorial } from './tutorialView'
 import { useLoad } from './useLoad'
+import './onboarding.css'
 
 /**
  * The learning centre (spec §29.3): every tutorial offered to the person,
@@ -13,7 +14,7 @@ import { useLoad } from './useLoad'
  * path.
  */
 export function Learn() {
-  const load = useLoad(() => getJSON<{ tutorials: TutorialSummary[] }>('/api/tutorials'))
+  const load = useLoad(() => getJSON<{ tutorials: TutorialSummary[]; workspace: WorkspaceTutorial[] }>('/api/tutorials'))
   const [mine, setMine] = useState<Pick<Onboarding, 'path' | 'required'>>({ path: [], required: [] })
   useEffect(() => {
     getJSON<Onboarding>('/api/me/onboarding').then(setMine, () => undefined) // the full list stands alone
@@ -66,8 +67,44 @@ export function Learn() {
             )
           })}
         </ul>
+        {load.data.workspace.length > 0 && <InYourIgloo workspace={load.data.workspace} />}
         </>
       )}
     </main>
+  )
+}
+
+/** The tutorials inside the editors, with the steps the igloo's agent has reported. */
+function InYourIgloo({ workspace }: { workspace: WorkspaceTutorial[] }) {
+  return (
+    <>
+      <h2>In your igloo</h2>
+      <p className="rows__meta">These run inside your editor. Steps tick here as you do them there.</p>
+      <ul className="rows" aria-label="In your igloo" data-tour="learn-workspace">
+        {workspace.map((w) => {
+          const text = workspaceText(w)
+          return (
+            <li key={w.id}>
+              <p className="rows__title">
+                {w.title}
+                {text.progress === 'Done' && <StatusBadge tone="done">Done</StatusBadge>}
+              </p>
+              <p className="rows__meta">
+                {text.progress !== 'Done' && <span>{text.progress}</span>}
+                <span>{text.opens}</span>
+              </p>
+              <ul className="workspace-steps" aria-label={`Steps of ${w.title}`}>
+                {w.steps.map((s) => (
+                  <li key={s.id} data-done={s.done}>
+                    <span className="visually-hidden">{s.done ? 'Done: ' : 'Not done: '}</span>
+                    {s.title}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          )
+        })}
+      </ul>
+    </>
   )
 }

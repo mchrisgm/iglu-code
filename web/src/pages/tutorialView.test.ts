@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { announce, completes, inline, placeOf, progressText, type Tutorial, type TutorialSummary } from './tutorialView'
+import { announce, completes, inline, placeOf, progressText, workspaceText, type Tutorial, type TutorialSummary } from './tutorialView'
 
 const tutorial: Tutorial = {
   id: 'first-igloo', version: 2, title: 'Create your first igloo', audience: ['everyone'], duration_min: 5, prerequisites: [], practice: true,
@@ -48,5 +48,13 @@ describe('tutorial player', () => {
     expect(progressText({ ...s, progress: p })).toBe('Not passed (50%)')
     expect(progressText({ ...s, progress: { ...p, passed_version: 2 } })).toBe('Passed')
     expect(progressText({ ...s, quizzes: 0, progress: { ...p, passed_version: 2 } })).toBe('Done')
+  })
+})
+
+describe('workspace tutorials', () => {
+  it('counts the steps the agent reported and says where to open them', () => {
+    const w = { id: 'jupyter-start', title: 'Notebooks', app: 'jupyterlab', steps: [{ id: 'basics', title: 'Basics', done: true }, { id: 'share', title: 'Share', done: false }] }
+    expect(workspaceText(w)).toEqual({ progress: '1 of 2 steps done', opens: 'In JupyterLab: the tutorials folder, beside work.' })
+    expect(workspaceText({ ...w, steps: w.steps.map((s) => ({ ...s, done: true })) }).progress).toBe('Done')
   })
 })
