@@ -41,6 +41,9 @@ type State struct {
 	// GroupQuotas is how much of each pooled limit each group with quotas
 	// uses, by group name and resource (spec §5.8).
 	GroupQuotas map[string]map[string]float64
+	// CapacityCommitted is the committed share of each admission limit, and
+	// HostUsage the used share of the cluster's size, by resource (spec §12.9).
+	CapacityCommitted, HostUsage map[string]float64
 }
 
 // Metrics is Iglu's metric registry.
@@ -73,6 +76,10 @@ var (
 	// Only groups with quotas get a series, which bounds the group label.
 	groupQuotaDesc = prometheus.NewDesc("iglu_group_quota_used_ratio",
 		"How much of each pooled limit a group with quotas uses, 0 to 1 and more when over (spec §5.8).", []string{"group", "resource"}, nil)
+	committedDesc = prometheus.NewDesc("iglu_capacity_committed_ratio",
+		"How much of each admission limit igloos have committed: cpu, memory, disk and igloos (spec §12.9).", []string{"resource"}, nil)
+	hostUsageDesc = prometheus.NewDesc("iglu_host_usage_ratio",
+		"How much of the cluster's cpu, memory and igloo storage is in use, as last sampled (spec §12.9).", []string{"resource"}, nil)
 )
 
 type stateCollector struct {
@@ -80,7 +87,7 @@ type stateCollector struct {
 }
 
 func (stateCollector) Describe(ch chan<- *prometheus.Desc) {
-	for _, d := range []*prometheus.Desc{igloosDesc, templatesDesc, agentsDesc, queueDesc, workersDesc, readyDesc, groupQuotaDesc} {
+	for _, d := range []*prometheus.Desc{igloosDesc, templatesDesc, agentsDesc, queueDesc, workersDesc, readyDesc, groupQuotaDesc, committedDesc, hostUsageDesc} {
 		ch <- d
 	}
 }
@@ -118,6 +125,12 @@ func (c stateCollector) Collect(ch chan<- prometheus.Metric) {
 		for resource, v := range ratios {
 			gauge(groupQuotaDesc, v, group, resource)
 		}
+	}
+	for resource, v := range s.CapacityCommitted {
+		gauge(committedDesc, v, resource)
+	}
+	for resource, v := range s.HostUsage {
+		gauge(hostUsageDesc, v, resource)
 	}
 	for check, ok := range s.Ready {
 		v := 0.0

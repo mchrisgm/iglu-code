@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -41,6 +42,8 @@ func needOf(settings, gpu []byte, creating bool) need {
 type wait struct {
 	group  pgtype.UUID
 	reason string
+	// priority is 1 when the owner is in a priority group (spec §12.9).
+	priority int16
 }
 
 // admitTeam reports a wait when n would take any group up the billing
@@ -93,13 +96,13 @@ func (s *Service) queueTimeout() int {
 // enqueue puts an igloo in the admission queue in q's transaction; one
 // already waiting keeps its place, and fresh is false.
 func (s *Service) enqueue(ctx context.Context, q *store.Queries, id pgtype.UUID, action, savePoint string, w *wait) (ig Igloo, fresh bool, err error) {
-	p := store.WaitIglooParams{ID: id, WaitAction: action, WaitGroupID: w.group, WaitReason: w.reason, TimeoutMinutes: int32(s.queueTimeout())} //nolint:gosec // the setting is bounded
+	p := store.WaitIglooParams{ID: id, WaitAction: action, WaitGroupID: w.group, WaitReason: w.reason, TimeoutMinutes: int32(s.queueTimeout()), WaitPriority: w.priority} //nolint:gosec // the setting is bounded
 	if savePoint != "" {
 		p.WaitSavePoint = pgtype.Text{String: savePoint, Valid: true}
 	}
 	ig, err = q.WaitIgloo(ctx, p)
 	if errors.Is(err, pgx.ErrNoRows) {
-		ig, err = q.IglooByID(ctx, id)
+		ig, err = q.UpdateIglooWait(ctx, store.UpdateIglooWaitParams{ID: id, WaitGroupID: w.group, WaitReason: w.reason})
 		return ig, false, err
 	}
 	return ig, err == nil, err
@@ -187,7 +190,11 @@ func (s *Service) admitOne(ctx context.Context, w store.IglooWaitsRow) (bool, er
 		} else if err != nil {
 			return err
 		}
-		wt, err := admitTeam(ctx, q, ig.BillingGroupID, needOf(ig.SettingsJson, nil, true))
+		// A freeze that began while it waited still refuses the create (spec §15.1).
+		if err := s.frozen(ctx, ig.OwnerID, ig.TemplateID); err != nil {
+			return err
+		}
+		wt, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, needOf(ig.SettingsJson, nil, true))
 		if err != nil || wt != nil {
 			still = wt != nil
 			return err
@@ -225,4 +232,157 @@ func (s *Service) endWait(ctx context.Context, id pgtype.UUID, why string) error
 		Title: ig.Name + " did not get capacity", Body: why,
 	})
 	return err
+}
+
+// admit reports a wait when n does not fit now: past a pooled quota up the
+// billing group's chain (spec §5.8), or past the cluster's capacity (spec
+// §12.9). It locks the quotas, then the node rows, for the rest of q's
+// transaction, always in that order. self is the igloo asking, if it exists.
+func (s *Service) admit(ctx context.Context, q *store.Queries, self, owner, group pgtype.UUID, n need) (*wait, error) {
+	priority, err := s.priority(ctx, q, owner)
+	if err != nil {
+		return nil, err
+	}
+	w, err := admitTeam(ctx, q, group, n)
+	if w == nil && err == nil {
+		w, err = s.admitHost(ctx, q, self, priority, n)
+	}
+	if w != nil {
+		w.priority = priority
+	}
+	return w, err
+}
+
+// priority is 1 when owner is in one of capacity.priority_groups.
+func (s *Service) priority(ctx context.Context, q *store.Queries, owner pgtype.UUID) (int16, error) {
+	var names []string
+	if s.Settings != nil {
+		_ = s.Settings.Decode("capacity.priority_groups", &names) // the registry's default on a miss
+	}
+	if len(names) == 0 {
+		return 0, nil
+	}
+	for i := range names {
+		names[i] = strings.ToLower(names[i])
+	}
+	in, err := q.InPriorityGroup(ctx, store.InPriorityGroupParams{Person: owner, Names: names})
+	if in {
+		return 1, err
+	}
+	return 0, err
+}
+
+// admitHost reports a wait when n would take the cluster past its limits:
+// committed cores or memory over the overcommit ratios, disk over the disk
+// ceiling, or the global running cap, or when earlier requests wait for
+// capacity. Until the sampler has seen a node, only the running cap applies.
+// shortcut: the cluster is checked as a whole, not node by node; placement
+// (§15.3, STATUS P1 row 12) picks a node and narrows this to it.
+func (s *Service) admitHost(ctx context.Context, q *store.Queries, self pgtype.UUID, priority int16, n need) (*wait, error) {
+	nodes, err := q.LockCapacityNodes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ahead, err := q.CountHostWaitsAhead(ctx, store.CountHostWaitsAheadParams{ID: self, Priority: priority})
+	if err != nil {
+		return nil, err
+	}
+	if ahead > 0 {
+		return &wait{reason: "Waiting for capacity: requests made earlier go first."}, nil
+	}
+	used, err := q.ClusterCommitment(ctx)
+	if err != nil {
+		return nil, err
+	}
+	cpu, mem, disk, running := 3.0, 1.0, 85, 0
+	if s.Settings != nil { // the registry's defaults on a miss
+		_ = s.Settings.Decode("capacity.cpu_overcommit", &cpu)
+		_ = s.Settings.Decode("capacity.mem_overcommit", &mem)
+		_ = s.Settings.Decode("capacity.disk_ceiling_pct", &disk)
+		_ = s.Settings.Decode("capacity.max_running_igloos_global", &running)
+	}
+	if running > 0 && n.igloos > 0 && int(used.RunningIgloos)+n.igloos > running {
+		return &wait{reason: fmt.Sprintf("Waiting for capacity: %d of %d igloos are running.", used.RunningIgloos, running)}, nil
+	}
+	if len(nodes) == 0 {
+		return nil, nil
+	}
+	var cores, memMB, diskGB int64
+	for _, nd := range nodes {
+		cores, memMB, diskGB = cores+int64(nd.Cores), memMB+nd.MemoryMb, diskGB+nd.StorageGb
+	}
+	for _, r := range []struct {
+		used, adds, limit int64
+		unit              string
+	}{
+		{int64(used.Cores), int64(n.cores), int64(float64(cores) * cpu), "cores"},
+		{(used.MemoryMb + 1023) / 1024, (int64(n.memoryMB) + 1023) / 1024, int64(float64(memMB)*mem) / 1024, "GB of memory"},
+		{used.DiskGb, int64(n.diskGB), diskGB * int64(disk) / 100, "GB of disk"},
+	} {
+		if r.adds > 0 && r.used+r.adds > r.limit {
+			return &wait{reason: fmt.Sprintf("Waiting for capacity: the cluster has %d of %d %s committed.", r.used, r.limit, r.unit)}, nil
+		}
+	}
+	return nil, nil
+}
+
+// Positions gives each waiting igloo's place in the admission queue,
+// counted from 1 (spec §12.9 "Waiting for capacity (position N)").
+func (s *Service) Positions(ctx context.Context) (map[string]int, error) {
+	waits, err := store.New(s.pool).IglooWaits(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]int, len(waits))
+	for i, w := range waits {
+		out[w.ID.String()] = i + 1
+	}
+	return out, nil
+}
+
+// Promote moves a waiting request to the front of the admission queue,
+// ahead of priority groups' (spec §12.9 "cancel and promote").
+func (s *Service) Promote(ctx context.Context, id string, by audit.Event) (Igloo, error) {
+	var key pgtype.UUID
+	if err := key.Scan(id); err != nil {
+		return Igloo{}, ErrNotFound
+	}
+	var ig Igloo
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		var err error
+		if ig, err = store.New(tx).PromoteIglooWait(ctx, key); errors.Is(err, pgx.ErrNoRows) {
+			return &Refusal{Code: "not_waiting", Message: "This igloo is not waiting for capacity."}
+		} else if err != nil {
+			return err
+		}
+		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.wait_promote", "igloo", id, audit.Success
+		by.Details = map[string]any{"owner": ig.OwnerID.String()}
+		return s.audit.Record(ctx, tx, by)
+	})
+	return ig, err
+}
+
+// Estimate says whether a new igloo of this size would be admitted now, and
+// if not, why (spec §12.9, the setup dialog's GET /api/capacity/estimate).
+// It runs the admission check and rolls it back, so it changes nothing.
+func (s *Service) Estimate(ctx context.Context, owner, group string, cores, memoryMB, diskGB int) (string, error) {
+	var o, g pgtype.UUID
+	if err := o.Scan(owner); err != nil {
+		return "", err
+	}
+	if group != "" {
+		if err := g.Scan(group); err != nil {
+			return "", err
+		}
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }() // only read, and its locks let go
+	w, err := s.admit(ctx, store.New(tx), pgtype.UUID{}, o, g, need{cores: cores, memoryMB: memoryMB, igloos: 1, diskGB: diskGB})
+	if w == nil || err != nil {
+		return "", err
+	}
+	return w.reason, nil
 }

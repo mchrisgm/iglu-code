@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/registry"
@@ -30,8 +31,12 @@ func (s *Service) Park(ctx context.Context, id, why string) (Igloo, error) {
 // ParkAs is Park asked by someone, such as a group owner stopping an idle
 // team igloo (spec §5.8); by is recorded with the action.
 func (s *Service) ParkAs(ctx context.Context, id, why string, by audit.Event) (Igloo, error) {
+	return s.act(ctx, id, by, s.parking(why))
+}
+
+func (s *Service) parking(why string) *action {
 	name := autoPrefix + s.Now().UTC().Format("20060102-150405")
-	return s.act(ctx, id, by, &action{
+	return &action{
 		name: "park", from: []string{"running"}, to: "saving", detail: "Saving and stopping", done: "saved",
 		already: []string{"saving", "saved"},
 		details: map[string]any{"reason": why, "save_point": name},
@@ -46,7 +51,7 @@ func (s *Service) ParkAs(ctx context.Context, id, why string, by audit.Event) (I
 			}
 			return s.pruneAutosaves(ctx, ig)
 		},
-	})
+	}
 }
 
 // Autosave takes the live autosave auto-<UTC time> of a running igloo,
@@ -168,6 +173,9 @@ func (s *Service) graceEnd(blocked time.Time) time.Time {
 // is suspended, it has reached its maximum lifetime, or its template
 // version is blocked and the grace period is over.
 func (s *Service) startable(ctx context.Context, ig Igloo) error {
+	if err := s.frozen(ctx, ig.OwnerID, ig.TemplateID); err != nil {
+		return err
+	}
 	status, err := store.New(s.pool).UserStatus(ctx, ig.OwnerID)
 	if err != nil {
 		return err
@@ -193,4 +201,16 @@ func (s *Service) startable(ctx context.Context, ig Igloo) error {
 		return &Refusal{"template_blocked", "This igloo's template version " + ig.TemplateVersion + " is blocked, so it cannot start until it moves to a newer version."}
 	}
 	return nil
+}
+
+// frozen refuses while a freeze covers the owner's igloo from template.
+func (s *Service) frozen(ctx context.Context, owner pgtype.UUID, template string) error {
+	if s.Frozen == nil {
+		return nil
+	}
+	msg, err := s.Frozen(ctx, owner, template)
+	if err != nil || msg == "" {
+		return err
+	}
+	return &Refusal{"frozen", "Iglu is frozen: " + msg}
 }

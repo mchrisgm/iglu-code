@@ -61,13 +61,16 @@ var configID = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]+$`)
 // FakeNode is the Fake's one node.
 const FakeNode = "pve-mock"
 
+// FakeStorage is the fake's snapshot-capable storage, where mock igloo disks go.
+const FakeStorage = "local-zfs"
+
 // NewFake returns a Fake with storage "local-zfs" (zfspool) and "local"
 // (dir), and the given template container ids.
 func NewFake(templates ...int) *Fake {
 	f := &Fake{
 		node: FakeNode,
 		storages: []Resource{
-			{ID: "storage/" + FakeNode + "/local-zfs", Type: "storage", Node: FakeNode, Storage: "local-zfs", PluginType: "zfspool"},
+			{ID: "storage/" + FakeNode + "/" + FakeStorage, Type: "storage", Node: FakeNode, Storage: FakeStorage, PluginType: "zfspool", MaxDisk: 2 << 40, Disk: 300 << 30},
 			{ID: "storage/" + FakeNode + "/local", Type: "storage", Node: FakeNode, Storage: "local", PluginType: "dir"},
 		},
 		containers: map[int]*FakeContainer{},
@@ -254,6 +257,11 @@ func (f *Fake) Start(_ context.Context, node string, vmid int) (string, error) {
 // Shutdown implements API.
 func (f *Fake) Shutdown(_ context.Context, node string, vmid int, _ time.Duration) (string, error) {
 	return f.setStatus("POST shutdown", "vzshutdown", node, vmid, "stopped")
+}
+
+// Stop implements API.
+func (f *Fake) Stop(_ context.Context, node string, vmid int) (string, error) {
+	return f.setStatus("POST stop", "vzstop", node, vmid, "stopped")
 }
 
 func (f *Fake) setStatus(op, kind, node string, vmid int, status string) (string, error) {

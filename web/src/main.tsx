@@ -29,6 +29,7 @@ import { EgressSetPage, EgressSets } from './pages/EgressSets'
 import { CABundlePage, CABundles } from './pages/CABundles'
 import { SecretPage, Secrets } from './pages/Secrets'
 import { StatusAdmin } from './pages/StatusAdmin'
+import { Operations } from './pages/Operations'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
 import { CodeQualityProfilePage, CodeQualityProfiles } from './pages/CodeQualityProfiles'
 import { RuntimeReport } from './pages/RuntimeReport'
@@ -39,6 +40,7 @@ import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistrie
 import { OverridePage, Overrides } from './pages/Overrides'
 import { Audit } from './pages/Audit'
 import { Live } from './pages/Live'
+import { Capacity } from './pages/Capacity'
 import { SystemStatus } from './pages/SystemStatus'
 import { Settings } from './pages/Settings'
 import { Dashboard } from './pages/Dashboard'
@@ -99,6 +101,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/package-registries/:id/history" element={<HistoryPage kind="package_registry" />} />
           <Route path="admin/ca-bundles" element={<CABundles />} />
           <Route path="admin/status" element={<StatusAdmin />} />
+          <Route path="admin/operations" element={<Operations />} />
           <Route path="admin/ca-bundles/:id" element={<CABundlePage />} />
           <Route path="admin/secrets" element={<Secrets />} />
           <Route path="admin/secrets/:id" element={<SecretPage />} />
@@ -119,6 +122,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/audit" element={<Audit />} />
           <Route path="admin/system" element={<SystemStatus />} />
           <Route path="admin/live" element={<Live />} />
+          <Route path="admin/capacity" element={<Capacity />} />
           <Route path="admin/hosting" element={<AdminHosting />} />
           <Route path="admin/settings" element={<Settings />} />
           <Route path="admin/settings/:category" element={<Settings />} />

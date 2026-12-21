@@ -142,6 +142,31 @@ type CaBundle struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type CapacityNode struct {
+	Node          string
+	Online        bool
+	Cores         int32
+	MemoryMb      int64
+	StorageGb     int64
+	StorageUsedGb int64
+	SampledAt     pgtype.Timestamptz
+}
+
+type CapacitySample struct {
+	At                pgtype.Timestamptz
+	Hourly            bool
+	Cores             int32
+	CoresCommitted    int32
+	CoresUsed         float32
+	MemoryMb          int64
+	MemoryCommittedMb int64
+	MemoryUsedMb      int64
+	DiskGb            int64
+	DiskCommittedGb   int64
+	DiskUsedGb        int64
+	RunningIgloos     int32
+}
+
 type ChangeApprovalState struct {
 	One              bool
 	BootstrapEndedAt pgtype.Timestamptz
@@ -400,6 +425,8 @@ type Igloo struct {
 	WaitReason           string
 	WaitSince            pgtype.Timestamptz
 	WaitUntil            pgtype.Timestamptz
+	WaitPriority         int16
+	NetworkCutAt         pgtype.Timestamptz
 	MovedFrom            pgtype.UUID
 	RuntimesJson         []byte
 }
@@ -494,6 +521,40 @@ type ObjectVersion struct {
 	ChangeRequestID pgtype.UUID
 	AppliedBy       pgtype.UUID
 	AppliedAt       pgtype.Timestamptz
+}
+
+type OpsFreeze struct {
+	ID        pgtype.UUID
+	Scope     string
+	Targets   []string
+	Message   string
+	Eta       pgtype.Timestamptz
+	StartsAt  pgtype.Timestamptz
+	Reason    string
+	StopID    pgtype.UUID
+	CreatedBy pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+	LiftedAt  pgtype.Timestamptz
+	LiftedBy  pgtype.UUID
+}
+
+type OpsStop struct {
+	ID         pgtype.UUID
+	Scope      string
+	Targets    []string
+	Mode       string
+	Reason     string
+	CreatedBy  pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
+	FinishedAt pgtype.Timestamptz
+}
+
+type OpsStopItem struct {
+	StopID     pgtype.UUID
+	IglooID    pgtype.UUID
+	Status     string
+	Error      string
+	FinishedAt pgtype.Timestamptz
 }
 
 type PackageProfile struct {

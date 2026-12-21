@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -164,6 +165,15 @@ func Baseline(cfg Config, iglooID pgtype.UUID) []proxmox.Rule {
 		{Type: "out", Action: "ACCEPT", Proto: "tcp", Dest: internal, Dport: "8788", Comment: comment(iglooID, "internal"), Enable: 1},
 		{Type: "out", Action: "ACCEPT", Proto: "udp", Dest: dns, Dport: "53", Comment: comment(iglooID, "dns-udp"), Enable: 1},
 		{Type: "out", Action: "ACCEPT", Proto: "tcp", Dest: dns, Dport: "53", Comment: comment(iglooID, "dns-tcp"), Enable: 1},
+	}
+}
+
+// Cut is the firewall of an igloo whose network is cut (spec §15: a
+// network_cut stop, quarantine): only Iglu may reach the agent, and the
+// igloo may reach nothing, so it keeps running for investigation.
+func Cut(cfg Config, iglooID pgtype.UUID) []proxmox.Rule {
+	return []proxmox.Rule{
+		{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: cfg.Internal.String(), Dport: strconv.Itoa(agentapi.Port), Comment: comment(iglooID, "agent"), Enable: 1},
 	}
 }
 

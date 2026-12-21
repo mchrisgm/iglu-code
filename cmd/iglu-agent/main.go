@@ -85,7 +85,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 
 	srv := &agent.Server{
-		Iglu: igluIP, ControlHash: control, Version: version, Started: time.Now(),
+		Iglu: igluIP, ControlHash: control, Dir: *state, Version: version, Started: time.Now(),
 		Root: "/", Now: time.Now, Sync: syscall.Sync, Git: agent.DefaultGit(), Journal: agent.DefaultJournal, Patch: agent.DefaultPatcher(), Work: agent.DefaultWork(),
 		Apps:        agent.DefaultApps(),
 		CodeQuality: agentapi.CodeQualityDir,

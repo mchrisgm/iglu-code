@@ -381,6 +381,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/capacity/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether a new igloo of this size would start now.
+         * @description The setup dialog asks this as the sliders move (spec §12.9): it runs
+         *     the admission check (your team's pooled quotas and the cluster's
+         *     capacity) without making anything, and says why a new igloo would
+         *     wait. Any signed-in person may ask, for themselves.
+         */
+        get: operations["getCapacityEstimate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/choices": {
         parameters: {
             query?: never;
@@ -2486,6 +2509,77 @@ export interface paths {
          *     409 `builtin_group` for a built-in group.
          */
         patch: operations["changeGroup"];
+        trace?: never;
+    };
+    "/api/admin/capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The capacity page's data.
+         * @description Gauges for CPU, memory, disk and running igloos, their history over
+         *     `range`, the admission queue, top consumers per person and per group,
+         *     running igloos idle for over an hour, and forecast warnings (spec
+         *     §12.9). Needs `ops.live.view`. A role scoped to part of the
+         *     organisation sees the cluster's totals, and only the people it
+         *     reaches in the lists; groups are listed only with an unscoped role.
+         */
+        get: operations["getCapacity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/capacity/queue/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a request out of the capacity queue.
+         * @description As the owner's own cancel does (spec §12.9): a waiting create is
+         *     deleted, a start or resume is dropped, and the owner is told. Needs
+         *     `ops.queue.manage` for the igloo's owner and a recent sign-in. 409
+         *     `not_waiting` when it does not wait.
+         */
+        post: operations["cancelQueuedIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/capacity/queue/{id}/promote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a request to the front of the capacity queue.
+         * @description Puts a waiting request ahead of every other, priority groups' included
+         *     (spec §12.9). Requests promoted earlier stay ahead of it. Needs
+         *     `ops.queue.manage` for the igloo's owner and a recent sign-in. 409
+         *     `not_waiting` when it does not wait.
+         */
+        post: operations["promoteQueuedIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/admin/quotas": {
@@ -4888,6 +4982,402 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/freezes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Freezes in force or scheduled, for the banner every signed-in page shows.
+         * @description Anyone signed in. While a freeze is in force, igloos in its scope
+         *     cannot be created, started or resumed (409 `frozen`); running igloos
+         *     carry on (spec §15.1). Targets and reasons are left out.
+         */
+        get: operations["listFreezes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/freeze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Freezes in force or scheduled, with their targets and reasons.
+         * @description Needs `ops.freeze`.
+         */
+        get: operations["listAdminFreezes"];
+        put?: never;
+        /**
+         * Freeze creates, starts and resumes, now or from a later time.
+         * @description Needs `ops.freeze` and a sign-in from the last few minutes. The
+         *     message is shown to everyone signed in, and on the status page. 400
+         *     `invalid` names the field. Audited as `ops.freeze`.
+         */
+        post: operations["createFreeze"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/freeze/{freeze}/lift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Lift a freeze in force, or cancel a scheduled one.
+         * @description Needs `ops.freeze` and a sign-in from the last few minutes. 404 when
+         *     it is not open. Audited as `ops.freeze_lift`.
+         */
+        post: operations["liftFreeze"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/emergency-stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The newest emergency stops with their progress.
+         * @description Needs `ops.emergency_stop`.
+         */
+        get: operations["listEmergencyStops"];
+        put?: never;
+        /**
+         * Stop, or cut off the network of, every igloo in a scope.
+         * @description Needs `ops.emergency_stop` and a sign-in from the last few minutes.
+         *     `confirm` must be the phrase the preview gives (`STOP ALL`, the tag,
+         *     the one target's name, or `STOP <n> GROUPS` for several); 400
+         *     `invalid` names the field. The stop runs in the background, ten
+         *     igloos at a time; follow it with the GET. A freeze over the same
+         *     scope stays on until it is lifted, and every owner reached is told.
+         *     Audited as `ops.emergency_stop`, each igloo's own record naming the
+         *     stop.
+         */
+        post: operations["createEmergencyStop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/emergency-stop/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What a stop would reach, and the phrase that confirms it.
+         * @description Needs `ops.emergency_stop`. Changes nothing. `confirm` in the body is ignored.
+         */
+        post: operations["previewEmergencyStop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/emergency-stop/{stop}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One emergency stop with each igloo's outcome, for live progress.
+         * @description Needs `ops.emergency_stop`.
+         */
+        get: operations["getEmergencyStop"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/emergency-stop/{stop}/restore-network": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give the igloos a network_cut stop reached their network back.
+         * @description Needs `ops.emergency_stop` and a sign-in from the last few minutes.
+         *     The reconciler puts each running igloo's normal firewall back within
+         *     a minute. 409 `not_network_cut` for a stop of another mode. Audited
+         *     as `ops.emergency_stop_restore`.
+         */
+        post: operations["restoreEmergencyStopNetwork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/quarantine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The quarantined igloos, newest first.
+         * @description Needs `igloos.quarantine` or `igloos.control`.
+         */
+        get: operations["listQuarantined"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{igloo}/quarantine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take an igloo out of its owner's hands for investigation.
+         * @description Needs `igloos.quarantine` or `igloos.control` (security, helpdesk or
+         *     admin, spec §15.2) for the owner's part of the organisation, and a
+         *     recent sign-in. Cuts the firewall but for Iglu's agent access, deletes
+         *     the igloo's secrets, takes a live `forensic-<time>` snapshot (and,
+         *     with `stop`, stops it and takes a second), sets legal hold and the
+         *     status `quarantined`. A step that fails is listed in `problems` and
+         *     the rest still apply. 409 `busy` while another action runs. Audited as
+         *     `igloo.quarantine`.
+         */
+        post: operations["quarantineIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/quarantine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quarantine every igloo a person has.
+         * @description As quarantining one igloo, for each of the person's igloos with a
+         *     container that is not moving. Igloos busy with another action are
+         *     listed in `failed` to try again.
+         */
+        post: operations["quarantineUserIgloos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{igloo}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End a quarantine; the igloo becomes saved, never running.
+         * @description Needs `igloos.quarantine` (security or admin) and a recent sign-in.
+         *     Gives the agent a new control token, stops the container if it runs
+         *     and keeps the forensic snapshots and the legal hold. 409
+         *     `not_quarantined`. Audited as `igloo.release`.
+         */
+        post: operations["releaseIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{igloo}/destroy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete a quarantined igloo whose legal hold was removed.
+         * @description Needs `igloos.quarantine` and a recent sign-in. 409 `kept` while it is
+         *     on legal hold, `busy` when it is not quarantined. `confirm` is the
+         *     igloo's name. Audited as `igloo.destroy`.
+         */
+        post: operations["destroyIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{igloo}/forensic-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Write a quarantined igloo's forensic bundle on the Iglu host.
+         * @description Needs `forensics.export` and a recent sign-in. Writes a tar to
+         *     `IGLU_FORENSIC_EXPORT_PATH` on the Iglu host, never to the browser:
+         *     a signed manifest (Ed25519, SHA-256 of every file), the igloo and its
+         *     settings, its save points, its events, its audit events and its
+         *     egress. 409 `not_quarantined`, or `exports_off` when the path is not
+         *     set. Audited as `igloo.forensic_export`.
+         */
+        post: operations["exportForensicBundle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{igloo}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A folder of a quarantined igloo's home, for the read-only viewer.
+         * @description Needs `forensics.export` and a recent sign-in. Read through the igloo's
+         *     agent, so the igloo must be running; 409 `not_quarantined` or
+         *     `unreachable`. Symbolic links are listed, never followed. At most 2,000
+         *     entries.
+         */
+        get: operations["listIglooFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{igloo}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The start of one file of a quarantined igloo's home, read only.
+         * @description Needs `forensics.export` and a recent sign-in. The first 128 KiB as
+         *     text, or only that the file is binary: the viewer shows files, it never
+         *     hands them over. Each file opened is audited as `igloo.file_view`.
+         */
+        get: operations["readIglooFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{igloo}/quota-exclusion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Stop a quarantined igloo counting toward its owner's limit, or count it again.
+         * @description Needs `igloos.quarantine` and a recent sign-in. Audited as `igloo.quota_exclusion`.
+         */
+        put: operations["setQuotaExclusion"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/igloos/{igloo}/legal-hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put an igloo on legal hold.
+         * @description Needs `igloos.legal_hold` and a recent sign-in. It cannot be deleted,
+         *     and its save points are not pruned, until the hold is removed.
+         *     Audited as `igloo.legal_hold`.
+         */
+        put: operations["setLegalHold"];
+        post?: never;
+        /**
+         * Remove an igloo's legal hold, once a second admin approves.
+         * @description Needs `igloos.legal_hold` and a recent sign-in. Always waits for a
+         *     second approver (spec §15.2), even where change approval is off:
+         *     the answer is 202 with the change request, and the hold goes when it
+         *     is approved. Audited as `igloo.legal_hold`.
+         */
+        delete: operations["removeLegalHold"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/status/incidents": {
         parameters: {
             query?: never;
@@ -6222,9 +6712,11 @@ export interface components {
         };
         /** @description A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait. */
         IglooWait: {
+            /** @description Its place in the admission queue, counted from 1 ("Waiting for capacity (position N)", spec §12.9). 0 where it is not worked out, as in an action's answer. */
+            position: number;
             /** @enum {string} */
             action: "create" | "start" | "resume";
-            /** @description What it waits for, as its owner reads it ("Waiting for team capacity: Quant Developers is using 62 of 64 cores."). */
+            /** @description What it waits for, as its owner reads it ("Waiting for team capacity: Quant Developers is using 62 of 64 cores." or "Waiting for capacity: the cluster has 94 of 96 cores committed."). */
             reason: string;
             /** Format: date-time */
             since: string;
@@ -7333,6 +7825,127 @@ export interface components {
             at: string;
             usage: components["schemas"]["QuotaUsage"];
         };
+        CapacityEstimate: {
+            /** @description Whether a new igloo of this size would start now. */
+            admits: boolean;
+            /** @description Why it would wait, as its owner would read it. Absent when it admits. */
+            reason?: string;
+            /** @description How many requests wait for capacity now. */
+            waiting: number;
+        };
+        CapacityGauge: {
+            /**
+             * Format: int64
+             * @description The cluster's own size; 0 until the sampler has read it.
+             */
+            size: number;
+            /**
+             * Format: int64
+             * @description What admission allows (the size times the overcommit ratio, or the disk ceiling).
+             */
+            limit: number;
+            /**
+             * Format: int64
+             * @description What igloos have been given.
+             */
+            committed: number;
+            /**
+             * Format: double
+             * @description What is in use, as last sampled.
+             */
+            used: number;
+        };
+        CapacityPoint: {
+            /** Format: date-time */
+            at: string;
+            cores: number;
+            cores_committed: number;
+            cores_used: number;
+            /** Format: int64 */
+            memory_mb: number;
+            /** Format: int64 */
+            memory_committed_mb: number;
+            /** Format: int64 */
+            memory_used_mb: number;
+            /** Format: int64 */
+            disk_gb: number;
+            /** Format: int64 */
+            disk_committed_gb: number;
+            /** Format: int64 */
+            disk_used_gb: number;
+            running_igloos: number;
+        };
+        CapacityQueueItem: {
+            igloo: components["schemas"]["NamedRef"];
+            owner: components["schemas"]["NamedRef"];
+            /** @enum {string} */
+            action: "create" | "start" | "resume";
+            reason: string;
+            /** Format: date-time */
+            since: string;
+            /** Format: date-time */
+            until: string;
+            position: number;
+            /** @enum {string} */
+            priority: "normal" | "priority_group" | "promoted";
+            /** @description The group whose pooled quota it waits for; absent when it waits for the cluster. */
+            group?: string;
+            cores: number;
+            memory_mb: number;
+            /** @description Whether you may cancel or promote it (ops.queue.manage for its owner). */
+            can_manage: boolean;
+        };
+        CapacityConsumer: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            cores: number;
+            /** Format: int64 */
+            memory_mb: number;
+            igloos: number;
+        };
+        CapacityIdleIgloo: {
+            igloo: components["schemas"]["NamedRef"];
+            owner: components["schemas"]["NamedRef"];
+            cores: number;
+            memory_mb: number;
+            idle_minutes: number;
+        };
+        CapacityReport: {
+            /**
+             * Format: date-time
+             * @description When the sampler last read the cluster; absent if it never has.
+             */
+            sampled_at?: string;
+            cores: components["schemas"]["CapacityGauge"];
+            memory_mb: components["schemas"]["CapacityGauge"];
+            disk_gb: components["schemas"]["CapacityGauge"];
+            running: number;
+            /** @description capacity.max_running_igloos_global; 0 is no cap. */
+            max_running: number;
+            limits: {
+                /** Format: double */
+                cpu_overcommit: number;
+                /** Format: double */
+                mem_overcommit: number;
+                disk_ceiling_pct: number;
+            };
+            /** @enum {string} */
+            range: "24h" | "7d" | "30d";
+            /** @description The highest of each value in each stretch of the range, oldest first. */
+            history: components["schemas"]["CapacityPoint"][];
+            queue: components["schemas"]["CapacityQueueItem"][];
+            top_people: components["schemas"]["CapacityConsumer"][];
+            top_groups: components["schemas"]["CapacityConsumer"][];
+            /** @description Running igloos nobody has used for over an hour, longest idle first. */
+            idle: components["schemas"]["CapacityIdleIgloo"][];
+            /** @description Resources whose committed share, on its 7-day trend, reaches the limit within 14 days. */
+            forecasts: {
+                /** @enum {string} */
+                resource: "cpu" | "memory" | "disk";
+                days: number;
+            }[];
+        };
         /** @description A group or a person, by id and name. */
         NamedRef: {
             /** Format: uuid */
@@ -7858,6 +8471,168 @@ export interface components {
                 upcoming: components["schemas"]["StatusIncident"][];
                 past: components["schemas"]["StatusIncident"][];
             };
+        };
+        Freeze: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description users only for a freeze an emergency stop left on.
+             * @enum {string}
+             */
+            scope: "all" | "groups" | "templates" | "users";
+            /** @description Group, template or user ids, by scope. Admins only. */
+            targets?: string[];
+            message: string;
+            /**
+             * Format: date-time
+             * @description When it is expected to be lifted.
+             */
+            eta?: string;
+            /** Format: date-time */
+            starts_at: string;
+            /** @description False while it is only scheduled. */
+            in_force: boolean;
+            /** @description Admins only. */
+            reason?: string;
+            /** @description An emergency stop left it on. */
+            from_emergency_stop?: boolean;
+        };
+        FreezeDraft: {
+            /** @enum {string} */
+            scope: "all" | "groups" | "templates";
+            targets?: string[];
+            message: string;
+            /** Format: date-time */
+            eta?: string;
+            /**
+             * Format: date-time
+             * @description Left out, the freeze starts now.
+             */
+            starts_at?: string;
+            reason: string;
+        };
+        EmergencyStopDraft: {
+            /** @enum {string} */
+            scope: "all" | "groups" | "templates" | "users" | "tag";
+            /** @description Group, template or user ids, or the one Proxmox tag; none for all. */
+            targets?: string[];
+            /** @enum {string} */
+            mode: "save_and_stop" | "hard_stop" | "network_cut";
+            reason: string;
+            /** @description The phrase the preview gives. Required to create. */
+            confirm?: string;
+        };
+        EmergencyStop: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            scope: "all" | "groups" | "templates" | "users" | "tag";
+            targets: string[];
+            /** @enum {string} */
+            mode: "save_and_stop" | "hard_stop" | "network_cut";
+            reason: string;
+            /**
+             * Format: uuid
+             * @description The admin; left out for a stop from the host tool.
+             */
+            created_by?: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When every igloo was done, failed or skipped.
+             */
+            finished_at?: string;
+            done: number;
+            failed: number;
+            /** @description Igloos with nothing to do, such as one already stopped. */
+            skipped: number;
+            remaining: number;
+            /** @description Each igloo's outcome, pending ones last. Only from the GET of one stop. */
+            items?: components["schemas"]["EmergencyStopItem"][];
+        };
+        EmergencyStopItem: {
+            /** Format: uuid */
+            igloo_id: string;
+            name: string;
+            /** Format: uuid */
+            owner_id: string;
+            /** @enum {string} */
+            status: "pending" | "done" | "failed" | "skipped";
+            error?: string;
+            /** Format: date-time */
+            finished_at?: string;
+        };
+        ForensicBundle: {
+            /** @description Where the tar is on the Iglu host. */
+            file: string;
+            /** @description The SHA-256 of the whole tar, in hex. */
+            sha256: string;
+            /** Format: int64 */
+            bytes: number;
+            files: {
+                path: string;
+                sha256: string;
+                bytes: number;
+            }[];
+            /** @description Evidence the spec lists that this bundle lacks, and why. */
+            not_included: {
+                what: string;
+                why: string;
+            }[];
+        };
+        IglooFolder: {
+            path: string;
+            truncated: boolean;
+            entries: {
+                name: string;
+                /** @description dir, file, link (never followed) or other. */
+                kind: string;
+                /** Format: int64 */
+                size: number;
+                /** Format: date-time */
+                modified: string;
+            }[];
+        };
+        IglooFile: {
+            path: string;
+            /** Format: int64 */
+            size: number;
+            /** Format: date-time */
+            modified: string;
+            binary: boolean;
+            truncated: boolean;
+            text: string;
+        };
+        ReasonBody: {
+            reason: string;
+        };
+        QuarantineRequest: {
+            reason: string;
+            /** @description After the live snapshot, stop the igloo and take a second one of the still disk. */
+            stop?: boolean;
+        };
+        QuarantinedIgloo: {
+            /** Format: uuid */
+            igloo_id: string;
+            name: string;
+            /** Format: uuid */
+            owner_id: string;
+            owner_name: string;
+            legal_hold: boolean;
+            reason: string;
+            /** Format: uuid */
+            by?: string;
+            /** Format: date-time */
+            at: string;
+            /** @description The status before. */
+            was: string;
+            /** @description The forensic save points taken. */
+            snapshots: string[];
+            secrets_cleared: boolean;
+            /** @description Steps that did not work; the quarantine holds anyway. */
+            problems?: string[];
+            quota_excluded: boolean;
         };
         StatusIncident: {
             /** Format: uuid */
@@ -8661,6 +9436,31 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getCapacityEstimate: {
+        parameters: {
+            query: {
+                cores: number;
+                memory_mb: number;
+                disk_gb: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The estimate. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapacityEstimate"];
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     getIglooChoices: {
@@ -11473,6 +12273,82 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getCapacity: {
+        parameters: {
+            query?: {
+                range?: "24h" | "7d" | "30d";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The capacity data. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CapacityReport"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    cancelQueuedIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo, out of the queue. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    promoteQueuedIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo, still waiting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     listGroupQuotas: {
@@ -15760,6 +16636,589 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listFreezes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The freezes, earliest start first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        freezes: components["schemas"]["Freeze"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listAdminFreezes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The freezes, earliest start first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        freezes: components["schemas"]["Freeze"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createFreeze: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FreezeDraft"];
+            };
+        };
+        responses: {
+            /** @description The freeze. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Freeze"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    liftFreeze: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                freeze: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Lifted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listEmergencyStops: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 50 stops, newest first, without their igloos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        stops: components["schemas"]["EmergencyStop"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createEmergencyStop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmergencyStopDraft"];
+            };
+        };
+        responses: {
+            /** @description The stop, started. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyStop"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    previewEmergencyStop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmergencyStopDraft"];
+            };
+        };
+        responses: {
+            /** @description The preview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Igloos with a container in the scope. */
+                        igloos: number;
+                        owners: number;
+                        /** @description What to type in confirm. */
+                        confirm: string;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    getEmergencyStop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stop: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stop. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmergencyStop"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    restoreEmergencyStopNetwork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stop: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description How many igloos got their network back. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        restored: number;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listQuarantined: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The quarantined igloos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        igloos: components["schemas"]["QuarantinedIgloo"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    quarantineIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuarantineRequest"];
+            };
+        };
+        responses: {
+            /** @description The igloo, quarantined. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuarantinedIgloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    quarantineUserIgloos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuarantineRequest"];
+            };
+        };
+        responses: {
+            /** @description What was quarantined. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        quarantined: components["schemas"]["QuarantinedIgloo"][];
+                        failed: {
+                            /** Format: uuid */
+                            igloo_id: string;
+                            name: string;
+                            error: string;
+                        }[];
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    releaseIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            /** @description Released. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    destroyIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                    confirm: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Being destroyed. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    exportForensicBundle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            /** @description The bundle, written. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForensicBundle"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    listIglooFiles: {
+        parameters: {
+            query?: {
+                /** @description Relative to the dev user's home; empty for the home itself. */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The folder. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooFolder"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    readIglooFile: {
+        parameters: {
+            query?: {
+                /** @description Relative to the dev user's home; empty for the home itself. */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooFile"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setQuotaExclusion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    excluded: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Changed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    setLegalHold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReasonBody"];
+            };
+        };
+        responses: {
+            /** @description On hold. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    removeLegalHold: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                igloo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listStatusIncidents: {

@@ -17,17 +17,20 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/forensics"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/ops"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
@@ -58,6 +61,8 @@ type Config struct {
 	// overrides of it (spec §19.6).
 	Status      *status.Page
 	StatusStore *status.Store
+	// Ops holds freezes, the emergency stop and quarantine (spec §15).
+	Ops *ops.Service
 	// Checks are the readiness checks by name, as shown by /readyz (spec §19.1).
 	Checks map[string]Check
 	// Workers holds the background workers' heartbeats, for System status.
@@ -84,6 +89,8 @@ type Config struct {
 	Groups *groups.Service
 	// Quotas keeps pooled team quotas (spec §5.8).
 	Quotas *quotas.Service
+	// Capacity reads the cluster's sampled capacity (spec §12.9).
+	Capacity *capacity.Service
 	// Policies reads and changes policies and what groups carry them (spec §5.1).
 	Policies *policies.Service
 	// EgressSets reads and changes the egress set catalogue (spec §7.6).
@@ -115,6 +122,9 @@ type Config struct {
 	AccessReviews *accessreviews.Service
 	// Export makes configuration bundles (spec §13.4).
 	Export *configio.Exporter
+	// ForensicDir is IGLU_FORENSIC_EXPORT_PATH, where forensic bundles are
+	// written (spec §15.2); empty refuses them.
+	ForensicDir string
 	// Entitlements works out what a person may do (spec §5.3).
 	Entitlements *entitlements.Service
 	// Audit records what people and Iglu do (spec §21). Nil records nothing.
@@ -164,6 +174,7 @@ type Server struct {
 	metrics        http.Handler
 	status         *status.Page
 	statusStore    *status.Store
+	ops            *ops.Service
 	metricsAccess  MetricsAccess
 	trustedProxies func() []netip.Prefix
 	limiter        *rateLimiter
@@ -175,6 +186,7 @@ type Server struct {
 	environment    map[string]bool
 	groups         *groups.Service
 	quotas         *quotas.Service
+	capacity       *capacity.Service
 	policies       *policies.Service
 	egressSets     *egress.Sets
 	barriers       *barriers.Service
@@ -190,6 +202,7 @@ type Server struct {
 	accessRequests *accessrequests.Service
 	reviews        *accessreviews.Service
 	export         *configio.Exporter
+	forensics      *forensics.Exporter
 	entitlements   *entitlements.Service
 	audit          *audit.Log
 	notify         *notify.Service
@@ -231,12 +244,14 @@ func New(cfg Config) *Server {
 		metrics:        cfg.Metrics,
 		status:         cfg.Status,
 		statusStore:    cfg.StatusStore,
+		ops:            cfg.Ops,
 		metricsAccess:  cfg.MetricsAccess,
 		identity:       cfg.Identity,
 		roles:          cfg.Roles,
 		settings:       cfg.Settings,
 		groups:         cfg.Groups,
 		quotas:         cfg.Quotas,
+		capacity:       cfg.Capacity,
 		policies:       cfg.Policies,
 		egressSets:     cfg.EgressSets,
 		barriers:       cfg.Barriers,
@@ -287,6 +302,9 @@ func New(cfg Config) *Server {
 		},
 	})
 	s.mux.HandleFunc("/", s.fallback)
+	if cfg.Igloos != nil && cfg.Export != nil {
+		s.forensics = &forensics.Exporter{Pool: cfg.Export.Pool, Audit: cfg.Audit, Keys: cfg.Export.Keys, Igloos: cfg.Igloos, EgressLog: cfg.EgressLogs, Dir: cfg.ForensicDir, Version: version(), Now: time.Now}
+	}
 	s.handler = s.chain(s.mux)
 	return s
 }

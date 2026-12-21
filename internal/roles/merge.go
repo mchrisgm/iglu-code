@@ -66,6 +66,9 @@ var mergedColumns = map[string]string{
 	"status_overrides.set_by":            "kept",
 	"status_incidents.created_by":        "kept",
 	"status_incident_updates.created_by": "kept",
+	"ops_freezes.created_by":             "kept",
+	"ops_freezes.lifted_by":              "kept",
+	"ops_stops.created_by":               "kept",
 	// The same person's changes, so they stay theirs: approving one of them
 	// is still refused to the kept account.
 	"change_requests.author_id":   "moved",

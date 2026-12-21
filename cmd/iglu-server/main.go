@@ -31,6 +31,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
@@ -48,6 +49,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/ops"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
@@ -346,7 +348,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 }
 
 // metricsState reads what the /metrics gauges show (spec §19.2).
-func metricsState(records *igloos.Service, pools *quotas.Service, monitor *workers.Monitor, checks map[string]api.Check) func(context.Context) (metrics.State, error) {
+func metricsState(records *igloos.Service, pools *quotas.Service, room *capacity.Service, limits func() capacity.Limits, monitor *workers.Monitor, checks map[string]api.Check) func(context.Context) (metrics.State, error) {
 	return func(ctx context.Context) (metrics.State, error) {
 		var state metrics.State
 		if records != nil {
@@ -364,7 +366,11 @@ func metricsState(records *igloos.Service, pools *quotas.Service, monitor *worke
 			state.Ready[name] = err == nil
 		}
 		var err error
-		state.GroupQuotas, err = pools.GroupRatios(ctx)
+		if state.GroupQuotas, err = pools.GroupRatios(ctx); err != nil {
+			return state, err
+		}
+		now, err := room.Now(ctx, limits())
+		state.CapacityCommitted, state.HostUsage = now.Ratios()
 		return state, err
 	}
 }
@@ -372,7 +378,7 @@ func metricsState(records *igloos.Service, pools *quotas.Service, monitor *worke
 // statusPage reads what the status page shows (spec §19.6): the readiness
 // checks, the workers, the compute nodes, external error rates and admins'
 // overrides.
-func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api.Check, store *status.Store, baseURL string) *status.Page {
+func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api.Check, store *status.Store, controls *ops.Service, baseURL string) *status.Page {
 	src := status.Sources{
 		Checks: func(ctx context.Context) map[string]error { return api.RunChecks(ctx, checks) },
 		Workers: func() []status.Worker {
@@ -388,6 +394,17 @@ func statusPage(pve proxmox.API, monitor *workers.Monitor, checks map[string]api
 		Days:      store.Days,
 		External:  metrics.External,
 		BaseURL:   baseURL,
+		Freezes: func(ctx context.Context) ([]string, error) {
+			all, err := controls.Freezes(ctx)
+			var in []string
+			for _, f := range all {
+				// A freeze on named people is theirs alone, not the service's.
+				if f.InForce(time.Now()) && f.Scope != ops.ScopeUsers {
+					in = append(in, f.Message)
+				}
+			}
+			return in, err
+		},
 	}
 	if pve != nil {
 		src.Nodes = func(ctx context.Context) ([]status.Node, error) {
@@ -495,6 +512,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 	}
 	config := settings.New(pool)
+	room := capacity.New(pool) // the cluster's sampled capacity (spec §12.9)
 	if problems := config.Seed(ctx, os.Getenv); len(problems) > 0 {
 		return fmt.Errorf("configuration problems: %s", strings.Join(problems, "; "))
 	}
@@ -635,6 +653,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 	}
+	controls := ops.New(pool)
+	controls.Audit, controls.Notices = auditLog, notices
 	if pve != nil {
 		var vmids string
 		if err := config.Decode("cluster.pve_vmid_range", &vmids); err != nil {
@@ -643,6 +663,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		first, last, _ := proxmox.ParseVMIDRange(vmids) // checked by connectProxmox
 		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		iglooRecords.Settings = config
+		iglooRecords.Frozen = controls.Frozen
+		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
 		iglooRecords.BaseURL = cfg.baseURL
 		liveConsole = liveSampler(pool, pve, monitor)
 		iglooRecords.Internal = iglooNet.Internal
@@ -733,8 +755,18 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			// an igloo this instance is building.
 			go func() {
 				recoverIgloos(ctx, iglooRecords)
+				// A stop a restart interrupted carries on (spec §15.1).
+				go controls.Resume(ctx)
 				// Requests waiting for capacity get in as it frees (spec §5.8, §12.9).
 				go monitor.Every(ctx, "admission", 15*time.Second, nil, iglooRecords.AdmitWaiting)
+				// The cluster's size and what igloos take of it, every minute (spec §12.9).
+				sampled := storage
+				if cfg.mock && sampled == "" {
+					sampled = proxmox.FakeStorage // mock mode sets no storage; the fake's disks live here
+				}
+				go monitor.Every(ctx, "capacity-samples", time.Minute, nil, func(ctx context.Context) error {
+					return room.Sample(ctx, pve.Resources, sampled, time.Now())
+				})
 				provisioner.Run(ctx)
 				monitor.Every(ctx, "reconciler", time.Minute, reconciler.Woken(), reconciler.Pass)
 			}()
@@ -906,7 +938,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return err
 	})
 	statusStore := status.NewStore(pool)
-	statusNow := statusPage(pve, monitor, checks, statusStore, cfg.baseURL)
+	statusNow := statusPage(pve, monitor, checks, statusStore, controls, cfg.baseURL)
 	// Each minute counts towards the page's 90 days of history (spec §19.6).
 	go monitor.Every(ctx, "status-history", time.Minute, nil, func(ctx context.Context) error {
 		st, err := statusNow.Current(ctx)
@@ -935,9 +967,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	app := api.New(api.Config{
 		Status:          statusNow,
 		StatusStore:     statusStore,
+		Ops:             controls,
 		Checks:          checks,
 		Workers:         monitor,
-		Metrics:         metrics.New(metricsState(iglooRecords, pools, monitor, checks)).Handler(),
+		Metrics:         metrics.New(metricsState(iglooRecords, pools, room, func() capacity.Limits { return capacity.LimitsFrom(config) }, monitor, checks)).Handler(),
 		MetricsAccess:   cfg.metrics,
 		TrustedProxies:  func() []netip.Prefix { return trustedProxies(config) },
 		UI:              webui.Files(),
@@ -947,6 +980,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Environment:     api.Environment(os.Getenv),
 		Groups:          groups.New(pool),
 		Quotas:          pools,
+		Capacity:        room,
 		Policies:        policies.New(pool),
 		EgressSets:      egress.NewSets(pool),
 		Barriers:        barriers.New(pool, groups.New(pool)),
@@ -961,6 +995,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Changes:         changeRequests,
 		AccessRequests:  requests,
 		AccessReviews:   reviews,
+		ForensicDir:     forensicDir(cfg.mock, os.Getenv),
 		Export:          exporter,
 		Audit:           auditLog,
 		Igloos:          iglooRecords,
@@ -1136,4 +1171,13 @@ func signingKeys(pool *pgxpool.Pool, ring *keyring.Keyring, config *settings.Ser
 		return ref
 	}
 	return keys
+}
+
+// forensicDir is where forensic bundles go (spec §15.2): IGLU_FORENSIC_EXPORT_PATH,
+// or in mock mode a folder in the temporary directory, so make demo can export.
+func forensicDir(mock bool, getenv func(string) string) string {
+	if dir := getenv("IGLU_FORENSIC_EXPORT_PATH"); dir != "" || !mock {
+		return dir
+	}
+	return filepath.Join(os.TempDir(), "iglu-forensics")
 }

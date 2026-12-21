@@ -53,6 +53,7 @@ type dialled struct {
 	restored      []agentapi.Restored
 	runtimes      []agentapi.RuntimesRequest
 	pins          map[string]string
+	rotations     []agentapi.Credentials
 	apps          []agentapi.AppsRequest
 	appsDown      string // an app that will not start
 	sites         []agentapi.SitesRequest
@@ -69,6 +70,22 @@ func (d *dialled) SnapshotFolder(ctx context.Context, req agentapi.SnapshotReque
 
 func (d *dialled) ListeningPorts(ctx context.Context) (agentapi.Ports, error) {
 	return agentapi.Fake{}.ListeningPorts(ctx)
+}
+
+func (d *dialled) Files(context.Context, string) (agentapi.Listing, error) {
+	return agentapi.Listing{}, nil
+}
+
+func (d *dialled) File(context.Context, string) (agentapi.FileContent, error) {
+	return agentapi.FileContent{}, nil
+}
+
+func (d *dialled) Rotate(_ context.Context, creds agentapi.Credentials) error {
+	if d.down {
+		return errors.New("connection refused")
+	}
+	d.rotations = append(d.rotations, creds)
+	return nil
 }
 
 func (d *dialled) ApplyApps(ctx context.Context, req agentapi.AppsRequest) (agentapi.AppsApplied, error) {

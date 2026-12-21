@@ -1,11 +1,13 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
@@ -215,6 +217,23 @@ func TestPooledQuotasAdmitCreatingAndStartingUpTheChain(t *testing.T) {
 	var left int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM igloos WHERE name = 'four'`).Scan(&left); err != nil || left != 0 {
 		t.Errorf("a cancelled create left %d rows (%v)", left, err)
+	}
+
+	// A freeze that began while a create waited refuses it when room frees.
+	rec = sendJSONKeyed(s, "/api/igloos", "", `{"name":"five","template_id":"base","settings":{"igloos.cores":4}}`, dave)
+	if five := decode[Igloo](t, rec); five.Status != IglooStatusWaiting {
+		t.Fatalf("five = %d %s, want waiting", rec.Code, rec.Body)
+	}
+	s.igloos.Now = time.Now
+	s.igloos.Frozen = func(context.Context, pgtype.UUID, string) (string, error) { return "Upgrade until 18:00", nil }
+	if _, err := pool.Exec(ctx, `UPDATE group_quotas SET running_cores = 100`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.igloos.AdmitWaiting(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, w, failed := statusOf("five"); w != "" || failed != "Iglu is frozen: Upgrade until 18:00" {
+		t.Errorf("a create admitted during a freeze = %q %q", w, failed)
 	}
 }
 
