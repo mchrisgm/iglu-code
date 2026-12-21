@@ -51,7 +51,7 @@ func (s *Server) ListMyDataCredentials(ctx context.Context, _ ListMyDataCredenti
 	if len(sources) == 0 {
 		return out, nil
 	}
-	creds, err := s.dataCreds.List(ctx, session.UserID, s.dataSources)
+	creds, err := s.dataCreds.List(ctx, session.UserID)
 	if err != nil {
 		return nil, err
 	}

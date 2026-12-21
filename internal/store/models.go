@@ -348,11 +348,12 @@ type DataAttachment struct {
 }
 
 type DataCredential struct {
-	UserID    pgtype.UUID
-	SourceID  pgtype.UUID
-	Username  string
-	SecretEnc []byte
-	UpdatedAt pgtype.Timestamptz
+	UserID      pgtype.UUID
+	SourceID    pgtype.UUID
+	Username    string
+	SecretEnc   []byte
+	UpdatedAt   pgtype.Timestamptz
+	SessionHash []byte
 }
 
 type DataCredentialIssue struct {

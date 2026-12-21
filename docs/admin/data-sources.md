@@ -161,9 +161,10 @@ own requests and can withdraw one still open.
 A source that allows `user_password` uses each person's own account. People
 set it in **Profile → Data credentials**: Iglu seals the password with its
 keyring and never shows it again, to them or to admins. Unticking **Keep it
-for later sessions** keeps it in the server's memory only, until they sign
-out. The audit log records that a sign-in was stored or deleted, never the
-user name or password.
+for later sessions** stores it, sealed the same way, for that browser session
+only: it is deleted when the session ends (sign-out, revocation or the session
+clean-up) and is not issued after the session expires. The audit log records
+that a sign-in was stored or deleted, never the user name or password.
 
 ## Credentials for igloos
 
