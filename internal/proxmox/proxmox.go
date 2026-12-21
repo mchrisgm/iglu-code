@@ -198,16 +198,12 @@ type CloneRequest struct {
 	Description string
 }
 
-// MigrateRequest moves a container to another node (pct migrate, spec
-// §15.3). A running container needs Restart: it is shut down, moved and
-// started again; LXC has no live migration.
+// MigrateRequest moves a stopped container to another node (pct migrate,
+// spec §15.3). Iglu stops and starts it itself around the move (D-248).
 type MigrateRequest struct {
-	Node    string
-	VMID    int
-	Target  string
-	Restart bool
-	// Timeout is how long the restart waits for the container to shut down.
-	Timeout time.Duration
+	Node   string
+	VMID   int
+	Target string
 }
 
 // Kind says what went wrong, so callers can act without reading messages.
@@ -348,14 +344,7 @@ func (c *Client) Clone(ctx context.Context, req CloneRequest) (string, error) {
 
 // Migrate implements API: POST /nodes/{node}/lxc/{vmid}/migrate.
 func (c *Client) Migrate(ctx context.Context, req MigrateRequest) (string, error) {
-	form := url.Values{"target": {req.Target}}
-	if req.Restart {
-		form.Set("restart", "1")
-		if req.Timeout > 0 {
-			form.Set("timeout", strconv.Itoa(int(req.Timeout.Seconds())))
-		}
-	}
-	return c.task(ctx, http.MethodPost, lxc(req.Node, req.VMID)+"/migrate", form)
+	return c.task(ctx, http.MethodPost, lxc(req.Node, req.VMID)+"/migrate", url.Values{"target": {req.Target}})
 }
 
 // Configure implements API.

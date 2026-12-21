@@ -3956,6 +3956,80 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/cluster/nodes/{node}/drain:
+    post:
+      operationId: drainClusterNode
+      summary: Drain a node for maintenance.
+      description: |
+        Starts moving every igloo off the node (spec §15.3). Stopped and
+        saved igloos move at once; owners of running igloos are told now and
+        their igloos stop, move and start again 10 minutes later, or at once
+        when `urgent`. New igloos are not placed on it. Once nothing is left
+        to move the node is in `maintenance`. Draining a draining node again
+        can only bring the moves forward. Needs `cluster.manage`, a recent
+        sign-in and a reason. Recorded as `cluster.node.drain`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/NodeName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                urgent:
+                  type: boolean
+                  description: Move running igloos now, without the 10-minute notice.
+      responses:
+        "200":
+          description: The node as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterNode"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/cluster/nodes/{node}/return:
+    post:
+      operationId: returnClusterNode
+      summary: Return a node to service.
+      description: |
+        Makes a draining or maintenance node active again, so placement may
+        use it (spec §15.3). Igloos already moved stay where they are.
+        Needs `cluster.manage` and a recent sign-in. Recorded as
+        `cluster.node.return`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/NodeName"
+      responses:
+        "200":
+          description: The node as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterNode"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/cluster/nodes/{node}:
     patch:
       operationId: changeClusterNode
@@ -10492,7 +10566,7 @@ components:
           enum: [created, action.start, action.stop, action.restart, action.finish, action.park, action.autosave,
             action.snapshot, action.save_point.delete, action.restore, action.reset, action.clone, action.delete,
             action.done, action.failed, provision.failed, agent.enrolled, settings.edited, reconcile.fixed,
-            clone.done, clone.failed, recovery.error, action.runtime.upgrade, placement, moved]
+            clone.done, clone.failed, recovery.error, action.runtime.upgrade, placement, moved, action.move_off]
         by:
           type: string
           description: Who asked, for an action or a settings edit.
@@ -11682,7 +11756,7 @@ components:
           type: string
         status:
           type: string
-          enum: [waiting, queued, creating, starting, configuring, cloning, running, stopping, stopped, saving, saved, restoring, archived, quarantined, error, deleting]
+          enum: [waiting, queued, creating, starting, configuring, cloning, running, stopping, stopped, saving, saved, restoring, moving, archived, quarantined, error, deleting]
           description: "`waiting` is a new igloo waiting for capacity (see `waiting`)."
         waiting:
           $ref: "#/components/schemas/IglooWait"
@@ -13528,7 +13602,7 @@ components:
     ClusterNode:
       type: object
       description: A Proxmox node as Admin → Cluster shows it (spec §15.3).
-      required: [name, state, state_reason, labels, cores, memory_mb, storage_gb, storage_used_gb, gpus, storage_ids, igloos, running, cores_committed, memory_committed_mb]
+      required: [name, state, state_reason, labels, cores, memory_mb, storage_gb, storage_used_gb, gpus, storage_ids, igloos, running, cores_committed, memory_committed_mb, to_move, drain_note]
       properties:
         name:
           type: string
@@ -13577,6 +13651,16 @@ components:
         memory_committed_mb:
           type: integer
           format: int64
+        to_move:
+          type: integer
+          description: Running, stopped, saved and busy igloos a drain still has to move off.
+        drain_at:
+          type: string
+          format: date-time
+          description: While draining, when running igloos start moving.
+        drain_note:
+          type: string
+          description: While draining, why the next igloo could not move.
     CapacityReport:
       type: object
       required: [cores, memory_mb, disk_gb, running, max_running, limits, range, history, queue, top_people, top_groups, idle, forecasts]

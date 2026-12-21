@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { nodeLoadText, nodeState, parseLabels, seenText, type ClusterNode } from './clusterView'
+import { drainText, nodeLoadText, nodeState, parseLabels, seenText, type ClusterNode } from './clusterView'
 
 describe('clusterView', () => {
   it('badges each state', () => {
@@ -23,5 +23,12 @@ describe('clusterView', () => {
   it('says what a node has committed', () => {
     const n = { cores: 32, cores_committed: 6, memory_mb: 131072, memory_committed_mb: 12288 } as ClusterNode
     expect(nodeLoadText(n)).toBe('6 of 32 cores · 12 of 128 GB committed')
+  })
+  it('says how a drain is going', () => {
+    const now = new Date('2026-12-21T10:00:00Z')
+    const n = { to_move: 3, drain_at: '2026-12-21T10:07:30Z', drain_note: '' } as ClusterNode
+    expect(drainText(n, now)).toBe('3 igloos left to move; running igloos move in 8 minutes.')
+    expect(drainText({ ...n, to_move: 1, drain_at: '2026-12-21T09:59:00Z', drain_note: 'No node has room.' }, now)).toBe('1 igloo left to move. Held up: No node has room.')
+    expect(drainText({ ...n, to_move: 0 }, now)).toBe('Nothing left to move; going into maintenance.')
   })
 })

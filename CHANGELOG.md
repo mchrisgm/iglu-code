@@ -11,6 +11,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Draining a node (§15.3): admins drain a Proxmox node with a reason; its igloos move to
+  other nodes one at a time, running ones after a 10-minute notice to their owners, and the
+  node goes into maintenance for `scripts/patch-node.sh`, then back into service.
 - Placement (§15.3): each new igloo, start and resume goes to the node with the most room that
   carries the template's labels, spreading a person's igloos; it is moved there if needed,
   and the choice shows on the igloo's timeline.

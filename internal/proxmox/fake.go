@@ -136,7 +136,7 @@ func (f *Fake) Migrate(_ context.Context, req MigrateRequest) (string, error) {
 	switch {
 	case req.Target == req.Node || !f.online(req.Target):
 		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: fmt.Sprintf("target node '%s' is not online", req.Target)}
-	case c.Status == "running" && !req.Restart:
+	case c.Status == "running":
 		return "", &Error{Kind: Failed, Op: op, Status: http.StatusInternalServerError, Message: "CT is running - use online migration or restart mode"}
 	}
 	c.Node = req.Target

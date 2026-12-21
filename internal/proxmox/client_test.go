@@ -157,7 +157,7 @@ func TestWritesAreFormEncoded(t *testing.T) {
 	}
 }
 
-func TestMigrateMovesAContainerWithRestartWhenAsked(t *testing.T) {
+func TestMigrateMovesAContainer(t *testing.T) {
 	var form url.Values
 	var path string
 	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
@@ -166,14 +166,11 @@ func TestMigrateMovesAContainerWithRestartWhenAsked(t *testing.T) {
 		form = r.PostForm
 		_, _ = io.WriteString(w, `{"data":"UPID:pve1:0000ABCD:00000001:65000000:vzmigrate:20001:iglu@pve!api:"}`)
 	})
-	if _, err := c.Migrate(context.Background(), MigrateRequest{Node: "pve1", VMID: 20001, Target: "pve2", Restart: true, Timeout: 90 * time.Second}); err != nil {
+	if _, err := c.Migrate(context.Background(), MigrateRequest{Node: "pve1", VMID: 20001, Target: "pve2"}); err != nil {
 		t.Fatal(err)
 	}
-	if path != "/api2/json/nodes/pve1/lxc/20001/migrate" || form.Get("target") != "pve2" || form.Get("restart") != "1" || form.Get("timeout") != "90" {
+	if path != "/api2/json/nodes/pve1/lxc/20001/migrate" || form.Get("target") != "pve2" || form.Has("restart") {
 		t.Errorf("%s %v", path, form)
-	}
-	if _, err := c.Migrate(context.Background(), MigrateRequest{Node: "pve1", VMID: 20001, Target: "pve2"}); err != nil || form.Has("restart") {
-		t.Errorf("a stopped container moves without restart: %v %v", form, err)
 	}
 }
 

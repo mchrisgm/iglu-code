@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ApiError, getJSON, sendJSON } from '../api/client'
-import { Button, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
-import { nodeLoadText, nodeState, parseLabels, seenText, type ClusterNode, type ClusterNodes } from './clusterView'
+import { Button, Checkbox, Dialog, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
+import { drainText, nodeLoadText, nodeState, parseLabels, seenText, type ClusterNode, type ClusterNodes } from './clusterView'
+import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 
 /** Admin → Cluster: the Proxmox nodes, their state, labels and load (spec §15.3). */
@@ -9,6 +10,20 @@ export function Cluster() {
   const loaded = useLoad<ClusterNodes>(() => getJSON<ClusterNodes>('/api/admin/cluster'))
   const [editing, setEditing] = useState<ClusterNode>()
   const [notice, setNotice] = useState('')
+  const [draining, setDraining] = useState<ClusterNode>()
+  const [returning, setReturning] = useState<ClusterNode>()
+  const [fresh, setFresh] = useState<ClusterNodes>()
+  // While a node drains, the list is read again every 5 seconds; a failed read keeps the last one.
+  const moving = !!(fresh ?? (loaded.status === 'ready' ? loaded.data : undefined))?.nodes.some((n) => n.state === 'draining')
+  useEffect(() => {
+    if (!moving) return
+    const timer = setInterval(() => getJSON<ClusterNodes>('/api/admin/cluster').then(setFresh, () => {}), 5000)
+    return () => clearInterval(timer)
+  }, [moving])
+  const reload = () => {
+    setFresh(undefined)
+    loaded.retry()
+  }
   if (loaded.status !== 'ready') {
     return (
       <main className="page">
@@ -25,7 +40,7 @@ export function Cluster() {
       </main>
     )
   }
-  const { nodes, can_manage } = loaded.data
+  const { nodes, can_manage } = fresh ?? loaded.data
   return (
     <main className="page">
       <h1>Cluster</h1>
@@ -62,12 +77,27 @@ export function Cluster() {
                     <span>{seenText(n.last_seen)}</span>
                   </div>
                   {n.state_reason && <div className="rows__meta">{n.state_reason}</div>}
+                  {n.state === 'draining' && (
+                    <div className="rows__meta" data-tour="cluster-drain-progress">
+                      {drainText(n)}
+                    </div>
+                  )}
                 </div>
                 {can_manage && (
                   <div className="page__actions">
                     <Button variant="ghost" onClick={() => setEditing(n)} data-tour="cluster-labels">
                       Edit labels
                     </Button>
+                    {n.state === 'active' && (
+                      <Button variant="ghost" onClick={() => setDraining(n)} data-tour="cluster-drain">
+                        Drain
+                      </Button>
+                    )}
+                    {(n.state === 'draining' || n.state === 'maintenance') && (
+                      <Button variant="ghost" onClick={() => setReturning(n)} data-tour="cluster-return">
+                        Return to service
+                      </Button>
+                    )}
                   </div>
                 )}
               </li>
@@ -83,11 +113,100 @@ export function Cluster() {
           onSaved={(n) => {
             setEditing(undefined)
             setNotice(`${n.name}’s labels are saved.`)
-            loaded.retry()
+            reload()
+          }}
+        />
+      )}
+      {draining && (
+        <NodeAction
+          key={`drain-${draining.name}`}
+          node={draining}
+          kind="drain"
+          onClose={() => setDraining(undefined)}
+          onDone={(n) => {
+            setDraining(undefined)
+            setNotice(`${n.name} is draining. Its igloos are moving to other nodes.`)
+            reload()
+          }}
+        />
+      )}
+      {returning && (
+        <NodeAction
+          key={`return-${returning.name}`}
+          node={returning}
+          kind="return"
+          onClose={() => setReturning(undefined)}
+          onDone={(n) => {
+            setReturning(undefined)
+            setNotice(`${n.name} is back in service.`)
+            reload()
           }}
         />
       )}
     </main>
+  )
+}
+
+/** Drain a node, with a reason, or return it to service (spec §15.3). */
+function NodeAction({ node, kind, onClose, onDone }: { node: ClusterNode; kind: 'drain' | 'return'; onClose: () => void; onDone: (n: ClusterNode) => void }) {
+  const [reason, setReason] = useState('')
+  const [urgent, setUrgent] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [askSignIn, setAskSignIn] = useState(false)
+  const drain = kind === 'drain'
+  const go = () => {
+    setBusy(true)
+    setError('')
+    const path = `/api/admin/cluster/nodes/${encodeURIComponent(node.name)}/${kind}`
+    sendJSON<ClusterNode>('POST', path, drain ? { reason: reason.trim(), urgent } : undefined).then(onDone, (e: unknown) => {
+      setBusy(false)
+      if (e instanceof ApiError && e.code === 'step_up_required') setAskSignIn(true)
+      else setError((e instanceof ApiError && e.detail) || 'That did not work. Check your connection and try again.')
+    })
+  }
+  return (
+    <>
+      <Dialog
+        open
+        onClose={onClose}
+        title={drain ? `Drain ${node.name}` : `Return ${node.name} to service`}
+        footer={
+          <>
+            <Button variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button onClick={go} loading={busy} disabled={drain && !reason.trim()} data-tour={`cluster-${kind}-confirm`}>
+              {drain ? 'Drain the node' : 'Return to service'}
+            </Button>
+          </>
+        }
+      >
+        {error && (
+          <p className="notice notice--error" role="alert">
+            {error}
+          </p>
+        )}
+        {drain ? (
+          <>
+            <p>
+              New igloos stop going to this node. Stopped and saved igloos move off it now. Owners of running igloos are told, and 10 minutes later each one
+              stops, moves and starts again on another node. Once nothing is left the node is in maintenance.
+            </p>
+            <TextField label="Reason" value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} help="Recorded in the audit log." />
+            <Checkbox
+              label="Move running igloos now"
+              checked={urgent}
+              onChange={(e) => setUrgent(e.target.checked)}
+              note="Skips the 10-minute notice. Use it when the host is failing."
+            />
+          </>
+        ) : (
+          <p>Placement may use this node again. Igloos already moved stay where they are.</p>
+        )}
+      </Dialog>
+      <StepUp open={askSignIn} onClose={() => setAskSignIn(false)} />
+    </>
   )
 }
 

@@ -39,3 +39,12 @@ export function nodeLoadText(n: ClusterNode): string {
   const gb = (mb: number) => Math.round(mb / 1024)
   return `${n.cores_committed} of ${n.cores} cores · ${gb(n.memory_committed_mb)} of ${gb(n.memory_mb)} GB committed`
 }
+
+/** A draining node's progress: what is left, when running igloos move, and what holds it up. */
+export function drainText(n: ClusterNode, now = new Date()): string {
+  if (n.to_move === 0) return 'Nothing left to move; going into maintenance.'
+  const left = `${n.to_move} ${n.to_move === 1 ? 'igloo' : 'igloos'} left to move`
+  const minutes = n.drain_at ? Math.ceil((new Date(n.drain_at).getTime() - now.getTime()) / 60000) : 0
+  const when = minutes > 0 ? `; running igloos move in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}` : ''
+  return `${left}${when}.${n.drain_note ? ` Held up: ${n.drain_note}` : ''}`
+}

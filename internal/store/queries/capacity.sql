@@ -127,7 +127,8 @@ ORDER BY active_at, i.id LIMIT @top;
 -- Admin → Cluster (spec §15.3): every node with what its igloos have
 -- committed. Offline is a node not seen online since @offline_before.
 SELECT n.node, n.cores, n.memory_mb, n.storage_gb, n.storage_used_gb, n.labels, n.gpus, n.storage_ids, n.last_seen,
-       n.state_reason, n.state_at,
+       n.state_reason, n.state_at, n.drain_at, n.drain_note,
+       (count(i.id) FILTER (WHERE i.status IN ('running', 'stopped', 'saved', 'moving', 'starting', 'configuring', 'stopping', 'saving', 'restoring')))::int AS to_move,
        (CASE WHEN n.last_seen IS NULL OR n.last_seen < @offline_before THEN 'offline' ELSE n.state END)::text AS state,
        count(i.id)::int AS igloos,
        count(i.id) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined'))::int AS running,
@@ -158,3 +159,37 @@ GROUP BY node;
 -- The labels a node needs for igloos of this template version, and its
 -- container, for placement (spec §15.3).
 SELECT node_labels, vmid FROM templates WHERE id = @id AND version = @version;
+
+-- name: DrainNode :one
+-- Starts draining a node (spec §15.3): igloos move off it, running ones not
+-- before drain_at. Draining again can only bring drain_at forward.
+UPDATE capacity_nodes
+SET state = 'draining', state_reason = @reason, state_at = now(), drain_note = '',
+    drain_at = CASE WHEN state = 'draining' THEN least(drain_at, @drain_at) ELSE @drain_at END
+WHERE node = @node AND state IN ('active', 'draining')
+RETURNING node, drain_at;
+
+-- name: ReturnNode :one
+-- Returns a draining or maintenance node to service (spec §15.3).
+UPDATE capacity_nodes SET state = 'active', state_reason = '', state_at = now(), drain_at = NULL, drain_note = ''
+WHERE node = @node AND state IN ('draining', 'maintenance')
+RETURNING node;
+
+-- name: DrainingNodes :many
+SELECT node, drain_at FROM capacity_nodes WHERE state = 'draining' ORDER BY node;
+
+-- name: SetDrainNote :exec
+-- Why the drain cannot move its next igloo, for Admin → Cluster.
+UPDATE capacity_nodes SET drain_note = @note WHERE node = @node AND state = 'draining';
+
+-- name: SetNodeMaintenance :exec
+-- A drained node (spec §15.3): nothing left to move, ready for its updates.
+UPDATE capacity_nodes SET state = 'maintenance', state_at = now(), drain_at = NULL, drain_note = ''
+WHERE node = @node AND state = 'draining';
+
+-- name: IgloosOnNode :many
+-- The igloos a drain must move off @node: saved and stopped first, then the
+-- running ones, oldest first.
+SELECT id, name, owner_id, status FROM igloos
+WHERE node = @node AND status NOT IN ('archived', 'deleting')
+ORDER BY status = 'running', created_at, id;

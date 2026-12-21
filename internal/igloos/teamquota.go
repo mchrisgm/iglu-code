@@ -340,6 +340,16 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 	if err != nil {
 		return nil, placement{}, err
 	}
+	storage, _, _ := s.placing()
+	p, why := place(loadsOf(nodes, committed), n, storage, cpu, mem, s.Now())
+	if why != "" {
+		return &wait{reason: why}, p, nil
+	}
+	return nil, p, nil
+}
+
+// loadsOf joins each node with what running igloos have taken of it.
+func loadsOf(nodes []store.CapacityNode, committed []store.NodeCommitmentsRow) []nodeLoad {
 	loads := make([]nodeLoad, len(nodes))
 	for i, nd := range nodes {
 		loads[i].CapacityNode = nd
@@ -349,15 +359,19 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 			}
 		}
 	}
-	var storage string
-	if s.Settings != nil {
-		_ = s.Settings.Decode("cluster.pve_storage", &storage) // none set: storage does not filter
+	return loads
+}
+
+// placing is the igloo storage and overcommit ratios placement weighs; no
+// storage set means storage does not filter.
+func (s *Service) placing() (storage string, cpu, mem float64) {
+	cpu, mem = 3.0, 1.0
+	if s.Settings != nil { // the registry's defaults on a miss
+		_ = s.Settings.Decode("cluster.pve_storage", &storage)
+		_ = s.Settings.Decode("capacity.cpu_overcommit", &cpu)
+		_ = s.Settings.Decode("capacity.mem_overcommit", &mem)
 	}
-	p, why := place(loads, n, storage, cpu, mem, s.Now())
-	if why != "" {
-		return &wait{reason: why}, p, nil
-	}
-	return nil, p, nil
+	return storage, cpu, mem
 }
 
 // Positions gives each waiting igloo's place in the admission queue,

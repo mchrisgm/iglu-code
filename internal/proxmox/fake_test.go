@@ -183,17 +183,20 @@ func TestTheFakeKeepsContainersOnTheirNodeAndMigratesThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := f.Migrate(ctx, MigrateRequest{Node: "pve2", VMID: 20001, Target: FakeNode}); err == nil {
-		t.Error("a running container moves only with restart")
+		t.Error("a running container does not move")
 	}
-	if _, err := f.Migrate(ctx, MigrateRequest{Node: "pve2", VMID: 20001, Target: FakeNode, Restart: true}); err != nil {
+	if _, err := f.Stop(ctx, "pve2", 20001); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Migrate(ctx, MigrateRequest{Node: "pve2", VMID: 20001, Target: FakeNode}); err != nil {
 		t.Fatal(err)
 	}
 	f.SetNodeStatus("pve2", "offline")
-	if _, err := f.Migrate(ctx, MigrateRequest{Node: FakeNode, VMID: 20001, Target: "pve2", Restart: true}); err == nil {
+	if _, err := f.Migrate(ctx, MigrateRequest{Node: FakeNode, VMID: 20001, Target: "pve2"}); err == nil {
 		t.Error("no move to an offline node")
 	}
 	c, _ := f.Container(20001)
-	if c.Node != FakeNode || c.Status != "running" || len(f.Migrated) != 2 {
+	if c.Node != FakeNode || c.Status != "stopped" || len(f.Migrated) != 2 {
 		t.Errorf("after the moves: %+v %v", c, f.Migrated)
 	}
 	nodes, _ := f.Resources(ctx, "node")

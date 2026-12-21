@@ -950,6 +950,7 @@ const (
 	IglooStatusCreating    IglooStatus = "creating"
 	IglooStatusDeleting    IglooStatus = "deleting"
 	IglooStatusError       IglooStatus = "error"
+	IglooStatusMoving      IglooStatus = "moving"
 	IglooStatusQuarantined IglooStatus = "quarantined"
 	IglooStatusQueued      IglooStatus = "queued"
 	IglooStatusRestoring   IglooStatus = "restoring"
@@ -976,6 +977,8 @@ func (e IglooStatus) Valid() bool {
 	case IglooStatusDeleting:
 		return true
 	case IglooStatusError:
+		return true
+	case IglooStatusMoving:
 		return true
 	case IglooStatusQuarantined:
 		return true
@@ -1931,6 +1934,7 @@ const (
 	ActionDone            TimelineEventKind = "action.done"
 	ActionFailed          TimelineEventKind = "action.failed"
 	ActionFinish          TimelineEventKind = "action.finish"
+	ActionMoveOff         TimelineEventKind = "action.move_off"
 	ActionPark            TimelineEventKind = "action.park"
 	ActionReset           TimelineEventKind = "action.reset"
 	ActionRestart         TimelineEventKind = "action.restart"
@@ -1966,6 +1970,8 @@ func (e TimelineEventKind) Valid() bool {
 	case ActionFailed:
 		return true
 	case ActionFinish:
+		return true
+	case ActionMoveOff:
 		return true
 	case ActionPark:
 		return true
@@ -3682,7 +3688,13 @@ type CloneRequest struct {
 type ClusterNode struct {
 	Cores          int `json:"cores"`
 	CoresCommitted int `json:"cores_committed"`
-	Gpus           int `json:"gpus"`
+
+	// DrainAt While draining, when running igloos start moving.
+	DrainAt *time.Time `json:"drain_at,omitempty"`
+
+	// DrainNote While draining, why the next igloo could not move.
+	DrainNote string `json:"drain_note"`
+	Gpus      int    `json:"gpus"`
 
 	// Igloos Igloos whose container is on this node.
 	Igloos int      `json:"igloos"`
@@ -3704,6 +3716,9 @@ type ClusterNode struct {
 	StorageGb     int64    `json:"storage_gb"`
 	StorageIds    []string `json:"storage_ids"`
 	StorageUsedGb int64    `json:"storage_used_gb"`
+
+	// ToMove Running, stopped, saved and busy igloos a drain still has to move off.
+	ToMove int `json:"to_move"`
 }
 
 // ClusterNodeState defines model for ClusterNode.State.
@@ -6732,6 +6747,14 @@ type ChangeClusterNodeJSONBody struct {
 	Labels []string `json:"labels"`
 }
 
+// DrainClusterNodeJSONBody defines body for DrainClusterNode for application/json ContentType.
+type DrainClusterNodeJSONBody struct {
+	Reason string `json:"reason"`
+
+	// Urgent Move running igloos now, without the 10-minute notice.
+	Urgent *bool `json:"urgent,omitempty"`
+}
+
 // CreateCodeQualityProfileJSONBody defines body for CreateCodeQualityProfile for application/json ContentType.
 type CreateCodeQualityProfileJSONBody struct {
 	Description *string  `json:"description,omitempty"`
@@ -8396,6 +8419,9 @@ type CheckAccessJSONRequestBody = AccessQuestion
 // ChangeClusterNodeJSONRequestBody defines body for ChangeClusterNode for application/json ContentType.
 type ChangeClusterNodeJSONRequestBody ChangeClusterNodeJSONBody
 
+// DrainClusterNodeJSONRequestBody defines body for DrainClusterNode for application/json ContentType.
+type DrainClusterNodeJSONRequestBody DrainClusterNodeJSONBody
+
 // CreateCodeQualityProfileJSONRequestBody defines body for CreateCodeQualityProfile for application/json ContentType.
 type CreateCodeQualityProfileJSONRequestBody CreateCodeQualityProfileJSONBody
 
@@ -8755,6 +8781,12 @@ type ServerInterface interface {
 	// ChangeClusterNode Set a node's labels and GPU count.
 	// (PATCH /api/admin/cluster/nodes/{node})
 	ChangeClusterNode(w http.ResponseWriter, r *http.Request, node NodeName)
+	// DrainClusterNode Drain a node for maintenance.
+	// (POST /api/admin/cluster/nodes/{node}/drain)
+	DrainClusterNode(w http.ResponseWriter, r *http.Request, node NodeName)
+	// ReturnClusterNode Return a node to service.
+	// (POST /api/admin/cluster/nodes/{node}/return)
+	ReturnClusterNode(w http.ResponseWriter, r *http.Request, node NodeName)
 	// ListCodeQualityProfiles List code-quality profiles.
 	// (GET /api/admin/code-quality-profiles)
 	ListCodeQualityProfiles(w http.ResponseWriter, r *http.Request)
@@ -10967,6 +10999,58 @@ func (siw *ServerInterfaceWrapper) ChangeClusterNode(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChangeClusterNode(w, r, node)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DrainClusterNode operation middleware
+func (siw *ServerInterfaceWrapper) DrainClusterNode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node" -------------
+	var node NodeName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &node, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DrainClusterNode(w, r, node)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReturnClusterNode operation middleware
+func (siw *ServerInterfaceWrapper) ReturnClusterNode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node" -------------
+	var node NodeName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &node, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReturnClusterNode(w, r, node)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19916,6 +20000,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.GetGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.ChangeGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/cluster", wrapper.ListClusterNodes)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}/drain", wrapper.DrainClusterNode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}/return", wrapper.ReturnClusterNode)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}", wrapper.ChangeClusterNode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/capacity", wrapper.GetCapacity)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/capacity/queue/{id}/cancel", wrapper.CancelQueuedIgloo)
@@ -23128,6 +23214,177 @@ func (response ChangeClusterNode404JSONResponse) VisitChangeClusterNodeResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DrainClusterNodeRequestObject struct {
+	Node NodeName `json:"node"`
+	Body *DrainClusterNodeJSONRequestBody
+}
+
+type DrainClusterNodeResponseObject interface {
+	VisitDrainClusterNodeResponse(w http.ResponseWriter) error
+}
+
+type DrainClusterNode200JSONResponse ClusterNode
+
+func (response DrainClusterNode200JSONResponse) VisitDrainClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DrainClusterNode400JSONResponse struct{ ErrorJSONResponse }
+
+func (response DrainClusterNode400JSONResponse) VisitDrainClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DrainClusterNode401JSONResponse Error
+
+func (response DrainClusterNode401JSONResponse) VisitDrainClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DrainClusterNode403JSONResponse Error
+
+func (response DrainClusterNode403JSONResponse) VisitDrainClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DrainClusterNode404JSONResponse Error
+
+func (response DrainClusterNode404JSONResponse) VisitDrainClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DrainClusterNode409JSONResponse Error
+
+func (response DrainClusterNode409JSONResponse) VisitDrainClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReturnClusterNodeRequestObject struct {
+	Node NodeName `json:"node"`
+}
+
+type ReturnClusterNodeResponseObject interface {
+	VisitReturnClusterNodeResponse(w http.ResponseWriter) error
+}
+
+type ReturnClusterNode200JSONResponse ClusterNode
+
+func (response ReturnClusterNode200JSONResponse) VisitReturnClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReturnClusterNode401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ReturnClusterNode401JSONResponse) VisitReturnClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReturnClusterNode403JSONResponse Error
+
+func (response ReturnClusterNode403JSONResponse) VisitReturnClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReturnClusterNode404JSONResponse Error
+
+func (response ReturnClusterNode404JSONResponse) VisitReturnClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReturnClusterNode409JSONResponse Error
+
+func (response ReturnClusterNode409JSONResponse) VisitReturnClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -41779,6 +42036,12 @@ type StrictServerInterface interface {
 	// ChangeClusterNode Set a node's labels and GPU count.
 	// (PATCH /api/admin/cluster/nodes/{node})
 	ChangeClusterNode(ctx context.Context, request ChangeClusterNodeRequestObject) (ChangeClusterNodeResponseObject, error)
+	// DrainClusterNode Drain a node for maintenance.
+	// (POST /api/admin/cluster/nodes/{node}/drain)
+	DrainClusterNode(ctx context.Context, request DrainClusterNodeRequestObject) (DrainClusterNodeResponseObject, error)
+	// ReturnClusterNode Return a node to service.
+	// (POST /api/admin/cluster/nodes/{node}/return)
+	ReturnClusterNode(ctx context.Context, request ReturnClusterNodeRequestObject) (ReturnClusterNodeResponseObject, error)
 	// ListCodeQualityProfiles List code-quality profiles.
 	// (GET /api/admin/code-quality-profiles)
 	ListCodeQualityProfiles(ctx context.Context, request ListCodeQualityProfilesRequestObject) (ListCodeQualityProfilesResponseObject, error)
@@ -43704,6 +43967,65 @@ func (sh *strictHandler) ChangeClusterNode(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ChangeClusterNodeResponseObject); ok {
 		if err := validResponse.VisitChangeClusterNodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DrainClusterNode operation middleware
+func (sh *strictHandler) DrainClusterNode(w http.ResponseWriter, r *http.Request, node NodeName) {
+	var request DrainClusterNodeRequestObject
+
+	request.Node = node
+
+	var body DrainClusterNodeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DrainClusterNode(ctx, request.(DrainClusterNodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DrainClusterNode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DrainClusterNodeResponseObject); ok {
+		if err := validResponse.VisitDrainClusterNodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReturnClusterNode operation middleware
+func (sh *strictHandler) ReturnClusterNode(w http.ResponseWriter, r *http.Request, node NodeName) {
+	var request ReturnClusterNodeRequestObject
+
+	request.Node = node
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReturnClusterNode(ctx, request.(ReturnClusterNodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReturnClusterNode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReturnClusterNodeResponseObject); ok {
+		if err := validResponse.VisitReturnClusterNodeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

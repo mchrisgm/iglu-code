@@ -182,20 +182,19 @@ func placed(ctx context.Context, q *store.Queries, id pgtype.UUID, p placement, 
 // configuration moves; on local storage Proxmox copies the disk.
 func (s *Service) movingFirst(node string, work func(context.Context, Igloo, string) error) func(context.Context, Igloo, string) error {
 	return func(ctx context.Context, ig Igloo, was string) error {
-		if err := s.move(ctx, &ig, node, false); err != nil {
+		if err := s.move(ctx, &ig, node); err != nil {
 			return err
 		}
 		return work(ctx, ig, was)
 	}
 }
 
-// move migrates ig's container to node and records where it now is. A
-// running container moves only with restart.
-func (s *Service) move(ctx context.Context, ig *Igloo, node string, restart bool) error {
+// move migrates ig's stopped container to node and records where it now is.
+func (s *Service) move(ctx context.Context, ig *Igloo, node string) error {
 	q := store.New(s.pool)
 	_ = q.SetIglooDetail(ctx, store.SetIglooDetailParams{ID: ig.ID, Detail: "Moving to " + node, Status: ig.Status})
 	err := s.task(ctx, func() (string, error) {
-		return s.pve.Migrate(ctx, proxmox.MigrateRequest{Node: ig.Node, VMID: int(ig.Vmid.Int32), Target: node, Restart: restart, Timeout: ShutdownGrace})
+		return s.pve.Migrate(ctx, proxmox.MigrateRequest{Node: ig.Node, VMID: int(ig.Vmid.Int32), Target: node})
 	})
 	if err != nil {
 		return fmt.Errorf("the container did not move to %s: %w", node, err)

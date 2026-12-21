@@ -49,6 +49,7 @@ const (
 	IglooAdminMessage    = "igloo.admin_message"
 	IglooWorkspaceLogs   = "igloo.workspace_logs"
 	IglooEmergencyStop   = "igloo.emergency_stop"
+	IglooHostMaintenance = "igloo.host_maintenance"
 	SiteChanged          = "site.changed"
 	SiteExpiring         = "site.expiring"
 	SiteInspected        = "site.inspected"
@@ -97,6 +98,7 @@ var Kinds = []Kind{
 	{IglooAdminMessage, "Messages from administrators about your igloos", false},
 	{IglooWorkspaceLogs, "An administrator reading your igloo's logs", true},
 	{IglooEmergencyStop, "An emergency stop of your igloos", true},
+	{IglooHostMaintenance, "A running igloo about to restart on another server", true},
 	{SiteChanged, "A hosted site narrowed, suspended or taken offline", false},
 	{SiteExpiring, "A hosted site about to end", false},
 	{SiteInspected, "An administrator opening your hosted site", true},

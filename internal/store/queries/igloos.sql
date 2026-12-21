@@ -16,7 +16,7 @@ WHERE vmid IS NOT NULL AND status NOT IN ('queued', 'creating', 'archived', 'err
 -- name: StuckIgloos :many
 -- Igloos in a transitional state since before a time.
 SELECT id, status, owner_id FROM igloos
-WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'stopping', 'saving', 'restoring', 'deleting')
+WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'stopping', 'saving', 'restoring', 'moving', 'deleting')
   AND status_at < @before;
 
 -- name: MarkIglooError :execrows

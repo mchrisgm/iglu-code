@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/capacity"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
@@ -81,5 +82,43 @@ func TestTheClusterPageListsNodesAndAdminsLabelThem(t *testing.T) {
 	var audited int
 	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action = 'cluster.node.change' AND target_id = 'pve2'`).Scan(&audited); err != nil || audited != 1 {
 		t.Errorf("audited %d (%v)", audited, err)
+	}
+
+	// Draining needs a reason and a recent sign-in, starts the notice, and
+	// returning puts the node back.
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	if rec := send(s, http.MethodPost, "/api/admin/cluster/nodes/pve1/drain", `{"reason":" "}`, carol); rec.Code != http.StatusBadRequest {
+		t.Errorf("no reason = %d", rec.Code)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET authenticated_at = now() - interval '11 minutes'`); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/cluster/nodes/pve1/drain", `{"reason":"kernel update"}`, carol); rec.Code != http.StatusForbidden {
+		t.Errorf("a stale sign-in = %d", rec.Code)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE sessions SET authenticated_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+	drained := decode[ClusterNode](t, send(s, http.MethodPost, "/api/admin/cluster/nodes/pve1/drain", `{"reason":"kernel update"}`, carol))
+	if drained.State != "draining" || drained.StateReason != "kernel update" || drained.ToMove != 1 || drained.DrainAt == nil ||
+		time.Until(*drained.DrainAt) < 9*time.Minute {
+		t.Errorf("drained = %+v", drained)
+	}
+	urgent := decode[ClusterNode](t, send(s, http.MethodPost, "/api/admin/cluster/nodes/pve1/drain", `{"reason":"disk failing","urgent":true}`, carol))
+	if urgent.DrainAt == nil || time.Until(*urgent.DrainAt) > time.Minute {
+		t.Errorf("an urgent drain moves now = %+v", urgent)
+	}
+	back := decode[ClusterNode](t, send(s, http.MethodPost, "/api/admin/cluster/nodes/pve1/return", "", carol))
+	if back.State != "active" || back.DrainAt != nil {
+		t.Errorf("returned = %+v", back)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/cluster/nodes/pve1/return", "", carol); rec.Code != http.StatusConflict {
+		t.Errorf("returning an active node = %d", rec.Code)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/cluster/nodes/pve1/drain", `{"reason":"x"}`, dave); rec.Code != http.StatusForbidden {
+		t.Errorf("draining without cluster.manage = %d", rec.Code)
+	}
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_events WHERE action IN ('cluster.node.drain', 'cluster.node.return') AND target_id = 'pve1'`).Scan(&audited); err != nil || audited != 3 {
+		t.Errorf("drains and returns audited %d (%v)", audited, err)
 	}
 }

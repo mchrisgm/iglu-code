@@ -759,6 +759,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go controls.Resume(ctx)
 				// Requests waiting for capacity get in as it frees (spec §5.8, §12.9).
 				go monitor.Every(ctx, "admission", 15*time.Second, nil, iglooRecords.AdmitWaiting)
+				// Draining nodes move their igloos off one at a time (spec §15.3).
+				go monitor.Every(ctx, "drain", 15*time.Second, nil, iglooRecords.DrainNodes)
 				// The cluster's size and what igloos take of it, every minute (spec §12.9).
 				sampled := storage
 				if cfg.mock && sampled == "" {

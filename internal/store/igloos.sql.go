@@ -1872,7 +1872,7 @@ func (q *Queries) StoreTemplateScan(ctx context.Context, arg StoreTemplateScanPa
 
 const stuckIgloos = `-- name: StuckIgloos :many
 SELECT id, status, owner_id FROM igloos
-WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'stopping', 'saving', 'restoring', 'deleting')
+WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'stopping', 'saving', 'restoring', 'moving', 'deleting')
   AND status_at < $1
 `
 

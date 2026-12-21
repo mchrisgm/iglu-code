@@ -15,7 +15,7 @@ const backupCandidates = `-- name: BackupCandidates :many
 SELECT id, owner_id, vmid::int AS vmid
 FROM igloos
 WHERE vmid IS NOT NULL AND node <> ''
-  AND status IN ('starting', 'configuring', 'cloning', 'running', 'stopping', 'stopped', 'saving', 'saved', 'restoring')
+  AND status IN ('starting', 'configuring', 'cloning', 'running', 'stopping', 'stopped', 'saving', 'saved', 'restoring', 'moving')
 ORDER BY vmid
 `
 

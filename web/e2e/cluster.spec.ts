@@ -29,7 +29,23 @@ test('an admin sees the cluster’s nodes and labels one', async ({ page }, test
   await settled(page)
   expect((await scan(page)).violations).toEqual([])
   await shot(page, 'cluster-labels', project)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+
+  // Draining needs a reason. It is not sent: other tests' igloos may sit on this node.
+  await second.getByRole('button', { name: 'Drain' }).click()
+  const drain = page.getByRole('dialog', { name: 'Drain pve-mock-2' })
+  const confirm = drain.getByRole('button', { name: 'Drain the node' })
+  await expect(confirm).toBeDisabled()
+  await drain.getByRole('textbox', { name: 'Reason' }).fill('Kernel update')
+  await expect(confirm).toBeEnabled()
+  await expect(drain.getByRole('checkbox', { name: 'Move running igloos now' })).not.toBeChecked()
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await shot(page, 'cluster-drain', project)
+  await drain.getByRole('button', { name: 'Cancel' }).click()
   if (project !== 'desktop') return // both projects run at once: one of them changes the shared mock
+  await second.getByRole('button', { name: 'Edit labels' }).click()
+  await labels.fill('gpu, fast-disk, windows')
   await dialog.getByRole('button', { name: 'Save labels' }).click()
   await expect(page.getByText('pve-mock-2’s labels are saved.')).toBeVisible()
   await expect(second).toContainText('Labels: gpu, fast-disk, windows')

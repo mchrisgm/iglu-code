@@ -1,0 +1,162 @@
+package igloos
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// DrainNotice is how long owners of running igloos have between being told
+// a node is draining and their igloo restarting elsewhere (spec §15.3).
+const DrainNotice = 10 * time.Minute
+
+// drainable are the statuses a drain moves an igloo from.
+var drainable = []string{"running", "stopped", "saved"}
+
+// MoveOff moves an igloo off its node to the node placement picks among the
+// others (spec §15.3 drain). A running igloo stops, moves and starts again,
+// so its agent comes back with fresh secrets as at any start (D-248); a
+// stopped or saved one only moves. It shows as moving throughout and ends
+// where it was.
+func (s *Service) MoveOff(ctx context.Context, id string, by audit.Event) (Igloo, error) {
+	var to placement
+	return s.act(ctx, id, by, &action{
+		name: "move_off", from: drainable, to: "moving", detail: "Moving to another node",
+		check: func(ctx context.Context, ig Igloo) (err error) {
+			to, err = s.placeAway(ctx, ig)
+			return err
+		},
+		work: func(ctx context.Context, ig Igloo, was string) error {
+			if was == "running" {
+				if err := s.stopWork(ctx, ig); err != nil {
+					return err
+				}
+			}
+			if err := s.move(ctx, &ig, to.node); err != nil {
+				return err
+			}
+			if was == "running" {
+				return s.startWork(ctx, ig)
+			}
+			return nil
+		},
+	})
+}
+
+// placeAway picks the node an igloo moves to, never its own (spec §15.3).
+// shortcut: the choice is not held until the move ends, so a start placed in
+// between can take the same room; admission's ratios still bound each node.
+// Holding it needs a reservation row per move.
+func (s *Service) placeAway(ctx context.Context, ig Igloo) (p placement, err error) {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		q := store.New(tx)
+		nodes, err := q.LockCapacityNodes(ctx)
+		if err != nil {
+			return err
+		}
+		committed, err := q.NodeCommitments(ctx, ig.OwnerID)
+		if err != nil {
+			return err
+		}
+		n := needOf(ig.SettingsJson, ig.GpuJson, false)
+		if n.spot, err = spotOf(ctx, q, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
+			return err
+		}
+		others := slices.DeleteFunc(loadsOf(nodes, committed), func(l nodeLoad) bool { return l.Node == ig.Node })
+		storage, cpu, mem := s.placing()
+		var why string
+		if p, why = place(others, n, storage, cpu, mem, s.Now()); why != "" {
+			return &Refusal{"no_node", why}
+		}
+		return placed(ctx, q, ig.ID, p, false)
+	})
+	return p, err
+}
+
+// DrainNodes moves igloos off draining nodes, one at a time per node, and
+// puts a node with nothing left to move in maintenance (spec §15.3). Running
+// igloos wait until the node's drain_at. It runs from a ticker.
+func (s *Service) DrainNodes(ctx context.Context) error {
+	q := store.New(s.pool)
+	nodes, err := q.DrainingNodes(ctx)
+	if err != nil {
+		return err
+	}
+	for _, nd := range nodes {
+		igs, err := q.IgloosOnNode(ctx, nd.Node)
+		if err != nil {
+			return err
+		}
+		left, busy, next := 0, false, ""
+		for _, ig := range igs {
+			switch {
+			case slices.Contains(transitional, ig.Status):
+				left, busy = left+1, true
+			case slices.Contains(drainable, ig.Status):
+				left++
+				if next == "" && (ig.Status != "running" || !s.Now().Before(nd.DrainAt.Time)) {
+					next = ig.ID.String()
+				}
+			}
+		}
+		if left == 0 {
+			if err := q.SetNodeMaintenance(ctx, nd.Node); err != nil {
+				return err
+			}
+			slog.Info("a drained node is in maintenance", "event", "cluster.node_drained", "node", nd.Node)
+			continue
+		}
+		if busy || next == "" {
+			continue
+		}
+		by := audit.Event{Details: map[string]any{"drain": nd.Node}}
+		note := ""
+		if _, err := s.MoveOff(ctx, next, by); err != nil {
+			note = err.Error()
+			slog.Warn("a draining node could not move an igloo", "event", "cluster.drain_blocked", "node", nd.Node, "igloo_id", next, "error", note)
+		}
+		if err := q.SetDrainNote(ctx, store.SetDrainNoteParams{Node: nd.Node, Note: clip(note, 500)}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// WarnDrain tells the owners of a node's running igloos when they will
+// restart on another node (spec §15.3 "after notifying").
+func (s *Service) WarnDrain(ctx context.Context, node string, at time.Time) error {
+	igs, err := store.New(s.pool).IgloosOnNode(ctx, node)
+	if err != nil {
+		return err
+	}
+	for _, ig := range igs {
+		if ig.Status != "running" {
+			continue
+		}
+		when := "in a few seconds"
+		if wait := at.Sub(s.Now()).Round(time.Minute); wait >= time.Minute {
+			when = fmt.Sprintf("in about %d minutes", int(wait.Minutes()))
+		}
+		s.tell(ctx, ig.ID, func(name string) notify.Notice {
+			return notify.Notice{Kind: notify.IglooHostMaintenance, Severity: "warning", Title: name + " will restart " + when,
+				Body: "Its server needs maintenance, so Iglu will stop it, move it to another server and start it again. Commit or save your work before then; files on its disk are kept."}
+		})
+	}
+	return nil
+}
+
+// clip shortens s to at most n bytes.
+func clip(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}

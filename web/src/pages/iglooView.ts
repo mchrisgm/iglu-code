@@ -19,6 +19,7 @@ const labels: Record<IglooStatus, string> = {
   saving: 'Saving',
   saved: 'Saved',
   restoring: 'Restoring',
+  moving: 'Moving',
   archived: 'Archived',
   quarantined: 'Quarantined',
   error: 'Error',

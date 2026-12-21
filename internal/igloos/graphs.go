@@ -26,7 +26,7 @@ type Graphs struct {
 // statistics mean something. Before cloning there is none; an archived
 // igloo's was removed.
 var withContainer = []string{"starting", "configuring", "cloning", "running", "stopping", "stopped",
-	"saving", "saved", "restoring", "quarantined", "error", "deleting"}
+	"saving", "saved", "restoring", "moving", "quarantined", "error", "deleting"}
 
 // Graphs reads an igloo's CPU, memory, disk and network over timeframe
 // (hour, day or week) from Proxmox, reusing a read for a minute. An igloo

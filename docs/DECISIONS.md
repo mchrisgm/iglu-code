@@ -7568,3 +7568,35 @@ Slice 9g.
 - **Not yet:** GPU models (GPU pass-through is not built; GPU count is), VM support
   (no VM igloos yet), and "can mount this igloo's drives" (data sources, row 6).
 - **Mock mode** marks the fake's igloo storage shared, as Ceph would be.
+
+## D-248: Draining a node (§15.3)
+
+- **Stop, move, start rather than `pct migrate --restart`.** The spec names
+  `pct migrate --restart` for running containers. Proxmox would then start the
+  container itself, skipping Iglu's start steps: resizing, the agent's new control
+  secret, blocked-version switches and re-applying configuration. Iglu stops the igloo
+  as it does for any stop, migrates the stopped container (`POST
+  /nodes/{node}/lxc/{vmid}/migrate` with `target`, checked against the Proxmox API
+  viewer), and starts it on the new node. The owner sees the same short interruption,
+  announced 10 minutes ahead. `MigrateRequest` lost its unused restart fields.
+- **One move at a time per node**, from a 15-second worker. Placement for a move is not
+  held until the move ends (`shortcut:` in `placeAway`), so moving one at a time keeps
+  two moves from both taking one node's last room. Stopped and saved igloos go first.
+- **The node chosen** is placement's (D-247) over the other nodes, with the moving
+  igloo's own size and labels; a draining node is never chosen because only active
+  nodes pass.
+- **Nowhere to go** leaves the igloo where it is and writes why on the node
+  (`drain_note`); the worker tries again on its next round.
+- **Maintenance** comes when no running, stopped, saved or busy igloo is left. Igloos
+  in error or quarantine do not hold the drain: their containers are not running.
+- **A new status, `moving`**, counts as running for capacity, and every status list
+  (stuck-igloo recovery, backups, metrics, emergency stop) knows it. Rolling back the
+  migration turns any moving igloo into an error.
+- **Step-up and a reason** for Drain; step-up for Return to service. Both are outside
+  change approval: maintenance must start when the host needs it, and neither gives
+  anyone access.
+- **Notice:** `igloo.host_maintenance`, critical, so owners cannot mute the warning that
+  their running igloo will restart.
+- **`scripts/patch-node.sh`** refuses while any guest on the node runs, then follows
+  Proxmox's upgrade guidance (`apt-get update`, `apt-get dist-upgrade`) and reboots.
+

@@ -498,7 +498,7 @@ those whose feature is not built yet keep an empty default.
 | `wait_priority` | `smallint` | no | Its band in the queue (migration `00115`, D-242): 2 promoted by an admin, 1 its owner is in a priority group, 0 otherwise. |
 | `vmid` | `integer` | yes | The Proxmox container id, unique, given from `cluster.pve_vmid_range` under an advisory lock. |
 | `ip`, `mac` | `inet`, `macaddr` | yes | Its static address (§7). |
-| `status` | `text` | no | `waiting` (a new igloo waiting for capacity, D-236), `queued`, `creating`, `starting`, `configuring`, `cloning`, `running`, `stopping`, `stopped`, `saving`, `saved`, `restoring`, `archived`, `quarantined`, `error` or `deleting`. |
+| `status` | `text` | no | `waiting` (a new igloo waiting for capacity, D-236), `queued`, `creating`, `starting`, `configuring`, `cloning`, `running`, `stopping`, `stopped`, `saving`, `saved`, `restoring`, `moving` (a drain moving it to another node, D-248), `archived`, `quarantined`, `error` or `deleting`. |
 | `status_at` | `timestamptz` | no | When `status` last changed; finds igloos stuck in a transitional state. |
 | `status_detail`, `error` | `text` | no | The step in progress; the readable reason for `error`. |
 | `settings_hash` | `text` | no | Hash of the agent configuration last applied (§12.4); the reconcile loop compares it (§12.5). |
@@ -888,6 +888,8 @@ Each Proxmox node's size as the capacity sampler last read it (migration `00114`
 | `shared_storage_ids` | `text[]` | no | Of those, the ones Proxmox marks shared: an igloo on one moves without copying its disk. |
 | `template_vmids` | `integer[]` | no | The templates on the node: where a new igloo is cloned before any move. |
 | `last_seen` | `timestamptz` | yes | The last sample that found the node online. |
+| `drain_at` | `timestamptz` | yes | While draining (migration `00118`, §15.3, D-248): when running igloos start moving, 10 minutes after their owners were told, or at once when urgent. |
+| `drain_note` | `text` | no | While draining: why the drain could not move its next igloo, such as no node with room; at most 500 characters. |
 
 ### `capacity_samples`
 

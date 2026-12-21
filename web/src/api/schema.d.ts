@@ -2614,6 +2614,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/cluster/nodes/{node}/drain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Drain a node for maintenance.
+         * @description Starts moving every igloo off the node (spec §15.3). Stopped and
+         *     saved igloos move at once; owners of running igloos are told now and
+         *     their igloos stop, move and start again 10 minutes later, or at once
+         *     when `urgent`. New igloos are not placed on it. Once nothing is left
+         *     to move the node is in `maintenance`. Draining a draining node again
+         *     can only bring the moves forward. Needs `cluster.manage`, a recent
+         *     sign-in and a reason. Recorded as `cluster.node.drain`.
+         */
+        post: operations["drainClusterNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/cluster/nodes/{node}/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Return a node to service.
+         * @description Makes a draining or maintenance node active again, so placement may
+         *     use it (spec §15.3). Igloos already moved stay where they are.
+         *     Needs `cluster.manage` and a recent sign-in. Recorded as
+         *     `cluster.node.return`.
+         */
+        post: operations["returnClusterNode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/cluster/nodes/{node}": {
         parameters: {
             query?: never;
@@ -6140,7 +6189,7 @@ export interface components {
             /** Format: date-time */
             at: string;
             /** @enum {string} */
-            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved";
+            kind: "created" | "action.start" | "action.stop" | "action.restart" | "action.finish" | "action.park" | "action.autosave" | "action.snapshot" | "action.save_point.delete" | "action.restore" | "action.reset" | "action.clone" | "action.delete" | "action.done" | "action.failed" | "provision.failed" | "agent.enrolled" | "settings.edited" | "reconcile.fixed" | "clone.done" | "clone.failed" | "recovery.error" | "action.runtime.upgrade" | "placement" | "moved" | "action.move_off";
             /** @description Who asked, for an action or a settings edit. */
             by?: string;
             /** @description The action that a done or failed event ends. */
@@ -6890,7 +6939,7 @@ export interface components {
              * @description `waiting` is a new igloo waiting for capacity (see `waiting`).
              * @enum {string}
              */
-            status: "waiting" | "queued" | "creating" | "starting" | "configuring" | "cloning" | "running" | "stopping" | "stopped" | "saving" | "saved" | "restoring" | "archived" | "quarantined" | "error" | "deleting";
+            status: "waiting" | "queued" | "creating" | "starting" | "configuring" | "cloning" | "running" | "stopping" | "stopped" | "saving" | "saved" | "restoring" | "moving" | "archived" | "quarantined" | "error" | "deleting";
             waiting?: components["schemas"]["IglooWait"];
             /** @description What the igloo is doing within its status; empty when nothing. */
             status_detail: string;
@@ -8078,6 +8127,15 @@ export interface components {
             cores_committed: number;
             /** Format: int64 */
             memory_committed_mb: number;
+            /** @description Running, stopped, saved and busy igloos a drain still has to move off. */
+            to_move: number;
+            /**
+             * Format: date-time
+             * @description While draining, when running igloos start moving.
+             */
+            drain_at?: string;
+            /** @description While draining, why the next igloo could not move. */
+            drain_note: string;
         };
         CapacityReport: {
             /**
@@ -12583,6 +12641,69 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    drainClusterNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Proxmox node's name. */
+                node: components["parameters"]["NodeName"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    reason: string;
+                    /** @description Move running igloos now, without the 10-minute notice. */
+                    urgent?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description The node as it now is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterNode"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    returnClusterNode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A Proxmox node's name. */
+                node: components["parameters"]["NodeName"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The node as it now is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClusterNode"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     changeClusterNode: {

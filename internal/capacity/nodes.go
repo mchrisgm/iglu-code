@@ -30,3 +30,24 @@ func (s *Service) SetLabels(ctx context.Context, node string, labels []string, g
 	}
 	return err
 }
+
+// Drain starts draining a node, its running igloos moving from at (spec
+// §15.3), and returns when they will. A node not active or draining is
+// ErrNoNode.
+func (s *Service) Drain(ctx context.Context, node, reason string, at time.Time) (time.Time, error) {
+	r, err := store.New(s.pool).DrainNode(ctx, store.DrainNodeParams{Node: node, Reason: reason, DrainAt: pgtype.Timestamptz{Time: at, Valid: true}})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, ErrNoNode
+	}
+	return r.DrainAt.Time, err
+}
+
+// Return puts a draining or maintenance node back in service. Any other is
+// ErrNoNode.
+func (s *Service) Return(ctx context.Context, node string) error {
+	_, err := store.New(s.pool).ReturnNode(ctx, node)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNoNode
+	}
+	return err
+}

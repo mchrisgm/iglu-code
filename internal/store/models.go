@@ -159,6 +159,8 @@ type CapacityNode struct {
 	SharedStorageIds []string
 	TemplateVmids    []int32
 	LastSeen         pgtype.Timestamptz
+	DrainAt          pgtype.Timestamptz
+	DrainNote        string
 }
 
 type CapacitySample struct {

@@ -195,6 +195,8 @@ var ungoverned = map[string]string{
 	"CancelQueuedIgloo":           "takes one request out of the capacity queue, as its owner may",
 	"PromoteQueuedIgloo":          "reorders the capacity queue; nothing is configured",
 	"ChangeClusterNode":           "labels steer where igloos are placed; they give nobody access",
+	"DrainClusterNode":            "maintenance has to start when the host needs it; it moves igloos and gives nobody access",
+	"ReturnClusterNode":           "returning a node only lets placement use it again",
 	"CheckRuntimeUpdates":         "reads upstream release indexes; it changes nothing",
 	"ImportRuntime":               "adds an unpublished version no igloo can get until publishing, which is governed",
 	"PauseRuntimeRollout":         "an emergency brake on a rollout already approved with its publish; waiting for a second admin would let it spread",

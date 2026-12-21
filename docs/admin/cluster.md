@@ -22,6 +22,44 @@ approval: labels say where igloos may run, and give nobody access.
 `shortcut:` the GPU count is entered by hand until GPU pass-through reads the cluster's
 PCI mappings (`/cluster/mapping/pci`).
 
+## Draining a node
+
+Before patching or repairing a host, an admin with `cluster.manage` presses **Drain** on
+its row and gives a reason (spec §15.3). It needs a sign-in from the last few minutes, and
+is recorded as `cluster.node.drain`.
+
+- The node takes no new igloos from that moment: placement skips anything not `active`.
+- Stopped and saved igloos move to other nodes straight away, one at a time
+  (`pct migrate`; on shared storage only the configuration moves, on local storage
+  Proxmox copies the disk).
+- Owners of running igloos are told at once (`igloo.host_maintenance`, which cannot be
+  muted). 10 minutes later each running igloo stops, moves and starts again on another
+  node, so its agent comes back with fresh secrets as at any start. **Move running
+  igloos now** skips the 10 minutes, for a host that is failing.
+- Each igloo shows as **Moving** while it goes, and its timeline says where it went.
+- The row shows how many igloos are left, when running ones start moving, and, if the
+  next one cannot go anywhere (no other node has room or the labels it needs), why.
+  The page refreshes every 5 seconds while a node drains.
+- Once nothing is left to move the node is in **Maintenance**. Igloos in error or
+  quarantine stay where they are: their containers are not running.
+
+**Return to service** (also step-up, recorded as `cluster.node.return`) makes a draining
+or maintenance node active again. Igloos already moved stay where they are.
+
+`shortcut:` igloo VMs, and with them `qm migrate --online`, do not exist yet; drives
+attached to igloos (row 6) add the "target can mount the drives" check when they land.
+
+### Kernel-patching runbook
+
+1. In Admin → Cluster, **Drain** the node with a reason such as "Kernel 6.8.12-4".
+2. Wait until it shows **Maintenance**. Fix anything its row says is holding it up, such
+   as giving another node room.
+3. On the node, as root: `scripts/patch-node.sh`. It refuses while any container or VM
+   there is running, then runs `apt-get update` and `apt-get dist-upgrade` and reboots.
+4. When the node is back and shows online, press **Return to service**.
+5. Repeat node by node. With fewer free nodes than igloos need, drains wait with the
+   reason shown rather than overfilling the rest.
+
 ## Placement
 
 Every new igloo, start and resume picks a node (spec §15.3), in the same step that
