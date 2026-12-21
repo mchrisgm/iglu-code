@@ -36,6 +36,9 @@ is recorded as `cluster.node.drain`.
   muted). 10 minutes later each running igloo stops, moves and starts again on another
   node, so its agent comes back with fresh secrets as at any start. **Move running
   igloos now** skips the 10 minutes, for a host that is failing.
+- Before an igloo with a network drive moves, the new node's `iglu-hostd` mounts the
+  drive. If it cannot, another node is tried. If none can, the igloo stays where it is,
+  the row shows why, and the drain tries again.
 - Each igloo shows as **Moving** while it goes, and its timeline says where it went.
 - The row shows how many igloos are left, when running ones start moving, and, if the
   next one cannot go anywhere (no other node has room or the labels it needs), why.

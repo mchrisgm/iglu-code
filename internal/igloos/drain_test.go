@@ -2,7 +2,15 @@ package igloos
 
 import (
 	"context"
+	"errors"
+	"net/netip"
+	"strings"
 	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 )
 
 func TestADrainMovesRunningIgloosAfterTheNoticeThenRestsTheNode(t *testing.T) {
@@ -56,5 +64,57 @@ func TestADrainMovesRunningIgloosAfterTheNoticeThenRestsTheNode(t *testing.T) {
 	}
 	if ig, _ := f.Get(ctx, id.String()); ig.Status != "running" || ig.Node != "pve2" {
 		t.Errorf("with no node to go to: %s on %q", ig.Status, ig.Node)
+	}
+}
+
+// cannotMount is a node whose iglu-hostd cannot reach any share.
+type cannotMount struct{ hostapi.Host }
+
+func (cannotMount) Mount(context.Context, hostapi.MountRequest) (string, error) {
+	return "", &hostapi.Error{Status: 502, Message: "mount error(113): no route to host"}
+}
+
+func TestAMoveWaitsUntilTheNewNodeCanMountTheDrives(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20100, 20199)
+	id := f.built(t, &dialled{})
+	f.fake.ShareStorage()
+	f.fake.AddNode("pve2", 32, 128)
+	f.Settings = settingsMap{"cluster.pve_storage": "local-zfs"}
+	f.exec(t, `INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen, storage_ids, shared_storage_ids)
+		VALUES ('pve-mock', true, 4, 16384, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}'),
+		       ('pve2', true, 32, 131072, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}')`)
+	broker := &datasources.Broker{Vault: secrets.Fake{},
+		Checker: &datasources.Checker{Catalog: datasources.NewCatalog(f.pool, func() []netip.Prefix { return nil }), Access: datasources.NewAccess(f.pool), Fields: driveRules{}, Decode: func(string, any) error { return nil }}}
+	share, err := broker.Checker.Catalog.Create(ctx, "research", datasources.Draft{Name: "Research", Type: "nfs", Environment: "uat", Classification: "internal",
+		Owners: []string{f.owner}, Config: datasources.Config{Server: "10.20.1.5", Export: "/research"}, AuthModes: []string{"service"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, `INSERT INTO data_attachments (igloo_id, source_id, mode, auth_mode) VALUES ($1, $2, 'read', 'service')`, id, share.ID)
+	node := hostapi.NewFake()
+	bad := true
+	f.Drives = &datasources.Drives{Broker: broker, Hosts: func(n string) (hostapi.Host, error) {
+		h, err := node.Hosts()(n)
+		if n == "pve2" && bad {
+			return cannotMount{h}, err
+		}
+		return h, err
+	}}
+
+	var refused *Refusal
+	if _, err := f.MoveOff(ctx, id.String(), audit.Event{}); !errors.As(err, &refused) || !strings.Contains(refused.Message, "cannot mount Research") {
+		t.Fatalf("a move to a node that cannot mount = %v", err)
+	}
+	if ig, _ := f.Get(ctx, id.String()); ig.Status != "running" || ig.Node != "pve-mock" || len(f.fake.Migrated) != 0 {
+		t.Fatalf("after a refused move: %s on %q, moves %v", ig.Status, ig.Node, f.fake.Migrated)
+	}
+	bad = false
+	if _, err := f.MoveOff(ctx, id.String(), audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if ig, _ := f.Get(ctx, id.String()); ig.Node != "pve2" {
+		t.Errorf("after the share answered: %s on %q (%s)", ig.Status, ig.Node, ig.Error)
 	}
 }

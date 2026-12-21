@@ -31,7 +31,7 @@ func (s *Service) MoveOff(ctx context.Context, id string, by audit.Event) (Igloo
 	return s.act(ctx, id, by, &action{
 		name: "move_off", from: drainable, to: "moving", detail: "Moving to another node",
 		check: func(ctx context.Context, ig Igloo) (err error) {
-			to, err = s.placeAway(ctx, ig)
+			to, err = s.placeWithDrives(ctx, ig)
 			return err
 		},
 		work: func(ctx context.Context, ig Igloo, was string) error {
@@ -51,11 +51,36 @@ func (s *Service) MoveOff(ctx context.Context, id string, by audit.Event) (Igloo
 	})
 }
 
+// placeWithDrives picks a node as placeAway does, and has it mount the
+// igloo's drives before anything moves; one that cannot is passed over.
+func (s *Service) placeWithDrives(ctx context.Context, ig Igloo) (placement, error) {
+	var tried []string
+	var why error
+	for {
+		to, err := s.placeAway(ctx, ig, tried...)
+		if err != nil {
+			if why != nil {
+				err = &Refusal{"no_node", why.Error() + ". " + err.Error()}
+			}
+			return placement{}, err
+		}
+		if why = s.reachDrives(ctx, ig, to.node); why == nil {
+			return to, nil
+		}
+		// With no node seen yet there is nothing else to try.
+		if to.node == "" {
+			return placement{}, why
+		}
+		slog.WarnContext(ctx, "a node cannot take an igloo's drives", "event", "cluster.drive_unreachable", "node", to.node, "igloo_id", ig.ID.String(), "error", why.Error())
+		tried = append(tried, to.node)
+	}
+}
+
 // placeAway picks the node an igloo moves to, never its own (spec §15.3).
 // shortcut: the choice is not held until the move ends, so a start placed in
 // between can take the same room; admission's ratios still bound each node.
 // Holding it needs a reservation row per move.
-func (s *Service) placeAway(ctx context.Context, ig Igloo) (p placement, err error) {
+func (s *Service) placeAway(ctx context.Context, ig Igloo, not ...string) (p placement, err error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
 		nodes, err := q.LockCapacityNodes(ctx)
@@ -70,7 +95,7 @@ func (s *Service) placeAway(ctx context.Context, ig Igloo) (p placement, err err
 		if n.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
 			return err
 		}
-		others := slices.DeleteFunc(s.loadsOf(nodes, committed), func(l nodeLoad) bool { return l.Node == ig.Node })
+		others := slices.DeleteFunc(s.loadsOf(nodes, committed), func(l nodeLoad) bool { return l.Node == ig.Node || slices.Contains(not, l.Node) })
 		storage, cpu, mem := s.placing()
 		var why string
 		if p, why = place(others, n, storage, cpu, mem, s.Now()); why != "" {
