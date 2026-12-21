@@ -43,6 +43,9 @@ The stop works on ten igloos at a time. The page shows done, failed and remainin
 goes, and lists any igloo that failed with the error. An igloo busy with another action
 is waited for. If Iglu restarts during a stop, it carries on afterwards.
 
+An igloo still being built when a freeze or stop begins is not started: it ends in error
+with the freeze's message.
+
 After a stop:
 
 - **A freeze stays on** over the same scope (for people or a tag, over the people it

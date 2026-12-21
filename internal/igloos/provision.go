@@ -223,6 +223,11 @@ func (b *build) run(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// An emergency stop does not list an igloo being built, so the build asks
+	// about its freeze, here and before the start (spec §15.1).
+	if err := svc.frozen(ctx, plan.OwnerID, plan.TemplateID); err != nil {
+		return err
+	}
 	size, err := readSizes(plan.SettingsJson)
 	if err != nil {
 		return err
@@ -367,6 +372,10 @@ func (b *build) run(ctx context.Context) error {
 	}
 
 	if err := b.move(ctx, "starting"); err != nil {
+		return err
+	}
+	// Asked after the move: a stop that lists igloos from now on lists this one.
+	if err := svc.frozen(ctx, plan.OwnerID, plan.TemplateID); err != nil {
 		return err
 	}
 	err = b.do(ctx, "start", "Starting", func() error {
