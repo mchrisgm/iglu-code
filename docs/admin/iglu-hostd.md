@@ -80,6 +80,7 @@ connections are not ended when access goes. Mock mode uses an in-memory helper.
 | `bind_drives` | Sets a container's drive mount points: `mpN: <drive path>,mp=/mnt/drives/<name>,ro=<1\|0>,backup=0,replicate=0` through `pct set`, one per drive Iglu names, at the first free `mpN`. Only mounted drives can be bound, and only mount points under `/mnt/drives/` are added or removed; every other mount point stays. Proxmox applies them at the container's next start. |
 | `suspend_mount` | Closes one drive folder of a running container outside its hours window: through `pct exec`, as the container's own unprivileged root, it mounts an empty read-only tmpfs (`iglu-suspended`, mode 000) over `/mnt/drives/<name>`. A folder already closed is left as it is. |
 | `resume_mount` | Opens it again by unmounting that tmpfs, and only that: if the folder's top mount is not `iglu-suspended`, nothing is unmounted. |
+| `flow_counts` | Reads the igloo gateway's counted sets (`nft -j list set inet iglu_gateway data_up`, `data_down`, `data_new`) and returns, per igloo address, service address and port, the bytes each way and the connections so far. A node without the `iglu_gateway` table answers `gateway: false` and no counts. |
 | `conntrack_flush` | Ends the established flows from one igloo address to one target address, optionally only one TCP or UDP port, after Iglu removes the firewall rule that allowed them (§8.6). Nothing to end is fine. |
 
 SMB mounts use `vers=` (3.1.1 unless the source allows an older SMB 3), `seal` when

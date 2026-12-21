@@ -210,6 +210,23 @@ connection files, which never hold a password or token:
 The README marks PROD, confidential and restricted sources and shows how to
 connect. Shared drives are listed there and mounted at the next restart.
 
+## Activity
+
+Iglu records, per igloo, data source and hour, the connections and the bytes each
+way (§8.7). Proxied sources (HTTPS APIs, S3, Blob, Snowflake, Databricks) are
+counted by the egress proxy; sources reached directly (databases) are counted by
+the igloo gateway's counters, which Iglu reads through iglu-hostd every minute
+([network](network.md)). Drives are not counted per igloo: the node mounts them,
+so the traffic is the node's and may serve several igloos at once. Hourly rows are kept 25 months,
+for metering and the data access report.
+
+By default the gateway gives every igloo one address towards your services
+(`IGLU_EGRESS_SNAT_IP`), so a database sees one client. To let DBAs match their
+own audit logs (SQL Server Audit, pgaudit) to Iglu's broker log by address and
+time, route the igloo subnet in your network instead of translating it, and every
+igloo shows its own address. Either way, turn on the database's own auditing for
+confidential and restricted sources: Iglu sees bytes, not queries.
+
 ## Network drives
 
 Igloos cannot mount SMB or NFS drives themselves, so the Proxmox node does it

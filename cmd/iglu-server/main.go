@@ -734,7 +734,14 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		proxy := &egress.Proxy{Igloo: egress.Lookup(store.New(pool), config, ents, dataCheck.Proxied), Denied: egress.AuditDenied(auditLog), Usage: usage,
 			Decided:  egress.DecisionLog(api.NewLogger(egressLogs), egressLogRate),
 			MaxConns: cfg.egressMaxConns, BytesPerSecond: cfg.egressBytesPerSecond}
-		flushUsage := usage.Flush(egress.WriteUsage(store.New(pool)))
+		dataActivity := datasources.NewActivity(pool, dataCheck)
+		writeUsage := egress.WriteUsage(store.New(pool))
+		flushUsage := usage.Flush(func(ctx context.Context, rows []egress.UsageRow) error {
+			if err := writeUsage(ctx, rows); err != nil {
+				return err
+			}
+			return dataActivity.FromProxy(ctx, rows) // what went to proxied data sources (§8.7)
+		})
 		go func() {
 			monitor.Every(ctx, "egress-usage", time.Minute, nil, flushUsage)
 			// shortcut: the last minute's counts on the way out, best effort: nothing waits for it, so the pool may close first and lose them.
@@ -766,6 +773,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			reconciler.Data.Resolve = mockResolve
 		}
 		reconciler.Hosts = cfg.hosts
+		reconciler.Activity = dataActivity
 		if cfg.hosts != nil {
 			reconciler.Flush = func(ctx context.Context, node string, f hostapi.Flows) error {
 				h, err := cfg.hosts.For(node)

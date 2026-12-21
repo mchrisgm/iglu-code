@@ -27,6 +27,7 @@ type Host interface {
 	Bind(ctx context.Context, b Binds) (bool, error)
 	Suspend(ctx context.Context, h Hold) error
 	Resume(ctx context.Context, h Hold) error
+	FlowCounts(ctx context.Context) (FlowCounts, error)
 }
 
 // ErrNoHelper says a node has no iglu-hostd configured.
@@ -113,6 +114,7 @@ type Fake struct {
 	flushed []Flows
 	binds   map[int][]Bind
 	held    map[int]map[string]bool
+	flows   FlowCounts
 	// OnBind, if set, hears each container's binds as they change, as
 	// Proxmox would record them.
 	OnBind func(vmid int, binds []Bind)
@@ -236,6 +238,20 @@ func (f *Fake) hold(h Hold, closed bool) error {
 	}
 	f.held[h.VMID][h.Name] = closed
 	return nil
+}
+
+// FlowCounts implements Host: what SetFlows last set.
+func (f *Fake) FlowCounts(context.Context) (FlowCounts, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return FlowCounts{Gateway: f.flows.Gateway, Flows: slices.Clone(f.flows.Flows)}, nil
+}
+
+// SetFlows sets the gateway counters FlowCounts reports.
+func (f *Fake) SetFlows(c FlowCounts) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.flows = c
 }
 
 // Suspended lists a container's closed drive mount points.

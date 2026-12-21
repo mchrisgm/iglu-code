@@ -77,6 +77,15 @@ type Reconciler struct {
 	// or not been bound by a running igloo.
 	drives                  *nodeDrives
 	staleSince, unusedSince map[string]time.Time
+	// Activity records data traffic (§8.7); nil leaves it uncounted.
+	Activity *datasources.Activity
+	// flows is the gateway counters last read; flowsPrimed says counting
+	// has begun. dataTargets is, by igloo, the attached source each direct
+	// address and port belongs to, as this pass delivered them.
+	// shortcut: in memory, so a restarted server starts counting afresh.
+	flows       map[flowKey]hostapi.FlowCount
+	flowsPrimed bool
+	dataTargets sync.Map
 	// dataSent is, by igloo, the hash of the data files its agent last took.
 	// shortcut: in memory, so a restarted server sends each igloo its files once more.
 	dataSent sync.Map
@@ -198,6 +207,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		close(work)
 		wg.Wait()
 		r.driveUpkeep(ctx, r.svc.Now())
+		r.countFlows(ctx, targets, r.svc.Now())
 		if r.Data != nil {
 			if err := r.syncServices(ctx); err != nil {
 				slog.ErrorContext(ctx, "the iglu_services IPSet could not be updated", "event", "reconcile.ipset_failed", "error", err.Error())
@@ -355,11 +365,16 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 			return nil, fmt.Errorf("data: %w", err)
 		}
 		files = []agentapi.DataSource{}
+		targets := map[netip.AddrPort]string{}
 		for _, x := range reach {
+			for _, a := range x.To {
+				targets[a] = x.Slug
+			}
 			want = append(want, network.Data(t.ID, x.Slug, x.To)...)
 			r.services.add(x.To)
 			files = append(files, x.File)
 		}
+		r.dataTargets.Store(t.ID.String(), targets)
 		for _, c := range changed {
 			if err := r.dataChanged(ctx, t, c); err != nil {
 				return nil, err

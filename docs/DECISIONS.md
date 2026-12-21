@@ -6228,6 +6228,27 @@ reporting and activity; 6j the admin pages.
   answers the same either way.
 - **6i1, the 15-minute warning** re-checks an attachment with the clock 15
   minutes ahead; the notice is sent once per igloo, source and day.
+- **6i2, two counters, one table.** Proxied sources already pass the egress
+  proxy, which counts per igloo and host; a flush now also adds the rows for
+  hosts that are an attached source's target to `data_usage`. Direct sources
+  never reach the proxy, so the gateway's nftables file counts them: three
+  dynamic sets with per-element counters (`data_up`, `data_down`, `data_new`,
+  keyed igloo . service . port, forgotten after three idle hours), checked
+  with nft 1.0.9. iglu-hostd's `flow_counts` reads them as JSON, and the
+  reconcile loop takes the growth since its last read and books it to the
+  source the igloo's rule for that address belongs to. The first read after a
+  restart of Iglu only sets the starting point, so nothing is counted twice;
+  a counter lower than last time was forgotten and restarted, and counts in
+  full.
+- **6i2, the proxy counts by host,** so a host two attached sources share on
+  different ports is booked to the first. Hourly rows are kept 25 months, as
+  §14 keeps hourly metering.
+- **6i2, drives are not counted per igloo.** The node mounts them and one
+  shared mount serves every igloo with that drive, so no counter can tell
+  igloos apart; the report shows no bytes for drives.
+- **6i2, a router VM gateway is not read** (shortcut): flow counts come from
+  the iglu-hostd of nodes running igloos. The bulk data extraction rule of
+  §17 has no home yet; STATUS row 6i2 says it reads `data_usage`.
 
 ## D-408: Patch now (§12.7)
 

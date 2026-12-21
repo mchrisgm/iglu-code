@@ -282,11 +282,23 @@ func (a *Access) setStatus(ctx context.Context, iglooID, sourceID, status, reaso
 // by the status the reconcile loop last recorded, so an attachment that
 // ended stops working within a pass.
 func (c *Checker) Proxied(ctx context.Context, iglooID string) ([]string, error) {
+	targets, err := c.proxied(ctx, iglooID)
+	out := make([]string, 0, len(targets))
+	for _, t := range targets {
+		out = append(out, t.entry)
+	}
+	return out, err
+}
+
+// proxiedTarget is one allowlist entry of an attached source.
+type proxiedTarget struct{ entry, host, slug string }
+
+func (c *Checker) proxied(ctx context.Context, iglooID string) ([]proxiedTarget, error) {
 	attached, err := c.Access.Attachments(ctx, iglooID)
 	if err != nil {
 		return nil, err
 	}
-	var out []string
+	var out []proxiedTarget
 	for _, at := range attached {
 		if at.Status != "attached" {
 			continue
@@ -302,9 +314,9 @@ func (c *Checker) Proxied(ctx context.Context, iglooID string) ([]string, error)
 			switch {
 			case !src.Enabled || !t.Proxied:
 			case t.Port == 443:
-				out = append(out, t.Host)
+				out = append(out, proxiedTarget{t.Host, t.Host, src.Slug})
 			default:
-				out = append(out, net.JoinHostPort(t.Host, strconv.Itoa(t.Port)))
+				out = append(out, proxiedTarget{net.JoinHostPort(t.Host, strconv.Itoa(t.Port)), t.Host, src.Slug})
 			}
 		}
 	}

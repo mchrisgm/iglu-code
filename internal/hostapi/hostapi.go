@@ -135,6 +135,25 @@ func (h Hold) Check() error {
 	return nil
 }
 
+// FlowCount is what the igloo gateway counted from one igloo to one data
+// service port (spec §8.7). The counts only grow, until the gateway forgets
+// a flow idle for three hours and starts it again from zero.
+type FlowCount struct {
+	Igloo       string `json:"igloo_ip"`
+	Target      string `json:"target_ip"`
+	Port        int    `json:"port"`
+	Connections int64  `json:"connections"`
+	BytesUp     int64  `json:"bytes_up"`
+	BytesDown   int64  `json:"bytes_down"`
+}
+
+// FlowCounts is the answer to flow_counts. Gateway is false on a node that
+// does not route igloos (no iglu_gateway counters), which counts nothing.
+type FlowCounts struct {
+	Gateway bool        `json:"gateway"`
+	Flows   []FlowCount `json:"flows"`
+}
+
 // MountRequest is mount_source.
 type MountRequest struct {
 	Drive
@@ -295,6 +314,13 @@ func (c *Client) Suspend(ctx context.Context, h Hold) error {
 // Resume opens a closed drive mount point again; one that is open is fine.
 func (c *Client) Resume(ctx context.Context, h Hold) error {
 	return c.call(ctx, "resume_mount", h, nil)
+}
+
+// FlowCounts reads the gateway's data traffic counters.
+func (c *Client) FlowCounts(ctx context.Context) (FlowCounts, error) {
+	var out FlowCounts
+	err := c.call(ctx, "flow_counts", struct{}{}, &out)
+	return out, err
 }
 
 // FlushFlows ends established flows from an igloo to a target; none to end

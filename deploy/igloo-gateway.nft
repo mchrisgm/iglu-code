@@ -20,9 +20,25 @@ table inet iglu_gateway {
 		elements = { 10.20.0.15 }
 	}
 
+	# Traffic to data services per igloo, service and port (§8.7): bytes
+	# up, bytes down and new connections. iglu-hostd's flow_counts reads
+	# them; a flow idle for three hours is forgotten and starts again at 0.
+	set data_up {
+		type ipv4_addr . ipv4_addr . inet_service; flags dynamic, timeout; timeout 3h; counter
+	}
+	set data_down {
+		type ipv4_addr . ipv4_addr . inet_service; flags dynamic, timeout; timeout 3h; counter
+	}
+	set data_new {
+		type ipv4_addr . ipv4_addr . inet_service; flags dynamic, timeout; timeout 3h; counter
+	}
+
 	chain forward {
 		# A gateway that routes nothing else can use "policy drop" here.
 		type filter hook forward priority filter; policy accept;
+		iifname "vmbr1" ip saddr 10.77.0.0/22 ip daddr @iglu_services meta l4proto { tcp, udp } update @data_up { ip saddr . ip daddr . th dport }
+		iifname "vmbr1" ip saddr 10.77.0.0/22 ip daddr @iglu_services meta l4proto { tcp, udp } ct state new update @data_new { ip saddr . ip daddr . th dport }
+		oifname "vmbr1" ip daddr 10.77.0.0/22 ip saddr @iglu_services meta l4proto { tcp, udp } update @data_down { ip daddr . ip saddr . th sport }
 		ct state established,related accept
 		iifname "vmbr1" ip saddr 10.77.0.0/22 ip daddr @iglu_infra accept
 		iifname "vmbr1" ip saddr 10.77.0.0/22 ip daddr @iglu_services accept

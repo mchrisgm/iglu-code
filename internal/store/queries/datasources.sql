@@ -149,3 +149,20 @@ INSERT INTO data_credential_issues (igloo_id, source_id, user_id, auth_mode, pur
 SELECT coalesce((SELECT i.login FROM identities i WHERE i.user_id = u.id AND i.provider = 'microsoft' ORDER BY i.linked_at LIMIT 1),
                 nullif(u.email, ''), u.id::text)::text AS upn
 FROM users u WHERE u.id = $1;
+
+-- name: AddDataUsage :exec
+-- Adds counts to each (igloo, source, hour); the source is named by slug, and
+-- one no longer in the catalogue is skipped. Keys are unique in one call.
+INSERT INTO data_usage (igloo_id, user_id, source_id, hour, connections, bytes_up, bytes_down)
+SELECT u.igloo_id, u.user_id, s.id, u.hour, u.connections, u.bytes_up, u.bytes_down
+FROM (SELECT unnest(@igloo_ids::uuid[]) AS igloo_id, unnest(@user_ids::uuid[]) AS user_id, unnest(@slugs::text[]) AS slug,
+    unnest(@hours::timestamptz[]) AS hour, unnest(@connections::bigint[]) AS connections,
+    unnest(@bytes_up::bigint[]) AS bytes_up, unnest(@bytes_down::bigint[]) AS bytes_down) u
+JOIN data_sources s ON s.slug = u.slug
+ON CONFLICT (igloo_id, source_id, hour) DO UPDATE SET
+    connections = data_usage.connections + excluded.connections,
+    bytes_up = data_usage.bytes_up + excluded.bytes_up,
+    bytes_down = data_usage.bytes_down + excluded.bytes_down;
+
+-- name: PurgeDataUsage :execrows
+DELETE FROM data_usage WHERE hour < @before;

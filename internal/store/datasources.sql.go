@@ -35,6 +35,44 @@ func (q *Queries) ActiveUsersAmong(ctx context.Context, ids []pgtype.UUID) ([]pg
 	return items, nil
 }
 
+const addDataUsage = `-- name: AddDataUsage :exec
+INSERT INTO data_usage (igloo_id, user_id, source_id, hour, connections, bytes_up, bytes_down)
+SELECT u.igloo_id, u.user_id, s.id, u.hour, u.connections, u.bytes_up, u.bytes_down
+FROM (SELECT unnest($1::uuid[]) AS igloo_id, unnest($2::uuid[]) AS user_id, unnest($3::text[]) AS slug,
+    unnest($4::timestamptz[]) AS hour, unnest($5::bigint[]) AS connections,
+    unnest($6::bigint[]) AS bytes_up, unnest($7::bigint[]) AS bytes_down) u
+JOIN data_sources s ON s.slug = u.slug
+ON CONFLICT (igloo_id, source_id, hour) DO UPDATE SET
+    connections = data_usage.connections + excluded.connections,
+    bytes_up = data_usage.bytes_up + excluded.bytes_up,
+    bytes_down = data_usage.bytes_down + excluded.bytes_down
+`
+
+type AddDataUsageParams struct {
+	IglooIds    []pgtype.UUID
+	UserIds     []pgtype.UUID
+	Slugs       []string
+	Hours       []pgtype.Timestamptz
+	Connections []int64
+	BytesUp     []int64
+	BytesDown   []int64
+}
+
+// Adds counts to each (igloo, source, hour); the source is named by slug, and
+// one no longer in the catalogue is skipped. Keys are unique in one call.
+func (q *Queries) AddDataUsage(ctx context.Context, arg AddDataUsageParams) error {
+	_, err := q.db.Exec(ctx, addDataUsage,
+		arg.IglooIds,
+		arg.UserIds,
+		arg.Slugs,
+		arg.Hours,
+		arg.Connections,
+		arg.BytesUp,
+		arg.BytesDown,
+	)
+	return err
+}
+
 const attachedElsewhere = `-- name: AttachedElsewhere :one
 SELECT count(*)::int FROM data_attachments a JOIN igloos i ON i.id = a.igloo_id
 WHERE a.source_id = $1 AND i.owner_id = $2 AND a.igloo_id <> $3
@@ -901,6 +939,18 @@ func (q *Queries) PeopleNamed(ctx context.Context, ids []pgtype.UUID) ([]PeopleN
 		return nil, err
 	}
 	return items, nil
+}
+
+const purgeDataUsage = `-- name: PurgeDataUsage :execrows
+DELETE FROM data_usage WHERE hour < $1
+`
+
+func (q *Queries) PurgeDataUsage(ctx context.Context, before pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeDataUsage, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const putDataCredential = `-- name: PutDataCredential :one

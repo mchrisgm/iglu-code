@@ -255,6 +255,16 @@ type DataSource struct {
 	UpdatedAt             pgtype.Timestamptz
 }
 
+type DataUsage struct {
+	IglooID     pgtype.UUID
+	UserID      pgtype.UUID
+	SourceID    pgtype.UUID
+	Hour        pgtype.Timestamptz
+	Connections int64
+	BytesUp     int64
+	BytesDown   int64
+}
+
 type EgressSet struct {
 	ID          string
 	Name        string
