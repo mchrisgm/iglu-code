@@ -214,7 +214,7 @@ var policyFields = []Definition{
 		Type: TypeEnum, Allowed: []string{"off", "while_shared", "always_on"}, Default: "off", Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeMostPermissive, Control: ControlHard, Scopes: igloo}),
 	policy(Definition{Key: "hosting.wake_on_request", Label: "Wake on request", Help: "Whether a visit to a sleeping live site starts its igloo, if capacity and budget allow.",
 		Type: TypeBool, Default: false, Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeOr, Control: ControlHard, Scopes: igloo}),
-	policy(Definition{Key: "hosting.naming_rule", Label: "Site naming rules", Help: "The naming rules site names follow, by rule ID. The first is the default.",
+	policy(Definition{Key: "hosting.naming_rule", Label: "Site naming rules", Help: "The naming rules site names follow, by rule ID. A name must follow one of them. None means any free name.",
 		Type: TypeList, Elem: TypeString, Default: []string{}, Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeUnion, Control: ControlHard}),
 	policy(Definition{Key: "hosting.local_forward", Label: "Local forwarding", Help: "Whether the iglu command-line tool may forward an igloo's ports to the person's computer. It needs file download on, since it would bypass it.",
 		Type: TypeBool, Default: false, Category: "hosting_web_names", Subcategory: "Sites", Merge: MergeOr, Control: ControlHard}),

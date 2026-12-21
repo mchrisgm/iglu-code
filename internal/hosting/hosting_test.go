@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
 )
@@ -376,5 +378,69 @@ func TestTheAccessSummaryCountsARequestOnce(t *testing.T) {
 	}
 	if rows := <-second; len(rows) != 0 {
 		t.Errorf("the second server summed the same requests again: %+v", rows)
+	}
+}
+
+// Spec §24.4: site names follow the owner's site naming rules.
+func TestASiteNameFollowsTheOwnersNamingRule(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	quant := f.row(t, `INSERT INTO groups (name) VALUES ('Quant Research') RETURNING id::text`)
+	f.row(t, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) RETURNING group_id::text`, quant, f.owner)
+	rules := naming.NewRules(f.pool)
+	for id, r := range map[string]naming.Rule{
+		"team":    {AppliesTo: "site", Template: "{group}-{name}"},
+		"desk":    {AppliesTo: "site", Template: "desk-{name}", UserEditable: naming.Editable, ReservedWords: []string{"payroll"}},
+		"igloos":  {AppliesTo: "igloo", Template: "ig-{name}"},
+		"by-user": {AppliesTo: "site", Template: "{name}-{user}"},
+	} {
+		if _, err := rules.Create(ctx, id, naming.Draft{Name: id, Rule: r}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		rules string
+		name  string
+		ok    bool
+	}{
+		{`[]`, "payroll", true},
+		{`["igloos", "gone"]`, "payroll", true},
+		{`["team"]`, "payroll", false},
+		{`["team"]`, "ops-payroll", false},
+		{`["team"]`, "quant-research-payroll", true},
+		{`["by-user"]`, "payroll", false},
+		{`["by-user"]`, "payroll-alice", true},
+		{`["desk"]`, "payroll", false},
+		{`["desk"]`, "desk-payroll", false}, // a reserved word
+		{`["desk"]`, "desk-prices", true},
+		{`["team", "desk"]`, "desk-prices", true}, // any of them
+		{`["team", "desk"]`, "prices", false},
+	} {
+		f.ents[f.owner] = maps.Clone(f.ents[f.other])
+		f.ents[f.owner]["hosting.naming_rule"] = json.RawMessage(c.rules)
+		n, err := f.svc.CheckName(ctx, f.owner, "", c.name)
+		if err != nil || n.Available != c.ok {
+			t.Errorf("%s under %s: available %v %q %v, want %v", c.name, c.rules, n.Available, n.Problem, err, c.ok)
+		}
+	}
+	f.ents[f.owner]["hosting.naming_rule"] = json.RawMessage(`["team"]`)
+	if _, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "payroll", Type: "live_port", Port: 8501}); code(err) != "name" {
+		t.Errorf("creating a name against the rule: %v", err)
+	}
+	// A site named before the rule keeps its name, but cannot take another against it.
+	f.ents[f.owner]["hosting.naming_rule"] = json.RawMessage(`[]`)
+	old, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "payroll", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.ents[f.owner]["hosting.naming_rule"] = json.RawMessage(`["team"]`)
+	if _, err := f.svc.Update(ctx, alice, old.ID.String(), Draft{Name: "payroll", Port: 8502}); err != nil {
+		t.Errorf("changing a site's port: %v", err)
+	}
+	if n, _ := f.svc.CheckName(ctx, f.owner, old.ID.String(), "payroll"); !n.Available {
+		t.Errorf("its own name: %s", n.Problem)
+	}
+	if _, err := f.svc.Update(ctx, alice, old.ID.String(), Draft{Name: "salaries", Port: 8502}); code(err) != "name" {
+		t.Errorf("renaming against the rule: %v", err)
 	}
 }

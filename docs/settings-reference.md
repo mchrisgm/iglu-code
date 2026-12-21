@@ -2636,7 +2636,7 @@ Wake on request. Whether a visit to a sleeping live site starts its igloo, if ca
 
 ### `hosting.naming_rule`
 
-Site naming rules. The naming rules site names follow, by rule ID. The first is the default.
+Site naming rules. The naming rules site names follow, by rule ID. A name must follow one of them. None means any free name.
 
 | | |
 |---|---|

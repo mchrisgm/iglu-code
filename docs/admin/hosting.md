@@ -43,6 +43,16 @@ plain-HTTP listener: start Iglu with `IGLU_SHORT_NAME_ADDR=:80` (bound to the in
 interface). That listener only ever answers with a redirect to
 `https://myriskapp.<web zone>/`, so the sign-in cookie and TLS stay on the full name.
 
+## Site names
+
+A name is 3 to 40 lowercase letters, digits and hyphens. To govern names further, add
+[naming rules](projects.md#naming-rules) that apply to sites and name them in a policy's
+`hosting.naming_rule`. A name must then follow one of the person's rules; with none,
+any free name will do. A *locked* rule asks for its whole template (`{group}-{name}`
+means the slug of one of the person's groups, a hyphen, then anything); a rule that is
+*editable within the rule* asks only for the template's fixed start. Sites named before
+a rule keep their names.
+
 ## How a viewer gets in
 
 - The edge sends a viewer without a site cookie to `/sites/open` on Iglu. Iglu signs
@@ -53,7 +63,8 @@ interface). That listener only ever answers with a redirect to
 - The site's host burns the ticket and sets its own cookie, `__Host-iglu-site`
   (HttpOnly, Secure, SameSite=Lax), for that site only, for at most 8 hours. Iglu keeps
   only hashes of tickets and cookies.
-- The cookie is checked again every 5 minutes, and at once after any change to a site.
+- The cookie is checked again every 5 minutes, and at once after any change to a site
+  (within 15 seconds when the change was made through another Iglu server).
   It stops working when the viewer signs out of Iglu, their session ends, or the site
   stops being shared with them. Open WebSocket connections are checked each minute and
   closed then, and also when the site is paused or suspended or its igloo is
