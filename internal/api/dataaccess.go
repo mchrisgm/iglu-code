@@ -12,7 +12,9 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 )
@@ -171,7 +173,7 @@ func (s *Server) ListDataAccessRequests(ctx context.Context, _ ListDataAccessReq
 	if err != nil {
 		return nil, err
 	}
-	queue, err := s.dataAccess.ToDecide(ctx, session.UserID)
+	queue, err := s.dataToDecide(ctx, session)
 	if err != nil {
 		return nil, err
 	}
@@ -264,7 +266,10 @@ func (s *Server) CreateDataAccessRequest(ctx context.Context, request CreateData
 	if r.ManagerID != "" {
 		deciders = append(deciders, r.ManagerID)
 	}
-	s.tell(ctx, without(deciders, session.UserID), notify.Notice{Kind: notify.DataRequestPending, Link: "/requests",
+	if deciders, err = s.sameSide(ctx, session.UserID, without(deciders, session.UserID)); err != nil {
+		return nil, err
+	}
+	s.tell(ctx, deciders, notify.Notice{Kind: notify.DataRequestPending, Link: "/requests",
 		Title: session.DisplayName + " asked for " + src.Name,
 		Body:  fmt.Sprintf("%s access for %d days. %s", modeWords[r.Mode], r.Days, r.Justification)})
 	out, err := s.dataRequests(ctx, []datasources.Request{r})
@@ -272,6 +277,49 @@ func (s *Server) CreateDataAccessRequest(ctx context.Context, request CreateData
 		return nil, err
 	}
 	return CreateDataAccessRequest201JSONResponse(out[0]), nil
+}
+
+// dataToDecide is the open data requests the caller may decide: never one
+// from across an information barrier (spec §5.9).
+func (s *Server) dataToDecide(ctx context.Context, session identity.Session) ([]datasources.Request, error) {
+	queue, err := s.dataAccess.ToDecide(ctx, session.UserID)
+	if err != nil || len(queue) == 0 {
+		return queue, err
+	}
+	barred, err := s.barred(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(queue, func(r datasources.Request) bool { return barred[r.UserID] }), nil
+}
+
+// sameSide leaves out of approvers those a barrier keeps requester from,
+// unless the approver is exempt: a request is never routed across one (spec
+// §5.9).
+func (s *Server) sameSide(ctx context.Context, requester string, approvers []string) ([]string, error) {
+	if s.barriers == nil {
+		return approvers, nil
+	}
+	var out []string
+	for _, a := range approvers {
+		stop, err := s.barriers.Check(ctx, a, requester)
+		if err != nil {
+			return nil, err
+		}
+		if stop != nil && s.roles != nil {
+			held, err := s.roles.Effective(ctx, a, true)
+			if err != nil {
+				return nil, err
+			}
+			if slices.Contains(held.Names(), "barriers.exempt") {
+				stop = nil
+			}
+		}
+		if stop == nil {
+			out = append(out, a)
+		}
+	}
+	return out, nil
 }
 
 var modeWords = map[string]string{"read": "Read", "read_write": "Read-write"}
@@ -312,6 +360,25 @@ func (s *Server) DecideDataAccessRequest(ctx context.Context, request DecideData
 	// A decision gives someone data access: a change, so a recent sign-in.
 	if time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		return stepUpRequired, nil
+	}
+	// Approvers are not fixed when a request is made, and a barrier may stand
+	// since: nobody decides across one (spec §5.9).
+	queue, err := s.dataAccess.ToDecide(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	for _, q := range queue {
+		if q.ID != request.Id.String() {
+			continue
+		}
+		stop, err := s.barrierStop(ctx, session, q.UserID, barriers.Approve)
+		if err != nil {
+			return nil, err
+		}
+		if stop != nil {
+			return refused{status: http.StatusForbidden, body: Error{Error: "forbidden",
+				Message: "An information barrier stands between you and this person, so their request is not yours to decide."}}, nil
+		}
 	}
 	r, g, err := s.dataAccess.Decide(ctx, request.Id.String(), session.UserID, request.Body.Approve, deref(request.Body.Note))
 	if ref, ok := dataRequestRefusal(err); ok {

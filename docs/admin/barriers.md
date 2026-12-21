@@ -55,6 +55,8 @@ Iglu checks a barrier wherever one person reaches another or their igloo:
 - A collaborator on a project may not stand across a barrier from its owner: adding
   one is refused, and one who comes to stand across it loses the project.
 - Access requests never go to a group owner or helpdesk member across a barrier.
+- Data access requests are not sent to a source owner or manager across a barrier:
+  they are not told, do not see it and cannot decide it.
 - Adding someone to a group that puts them on both sides of a barrier is refused,
   naming the barrier. Someone with `barriers.manage` who may also manage the group's
   members can add them anyway by giving a reason (`barrier_override_reason`); the

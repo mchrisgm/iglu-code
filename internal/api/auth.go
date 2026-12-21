@@ -391,7 +391,7 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 		}
 	}
 	if s.dataAccess != nil {
-		if me.DataRequests, err = s.openDataRequests(ctx, session.UserID); err != nil {
+		if me.DataRequests, err = s.openDataRequests(ctx, session); err != nil {
 			return nil, err
 		}
 	}
@@ -403,13 +403,13 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	return GetMe200JSONResponse(me), nil
 }
 
-// openDataRequests counts the open data requests person decides, and their own.
-func (s *Server) openDataRequests(ctx context.Context, person string) (*int, error) {
-	decide, err := s.dataAccess.ToDecide(ctx, person)
+// openDataRequests counts the open data requests the caller decides, and their own.
+func (s *Server) openDataRequests(ctx context.Context, session identity.Session) (*int, error) {
+	decide, err := s.dataToDecide(ctx, session)
 	if err != nil {
 		return nil, err
 	}
-	mine, err := s.dataAccess.Mine(ctx, person)
+	mine, err := s.dataAccess.Mine(ctx, session.UserID)
 	if err != nil {
 		return nil, err
 	}

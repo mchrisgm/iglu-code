@@ -186,3 +186,33 @@ func TestOwnersSeeWhoHasAccessGrantDirectlyAndRevoke(t *testing.T) {
 		t.Errorf("audited %q", actions)
 	}
 }
+
+// A data request is never routed to an approver across a barrier, and they
+// cannot decide it (spec §5.9).
+func TestADataRequestIsNotRoutedAcrossABarrier(t *testing.T) {
+	s, pool := changeServer(t)
+	dave := signIn(t, s, "microsoft", "dave")
+	owner := signIn(t, s, "microsoft", "carol")
+	research, trading := twoGroups(t, pool)
+	daveID, carolID := userID(t, pool, "Dave Diaz"), userID(t, pool, "Carol Clark")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $4)`, research, daveID, trading, carolID); err != nil {
+		t.Fatal(err)
+	}
+	var id string
+	if err := pool.QueryRow(t.Context(), `WITH b AS (INSERT INTO barriers (name, mode, enabled) VALUES ('Wall', 'block', true) RETURNING id),
+		g AS (INSERT INTO barrier_sides (barrier_id, group_id, side) SELECT id, $1::uuid, 'a' FROM b UNION ALL SELECT id, $2::uuid, 'b' FROM b),
+		d AS (INSERT INTO data_sources (slug, name, type, environment, classification, owner_user_ids, auth_modes_allowed, discoverable) VALUES ('trades-uat', 'Trades UAT', 'postgres', 'uat', 'confidential', ARRAY[$3::uuid], ARRAY['service'], true) RETURNING id)
+		INSERT INTO data_access_requests (user_id, source_id, mode, auth_mode, justification, days, approval, rule_ref)
+		SELECT $4, id, 'read', 'service', 'Reconcile', 7, 'owner', '{}' FROM d RETURNING id::text`, research, trading, carolID, daveID).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	if got := decode[ListDataAccessRequests200JSONResponse](t, send(s, http.MethodGet, "/api/data-access-requests", "", owner)); len(got.ToDecide) != 0 {
+		t.Errorf("an owner across the barrier sees %+v", got.ToDecide)
+	}
+	if rec := send(s, http.MethodPost, "/api/data-access-requests/"+id+"/decision", `{"approve":true}`, owner); rec.Code != http.StatusForbidden {
+		t.Errorf("deciding across the barrier = %d %s", rec.Code, rec.Body)
+	}
+	if got := decode[ListDataAccessRequests200JSONResponse](t, send(s, http.MethodGet, "/api/data-access-requests", "", dave)); len(got.Mine) != 1 || got.Mine[0].Status != "pending" {
+		t.Errorf("the requester's list %+v", got.Mine)
+	}
+}
