@@ -35,7 +35,32 @@ type HooksRequest struct {
 	// Fixes is what the dispatcher prints when a check fails: one line per
 	// check, its name and the command that fixes it.
 	Fixes string `json:"fixes"`
+	// SecretMode is hygiene.secret_scanning (spec §12.12): off, warn or
+	// block. SecretRules is the gitleaks config, with the firm's rules.
+	SecretMode  string `json:"secret_mode"`
+	SecretRules string `json:"secret_rules"`
 }
+
+// SecretEvent is one secret-scanning finding as the hook notes it (spec
+// §12.12): where it is and what found it, never the secret. ID is the
+// hook's own, unique within the igloo.
+type SecretEvent struct {
+	ID      string `json:"id"`
+	At      string `json:"at"`
+	Hook    string `json:"hook"`    // pre-commit or pre-push
+	Outcome string `json:"outcome"` // warned or blocked
+	Repo    string `json:"repo"`
+	Rule    string `json:"rule"`
+	File    string `json:"file"`
+	Line    int    `json:"line"`
+	Commit  string `json:"commit,omitempty"`
+}
+
+// MaxSecretEvents caps the findings one status reports.
+const MaxSecretEvents = 200
+
+// SecretModes are hygiene.secret_scanning's values.
+var SecretModes = []string{"off", "warn", "block"}
 
 // HooksHash names r's content, so Iglu sends it again only when the
 // agent's copy differs (GET /status reports the agent's HooksHash).

@@ -489,7 +489,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 14 | Kill switch and quarantine; agent token rotation and revocation (D-122) | §15 | |
 | 15 | Download approval | §16 | |
 | 16 | AI assistant control | §12.11 | |
-| 17 | Secret scanning | §12.12 | |
+| 17 | Secret scanning | §12.12 | in review (templates thread, D-449..D-452) |
 | 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |
 | 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | |
 | 20 | Languages and runtimes managed from the dashboard | §12.22 | done (#271, #278; D-412) |
@@ -537,6 +537,10 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 23d | Templates ship pre-commit, ruff, prettier, nbstripout, pre-commit-hooks, jupyterlab-code-formatter; editor formatters read the firm configs | §12.21 | done (D-445) |
 | 23e | CI templates `ci/github-actions.yml` and `ci/azure-pipelines.yml` | §12.21 | done (D-446) |
 | 23f | Weekly per-group report of enforce-mode blocks (counts only); mock seed; config export | §12.21, §13.4, §30 | done (D-447, D-448) |
+| 17a | Firm secret-scanning rules (`hygiene.secret_rules`) and the gitleaks config igloos scan with | §12.12 | done (D-449) |
+| 17b | The dispatcher scans commits and pushes in warn or block mode, with the firm rules, and notes each detection (rule, file, line, repo; never the secret) | §12.12 | done (D-450) |
+| 17c | Detections reach Iglu's audit log through the agent; README advisory note; mock | §12.12, §30 | done (D-451) |
+| 17d | Personal secrets' values are flagged if committed (§12.10 rule): the agent writes a per-user gitleaks config on tmpfs | §12.10, §12.12 | done (D-452) |
 | 24 | LAN hosting with web names (not the CLI) | §24 | built on `feat/p1-24-lan-hosting` (D-330–D-335) |
 | 24a | Sites, web names, cooldowns, reserved names, hosting settings and the sites API | §24.3–24.5 | built on the row branch (D-330) |
 | 24b | Edge router on Iglu's listener: Host routing, ticket handshake, re-checks, pass identity, short-name listener, inspect | §24.1, §24.4, §24.8 | built on the row branch (D-331) |

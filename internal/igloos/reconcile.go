@@ -109,6 +109,9 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		close(work)
 		wg.Wait()
 		r.updateNotices(ctx)
+		if err := store.New(r.svc.pool).PruneSecretScanEvents(ctx); err != nil {
+			return err
+		}
 		if err := r.svc.advanceRollouts(ctx); err != nil {
 			slog.ErrorContext(ctx, "patch rollouts could not be advanced", "event", "runtime.rollout_advance_failed", "error", err.Error())
 		}
@@ -226,6 +229,9 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 		return err
 	}
 	if err := r.recordBlocks(ctx, t, st.HookBlocks); err != nil {
+		return err
+	}
+	if err := r.recordSecretEvents(ctx, t, st.SecretEvents); err != nil {
 		return err
 	}
 	if cfg.PackagesLocked && len(st.PackageDrift) > 0 {

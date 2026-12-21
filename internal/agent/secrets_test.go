@@ -160,3 +160,38 @@ func TestRegistryCredentialsGoToTheirOwnFolderAndOnlyByName(t *testing.T) {
 		}
 	}
 }
+
+// Personal secrets' values become rules in a config only dev can read, on
+// tmpfs beside the secrets; catalogue secrets and short values do not.
+func TestPersonalSecretsAreFlaggedIfCommitted(t *testing.T) {
+	f, _ := secretFiles(t)
+	path := filepath.Join(f.Root, agentapi.ScanDir, "gitleaks.toml")
+	pem := "-----BEGIN KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\nshort\n-----END KEY-----\n"
+	if err := f.secrets([]agentapi.Secret{{Name: "MY_TOKEN", Value: "tok.en+1234", Personal: true}, {Name: "SHORT", Value: "abc", Personal: true},
+		{Name: "MY_PEM", Value: pem, File: true, Personal: true}, {Name: "MARKET_KEY", Value: "catalogue-value-1"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(path) //nolint:gosec // the test's own file
+	info, _ := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("config %v %v", info, err)
+	}
+	text := string(got)
+	for _, want := range []string{`path = "/etc/iglu/code-quality/gitleaks.toml"`, `id = "personal-secret-my-token"`, `regex = "tok\\.en\\+1234"`,
+		`id = "personal-secret-my-pem"`, `regex = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC"`} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %s in\n%s", want, text)
+		}
+	}
+	for _, not := range []string{"abc", "catalogue-value-1", "BEGIN KEY", "short"} {
+		if strings.Contains(text, not) {
+			t.Errorf("%q should not be a rule:\n%s", not, text)
+		}
+	}
+	if err := f.secrets([]agentapi.Secret{{Name: "MARKET_KEY", Value: "catalogue-value-1"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Dir(path)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the scan folder stayed without personal secrets: %v", err)
+	}
+}

@@ -159,6 +159,36 @@ func (q *Queries) InsertCodeQualityProfile(ctx context.Context, arg InsertCodeQu
 	return id, err
 }
 
+const noteSecretScanEvent = `-- name: NoteSecretScanEvent :one
+WITH ins AS (
+    INSERT INTO secret_scan_events (igloo_id, event_id) VALUES ($1, $2)
+    ON CONFLICT DO NOTHING RETURNING 1
+)
+SELECT EXISTS (SELECT 1 FROM ins) AS new
+`
+
+type NoteSecretScanEventParams struct {
+	IglooID pgtype.UUID
+	EventID string
+}
+
+// Whether this finding is new: true once, on the first report.
+func (q *Queries) NoteSecretScanEvent(ctx context.Context, arg NoteSecretScanEventParams) (bool, error) {
+	row := q.db.QueryRow(ctx, noteSecretScanEvent, arg.IglooID, arg.EventID)
+	var new bool
+	err := row.Scan(&new)
+	return new, err
+}
+
+const pruneSecretScanEvents = `-- name: PruneSecretScanEvents :exec
+DELETE FROM secret_scan_events WHERE seen_at < now() - interval '30 days'
+`
+
+func (q *Queries) PruneSecretScanEvents(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, pruneSecretScanEvents)
+	return err
+}
+
 const recordCodeQualityBlocks = `-- name: RecordCodeQualityBlocks :exec
 INSERT INTO code_quality_blocks (igloo_id, owner_id, day, blocks)
 VALUES ($1, $2, $3, $4)

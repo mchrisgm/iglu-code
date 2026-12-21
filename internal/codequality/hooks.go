@@ -31,6 +31,7 @@ type hook struct {
 var (
 	ruffConfig     = path.Join(agentapi.CodeQualityDir, "ruff.toml")
 	prettierConfig = path.Join(agentapi.CodeQualityDir, "prettierrc.json")
+	gitleaksConfig = path.Join(agentapi.CodeQualityDir, "gitleaks.toml")
 )
 
 // Hooks is the catalogue, in the order a profile's checks run.
@@ -39,7 +40,7 @@ var Hooks = []hook{
 	{ID: "ruff-format", Name: "ruff format", Entry: "ruff format --check --force-exclude --config " + ruffConfig, TypesOr: []string{"python", "pyi", "jupyter"}, Fix: "ruff format ."},
 	{ID: "prettier", Name: "prettier", Entry: "prettier --check --config " + prettierConfig, TypesOr: []string{"javascript", "jsx", "ts", "tsx", "json", "yaml", "markdown", "css", "scss"}, Fix: "prettier --write ."},
 	{ID: "nbstripout", Name: "notebook outputs (nbstripout)", Entry: "nbstripout", TypesOr: []string{"jupyter"}, Fix: "git add the notebooks again: nbstripout removed their outputs"},
-	{ID: "gitleaks", Name: "secrets (gitleaks)", Entry: "gitleaks git --pre-commit --staged --redact --no-banner", NoFiles: true, Fix: "remove the secret from the staged files"},
+	{ID: "gitleaks", Name: "secrets (gitleaks)", Entry: "gitleaks git --pre-commit --staged --redact --no-banner --config " + gitleaksConfig, NoFiles: true, Fix: "remove the secret from the staged files"},
 	{ID: "end-of-file-fixer", Name: "end of file", Entry: "end-of-file-fixer", TypesOr: []string{"text"}, Fix: "git add the files again: the check fixed them"},
 	{ID: "trailing-whitespace", Name: "trailing whitespace", Entry: "trailing-whitespace-fixer", TypesOr: []string{"text"}, Fix: "git add the files again: the check fixed them"},
 	{ID: "check-yaml", Name: "YAML syntax", Entry: "check-yaml", TypesOr: []string{"yaml"}, Fix: "correct the YAML it names"},

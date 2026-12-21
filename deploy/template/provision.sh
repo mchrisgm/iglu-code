@@ -113,11 +113,14 @@ rm prettier.tgz
 printf '#!/bin/sh\nexec node /opt/iglu/tools/prettier/bin/prettier.cjs "$@"\n' >/usr/local/bin/prettier
 chmod 0755 /usr/local/bin/prettier
 
-# The commit hook dispatcher (spec §12.21, §12.12): root-owned and set for
-# every repository, it runs the firm's checks, then the repository's own.
+# The git hook dispatcher (spec §12.21, §12.12): root-owned and set for
+# every repository, it scans commits and pushes for secrets, then runs the
+# firm's code-quality checks and the repository's own.
 # The agent writes the firm's files to /etc/iglu/code-quality.
 install -d -m 0755 /usr/local/lib/iglu/hooks /etc/iglu/code-quality
 install -m 0755 "$BUILD/pre-commit" /usr/local/lib/iglu/hooks/pre-commit
+# The same dispatcher scans pushes for secrets (spec §12.12).
+ln -sf pre-commit /usr/local/lib/iglu/hooks/pre-push
 git config --system core.hooksPath /usr/local/lib/iglu/hooks
 
 # The non-root user, without sudo; the agent adds a sudoers entry only when
