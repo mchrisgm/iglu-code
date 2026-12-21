@@ -41,11 +41,13 @@ func (s *Service) CheckAccess(ctx context.Context, userID string, permission Per
 	}
 	var on Resource
 	if targetUserID != "" {
-		target, err := person(targetUserID, "The person the action is for does not exist.")
-		if err != nil {
+		if _, err := person(targetUserID, "The person the action is for does not exist."); err != nil {
 			return Decision{}, err
 		}
-		on.CostCentre = target.CostCentre
+		// What the real request is checked against.
+		if on, err = s.ResourceOf(ctx, targetUserID); err != nil {
+			return Decision{}, err
+		}
 	}
 	if who.Status != "active" {
 		return Decision{Why: "Denied: this person is suspended and cannot sign in."}, nil

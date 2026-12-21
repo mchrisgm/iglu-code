@@ -14,6 +14,10 @@ func TestCheckAccessExplainsAnAllowAndADeny(t *testing.T) {
 	exec(t, f.pool, "UPDATE users SET cost_centre = 'CC-200' WHERE id = $1::uuid", outside)
 	f.assign(t, "admin", PrincipalEntraGroup, groupOne, everywhere)
 	f.assign(t, "helpdesk", PrincipalUser, jane, cc100)
+	quants := f.group(t, "Quant Research")
+	sam, member := f.user(t, "sam"), f.user(t, "member")
+	exec(t, f.pool, "INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)", quants, member)
+	f.assign(t, "helpdesk", PrincipalUser, sam, `{"type":"groups","group_ids":["`+quants+`"]}`)
 	// Hugo has only a GitHub account, and a role that can never count.
 	var hugo string
 	if err := f.pool.QueryRow(ctx, "INSERT INTO users (display_name) VALUES ('hugo') RETURNING id::text").Scan(&hugo); err != nil {
@@ -42,6 +46,10 @@ func TestCheckAccessExplainsAnAllowAndADeny(t *testing.T) {
 			"Denied: users.suspend is held only for cost centres CC-100, and this is outside them."},
 		{"a scoped role, for the whole organisation", jane, "", false,
 			"Denied: users.suspend is held only for cost centres CC-100, and this is outside them."},
+		{"a role for a group, for a member of it", sam, member, true,
+			`Allowed: users.suspend via role "helpdesk", assigned directly, scope 1 group.`},
+		{"a role for a group, for someone outside it", sam, outside, false,
+			"Denied: users.suspend is held only for 1 group, and this is outside them."},
 		{"suspended", gone, "", false, "Denied: this person is suspended and cannot sign in."},
 		{"no Microsoft account", hugo, "", false, "Denied: admin permissions count only in a session signed in with Microsoft."},
 	} {
