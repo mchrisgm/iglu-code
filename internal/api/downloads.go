@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -337,6 +338,46 @@ func (s *Server) readableDownload(ctx context.Context, userID, id string) (downl
 	}
 	may, err := s.downloads.IsApprover(ctx, id, userID)
 	return req, may, err
+}
+
+// GetDownloadReport reports requests per group for the groups the caller's
+// igloos.read_all reaches (spec §16.3).
+func (s *Server) GetDownloadReport(ctx context.Context, _ GetDownloadReportRequestObject) (GetDownloadReportResponseObject, error) {
+	me, _ := currentSession(ctx)
+	since := time.Now().UTC().Truncate(24*time.Hour).AddDate(0, 0, -90)
+	out := GetDownloadReport200JSONResponse{Since: since, Rows: []DownloadGroupStats{}}
+	if s.downloads == nil {
+		return out, nil
+	}
+	held, err := s.roles.Effective(ctx, me.UserID, me.Admin())
+	if err != nil {
+		return nil, err
+	}
+	everywhere, _, scopes := held.Reach("igloos.read_all")
+	groupIDs, err := s.roles.GroupsIn(ctx, scopes)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.downloads.Report(ctx, since)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		if !everywhere && (r.GroupID == "" || !slices.Contains(groupIDs, r.GroupID)) {
+			continue
+		}
+		row := DownloadGroupStats{GroupName: r.GroupName, Requests: r.Requests, Approved: r.Approved, Rejected: r.Rejected, Expired: r.Expired,
+			AutoApproved: r.AutoApproved, MedianApprovalSeconds: int(r.MedianApproval.Seconds())}
+		if r.GroupID != "" {
+			id := mustUUID(r.GroupID)
+			row.GroupId = &id
+		}
+		if decided := r.Approved + r.Rejected; decided > 0 {
+			row.ApprovalRate = float32(r.Approved) / float32(decided)
+		}
+		out.Rows = append(out.Rows, row)
+	}
+	return out, nil
 }
 
 func downloadAgentRefusal(ctx context.Context, err error) (refused, bool) {

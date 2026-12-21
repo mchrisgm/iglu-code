@@ -3038,6 +3038,29 @@ export interface paths {
         patch: operations["changeCodeQualityProfile"];
         trace?: never;
     };
+    "/api/admin/downloads/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download requests, approval rate and median approval time per group.
+         * @description The last 90 days (spec §16.3), by the groups whose policies set
+         *     downloads to approval, for the groups the caller's `igloos.read_all`
+         *     reaches. Requests that no group set approval for count under a row
+         *     without `group_id`, shown only to firm-wide readers.
+         */
+        get: operations["getDownloadReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/dlp-patterns": {
         parameters: {
             query?: never;
@@ -8149,6 +8172,20 @@ export interface components {
             comment: string;
             /** Format: date-time */
             decided_at: string;
+        };
+        DownloadGroupStats: {
+            /** Format: uuid */
+            group_id?: string;
+            group_name: string;
+            requests: number;
+            approved: number;
+            rejected: number;
+            expired: number;
+            auto_approved: number;
+            /** @description Approved out of decided (approved and rejected), 0 to 1. */
+            approval_rate: number;
+            /** @description The median time from asking to approval by a person; 0 when none. */
+            median_approval_seconds: number;
         };
         DownloadPreview: {
             /** @enum {string} */
@@ -13470,6 +13507,32 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getDownloadReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        since: string;
+                        rows: components["schemas"]["DownloadGroupStats"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     listDLPPatterns: {

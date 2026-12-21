@@ -300,6 +300,66 @@ func (q *Queries) DownloadDecisions(ctx context.Context, requestID pgtype.UUID) 
 	return items, nil
 }
 
+const downloadReport = `-- name: DownloadReport :many
+SELECT g.id::uuid AS group_id, coalesce(gr.name, '')::text AS group_name,
+       count(*) AS requests,
+       count(*) FILTER (WHERE r.status = 'approved') AS approved,
+       count(*) FILTER (WHERE r.status = 'rejected') AS rejected,
+       count(*) FILTER (WHERE r.status = 'expired') AS expired,
+       count(*) FILTER (WHERE r.auto_approved) AS auto_approved,
+       coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM r.decided_at - r.created_at))
+           FILTER (WHERE r.status = 'approved' AND NOT r.auto_approved), 0)::float8 AS median_seconds
+FROM download_requests r
+CROSS JOIN LATERAL unnest(CASE WHEN cardinality(r.group_ids) = 0 THEN ARRAY[NULL::uuid] ELSE r.group_ids END) AS g(id)
+LEFT JOIN groups gr ON gr.id = g.id
+WHERE r.created_at >= $1
+GROUP BY g.id, gr.name
+ORDER BY count(*) DESC, gr.name
+`
+
+type DownloadReportRow struct {
+	GroupID       pgtype.UUID
+	GroupName     string
+	Requests      int64
+	Approved      int64
+	Rejected      int64
+	Expired       int64
+	AutoApproved  int64
+	MedianSeconds float64
+}
+
+// Requests since a time by the groups that set approval (spec §16.3):
+// counts, approvals and the median time an approver took. A request with
+// no such group counts under a null group.
+func (q *Queries) DownloadReport(ctx context.Context, since pgtype.Timestamptz) ([]DownloadReportRow, error) {
+	rows, err := q.db.Query(ctx, downloadReport, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DownloadReportRow
+	for rows.Next() {
+		var i DownloadReportRow
+		if err := rows.Scan(
+			&i.GroupID,
+			&i.GroupName,
+			&i.Requests,
+			&i.Approved,
+			&i.Rejected,
+			&i.Expired,
+			&i.AutoApproved,
+			&i.MedianSeconds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const downloadRequest = `-- name: DownloadRequest :one
 SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, u.display_name AS requester_name
 FROM download_requests r JOIN users u ON u.id = r.requester_id WHERE r.id = $1

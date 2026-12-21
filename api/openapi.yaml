@@ -4882,6 +4882,36 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/downloads/report:
+    get:
+      operationId: getDownloadReport
+      summary: Download requests, approval rate and median approval time per group.
+      description: |
+        The last 90 days (spec §16.3), by the groups whose policies set
+        downloads to approval, for the groups the caller's `igloos.read_all`
+        reaches. Requests that no group set approval for count under a row
+        without `group_id`, shown only to firm-wide readers.
+      tags: [downloads]
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [since, rows]
+                properties:
+                  since:
+                    type: string
+                    format: date-time
+                  rows:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DownloadGroupStats"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/dlp-patterns:
     get:
       operationId: listDLPPatterns
@@ -13809,6 +13839,31 @@ components:
         decided_at:
           type: string
           format: date-time
+    DownloadGroupStats:
+      type: object
+      required: [group_name, requests, approved, rejected, expired, auto_approved, approval_rate, median_approval_seconds]
+      properties:
+        group_id:
+          type: string
+          format: uuid
+        group_name:
+          type: string
+        requests:
+          type: integer
+        approved:
+          type: integer
+        rejected:
+          type: integer
+        expired:
+          type: integer
+        auto_approved:
+          type: integer
+        approval_rate:
+          type: number
+          description: Approved out of decided (approved and rejected), 0 to 1.
+        median_approval_seconds:
+          type: integer
+          description: The median time from asking to approval by a person; 0 when none.
     DownloadPreview:
       type: object
       required: [kind, truncated]

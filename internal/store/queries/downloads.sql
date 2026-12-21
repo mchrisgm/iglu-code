@@ -117,3 +117,22 @@ WHERE staged AND (
 
 -- name: UnstageDownload :exec
 UPDATE download_requests SET staged = false WHERE id = @id;
+
+-- name: DownloadReport :many
+-- Requests since a time by the groups that set approval (spec §16.3):
+-- counts, approvals and the median time an approver took. A request with
+-- no such group counts under a null group.
+SELECT g.id::uuid AS group_id, coalesce(gr.name, '')::text AS group_name,
+       count(*) AS requests,
+       count(*) FILTER (WHERE r.status = 'approved') AS approved,
+       count(*) FILTER (WHERE r.status = 'rejected') AS rejected,
+       count(*) FILTER (WHERE r.status = 'expired') AS expired,
+       count(*) FILTER (WHERE r.auto_approved) AS auto_approved,
+       coalesce(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM r.decided_at - r.created_at))
+           FILTER (WHERE r.status = 'approved' AND NOT r.auto_approved), 0)::float8 AS median_seconds
+FROM download_requests r
+CROSS JOIN LATERAL unnest(CASE WHEN cardinality(r.group_ids) = 0 THEN ARRAY[NULL::uuid] ELSE r.group_ids END) AS g(id)
+LEFT JOIN groups gr ON gr.id = g.id
+WHERE r.created_at >= @since
+GROUP BY g.id, gr.name
+ORDER BY count(*) DESC, gr.name;

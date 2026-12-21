@@ -254,6 +254,13 @@ func TestApproversDecideAndTheLinkWorksOnceForTheRequester(t *testing.T) {
 	if got := decode[DownloadRequest](t, call(s, http.MethodGet, "/api/downloads/"+late.Id.String(), bob)); got.Status != "expired" {
 		t.Errorf("an undecided request after its time = %s", got.Status)
 	}
+	report := decode[GetDownloadReport200JSONResponse](t, call(s, http.MethodGet, "/api/admin/downloads/report", erin))
+	if len(report.Rows) != 1 || report.Rows[0].GroupId != nil || report.Rows[0].Requests != 3 || report.Rows[0].ApprovalRate != 0.5 || report.Rows[0].Expired != 1 {
+		t.Errorf("report %+v", report.Rows)
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/downloads/report", bob); rec.Code != http.StatusForbidden {
+		t.Errorf("a report for Bob = %d", rec.Code)
+	}
 	var events string
 	if err := pool.QueryRow(t.Context(), `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE action IN ('download.approve','download.reject','download.file')`).Scan(&events); err != nil ||
 		events != "download.approve,download.approve,download.file,download.reject" {

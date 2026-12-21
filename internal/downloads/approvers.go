@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -127,4 +128,28 @@ func (s *Service) IsApprover(ctx context.Context, requestID, userID string) (boo
 		return false, fmt.Errorf("downloads: approver: %w", err)
 	}
 	return ok, nil
+}
+
+// GroupStats is one group's download requests in a period (spec §16.3).
+type GroupStats struct {
+	GroupID, GroupName                                  string
+	Requests, Approved, Rejected, Expired, AutoApproved int
+	MedianApproval                                      time.Duration
+}
+
+// Report counts requests since a time by the groups that set approval.
+func (s *Service) Report(ctx context.Context, since time.Time) ([]GroupStats, error) {
+	rows, err := store.New(s.pool).DownloadReport(ctx, pgtype.Timestamptz{Time: since, Valid: true})
+	if err != nil {
+		return nil, fmt.Errorf("downloads: report: %w", err)
+	}
+	out := make([]GroupStats, len(rows))
+	for i, r := range rows {
+		out[i] = GroupStats{GroupName: r.GroupName, Requests: int(r.Requests), Approved: int(r.Approved), Rejected: int(r.Rejected), Expired: int(r.Expired),
+			AutoApproved: int(r.AutoApproved), MedianApproval: time.Duration(r.MedianSeconds * float64(time.Second))}
+		if r.GroupID.Valid {
+			out[i].GroupID = r.GroupID.String()
+		}
+	}
+	return out, nil
 }

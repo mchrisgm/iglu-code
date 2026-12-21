@@ -3611,6 +3611,22 @@ type DownloadFinding struct {
 	Rule string `json:"rule"`
 }
 
+// DownloadGroupStats defines model for DownloadGroupStats.
+type DownloadGroupStats struct {
+	// ApprovalRate Approved out of decided (approved and rejected), 0 to 1.
+	ApprovalRate float32             `json:"approval_rate"`
+	Approved     int                 `json:"approved"`
+	AutoApproved int                 `json:"auto_approved"`
+	Expired      int                 `json:"expired"`
+	GroupId      *openapi_types.UUID `json:"group_id,omitempty"`
+	GroupName    string              `json:"group_name"`
+
+	// MedianApprovalSeconds The median time from asking to approval by a person; 0 when none.
+	MedianApprovalSeconds int `json:"median_approval_seconds"`
+	Rejected              int `json:"rejected"`
+	Requests              int `json:"requests"`
+}
+
 // DownloadPreview defines model for DownloadPreview.
 type DownloadPreview struct {
 	Kind  DownloadPreviewKind `json:"kind"`
@@ -8657,6 +8673,9 @@ type ServerInterface interface {
 	// ExportDLPPattern Export a DLP pattern as YAML.
 	// (GET /api/admin/dlp-patterns/{slug}/export)
 	ExportDLPPattern(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportDLPPatternParams)
+	// GetDownloadReport Download requests, approval rate and median approval time per group.
+	// (GET /api/admin/downloads/report)
+	GetDownloadReport(w http.ResponseWriter, r *http.Request)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(w http.ResponseWriter, r *http.Request)
@@ -11185,6 +11204,20 @@ func (siw *ServerInterfaceWrapper) ExportDLPPattern(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportDLPPattern(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDownloadReport operation middleware
+func (siw *ServerInterfaceWrapper) GetDownloadReport(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDownloadReport(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19944,6 +19977,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/code-quality-profiles", wrapper.CreateCodeQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{profile}", wrapper.GetCodeQualityProfile)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/code-quality-profiles/{profile}", wrapper.ChangeCodeQualityProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/downloads/report", wrapper.GetDownloadReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns", wrapper.ListDLPPatterns)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/dlp-patterns", wrapper.CreateDLPPattern)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns/{pattern}", wrapper.GetDLPPattern)
@@ -23766,6 +23800,58 @@ func (response ExportDLPPattern422JSONResponse) VisitExportDLPPatternResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadReportRequestObject struct {
+}
+
+type GetDownloadReportResponseObject interface {
+	VisitGetDownloadReportResponse(w http.ResponseWriter) error
+}
+
+type GetDownloadReport200JSONResponse struct {
+	Rows  []DownloadGroupStats `json:"rows"`
+	Since time.Time            `json:"since"`
+}
+
+func (response GetDownloadReport200JSONResponse) VisitGetDownloadReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadReport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDownloadReport401JSONResponse) VisitGetDownloadReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadReport403JSONResponse Error
+
+func (response GetDownloadReport403JSONResponse) VisitGetDownloadReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -42147,6 +42233,9 @@ type StrictServerInterface interface {
 	// ExportDLPPattern Export a DLP pattern as YAML.
 	// (GET /api/admin/dlp-patterns/{slug}/export)
 	ExportDLPPattern(ctx context.Context, request ExportDLPPatternRequestObject) (ExportDLPPatternResponseObject, error)
+	// GetDownloadReport Download requests, approval rate and median approval time per group.
+	// (GET /api/admin/downloads/report)
+	GetDownloadReport(ctx context.Context, request GetDownloadReportRequestObject) (GetDownloadReportResponseObject, error)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(ctx context.Context, request ListEgressSetsRequestObject) (ListEgressSetsResponseObject, error)
@@ -44264,6 +44353,30 @@ func (sh *strictHandler) ExportDLPPattern(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportDLPPatternResponseObject); ok {
 		if err := validResponse.VisitExportDLPPatternResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDownloadReport operation middleware
+func (sh *strictHandler) GetDownloadReport(w http.ResponseWriter, r *http.Request) {
+	var request GetDownloadReportRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDownloadReport(ctx, request.(GetDownloadReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDownloadReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDownloadReportResponseObject); ok {
+		if err := validResponse.VisitGetDownloadReportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
