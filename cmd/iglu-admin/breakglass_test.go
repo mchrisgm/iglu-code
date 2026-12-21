@@ -9,6 +9,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -91,5 +92,40 @@ func TestRotateKeysAlsoSealsTheBreakGlassSecret(t *testing.T) {
 	totp, _ := identity.TOTPCode(secret, time.Now())
 	if _, err := people.SignInBreakGlass(ctx, password, totp, identity.Client{}); err != nil {
 		t.Fatalf("sign in with only the new key: %v", err)
+	}
+}
+
+// The admins hear that the account is on even when the audit event cannot be
+// written.
+func TestBreakGlassAlertsAdminsThoughTheAuditWriteFails(t *testing.T) {
+	ctx := context.Background()
+	url := databaseWithToken(t)
+	env := map[string]string{"IGLU_DATABASE_URL": url, "IGLU_ENC_KEYS": oldKey}
+	if code, _, errs := admin(env, "breakglass", "setup"); code != 0 {
+		t.Fatalf("setup = %d %s", code, errs)
+	}
+	pool, err := store.Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	if err := roles.Sync(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		WITH u AS (INSERT INTO users (display_name) VALUES ('Ann') RETURNING id),
+		i AS (INSERT INTO identities (provider, subject, user_id, login) SELECT 'microsoft', 'ann', id, 'ann' FROM u)
+		INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json)
+		SELECT r.id, 'user', u.id::text, '{"type":"global"}' FROM roles r, u WHERE r.name = 'admin';
+		CREATE FUNCTION no_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'audit is down'; END $$;
+		CREATE TRIGGER no_audit BEFORE INSERT ON audit_events FOR EACH ROW EXECUTE FUNCTION no_audit();`); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := admin(env, "breakglass", "enable"); code != 1 || !strings.Contains(errs, "audit event was not written") {
+		t.Fatalf("enable = %d %q", code, errs)
+	}
+	var told int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM notifications n JOIN users u ON u.id = n.user_id WHERE u.display_name = 'Ann'`).Scan(&told); err != nil || told != 1 {
+		t.Errorf("notices to the admin = %d (%v), want 1", told, err)
 	}
 }
