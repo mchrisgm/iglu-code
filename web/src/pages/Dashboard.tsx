@@ -6,7 +6,7 @@ import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skele
 import { NewIgloo } from './NewIgloo'
 import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, busy, hostDown, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo } from './iglooView'
+import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, busy, hostDown, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo } from './iglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
@@ -184,10 +184,20 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
           {igloo.name}
         </Link>
       }
-      aside={<StatusBadge tone={badgeOf(igloo).tone}>{badgeOf(igloo).label}</StatusBadge>}
+      aside={
+        <>
+          {igloo.practice && <StatusBadge tone="info">Practice</StatusBadge>}
+          <StatusBadge tone={badgeOf(igloo).tone}>{badgeOf(igloo).label}</StatusBadge>
+        </>
+      }
       data-tour="igloo-card"
     >
       {igloo.description && <p className="igloo__description">{igloo.description}</p>}
+      {igloo.practice && (
+        <p className="igloo__description" data-tour="igloo-practice">
+          {practiceText(igloo.practice.deletes_at, new Date())}
+        </p>
+      )}
       <dl className="igloo__facts">
         <dt>Template</dt>
         <dd className="igloo__template">

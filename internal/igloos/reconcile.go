@@ -177,6 +177,7 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 		}
 		defer func(start time.Time) { metrics.ReconcileDuration.Observe(time.Since(start).Seconds()) }(time.Now())
 		r.deleteLongSuspended(ctx)
+		r.deleteExpiredPractice(ctx)
 		targets, err := store.New(r.svc.pool).ReconcileTargets(ctx)
 		if err != nil {
 			return err
@@ -294,6 +295,9 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	ents, err := r.ents.For(ctx, t.OwnerID.String())
 	if err != nil {
 		return err
+	}
+	if t.Practice {
+		ents = PracticeEntitlements(ents)
 	}
 	if err := r.policies(ctx, t, ents); err != nil {
 		return err

@@ -106,7 +106,38 @@ func (c *Checker) For(ctx context.Context, owner, iglooID, template string, sett
 	ig.CommandAudit = cmdAudit == "commands"
 	// shortcut: no hosted sites (row 24) or tutorials (§29.3) yet, so their
 	// conditions see none; read them here when those rows land.
+	practice := false
+	if iglooID != "" && c.Access != nil {
+		if practice, err = c.Access.Practice(ctx, iglooID); err != nil {
+			return Check{}, err
+		}
+	}
+	practiceView(&v, practice, GuardrailsFrom(c.Decode))
 	return Check{View: v, Igloo: ig, Owner: owner, IglooID: iglooID}, nil
+}
+
+// DemoSource is the demo market-data database (spec §29.3).
+const DemoSource = "demo-market-data"
+
+// practiceView keeps the demo source to practice igloos, and a practice
+// igloo to the demo source: every person may read it there, and nothing
+// else (spec §29.3).
+func practiceView(v *View, practice bool, g Guardrails) {
+	if !practice {
+		delete(v.Options, DemoSource)
+		delete(v.Grants, DemoSource)
+		return
+	}
+	opts := map[string][]Option{}
+	for _, s := range v.Sources {
+		if s.Slug != DemoSource || !s.Enabled {
+			continue
+		}
+		if o, ok := option(s, Rule{Source: DemoSource, Mode: "read", From: Origin{Policy: "Practice igloos"}}, nil, g); ok {
+			opts[DemoSource] = []Option{o}
+		}
+	}
+	v.Options, v.Grants = opts, map[string]Grant{}
 }
 
 // Choose checks one source for the igloo, counting the owner's other igloos

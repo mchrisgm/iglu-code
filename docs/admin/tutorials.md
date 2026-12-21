@@ -37,3 +37,37 @@ the task are offered them.
 
 Progress is kept per person, so people can pause, close the browser and resume where they
 left off.
+
+## Practice igloos
+
+A tutorial with `practice: true` offers **Use a practice igloo** on its first
+step. A practice igloo:
+
+- comes from the template in `learning.practice_template` (default `base`),
+  with 1 core, 2 GB of memory and a 10 GB disk;
+- runs in the practice pool: all running practice igloos together stay within
+  `learning.practice_cores` and `learning.practice_memory_gb`. When the pool is
+  full, the person is told to try later;
+- counts against no personal or team quota;
+- has network mode `none`, no egress sets, AI assistants, secrets, GPUs or
+  package profiles, and hosts private sites only, named
+  `practice-<user>-<name>`. No other site may take a `practice-` name;
+- reaches the demo market-data source and no other data, whatever the person's
+  rules and grants;
+- is labelled **Practice** on the Dashboard and its page, and is deleted 24
+  hours after it was made.
+
+A person has at most one; asking again returns it. The policy field
+`learning.practice_igloos` (default on) decides who may have one.
+
+## The demo market-data database
+
+`deploy/docker-compose.yml` ships it as the `demo-market-data` service, in the
+`demo-data` profile: a small Postgres with fictional instruments, daily prices
+and trades (`deploy/demo-market-data`). Start it with
+`DEMO_MARKET_DATA_ADMIN_PASSWORD` and `DEMO_MARKET_DATA_READER_PASSWORD` set;
+Iglu reads it as the read-only `reader` role. Register it in the data catalogue
+as `demo-market-data` (type Postgres, host `demo-market-data`, database
+`market`, classification public, environment dev, service sign-in with the Key
+Vault secret `demo-market-data-reader` holding the reader password). Mock mode
+registers it for you. Only practice igloos may attach it.

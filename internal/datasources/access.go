@@ -64,6 +64,20 @@ type Access struct{ pool *store.DB }
 // NewAccess returns Access on pool.
 func NewAccess(pool *pgxpool.Pool) *Access { return &Access{pool: store.Route(pool)} }
 
+// Practice says whether an igloo is a practice igloo (spec §29.3); false
+// for one that does not exist.
+func (a *Access) Practice(ctx context.Context, iglooID string) (bool, error) {
+	var id pgtype.UUID
+	if err := id.Scan(iglooID); err != nil {
+		return false, err
+	}
+	practice, err := store.New(a.pool).IglooIsPractice(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return practice, err
+}
+
 var errNoRequest = &Problem{Code: "not_found", Message: "There is no such request."}
 
 // Request stores userID's request for src. opts are the ways the person's

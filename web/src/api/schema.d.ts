@@ -473,6 +473,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/practice-igloo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make, or find, the signed-in person's practice igloo.
+         * @description For a tutorial with `practice: true` (spec §29.3): a small igloo from
+         *     the `learning.practice_template` template, in the practice pool
+         *     (`learning.practice_cores`, `learning.practice_memory_gb`), with
+         *     network mode `none`, the demo market-data source and nothing else.
+         *     It counts against no personal or team quota and is deleted 24 hours
+         *     after it is made. A person has at most one: when they already have
+         *     one it is returned with 200. Needs `learning.practice_igloos`.
+         */
+        post: operations["startPracticeIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/capacity/estimate": {
         parameters: {
             query?: never;
@@ -7853,6 +7879,15 @@ export interface components {
         };
         Igloo: {
             /**
+             * @description Only on a practice igloo (spec §29.3): the tutorial it was made
+             *     for and when it is deleted. Shown as a "Practice" label.
+             */
+            practice?: {
+                tutorial_id: string;
+                /** Format: date-time */
+                deletes_at: string;
+            };
+            /**
              * @description On the igloo lists and pages: its Proxmox node has not been seen
              *     online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
              *     the last one Iglu knew.
@@ -11159,6 +11194,46 @@ export interface operations {
             400: components["responses"]["Error"];
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    startPracticeIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    tutorial_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The practice igloo the person already has. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            /** @description A practice igloo was queued. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getCapacityEstimate: {

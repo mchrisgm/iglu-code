@@ -15,6 +15,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
   only when the person's entitlements allow it, with progress and quiz marks kept.
 - Learn (§29.3): the learning centre lists a person's tutorials, and the tutorial player
   walks them through the real interface, moving on when they actually do each step.
+- Practice igloos (§29.3): tutorials offer a small, offline igloo that counts against no
+  quota, reads only the fictional demo market data and is deleted after 24 hours.
 - Node failure (§15.3): igloos on an offline node show "Host unavailable". Admins recover
   them on other nodes, one or all, after confirming the node is powered off; with
   `ha.auto_recover` on, igloos on shared storage are Proxmox HA resources and Proxmox

@@ -507,3 +507,39 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 		t.Errorf("attachment %+v %v", at, err)
 	}
 }
+
+// Spec §29.3: a practice igloo keeps to the practice limits whatever its
+// owner may have, and is deleted a day after it was made.
+func TestReconcileHoldsAPracticeIglooToItsLimitsAndDeletesItAfterADay(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id, _, r := f.running(t, generous)
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET practice = true, practice_tutorial = 'first-igloo',
+		settings_json = settings_json || '{"igloos.cores": 4, "network.network_mode": "open"}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var cores int
+	var mode string
+	if err := f.pool.QueryRow(ctx, `SELECT (settings_json->>'igloos.cores')::int, settings_json->>'network.network_mode' FROM igloos WHERE id = $1`, id).Scan(&cores, &mode); err != nil {
+		t.Fatal(err)
+	}
+	if cores != 1 || mode != "none" {
+		t.Errorf("practice igloo has %d cores and network %q, want 1 and none", cores, mode)
+	}
+
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET created_at = now() - interval '25 hours' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	r.deleteExpiredPractice(ctx)
+	f.actions.Wait()
+	var status string
+	if err := f.pool.QueryRow(ctx, `SELECT status FROM igloos WHERE id = $1`, id).Scan(&status); err == nil && status != "deleting" && status != "deleted" {
+		t.Errorf("a day-old practice igloo is %s", status)
+	}
+	if f.audits(t, "igloo.delete", "success") != 1 {
+		t.Error("the deletion was not audited")
+	}
+}

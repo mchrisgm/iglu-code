@@ -6,11 +6,13 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 )
 
 // DemoSource is the demo market-data database every practice igloo may use
 // (spec §29.3).
-const DemoSource = "demo-market-data"
+const DemoSource = datasources.DemoSource
 
 // TutorialSafeTag marks a real data source admins allow tutorials to use;
 // data.tutorial_source prefers an entitled one over the demo database.

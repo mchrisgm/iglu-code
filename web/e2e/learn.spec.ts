@@ -101,3 +101,41 @@ test('a quiz needs the pass mark, and a retry starts again', async ({ page }, te
   await page.reload()
   await expect(item).toContainText('Passed')
 })
+
+test('a tutorial offers a practice igloo, labelled Practice and gone in a day', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'one practice igloo a person: the desktop run takes both sizes')
+  await signInAs(page, 'Microsoft', 'Wes Wong')
+  await page.goto('/learn')
+  const item = page.getByRole('list', { name: 'Tutorials' }).getByRole('listitem').filter({ hasText: 'Create your first igloo' })
+  await expect(item).toContainText('Can use a practice igloo')
+  await item.getByRole('button').click()
+  const panel = page.getByRole('complementary', { name: 'Tutorial' })
+  await panel.getByRole('button', { name: 'Use a practice igloo' }).click()
+  await expect(panel.getByRole('status').filter({ hasText: 'practice igloo' })).toContainText('is on your Dashboard')
+
+  await page.goto('/')
+  const card = page.getByRole('listitem').filter({ hasText: 'Practice igloo for' })
+  await expect(card).toContainText('Practice')
+  await expect(card).toContainText(/Deleted in 2[34] hours/)
+  await panel.getByRole('button', { name: 'Pause' }).click()
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  const name = (await card.getByRole('heading').textContent())!.trim()
+  if (process.env.IGLU_SCREENSHOTS === '1') {
+    await card.screenshot({ path: '../docs/screenshots/practice-igloo-desktop.png' })
+    await page.setViewportSize({ width: 360, height: 800 })
+    await expect.poll(() => overflow(page)).toBe(0)
+    await card.screenshot({ path: '../docs/screenshots/practice-igloo-phone-360.png' })
+  }
+
+  // Leave nothing behind for other runs, once it is made (a busy igloo is not deleted).
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(card).toContainText('Running', { timeout: 20_000 })
+  const status = await page.evaluate(async (name) => {
+    const { igloos } = (await (await fetch('/api/igloos')).json()) as { igloos: { id: string; name: string }[] }
+    const id = igloos.find((i) => i.name === name)!.id
+    return (await fetch(`/api/igloos/${id}?confirm=${name}`, { method: 'DELETE', headers: { 'Idempotency-Key': crypto.randomUUID() } })).status
+  }, name)
+  expect(status).toBe(202)
+})

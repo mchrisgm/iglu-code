@@ -998,6 +998,14 @@ percent (quizzes can be retried); `passed_version` and `passed_at` are from the 
 and are never cleared by a later failed attempt. Starting another version starts the
 answers afresh.
 
+### Practice igloos (`igloos.practice`, `igloos.practice_tutorial`)
+
+A practice igloo (spec §29.3) is an `igloos` row with `practice` true and the
+tutorial it was made for in `practice_tutorial` (both or neither, checked). It
+counts against no personal or team quota, takes from the practice pool, is not
+backed up, and the reconcile loop deletes it 24 hours after `created_at`. At
+most one a person is open at a time.
+
 ## Internal
 
 ### `first_start_imports`

@@ -76,7 +76,7 @@ func (q *Queries) AgentVersions(ctx context.Context) ([]AgentVersionsRow, error)
 const beginIglooAction = `-- name: BeginIglooAction :one
 UPDATE igloos SET status = $1, status_detail = $2, status_at = now(), error = ''
 WHERE id = $3 AND status = $4
-RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, network_cut_at, moved_from, runtimes_json
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json
 `
 
 type BeginIglooActionParams struct {
@@ -143,6 +143,8 @@ func (q *Queries) BeginIglooAction(ctx context.Context, arg BeginIglooActionPara
 		&i.WaitUntil,
 		&i.WaitPriority,
 		&i.RestoreFrom,
+		&i.Practice,
+		&i.PracticeTutorial,
 		&i.NetworkCutAt,
 		&i.MovedFrom,
 		&i.RuntimesJson,
@@ -263,7 +265,7 @@ func (q *Queries) ClearIglooMovedFrom(ctx context.Context, id pgtype.UUID) error
 const countIgloosOf = `-- name: CountIgloosOf :one
 SELECT count(*) FILTER (WHERE kind = 'normal' AND NOT COALESCE((quarantine_json->>'quota_excluded')::boolean, false)) AS total,
        count(*) FILTER (WHERE status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') OR wait_action IS NOT NULL) AS running
-FROM igloos WHERE owner_id = $1
+FROM igloos WHERE owner_id = $1 AND NOT practice
 `
 
 type CountIgloosOfRow struct {
@@ -274,6 +276,7 @@ type CountIgloosOfRow struct {
 // How many igloos a person has (pull request igloos count separately), and
 // how many of them are running, on their way to running, or waiting to.
 // A quarantined igloo still counts, unless an admin excluded it (§15.2).
+// Practice igloos never count (§29.3).
 func (q *Queries) CountIgloosOf(ctx context.Context, ownerID pgtype.UUID) (CountIgloosOfRow, error) {
 	row := q.db.QueryRow(ctx, countIgloosOf, ownerID)
 	var i CountIgloosOfRow
@@ -355,7 +358,7 @@ func (q *Queries) DeletePreset(ctx context.Context, arg DeletePresetParams) (int
 const editIglooSettings = `-- name: EditIglooSettings :one
 UPDATE igloos SET settings_json = $1
 WHERE id = $2 AND settings_json = $3 AND status IN ('running', 'stopped', 'saved')
-RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, network_cut_at, moved_from, runtimes_json
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json
 `
 
 type EditIglooSettingsParams struct {
@@ -415,6 +418,8 @@ func (q *Queries) EditIglooSettings(ctx context.Context, arg EditIglooSettingsPa
 		&i.WaitUntil,
 		&i.WaitPriority,
 		&i.RestoreFrom,
+		&i.Practice,
+		&i.PracticeTutorial,
 		&i.NetworkCutAt,
 		&i.MovedFrom,
 		&i.RuntimesJson,
@@ -485,6 +490,31 @@ func (q *Queries) EnrolIgloo(ctx context.Context, arg EnrolIglooParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const expiredPracticeIgloos = `-- name: ExpiredPracticeIgloos :many
+SELECT id FROM igloos WHERE practice AND created_at < now() - interval '24 hours' AND status <> 'deleting' ORDER BY created_at LIMIT 50
+`
+
+// Practice igloos made more than a day ago (spec §29.3).
+func (q *Queries) ExpiredPracticeIgloos(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, expiredPracticeIgloos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const finishIdempotencyKey = `-- name: FinishIdempotencyKey :exec
@@ -604,7 +634,7 @@ func (q *Queries) IglooApps(ctx context.Context, id pgtype.UUID) (IglooAppsRow, 
 }
 
 const iglooByID = `-- name: IglooByID :one
-SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, network_cut_at, moved_from, runtimes_json FROM igloos WHERE id = $1
+SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json FROM igloos WHERE id = $1
 `
 
 func (q *Queries) IglooByID(ctx context.Context, id pgtype.UUID) (Igloo, error) {
@@ -656,6 +686,8 @@ func (q *Queries) IglooByID(ctx context.Context, id pgtype.UUID) (Igloo, error) 
 		&i.WaitUntil,
 		&i.WaitPriority,
 		&i.RestoreFrom,
+		&i.Practice,
+		&i.PracticeTutorial,
 		&i.NetworkCutAt,
 		&i.MovedFrom,
 		&i.RuntimesJson,
@@ -698,6 +730,17 @@ func (q *Queries) IglooEventsAll(ctx context.Context, iglooID pgtype.UUID) ([]Ig
 		return nil, err
 	}
 	return items, nil
+}
+
+const iglooIsPractice = `-- name: IglooIsPractice :one
+SELECT practice FROM igloos WHERE id = $1
+`
+
+func (q *Queries) IglooIsPractice(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, iglooIsPractice, id)
+	var practice bool
+	err := row.Scan(&practice)
+	return practice, err
 }
 
 const iglooOfAgent = `-- name: IglooOfAgent :one
@@ -870,7 +913,7 @@ func (q *Queries) IglooTimeline(ctx context.Context, arg IglooTimelineParams) ([
 }
 
 const igloosOf = `-- name: IgloosOf :many
-SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, network_cut_at, moved_from, runtimes_json FROM igloos WHERE owner_id = $1 ORDER BY created_at DESC, id
+SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json FROM igloos WHERE owner_id = $1 ORDER BY created_at DESC, id
 `
 
 // A person's igloos, newest first.
@@ -929,6 +972,8 @@ func (q *Queries) IgloosOf(ctx context.Context, ownerID pgtype.UUID) ([]Igloo, e
 			&i.WaitUntil,
 			&i.WaitPriority,
 			&i.RestoreFrom,
+			&i.Practice,
+			&i.PracticeTutorial,
 			&i.NetworkCutAt,
 			&i.MovedFrom,
 			&i.RuntimesJson,
@@ -1060,24 +1105,27 @@ func (q *Queries) IgloosWithUpdate(ctx context.Context) ([]IgloosWithUpdateRow, 
 }
 
 const insertIgloo = `-- name: InsertIgloo :one
-INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id, restore_from)
+INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id, restore_from,
+                    practice, practice_tutorial)
 VALUES ($1, $2, $3, $4, $5, $6, coalesce($7::jsonb, '[]'),
-        $8, coalesce($9::jsonb, '{}'), $10, $11)
+        $8, coalesce($9::jsonb, '{}'), $10, $11,
+        $12::text IS NOT NULL, $12)
 RETURNING id
 `
 
 type InsertIglooParams struct {
-	OwnerID         pgtype.UUID
-	Name            string
-	Description     string
-	TemplateID      string
-	TemplateVersion string
-	SettingsJson    []byte
-	RepoRefsJson    []byte
-	MovedFrom       pgtype.UUID
-	RuntimesJson    []byte
-	BillingGroupID  pgtype.UUID
-	RestoreFrom     pgtype.Text
+	OwnerID          pgtype.UUID
+	Name             string
+	Description      string
+	TemplateID       string
+	TemplateVersion  string
+	SettingsJson     []byte
+	RepoRefsJson     []byte
+	MovedFrom        pgtype.UUID
+	RuntimesJson     []byte
+	BillingGroupID   pgtype.UUID
+	RestoreFrom      pgtype.Text
+	PracticeTutorial pgtype.Text
 }
 
 // A new igloo waits in the provision queue.
@@ -1094,6 +1142,7 @@ func (q *Queries) InsertIgloo(ctx context.Context, arg InsertIglooParams) (pgtyp
 		arg.RuntimesJson,
 		arg.BillingGroupID,
 		arg.RestoreFrom,
+		arg.PracticeTutorial,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -1243,6 +1292,92 @@ func (q *Queries) MoveIglooStatus(ctx context.Context, arg MoveIglooStatusParams
 	return result.RowsAffected(), nil
 }
 
+const practiceIglooOf = `-- name: PracticeIglooOf :one
+SELECT id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json FROM igloos WHERE owner_id = $1 AND practice AND status <> 'deleting' ORDER BY created_at DESC LIMIT 1
+`
+
+// A person's practice igloo, if they have one that is not being deleted.
+func (q *Queries) PracticeIglooOf(ctx context.Context, ownerID pgtype.UUID) (Igloo, error) {
+	row := q.db.QueryRow(ctx, practiceIglooOf, ownerID)
+	var i Igloo
+	err := row.Scan(
+		&i.ID,
+		&i.OwnerID,
+		&i.Name,
+		&i.Description,
+		&i.Kind,
+		&i.WorkspaceKind,
+		&i.Node,
+		&i.AppsJson,
+		&i.GpuJson,
+		&i.PrRefJson,
+		&i.TemplateID,
+		&i.TemplateVersion,
+		&i.Vmid,
+		&i.Ip,
+		&i.Mac,
+		&i.Status,
+		&i.StatusAt,
+		&i.StatusDetail,
+		&i.Error,
+		&i.SettingsJson,
+		&i.SettingsHash,
+		&i.BillingGroupID,
+		&i.AgentTokenHash,
+		&i.AgentCertFingerprint,
+		&i.AgentVersion,
+		&i.RepoRefsJson,
+		&i.LegalHold,
+		&i.QuarantineJson,
+		&i.SavedAt,
+		&i.ArchiveRef,
+		&i.CreatedAt,
+		&i.LastActiveAt,
+		&i.ExpiresAt,
+		&i.AgentControlSealed,
+		&i.ShortID,
+		&i.DeliveredSecrets,
+		&i.PolicyVersionsJson,
+		&i.WaitAction,
+		&i.WaitSavePoint,
+		&i.WaitGroupID,
+		&i.WaitReason,
+		&i.WaitSince,
+		&i.WaitUntil,
+		&i.WaitPriority,
+		&i.RestoreFrom,
+		&i.Practice,
+		&i.PracticeTutorial,
+		&i.NetworkCutAt,
+		&i.MovedFrom,
+		&i.RuntimesJson,
+	)
+	return i, err
+}
+
+const practicePoolUse = `-- name: PracticePoolUse :one
+WITH locked AS (SELECT pg_advisory_xact_lock(hashtextextended('igloos.practice_pool', 0)))
+SELECT coalesce(sum((settings_json->>'igloos.cores')::int), 0)::int AS cores,
+       coalesce(sum((settings_json->>'igloos.memory_mb')::int), 0)::int AS memory_mb
+FROM igloos, locked
+WHERE practice AND id IS DISTINCT FROM $1::uuid
+  AND (status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') OR wait_action IS NOT NULL)
+`
+
+type PracticePoolUseRow struct {
+	Cores    int32
+	MemoryMb int32
+}
+
+// The cores and memory practice igloos hold now, other than self (spec
+// §29.3), once the pool is locked for the rest of the transaction.
+func (q *Queries) PracticePoolUse(ctx context.Context, self pgtype.UUID) (PracticePoolUseRow, error) {
+	row := q.db.QueryRow(ctx, practicePoolUse, self)
+	var i PracticePoolUseRow
+	err := row.Scan(&i.Cores, &i.MemoryMb)
+	return i, err
+}
+
 const presetsOf = `-- name: PresetsOf :many
 SELECT id, user_id, name, template_id, settings, updated_at FROM igloo_presets WHERE user_id = $1 ORDER BY name
 `
@@ -1342,7 +1477,7 @@ func (q *Queries) PurgeIdempotencyKeys(ctx context.Context, userID pgtype.UUID) 
 const quarantineIgloo = `-- name: QuarantineIgloo :one
 UPDATE igloos SET status = 'quarantined', status_at = now(), status_detail = 'Under review by IT', legal_hold = true, quarantine_json = $1
 WHERE id = $2 AND status = $3
-RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, network_cut_at, moved_from, runtimes_json
+RETURNING id, owner_id, name, description, kind, workspace_kind, node, apps_json, gpu_json, pr_ref_json, template_id, template_version, vmid, ip, mac, status, status_at, status_detail, error, settings_json, settings_hash, billing_group_id, agent_token_hash, agent_cert_fingerprint, agent_version, repo_refs_json, legal_hold, quarantine_json, saved_at, archive_ref, created_at, last_active_at, expires_at, agent_control_sealed, short_id, delivered_secrets, policy_versions_json, wait_action, wait_save_point, wait_group_id, wait_reason, wait_since, wait_until, wait_priority, restore_from, practice, practice_tutorial, network_cut_at, moved_from, runtimes_json
 `
 
 type QuarantineIglooParams struct {
@@ -1402,6 +1537,8 @@ func (q *Queries) QuarantineIgloo(ctx context.Context, arg QuarantineIglooParams
 		&i.WaitUntil,
 		&i.WaitPriority,
 		&i.RestoreFrom,
+		&i.Practice,
+		&i.PracticeTutorial,
 		&i.NetworkCutAt,
 		&i.MovedFrom,
 		&i.RuntimesJson,
@@ -1479,7 +1616,7 @@ SELECT i.id, i.owner_id, i.node, i.vmid, i.ip, i.agent_cert_fingerprint, i.agent
        i.created_at, i.status_at, i.last_active_at, u.status AS owner_status, i.policy_versions_json,
        i.name, i.template_id, i.template_version, i.apps_json,
        (CASE WHEN t.status = 'blocked' THEN t.blocked_at END)::timestamptz AS template_blocked_at,
-       (i.network_cut_at IS NOT NULL)::boolean AS network_cut
+       (i.network_cut_at IS NOT NULL)::boolean AS network_cut, i.practice
 FROM igloos i JOIN users u ON u.id = i.owner_id
 LEFT JOIN templates t ON t.id = i.template_id AND t.version = i.template_version
 WHERE i.status = 'running' AND i.vmid IS NOT NULL AND i.ip IS NOT NULL AND i.node <> ''
@@ -1507,6 +1644,7 @@ type ReconcileTargetsRow struct {
 	AppsJson             []byte
 	TemplateBlockedAt    pgtype.Timestamptz
 	NetworkCut           bool
+	Practice             bool
 }
 
 // Running igloos, for the reconcile loop (spec §12.5).
@@ -1540,6 +1678,7 @@ func (q *Queries) ReconcileTargets(ctx context.Context) ([]ReconcileTargetsRow, 
 			&i.AppsJson,
 			&i.TemplateBlockedAt,
 			&i.NetworkCut,
+			&i.Practice,
 		); err != nil {
 			return nil, err
 		}

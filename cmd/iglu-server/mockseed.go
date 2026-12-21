@@ -115,7 +115,7 @@ var mockAIProviders = []struct {
 // seed catalogue below. Not secrets: they are published here.
 //
 //nolint:gosec // G101: mock mode's published fake values
-var mockVault = secrets.Fake{"market-data-api-key": "mock-market-data-key", "market-news-api-key": "mock-market-news-key", "trades-uat-password": "mock-trades-uat",
+var mockVault = secrets.Fake{"demo-market-data-reader": "mock-demo-reader", "market-data-api-key": "mock-market-data-key", "market-news-api-key": "mock-market-news-key", "trades-uat-password": "mock-trades-uat",
 	"research-drive-reader": `{"username":"svc_research","password":"mock-research-drive"}`, "trades-uat-reader": `{"username":"svc_trades_uat","password":"mock-trades-uat-reader"}`,
 	"refdata-reader": `{"username":"svc_refdata","password":"mock-refdata"}`}
 
@@ -151,6 +151,9 @@ var mockSources = []struct {
 		Config: datasources.Config{Endpoint: "https://minio.firm.example:9000", Bucket: "research", RoleARN: "arn:aws:iam::123456789012:role/research-read"}, AuthModes: []string{"service"}}},
 	{"market-data-api", "carol", datasources.Draft{Name: "Market data API", Description: "Prices and reference data from the vendor feed.", Type: "http_api", Environment: "prod", Classification: "confidential",
 		Config: datasources.Config{BaseURLs: []string{"https://api.marketdata.example"}}, AuthModes: []string{"service"}, Secrets: datasources.SecretRefs{Read: "market-data-api-key"}, Tags: []string{"market-data"}}},
+	// The demo database practice igloos read (spec §29.3, deploy/demo-market-data).
+	{datasources.DemoSource, "carol", datasources.Draft{Name: "Demo market data", Description: "Fictional prices and trades for tutorials. Practice igloos only.", Type: "postgres", Environment: "dev", Classification: "public",
+		Config: datasources.Config{Host: "demo-market-data", Port: 5432, Database: "market"}, AuthModes: []string{"service"}, Secrets: datasources.SecretRefs{Read: "demo-market-data-reader"}, Tags: []string{"demo", "tutorial-safe"}}},
 }
 
 // seedMockOrganisation writes the groups and policies of spec §30 the first

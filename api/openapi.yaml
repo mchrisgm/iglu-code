@@ -585,6 +585,54 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/practice-igloo:
+    post:
+      operationId: startPracticeIgloo
+      summary: Make, or find, the signed-in person's practice igloo.
+      description: |
+        For a tutorial with `practice: true` (spec §29.3): a small igloo from
+        the `learning.practice_template` template, in the practice pool
+        (`learning.practice_cores`, `learning.practice_memory_gb`), with
+        network mode `none`, the demo market-data source and nothing else.
+        It counts against no personal or team quota and is deleted 24 hours
+        after it is made. A person has at most one: when they already have
+        one it is returned with 200. Needs `learning.practice_igloos`.
+      tags: [learning]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tutorial_id]
+              additionalProperties: false
+              properties:
+                tutorial_id:
+                  type: string
+                  pattern: "^[a-z0-9][a-z0-9-]{0,59}$"
+      responses:
+        "200":
+          description: The practice igloo the person already has.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "202":
+          description: A practice igloo was queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/capacity/estimate:
     get:
       operationId: getCapacityEstimate
@@ -13282,6 +13330,18 @@ components:
       type: object
       required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions, apps]
       properties:
+        practice:
+          description: |
+            Only on a practice igloo (spec §29.3): the tutorial it was made
+            for and when it is deleted. Shown as a "Practice" label.
+          type: object
+          required: [tutorial_id, deletes_at]
+          properties:
+            tutorial_id:
+              type: string
+            deletes_at:
+              type: string
+              format: date-time
         host_unavailable:
           type: boolean
           description: |

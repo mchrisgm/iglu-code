@@ -1140,6 +1140,27 @@ var globalSettings = []Definition{
 		Type:  TypeInt, Default: 7700, Min: one, Max: seconds(65535),
 		Category: "hosting_web_names", Subcategory: "Sites", Scopes: []Scope{ScopeGlobal}, Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
 	},
+	{
+		Key:   "learning.practice_template",
+		Label: "Practice igloo template",
+		Help:  "The template practice igloos are made from, by template ID. Keep it small: practice igloos are for tutorials.",
+		Type:  TypeString, Default: "base", Pattern: `^[a-z0-9][a-z0-9-]{0,62}$`,
+		Category: "general", Subcategory: "Learning", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "learning.practice_cores",
+		Label: "Practice pool cores",
+		Help:  "How many CPU cores all running practice igloos may use together. Each practice igloo has 1 core; 0 turns practice igloos off.",
+		Type:  TypeInt, Default: 8, Min: zero, Max: seconds(1024), Unit: "cores",
+		Category: "general", Subcategory: "Learning", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "learning.practice_memory_gb",
+		Label: "Practice pool memory",
+		Help:  "How much memory all running practice igloos may use together. Each practice igloo has 2 GB.",
+		Type:  TypeInt, Default: 16, Min: zero, Max: seconds(4096), Unit: "GB",
+		Category: "general", Subcategory: "Learning", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
 }
 
 var (

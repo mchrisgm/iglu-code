@@ -696,6 +696,12 @@ func igloo(ig igloos.Igloo) Igloo {
 	if ig.WaitAction.Valid && ig.Status != "deleting" { // a cancelled create is gone
 		out.Waiting = &IglooWait{Action: IglooWaitAction(ig.WaitAction.String), Reason: ig.WaitReason, Since: ig.WaitSince.Time, Until: ig.WaitUntil.Time}
 	}
+	if ig.Practice {
+		out.Practice = &struct {
+			DeletesAt  time.Time `json:"deletes_at"`
+			TutorialId string    `json:"tutorial_id"`
+		}{ig.CreatedAt.Time.Add(24 * time.Hour), ig.PracticeTutorial.String}
+	}
 	// Until its first configure is over the copy has not happened.
 	if ig.MovedFrom.Valid && !slices.Contains([]string{"queued", "creating", "starting", "configuring", "error"}, ig.Status) {
 		out.MovedFrom = (*openapi_types.UUID)(&ig.MovedFrom.Bytes)

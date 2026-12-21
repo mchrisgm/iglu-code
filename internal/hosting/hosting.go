@@ -406,6 +406,12 @@ func (s *Service) check(ctx context.Context, q *store.Queries, ig store.Igloo, l
 	if err != nil {
 		return store.Site{}, err
 	}
+	if why == "" {
+		why, err = practiceProblem(ctx, q, ig, row.Name)
+		if err != nil {
+			return store.Site{}, err
+		}
+	}
 	if why != "" && (!old.ID.Valid || old.Name != row.Name) {
 		return store.Site{}, refuse("name", "%s", why)
 	}

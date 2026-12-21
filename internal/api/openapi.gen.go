@@ -5828,6 +5828,13 @@ type Igloo struct {
 	// running igloo is first reconciled.
 	PolicyVersions []PolicyVersionRef `json:"policy_versions"`
 
+	// Practice Only on a practice igloo (spec §29.3): the tutorial it was made
+	// for and when it is deleted. Shown as a "Practice" label.
+	Practice *struct {
+		DeletesAt  time.Time `json:"deletes_at"`
+		TutorialId string    `json:"tutorial_id"`
+	} `json:"practice,omitempty"`
+
 	// Repos The repositories it was made with, cloned at its first start.
 	Repos []CloneRequest `json:"repos"`
 
@@ -10171,6 +10178,11 @@ type MarkNotificationsReadJSONBody struct {
 	Ids *[]openapi_types.UUID `json:"ids,omitempty"`
 }
 
+// StartPracticeIglooJSONBody defines body for StartPracticeIgloo for application/json ContentType.
+type StartPracticeIglooJSONBody struct {
+	TutorialId string `json:"tutorial_id"`
+}
+
 // ListReposParams defines parameters for ListRepos.
 type ListReposParams struct {
 	Refresh *bool `form:"refresh,omitempty" json:"refresh,omitempty"`
@@ -10544,6 +10556,9 @@ type SetNotificationMuteJSONRequestBody SetNotificationMuteJSONBody
 
 // MarkNotificationsReadJSONRequestBody defines body for MarkNotificationsRead for application/json ContentType.
 type MarkNotificationsReadJSONRequestBody MarkNotificationsReadJSONBody
+
+// StartPracticeIglooJSONRequestBody defines body for StartPracticeIgloo for application/json ContentType.
+type StartPracticeIglooJSONRequestBody StartPracticeIglooJSONBody
 
 // DecideReviewItemJSONRequestBody defines body for DecideReviewItem for application/json ContentType.
 type DecideReviewItemJSONRequestBody DecideReviewItemJSONBody
@@ -11483,6 +11498,9 @@ type ServerInterface interface {
 	// MarkNotificationsRead Mark notifications read.
 	// (POST /api/notifications/read)
 	MarkNotificationsRead(w http.ResponseWriter, r *http.Request)
+	// StartPracticeIgloo Make, or find, the signed-in person's practice igloo.
+	// (POST /api/practice-igloo)
+	StartPracticeIgloo(w http.ResponseWriter, r *http.Request)
 	// ListRepos The repositories the signed-in person may clone.
 	// (GET /api/repos)
 	ListRepos(w http.ResponseWriter, r *http.Request, params ListReposParams)
@@ -22228,6 +22246,20 @@ func (siw *ServerInterfaceWrapper) MarkNotificationsRead(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// StartPracticeIgloo operation middleware
+func (siw *ServerInterfaceWrapper) StartPracticeIgloo(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartPracticeIgloo(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRepos operation middleware
 func (siw *ServerInterfaceWrapper) ListRepos(w http.ResponseWriter, r *http.Request) {
 
@@ -23168,6 +23200,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/tutorials", wrapper.ListTutorials)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/tutorials/{id}", wrapper.GetTutorial)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/tutorials/{id}/progress", wrapper.SaveTutorialProgress)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/practice-igloo", wrapper.StartPracticeIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/capacity/estimate", wrapper.GetCapacityEstimate)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/choices", wrapper.GetIglooChoices)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/data", wrapper.ListIglooData)
@@ -46507,6 +46540,112 @@ func (response MarkNotificationsRead401JSONResponse) VisitMarkNotificationsReadR
 	return err
 }
 
+type StartPracticeIglooRequestObject struct {
+	Body *StartPracticeIglooJSONRequestBody
+}
+
+type StartPracticeIglooResponseObject interface {
+	VisitStartPracticeIglooResponse(w http.ResponseWriter) error
+}
+
+type StartPracticeIgloo200JSONResponse Igloo
+
+func (response StartPracticeIgloo200JSONResponse) VisitStartPracticeIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPracticeIgloo202JSONResponse Igloo
+
+func (response StartPracticeIgloo202JSONResponse) VisitStartPracticeIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPracticeIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response StartPracticeIgloo400JSONResponse) VisitStartPracticeIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPracticeIgloo401JSONResponse Error
+
+func (response StartPracticeIgloo401JSONResponse) VisitStartPracticeIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPracticeIgloo403JSONResponse Error
+
+func (response StartPracticeIgloo403JSONResponse) VisitStartPracticeIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPracticeIgloo404JSONResponse Error
+
+func (response StartPracticeIgloo404JSONResponse) VisitStartPracticeIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartPracticeIgloo409JSONResponse Error
+
+func (response StartPracticeIgloo409JSONResponse) VisitStartPracticeIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListReposRequestObject struct {
 	Params ListReposParams
 }
@@ -48880,6 +49019,9 @@ type StrictServerInterface interface {
 	// MarkNotificationsRead Mark notifications read.
 	// (POST /api/notifications/read)
 	MarkNotificationsRead(ctx context.Context, request MarkNotificationsReadRequestObject) (MarkNotificationsReadResponseObject, error)
+	// StartPracticeIgloo Make, or find, the signed-in person's practice igloo.
+	// (POST /api/practice-igloo)
+	StartPracticeIgloo(ctx context.Context, request StartPracticeIglooRequestObject) (StartPracticeIglooResponseObject, error)
 	// ListRepos The repositories the signed-in person may clone.
 	// (GET /api/repos)
 	ListRepos(ctx context.Context, request ListReposRequestObject) (ListReposResponseObject, error)
@@ -57672,6 +57814,37 @@ func (sh *strictHandler) MarkNotificationsRead(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(MarkNotificationsReadResponseObject); ok {
 		if err := validResponse.VisitMarkNotificationsReadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartPracticeIgloo operation middleware
+func (sh *strictHandler) StartPracticeIgloo(w http.ResponseWriter, r *http.Request) {
+	var request StartPracticeIglooRequestObject
+
+	var body StartPracticeIglooJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartPracticeIgloo(ctx, request.(StartPracticeIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartPracticeIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartPracticeIglooResponseObject); ok {
+		if err := validResponse.VisitStartPracticeIglooResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -19,6 +19,8 @@ import (
 type need struct {
 	cores, memoryMB, igloos, diskGB, gpus int
 	spot                                  // where it may go, for placement (spec §15.3)
+	// practice igloos take from the practice pool, not a team's (spec §29.3).
+	practice bool
 }
 
 // needOf reads an igloo's size from its settings and GPU columns; creating
@@ -198,6 +200,7 @@ func (s *Service) admitOne(ctx context.Context, w store.IglooWaitsRow) (bool, er
 			return err
 		}
 		size := needOf(ig.SettingsJson, nil, true)
+		size.practice = ig.Practice
 		if size.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ""); err != nil {
 			return err
 		}
@@ -256,7 +259,12 @@ func (s *Service) admit(ctx context.Context, q *store.Queries, self, owner, grou
 		return nil, placement{}, err
 	}
 	var p placement
-	w, err := admitTeam(ctx, q, group, n)
+	var w *wait
+	if n.practice {
+		err = s.admitPractice(ctx, q, self, n)
+	} else {
+		w, err = admitTeam(ctx, q, group, n)
+	}
 	if w == nil && err == nil {
 		w, p, err = s.admitHost(ctx, q, self, owner, priority, n)
 	}
@@ -264,6 +272,25 @@ func (s *Service) admit(ctx context.Context, q *store.Queries, self, owner, grou
 		w.priority = priority
 	}
 	return w, p, err
+}
+
+// admitPractice refuses a practice igloo that would take the practice pool
+// past learning.practice_cores or learning.practice_memory_gb (spec §29.3).
+// It does not wait: a tutorial can try again later.
+func (s *Service) admitPractice(ctx context.Context, q *store.Queries, self pgtype.UUID, n need) error {
+	cores, memoryGB := 8, 16
+	if s.Settings != nil {
+		_ = s.Settings.Decode("learning.practice_cores", &cores) // the registry's default on a miss
+		_ = s.Settings.Decode("learning.practice_memory_gb", &memoryGB)
+	}
+	used, err := q.PracticePoolUse(ctx, self)
+	if err != nil {
+		return err
+	}
+	if int(used.Cores)+n.cores > cores || int(used.MemoryMb)+n.memoryMB > memoryGB*1024 {
+		return &Refusal{Code: "practice_full", Message: "Every practice igloo is in use. Try again in a while, or carry on without one."}
+	}
+	return nil
 }
 
 // priority is 1 when owner is in one of capacity.priority_groups.

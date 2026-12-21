@@ -11,6 +11,54 @@ sets the value only when nothing is stored yet; after that the stored value wins
 
 ## General
 
+### `learning.practice_template`
+
+Practice igloo template. The template practice igloos are made from, by template ID. Keep it small: practice igloos are for tutorials.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"base"` |
+| Subcategory | Learning |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `learning.practice_cores`
+
+Practice pool cores. How many CPU cores all running practice igloos may use together. Each practice igloo has 1 core; 0 turns practice igloos off.
+
+| | |
+|---|---|
+| Type | int, min 0, max 1024, in cores |
+| Default | `8` |
+| Subcategory | Learning |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `learning.practice_memory_gb`
+
+Practice pool memory. How much memory all running practice igloos may use together. Each practice igloo has 2 GB.
+
+| | |
+|---|---|
+| Type | int, min 0, max 4096, in GB |
+| Default | `16` |
+| Subcategory | Learning |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `learning.required_tutorials`
 
 Required tutorials. Tutorials a person must finish, each due a number of days after their first sign-in. Every group's list adds up; for a tutorial named twice, the earliest due date applies.

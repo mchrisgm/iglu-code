@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { getJSON, sendJSON } from '../api/client'
+import { ApiError, getJSON, sendJSON } from '../api/client'
 import { Button, Icon } from '../components'
 import { emitTutorialEvent, onTutorialEvent } from './tutorialBus'
 import { announce, completes, inline, placeOf, stepText, waits, type Tutorial, type TutorialProgress, type TutorialStep } from './tutorialView'
@@ -183,6 +183,7 @@ function TutorialPanel({ id, restart, onClose }: { id: string; restart: boolean;
         <h2 className="tutorial__title">{step.title}</h2>
         {step.body && <Body text={step.body} />}
         {step.where && <p className="tutorial__where">Look at {step.where}.</p>}
+        {tutorial.practice && place === 0 && <Practice tutorial={tutorial.id} />}
         <BackToStep step={step} pathname={pathname} onBack={() => step.route && navigate(step.route)} />
         {step.quiz && (
           <fieldset className="tutorial__quiz" data-tour="tutorial-quiz">
@@ -224,6 +225,34 @@ function TutorialPanel({ id, restart, onClose }: { id: string; restart: boolean;
         </div>
       </aside>
     </>
+  )
+}
+
+/** "Use a practice igloo" (spec §29.3): a throwaway igloo to follow the tutorial in. */
+function Practice({ tutorial }: { tutorial: string }) {
+  const [asking, setAsking] = useState(false)
+  const [said, setSaid] = useState('')
+  if (said) {
+    return (
+      <p className="tutorial__practice" role="status" data-tour="tutorial-practice-status">
+        {said}
+      </p>
+    )
+  }
+  const ask = () => {
+    setAsking(true)
+    sendJSON<{ name: string }>('POST', '/api/practice-igloo', { tutorial_id: tutorial }).then(
+      (ig) => setSaid(`Your practice igloo, ${ig.name}, is on your Dashboard. It counts against none of your limits and is deleted 24 hours after it was made.`),
+      (e: unknown) => setSaid(e instanceof ApiError && e.detail ? e.detail : 'Unable to make a practice igloo. Check your connection and try again.'),
+    ).finally(() => setAsking(false))
+  }
+  return (
+    <div className="tutorial__practice">
+      <p>Follow along in a small practice igloo, so nothing touches your real work.</p>
+      <Button loading={asking} onClick={ask} data-tour="tutorial-practice">
+        Use a practice igloo
+      </Button>
+    </div>
   )
 }
 

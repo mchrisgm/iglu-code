@@ -1,10 +1,11 @@
 -- name: BackupCandidates :many
 -- Igloos whose container a backup job may name (spec §15.3): every igloo
 -- with a container on the cluster, except one being deleted, archived,
--- failed or quarantined (its disk is evidence, kept by its snapshots).
+-- failed or quarantined (its disk is evidence, kept by its snapshots), and
+-- practice igloos, which last a day (spec §29.3).
 SELECT id, owner_id, vmid::int AS vmid
 FROM igloos
-WHERE vmid IS NOT NULL AND node <> ''
+WHERE vmid IS NOT NULL AND node <> '' AND NOT practice
   AND status IN ('starting', 'configuring', 'cloning', 'running', 'stopping', 'stopped', 'saving', 'saved', 'restoring', 'moving')
 ORDER BY vmid;
 

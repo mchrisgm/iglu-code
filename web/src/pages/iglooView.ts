@@ -108,6 +108,14 @@ export function lifetimeText(createdAt: string, settings: Settings, now: Date): 
   return `Ends in ${Math.floor(left / (24 * hour))} days`
 }
 
+/** What a practice igloo is and when it goes (spec §29.3). */
+export function practiceText(deletesAt: string, now: Date): string {
+  const left = new Date(deletesAt).getTime() - now.getTime()
+  if (left <= 0) return 'Being deleted, with everything in it.'
+  const hours = Math.max(1, Math.round(left / hour))
+  return `Deleted in ${hours} ${hours === 1 ? 'hour' : 'hours'}, with everything in it.`
+}
+
 type SavePoint = components['schemas']['SavePoint']
 
 const kinds: Record<SavePoint['kind'], string> = {

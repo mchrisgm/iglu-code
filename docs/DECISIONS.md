@@ -8361,3 +8361,40 @@ Slice 9g.
 - **Learning path order:** tutorials for everyone first, each after its prerequisites,
   then the rest; recommendations join in 29f.
 
+## D-255: Practice igloos and the demo data (§29.3)
+
+- **A flag, not a kind:** `igloos.practice` with the tutorial in
+  `practice_tutorial` (the spec's data model names a `practice` flag). `kind`
+  stays for pull request igloos.
+- **One a person.** `POST /api/practice-igloo` returns the open one with 200,
+  so a tutorial can always offer the button. Creating checks it under the
+  owner's create lock, so two clicks make one.
+- **Size and limits:** each practice igloo is 1 core, 2 GB, 10 GB disk and a
+  1-day lifetime; the pool settings `learning.practice_cores` (default 8) and
+  `learning.practice_memory_gb` (default 16) cap all running ones together.
+  The settings are held to the owner's entitlements with fixed values put in
+  place of theirs (network `none`, no egress sets, extra domains, AI, MCP,
+  secrets, GPUs or package profiles, sites private), at creation and on every
+  reconcile, so a practice igloo never has more than that and its size does not
+  depend on the person's own. The template comes from the global setting
+  `learning.practice_template` (default `base`), not from the person's allowed
+  templates; apps are the person's own that the template ships.
+- **Quotas:** practice igloos are left out of the personal count and have no
+  billing group, so team pools never see them. Admission takes them from the
+  practice pool under its own advisory lock and refuses with `practice_full`
+  rather than queueing: a tutorial can go on without one. Cluster capacity
+  still applies.
+- **Deleted after 24 hours** by the reconcile loop (from `created_at`), like
+  other lifetime rules; not backed up.
+- **Demo data:** `demo-market-data` is attachable only to practice igloos,
+  read-only, for everyone, and practice igloos may attach nothing else: the
+  data check replaces a practice igloo's options and grants with that one
+  option and removes the source from every other igloo's. A data source needs
+  an owner, so Iglu does not register it on a fresh install with no people;
+  mock mode seeds it and the setup wizard (29h) registers it with the admin as
+  owner. The container is a compose profile with passwords from the
+  environment, never from the repository.
+- **Practice sites:** `practice-<user>-<name>`, `<user>` from the sign-in name
+  before the @ (at most 12 name characters); private through the igloo's
+  settings; the `practice-` prefix is kept from every other site.
+
