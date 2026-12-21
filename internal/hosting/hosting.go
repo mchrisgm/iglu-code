@@ -67,7 +67,8 @@ type Service struct {
 	Keys  Sealer
 	snaps snapshots
 	// Health asks a live site's health path; nil uses HealthCheck.
-	Health func(ctx context.Context, site store.Site, ig store.Igloo) error
+	Health  func(ctx context.Context, site store.Site, ig store.Igloo) error
+	checked time.Time
 	// Changed, when set, hears every change too (other instances, through
 	// the database, are caught by the edge's periodic rebuild).
 	Changed func()

@@ -467,7 +467,8 @@ func (e *Edge) visitor(r *http.Request, site store.Site, gen int64) (*seen, stri
 	v := e.known[key]
 	e.mu.Unlock()
 	// updated_at moves with a change made on any instance; gen only with ours.
-	if v == nil || v.gen != gen || v.site == site.ID && !v.updated.Equal(site.UpdatedAt.Time) || now.Sub(v.checked) >= recheck {
+	// Only a newer site than the one checked counts: the route table can be the older.
+	if v == nil || v.gen != gen || v.site == site.ID && site.UpdatedAt.Time.After(v.updated) || now.Sub(v.checked) >= recheck {
 		if v, err = e.check(r.Context(), []byte(key), gen); err != nil {
 			e.mu.Lock()
 			delete(e.known, key)

@@ -84,10 +84,35 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		check := context.WithoutCancel(ctx)
 		go keepChecking(ctx.Done(), s.liveRecheck, func() bool { return s.stillOpen(check, key) }, cancel)
 		r = r.WithContext(ctx)
+		w = &kept{ResponseWriter: w, own: h.Clone()}
 	}
 	r.URL.Path, r.URL.RawPath = rest, ""
 	s.Upstream(ig, app).ServeHTTP(w, r)
 }
+
+// kept puts Iglu's own headers back on the real answer when the app answered
+// 1xx first: the reverse proxy clears every header after an early answer.
+type kept struct {
+	http.ResponseWriter
+	own   http.Header
+	early bool
+}
+
+func (k *kept) WriteHeader(code int) {
+	switch {
+	case code < http.StatusOK:
+		k.early = true
+	case k.early:
+		k.early = false
+		for name, v := range k.own {
+			k.Header()[name] = append(slices.Clone(v), k.Header()[name]...)
+		}
+	}
+	k.ResponseWriter.WriteHeader(code)
+}
+
+// Unwrap lets the reverse proxy flush through kept.
+func (k *kept) Unwrap() http.ResponseWriter { return k.ResponseWriter }
 
 // exchange burns a ticket from Open and gives the browser the workspace
 // cookie for it (spec §20, step 3).

@@ -283,7 +283,7 @@ func (r Rule) Follows(name string, v Vars) bool {
 	return err == nil && re.MatchString(name)
 }
 
-// CheckEdited checks whether name is one Suggest gives after v's, so it counts
+// Offered reports whether name is one Suggest gives after v's, so it counts
 // as generated even under a locked rule, and returns v moved on to it.
 func (r Rule) Offered(v Vars, name string) (Vars, bool) {
 	for range 99 {

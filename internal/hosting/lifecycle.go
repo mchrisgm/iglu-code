@@ -248,6 +248,12 @@ func (s *Service) CheckHealth(ctx context.Context) error {
 		return err
 	}
 	now := s.Now()
+	// This server's own turn first, so the claims below are asked once per
+	// interval and not at every call.
+	if now.Sub(s.checked) < every {
+		return nil
+	}
+	s.checked = now
 	q := store.New(s.pool)
 	rows, err := q.LiveSites(ctx)
 	if err != nil {
