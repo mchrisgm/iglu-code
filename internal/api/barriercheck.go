@@ -49,16 +49,41 @@ func (s *Server) barrierBetween(ctx context.Context, session identity.Session, o
 	if s.barriers == nil || other == "" || other == session.UserID {
 		return nil, nil
 	}
-	if s.roles != nil {
-		held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
-		if err != nil {
-			return nil, err
-		}
-		if slices.Contains(held.Names(), "barriers.exempt") {
-			return nil, nil
-		}
+	if exempt, err := s.barrierExempt(ctx, session); err != nil || exempt {
+		return nil, err
 	}
 	return s.barriers.Check(ctx, session.UserID, other)
+}
+
+func (s *Server) barrierExempt(ctx context.Context, session identity.Session) (bool, error) {
+	if s.roles == nil {
+		return false, nil
+	}
+	held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
+	if err != nil {
+		return false, err
+	}
+	return slices.Contains(held.Names(), "barriers.exempt"), nil
+}
+
+// barred are the people a barrier keeps the caller from, by id, for leaving
+// them and what is theirs out of admin lists (spec §5.9).
+func (s *Server) barred(ctx context.Context, session identity.Session) (map[string]bool, error) {
+	if s.barriers == nil {
+		return nil, nil
+	}
+	if exempt, err := s.barrierExempt(ctx, session); err != nil || exempt {
+		return nil, err
+	}
+	ids, err := s.barriers.Barred(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
 }
 
 // barrierJoin refuses adding people to a group when it would put one of

@@ -144,7 +144,8 @@ func (s *Server) GetCapacityEstimate(ctx context.Context, request GetCapacityEst
 }
 
 // GetCapacity is the admin capacity page's data (spec §12.9). People and
-// igloos show only where the session's ops.live.view reaches their owner;
+// igloos show only where the session's ops.live.view reaches their owner and
+// no information barrier stands between;
 // groups only with an unscoped role.
 func (s *Server) GetCapacity(ctx context.Context, request GetCapacityRequestObject) (GetCapacityResponseObject, error) {
 	session, _ := currentSession(ctx)
@@ -200,8 +201,15 @@ func (s *Server) GetCapacity(ctx context.Context, request GetCapacityRequestObje
 		return nil, err
 	}
 	everywhere, _, _ := held.Reach("ops.live.view")
+	barred, err := s.barred(ctx, session)
+	if err != nil {
+		return nil, err
+	}
 	may := map[string][2]bool{} // owner -> may see, may manage the queue
 	allowed := func(owner string) (bool, bool, error) {
+		if barred[owner] { // admin inspection needs a crossing (spec §5.9)
+			return false, false, nil
+		}
 		if m, ok := may[owner]; ok {
 			return m[0], m[1], nil
 		}

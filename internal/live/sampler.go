@@ -56,6 +56,9 @@ type Reach struct {
 	CostCentres []string
 	Groups      []string
 	Owner       string
+	// Barred are owners an information barrier keeps the viewer from, whose
+	// igloos are left out whatever else reaches them.
+	Barred map[string]bool
 }
 
 type counters struct {
@@ -247,6 +250,14 @@ func (s *Sampler) Fresh(ctx context.Context) (Snapshot, error) {
 
 // For is Fresh limited to the igloos of the people reach covers.
 func (s *Sampler) For(ctx context.Context, reach Reach) (Snapshot, error) {
+	snap, err := s.reached(ctx, reach)
+	if err != nil || len(reach.Barred) == 0 {
+		return snap, err
+	}
+	return snap.Only(func(id string) bool { return !reach.Barred[id] }), nil
+}
+
+func (s *Sampler) reached(ctx context.Context, reach Reach) (Snapshot, error) {
 	snap, err := s.Fresh(ctx)
 	if err != nil || reach.Everywhere {
 		return snap, err

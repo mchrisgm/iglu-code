@@ -56,6 +56,10 @@ func (s *Server) liveReach(ctx context.Context, session identity.Session) (live.
 	if !reach.Everywhere && len(reach.CostCentres)+len(reach.Groups) == 0 {
 		return live.Reach{}, live.ErrLost
 	}
+	// Admin inspection across an information barrier needs a crossing (spec §5.9).
+	if reach.Barred, err = s.barred(ctx, session); err != nil {
+		return live.Reach{}, err
+	}
 	return reach, nil
 }
 

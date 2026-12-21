@@ -24,8 +24,16 @@ func (s *Server) ListAdminSites(ctx context.Context, request ListAdminSitesReque
 	if err != nil {
 		return nil, err
 	}
+	session, _ := currentSession(ctx)
+	barred, err := s.barred(ctx, session)
+	if err != nil {
+		return nil, err
+	}
 	out := ListAdminSites200JSONResponse{Sites: []AdminSite{}}
 	for _, a := range all {
+		if barred[a.Site.OwnerID.String()] { // admin inspection needs a crossing (spec §5.9)
+			continue
+		}
 		out.Sites = append(out.Sites, s.adminSite(ctx, a))
 	}
 	return out, nil

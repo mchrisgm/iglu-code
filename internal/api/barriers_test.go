@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
@@ -352,5 +353,42 @@ func TestComplianceReviewsActiveCrossings(t *testing.T) {
 	var status string
 	if err := pool.QueryRow(ctx, `SELECT status FROM barrier_crossings WHERE id = $1`, crossing).Scan(&status); err != nil || status != "revoked" {
 		t.Errorf("crossing after the review = %q, %v", status, err)
+	}
+}
+
+// The admin lists that name people and what they run leave out those across a
+// barrier (spec §5.9).
+func TestAdminListsLeaveOutOwnersAcrossABarrier(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	carol := signIn(t, s, "microsoft", "carol") // admin
+	signIn(t, s, "microsoft", "pete")
+	research, trading := twoGroups(t, pool)
+	carolID, peteID := userID(t, pool, "Carol Clark"), userID(t, pool, "Pete Park")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	s.capacity = capacity.New(pool)
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $4)`, research, carolID, trading, peteID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO igloos (owner_id, name, status, settings_json) VALUES ($1, 'desk', 'running', '{"igloos.cores": 2}')`, peteID); err != nil {
+		t.Fatal(err)
+	}
+	seen := func() (int, int) {
+		rec := send(s, http.MethodGet, "/api/admin/capacity", "", carol)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("capacity = %d %s", rec.Code, rec.Body)
+		}
+		got := decode[CapacityReport](t, rec)
+		return len(got.TopPeople), strings.Count(rec.Body.String(), "Pete Park")
+	}
+	if people, _ := seen(); people != 1 {
+		t.Fatalf("top people without a barrier = %d", people)
+	}
+	if _, err := pool.Exec(ctx, `WITH b AS (INSERT INTO barriers (name, mode, enabled) VALUES ('Wall', 'block', true) RETURNING id)
+		INSERT INTO barrier_sides (barrier_id, group_id, side) SELECT id, $1::uuid, 'a' FROM b UNION ALL SELECT id, $2::uuid, 'b' FROM b`, research, trading); err != nil {
+		t.Fatal(err)
+	}
+	if people, named := seen(); people != 0 || named != 0 {
+		t.Errorf("across the barrier: %d top people, Pete named %d times", people, named)
 	}
 }
