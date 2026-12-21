@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
 
 func TestIgloosGetTheirPolicysCodeQualityChecks(t *testing.T) {
@@ -62,5 +64,27 @@ func TestIgloosGetTheirPolicysCodeQualityChecks(t *testing.T) {
 	}
 	if days != 1 || blocks != 3 {
 		t.Errorf("kept %d days, %d blocks", days, blocks)
+	}
+
+	// Secret findings: each is audited once however often the agent repeats
+	// it, a malformed one is dropped, and a blocked commit is a denial.
+	at := time.Now().UTC().Format(time.RFC3339)
+	d.secretEvents = []agentapi.SecretEvent{
+		{ID: "1-1-0", At: at, Hook: "pre-commit", Outcome: "blocked", Repo: "https://git.example/app.git", Rule: "aws-access-token", File: "config.py", Line: 3},
+		{ID: "2-1-0", At: at, Hook: "pre-push", Outcome: "warned", Repo: "https://git.example/app.git", Rule: "firm-token", File: "a.env", Line: 1, Commit: "abc123"},
+		{ID: "3-1-0", At: at, Hook: "post-merge", Outcome: "blocked", Rule: "x"},
+		{ID: "", At: at, Hook: "pre-commit", Outcome: "blocked", Rule: "x"},
+	}
+	for range 2 {
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var outcomes, details string
+	if err := f.pool.QueryRow(ctx, `SELECT string_agg(outcome, ',' ORDER BY id), string_agg(details_json::text, ' ') FROM audit_events WHERE action = 'igloo.secret_detected'`).Scan(&outcomes, &details); err != nil {
+		t.Fatal(err)
+	}
+	if outcomes != "denied,success" || !strings.Contains(details, "aws-access-token") || !strings.Contains(details, "abc123") {
+		t.Errorf("audited %q: %s", outcomes, details)
 	}
 }

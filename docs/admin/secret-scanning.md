@@ -28,7 +28,9 @@ branch, every commit no remote has yet. The same dispatcher then runs the firm's
 checks ([code quality](code-quality.md)).
 
 Each finding, warned or blocked, is noted for Iglu with the rule id, file, line, commit and
-repository, never the secret. Iglu records it in the audit log.
+repository, never the secret. The agent passes the notes to Iglu, which records each one once in
+the audit log as `igloo.secret_detected` (`denied` for a blocked commit or push, `success` for a
+warned one). These events are what the anomalies feed reads for repeated blocks.
 
 ## It is advisory
 

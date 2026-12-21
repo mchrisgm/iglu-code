@@ -75,6 +75,22 @@ func (s *Server) hooksHash() string {
 // HookBlockDays of blocks, and a bound on a file the dev user can write.
 const hookBlocksTail = 64 << 10
 
+// spoolTail opens a spool file at most hookBlocksTail bytes from its end:
+// the dev user can write it, so its size is not trusted.
+func (s *Server) spoolTail(name string) (*os.File, error) {
+	f, err := os.Open(filepath.Join(s.HooksSpool, name)) //nolint:gosec // a fixed file in the spool
+	if err != nil {
+		return nil, err
+	}
+	if fi, err := f.Stat(); err == nil && fi.Size() > hookBlocksTail {
+		if _, err := f.Seek(-hookBlocksTail, io.SeekEnd); err != nil {
+			f.Close() //nolint:errcheck,gosec // read only
+			return nil, err
+		}
+	}
+	return f, nil
+}
+
 // hookBlocks counts the blocked commits noted in the spool by UTC day, for
 // the last HookBlockDays days (spec §12.21 weekly report). Lines that are
 // not timestamps are skipped: the dev user can write the file.
@@ -82,16 +98,11 @@ func (s *Server) hookBlocks() map[string]int {
 	if s.HooksSpool == "" {
 		return nil
 	}
-	f, err := os.Open(filepath.Join(s.HooksSpool, "blocks")) //nolint:gosec // a fixed file in the spool
+	f, err := s.spoolTail("blocks")
 	if err != nil {
 		return nil
 	}
 	defer f.Close() //nolint:errcheck // read only
-	if fi, err := f.Stat(); err == nil && fi.Size() > hookBlocksTail {
-		if _, err := f.Seek(-hookBlocksTail, io.SeekEnd); err != nil {
-			return nil
-		}
-	}
 	oldest := s.Now().UTC().AddDate(0, 0, -(agentapi.HookBlockDays - 1)).Format(time.DateOnly)
 	out := map[string]int{}
 	lines := bufio.NewScanner(f)
@@ -103,6 +114,36 @@ func (s *Server) hookBlocks() map[string]int {
 	}
 	if len(out) == 0 {
 		return nil
+	}
+	return out
+}
+
+// secretEvents are the secret-scanning findings the hooks noted in the last
+// HookBlockDays days, newest last (spec §12.12). Lines that do not read as
+// a finding are skipped; Iglu checks every field again.
+func (s *Server) secretEvents() []agentapi.SecretEvent {
+	if s.HooksSpool == "" {
+		return nil
+	}
+	f, err := s.spoolTail("secrets")
+	if err != nil {
+		return nil
+	}
+	defer f.Close() //nolint:errcheck // read only
+	oldest := s.Now().UTC().AddDate(0, 0, -agentapi.HookBlockDays)
+	var out []agentapi.SecretEvent
+	lines := bufio.NewScanner(f)
+	for lines.Scan() {
+		var e agentapi.SecretEvent
+		if json.Unmarshal(lines.Bytes(), &e) != nil || e.ID == "" {
+			continue
+		}
+		if at, err := time.Parse(time.RFC3339, e.At); err == nil && at.After(oldest) {
+			out = append(out, e)
+		}
+	}
+	if len(out) > agentapi.MaxSecretEvents {
+		out = out[len(out)-agentapi.MaxSecretEvents:]
 	}
 	return out
 }

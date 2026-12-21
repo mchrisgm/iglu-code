@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -31,7 +32,8 @@ func TestTheFirmsChecksAreWrittenForTheDispatcher(t *testing.T) {
 	if s.hooksHash() != "" {
 		t.Error("a hash before anything was written")
 	}
-	req := agentapi.HooksRequest{Mode: "enforce", PreCommitConfig: "repos: []\n", RuffTOML: "line-length = 100\n", Prettierrc: "{}\n", Fixes: "ruff check: ruff check --fix .\n",
+	req := agentapi.HooksRequest{ //nolint:gosec // G101: no credential, the field is named SecretRules
+		Mode: "enforce", PreCommitConfig: "repos: []\n", RuffTOML: "line-length = 100\n", Prettierrc: "{}\n", Fixes: "ruff check: ruff check --fix .\n",
 		SecretMode: "block", SecretRules: "[extend]\nuseDefault = true\n"}
 	if err := c.ApplyHooks(ctx, req); err != nil {
 		t.Fatal(err)
@@ -76,5 +78,25 @@ func TestBlockedCommitsAreCountedByDay(t *testing.T) {
 	want := map[string]int{"2026-12-14": 1, "2026-12-20": 2, "2026-12-21": 1}
 	if !maps.Equal(got, want) {
 		t.Errorf("blocks = %v, want %v", got, want)
+	}
+}
+
+func TestSecretFindingsAreReportedWithoutTheSecret(t *testing.T) {
+	spool := t.TempDir()
+	now := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+	s := &Server{HooksSpool: spool, Now: func() time.Time { return now }}
+	lines := `{"id":"old","at":"2026-12-01T10:00:00Z","hook":"pre-commit","outcome":"blocked","repo":"r","rule":"x","file":"a","line":1}
+not json
+{"id":"","at":"2026-12-20T10:00:00Z"}
+{"id":"1-2-0","at":"2026-12-20T10:00:00Z","hook":"pre-push","outcome":"warned","repo":"https://git.example/firm/app.git","rule":"firm-token","file":"app.py","line":3,"commit":"abc"}
+`
+	if err := os.WriteFile(filepath.Join(spool, "secrets"), []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := s.secretEvents()
+	want := []agentapi.SecretEvent{{ID: "1-2-0", At: "2026-12-20T10:00:00Z", Hook: "pre-push", Outcome: "warned", Repo: "https://git.example/firm/app.git",
+		Rule: "firm-token", File: "app.py", Line: 3, Commit: "abc"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("events = %+v", got)
 	}
 }

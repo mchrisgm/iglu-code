@@ -41,6 +41,24 @@ type HooksRequest struct {
 	SecretRules string `json:"secret_rules"`
 }
 
+// SecretEvent is one secret-scanning finding as the hook notes it (spec
+// §12.12): where it is and what found it, never the secret. ID is the
+// hook's own, unique within the igloo.
+type SecretEvent struct {
+	ID      string `json:"id"`
+	At      string `json:"at"`
+	Hook    string `json:"hook"`    // pre-commit or pre-push
+	Outcome string `json:"outcome"` // warned or blocked
+	Repo    string `json:"repo"`
+	Rule    string `json:"rule"`
+	File    string `json:"file"`
+	Line    int    `json:"line"`
+	Commit  string `json:"commit,omitempty"`
+}
+
+// MaxSecretEvents caps the findings one status reports.
+const MaxSecretEvents = 200
+
 // SecretModes are hygiene.secret_scanning's values.
 var SecretModes = []string{"off", "warn", "block"}
 

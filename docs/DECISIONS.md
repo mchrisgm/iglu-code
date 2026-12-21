@@ -6890,3 +6890,19 @@ Slice 9g.
   person sees what and where, never the value.
 - If gitleaks cannot run (missing, a broken config), the hook says so and lets the commit
   through: the scan is advisory, and a broken scanner should not stop all work.
+
+## D-451: Secret findings reach the audit log through the agent's status (§12.12)
+
+- The agent reads the hook spool's `secrets` file (last 64 KB, the last 200 findings of
+  the last 8 days) and reports it in `Status.secret_events`; the reconciler already pulls
+  status every pass, so no new agent-to-Iglu call or credential is needed.
+- The spool is written by the igloo's user, so Iglu treats each finding as untrusted:
+  every field is checked for shape and length (hook, outcome, an RFC 3339 time, rule,
+  file, line, commit), and a malformed one is dropped.
+- `secret_scan_events (igloo_id, event_id)` remembers which findings were recorded, so
+  a finding the agent repeats on each pass is audited once. Rows older than 30 days are
+  pruned in the reconcile pass (the agent reports only 8 days back).
+- Each new finding is an `igloo.secret_detected` audit event with the owner as actor,
+  `denied` for a block and `success` for a warning, carrying rule, file, line, repo,
+  commit and hook. The anomalies feed (§17, P2) reads these events for repeated blocks.
+- Mock mode: Dev-Standard blocks, Analyst-Notebook warns.

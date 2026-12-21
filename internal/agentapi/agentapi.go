@@ -80,6 +80,9 @@ type Status struct {
 	// HookBlocks counts the commits the firm's checks stopped in enforce
 	// mode, by UTC day (YYYY-MM-DD), for the last HookBlockDays days.
 	HookBlocks map[string]int `json:"hook_blocks,omitempty"`
+	// SecretEvents are the secret-scanning findings the hooks noted in the
+	// last HookBlockDays days, newest last, at most MaxSecretEvents.
+	SecretEvents []SecretEvent `json:"secret_events,omitempty"`
 }
 
 // DiskUsage is GET /disk-usage (spec §19.3): how much of the disk the work
