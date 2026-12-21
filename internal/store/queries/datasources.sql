@@ -25,6 +25,13 @@ UPDATE data_sources SET name = @name, description = @description, owner_user_ids
 WHERE slug = @slug AND version = @version
 RETURNING slug;
 
+-- name: DataSourceInUse :one
+-- Whether someone can still reach the source, or is asking to.
+SELECT EXISTS (SELECT 1 FROM data_sources s WHERE s.slug = @slug AND (
+    EXISTS (SELECT 1 FROM data_attachments a WHERE a.source_id = s.id)
+    OR EXISTS (SELECT 1 FROM data_access_grants g WHERE g.source_id = s.id AND g.revoked_at IS NULL AND g.expires_at > now())
+    OR EXISTS (SELECT 1 FROM data_access_requests r WHERE r.source_id = s.id AND r.status = 'pending')));
+
 -- name: DeleteDataSource :execrows
 DELETE FROM data_sources WHERE slug = @slug;
 

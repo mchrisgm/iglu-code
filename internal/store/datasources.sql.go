@@ -569,6 +569,21 @@ func (q *Queries) DataSource(ctx context.Context, slug string) (DataSource, erro
 	return i, err
 }
 
+const dataSourceInUse = `-- name: DataSourceInUse :one
+SELECT EXISTS (SELECT 1 FROM data_sources s WHERE s.slug = $1 AND (
+    EXISTS (SELECT 1 FROM data_attachments a WHERE a.source_id = s.id)
+    OR EXISTS (SELECT 1 FROM data_access_grants g WHERE g.source_id = s.id AND g.revoked_at IS NULL AND g.expires_at > now())
+    OR EXISTS (SELECT 1 FROM data_access_requests r WHERE r.source_id = s.id AND r.status = 'pending')))
+`
+
+// Whether someone can still reach the source, or is asking to.
+func (q *Queries) DataSourceInUse(ctx context.Context, slug string) (bool, error) {
+	row := q.db.QueryRow(ctx, dataSourceInUse, slug)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const dataSources = `-- name: DataSources :many
 SELECT id, slug, name, description, type, owner_user_ids, steward_group_id, environment, classification, config_json, auth_modes_allowed, secret_refs_json, discoverable, barrier_side, tags, docs_url, review_due_at, owner_can_grant_directly, enabled, version, created_at, updated_at FROM data_sources ORDER BY lower(name)
 `

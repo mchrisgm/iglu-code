@@ -13,6 +13,8 @@ create, change and delete needs a recent sign-in, goes through
 (`/api/admin/history/data_source/{slug}`). Changes are audited as
 `data_source.create`, `.change` and `.delete`. To disable a source, change it with
 `enabled: false`.
+A source with an attachment, a live grant or a pending request cannot be deleted
+(`in_use`): disable it instead.
 
 In the web app the catalogue is **Admin → Data sources**: a list you can search and
 filter by environment, and a page per source with its facts, **Test connection**

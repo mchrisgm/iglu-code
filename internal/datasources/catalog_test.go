@@ -94,3 +94,44 @@ func TestSourcesAreKeptCheckedAndVersioned(t *testing.T) {
 	_, err = c.Get(ctx, "trades-uat")
 	problem(t, err, "not_found", "")
 }
+
+// A source someone can still reach is disabled, not deleted: deleting it would
+// take its requests, grants and attachments with it (spec §8).
+func TestDeleteRefusesASourceInUse(t *testing.T) {
+	ctx := context.Background()
+	pool, person := accessDB(t)
+	olga, rita := person("olga", ""), person("rita", "")
+	c := NewCatalog(pool, func() []netip.Prefix { return nil })
+	src, err := c.Create(ctx, "legacy", Draft{Name: "Legacy", Type: "postgres", Environment: "uat", Classification: "internal",
+		Owners: []string{olga}, Config: Config{Host: "legacy.db.firm.example", Database: "l"}, AuthModes: []string{"user_password"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var igloo string
+	if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name) VALUES ($1, 'box') RETURNING id::text`, rita).Scan(&igloo); err != nil {
+		t.Fatal(err)
+	}
+	for what, insert := range map[string]string{
+		"a pending request": `INSERT INTO data_access_requests (user_id, source_id, mode, auth_mode, justification, days, approval, rule_ref) VALUES ($1, $2, 'read', 'user_password', 'x', 1, 'owner', '{}')`,
+		"a live grant":      `INSERT INTO data_access_grants (user_id, source_id, mode, auth_mode, expires_at) VALUES ($1, $2, 'read', 'user_password', now() + interval '1 day')`,
+		"an attachment":     `INSERT INTO data_attachments (igloo_id, source_id, mode, auth_mode) SELECT id, $2, 'read', 'user_password' FROM igloos WHERE owner_id = $1`,
+	} {
+		if _, err := pool.Exec(ctx, insert, rita, src.ID); err != nil {
+			t.Fatal(what, err)
+		}
+		var p *Problem
+		if err := c.Delete(ctx, "legacy"); !errors.As(err, &p) || p.Code != "in_use" {
+			t.Fatalf("%s: delete = %v, want in_use", what, err)
+		}
+		if _, err := pool.Exec(ctx, `DELETE FROM data_attachments; DELETE FROM data_access_requests`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE data_access_grants SET revoked_at = now()`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// A revoked grant holds nothing back.
+	if err := c.Delete(ctx, "legacy"); err != nil {
+		t.Fatal(err)
+	}
+}
