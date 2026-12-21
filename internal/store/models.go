@@ -594,6 +594,25 @@ type IpAllocation struct {
 	ReleasedAt  pgtype.Timestamptz
 }
 
+type NamingRule struct {
+	ID             string
+	Name           string
+	AppliesTo      string
+	Template       string
+	AllowedPattern string
+	MinLen         int32
+	MaxLen         int32
+	Case           string
+	Separator      string
+	ReservedWords  []string
+	Uniqueness     string
+	UserEditable   string
+	Description    string
+	Version        int32
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
 type Notification struct {
 	ID        pgtype.UUID
 	UserID    pgtype.UUID

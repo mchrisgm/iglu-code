@@ -49,6 +49,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/ops"
@@ -1048,24 +1049,24 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return pools.Sample(ctx, time.Now(), notices)
 	})
 	app := api.New(api.Config{
-		Status:          statusNow,
-		StatusStore:     statusStore,
-		Ops:             controls,
-		Checks:          checks,
-		Workers:         monitor,
-		Metrics:         metrics.New(metricsState(iglooRecords, pools, room, func() capacity.Limits { return capacity.LimitsFrom(config) }, monitor, checks)).Handler(),
-		MetricsAccess:   cfg.metrics,
-		TrustedProxies:  func() []netip.Prefix { return trustedProxies(config) },
-		UI:              webui.Files(),
-		Identity:        sessions,
-		Roles:           access,
-		Settings:        config,
-		Environment:     api.Environment(os.Getenv),
-		Groups:          groups.New(pool),
-		Quotas:          pools,
-		Capacity:        room,
-		Policies:        policies.New(pool),
-		EgressSets:      egress.NewSets(pool),
+		Status:         statusNow,
+		StatusStore:    statusStore,
+		Ops:            controls,
+		Checks:         checks,
+		Workers:        monitor,
+		Metrics:        metrics.New(metricsState(iglooRecords, pools, room, func() capacity.Limits { return capacity.LimitsFrom(config) }, monitor, checks)).Handler(),
+		MetricsAccess:  cfg.metrics,
+		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
+		UI:             webui.Files(),
+		Identity:       sessions,
+		Roles:          access,
+		Settings:       config,
+		Environment:    api.Environment(os.Getenv),
+		Groups:         groups.New(pool),
+		Quotas:         pools,
+		Capacity:       room,
+		Policies:       policies.New(pool),
+		EgressSets:     egress.NewSets(pool), NamingRules: naming.NewRules(pool),
 		Barriers:        barriers.New(pool, groups.New(pool)),
 		Registries:      packages.NewRegistries(pool),
 		DataSources:     dataCatalog,

@@ -30,6 +30,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/live"
+	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/ops"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
@@ -96,6 +97,8 @@ type Config struct {
 	Policies *policies.Service
 	// EgressSets reads and changes the egress set catalogue (spec §7.6).
 	EgressSets *egress.Sets
+	// NamingRules reads and changes the naming rule catalogue (spec §10.1).
+	NamingRules *naming.Rules
 	// Barriers keeps information barriers (spec §5.9).
 	Barriers *barriers.Service
 	// Registries reads and changes the package registry catalogue (§9.1).
@@ -198,6 +201,7 @@ type Server struct {
 	capacity       *capacity.Service
 	policies       *policies.Service
 	egressSets     *egress.Sets
+	namingRules    *naming.Rules
 	barriers       *barriers.Service
 	registries     *packages.Registries
 	dataSources    *datasources.Catalog
@@ -268,6 +272,7 @@ func New(cfg Config) *Server {
 		capacity:       cfg.Capacity,
 		policies:       cfg.Policies,
 		egressSets:     cfg.EgressSets,
+		namingRules:    cfg.NamingRules,
 		barriers:       cfg.Barriers,
 		registries:     cfg.Registries,
 		dataSources:    cfg.DataSources,

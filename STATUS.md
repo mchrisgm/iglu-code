@@ -535,7 +535,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 15 | Download approval | §16 | |
 | 16 | AI assistant control | §12.11 | |
 | 17 | Secret scanning | §12.12 | in review (templates thread, D-449..D-452) |
-| 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |
+| 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | in progress on `feat/p1-10.1-projects`: 18a naming rules and preview (D-171) |
 | 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | |
 | 20 | Languages and runtimes managed from the dashboard | §12.22 | done (#271, #278; D-412) |
 | 20a | Runtime catalogue: table, list and publish/block API, mock catalogue | §12.22 | done (#271) |

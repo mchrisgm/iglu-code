@@ -209,6 +209,11 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"CreateEgressSet":        "catalog.egress.manage",
 	"ChangeEgressSet":        "catalog.egress.manage",
 	"DeleteEgressSet":        "catalog.egress.manage",
+	"ListNamingRules":        "policies.read",
+	"GetNamingRule":          "policies.read",
+	"CreateNamingRule":       "catalog.projects.manage",
+	"ChangeNamingRule":       "catalog.projects.manage",
+	"DeleteNamingRule":       "catalog.projects.manage",
 
 	// Policy editors choose templates; a version's row holds no key.
 	"ListTemplates":     "policies.read",

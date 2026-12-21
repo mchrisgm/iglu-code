@@ -3765,6 +3765,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/naming-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List naming rules.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can choose rules (spec §10.1). By name.
+         */
+        get: operations["listNamingRules"];
+        put?: never;
+        /**
+         * Create a naming rule.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     422 `invalid` names the field in `details.field`; 409 `id_taken` or
+         *     `name_taken` when another rule has the id or the name.
+         */
+        post: operations["createNamingRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/naming-rules/{rule}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One naming rule.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getNamingRule"];
+        /**
+         * Replace a naming rule.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     Names already made keep their name. 409 `stale` when the rule changed
+         *     since `version` was read; 422 `invalid` as for create.
+         */
+        put: operations["changeNamingRule"];
+        post?: never;
+        /**
+         * Delete a naming rule.
+         * @description Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+         *     409 `in_use` while a policy names the rule.
+         */
+        delete: operations["deleteNamingRule"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/naming/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Render and check a name.
+         * @description Renders a naming rule for the signed-in person and says what is wrong
+         *     with the name and whether it is free (spec §10.1). Give `rule` by id;
+         *     a repository or project rule must be among the person's
+         *     `projects.naming_rules`, unless they hold `catalog.projects.manage`.
+         *     Holders of `catalog.projects.manage` may instead send a `draft` rule
+         *     and a `sample_user`, to show examples in the rule editor. With
+         *     `edited`, the person's own change to the name is checked as well.
+         *     Availability is checked against the person's igloo names for an igloo
+         *     rule and live site names for a site rule. A POST that changes nothing.
+         */
+        post: operations["previewName"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/policies": {
         parameters: {
             query?: never;
@@ -9201,6 +9287,85 @@ export interface components {
             side_a: string[];
             side_b: string[];
         };
+        NamingRule: components["schemas"]["NamingRuleDraft"] & {
+            id: string;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+            /** @description The template's literal leading text, which an edited name must keep. */
+            prefix: string;
+        };
+        /** @description How names are made and checked (spec §10.1). */
+        NamingRuleDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            /** @enum {string} */
+            applies_to: "repo" | "project" | "igloo" | "site";
+            /**
+             * @description Tokens `{project}`, `{name}`, `{user}`, `{group}`, `{costcentre}`,
+             *     `{yyyy}`, `{yy}`, `{mm}`, `{seq}` (`{seq:3}` zero-pads); filters
+             *     `|lower`, `|upper`, `|kebab`, `|snake`, `|trunc:N`, `|ascii`.
+             */
+            template: string;
+            /** @description A regular expression; empty means `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`. */
+            allowed_pattern?: string;
+            min_len?: number;
+            max_len?: number;
+            /** @enum {string} */
+            case?: "lower" | "any";
+            /**
+             * @description Joins the next number to a name that collides when the template has no `{seq}`.
+             * @enum {string}
+             */
+            separator?: "-" | "_" | "." | "";
+            reserved_words?: string[];
+            /** @enum {string} */
+            uniqueness?: "provider_org" | "global";
+            /** @enum {string} */
+            user_editable?: "locked" | "editable_within_rules";
+        };
+        NamePreviewRequest: {
+            /** @description The rule's id. */
+            rule?: string;
+            draft?: components["schemas"]["NamingRuleDraft"];
+            /**
+             * Format: uuid
+             * @description With `draft`, the person whose name, group and cost centre fill the tokens.
+             */
+            sample_user?: string;
+            project?: string;
+            name?: string;
+            /**
+             * Format: uuid
+             * @description The group `{group}` names; one the person is in. Empty takes their first group.
+             */
+            group?: string;
+            /**
+             * @description Also checks that provider's rules for repository names.
+             * @enum {string}
+             */
+            provider?: "github" | "azure_devops";
+            edited?: string;
+        };
+        NamePreview: {
+            /** @description The rendered name, or `edited` when it was given. */
+            name: string;
+            /** @description The name the rule renders, before any edit. */
+            generated?: string;
+            violations: components["schemas"]["NameViolation"][];
+            /** @description False when the name is taken. */
+            available: boolean;
+            /** @description The next name to try when this one is taken. */
+            suggestion?: string;
+            editable: boolean;
+            prefix: string;
+        };
+        NameViolation: {
+            /** @enum {string} */
+            code: "pattern" | "too_short" | "too_long" | "case" | "reserved" | "provider" | "prefix" | "locked";
+            message: string;
+        };
         /** @description A named list of destinations policies give igloos in allowlist mode (spec §7.6). */
         EgressSet: {
             id: string;
@@ -9827,7 +9992,7 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
-        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "role" | "group" | "override" | "secret" | "data_source" | "setting";
+        VersionedKind: "policy" | "egress_set" | "naming_rule" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "role" | "group" | "override" | "secret" | "data_source" | "setting";
         /** @description The object's id (for an override, the person's; for a setting, its key). */
         VersionedObject: string;
         VersionNumber: number;
@@ -15765,6 +15930,223 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    listNamingRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rules. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rules: components["schemas"]["NamingRule"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createNamingRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NamingRuleDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; policies name the rule by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The rule. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamingRule"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getNamingRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rule. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamingRule"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeNamingRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NamingRuleDraft"] & {
+                    /** @description The rule's version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The rule after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamingRule"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteNamingRule: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                rule: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    previewName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NamePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description The name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NamePreview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     listPolicies: {

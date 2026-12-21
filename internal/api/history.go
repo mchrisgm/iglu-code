@@ -39,6 +39,7 @@ type versionedKind struct {
 var versionedKinds = map[string]versionedKind{
 	"policy":               {path: under("/api/admin/policies/"), method: http.MethodPut, body: rollbackAs[ChangePolicyJSONRequestBody]()},
 	"egress_set":           {path: under("/api/admin/egress-sets/"), method: http.MethodPut, body: rollbackAs[ChangeEgressSetJSONRequestBody]("owner")},
+	"naming_rule":          {path: under("/api/admin/naming-rules/"), method: http.MethodPut, body: rollbackAs[ChangeNamingRuleJSONRequestBody]()},
 	"barrier":              {path: under("/api/admin/barriers/"), method: http.MethodPatch, body: rollbackAs[ChangeBarrierJSONRequestBody]("owner", "side_a", "side_b")},
 	"package_registry":     {path: under("/api/admin/package-registries/"), method: http.MethodPut, body: rollbackAs[ChangePackageRegistryJSONRequestBody]()},
 	"ca_bundle":            {path: under("/api/admin/ca-bundles/"), method: http.MethodPut, body: rollbackAs[ChangeCABundleJSONRequestBody]()},

@@ -34,6 +34,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
@@ -83,13 +84,13 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	return New(Config{
-		Identity:        sessions,
-		Roles:           roles.New(pool),
-		Settings:        settings.New(pool),
-		Groups:          groups.New(pool),
-		Quotas:          quotas.New(pool),
-		Policies:        policies.New(pool),
-		EgressSets:      egress.NewSets(pool),
+		Identity:   sessions,
+		Roles:      roles.New(pool),
+		Settings:   settings.New(pool),
+		Groups:     groups.New(pool),
+		Quotas:     quotas.New(pool),
+		Policies:   policies.New(pool),
+		EgressSets: egress.NewSets(pool), NamingRules: naming.NewRules(pool),
 		Barriers:        barriers.New(pool, groups.New(pool)),
 		Registries:      packages.NewRegistries(pool),
 		DataSources:     datasources.NewCatalog(pool, func() []netip.Prefix { return nil }),

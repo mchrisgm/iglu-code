@@ -7938,3 +7938,43 @@ Slice 9g.
   failed estimate shows nothing either: create checks again and queues it anyway.
 - **Mock mode** sets no igloo storage, so the sampler reads the fake's
   snapshot-capable storage (`local-zfs`, 2 TiB) instead; the page then has every gauge.
+
+
+## D-171: Naming rules and the name preview (§10.1)
+
+- **`internal/naming`** renders templates and checks names; a rule is a row in
+  `naming_rules`, managed under Admin → Settings → Projects & repositories by
+  holders of `catalog.projects.manage` and read with `policies.read`, with four-eyes
+  approval and history like the other catalogues (`naming_rule`).
+- **Template language** is the spec's: tokens `{project} {name} {user} {group}
+  {costcentre} {yyyy} {yy} {mm} {seq}` (`{seq:N}` pads to N, 1 to 9) and filters
+  `|lower |upper |kebab |snake |trunc:N |ascii`. Kebab and snake lower-case the
+  value and join its runs of letters and digits; `ascii` drops accents and then any
+  other non-ASCII. Unknown tokens, filters and bad arguments are refused when the rule
+  is saved, so a stored rule always renders.
+- **`{user}`** is the part of the email before the @, else the first sign-in login,
+  else the display name, reduced to lower-case letters and digits. **`{group}`** is the
+  chosen group's name (the person's first non-built-in group when none is chosen);
+  `{costcentre}` is the person's own, else that group's. The spec's "group slug" is the
+  kebab of the name, which templates get with `{group|kebab}`.
+- **Separator** has one job: when a name collides and the template has no `{seq}`,
+  the suggestion is the name, the separator and the next number (`risk-2`). With
+  `{seq}` the suggestion raises it.
+- **Checks** run in a fixed order (pattern, too_short, too_long, case, reserved,
+  provider) and report every failure, so the dialog can list them. Reserved words
+  match anywhere in the name, whatever the case.
+- **Provider rules.** Azure DevOps comes from Microsoft's "Naming restrictions" page
+  (Git repository names, checked 2026-12-21): at most 64 characters, none of
+  `\ / : * ? " < > ; # $ { } , + = [ ] |` or control characters, not starting with
+  `_` or `.`, not ending in `.`, not a system reserved name (AUX, COM1-10, CON,
+  DefaultCollection, LPT1-9, NUL, PRN, SERVER, SignalR, Web). GitHub publishes no
+  formal rule; Iglu holds names to what its create form keeps (letters, digits, `.`,
+  `_`, `-`, up to 100, not `.` or `..`), marked as a shortcut in the code.
+- **`POST /api/naming/preview`** renders a rule by id for the signed-in person. A repo
+  or project rule must be among their `projects.naming_rules`; igloo and site rules
+  have no policy field and are open to anyone. Holders of `catalog.projects.manage`
+  may send a draft rule and a sample user, which is how the editor shows examples.
+  `edited` checks the person's own change with `CheckEdited`: refused outright for a
+  locked rule, and the template's literal leading text must stay. Availability looks at
+  the person's igloo names for igloo rules and live site names for site rules;
+  repositories are checked against the provider once repo locations exist (row 18b).

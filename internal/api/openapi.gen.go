@@ -1803,6 +1803,264 @@ func (e LiveWorkerState) Valid() bool {
 	}
 }
 
+// Defines values for NamePreviewRequestProvider.
+const (
+	NamePreviewRequestProviderAzureDevops NamePreviewRequestProvider = "azure_devops"
+	NamePreviewRequestProviderGithub      NamePreviewRequestProvider = "github"
+)
+
+// Valid indicates whether the value is a known member of the NamePreviewRequestProvider enum.
+func (e NamePreviewRequestProvider) Valid() bool {
+	switch e {
+	case NamePreviewRequestProviderAzureDevops:
+		return true
+	case NamePreviewRequestProviderGithub:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NameViolationCode.
+const (
+	NameViolationCodeCase     NameViolationCode = "case"
+	NameViolationCodeLocked   NameViolationCode = "locked"
+	NameViolationCodePattern  NameViolationCode = "pattern"
+	NameViolationCodePrefix   NameViolationCode = "prefix"
+	NameViolationCodeProvider NameViolationCode = "provider"
+	NameViolationCodeReserved NameViolationCode = "reserved"
+	NameViolationCodeTooLong  NameViolationCode = "too_long"
+	NameViolationCodeTooShort NameViolationCode = "too_short"
+)
+
+// Valid indicates whether the value is a known member of the NameViolationCode enum.
+func (e NameViolationCode) Valid() bool {
+	switch e {
+	case NameViolationCodeCase:
+		return true
+	case NameViolationCodeLocked:
+		return true
+	case NameViolationCodePattern:
+		return true
+	case NameViolationCodePrefix:
+		return true
+	case NameViolationCodeProvider:
+		return true
+	case NameViolationCodeReserved:
+		return true
+	case NameViolationCodeTooLong:
+		return true
+	case NameViolationCodeTooShort:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleAppliesTo.
+const (
+	NamingRuleAppliesToIgloo   NamingRuleAppliesTo = "igloo"
+	NamingRuleAppliesToProject NamingRuleAppliesTo = "project"
+	NamingRuleAppliesToRepo    NamingRuleAppliesTo = "repo"
+	NamingRuleAppliesToSite    NamingRuleAppliesTo = "site"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleAppliesTo enum.
+func (e NamingRuleAppliesTo) Valid() bool {
+	switch e {
+	case NamingRuleAppliesToIgloo:
+		return true
+	case NamingRuleAppliesToProject:
+		return true
+	case NamingRuleAppliesToRepo:
+		return true
+	case NamingRuleAppliesToSite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleCase.
+const (
+	NamingRuleCaseAny   NamingRuleCase = "any"
+	NamingRuleCaseLower NamingRuleCase = "lower"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleCase enum.
+func (e NamingRuleCase) Valid() bool {
+	switch e {
+	case NamingRuleCaseAny:
+		return true
+	case NamingRuleCaseLower:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleSeparator.
+const (
+	NamingRuleSeparatorDot        NamingRuleSeparator = "."
+	NamingRuleSeparatorEmpty      NamingRuleSeparator = ""
+	NamingRuleSeparatorMinus      NamingRuleSeparator = "-"
+	NamingRuleSeparatorUnderscore NamingRuleSeparator = "_"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleSeparator enum.
+func (e NamingRuleSeparator) Valid() bool {
+	switch e {
+	case NamingRuleSeparatorDot:
+		return true
+	case NamingRuleSeparatorEmpty:
+		return true
+	case NamingRuleSeparatorMinus:
+		return true
+	case NamingRuleSeparatorUnderscore:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleUniqueness.
+const (
+	NamingRuleUniquenessGlobal      NamingRuleUniqueness = "global"
+	NamingRuleUniquenessProviderOrg NamingRuleUniqueness = "provider_org"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleUniqueness enum.
+func (e NamingRuleUniqueness) Valid() bool {
+	switch e {
+	case NamingRuleUniquenessGlobal:
+		return true
+	case NamingRuleUniquenessProviderOrg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleUserEditable.
+const (
+	NamingRuleUserEditableEditableWithinRules NamingRuleUserEditable = "editable_within_rules"
+	NamingRuleUserEditableLocked              NamingRuleUserEditable = "locked"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleUserEditable enum.
+func (e NamingRuleUserEditable) Valid() bool {
+	switch e {
+	case NamingRuleUserEditableEditableWithinRules:
+		return true
+	case NamingRuleUserEditableLocked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleDraftAppliesTo.
+const (
+	NamingRuleDraftAppliesToIgloo   NamingRuleDraftAppliesTo = "igloo"
+	NamingRuleDraftAppliesToProject NamingRuleDraftAppliesTo = "project"
+	NamingRuleDraftAppliesToRepo    NamingRuleDraftAppliesTo = "repo"
+	NamingRuleDraftAppliesToSite    NamingRuleDraftAppliesTo = "site"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleDraftAppliesTo enum.
+func (e NamingRuleDraftAppliesTo) Valid() bool {
+	switch e {
+	case NamingRuleDraftAppliesToIgloo:
+		return true
+	case NamingRuleDraftAppliesToProject:
+		return true
+	case NamingRuleDraftAppliesToRepo:
+		return true
+	case NamingRuleDraftAppliesToSite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleDraftCase.
+const (
+	NamingRuleDraftCaseAny   NamingRuleDraftCase = "any"
+	NamingRuleDraftCaseLower NamingRuleDraftCase = "lower"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleDraftCase enum.
+func (e NamingRuleDraftCase) Valid() bool {
+	switch e {
+	case NamingRuleDraftCaseAny:
+		return true
+	case NamingRuleDraftCaseLower:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleDraftSeparator.
+const (
+	NamingRuleDraftSeparatorDot        NamingRuleDraftSeparator = "."
+	NamingRuleDraftSeparatorEmpty      NamingRuleDraftSeparator = ""
+	NamingRuleDraftSeparatorMinus      NamingRuleDraftSeparator = "-"
+	NamingRuleDraftSeparatorUnderscore NamingRuleDraftSeparator = "_"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleDraftSeparator enum.
+func (e NamingRuleDraftSeparator) Valid() bool {
+	switch e {
+	case NamingRuleDraftSeparatorDot:
+		return true
+	case NamingRuleDraftSeparatorEmpty:
+		return true
+	case NamingRuleDraftSeparatorMinus:
+		return true
+	case NamingRuleDraftSeparatorUnderscore:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleDraftUniqueness.
+const (
+	NamingRuleDraftUniquenessGlobal      NamingRuleDraftUniqueness = "global"
+	NamingRuleDraftUniquenessProviderOrg NamingRuleDraftUniqueness = "provider_org"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleDraftUniqueness enum.
+func (e NamingRuleDraftUniqueness) Valid() bool {
+	switch e {
+	case NamingRuleDraftUniquenessGlobal:
+		return true
+	case NamingRuleDraftUniquenessProviderOrg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NamingRuleDraftUserEditable.
+const (
+	NamingRuleDraftUserEditableEditableWithinRules NamingRuleDraftUserEditable = "editable_within_rules"
+	NamingRuleDraftUserEditableLocked              NamingRuleDraftUserEditable = "locked"
+)
+
+// Valid indicates whether the value is a known member of the NamingRuleDraftUserEditable enum.
+func (e NamingRuleDraftUserEditable) Valid() bool {
+	switch e {
+	case NamingRuleDraftUserEditableEditableWithinRules:
+		return true
+	case NamingRuleDraftUserEditableLocked:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotificationSeverity.
 const (
 	Critical NotificationSeverity = "critical"
@@ -2566,6 +2824,7 @@ const (
 	VersionedKindDataSource         VersionedKind = "data_source"
 	VersionedKindEgressSet          VersionedKind = "egress_set"
 	VersionedKindGroup              VersionedKind = "group"
+	VersionedKindNamingRule         VersionedKind = "naming_rule"
 	VersionedKindOverride           VersionedKind = "override"
 	VersionedKindPackageProfile     VersionedKind = "package_profile"
 	VersionedKindPackageRegistry    VersionedKind = "package_registry"
@@ -2587,6 +2846,8 @@ func (e VersionedKind) Valid() bool {
 	case VersionedKindEgressSet:
 		return true
 	case VersionedKindGroup:
+		return true
+	case VersionedKindNamingRule:
 		return true
 	case VersionedKindOverride:
 		return true
@@ -3016,6 +3277,7 @@ const (
 	ListObjectVersionsParamsKindDataSource         ListObjectVersionsParamsKind = "data_source"
 	ListObjectVersionsParamsKindEgressSet          ListObjectVersionsParamsKind = "egress_set"
 	ListObjectVersionsParamsKindGroup              ListObjectVersionsParamsKind = "group"
+	ListObjectVersionsParamsKindNamingRule         ListObjectVersionsParamsKind = "naming_rule"
 	ListObjectVersionsParamsKindOverride           ListObjectVersionsParamsKind = "override"
 	ListObjectVersionsParamsKindPackageProfile     ListObjectVersionsParamsKind = "package_profile"
 	ListObjectVersionsParamsKindPackageRegistry    ListObjectVersionsParamsKind = "package_registry"
@@ -3037,6 +3299,8 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 	case ListObjectVersionsParamsKindEgressSet:
 		return true
 	case ListObjectVersionsParamsKindGroup:
+		return true
+	case ListObjectVersionsParamsKindNamingRule:
 		return true
 	case ListObjectVersionsParamsKindOverride:
 		return true
@@ -3064,6 +3328,7 @@ const (
 	GetObjectVersionParamsKindDataSource         GetObjectVersionParamsKind = "data_source"
 	GetObjectVersionParamsKindEgressSet          GetObjectVersionParamsKind = "egress_set"
 	GetObjectVersionParamsKindGroup              GetObjectVersionParamsKind = "group"
+	GetObjectVersionParamsKindNamingRule         GetObjectVersionParamsKind = "naming_rule"
 	GetObjectVersionParamsKindOverride           GetObjectVersionParamsKind = "override"
 	GetObjectVersionParamsKindPackageProfile     GetObjectVersionParamsKind = "package_profile"
 	GetObjectVersionParamsKindPackageRegistry    GetObjectVersionParamsKind = "package_registry"
@@ -3085,6 +3350,8 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 	case GetObjectVersionParamsKindEgressSet:
 		return true
 	case GetObjectVersionParamsKindGroup:
+		return true
+	case GetObjectVersionParamsKindNamingRule:
 		return true
 	case GetObjectVersionParamsKindOverride:
 		return true
@@ -3112,6 +3379,7 @@ const (
 	RollBackObjectVersionParamsKindDataSource         RollBackObjectVersionParamsKind = "data_source"
 	RollBackObjectVersionParamsKindEgressSet          RollBackObjectVersionParamsKind = "egress_set"
 	RollBackObjectVersionParamsKindGroup              RollBackObjectVersionParamsKind = "group"
+	RollBackObjectVersionParamsKindNamingRule         RollBackObjectVersionParamsKind = "naming_rule"
 	RollBackObjectVersionParamsKindOverride           RollBackObjectVersionParamsKind = "override"
 	RollBackObjectVersionParamsKindPackageProfile     RollBackObjectVersionParamsKind = "package_profile"
 	RollBackObjectVersionParamsKindPackageRegistry    RollBackObjectVersionParamsKind = "package_registry"
@@ -3133,6 +3401,8 @@ func (e RollBackObjectVersionParamsKind) Valid() bool {
 	case RollBackObjectVersionParamsKindEgressSet:
 		return true
 	case RollBackObjectVersionParamsKindGroup:
+		return true
+	case RollBackObjectVersionParamsKindNamingRule:
 		return true
 	case RollBackObjectVersionParamsKindOverride:
 		return true
@@ -3195,6 +3465,210 @@ func (e ListPlatformLogsParamsLevel) Valid() bool {
 	case ListPlatformLogsParamsLevelINFO:
 		return true
 	case ListPlatformLogsParamsLevelWARN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateNamingRuleJSONBodyAppliesTo.
+const (
+	CreateNamingRuleJSONBodyAppliesToIgloo   CreateNamingRuleJSONBodyAppliesTo = "igloo"
+	CreateNamingRuleJSONBodyAppliesToProject CreateNamingRuleJSONBodyAppliesTo = "project"
+	CreateNamingRuleJSONBodyAppliesToRepo    CreateNamingRuleJSONBodyAppliesTo = "repo"
+	CreateNamingRuleJSONBodyAppliesToSite    CreateNamingRuleJSONBodyAppliesTo = "site"
+)
+
+// Valid indicates whether the value is a known member of the CreateNamingRuleJSONBodyAppliesTo enum.
+func (e CreateNamingRuleJSONBodyAppliesTo) Valid() bool {
+	switch e {
+	case CreateNamingRuleJSONBodyAppliesToIgloo:
+		return true
+	case CreateNamingRuleJSONBodyAppliesToProject:
+		return true
+	case CreateNamingRuleJSONBodyAppliesToRepo:
+		return true
+	case CreateNamingRuleJSONBodyAppliesToSite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateNamingRuleJSONBodyCase.
+const (
+	CreateNamingRuleJSONBodyCaseAny   CreateNamingRuleJSONBodyCase = "any"
+	CreateNamingRuleJSONBodyCaseLower CreateNamingRuleJSONBodyCase = "lower"
+)
+
+// Valid indicates whether the value is a known member of the CreateNamingRuleJSONBodyCase enum.
+func (e CreateNamingRuleJSONBodyCase) Valid() bool {
+	switch e {
+	case CreateNamingRuleJSONBodyCaseAny:
+		return true
+	case CreateNamingRuleJSONBodyCaseLower:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateNamingRuleJSONBodySeparator.
+const (
+	CreateNamingRuleJSONBodySeparatorDot        CreateNamingRuleJSONBodySeparator = "."
+	CreateNamingRuleJSONBodySeparatorEmpty      CreateNamingRuleJSONBodySeparator = ""
+	CreateNamingRuleJSONBodySeparatorMinus      CreateNamingRuleJSONBodySeparator = "-"
+	CreateNamingRuleJSONBodySeparatorUnderscore CreateNamingRuleJSONBodySeparator = "_"
+)
+
+// Valid indicates whether the value is a known member of the CreateNamingRuleJSONBodySeparator enum.
+func (e CreateNamingRuleJSONBodySeparator) Valid() bool {
+	switch e {
+	case CreateNamingRuleJSONBodySeparatorDot:
+		return true
+	case CreateNamingRuleJSONBodySeparatorEmpty:
+		return true
+	case CreateNamingRuleJSONBodySeparatorMinus:
+		return true
+	case CreateNamingRuleJSONBodySeparatorUnderscore:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateNamingRuleJSONBodyUniqueness.
+const (
+	CreateNamingRuleJSONBodyUniquenessGlobal      CreateNamingRuleJSONBodyUniqueness = "global"
+	CreateNamingRuleJSONBodyUniquenessProviderOrg CreateNamingRuleJSONBodyUniqueness = "provider_org"
+)
+
+// Valid indicates whether the value is a known member of the CreateNamingRuleJSONBodyUniqueness enum.
+func (e CreateNamingRuleJSONBodyUniqueness) Valid() bool {
+	switch e {
+	case CreateNamingRuleJSONBodyUniquenessGlobal:
+		return true
+	case CreateNamingRuleJSONBodyUniquenessProviderOrg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateNamingRuleJSONBodyUserEditable.
+const (
+	CreateNamingRuleJSONBodyUserEditableEditableWithinRules CreateNamingRuleJSONBodyUserEditable = "editable_within_rules"
+	CreateNamingRuleJSONBodyUserEditableLocked              CreateNamingRuleJSONBodyUserEditable = "locked"
+)
+
+// Valid indicates whether the value is a known member of the CreateNamingRuleJSONBodyUserEditable enum.
+func (e CreateNamingRuleJSONBodyUserEditable) Valid() bool {
+	switch e {
+	case CreateNamingRuleJSONBodyUserEditableEditableWithinRules:
+		return true
+	case CreateNamingRuleJSONBodyUserEditableLocked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeNamingRuleJSONBodyAppliesTo.
+const (
+	ChangeNamingRuleJSONBodyAppliesToIgloo   ChangeNamingRuleJSONBodyAppliesTo = "igloo"
+	ChangeNamingRuleJSONBodyAppliesToProject ChangeNamingRuleJSONBodyAppliesTo = "project"
+	ChangeNamingRuleJSONBodyAppliesToRepo    ChangeNamingRuleJSONBodyAppliesTo = "repo"
+	ChangeNamingRuleJSONBodyAppliesToSite    ChangeNamingRuleJSONBodyAppliesTo = "site"
+)
+
+// Valid indicates whether the value is a known member of the ChangeNamingRuleJSONBodyAppliesTo enum.
+func (e ChangeNamingRuleJSONBodyAppliesTo) Valid() bool {
+	switch e {
+	case ChangeNamingRuleJSONBodyAppliesToIgloo:
+		return true
+	case ChangeNamingRuleJSONBodyAppliesToProject:
+		return true
+	case ChangeNamingRuleJSONBodyAppliesToRepo:
+		return true
+	case ChangeNamingRuleJSONBodyAppliesToSite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeNamingRuleJSONBodyCase.
+const (
+	ChangeNamingRuleJSONBodyCaseAny   ChangeNamingRuleJSONBodyCase = "any"
+	ChangeNamingRuleJSONBodyCaseLower ChangeNamingRuleJSONBodyCase = "lower"
+)
+
+// Valid indicates whether the value is a known member of the ChangeNamingRuleJSONBodyCase enum.
+func (e ChangeNamingRuleJSONBodyCase) Valid() bool {
+	switch e {
+	case ChangeNamingRuleJSONBodyCaseAny:
+		return true
+	case ChangeNamingRuleJSONBodyCaseLower:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeNamingRuleJSONBodySeparator.
+const (
+	ChangeNamingRuleJSONBodySeparatorDot        ChangeNamingRuleJSONBodySeparator = "."
+	ChangeNamingRuleJSONBodySeparatorEmpty      ChangeNamingRuleJSONBodySeparator = ""
+	ChangeNamingRuleJSONBodySeparatorMinus      ChangeNamingRuleJSONBodySeparator = "-"
+	ChangeNamingRuleJSONBodySeparatorUnderscore ChangeNamingRuleJSONBodySeparator = "_"
+)
+
+// Valid indicates whether the value is a known member of the ChangeNamingRuleJSONBodySeparator enum.
+func (e ChangeNamingRuleJSONBodySeparator) Valid() bool {
+	switch e {
+	case ChangeNamingRuleJSONBodySeparatorDot:
+		return true
+	case ChangeNamingRuleJSONBodySeparatorEmpty:
+		return true
+	case ChangeNamingRuleJSONBodySeparatorMinus:
+		return true
+	case ChangeNamingRuleJSONBodySeparatorUnderscore:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeNamingRuleJSONBodyUniqueness.
+const (
+	ChangeNamingRuleJSONBodyUniquenessGlobal      ChangeNamingRuleJSONBodyUniqueness = "global"
+	ChangeNamingRuleJSONBodyUniquenessProviderOrg ChangeNamingRuleJSONBodyUniqueness = "provider_org"
+)
+
+// Valid indicates whether the value is a known member of the ChangeNamingRuleJSONBodyUniqueness enum.
+func (e ChangeNamingRuleJSONBodyUniqueness) Valid() bool {
+	switch e {
+	case ChangeNamingRuleJSONBodyUniquenessGlobal:
+		return true
+	case ChangeNamingRuleJSONBodyUniquenessProviderOrg:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeNamingRuleJSONBodyUserEditable.
+const (
+	ChangeNamingRuleJSONBodyUserEditableEditableWithinRules ChangeNamingRuleJSONBodyUserEditable = "editable_within_rules"
+	ChangeNamingRuleJSONBodyUserEditableLocked              ChangeNamingRuleJSONBodyUserEditable = "locked"
+)
+
+// Valid indicates whether the value is a known member of the ChangeNamingRuleJSONBodyUserEditable enum.
+func (e ChangeNamingRuleJSONBodyUserEditable) Valid() bool {
+	switch e {
+	case ChangeNamingRuleJSONBodyUserEditableEditableWithinRules:
+		return true
+	case ChangeNamingRuleJSONBodyUserEditableLocked:
 		return true
 	default:
 		return false
@@ -6106,11 +6580,148 @@ type MyPermissions struct {
 	Note *string `json:"note,omitempty"`
 }
 
+// NamePreview defines model for NamePreview.
+type NamePreview struct {
+	// Available False when the name is taken.
+	Available bool `json:"available"`
+	Editable  bool `json:"editable"`
+
+	// Generated The name the rule renders, before any edit.
+	Generated *string `json:"generated,omitempty"`
+
+	// Name The rendered name, or `edited` when it was given.
+	Name   string `json:"name"`
+	Prefix string `json:"prefix"`
+
+	// Suggestion The next name to try when this one is taken.
+	Suggestion *string         `json:"suggestion,omitempty"`
+	Violations []NameViolation `json:"violations"`
+}
+
+// NamePreviewRequest defines model for NamePreviewRequest.
+type NamePreviewRequest struct {
+	// Draft How names are made and checked (spec §10.1).
+	Draft  *NamingRuleDraft `json:"draft,omitempty"`
+	Edited *string          `json:"edited,omitempty"`
+
+	// Group The group `{group}` names; one the person is in. Empty takes their first group.
+	Group   *openapi_types.UUID `json:"group,omitempty"`
+	Name    *string             `json:"name,omitempty"`
+	Project *string             `json:"project,omitempty"`
+
+	// Provider Also checks that provider's rules for repository names.
+	Provider *NamePreviewRequestProvider `json:"provider,omitempty"`
+
+	// Rule The rule's id.
+	Rule *string `json:"rule,omitempty"`
+
+	// SampleUser With `draft`, the person whose name, group and cost centre fill the tokens.
+	SampleUser *openapi_types.UUID `json:"sample_user,omitempty"`
+}
+
+// NamePreviewRequestProvider Also checks that provider's rules for repository names.
+type NamePreviewRequestProvider string
+
+// NameViolation defines model for NameViolation.
+type NameViolation struct {
+	Code    NameViolationCode `json:"code"`
+	Message string            `json:"message"`
+}
+
+// NameViolationCode defines model for NameViolation.Code.
+type NameViolationCode string
+
 // NamedRef A group or a person, by id and name.
 type NamedRef struct {
 	Id   openapi_types.UUID `json:"id"`
 	Name string             `json:"name"`
 }
+
+// NamingRule defines model for NamingRule.
+type NamingRule struct {
+	// AllowedPattern A regular expression; empty means `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`.
+	AllowedPattern *string             `json:"allowed_pattern,omitempty"`
+	AppliesTo      NamingRuleAppliesTo `json:"applies_to"`
+	Case           *NamingRuleCase     `json:"case,omitempty"`
+	Description    *string             `json:"description,omitempty"`
+	Id             string              `json:"id"`
+	MaxLen         *int                `json:"max_len,omitempty"`
+	MinLen         *int                `json:"min_len,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Prefix The template's literal leading text, which an edited name must keep.
+	Prefix        string    `json:"prefix"`
+	ReservedWords *[]string `json:"reserved_words,omitempty"`
+
+	// Separator Joins the next number to a name that collides when the template has no `{seq}`.
+	Separator *NamingRuleSeparator `json:"separator,omitempty"`
+
+	// Template Tokens `{project}`, `{name}`, `{user}`, `{group}`, `{costcentre}`,
+	// `{yyyy}`, `{yy}`, `{mm}`, `{seq}` (`{seq:3}` zero-pads); filters
+	// `|lower`, `|upper`, `|kebab`, `|snake`, `|trunc:N`, `|ascii`.
+	Template     string                  `json:"template"`
+	Uniqueness   *NamingRuleUniqueness   `json:"uniqueness,omitempty"`
+	UpdatedAt    time.Time               `json:"updated_at"`
+	UserEditable *NamingRuleUserEditable `json:"user_editable,omitempty"`
+	Version      int                     `json:"version"`
+}
+
+// NamingRuleAppliesTo defines model for NamingRule.AppliesTo.
+type NamingRuleAppliesTo string
+
+// NamingRuleCase defines model for NamingRule.Case.
+type NamingRuleCase string
+
+// NamingRuleSeparator Joins the next number to a name that collides when the template has no `{seq}`.
+type NamingRuleSeparator string
+
+// NamingRuleUniqueness defines model for NamingRule.Uniqueness.
+type NamingRuleUniqueness string
+
+// NamingRuleUserEditable defines model for NamingRule.UserEditable.
+type NamingRuleUserEditable string
+
+// NamingRuleDraft How names are made and checked (spec §10.1).
+type NamingRuleDraft struct {
+	// AllowedPattern A regular expression; empty means `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`.
+	AllowedPattern *string                  `json:"allowed_pattern,omitempty"`
+	AppliesTo      NamingRuleDraftAppliesTo `json:"applies_to"`
+	Case           *NamingRuleDraftCase     `json:"case,omitempty"`
+	Description    *string                  `json:"description,omitempty"`
+	MaxLen         *int                     `json:"max_len,omitempty"`
+	MinLen         *int                     `json:"min_len,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name          string    `json:"name"`
+	ReservedWords *[]string `json:"reserved_words,omitempty"`
+
+	// Separator Joins the next number to a name that collides when the template has no `{seq}`.
+	Separator *NamingRuleDraftSeparator `json:"separator,omitempty"`
+
+	// Template Tokens `{project}`, `{name}`, `{user}`, `{group}`, `{costcentre}`,
+	// `{yyyy}`, `{yy}`, `{mm}`, `{seq}` (`{seq:3}` zero-pads); filters
+	// `|lower`, `|upper`, `|kebab`, `|snake`, `|trunc:N`, `|ascii`.
+	Template     string                       `json:"template"`
+	Uniqueness   *NamingRuleDraftUniqueness   `json:"uniqueness,omitempty"`
+	UserEditable *NamingRuleDraftUserEditable `json:"user_editable,omitempty"`
+}
+
+// NamingRuleDraftAppliesTo defines model for NamingRuleDraft.AppliesTo.
+type NamingRuleDraftAppliesTo string
+
+// NamingRuleDraftCase defines model for NamingRuleDraft.Case.
+type NamingRuleDraftCase string
+
+// NamingRuleDraftSeparator Joins the next number to a name that collides when the template has no `{seq}`.
+type NamingRuleDraftSeparator string
+
+// NamingRuleDraftUniqueness defines model for NamingRuleDraft.Uniqueness.
+type NamingRuleDraftUniqueness string
+
+// NamingRuleDraftUserEditable defines model for NamingRuleDraft.UserEditable.
+type NamingRuleDraftUserEditable string
 
 // NewIgloo defines model for NewIgloo.
 type NewIgloo struct {
@@ -8581,6 +9192,140 @@ type ListPlatformLogsParams struct {
 // ListPlatformLogsParamsLevel defines parameters for ListPlatformLogs.
 type ListPlatformLogsParamsLevel string
 
+// CreateNamingRuleJSONBody defines body for CreateNamingRule for application/json ContentType.
+type CreateNamingRuleJSONBody struct {
+	// AllowedPattern A regular expression; empty means `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`.
+	AllowedPattern *string                           `json:"allowed_pattern,omitempty"`
+	AppliesTo      CreateNamingRuleJSONBodyAppliesTo `json:"applies_to"`
+	Case           *CreateNamingRuleJSONBodyCase     `json:"case,omitempty"`
+	Description    *string                           `json:"description,omitempty"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes; policies name the rule by it.
+	Id     string `json:"id"`
+	MaxLen *int   `json:"max_len,omitempty"`
+	MinLen *int   `json:"min_len,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name          string    `json:"name"`
+	ReservedWords *[]string `json:"reserved_words,omitempty"`
+
+	// Separator Joins the next number to a name that collides when the template has no `{seq}`.
+	Separator *CreateNamingRuleJSONBodySeparator `json:"separator,omitempty"`
+
+	// Template Tokens `{project}`, `{name}`, `{user}`, `{group}`, `{costcentre}`,
+	// `{yyyy}`, `{yy}`, `{mm}`, `{seq}` (`{seq:3}` zero-pads); filters
+	// `|lower`, `|upper`, `|kebab`, `|snake`, `|trunc:N`, `|ascii`.
+	Template     string                                `json:"template"`
+	Uniqueness   *CreateNamingRuleJSONBodyUniqueness   `json:"uniqueness,omitempty"`
+	UserEditable *CreateNamingRuleJSONBodyUserEditable `json:"user_editable,omitempty"`
+}
+
+// CreateNamingRuleParams defines parameters for CreateNamingRule.
+type CreateNamingRuleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// CreateNamingRuleJSONBodyAppliesTo defines model for CreateNamingRuleJSONBody.AppliesTo.
+type CreateNamingRuleJSONBodyAppliesTo string
+
+// CreateNamingRuleJSONBodyCase defines model for CreateNamingRuleJSONBody.Case.
+type CreateNamingRuleJSONBodyCase string
+
+// CreateNamingRuleJSONBodySeparator defines model for CreateNamingRuleJSONBody.Separator.
+type CreateNamingRuleJSONBodySeparator string
+
+// CreateNamingRuleJSONBodyUniqueness defines model for CreateNamingRuleJSONBody.Uniqueness.
+type CreateNamingRuleJSONBodyUniqueness string
+
+// CreateNamingRuleJSONBodyUserEditable defines model for CreateNamingRuleJSONBody.UserEditable.
+type CreateNamingRuleJSONBodyUserEditable string
+
+// DeleteNamingRuleParams defines parameters for DeleteNamingRule.
+type DeleteNamingRuleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeNamingRuleJSONBody defines body for ChangeNamingRule for application/json ContentType.
+type ChangeNamingRuleJSONBody struct {
+	// AllowedPattern A regular expression; empty means `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`.
+	AllowedPattern *string                           `json:"allowed_pattern,omitempty"`
+	AppliesTo      ChangeNamingRuleJSONBodyAppliesTo `json:"applies_to"`
+	Case           *ChangeNamingRuleJSONBodyCase     `json:"case,omitempty"`
+	Description    *string                           `json:"description,omitempty"`
+	MaxLen         *int                              `json:"max_len,omitempty"`
+	MinLen         *int                              `json:"min_len,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name          string    `json:"name"`
+	ReservedWords *[]string `json:"reserved_words,omitempty"`
+
+	// Separator Joins the next number to a name that collides when the template has no `{seq}`.
+	Separator *ChangeNamingRuleJSONBodySeparator `json:"separator,omitempty"`
+
+	// Template Tokens `{project}`, `{name}`, `{user}`, `{group}`, `{costcentre}`,
+	// `{yyyy}`, `{yy}`, `{mm}`, `{seq}` (`{seq:3}` zero-pads); filters
+	// `|lower`, `|upper`, `|kebab`, `|snake`, `|trunc:N`, `|ascii`.
+	Template     string                                `json:"template"`
+	Uniqueness   *ChangeNamingRuleJSONBodyUniqueness   `json:"uniqueness,omitempty"`
+	UserEditable *ChangeNamingRuleJSONBodyUserEditable `json:"user_editable,omitempty"`
+
+	// Version The rule's version when it was read.
+	Version int `json:"version"`
+}
+
+// ChangeNamingRuleParams defines parameters for ChangeNamingRule.
+type ChangeNamingRuleParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeNamingRuleJSONBodyAppliesTo defines model for ChangeNamingRuleJSONBody.AppliesTo.
+type ChangeNamingRuleJSONBodyAppliesTo string
+
+// ChangeNamingRuleJSONBodyCase defines model for ChangeNamingRuleJSONBody.Case.
+type ChangeNamingRuleJSONBodyCase string
+
+// ChangeNamingRuleJSONBodySeparator defines model for ChangeNamingRuleJSONBody.Separator.
+type ChangeNamingRuleJSONBodySeparator string
+
+// ChangeNamingRuleJSONBodyUniqueness defines model for ChangeNamingRuleJSONBody.Uniqueness.
+type ChangeNamingRuleJSONBodyUniqueness string
+
+// ChangeNamingRuleJSONBodyUserEditable defines model for ChangeNamingRuleJSONBody.UserEditable.
+type ChangeNamingRuleJSONBodyUserEditable string
+
 // DeleteOverrideParams defines parameters for DeleteOverride.
 type DeleteOverrideParams struct {
 	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
@@ -9754,6 +10499,12 @@ type ReleaseIglooJSONRequestBody = ReasonBody
 // ImportConfigJSONRequestBody defines body for ImportConfig for application/json ContentType.
 type ImportConfigJSONRequestBody = ImportRequest
 
+// CreateNamingRuleJSONRequestBody defines body for CreateNamingRule for application/json ContentType.
+type CreateNamingRuleJSONRequestBody CreateNamingRuleJSONBody
+
+// ChangeNamingRuleJSONRequestBody defines body for ChangeNamingRule for application/json ContentType.
+type ChangeNamingRuleJSONRequestBody ChangeNamingRuleJSONBody
+
 // PutOverrideJSONRequestBody defines body for PutOverride for application/json ContentType.
 type PutOverrideJSONRequestBody PutOverrideJSONBody
 
@@ -9903,6 +10654,9 @@ type CreatePersonalSecretJSONRequestBody = PersonalSecretDraft
 
 // ChangePersonalSecretJSONRequestBody defines body for ChangePersonalSecret for application/json ContentType.
 type ChangePersonalSecretJSONRequestBody = PersonalSecretDraft
+
+// PreviewNameJSONRequestBody defines body for PreviewName for application/json ContentType.
+type PreviewNameJSONRequestBody = NamePreviewRequest
 
 // SetNotificationMuteJSONRequestBody defines body for SetNotificationMute for application/json ContentType.
 type SetNotificationMuteJSONRequestBody SetNotificationMuteJSONBody
@@ -10269,6 +11023,21 @@ type ServerInterface interface {
 	// ListPlatformLogs Iglu's own log lines, newest first.
 	// (GET /api/admin/logs/platform)
 	ListPlatformLogs(w http.ResponseWriter, r *http.Request, params ListPlatformLogsParams)
+	// ListNamingRules List naming rules.
+	// (GET /api/admin/naming-rules)
+	ListNamingRules(w http.ResponseWriter, r *http.Request)
+	// CreateNamingRule Create a naming rule.
+	// (POST /api/admin/naming-rules)
+	CreateNamingRule(w http.ResponseWriter, r *http.Request, params CreateNamingRuleParams)
+	// DeleteNamingRule Delete a naming rule.
+	// (DELETE /api/admin/naming-rules/{rule})
+	DeleteNamingRule(w http.ResponseWriter, r *http.Request, rule string, params DeleteNamingRuleParams)
+	// GetNamingRule One naming rule.
+	// (GET /api/admin/naming-rules/{rule})
+	GetNamingRule(w http.ResponseWriter, r *http.Request, rule string)
+	// ChangeNamingRule Replace a naming rule.
+	// (PUT /api/admin/naming-rules/{rule})
+	ChangeNamingRule(w http.ResponseWriter, r *http.Request, rule string, params ChangeNamingRuleParams)
 	// ListOverrides Every user override.
 	// (GET /api/admin/overrides)
 	ListOverrides(w http.ResponseWriter, r *http.Request)
@@ -10773,6 +11542,9 @@ type ServerInterface interface {
 	// ListMockPeople Mock mode only. The demo people who can sign in with a provider.
 	// (GET /api/mock/people)
 	ListMockPeople(w http.ResponseWriter, r *http.Request, params ListMockPeopleParams)
+	// PreviewName Render and check a name.
+	// (POST /api/naming/preview)
+	PreviewName(w http.ResponseWriter, r *http.Request)
 	// ListNotifications The signed-in person's notifications, newest first.
 	// (GET /api/notifications)
 	ListNotifications(w http.ResponseWriter, r *http.Request, params ListNotificationsParams)
@@ -15409,6 +16181,244 @@ func (siw *ServerInterfaceWrapper) ListPlatformLogs(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListPlatformLogs(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListNamingRules operation middleware
+func (siw *ServerInterfaceWrapper) ListNamingRules(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListNamingRules(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateNamingRule operation middleware
+func (siw *ServerInterfaceWrapper) CreateNamingRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateNamingRuleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateNamingRule(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteNamingRule operation middleware
+func (siw *ServerInterfaceWrapper) DeleteNamingRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "rule" -------------
+	var rule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule", r.PathValue("rule"), &rule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteNamingRuleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteNamingRule(w, r, rule, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetNamingRule operation middleware
+func (siw *ServerInterfaceWrapper) GetNamingRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "rule" -------------
+	var rule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule", r.PathValue("rule"), &rule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetNamingRule(w, r, rule)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeNamingRule operation middleware
+func (siw *ServerInterfaceWrapper) ChangeNamingRule(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "rule" -------------
+	var rule string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "rule", r.PathValue("rule"), &rule, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "rule", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeNamingRuleParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeNamingRule(w, r, rule, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20822,6 +21832,20 @@ func (siw *ServerInterfaceWrapper) ListMockPeople(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// PreviewName operation middleware
+func (siw *ServerInterfaceWrapper) PreviewName(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewName(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListNotifications operation middleware
 func (siw *ServerInterfaceWrapper) ListNotifications(w http.ResponseWriter, r *http.Request) {
 
@@ -21898,6 +22922,12 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/egress-sets/{set}", wrapper.DeleteEgressSet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/egress-sets/{set}", wrapper.GetEgressSet)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/egress-sets/{set}", wrapper.ChangeEgressSet)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/naming-rules", wrapper.ListNamingRules)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/naming-rules", wrapper.CreateNamingRule)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/naming-rules/{rule}", wrapper.DeleteNamingRule)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/naming-rules/{rule}", wrapper.GetNamingRule)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/naming-rules/{rule}", wrapper.ChangeNamingRule)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/naming/preview", wrapper.PreviewName)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies", wrapper.ListPolicies)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/policies", wrapper.CreatePolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies/fields", wrapper.ListPolicyFields)
@@ -31260,6 +32290,409 @@ func (response ListPlatformLogs403JSONResponse) VisitListPlatformLogsResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNamingRulesRequestObject struct {
+}
+
+type ListNamingRulesResponseObject interface {
+	VisitListNamingRulesResponse(w http.ResponseWriter) error
+}
+
+type ListNamingRules200JSONResponse struct {
+	Rules []NamingRule `json:"rules"`
+}
+
+func (response ListNamingRules200JSONResponse) VisitListNamingRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNamingRules401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListNamingRules401JSONResponse) VisitListNamingRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListNamingRules403JSONResponse Error
+
+func (response ListNamingRules403JSONResponse) VisitListNamingRulesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateNamingRuleRequestObject struct {
+	Params CreateNamingRuleParams
+	Body   *CreateNamingRuleJSONRequestBody
+}
+
+type CreateNamingRuleResponseObject interface {
+	VisitCreateNamingRuleResponse(w http.ResponseWriter) error
+}
+
+type CreateNamingRule201JSONResponse NamingRule
+
+func (response CreateNamingRule201JSONResponse) VisitCreateNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateNamingRule202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateNamingRule202JSONResponse) VisitCreateNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateNamingRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateNamingRule401JSONResponse) VisitCreateNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateNamingRule403JSONResponse Error
+
+func (response CreateNamingRule403JSONResponse) VisitCreateNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateNamingRule409JSONResponse Error
+
+func (response CreateNamingRule409JSONResponse) VisitCreateNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateNamingRule422JSONResponse Error
+
+func (response CreateNamingRule422JSONResponse) VisitCreateNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteNamingRuleRequestObject struct {
+	Rule   string `json:"rule"`
+	Params DeleteNamingRuleParams
+}
+
+type DeleteNamingRuleResponseObject interface {
+	VisitDeleteNamingRuleResponse(w http.ResponseWriter) error
+}
+
+type DeleteNamingRule202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteNamingRule202JSONResponse) VisitDeleteNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteNamingRule204Response struct {
+}
+
+func (response DeleteNamingRule204Response) VisitDeleteNamingRuleResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteNamingRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteNamingRule401JSONResponse) VisitDeleteNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteNamingRule403JSONResponse Error
+
+func (response DeleteNamingRule403JSONResponse) VisitDeleteNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteNamingRule404JSONResponse Error
+
+func (response DeleteNamingRule404JSONResponse) VisitDeleteNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteNamingRule409JSONResponse Error
+
+func (response DeleteNamingRule409JSONResponse) VisitDeleteNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNamingRuleRequestObject struct {
+	Rule string `json:"rule"`
+}
+
+type GetNamingRuleResponseObject interface {
+	VisitGetNamingRuleResponse(w http.ResponseWriter) error
+}
+
+type GetNamingRule200JSONResponse NamingRule
+
+func (response GetNamingRule200JSONResponse) VisitGetNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNamingRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetNamingRule401JSONResponse) VisitGetNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNamingRule403JSONResponse Error
+
+func (response GetNamingRule403JSONResponse) VisitGetNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetNamingRule404JSONResponse Error
+
+func (response GetNamingRule404JSONResponse) VisitGetNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeNamingRuleRequestObject struct {
+	Rule   string `json:"rule"`
+	Params ChangeNamingRuleParams
+	Body   *ChangeNamingRuleJSONRequestBody
+}
+
+type ChangeNamingRuleResponseObject interface {
+	VisitChangeNamingRuleResponse(w http.ResponseWriter) error
+}
+
+type ChangeNamingRule200JSONResponse NamingRule
+
+func (response ChangeNamingRule200JSONResponse) VisitChangeNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeNamingRule202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeNamingRule202JSONResponse) VisitChangeNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeNamingRule401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeNamingRule401JSONResponse) VisitChangeNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeNamingRule403JSONResponse Error
+
+func (response ChangeNamingRule403JSONResponse) VisitChangeNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeNamingRule404JSONResponse Error
+
+func (response ChangeNamingRule404JSONResponse) VisitChangeNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeNamingRule409JSONResponse Error
+
+func (response ChangeNamingRule409JSONResponse) VisitChangeNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeNamingRule422JSONResponse Error
+
+func (response ChangeNamingRule422JSONResponse) VisitChangeNamingRuleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -43381,6 +44814,84 @@ func (response ListMockPeople404JSONResponse) VisitListMockPeopleResponse(w http
 	return err
 }
 
+type PreviewNameRequestObject struct {
+	Body *PreviewNameJSONRequestBody
+}
+
+type PreviewNameResponseObject interface {
+	VisitPreviewNameResponse(w http.ResponseWriter) error
+}
+
+type PreviewName200JSONResponse NamePreview
+
+func (response PreviewName200JSONResponse) VisitPreviewNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewName401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PreviewName401JSONResponse) VisitPreviewNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewName403JSONResponse Error
+
+func (response PreviewName403JSONResponse) VisitPreviewNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewName404JSONResponse Error
+
+func (response PreviewName404JSONResponse) VisitPreviewNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewName422JSONResponse Error
+
+func (response PreviewName422JSONResponse) VisitPreviewNameResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListNotificationsRequestObject struct {
 	Params ListNotificationsParams
 }
@@ -45156,6 +46667,21 @@ type StrictServerInterface interface {
 	// ListPlatformLogs Iglu's own log lines, newest first.
 	// (GET /api/admin/logs/platform)
 	ListPlatformLogs(ctx context.Context, request ListPlatformLogsRequestObject) (ListPlatformLogsResponseObject, error)
+	// ListNamingRules List naming rules.
+	// (GET /api/admin/naming-rules)
+	ListNamingRules(ctx context.Context, request ListNamingRulesRequestObject) (ListNamingRulesResponseObject, error)
+	// CreateNamingRule Create a naming rule.
+	// (POST /api/admin/naming-rules)
+	CreateNamingRule(ctx context.Context, request CreateNamingRuleRequestObject) (CreateNamingRuleResponseObject, error)
+	// DeleteNamingRule Delete a naming rule.
+	// (DELETE /api/admin/naming-rules/{rule})
+	DeleteNamingRule(ctx context.Context, request DeleteNamingRuleRequestObject) (DeleteNamingRuleResponseObject, error)
+	// GetNamingRule One naming rule.
+	// (GET /api/admin/naming-rules/{rule})
+	GetNamingRule(ctx context.Context, request GetNamingRuleRequestObject) (GetNamingRuleResponseObject, error)
+	// ChangeNamingRule Replace a naming rule.
+	// (PUT /api/admin/naming-rules/{rule})
+	ChangeNamingRule(ctx context.Context, request ChangeNamingRuleRequestObject) (ChangeNamingRuleResponseObject, error)
 	// ListOverrides Every user override.
 	// (GET /api/admin/overrides)
 	ListOverrides(ctx context.Context, request ListOverridesRequestObject) (ListOverridesResponseObject, error)
@@ -45660,6 +47186,9 @@ type StrictServerInterface interface {
 	// ListMockPeople Mock mode only. The demo people who can sign in with a provider.
 	// (GET /api/mock/people)
 	ListMockPeople(ctx context.Context, request ListMockPeopleRequestObject) (ListMockPeopleResponseObject, error)
+	// PreviewName Render and check a name.
+	// (POST /api/naming/preview)
+	PreviewName(ctx context.Context, request PreviewNameRequestObject) (PreviewNameResponseObject, error)
 	// ListNotifications The signed-in person's notifications, newest first.
 	// (GET /api/notifications)
 	ListNotifications(ctx context.Context, request ListNotificationsRequestObject) (ListNotificationsResponseObject, error)
@@ -49096,6 +50625,150 @@ func (sh *strictHandler) ListPlatformLogs(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListPlatformLogsResponseObject); ok {
 		if err := validResponse.VisitListPlatformLogsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListNamingRules operation middleware
+func (sh *strictHandler) ListNamingRules(w http.ResponseWriter, r *http.Request) {
+	var request ListNamingRulesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListNamingRules(ctx, request.(ListNamingRulesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListNamingRules")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListNamingRulesResponseObject); ok {
+		if err := validResponse.VisitListNamingRulesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateNamingRule operation middleware
+func (sh *strictHandler) CreateNamingRule(w http.ResponseWriter, r *http.Request, params CreateNamingRuleParams) {
+	var request CreateNamingRuleRequestObject
+
+	request.Params = params
+
+	var body CreateNamingRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateNamingRule(ctx, request.(CreateNamingRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateNamingRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateNamingRuleResponseObject); ok {
+		if err := validResponse.VisitCreateNamingRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteNamingRule operation middleware
+func (sh *strictHandler) DeleteNamingRule(w http.ResponseWriter, r *http.Request, rule string, params DeleteNamingRuleParams) {
+	var request DeleteNamingRuleRequestObject
+
+	request.Rule = rule
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteNamingRule(ctx, request.(DeleteNamingRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteNamingRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteNamingRuleResponseObject); ok {
+		if err := validResponse.VisitDeleteNamingRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetNamingRule operation middleware
+func (sh *strictHandler) GetNamingRule(w http.ResponseWriter, r *http.Request, rule string) {
+	var request GetNamingRuleRequestObject
+
+	request.Rule = rule
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetNamingRule(ctx, request.(GetNamingRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetNamingRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetNamingRuleResponseObject); ok {
+		if err := validResponse.VisitGetNamingRuleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeNamingRule operation middleware
+func (sh *strictHandler) ChangeNamingRule(w http.ResponseWriter, r *http.Request, rule string, params ChangeNamingRuleParams) {
+	var request ChangeNamingRuleRequestObject
+
+	request.Rule = rule
+	request.Params = params
+
+	var body ChangeNamingRuleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeNamingRule(ctx, request.(ChangeNamingRuleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeNamingRule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeNamingRuleResponseObject); ok {
+		if err := validResponse.VisitChangeNamingRuleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -53763,6 +55436,37 @@ func (sh *strictHandler) ListMockPeople(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMockPeopleResponseObject); ok {
 		if err := validResponse.VisitListMockPeopleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewName operation middleware
+func (sh *strictHandler) PreviewName(w http.ResponseWriter, r *http.Request) {
+	var request PreviewNameRequestObject
+
+	var body PreviewNameJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewName(ctx, request.(PreviewNameRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewName")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewNameResponseObject); ok {
+		if err := validResponse.VisitPreviewNameResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
