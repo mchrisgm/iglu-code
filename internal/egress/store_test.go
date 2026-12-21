@@ -59,7 +59,7 @@ func TestTheIglooIsFoundByItsActiveAddress(t *testing.T) {
 	add("stopped", "10.77.0.12", `{"network.network_mode": "open"}`)
 	bare := add("running", "10.77.0.13", `{}`)
 
-	lookup := Lookup(store.New(pool), global, ents{owner: true})
+	lookup := Lookup(store.New(pool), global, ents{owner: true}, nil)
 	ig, err := lookup(ctx, netip.MustParseAddr("10.77.0.10"))
 	if err != nil {
 		t.Fatal(err)
@@ -154,7 +154,7 @@ func TestTheIgloosProfilesOpenTheirRegistryHosts(t *testing.T) {
 	if _, err := pool.Exec(ctx, `INSERT INTO ip_allocations (ip, igloo_id) VALUES ('10.77.0.20', $1)`, igloo); err != nil {
 		t.Fatal(err)
 	}
-	ig, err := Lookup(store.New(pool), settings.New(pool), ents{owner: false})(ctx, netip.MustParseAddr("10.77.0.20"))
+	ig, err := Lookup(store.New(pool), settings.New(pool), ents{owner: false}, nil)(ctx, netip.MustParseAddr("10.77.0.20"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestAIProvidersAreOpenOnlyWhereChosenAndAllowed(t *testing.T) {
 	global := settings.New(pool)
 	check := func(entitled aiEnts, want map[string]string) {
 		t.Helper()
-		ig, err := Lookup(store.New(pool), global, entitled)(ctx, netip.MustParseAddr("10.77.0.30"))
+		ig, err := Lookup(store.New(pool), global, entitled, nil)(ctx, netip.MustParseAddr("10.77.0.30"))
 		if err != nil {
 			t.Fatal(err)
 		}

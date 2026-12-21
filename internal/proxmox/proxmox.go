@@ -67,6 +67,10 @@ type API interface {
 	FirewallRules(ctx context.Context, node string, vmid int) ([]Rule, error)
 	AddFirewallRule(ctx context.Context, node string, vmid int, rule Rule) error
 	DeleteFirewallRule(ctx context.Context, node string, vmid int, pos int) error
+	// IPSet lists a cluster IPSet's entries, such as iglu_services (§7.2).
+	IPSet(ctx context.Context, name string) ([]IPSetEntry, error)
+	AddToIPSet(ctx context.Context, name string, entry IPSetEntry) error
+	DeleteFromIPSet(ctx context.Context, name, cidr string) error
 
 	// RRDData reads a container's statistics over a timeframe (hour, day or
 	// week), averaged over each sample's period, oldest first.
@@ -103,6 +107,12 @@ type Snapshot struct {
 	Description string
 	// Time is when it was taken; zero if Proxmox did not say.
 	Time time.Time
+}
+
+// IPSetEntry is one address or network in a cluster IPSet.
+type IPSetEntry struct {
+	CIDR    string `json:"cidr"`
+	Comment string `json:"comment,omitempty"`
 }
 
 // Rule is one firewall rule of a container. Empty fields match anything.
@@ -462,6 +472,27 @@ func (c *Client) AddFirewallRule(ctx context.Context, node string, vmid int, rul
 // DeleteFirewallRule implements API.
 func (c *Client) DeleteFirewallRule(ctx context.Context, node string, vmid int, pos int) error {
 	return c.call(ctx, http.MethodDelete, lxc(node, vmid)+"/firewall/rules/"+strconv.Itoa(pos), nil, nil)
+}
+
+// IPSet implements API.
+func (c *Client) IPSet(ctx context.Context, name string) ([]IPSetEntry, error) {
+	var out []IPSetEntry
+	err := c.call(ctx, http.MethodGet, "/cluster/firewall/ipset/"+url.PathEscape(name), nil, &out)
+	return out, err
+}
+
+// AddToIPSet implements API.
+func (c *Client) AddToIPSet(ctx context.Context, name string, entry IPSetEntry) error {
+	form := url.Values{"cidr": {entry.CIDR}}
+	if entry.Comment != "" {
+		form.Set("comment", entry.Comment)
+	}
+	return c.call(ctx, http.MethodPost, "/cluster/firewall/ipset/"+url.PathEscape(name), form, nil)
+}
+
+// DeleteFromIPSet implements API.
+func (c *Client) DeleteFromIPSet(ctx context.Context, name, cidr string) error {
+	return c.call(ctx, http.MethodDelete, "/cluster/firewall/ipset/"+url.PathEscape(name)+"/"+url.PathEscape(cidr), nil, nil)
 }
 
 // RRDData implements API.

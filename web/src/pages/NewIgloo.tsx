@@ -6,6 +6,7 @@ import { estimateText, type CapacityEstimate } from './capacityView'
 import { teamLine } from './quotaView'
 import { RequestAccess } from './Access'
 import { Languages } from './Languages'
+import { NewIglooData, type Picks } from './NewIglooData'
 import { busy, statusLabel, type Igloo } from './iglooView'
 import { changedSettings, choiceWord, progress, sections, suggestName, summary, withShippedApps, type Drawn } from './newIglooView'
 import './new-igloo.css'
@@ -188,6 +189,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
   const [sending, setSending] = useState(false)
   const [asking, setAsking] = useState<SettingDefinition>()
   const [asked, setAsked] = useState('')
+  const [dataPicks, setDataPicks] = useState<Picks>({})
   const repos = useRepos()
   const attempt = useRef<{ body: string; key: string }>(undefined)
 
@@ -258,6 +260,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
       repos: cloning ? picked.map(({ id: _, ...clone }) => clone) : undefined,
       settings: chosen(),
       runtimes: chosenRuntimes(langs),
+      data: Object.entries(dataPicks).map(([source, mode]) => ({ source, mode })),
     })
     // The same request keeps its key, so a retry after a lost answer makes one igloo.
     if (attempt.current?.body !== body) attempt.current = { body, key: crypto.randomUUID() }
@@ -268,6 +271,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
       const { status, code, detail, details } = err instanceof ApiError ? err : new ApiError(0)
       if (code === 'settings_not_allowed' && Array.isArray(details.violations)) return setViolations(details.violations as Violation[])
       if (code === 'name_taken' || code === 'bad_name') return setProblem({ name: detail })
+      if (code === 'data_not_allowed' && Array.isArray(details.sources)) return setProblem({ other: dataRefusal(detail, details.sources as DataRefusal[]) })
       setProblem({ other: (status && detail) || 'Unable to create the igloo. Check your connection and try again.' })
     })
   }
@@ -284,6 +288,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
           { id: 'start', name: 'Start from' },
           { id: 'basics', name: 'Basics' },
           ...(choices.languages.length ? [{ id: 'languages', name: 'Languages' }] : []),
+          { id: 'data', name: 'Data' },
         ]),
     ...drawn.map((d) => ({ id: d.id, name: d.name })),
   ]
@@ -411,6 +416,19 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
                 </fieldset>
               </Part>
             )}
+            <Part id={anchor('data')} title="Data">
+              <div data-tour="new-igloo-data">
+                <NewIglooData
+                  template={template}
+                  settings={settings}
+                  fixable={keys}
+                  picks={dataPicks}
+                  onPicks={changed(setDataPicks)}
+                  onFix={(key, value) => changed(setSettings)({ ...settings, [key]: value })}
+                  onAsked={(source) => setAsked(`Request for ${source} sent. You’ll get a notice when it’s decided; then attach it from the igloo’s page.`)}
+                />
+              </div>
+            </Part>
           </>
         )}
         {editing && (
@@ -544,6 +562,12 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
     </div>
   )
 }
+
+type DataRefusal = { source: string; code: string; unmet?: string[] }
+
+/** Create's refusal of data, source by source, with what each still needs. */
+const dataRefusal = (detail: string, sources: DataRefusal[]) =>
+  [detail, ...sources.map((s) => `${s.source}: ${s.unmet?.length ? s.unmet.join(' ') : s.code === 'not_entitled' ? 'not open to you.' : 'not allowed.'}`)].join(' ')
 
 /** What an edit changes, and when it takes effect (spec §5.4: the dialog says which changes need a restart). */
 function RestartNote({ igloo, edits }: { igloo: Igloo; edits: { changed: string[]; restart: string[] } }) {

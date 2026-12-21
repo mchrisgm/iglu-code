@@ -141,6 +141,19 @@ changes nothing and records nothing, except a refused sign-in.
 | `status.override_cleared` | status_component | They clear it, and the page goes back to the worked-out state. | |
 | `status.incident_create` | status_incident | Someone with `status.manage` posts an incident or schedules maintenance on the status page, or an admin posts one with `iglu-admin status post` while the database answers (no actor; `host` names the machine). | `kind`, `title`, `components`, `impact`, `host` |
 | `status.incident_change` | status_incident | They edit a post, add an update or resolve it. | `changed` (field names), `update` (whether one was added), `resolved` |
+| `data_source.delete` | data_source | Someone with `catalog.data.manage` deletes a data source (creating and changing one go through change approval). | |
+| `data_source.test` | data_source | Someone runs Test connection on a source (`success` when every target answered, else `failure`). | `results`: target, ok, step, latency |
+| `data_request.create` | data_access_request | Someone asks for access to a data source. | `source`, `mode`, `days`, `approval`, `rule`, `justification` |
+| `data_request.decide` | data_access_request | An owner or the requester's manager approves or rejects a request. | `status`, `source`, `mode`, `days`, `note`; `grant_id` and `grant_expires_at` once approved |
+| `data_request.withdraw` | data_access_request | The requester withdraws a pending request. | |
+| `data_grant.create` | data_access_grant | A source owner grants access directly. | `source`, `user_id`, `mode`, `auth_mode`, `subpaths`, `expires_at`, `reason` |
+| `data_grant.revoke` | data_access_grant | A source owner revokes a grant. | `source`, `user_id`, `mode` |
+| `data.attach` | igloo | Someone attaches a data source to an igloo. | `source`, `mode`, `auth_mode`, and `grant_id` or `rule` |
+| `data.detach` | igloo | Someone detaches a data source from an igloo. | `source` |
+| `data_credential.store` | data_source | Someone stores their own sign-in for a source (Profile → Data credentials). Never the user name or password. | `source`, `remember` |
+| `data_credential.delete` | data_source | Someone deletes their own sign-in for a source. | `source` |
+| `data_credential.issue` | igloo | The data broker hands an igloo the credential of an attached source, or refuses it. The actor is the owner. Never the value. | `source`, `purpose`, `mode`, `auth_mode`; `reason` when refused |
+| `data.report` | data_source | Someone with `data.report.read` reads or downloads the data access report. | `format`, `rows` |
 | `ops.freeze` | freeze | Someone with `ops.freeze` freezes creates, starts and resumes, now or from a later time (§15.1). | `scope`, `targets`, `message`, `starts_at`, `eta`, `reason` |
 | `ops.freeze_lift` | freeze | They lift a freeze, or cancel one that has not started. | |
 | `ops.emergency_stop` | emergency_stop | They start an emergency stop, or the host tool does (no actor). Each igloo's own record (`igloo.park`, `igloo.hard_stop`, `igloo.network_cut`) carries its `stop_id`. | `scope`, `targets`, `mode`, `reason`, `igloos` (how many it reaches) |

@@ -1525,6 +1525,74 @@ Extra domains. Further domains an igloo may reach in allowlist mode.
 
 ## Data access
 
+### `data.allowed_cidrs`
+
+Networks data sources may be in. Every data source's servers must lie inside these networks, so nobody can grant a whole private range. Sources reached over HTTPS through the egress proxy are checked by host name instead. Empty allows none.
+
+| | |
+|---|---|
+| Type | list of cidr |
+| Default | `[]` |
+| Subcategory | Guardrails |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DATA_ALLOWED_CIDRS` environment variable |
+
+### `data.prod_requires_approval`
+
+Production data needs approval. Every rule for a production source needs at least the owner's approval, whatever the policy says.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Guardrails |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DATA_PROD_REQUIRES_APPROVAL` environment variable |
+
+### `data.prod_deny_open_network`
+
+No production data with open internet. Igloos with open internet cannot attach production sources.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `true` |
+| Subcategory | Guardrails |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DATA_PROD_DENY_OPEN_NETWORK` environment variable |
+
+### `data.rw_on_prod_allowed`
+
+Read-write on production. Whether any rule may give read-write access to a production source. Off caps every production rule at read.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Guardrails |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DATA_RW_ON_PROD_ALLOWED` environment variable |
+
 ### `data.data_access`
 
 Data access rules. Which data sources a person may attach, how, and under what conditions. Each rule names its sources with a selector such as slug:trades-uat or env:uat&class:internal; a restricted source is matched only by its slug. Rules are kept apart: any rule whose conditions an igloo meets may be used.
@@ -2994,6 +3062,23 @@ Apply database migrations on startup. When on, Iglu brings its database schema u
 | Needs a second approver | no |
 | Sensitive | no |
 | Since | 0.1.0 |
+
+### `system.display_tz`
+
+Display time zone. The IANA time zone, such as Europe/London, that Iglu shows times in and reads data access hours windows in. An unknown name counts as UTC.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"UTC"` |
+| Subcategory | Time |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `IGLU_DISPLAY_TZ` environment variable |
 
 ### `system.trusted_proxy_cidrs`
 

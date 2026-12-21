@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -38,6 +39,9 @@ type governedOp struct {
 	pick func(view []byte, path string) json.RawMessage
 	// when, if set, says whether this request is one that needs approval.
 	when func(ctx context.Context, s *Server, path string, body []byte) (bool, error)
+	// key is the field of a new object's answer that names it as its path
+	// does; empty means "id".
+	key string
 	// always waits for a second approver even where change approval is off
 	// or in bootstrap mode.
 	always bool
@@ -130,8 +134,12 @@ var governedOperations = map[string]governedOp{
 	"ChangeCABundle":        {kind: "ca_bundle", target: 4, view: own},
 	"DeleteCABundle":        {kind: "ca_bundle", target: 4, view: own},
 	"CreateCatalogSecret":   {kind: "secret"},
-	"ChangeCatalogSecret":   {kind: "secret", target: 4, view: own},
-	"DeleteCatalogSecret":   {kind: "secret", target: 4, view: own},
+	// Data sources are named by their slug, in paths and in history.
+	"CreateDataSource":    {kind: "data_source", key: "slug"},
+	"ChangeDataSource":    {kind: "data_source", target: 4, view: own},
+	"DeleteDataSource":    {kind: "data_source", target: 4, view: own},
+	"ChangeCatalogSecret": {kind: "secret", target: 4, view: own},
+	"DeleteCatalogSecret": {kind: "secret", target: 4, view: own},
 	// shortcut: the target names the template, not the version, so a change to
 	// one version marks pending changes to the template's other versions stale
 	// too; their authors propose them again. Give the version its own target if
@@ -190,6 +198,7 @@ var ungoverned = map[string]string{
 	"CheckAccess":                 "a question asked with POST; it changes nothing",
 	"ExportConfig":                "reads the configuration into a bundle with POST; it changes nothing",
 	"TestPackageRegistry":         "tries a registry's connection; it changes nothing",
+	"TestDataSource":              "tries a data source's connection; it changes nothing",
 	"SetGroupOwners":              "owners manage members, which access reviews cover (§13.1)",
 	"SendIglooMessage":            "a notice to an igloo's owner; it changes no setting or access",
 	"AskToFinishGroupIgloo":       "a notice to a team igloo's owner; it changes no setting or access",
@@ -561,13 +570,13 @@ func (s *Server) afterOf(ctx context.Context, rp replay, g governedOp, path stri
 	if g.view != nil {
 		return s.viewOf(ctx, rp, g, path, body), target
 	}
-	var made struct {
-		ID string `json:"id"`
-	}
+	var made map[string]any
 	if rec.body.Len() == 0 || json.Unmarshal(rec.body.Bytes(), &made) != nil {
 		return nil, target
 	}
-	return json.RawMessage(rec.body.Bytes()), made.ID
+	key := cmp.Or(g.key, "id")
+	id, _ := made[key].(string)
+	return json.RawMessage(rec.body.Bytes()), id
 }
 
 // committed brings what the server keeps in memory up to date after a
@@ -595,7 +604,7 @@ var kindNames = map[string]string{ //nolint:gosec // G101: names of kinds of obj
 	"policy": "a policy", "group_policies": "a group's policies", "override": "a person's override",
 	"group_value": "a setting's value for a group", "settings": "settings", "role": "a role",
 	"role_assignment": "a role assignment", "group": "a group", "group_members": "a group's members", "group_quota": "a group's quotas",
-	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "ai_provider": "an AI provider", "secret": "a secrets catalogue entry", "template_version": "a template version",
+	"egress_set": "an egress set", "package_registry": "a package registry", "package_profile": "a package profile", "ca_bundle": "a CA bundle", "ai_provider": "an AI provider", "secret": "a secrets catalogue entry", "data_source": "a data source", "template_version": "a template version",
 	"config_import": "a configuration import",
 }
 

@@ -33,6 +33,8 @@ type harness struct {
 	p      *Proxy
 	// domains is what the igloo is allowed now; a test may change it.
 	domains []string
+	// data is its attached data sources' HTTPS targets.
+	data []string
 }
 
 func newHarness(t *testing.T, upstream string, addrs ...string) *harness {
@@ -51,7 +53,8 @@ func newLimitedHarness(t *testing.T, maxConns int, upstream string, addrs ...str
 			}
 			h.mu.Lock()
 			defer h.mu.Unlock()
-			return Igloo{ID: "igloo-1", Owner: "user-1", Rules: Rules{Mode: "allowlist", Domains: h.domains}}, nil
+			return Igloo{ID: "igloo-1", Owner: "user-1", Rules: Rules{Mode: "allowlist", Domains: h.domains, Data: h.data,
+				DataNetworks: []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")}}}, nil
 		},
 		Resolve: func(_ context.Context, host string) ([]netip.Addr, error) {
 			if host == "missing.example" {
@@ -210,6 +213,28 @@ func TestConnectRefusals(t *testing.T) {
 	}
 }
 
+func TestAttachedDataMayBeReachedInsideTheDataNetworksOnly(t *testing.T) {
+	for _, c := range []struct {
+		name, target, addr string
+		data               []string
+		status             int
+	}{
+		{"an attached source inside the data networks", "api.firm.example:443", "10.20.1.5", []string{"api.firm.example"}, http.StatusOK},
+		{"an attached source outside them", "api.firm.example:443", "10.1.2.3", []string{"api.firm.example"}, http.StatusForbidden},
+		{"another port of the source", "api.firm.example:8443", "10.20.1.5", []string{"api.firm.example"}, http.StatusForbidden},
+		{"an allowed domain inside the data networks", "allowed.example:443", "10.20.1.5", []string{"api.firm.example"}, http.StatusForbidden},
+		{"a source no longer attached", "api.firm.example:443", "10.20.1.5", nil, http.StatusForbidden},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			h := newHarness(t, echoServer(t), c.addr)
+			h.data = c.data
+			if _, _, status := h.connect(t, c.target); status != c.status {
+				t.Errorf("status %d, want %d (denied %v)", status, c.status, h.denied)
+			}
+		})
+	}
+}
+
 func TestPlainHTTPIsForwardedWithoutTheIgloosAddress(t *testing.T) {
 	var got http.Header
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -294,8 +319,8 @@ func TestPublic(t *testing.T) {
 		"100.64.0.1": false, "0.0.0.0": false, "255.255.255.255": false, "224.0.0.1": false, "198.18.0.1": false,
 		"::1": false, "fe80::1": false, "fd00::1": false, "::ffff:10.0.0.1": false, "64:ff9b::a00:1": false, "2002:a00:1::": false,
 	} {
-		if got := public(netip.MustParseAddr(addr)); got != want {
-			t.Errorf("public(%s) = %v", addr, got)
+		if got := Public(netip.MustParseAddr(addr)); got != want {
+			t.Errorf("Public(%s) = %v", addr, got)
 		}
 	}
 }

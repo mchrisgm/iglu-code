@@ -23,12 +23,19 @@ type iglooFile struct {
 	Packages    *iglooPackages `json:"packages,omitempty" yaml:"packages,omitempty"`
 	AIProviders []string       `json:"ai_providers,omitempty" yaml:"ai_providers,omitempty"`
 	Secrets     []string       `json:"secrets,omitempty" yaml:"secrets,omitempty"`
+	Data        []iglooData    `json:"data,omitempty" yaml:"data,omitempty"`
 
 	Name          string         `json:"name" yaml:"name"`
 	Description   string         `json:"description,omitempty" yaml:"description,omitempty"`
 	Owner         string         `json:"owner" yaml:"owner"`
 	WorkspaceKind string         `json:"workspace_kind,omitempty" yaml:"workspace_kind,omitempty"`
 	Settings      map[string]any `json:"settings" yaml:"settings"`
+}
+
+// iglooData is a data source attached to the igloo (spec §8.4), by slug.
+type iglooData struct {
+	Source string `json:"source" yaml:"source"`
+	Mode   string `json:"mode" yaml:"mode"`
 }
 
 type iglooSize struct {
@@ -79,6 +86,14 @@ func (e *Exporter) iglooFiles(ctx context.Context, r refs, only string) ([]file,
 	if err != nil {
 		return nil, fmt.Errorf("configio: igloos: %w", err)
 	}
+	attached, err := q.IglooDataConfigurations(ctx, owner)
+	if err != nil {
+		return nil, fmt.Errorf("configio: igloo data: %w", err)
+	}
+	data := map[string][]iglooData{}
+	for _, a := range attached {
+		data[a.IglooID.String()] = append(data[a.IglooID.String()], iglooData{Source: a.Slug, Mode: a.Mode})
+	}
 	var out []file
 	used := map[string]map[string]bool{} // owner → slugs given out
 	presetsUsed := map[string]map[string]bool{}
@@ -102,6 +117,7 @@ func (e *Exporter) iglooFiles(ctx context.Context, r refs, only string) ([]file,
 		}
 		f.Settings = settingsOf(raw)
 		f.fromSettings(raw)
+		f.Data = data[ig.ID.String()]
 		out = append(out, file{kind: "igloos", path: path.Join("igloos", Slug(f.Owner), slug), object: f})
 	}
 	if only != "" {

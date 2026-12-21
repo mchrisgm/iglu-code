@@ -30,9 +30,14 @@ type Entitlements interface {
 	For(ctx context.Context, userID string) (map[string]entitlements.Field, error)
 }
 
+// DataHosts gives the HTTPS targets of an igloo's attached data sources, as
+// allowlist entries.
+type DataHosts func(ctx context.Context, iglooID string) ([]string, error)
+
 // Lookup finds the igloo behind a source address and builds its rules from
-// its stored settings, its owner's entitlements and the global settings.
-func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx context.Context, src netip.Addr) (Igloo, error) {
+// its stored settings, its owner's entitlements, its attached data (none
+// when data is nil) and the global settings.
+func Lookup(q *store.Queries, global Settings, ents Entitlements, data DataHosts) func(ctx context.Context, src netip.Addr) (Igloo, error) {
 	return func(ctx context.Context, src netip.Addr) (Igloo, error) {
 		row, err := q.EgressIgloo(ctx, src)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -90,6 +95,20 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx conte
 		}
 		if err := aiRules(ctx, q, global, &ig.Rules, chosenAI, entitledAI); err != nil {
 			return Igloo{}, fmt.Errorf("egress: AI providers of %s: %w", ig.ID, err)
+		}
+		if data != nil {
+			if ig.Rules.Data, err = data(ctx, ig.ID); err != nil {
+				return Igloo{}, fmt.Errorf("egress: data of %s: %w", ig.ID, err)
+			}
+			var networks []string
+			if err := global.Decode("data.allowed_cidrs", &networks); err != nil {
+				return Igloo{}, err
+			}
+			for _, n := range networks {
+				if p, err := netip.ParsePrefix(n); err == nil {
+					ig.Rules.DataNetworks = append(ig.Rules.DataNetworks, p.Masked())
+				}
+			}
 		}
 		if err := global.Decode("network.egress_blocklist", &ig.Rules.Blocklist); err != nil {
 			return Igloo{}, err

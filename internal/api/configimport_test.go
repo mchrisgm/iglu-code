@@ -438,3 +438,82 @@ func TestAnImportSavesIglooDefinitionsAndPresets(t *testing.T) {
 		t.Fatalf("Dave's presets = %+v", presets)
 	}
 }
+
+func TestAnImportPutsBackDataSourcesAndWhatIgloosAttach(t *testing.T) {
+	s, pool := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	dave := signIn(t, s, "microsoft", "dave")
+	ctx := t.Context()
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	carolID, daveID := userID(t, pool, "Carol Clark"), userID(t, pool, "Dave Diaz")
+	var everyone string
+	if err := pool.QueryRow(ctx, `SELECT id FROM groups WHERE name = 'Everyone'`).Scan(&everyone); err != nil {
+		t.Fatal(err)
+	}
+	source := func(description string) string {
+		return `{"name":"Trades UAT","description":"` + description + `","type":"postgres","environment":"uat","classification":"confidential",
+			"owners":["` + carolID + `"],"steward":"` + everyone + `","config":{"host":"trades-uat.db.firm.example","database":"trades"},
+			"auth_modes":["service"],"secrets":{"read":"trades-uat-ro"},"tags":["trades"],"review_due":"2027-06-01T00:00:00Z"`
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/data-sources", source("Trade history")+`,"slug":"trades-uat"}`, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("source = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000);
+		INSERT INTO igloos (owner_id, name, template_id, settings_json) VALUES ('`+daveID+`', 'daves-lab', 'base', '{}');
+		INSERT INTO data_attachments (igloo_id, source_id, mode, auth_mode) SELECT i.id, d.id, 'read', 'service' FROM igloos i, data_sources d`); err != nil {
+		t.Fatal(err)
+	}
+
+	one := send(s, http.MethodGet, "/api/admin/data-sources/trades-uat/export", "", carol)
+	for _, want := range []string{"slug: trades-uat", "- carol@", "steward: everyone", "host: trades-uat.db.firm.example", "read: trades-uat-ro", "review_due: \"2027-06-01\""} {
+		if one.Code != http.StatusOK || !strings.Contains(one.Body.String(), want) {
+			t.Fatalf("Export as YAML = %d, lacks %q:\n%s", one.Code, want, one.Body)
+		}
+	}
+	if rec := send(s, http.MethodGet, "/api/admin/data-sources/trades-uat/export", "", dave); rec.Code != http.StatusForbidden {
+		t.Fatalf("Export as YAML without config.export = %d", rec.Code)
+	}
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"kinds":["data_sources","igloos"]}`, carol).Body.Bytes()
+
+	// Since the export: the source was described again and the igloo went.
+	src, err := s.dataSources.Get(ctx, "trades-uat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPut, "/api/admin/data-sources/trades-uat", source("Old")+`,"version":`+strconv.Itoa(src.Version)+`}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("change the source = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM igloos`); err != nil {
+		t.Fatal(err)
+	}
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	got := map[string]ImportValidationObjectsAction{}
+	for _, o := range v.Objects {
+		got[o.Path] = o.Action
+	}
+	if got["data-sources/trades-uat"] != "update" || got["igloos/dave-firm-example/daves-lab"] != "create" || len(v.Problems) != 0 {
+		t.Fatalf("diff = %v, problems %v", got, v.Problems)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite"}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	if src, err = s.dataSources.Get(ctx, "trades-uat"); err != nil || src.Description != "Trade history" || src.Steward != everyone || src.Config.Host != "trades-uat.db.firm.example" {
+		t.Fatalf("the source = %+v %v", src, err)
+	}
+	list := decode[ListIglooDefinitions200JSONResponse](t, call(s, http.MethodGet, "/api/me/igloo-definitions", dave))
+	if len(list.Definitions) != 1 || len(list.Definitions[0].Data) != 1 || list.Definitions[0].Data[0] != (IglooDataChoice{Source: "trades-uat", Mode: "read"}) {
+		t.Fatalf("Dave's definitions = %+v", list)
+	}
+
+	// Keep both: the bundle's source comes in beside Iglu's under a new slug.
+	if rec := send(s, http.MethodPut, "/api/admin/data-sources/trades-uat", source("Old")+`,"version":`+strconv.Itoa(src.Version)+`}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("change the source = %d %s", rec.Code, rec.Body)
+	}
+	v = decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	if rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"keep_both","objects":["data-sources/trades-uat"]}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("keep both = %d %s", rec.Code, rec.Body)
+	}
+	if copied, err := s.dataSources.Get(ctx, "trades-uat-imported"); err != nil || copied.Name != "Trades UAT (imported)" {
+		t.Fatalf("the copy = %+v %v", copied, err)
+	}
+}

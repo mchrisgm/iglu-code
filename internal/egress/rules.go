@@ -4,6 +4,7 @@ package egress
 
 import (
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -44,6 +45,11 @@ type Rules struct {
 	// in every mode; AIClosed every other catalogue provider's, refused in
 	// every mode (spec §12.11).
 	AIOpen, AIClosed []string
+	// Data is the HTTPS targets of the igloo's attached data sources
+	// (§8.6), allowed in every mode; they may resolve to internal addresses
+	// inside DataNetworks (DATA_ALLOWED_CIDRS).
+	Data         []string
+	DataNetworks []netip.Prefix
 }
 
 // Allows reports whether host:port may be reached, and why not when it may
@@ -51,7 +57,7 @@ type Rules struct {
 func (r Rules) Allows(host string, port int) (bool, string) {
 	host = strings.TrimSuffix(strings.ToLower(host), ".")
 	if _, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
-		// shortcut: no IP literal is allowed yet; attached data sources (§8) bring an allowed IP set.
+		// Data sources reached directly are firewall rules, not proxied (§8.6).
 		return false, DenyIPLiteral
 	}
 	if host == "" || strings.ContainsAny(host, "/@:[] ") {
@@ -69,7 +75,7 @@ func (r Rules) Allows(host string, port int) (bool, string) {
 	if !r.PublicRegistries && matchAny(r.Registries, host, port, true) {
 		return false, DenyPublicRegistry
 	}
-	if matchAny(r.Always, host, port, false) {
+	if matchAny(r.Always, host, port, false) || matchAny(r.Data, host, port, false) {
 		return true, ""
 	}
 	switch r.Mode {
@@ -119,4 +125,11 @@ func matchHost(pattern, host string) bool {
 		return strings.HasSuffix(host, "."+rest)
 	}
 	return pattern == host
+}
+
+// internalAllowed reports whether host may resolve to the internal address
+// a: only an attached data source's target, inside the data networks.
+func (r Rules) internalAllowed(host string, port int, a netip.Addr) bool {
+	return matchAny(r.Data, strings.TrimSuffix(strings.ToLower(host), "."), port, false) &&
+		slices.ContainsFunc(r.DataNetworks, func(p netip.Prefix) bool { return p.Contains(a.Unmap()) })
 }

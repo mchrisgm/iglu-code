@@ -184,6 +184,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ExportRole":               "config.export",
 	"ExportRoleAssignments":    "config.export",
 	"ExportEgressSet":          "config.export",
+	"ExportDataSource":         "config.export",
 	"ExportPackageRegistry":    "config.export",
 	"ExportPackageProfile":     "config.export",
 	"ExportCABundle":           "config.export",
@@ -226,22 +227,32 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ResumeRuntimeRollout": "settings.manage",
 
 	// Registries hold addresses and Key Vault secret names, never secrets.
-	"ListPackageRegistries":    "policies.read",
-	"GetPackageRegistry":       "policies.read",
-	"CreatePackageRegistry":    "catalog.registries.manage",
-	"ChangePackageRegistry":    "catalog.registries.manage",
-	"DeletePackageRegistry":    "catalog.registries.manage",
-	"TestPackageRegistry":      "catalog.registries.manage",
-	"ListCABundles":            "policies.read",
-	"GetCABundle":              "policies.read",
-	"CreateCABundle":           "catalog.registries.manage",
-	"ChangeCABundle":           "catalog.registries.manage",
-	"DeleteCABundle":           "catalog.registries.manage",
-	"ListCatalogSecrets":       "policies.read",
-	"GetCatalogSecret":         "policies.read",
-	"CreateCatalogSecret":      "catalog.secrets.manage",
-	"ChangeCatalogSecret":      "catalog.secrets.manage",
-	"DeleteCatalogSecret":      "catalog.secrets.manage",
+	"ListPackageRegistries": "policies.read",
+	"GetPackageRegistry":    "policies.read",
+	"CreatePackageRegistry": "catalog.registries.manage",
+	"ChangePackageRegistry": "catalog.registries.manage",
+	"DeletePackageRegistry": "catalog.registries.manage",
+	"TestPackageRegistry":   "catalog.registries.manage",
+	"TestDataSource":        "catalog.data.manage",
+	"ListCABundles":         "policies.read",
+	"GetCABundle":           "policies.read",
+	"CreateCABundle":        "catalog.registries.manage",
+	"ChangeCABundle":        "catalog.registries.manage",
+	"DeleteCABundle":        "catalog.registries.manage",
+	"ListCatalogSecrets":    "policies.read",
+	"GetCatalogSecret":      "policies.read",
+	"CreateCatalogSecret":   "catalog.secrets.manage",
+	"ChangeCatalogSecret":   "catalog.secrets.manage",
+	"DeleteCatalogSecret":   "catalog.secrets.manage",
+
+	// Data sources hold addresses and Key Vault secret names, never secrets;
+	// policy editors name them in data access rules (spec §8.3).
+	"ListDataSources":          "policies.read",
+	"GetDataSource":            "policies.read",
+	"CreateDataSource":         "catalog.data.manage",
+	"ChangeDataSource":         "catalog.data.manage",
+	"DeleteDataSource":         "catalog.data.manage",
+	"GetDataAccessReport":      "data.report.read",
 	"ListPackageProfiles":      "policies.read",
 	"GetPackageProfile":        "policies.read",
 	"GetPackageProfileFiles":   "policies.read",
@@ -268,6 +279,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListPolicies": true, "GetPolicy": true, "ListEgressSets": true, "GetEgressSet": true,
 	"ListPackageRegistries": true, "GetPackageRegistry": true, "ListCABundles": true, "GetCABundle": true,
 	"ListCatalogSecrets": true, "GetCatalogSecret": true,
+	"ListDataSources": true, "GetDataSource": true,
 	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true, "ListRuntimeRollouts": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
 	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "ListAIProviders": true, "GetAIProvider": true, "GetAIUsage": true, "GetCodeQualityReport": true,
@@ -277,7 +289,7 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	// Capacity lists only the people the role reaches; queue actions check the igloo's owner.
 	"GetCapacity": true, "CancelQueuedIgloo": true, "PromoteQueuedIgloo": true,
 	"ExportConfig":           true,
-	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportAIProvider": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
+	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportDataSource": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportAIProvider": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the
@@ -398,9 +410,9 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 	// is sent to sign in again. A session with no sign-in time counts as
 	// older than any window (time.Since of the zero time is the maximum).
 	// Check access is a question asked with POST, test connection a request
-	// Iglu makes, an export a read with a selection, and an import's
-	// validation a dry run; none changes anything.
-	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "TestPackageRegistry" &&
+	// Iglu makes (of a registry or a data source), an export a read with a
+	// selection, and an import's validation a dry run; none changes anything.
+	changes := r.Method != http.MethodGet && r.Method != http.MethodHead && operation != "CheckAccess" && operation != "TestPackageRegistry" && operation != "TestDataSource" &&
 		operation != "ExportConfig" && operation != "ValidateConfigImport"
 	if changes && time.Since(session.AuthenticatedAt) > s.stepUpWindow() {
 		_ = stepUpRequired.write(w)

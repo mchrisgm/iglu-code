@@ -5998,6 +5998,458 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   newer version sends a second notice; nothing repeats.
 - **Info, and mutable.** It asks nothing urgent of the owner, unlike the blocked notice.
 
+## D-170: Data sources and data access (§8)
+
+Row 6 is one branch and one pull request. Its slices, each a commit:
+6a the catalogue (table, checks per type, network targets, `DATA_ALLOWED_CIDRS`);
+6b its admin API under change approval, Test connection, Disable, Who has access;
+6c the policy rules (selectors, restrict ceilings, firm guardrails, the explanation);
+6d grants and access requests for data; 6e the dialog's Data section and the igloo's
+Data tab (attach, detach, conditions); 6f delivery of databases, storage and APIs
+(`/apply-data`, firewall and proxy rules); 6g the data broker, the helpers and
+Profile → Data credentials; 6h drives through `iglu-hostd`; 6i hours windows,
+reporting and activity; 6j the admin pages.
+
+- **6a, one config struct for every type.** `datasources.Config` carries every type's
+  fields and `check` validates those its type uses, filling in the secure default
+  (SMB 3.1.1, `sslmode=verify-full`, `Encrypt=Strict`, `VERIFY_IDENTITY`, NFS 4.2).
+  One shape keeps the API schema, the form and the versioned history simple.
+- **6a, the slug is the handle.** Paths, rules (`slug:`) and igloo files name the
+  slug, so it and the type cannot change after creation; the uuid stays internal.
+- **6a, `DATA_ALLOWED_CIDRS`** is the global setting `data.allowed_cidrs`, empty by
+  default, which allows no direct target: an admin must name the data networks
+  before the first source. A target given as an address is checked when the source
+  is saved; a host name is checked when the gateway resolves it (6f). Sources
+  reached over HTTPS through the egress proxy (Snowflake, Databricks, Azure storage,
+  HTTP APIs) are host names on the proxy allowlist, not firewall rules, so the
+  guardrail, which is about private ranges, does not apply to them.
+- **6a, authentication per type.** Entra tokens only where Microsoft issues them
+  (Azure SQL via `mssql`, Snowflake, Databricks, Azure storage, APIs); anonymous only
+  for `http_api` and `nfs` (§8.2); Kerberos is not offered (§8.2). A service account
+  needs a Key Vault secret name, except NFS (the host mounts with `sec=sys`) and S3
+  with a role ARN.
+- **6a, `odbc_generic`** takes the host and port as their own fields, because the
+  firewall rule needs them and DSN keys differ per driver; DSN keys are plain words
+  and never carry `UID`, `PWD`, `User` or `Password`.
+- **6a, owners** are active Iglu users, at least one, because they approve requests.
+  A merge of two accounts replaces the merged one in every source's owners.
+- **6b, the API's JSON is the catalogue's.** `datasources.Source` and `Draft` carry
+  the API's field names, so the handlers convert by JSON and the history's versions
+  are the API's view. `keep` stores only the type's own `config` fields, so a field
+  of another type never reaches an igloo's files; free-text names (schema, catalog,
+  region, prefix) are checked like the others.
+- **6b, versions by slug.** A source's history is kept under its slug, the name its
+  paths use; a governed create names the answer's field that holds it (`key`), as
+  the other kinds use `id`.
+- **6b, disabling is a change** of `enabled`, under approval like any other, so no
+  separate route. Test connection and Who has access move to 6d (they need the
+  data broker's probes and the grants), and the YAML export of a source to 6j.
+- **6c, the rules engine is pure.** `datasources.Options` takes the sources, the
+  person's rules and limits (read from their entitlement's steps with the policy,
+  group and version each came from, by `RulesOf` and `LimitsOf`) and the firm's
+  guardrails, and returns per source every usable option, most permissive first:
+  a wider mode, then less approval, then a longer grant. `Option.Unmet` checks an
+  igloo against the rule's, each limit's and each guardrail's conditions, all of
+  which must hold; conditions are kept as a list rather than merged into one, so
+  two hours windows both apply and the explanation names each. The per-source
+  explanation is shown where it is used, in the dialog and the igloo's Data tab
+  (6e), rather than as a new admin page.
+- **6c, defaults of a rule.** Mode `read`, approval `none`, 90-day grants, and the
+  sign-in `service` when the source allows it, else the source's first. A rule
+  whose sign-in the source does not allow gives no option, and subpaths are kept
+  only for drives.
+- **6c, guardrails** are the global settings `data.prod_requires_approval` (on),
+  `data.prod_deny_open_network` (on) and `data.rw_on_prod_allowed` (off), seeded
+  from the spec's environment names; each needs four-eyes to change. Production
+  means the source's environment `prod`.
+- **6c, a user override replaces** the rules before it, as the merge does (D-102).
+- **6d, requests.** A person asks for a source only through a rule that needs
+  approval; a rule without approval needs no request (`not_needed`). The ask
+  is checked against the person's options at that moment (mode, subpaths, days
+  up to the rule's `max_grant_days`). One open request per person and source.
+  A rule needing the manager is refused up front (`no_manager`) when the person
+  has none, rather than waiting forever.
+- **6d, deciding.** Any one owner approves for the owners; the manager decides
+  as manager; a person who is both decides as both at once. The requester never
+  decides. One denial ends the request. A decision needs a recent sign-in, like
+  other changes that give access. The grant runs from the decision for the
+  days asked.
+- **6d, a grant lasts while it is still askable**: it is shown and used only
+  while a current rule would let the person ask for that mode again (or, with
+  no rule, while the source lets owners grant directly). Removing the policy
+  ends the access without touching the grant row.
+- **6d, API.** `/api/data-sources` (my sources, options, grant, open request),
+  `/api/data-access-requests` (`mine` and `to_decide`; POST asks),
+  `DELETE …/{id}` withdraws, `POST …/{id}/decision` decides. Owners and the
+  manager are notified of a new request, the requester of the outcome.
+- **6d, Who has access** (`GET /api/data-sources/{source}/access`) is for the
+  source's owners, its steward group, and holders of `catalog.data.manage` or
+  `policies.read`; anyone else gets 404. It works out each active person's
+  rules with the same engine as the dialog, so restrictions and guardrails are
+  applied, and lists one row per way: a rule needing no approval, a grant from
+  a request, or an owner grant. Grants whose rule has gone are not listed.
+- **6d, owner grants** need the source's `owner_can_grant`, come from one of
+  its owners, never to themselves, need a recent sign-in, take a reason for
+  the audit log, and follow the read-write-on-production guardrail. Owners and
+  catalogue admins revoke; the person is told either way.
+- **6d, Test connection** runs on the server, which is the igloos' gateway
+  path, and needs `catalog.data.manage` but no recent sign-in (it changes
+  nothing, like a registry test). The handshakes follow the protocols'
+  documents: PostgreSQL SSLRequest (an `N` answer is Postgres without TLS,
+  reported as a failure since sources require TLS), the MySQL initial
+  handshake (protocol 10, or an error packet), MS-TDS PRELOGIN (type 0x12,
+  VERSION and ENCRYPTION, answered by type 0x04), MS-SMB2 NEGOTIATE over direct
+  TCP offering only 3.0 and 3.0.2 (no negotiate contexts without 3.1.1), a TLS
+  handshake for HTTPS sources, and S3 HEAD bucket without credentials (any
+  answer but 404). Oracle, NFS and generic ODBC get TCP reachability.
+- **6d, the test reaches only allowed addresses**, checked on the address
+  dialled after resolution (so a name cannot redirect it): inside
+  `DATA_ALLOWED_CIDRS` for a direct target, a public address for one through
+  the egress proxy, using the proxy's own rule (`egress.Public`). The test
+  with the service credential needs the broker's secret fetch, so it comes
+  with 6g.
+- **6e, attaching** stands on the most permissive rule needing no approval
+  whose conditions the igloo meets, else on a grant in force (with the
+  conditions of the rules it was asked under; an owner's grant keeps only the
+  production open-network guardrail). Only the igloo's owner attaches; the
+  owner or an admin with `igloos.control` detaches. Each attachment is checked
+  again whenever the Data tab reads it (`blocked`, `outside_hours` when only
+  an hours window is unmet, `expired`); the reconcile loop that acts on that
+  comes with delivery (6f).
+- **6e, a new igloo's data** is checked with its settings before it is made,
+  and any refusal answers 422 `data_not_allowed`. A moved igloo takes the old
+  one's attachments that still pass and leaves the rest (spec §12.7: re-
+  attached, not copied). An approved request attaches its source to the igloos
+  it named that are still the requester's; requests may name only one's own
+  igloos.
+- **6e, hours windows are read in `system.display_tz`** (seeded from
+  `IGLU_DISPLAY_TZ`, default UTC; an unknown name counts as UTC). Hosted-site
+  exposure and tutorial conditions see none until rows 24 and §29.3 land.
+- **6e2, the igloo page gets a Data section, not a tab.** The page has no
+  tabs (it is one overview, §19.3), so Data is a card on it, like Disk usage
+  and Events. It lists each attachment with its environment (PROD in red, and
+  in words), mode, where it came from and its status, waiting requests, and
+  for the owner a choice of the sources a rule lets them attach now or a
+  grant covers. Asking for access lives in the dialog and the requests page
+  (next slice). Copy snippet and Test from the igloo wait for delivery (6f,
+  6g); drive mount paths for 6h.
+- **6e2, mock data sources** are the eight of §30, owned by fiona (research,
+  trades) and carol (technology). Their hosts are names under
+  `firm.example` (6f1 resolves them in mock mode). Analysts
+  get the research drive (auto-attach, read), Trades UAT (service, read) and
+  Trades PROD (own sign-in, owner approval, 30 days); Developers the team
+  share (read-write), reference data, risk Azure SQL (Entra), the research
+  bucket and the market-data API. The research drive is PROD, so the PROD
+  guardrail makes it need approval: the demo shows that guardrail at work.
+- **6e2, the dialog's Data section** groups the sources a person may attach
+  now under Drives, Databases, Storage and APIs, with the environment beside
+  each (PROD in red and in words), auto-attach ones ticked, the access mode
+  where a rule offers more than one, and each condition the dialog's own
+  settings miss (template, network access, file download, command audit)
+  with a one-click fix that sets that setting. Hours, igloo counts and
+  tutorials are said in words, since the dialog cannot settle them. Sources
+  that need approval offer **Ask for access** instead; from the dialog the
+  request names no igloo (the igloo does not exist yet), from the igloo page
+  it names that igloo, so approval attaches it there. Create checks it all
+  again (422 `data_not_allowed`, shown source by source).
+- **Command audit is the enum the registry defines** (`off`, `commands`):
+  a rule's `require_command_audit` is met by `commands`. 6e1 read it as a
+  boolean, so the condition could never be met; fixed with a test.
+- **6e2, data requests live on the Requests page**, below the access
+  requests: owners and managers decide them there (step-up as for any
+  decision, kept across the sign-in), and requesters follow theirs and
+  withdraw one still open. `Me.data_requests` counts what waits for the
+  person or is theirs, so the page's link shows for a requester who decides
+  nothing else; the settings queue shows only to people who decide those.
+- **6f1, the reconcile loop delivers the network.** Each pass re-checks every
+  attachment with the same `datasources.Checker` the API uses (rules, grants,
+  guardrails, the igloo's settings, hours) and records its status. For each
+  one still attached it resolves the source's direct targets (re-resolved
+  after 5 minutes) and adds an OUT rule per address and port, with comment
+  `iglu:<igloo>:data-<slug>`. A name that does not resolve, or an address
+  outside `DATA_ALLOWED_CIDRS`, opens nothing and puts the attachment in
+  `error` with the reason, shown on the Data section. Rules of attachments
+  that end (detach, expiry, a rule or condition gone, outside hours, a
+  disabled source) go in the same pass, and their established flows are
+  ended through `iglu-hostd conntrack_flush`, wired with hostd in 6h.
+- **A disabled source stays listed as expired** rather than being deleted
+  from igloos: its rules go at once, the owner is told, and enabling it
+  again brings it back without re-attaching. Data rules are not drift: only
+  baseline rules put back count as a `firewall` correction; status changes
+  are their own `data` correction, and the owner gets a
+  `data_attachment.changed` notice when data stops or starts working.
+- **Mock mode resolves names under `firm.example`** to fixed addresses in
+  `10.20.0.0/16`, and the demo and browser tests seed `DATA_ALLOWED_CIDRS`
+  with that network, so the mock firewall shows the data rules.
+- **Proxmox cluster IPSets** are `/cluster/firewall/ipset/{name}`: GET lists
+  entries (`cidr`, `comment`, `nomatch`), POST adds `cidr` (with
+  `comment`), and DELETE `/cluster/firewall/ipset/{name}/{cidr}` removes one
+  (checked against the PVE API schema as published in the `pve` crate).
+- **6f2, HTTPS sources go through the egress proxy.** The proxy's lookup adds
+  the HTTPS targets (Snowflake, Databricks, Azure storage, HTTPS APIs) of the
+  igloo's attachments the reconcile loop last saw as attached, allowed in
+  every network mode after the block list. Such a name may resolve to an
+  internal address only inside `DATA_ALLOWED_CIDRS`, and only for that host
+  and port; every other name still has to resolve to public addresses. Open
+  tunnels end at the next recheck (30 s) once the attachment ends.
+- **6f2, `iglu_services`.** After each pass Iglu makes its own entries in the
+  cluster IPSet (comment `iglu:data`, one plain address each) the addresses
+  attached data reaches, and leaves other entries alone. After a pass in which
+  an igloo failed or was autosaving it only adds, so a failure never cuts
+  another igloo off. The IPSet itself is still created by hand (D-162).
+- **6f3, connection files.** The reconcile loop sends `POST /apply-data` the
+  attached sources whenever that list changes (a hash kept in memory, so a
+  restarted server sends each igloo its files once more). The agent writes
+  each file whole and removes the ones nothing needs: `/etc/odbc.ini`,
+  `pg_service.conf`, `tnsnames.ora`, the AWS config, `iglu-<slug>.cnf`,
+  `~/.iglu/data/<slug>.json`, `/etc/profile.d/iglu-data.sh` and
+  `~/data/README.md`. System-wide files live under `/etc/iglu/data/` and the
+  profile script points `PGSERVICEFILE`, `TNS_ADMIN` and `AWS_CONFIG_FILE`
+  at them; a shell that already sets `AWS_CONFIG_FILE` keeps its own.
+- **6f3, `/etc/odbcinst.ini` is only added to.** The driver packages
+  register themselves there, and a generic source names a driver the
+  template installed, so the agent adds an entry only for a shipped driver
+  (SQL Server 18, PostgreSQL Unicode, MariaDB Unicode) whose library is
+  installed and whose entry is missing, and never removes one.
+- **6f3, what reaches the files.** Only connection settings, never a secret
+  or a secret's reference. The agent refuses a value with a quote, backtick,
+  backslash, control character, `;` or bracket, since values go into ini
+  files and single-quoted shell lines; a source whose settings would be
+  refused shows as an error instead of breaking the other sources' files.
+  Drives (smb, nfs) appear in the README only; the host mounts them (6h).
+  HTTPS sources need no `no_proxy` entry: their traffic goes through the
+  proxy (6f2), and database drivers do not read the proxy variables.
+- **6g1, Profile → Data credentials.** `GET/PUT/DELETE
+  /api/me/data-credentials/{source}` as §26 lists them, plus `GET
+  /api/me/data-credentials`, which the Profile section needs: the enabled
+  sources that allow `user_password` and that the person can see (a rule, a
+  grant, or discoverable), each with the stored user name. A source the
+  person cannot see answers 404, so a restricted slug is not confirmed. The
+  password is sealed with the keyring bound to person and source
+  (`data_credentials.secret_enc:<user>:<source>`) and is never returned;
+  audit records the source and `remember`, never the user name.
+- **6g1, `remember: false`.** Nothing is written: the server keeps it in
+  memory with the session's key and drops it once that session no longer
+  exists or has expired (sign-out deletes the session row). Shortcut: one
+  server's memory, so behind several replicas only the server that took it
+  can hand it to the broker.
+- **6g1, deleting needs no visibility.** A person may delete their sign-in
+  for a source they can no longer see, since access may have ended.
+- **6g1, merging accounts deletes the merged person's data sign-ins.** They
+  are sealed to that person and source, so they cannot move; the kept
+  person sets their own again.
+- **6g2, the broker.** `POST /internal/data-credential` takes the igloo's
+  agent token like the other internal calls. Each call checks again, in
+  order: purpose (`^[a-z][a-z0-9_-]{0,31}$`), the igloo is running and its
+  owner active, the source is attached, the policy still allows the mode
+  (`Choose`), and the rate limit. A refusal is audited with its reason.
+- **6g2, Key Vault value format.** A service account's secret is either a
+  JSON object (`username` and `password`, `token`, or `access_key_id` and
+  `secret_access_key`) or a plain value, which is the
+  password, or the token for `http_api`. Admins keep one secret per source
+  and mode, so no second "user name" setting is needed.
+- **6g2, `entra_token` and S3 roles refuse with `not_available`** until 6g3
+  adds token exchange; `anonymous` issues nothing but is still recorded.
+- **6g2, 120 credentials an hour per igloo** (`IssuesPerHour`), counted from
+  `data_credential_issues`, which keeps who, which source, mode and purpose,
+  never the value. Shortcut: count and insert are separate statements, so a
+  burst can pass the limit by a few; a row lock per igloo fixes it if needed.
+  Helpers may cache a credential for 8 hours (`expires`).
+- **6g2, the metric** `iglu_data_credentials_issued_total{type,auth_mode}`.
+- **6g2, helpers will reach the broker through the agent** (6g4): the agent
+  token is root-only, so a local socket relays requests from the igloo user
+  and the agent adds its token.
+- **6g3, `entra_token`.** The broker redeems the owner's stored Microsoft
+  refresh token for the source's scope (one refresh token serves every
+  resource the person consented to). Standard scopes: Azure SQL
+  `https://database.windows.net/.default`, Azure storage
+  `https://storage.azure.com/.default`, Databricks
+  `2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default` (Microsoft's documented
+  application ID). Snowflake and APIs need a new `token_scope` config field,
+  since their app is the firm's. A token is kept in memory until five minutes
+  before it expires; a rotated refresh token is sealed and stored. No
+  Microsoft account gives `no_credential`; a refusal (say, no consent) gives
+  `not_available` and keeps only Microsoft's error number.
+- **6g3, S3 roles.** STS `AssumeRole` (Query API 2011-06-15, Signature
+  Version 4 written in a few lines with the standard library rather than
+  adding the AWS SDK; tested against AWS's `get-vanilla` vector),
+  `DurationSeconds` 3600, `RoleSessionName` the owner's UPN with characters
+  AWS refuses replaced by `-`. A source with an endpoint (MinIO) is asked
+  there, else `sts.<region>.amazonaws.com`. The caller is the source's own
+  service account when named, else Iglu's key from
+  `IGLU_DATA_AWS_ACCESS_KEY_ID`/`IGLU_DATA_AWS_SECRET_ACCESS_KEY` (secrets
+  stay in the environment, like the other client secrets). Errors keep
+  AWS's code only.
+- **6g3, mock mode.** The mock directory redeems Microsoft tokens for any
+  scope, and a mock STS hands out fake temporary keys, so the spec's Azure
+  SQL and MinIO sources work end to end.
+- **6g4, helpers reach the broker through the agent's socket.**
+  `POST /v1/data-credential` on `/run/iglu/agent.sock` (group `dev`): the
+  agent checks only the request's shape and relays it with its own token,
+  which stays root-only, so a process in the igloo cannot use the token for
+  the agent's other internal calls. Iglu still decides everything. This is
+  the socket's first call with an effect (an audited issuance); its other
+  calls stay read-only.
+- **6g4, `iglu-data` is a Go binary** (`cmd/iglu-data`, stdlib) with `env`,
+  `get` and `aws-credentials` (the AWS `credential_process` version 1
+  format the 6f3 profiles name). `env` replaces itself with the command
+  (no shell) and sets `IGLU_DATA_<NAME>_USER/PASSWORD/TOKEN/EXPIRES`, the
+  `AWS_*` trio, and the variables the type's own client reads (`PGUSER`
+  and `PGPASSWORD`, `MYSQL_PWD`, `SQLCMDUSER` and `SQLCMDPASSWORD`). The
+  cache is `/run/iglu/data/<slug>.env` as the spec names it, one Go-quoted
+  `KEY="value"` per line, written whole with mode 0600; the agent makes the
+  folder (0700, `dev`) and deletes a detached source's file.
+- **6g4, `iglu_data` is one stdlib file** that calls `iglu-data get`
+  instead of speaking to the socket itself, so caching lives in one place.
+  It reads non-secret settings from `/etc/profile.d/iglu-data.sh` (which now
+  also exports `IGLU_DATA_<NAME>_TYPE`), so Jupyter kernels that skip login
+  shells still find them. Adapters: pyodbc (Entra tokens through
+  `SQL_COPT_SS_ACCESS_TOKEN`, 1256, UTF-16-LE with a length prefix),
+  psycopg or psycopg2 through `pg_service.conf`, PyMySQL, SQLAlchemy URLs
+  and engines, boto3 through the `iglu-<slug>` profile, Snowflake and
+  Databricks connectors, and `read()` for pandas, which the editor snippets
+  use. Templates install it in `/usr/local/lib/iglu/python`, on PYTHONPATH,
+  so every mise Python finds it.
+- **6g5, Test connection can sign in.** `POST /api/admin/data-sources/{slug}/test`
+  takes `{"sign_in": true}`: after the handshakes, Iglu asks the broker for
+  the service credential (owner `iglu-connection-test`, so the issuance and
+  any STS session name say what it was) and signs in once. Postgres signs in
+  with pgconn through the same Allowed-checked dialer and the source's CA
+  bundle; S3 sends a SigV4-signed HEAD bucket; HTTP APIs send the bearer or
+  header credential to the base URL. Other types report `skipped` with the
+  reason instead of guessing a protocol we would have to add a driver for
+  (shortcut: SQL Server, MySQL, Oracle, SMB and Snowflake sign-ins come with
+  their drivers, when a deployment asks). A skipped probe does not fail the
+  test. Errors keep the server's words, never the secret.
+- **6h1, node helpers are listed, not discovered.** `IGLU_HOSTD_NODES`
+  (`pve1=10.0.10.11,...`) with `IGLU_HOSTD_CA`, `IGLU_HOSTD_CERT` and
+  `IGLU_HOSTD_KEY`. Proxmox's `/cluster/status` gives node IPs, but not
+  always (a single node outside a cluster leaves it out), and it may be the
+  cluster network rather than the management address the node certificate
+  names; the install script already takes the name and address per node, so
+  the same pair is configured once. A host name is refused for the same
+  reason. Half a configuration (nodes without certificates) stops startup.
+- **6h1, `hostapi.Host` is an interface** so mock mode can use an in-memory
+  helper (`hostapi.Fake`, checking requests as the helper does) next to
+  `proxmox.Fake`. With no nodes configured the reconcile loop still removes
+  rules and leaves open flows to close by themselves, as before.
+- **6h2, iglu-hostd binds drives (`bind_drives`).** §8.5's `mpN` bind mounts
+  can be set by `root@pam` only (D-120), so the helper, already root on the
+  node, runs `pct config` and `pct set` for them; it is a seventh action next
+  to §8.5's six. It only binds drives that are mounted under
+  `/srv/iglu/drives`, works the host path out itself, and adds or removes
+  only mount points whose `mp=` is under `/mnt/drives/`, so it cannot expose
+  another host folder or disturb an admin's own mount points. Options are the
+  spec's (`ro`, `backup=0`, `replicate=0`, checked against the pct.conf manual).
+- **6h2, drives are prepared before every start**, in provisioning, Start
+  and a move's copy start: a stop unmounts the igloo's own mounts and removes
+  their mount points, and Proxmox refuses to start a container whose bind
+  source is missing. Each start fetches the sign-in again (recorded with the
+  purpose `mount`), so a changed password or an ended grant takes effect then.
+  A drive that cannot be mounted is left out and the igloo starts; its
+  attachment shows `error` with the reason until the next start.
+- **6h2, subpaths.** One mount per subpath (rule or grant, else the
+  source's allowed subpaths, else the whole share), at
+  `shared/<slug>/<mode>+<sub>` or `igloo-<id>/<slug>+<sub>`, where `<sub>` is
+  the subpath in lower case with other characters as hyphens; `+` is in no
+  slug, so the path splits back. In the igloo it is `/mnt/drives/<slug>/<sub>`.
+  SMB remotes may hold spaces (`mount` takes the remote as its own argument).
+- **6h2, drives open no igloo firewall rule**: the node mounts them, so the
+  igloo never talks SMB or NFS itself. Their host names are still resolved
+  and checked against the data networks.
+- **6h2, what a running igloo does not lose yet.** A drive detached, expired
+  or outside its hours stays bound until the next stop (Proxmox applies mount
+  points at start). Cutting it live needs `suspend_mount`, which waits on
+  checking real CIFS and NFS behaviour (D-153) and comes with hours windows
+  in 6i (shortcut, marked in `Drives.Prepare`). Shared mounts nobody binds
+  are unmounted by the health pass in 6h3.
+- **6h3, health is checked by the helper on each call.** `list_mounts`
+  runs `statfs` on each drive with a 5 second limit, one call per path at a
+  time (a dead CIFS server can hang a call for minutes; such a path stays
+  stale until it returns). The reconcile loop reads each node once a pass,
+  every minute, which is §8.5's 60-second report without a second timer.
+- **6h3, the alert goes to the source's owners** (`alert.drive_unavailable`,
+  critical, once per outage keyed by node, path and start), since they run
+  the file server relationship; the igloo's owner already gets the attachment
+  change notice when the drive turns to error.
+- **6h3, unused mounts.** A host mount (shared or an igloo's own) that no
+  running igloo binds for 5 minutes is unmounted, not after an incomplete
+  pass, and not within 5 minutes of a start that mounted it (kept in the
+  instance's memory, shortcut). The next start mounts it again.
+- **6h3, `download_from_drives` waits for its consumers.** §8.5 has Iglu's
+  file viewer, download panel and published-site snapshots refuse
+  `/mnt/drives`; none of the three exists yet (download approval is row 15,
+  site snapshots come with hosting), so the check lands with them; the
+  STATUS row 6h3 says so for whoever builds them. The README note on copying files out of drives is the
+  admin guide's.
+- **6i1, a closed drive is covered, not remounted.** §8.4 says iglu-hostd
+  "remounts with no access", but a container's bind mount keeps the mount it
+  was given at start: remounting or unmounting the node's copy changes nothing
+  inside, and CIFS and NFS have no "no access" option. So `suspend_mount`
+  mounts an empty read-only tmpfs over `/mnt/drives/<name>` inside the
+  container and `resume_mount` takes it away. It runs through `pct exec` as
+  the container's own unprivileged root, never with `nsenter` as the node's
+  root, so no binary of the container's runs with the node's rights. The
+  limit: an igloo with sudo on can unmount the cover; the admin guide says to
+  give timed drives to policies with sudo off (off by default, §12.3).
+- **6i1, drives are bound outside their window too.** An igloo started
+  before 07:00 would otherwise lose a 07:00-20:00 drive until a restart. A
+  drive refused only for its hours is mounted and bound at start and closed
+  right after the container starts, then held by the reconcile loop. Which
+  folders are closed is kept in memory per igloo (shortcut); after a restart
+  of Iglu nothing is known, so each bound folder is set once and iglu-hostd
+  answers the same either way.
+- **6i1, the 15-minute warning** re-checks an attachment with the clock 15
+  minutes ahead; the notice is sent once per igloo, source and day.
+- **6i2, two counters, one table.** Proxied sources already pass the egress
+  proxy, which counts per igloo and host; a flush now also adds the rows for
+  hosts that are an attached source's target to `data_usage`. Direct sources
+  never reach the proxy, so the gateway's nftables file counts them: three
+  dynamic sets with per-element counters (`data_up`, `data_down`, `data_new`,
+  keyed igloo . service . port, forgotten after three idle hours), checked
+  with nft 1.0.9. iglu-hostd's `flow_counts` reads them as JSON, and the
+  reconcile loop takes the growth since its last read and books it to the
+  source the igloo's rule for that address belongs to. The first read after a
+  restart of Iglu only sets the starting point, so nothing is counted twice;
+  a counter lower than last time was forgotten and restarted, and counts in
+  full.
+- **6i2, the proxy counts by host,** so a host two attached sources share on
+  different ports is booked to the first. Hourly rows are kept 25 months, as
+  §14 keeps hourly metering.
+- **6i2, drives are not counted per igloo.** The node mounts them and one
+  shared mount serves every igloo with that drive, so no counter can tell
+  igloos apart; the report shows no bytes for drives.
+- **6i2, a router VM gateway is not read** (shortcut): flow counts come from
+  the iglu-hostd of nodes running igloos. The bulk data extraction rule of
+  §17 has no home yet; STATUS row 6i2 says it reads `data_usage`.
+- **6i3, the report is Who has access for every source.** One function works
+  out the holders of a list of sources (each active person's rules once, then
+  each source's grants), so the report and a source's page can never
+  disagree. It lives at `/api/admin/data-access-report` rather than under
+  `/api/admin/data-sources/`, where a source slugged `report` would clash.
+  CSV cells go through the same formula guard as the audit export. Each run
+  is audited, since it lists who can reach what.
+- **6i3, issuances are kept as long as usage** (25 months), purged with it
+  once an hour (shortcut until §21.1 sets a period per data type); every
+  issuance is also in the audit log, which has its own retention.
+- **6j1, a data source's config goes through JSON in a bundle**, so YAML and
+  JSON bundles name the type's fields the same way (`host`, `ca_bundle`),
+  matching the API. The service account appears as `keyvault_secret_names`,
+  names only, like the registries and the secrets catalogue.
+- **6j1, saved definitions keep their data attachments** (`data_json`) and
+  send them with the new-igloo request when provisioned, so they are checked
+  against the owner's rules at that moment, never at import. The migration is
+  numbered 00199, after 00108 which made `igloo_definitions`: this row's own
+  range (below 00100) sorts before it, and Iglu runs migrations out of order.
+- **6j2, the admin pages fix the type once made**: the type picker shows only
+  on a new source, as the server refuses a type change. An owner or steward who
+  gets 403 on the admin read sees Who has access instead, so a notice link to
+  `/admin/data-sources/<slug>` works for them too. List and read answers name
+  owners and steward in `people` so the pages need no extra lookups.
+- **6j3, the report page filters on the server**, so Download CSV carries the
+  same filters and the file matches the screen. Owners to filter by come from
+  the catalogue list, which auditors and compliance read through `viewer`.
+
 ## D-408: Patch now (§12.7)
 
 - **`unattended-upgrade`, not `apt-get upgrade`.** The spec says "the security

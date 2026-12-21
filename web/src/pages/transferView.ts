@@ -15,6 +15,7 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'code_quality_profiles', label: 'Code-quality profiles' },
   { id: 'ai_providers', label: 'AI providers' },
   { id: 'secrets', label: 'Secrets catalogue' },
+  { id: 'data_sources', label: 'Data sources' },
   { id: 'templates', label: 'Template metadata' },
   { id: 'access_reviews', label: 'Access review definitions' },
   { id: 'igloos', label: 'Igloo configurations and presets' },

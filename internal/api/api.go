@@ -22,6 +22,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/forensics"
@@ -100,6 +101,14 @@ type Config struct {
 	Barriers *barriers.Service
 	// Registries reads and changes the package registry catalogue (§9.1).
 	Registries *packages.Registries
+	// DataSources is the data source catalogue (spec §8.1).
+	DataSources *datasources.Catalog
+	// DataAccess keeps data requests and grants (spec §8.3, §8.4).
+	DataAccess *datasources.Access
+	// DataCredentials keeps people's own data source credentials (spec §8.2).
+	DataCredentials *datasources.Credentials
+	// DataBroker reads service accounts for Test connection's sign-in.
+	DataBroker *datasources.Broker
 	// CABundles reads and changes the CA bundle catalogue (§9.1).
 	CABundles *packages.CABundles
 	// SecretsCatalog reads and changes the secrets catalogue (§12.10).
@@ -194,6 +203,11 @@ type Server struct {
 	egressSets     *egress.Sets
 	barriers       *barriers.Service
 	registries     *packages.Registries
+	dataSources    *datasources.Catalog
+	dataAccess     *datasources.Access
+	dataCheck      *datasources.Checker
+	dataCreds      *datasources.Credentials
+	dataBroker     *datasources.Broker
 	caBundles      *packages.CABundles
 	secretsCatalog *secrets.Catalog
 	personal       *secrets.Personal
@@ -260,6 +274,10 @@ func New(cfg Config) *Server {
 		egressSets:     cfg.EgressSets,
 		barriers:       cfg.Barriers,
 		registries:     cfg.Registries,
+		dataSources:    cfg.DataSources,
+		dataAccess:     cfg.DataAccess,
+		dataCreds:      cfg.DataCredentials,
+		dataBroker:     cfg.DataBroker,
 		caBundles:      cfg.CABundles,
 		secretsCatalog: cfg.SecretsCatalog,
 		personal:       cfg.PersonalSecrets,
@@ -311,6 +329,9 @@ func New(cfg Config) *Server {
 		s.forensics = &forensics.Exporter{Pool: cfg.Export.Pool, Audit: cfg.Audit, Keys: cfg.Export.Keys, Igloos: cfg.Igloos, EgressLog: cfg.EgressLogs, Dir: cfg.ForensicDir, Version: version(), Now: time.Now}
 	}
 	s.handler = s.chain(s.mux)
+	if s.dataAccess != nil {
+		s.dataCheck = &datasources.Checker{Catalog: s.dataSources, Access: s.dataAccess, Fields: s.entitlements, Decode: s.settings.Decode}
+	}
 	return s
 }
 

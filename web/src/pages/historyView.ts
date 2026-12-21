@@ -1,7 +1,7 @@
 import type { components } from '../api/schema'
 
 export type ObjectVersion = components['schemas']['ObjectVersion']
-export type VersionedKind = 'policy' | 'egress_set' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'ai_provider' | 'role' | 'group' | 'group_quota' | 'override' | 'setting' | 'barrier'
+export type VersionedKind = 'policy' | 'egress_set' | 'data_source' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'ai_provider' | 'role' | 'group' | 'group_quota' | 'override' | 'setting' | 'barrier'
 
 type KindInfo = { noun: string; page: (id: string) => string; edit: string; history?: (id: string) => string; exports?: ExportKind }
 
@@ -9,6 +9,7 @@ type KindInfo = { noun: string; page: (id: string) => string; edit: string; hist
 export const kinds: Record<VersionedKind, KindInfo> = {
   policy: { noun: 'policy', page: (id) => `/admin/policies/${id}`, edit: 'policies.propose', exports: 'policies' },
   egress_set: { noun: 'egress set', page: (id) => `/admin/egress-sets/${id}`, edit: 'catalog.egress.manage', exports: 'egress-sets' },
+  data_source: { noun: 'data source', page: (id) => `/admin/data-sources/${id}`, edit: 'catalog.data.manage', exports: 'data-sources' },
   package_registry: { noun: 'registry', page: (id) => `/admin/package-registries/${id}`, edit: 'catalog.registries.manage', exports: 'package-registries' },
   ca_bundle: { noun: 'CA bundle', page: (id) => `/admin/ca-bundles/${id}`, edit: 'catalog.registries.manage', exports: 'ca-bundles' },
   package_profile: { noun: 'registry profile', page: (id) => `/admin/package-profiles/${id}`, edit: 'catalog.registries.manage', exports: 'package-profiles' },
@@ -30,6 +31,7 @@ export type ExportKind =
   | 'roles'
   | 'role-assignments'
   | 'egress-sets'
+  | 'data-sources'
   | 'package-registries'
   | 'package-profiles'
   | 'ca-bundles'

@@ -19,46 +19,51 @@ import (
 
 // The kinds of notice. More arrive with the features that send them.
 const (
-	AccessRequestPending = "access_request.pending"
-	AccessRequestDecided = "access_request.decided"
-	ChangeRequestPending = "change_request.pending"
-	ChangeRequestDecided = "change_request.decided"
-	AccessReviewDue      = "access_review.due"
-	RoleActivated        = "role.activated"
-	RoleExpiring         = "role.expiring"
-	GrantExpiring        = "grant.expiring"
-	SecretExpiring       = "secret.expiring"
-	AuditChainBroken     = "alert.audit_chain"
-	BreakGlassUsed       = "alert.break_glass"
-	TemplateVulnerable   = "alert.template_vulnerable"
-	ChangeApprovalAlert  = "alert.change_approval"
-	IglooReady           = "igloo.ready"
-	IglooError           = "igloo.error"
-	IglooTightened       = "igloo.settings_tightened"
-	IglooRestartNeeded   = "igloo.restart_needed"
-	IglooExpiring        = "igloo.expiring"
-	IglooTemplateBlocked = "igloo.template_blocked"
-	IglooUpdateAvailable = "igloo.update_available"
-	IglooPatched         = "igloo.patched"
-	IglooMoved           = "igloo.moved"
-	IglooCloneFailed     = "igloo.clone_failed"
-	IglooRuntimeFallback = "igloo.runtime_fallback"
-	IglooRuntimeBlocked  = "igloo.runtime_blocked"
-	IglooIdleSoon        = "igloo.idle_soon"
-	IglooIdleStopped     = "igloo.idle_stopped"
-	IglooAdminMessage    = "igloo.admin_message"
-	IglooWorkspaceLogs   = "igloo.workspace_logs"
-	IglooEmergencyStop   = "igloo.emergency_stop"
-	SiteChanged          = "site.changed"
-	SiteExpiring         = "site.expiring"
-	SiteInspected        = "site.inspected"
-	IglooAdmission       = "igloo.admission"
-	IglooFinishAsked     = "igloo.finish_asked"
-	CrossingPending      = "barrier.crossing_pending"
-	CrossingDecided      = "barrier.crossing_decided"
-	BarrierAttempts      = "alert.barrier_attempts"
-	BarrierReport        = "barrier.report"
-	GroupQuotaHigh       = "alert.group_quota"
+	AccessRequestPending  = "access_request.pending"
+	AccessRequestDecided  = "access_request.decided"
+	DataRequestPending    = "data_request.pending"
+	DataRequestDecided    = "data_request.decided"
+	DataGrantChanged      = "data_grant.changed"
+	DataAttachmentChanged = "data_attachment.changed"
+	ChangeRequestPending  = "change_request.pending"
+	ChangeRequestDecided  = "change_request.decided"
+	AccessReviewDue       = "access_review.due"
+	RoleActivated         = "role.activated"
+	RoleExpiring          = "role.expiring"
+	GrantExpiring         = "grant.expiring"
+	SecretExpiring        = "secret.expiring"
+	AuditChainBroken      = "alert.audit_chain"
+	BreakGlassUsed        = "alert.break_glass"
+	TemplateVulnerable    = "alert.template_vulnerable"
+	ChangeApprovalAlert   = "alert.change_approval"
+	DriveUnavailable      = "alert.drive_unavailable"
+	IglooReady            = "igloo.ready"
+	IglooError            = "igloo.error"
+	IglooTightened        = "igloo.settings_tightened"
+	IglooRestartNeeded    = "igloo.restart_needed"
+	IglooExpiring         = "igloo.expiring"
+	IglooTemplateBlocked  = "igloo.template_blocked"
+	IglooUpdateAvailable  = "igloo.update_available"
+	IglooPatched          = "igloo.patched"
+	IglooMoved            = "igloo.moved"
+	IglooCloneFailed      = "igloo.clone_failed"
+	IglooRuntimeFallback  = "igloo.runtime_fallback"
+	IglooRuntimeBlocked   = "igloo.runtime_blocked"
+	IglooIdleSoon         = "igloo.idle_soon"
+	IglooIdleStopped      = "igloo.idle_stopped"
+	IglooAdminMessage     = "igloo.admin_message"
+	IglooWorkspaceLogs    = "igloo.workspace_logs"
+	IglooEmergencyStop    = "igloo.emergency_stop"
+	SiteChanged           = "site.changed"
+	SiteExpiring          = "site.expiring"
+	SiteInspected         = "site.inspected"
+	IglooAdmission        = "igloo.admission"
+	IglooFinishAsked      = "igloo.finish_asked"
+	CrossingPending       = "barrier.crossing_pending"
+	CrossingDecided       = "barrier.crossing_decided"
+	BarrierAttempts       = "alert.barrier_attempts"
+	BarrierReport         = "barrier.report"
+	GroupQuotaHigh        = "alert.group_quota"
 )
 
 // Kind describes one kind of notice for the mute settings.
@@ -73,6 +78,10 @@ type Kind struct {
 var Kinds = []Kind{
 	{AccessRequestPending, "Access requests waiting for your decision", false},
 	{AccessRequestDecided, "Decisions on your access requests", false},
+	{DataRequestPending, "Data access requests waiting for your decision", false},
+	{DataRequestDecided, "Decisions on your data access requests", false},
+	{DataGrantChanged, "Data access an owner gives you or takes away", false},
+	{DataAttachmentChanged, "Data that stops or starts working in your igloos", false},
 	{ChangeRequestPending, "Changes waiting for your approval", false},
 	{ChangeRequestDecided, "Decisions on the changes you proposed", false},
 	{AccessReviewDue, "Access reviews waiting for your decisions", false},
@@ -111,6 +120,7 @@ var Kinds = []Kind{
 	{AuditChainBroken, "A broken audit chain", true},
 	{BreakGlassUsed, "The break-glass account switched on or used", true},
 	{ChangeApprovalAlert, "Unreviewed emergency changes, or too few approvers", true},
+	{DriveUnavailable, "A network drive you own that stopped answering for 10 minutes", true},
 }
 
 func kind(id string) (Kind, bool) {

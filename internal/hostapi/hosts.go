@@ -1,0 +1,290 @@
+package hostapi
+
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+)
+
+// Host is one node's iglu-hostd as Iglu uses it. *Client is the real one;
+// Fake stands in for it in mock mode (spec §30).
+type Host interface {
+	ListMounts(ctx context.Context) ([]Mount, error)
+	PutCredential(ctx context.Context, id, content string) error
+	DropCredential(ctx context.Context, id string) error
+	Mount(ctx context.Context, m MountRequest) (string, error)
+	Unmount(ctx context.Context, d Drive) error
+	FlushFlows(ctx context.Context, f Flows) error
+	Bind(ctx context.Context, b Binds) (bool, error)
+	Suspend(ctx context.Context, h Hold) error
+	Resume(ctx context.Context, h Hold) error
+	FlowCounts(ctx context.Context) (FlowCounts, error)
+}
+
+// ErrNoHelper says a node has no iglu-hostd configured.
+var ErrNoHelper = errors.New("no iglu-hostd is configured for this node")
+
+// Hosts finds a node's iglu-hostd by its Proxmox node name.
+type Hosts func(node string) (Host, error)
+
+// For is h(node), and ErrNoHelper when h is nil (no helpers configured).
+func (h Hosts) For(node string) (Host, error) {
+	if h == nil {
+		return nil, ErrNoHelper
+	}
+	return h(node)
+}
+
+var nodeName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$`)
+
+// ParseNodes reads IGLU_HOSTD_NODES: node=address pairs separated by commas,
+// such as pve1=10.0.10.11. The address is the node's management IP, the one
+// its certificate names, so a host name is refused.
+func ParseNodes(spec string) (map[string]string, error) {
+	nodes := map[string]string{}
+	for _, pair := range strings.Split(spec, ",") {
+		if pair = strings.TrimSpace(pair); pair == "" {
+			continue
+		}
+		name, addr, ok := strings.Cut(pair, "=")
+		ip := net.ParseIP(strings.Trim(addr, "[]"))
+		switch {
+		case !ok || !nodeName.MatchString(name):
+			return nil, fmt.Errorf("%q is not node=address", pair)
+		case ip == nil:
+			return nil, fmt.Errorf("%q: the address must be the node's management IP", pair)
+		case nodes[name] != "":
+			return nil, fmt.Errorf("node %s is listed twice", name)
+		}
+		nodes[name] = net.JoinHostPort(ip.String(), strconv.Itoa(Port))
+	}
+	return nodes, nil
+}
+
+// LoadTLS reads Iglu's client certificate and the hostd CA from files.
+func LoadTLS(caFile, certFile, keyFile string) (*x509.CertPool, *tls.Certificate, error) {
+	pem, err := os.ReadFile(caFile) //nolint:gosec // G304: a path from Iglu's own configuration
+	if err != nil {
+		return nil, nil, err
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM(pem) {
+		return nil, nil, errors.New("no certificate in " + caFile)
+	}
+	cert, err := tls.LoadX509KeyPair(certFile, keyFile)
+	if err != nil {
+		return nil, nil, err
+	}
+	return pool, &cert, nil
+}
+
+// Dial returns Hosts for the listed nodes, one client each, made once.
+func Dial(nodes map[string]string, ca *x509.CertPool, cert *tls.Certificate) Hosts {
+	clients := map[string]Host{}
+	for name, addr := range nodes {
+		var c tls.Certificate
+		if cert != nil {
+			c = *cert
+		}
+		clients[name] = NewClient(addr, ca, c)
+	}
+	return func(node string) (Host, error) {
+		if h, ok := clients[node]; ok {
+			return h, nil
+		}
+		return nil, fmt.Errorf("%w: %s", ErrNoHelper, node)
+	}
+}
+
+// Fake is an in-memory iglu-hostd for mock mode and tests: it checks requests
+// the way the helper does and keeps mounts, but mounts nothing.
+type Fake struct {
+	mu      sync.Mutex
+	mounts  map[string]Mount
+	creds   map[string]string
+	flushed []Flows
+	binds   map[int][]Bind
+	held    map[int]map[string]bool
+	flows   FlowCounts
+	// OnBind, if set, hears each container's binds as they change, as
+	// Proxmox would record them.
+	OnBind func(vmid int, binds []Bind)
+}
+
+// NewFake returns an empty Fake.
+func NewFake() *Fake {
+	return &Fake{mounts: map[string]Mount{}, creds: map[string]string{}, binds: map[int][]Bind{}, held: map[int]map[string]bool{}}
+}
+
+// Hosts serves the same Fake for every node.
+func (f *Fake) Hosts() Hosts { return func(string) (Host, error) { return f, nil } }
+
+// ListMounts implements Host.
+func (f *Fake) ListMounts(context.Context) ([]Mount, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]Mount, 0, len(f.mounts))
+	for _, m := range f.mounts {
+		out = append(out, m)
+	}
+	slices.SortFunc(out, func(a, b Mount) int { return strings.Compare(a.Path, b.Path) })
+	return out, nil
+}
+
+// PutCredential implements Host.
+func (f *Fake) PutCredential(_ context.Context, id, content string) error {
+	if !ValidCredentialID(id) || len(content) > MaxCredential {
+		return &Error{Status: 400, Message: "bad credential"}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.creds[id] = content
+	return nil
+}
+
+// DropCredential implements Host.
+func (f *Fake) DropCredential(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.creds, id)
+	return nil
+}
+
+// Mount implements Host. Like the helper, it drops the credential once tried.
+func (f *Fake) Mount(_ context.Context, m MountRequest) (string, error) {
+	path, err := m.Path()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.creds, m.Credential)
+	if err != nil {
+		return "", &Error{Status: 400, Message: err.Error()}
+	}
+	if m.Type != "smb" && m.Type != "nfs" {
+		return "", &Error{Status: 400, Message: "the type must be smb or nfs"}
+	}
+	if _, ok := f.mounts[path]; !ok {
+		f.mounts[path] = Mount{Path: path, Source: m.Remote, FSType: map[string]string{"smb": "cifs", "nfs": "nfs4"}[m.Type], ReadOnly: m.Mode == "ro"}
+	}
+	return path, nil
+}
+
+// Unmount implements Host.
+func (f *Fake) Unmount(_ context.Context, d Drive) error {
+	path, err := d.Path()
+	if err != nil {
+		return &Error{Status: 400, Message: err.Error()}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.mounts, path)
+	return nil
+}
+
+// FlushFlows implements Host.
+func (f *Fake) FlushFlows(_ context.Context, fl Flows) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.flushed = append(f.flushed, fl)
+	return nil
+}
+
+// Bind implements Host: like the helper, it binds only mounted drives.
+func (f *Fake) Bind(_ context.Context, b Binds) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, x := range b.Binds {
+		if err := x.Check(); err != nil {
+			return false, &Error{Status: 400, Message: err.Error()}
+		}
+		if p, _ := x.Path(); f.mounts[p].Path == "" {
+			return false, &Error{Status: 409, Message: x.Name + " is not mounted"}
+		}
+	}
+	delete(f.held, b.VMID) // binds are set before a start, which opens every drive
+	changed := !slices.Equal(f.binds[b.VMID], b.Binds)
+	f.binds[b.VMID] = slices.Clone(b.Binds)
+	if changed && f.OnBind != nil {
+		f.OnBind(b.VMID, slices.Clone(b.Binds))
+	}
+	return changed, nil
+}
+
+// Suspend implements Host. The mount point must be bound.
+func (f *Fake) Suspend(_ context.Context, h Hold) error { return f.hold(h, true) }
+
+// Resume implements Host.
+func (f *Fake) Resume(_ context.Context, h Hold) error { return f.hold(h, false) }
+
+func (f *Fake) hold(h Hold, closed bool) error {
+	if err := h.Check(); err != nil {
+		return &Error{Status: 400, Message: err.Error()}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !slices.ContainsFunc(f.binds[h.VMID], func(b Bind) bool { return b.Name == h.Name }) {
+		return &Error{Status: 409, Message: h.Name + " is not bound"}
+	}
+	if f.held[h.VMID] == nil {
+		f.held[h.VMID] = map[string]bool{}
+	}
+	f.held[h.VMID][h.Name] = closed
+	return nil
+}
+
+// FlowCounts implements Host: what SetFlows last set.
+func (f *Fake) FlowCounts(context.Context) (FlowCounts, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return FlowCounts{Gateway: f.flows.Gateway, Flows: slices.Clone(f.flows.Flows)}, nil
+}
+
+// SetFlows sets the gateway counters FlowCounts reports.
+func (f *Fake) SetFlows(c FlowCounts) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.flows = c
+}
+
+// Suspended lists a container's closed drive mount points.
+func (f *Fake) Suspended(vmid int) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for name, closed := range f.held[vmid] {
+		if closed {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// Bound lists a container's drive binds.
+func (f *Fake) Bound(vmid int) []Bind {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.binds[vmid])
+}
+
+// Credentials counts the credential files still held.
+func (f *Fake) Credentials() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.creds)
+}
+
+// Flushed lists the flows ended so far.
+func (f *Fake) Flushed() []Flows {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.flushed)
+}
