@@ -1,0 +1,254 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"slices"
+
+	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/registry"
+	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/search"
+)
+
+// adminSearch is the permission that lets an admin find each type of object,
+// as the admin pages for that type ask (spec §29.2: "within their scope").
+var adminSearch = map[string]roles.Permission{
+	search.Setting:         "system.read",
+	search.SettingCategory: "system.read",
+	search.Group:           "groups.read",
+	search.Policy:          "policies.read",
+	search.Person:          "users.read",
+	search.Role:            "roles.read",
+	search.Template:        "policies.read",
+	search.DataSource:      "policies.read",
+	search.ChangeRequest:   "policies.read",
+}
+
+// globalOnly are the types whose admin pages need the permission for the
+// whole organisation.
+var globalOnly = []string{search.Setting, search.SettingCategory, search.Role, search.Template, search.ChangeRequest}
+
+// Search finds what the signed-in person may see (spec §29.2).
+func (s *Server) Search(ctx context.Context, req SearchRequestObject) (SearchResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return Search401JSONResponse(unauthenticated), nil
+	}
+	p := req.Params
+	if p.Q != nil && len(*p.Q) > 200 {
+		return Search400JSONResponse{ErrorJSONResponse{Error: "invalid_query", Message: "Search for at most 200 characters."}}, nil
+	}
+	access, err := s.searchAccess(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	out := SearchResults{Groups: []SearchGroup{}, Starting: []SearchResult{}}
+	if p.Q == nil || *p.Q == "" {
+		hits, err := s.search.Starting(ctx, access)
+		if err != nil {
+			return nil, err
+		}
+		results, err := s.searchResults(ctx, session, hits)
+		if err != nil {
+			return nil, err
+		}
+		out.Starting = results
+		return Search200JSONResponse(out), nil
+	}
+	only, limit := "", 5
+	if p.Type != nil {
+		only = string(*p.Type)
+	}
+	if p.Limit != nil {
+		limit = *p.Limit
+	}
+	hits, err := s.search.Find(ctx, access, *p.Q, only, limit)
+	if err != nil {
+		return nil, err
+	}
+	results, err := s.searchResults(ctx, session, hits)
+	if err != nil {
+		return nil, err
+	}
+	for i, h := range hits {
+		if n := len(out.Groups); n == 0 || string(out.Groups[n-1].Type) != h.Type {
+			out.Groups = append(out.Groups, SearchGroup{Type: SearchType(h.Type), Total: h.Total, Results: []SearchResult{}})
+		}
+		g := &out.Groups[len(out.Groups)-1]
+		g.Results = append(g.Results, results[i])
+	}
+	return Search200JSONResponse(out), nil
+}
+
+// UseSearchResult remembers a result the person chose.
+func (s *Server) UseSearchResult(ctx context.Context, req UseSearchResultRequestObject) (UseSearchResultResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return UseSearchResult401JSONResponse{unauthenticated}, nil
+	}
+	if err := s.search.Use(ctx, session.UserID, string(req.Body.Type), req.Body.Id); errors.Is(err, search.ErrNotFound) {
+		return UseSearchResult404JSONResponse(Error{Error: "not_found", Message: "No such result."}), nil
+	} else if err != nil {
+		return nil, err
+	}
+	return UseSearchResult204Response{}, nil
+}
+
+// PinSearchResult pins a result to the top of the person's palette.
+func (s *Server) PinSearchResult(ctx context.Context, req PinSearchResultRequestObject) (PinSearchResultResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return PinSearchResult401JSONResponse{unauthenticated}, nil
+	}
+	switch err := s.search.Pin(ctx, session.UserID, string(req.Body.Type), req.Body.Id); {
+	case errors.Is(err, search.ErrNotFound):
+		return PinSearchResult404JSONResponse(Error{Error: "not_found", Message: "No such result."}), nil
+	case errors.Is(err, search.ErrTooManyPins):
+		return PinSearchResult409JSONResponse(Error{Error: "too_many_pins", Message: "Unpin something first: you can pin 20 results."}), nil
+	case err != nil:
+		return nil, err
+	}
+	return PinSearchResult204Response{}, nil
+}
+
+// UnpinSearchResult takes a pin away.
+func (s *Server) UnpinSearchResult(ctx context.Context, req UnpinSearchResultRequestObject) (UnpinSearchResultResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return UnpinSearchResult401JSONResponse{unauthenticated}, nil
+	}
+	if err := s.search.Unpin(ctx, session.UserID, string(req.Body.Type), req.Body.Id); err != nil {
+		return nil, err
+	}
+	return UnpinSearchResult204Response{}, nil
+}
+
+// searchAccess works out what the caller may find: their groups, the people
+// barriers keep from them, the data sources they may use or ask for, and
+// how far each admin permission of theirs reaches.
+func (s *Server) searchAccess(ctx context.Context, session identity.Session) (search.Access, error) {
+	a := search.Access{UserID: session.UserID, Reach: map[string]search.Reach{}}
+	mine, err := s.groups.Of(ctx, session.UserID)
+	if err != nil {
+		return a, err
+	}
+	for _, g := range mine {
+		a.Groups = append(a.Groups, g.ID)
+	}
+	exempt := false
+	if s.roles != nil {
+		held, err := s.roles.Effective(ctx, session.UserID, session.Admin())
+		if err != nil {
+			return a, err
+		}
+		exempt = slices.Contains(held.Names(), "barriers.exempt")
+		reached := map[roles.Permission]search.Reach{}
+		for typ, perm := range adminSearch {
+			r, ok := reached[perm]
+			if !ok {
+				everywhere, centres, scopes := held.Reach(perm)
+				r = search.Reach{All: everywhere, Centres: centres}
+				if !everywhere && len(scopes) > 0 {
+					if r.Groups, err = s.roles.GroupsIn(ctx, scopes); err != nil {
+						return a, err
+					}
+				}
+				reached[perm] = r
+			}
+			if slices.Contains(globalOnly, typ) && !r.All {
+				continue
+			}
+			if r.All || len(r.Groups)+len(r.Centres) > 0 {
+				a.Reach[typ] = r
+			}
+		}
+	}
+	if s.barriers != nil && !exempt {
+		if a.Barred, err = s.barriers.Barred(ctx, session.UserID); err != nil {
+			return a, err
+		}
+	}
+	if s.dataCheck != nil {
+		v, err := s.dataViewOf(ctx, session.UserID)
+		if err != nil {
+			return a, err
+		}
+		for _, src := range v.Sources {
+			if _, granted := v.Grants[src.Slug]; src.Enabled && (granted || len(v.Options[src.Slug]) > 0 || src.Discoverable) {
+				a.DataIDs = append(a.DataIDs, src.Slug)
+			}
+		}
+	}
+	return a, nil
+}
+
+// searchResults are hits as the API gives them: where each leads, and an
+// igloo's status or a site's address for the palette's actions.
+func (s *Server) searchResults(ctx context.Context, session identity.Session, hits []search.Hit) ([]SearchResult, error) {
+	var igloos []string
+	for _, h := range hits {
+		if h.Type == search.Igloo {
+			igloos = append(igloos, h.ID)
+		}
+	}
+	status, err := s.search.IglooStatuses(ctx, session.UserID, igloos)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SearchResult, 0, len(hits))
+	for _, h := range hits {
+		r := SearchResult{Type: SearchType(h.Type), Id: h.ID, Title: h.Title, Subtitle: h.Subtitle, Pinned: h.Pinned}
+		r.Link = optional(searchLink(h))
+		switch h.Type {
+		case search.Igloo:
+			r.Status = optional(status[h.ID])
+		case search.Site:
+			if s.hosting != nil {
+				r.Address = optional(s.hosting.Address(h.Title))
+			}
+		}
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// searchLink is the page a result opens; "" where the palette acts on it
+// instead (help, a person for someone who is not their admin).
+func searchLink(h search.Hit) string {
+	esc := url.PathEscape
+	switch h.Type {
+	case search.Igloo:
+		return "/igloos/" + esc(h.ID)
+	case search.Site:
+		return "/sites/" + esc(h.ID)
+	case search.SettingCategory:
+		return "/admin/settings/" + esc(h.ID)
+	case search.Setting:
+		if d, ok := registry.Lookup(h.ID); ok {
+			return "/admin/settings/" + esc(d.Category) + "?q=" + url.QueryEscape(h.ID)
+		}
+		return ""
+	}
+	if !h.Admin {
+		return ""
+	}
+	switch h.Type {
+	case search.Person:
+		return "/admin/users?q=" + url.QueryEscape(h.Title)
+	case search.Group:
+		return "/admin/groups/" + esc(h.ID)
+	case search.Policy:
+		return "/admin/policies/" + esc(h.ID)
+	case search.Role:
+		return "/admin/roles/" + esc(h.ID)
+	case search.Template:
+		return "/admin/templates"
+	case search.DataSource:
+		return "/admin/data-sources/" + esc(h.ID)
+	case search.ChangeRequest:
+		return "/admin/changes/" + esc(h.ID)
+	}
+	return ""
+}

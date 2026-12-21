@@ -3,7 +3,9 @@ import { Link } from 'react-router'
 import { getJSON, sendJSON } from '../api/client'
 import { Button, Card, Dialog, ErrorState, Icon, Skeleton, StatusBadge } from '../components'
 import { blocks, checklistShown, doneText, firstSection, paragraphs, stepText, stepTutorial, welcomeDue, type Help, type Onboarding } from './onboardingView'
+import { helpEvent } from './Palette'
 import { InlineText, useTutorialPlayer } from './TutorialPlayer'
+import { emitTutorialEvent } from './tutorialBus'
 import { useLoad } from './useLoad'
 import './onboarding.css'
 
@@ -173,19 +175,45 @@ export function GettingStarted({ onNewIgloo, firstIgloo }: { onNewIgloo: () => v
  */
 export function HelpButton({ pathname, onWelcome }: { pathname: string; onWelcome: () => void }) {
   const [open, setOpen] = useState(false)
+  const [section, setSection] = useState<string>()
+  useEffect(() => {
+    if (open) emitTutorialEvent({ event: 'help.opened' })
+  }, [open])
+  useEffect(() => {
+    // Search opens help at the section chosen there.
+    const asked = (e: Event) => {
+      setSection((e as CustomEvent<string>).detail)
+      setOpen(true)
+    }
+    window.addEventListener(helpEvent, asked)
+    return () => window.removeEventListener(helpEvent, asked)
+  }, [])
   useEffect(() => {
     // "?" opens help from anywhere but a field being typed in (the guide's keyboard shortcuts).
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !t.closest('input, textarea, select, [contenteditable="true"]')) setOpen(true)
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !t.closest('input, textarea, select, [contenteditable="true"]')) {
+        setSection(undefined)
+        setOpen(true)
+      }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [])
   return (
     <>
-      <Button variant="ghost" icon="help" className="topbar__button" aria-label="Help" onClick={() => setOpen(true)} data-tour="help-button" />
-      {open && <HelpPanel pathname={pathname} onClose={() => setOpen(false)} onWelcome={onWelcome} />}
+      <Button
+        variant="ghost"
+        icon="help"
+        className="topbar__button"
+        aria-label="Help"
+        onClick={() => {
+          setSection(undefined)
+          setOpen(true)
+        }}
+        data-tour="help-button"
+      />
+      {open && <HelpPanel pathname={pathname} section={section} onClose={() => setOpen(false)} onWelcome={onWelcome} />}
     </>
   )
 }
@@ -213,9 +241,9 @@ function GuideText({ md }: { md: string }) {
   )
 }
 
-function HelpPanel({ pathname, onClose, onWelcome }: { pathname: string; onClose: () => void; onWelcome: () => void }) {
+function HelpPanel({ pathname, section, onClose, onWelcome }: { pathname: string; section?: string; onClose: () => void; onWelcome: () => void }) {
   const help = useLoad(() => getJSON<Help>(`/api/help?route=${encodeURIComponent(pathname)}`))
-  const first = help.status === 'ready' ? firstSection(help.data) : undefined
+  const first = help.status === 'ready' ? (help.data.sections.find((s) => s.id === section) ?? firstSection(help.data)) : undefined
   return (
     <Dialog open title="Help" size="large" onClose={onClose}>
       <div className="help" data-tour="help-panel">

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type EnvironmentSetting, type Me, type SettingCategory, type SettingDefinition, type SettingValue } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { stepUp } from './roleDraft'
@@ -24,7 +24,9 @@ type Loaded = { categories: SettingCategory[]; registry: SettingDefinition[]; va
 export function Settings() {
   const { category } = useParams()
   const navigate = useNavigate()
-  const [q, setQ] = useState('')
+  // Search (spec §29.2) links to a setting as ?q=<key>.
+  const [params] = useSearchParams()
+  const [q, setQ] = useState(() => params.get('q') ?? '')
   const [changed, setChanged] = useState(false)
   const [fourEyes, setFourEyes] = useState(false)
   const me = useOutletContext<Me>()

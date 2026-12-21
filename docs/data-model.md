@@ -1007,6 +1007,16 @@ person's own audit entries; `checklist_dismissed_at` is set when they hide the c
 `whats_new_seen` is the newest release whose notes they have seen, set to the newest
 release when the row is made.
 
+### `search_index`, `search_recent`, `search_pins`
+
+Global search (migration `00499`, spec §29.2, D-257). `search_index` holds one row per
+searchable object, keyed by `(object_type, object_id)`, with the owner, the groups that
+scope it, the cost centre, a title, subtitle and keywords, and a stored `tsvector` built
+from them (title weighted highest). Triggers on the source tables keep it current; help
+sections and settings are written by the server at start. `search_recent` keeps a
+person's last 20 opened results and `search_pins` up to 20 pinned ones; both point at
+index rows by type and id and are removed with the person.
+
 ### Practice igloos (`igloos.practice`, `igloos.practice_tutorial`)
 
 A practice igloo (spec §29.3) is an `igloos` row with `practice` true and the

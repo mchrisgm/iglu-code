@@ -633,6 +633,107 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/search:
+    get:
+      operationId: search
+      summary: Search everything the signed-in person may see.
+      description: |
+        The command palette and the search page (spec §29.2). Results are
+        grouped by type, each group with its total, and only objects the
+        caller may see are counted or returned: their own igloos, sites and
+        reserved names, the data sources they may use or ask for, people not
+        behind an information barrier from them, help, and for admins what
+        their permissions reach (settings, groups, policies, people, roles,
+        templates, data sources and change requests). Words match as
+        prefixes, and close spellings of a title match too. With no `q`,
+        `starting` lists the person's pinned and recent results instead.
+      tags: [search]
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+        - name: type
+          in: query
+          required: false
+          description: Only this type, for the search page's filter.
+          schema:
+            $ref: "#/components/schemas/SearchType"
+        - name: limit
+          in: query
+          required: false
+          description: Results of each type, 1 to 50 (default 5).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+      responses:
+        "200":
+          description: What was found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResults"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/search/recent:
+    post:
+      operationId: useSearchResult
+      summary: Remember that the signed-in person chose a result.
+      description: Keeps the person's 20 latest choices, shown before they type.
+      tags: [search]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchRef"
+      responses:
+        "204":
+          description: Remembered.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/search/pins:
+    put:
+      operationId: pinSearchResult
+      summary: Pin a result to the top of the signed-in person's palette.
+      tags: [search]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchRef"
+      responses:
+        "204":
+          description: Pinned.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unpinSearchResult
+      summary: Take a pin away.
+      tags: [search]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchRef"
+      responses:
+        "204":
+          description: Not pinned now.
+        "401":
+          $ref: "#/components/responses/Error"
   /api/me/onboarding:
     get:
       operationId: getMyOnboarding
@@ -12026,6 +12127,68 @@ components:
           description: |
             Markdown: paragraphs, `- ` lists, **bold** and `code`. Shown as
             text, never as HTML.
+    SearchType:
+      type: string
+      enum: [igloo, site, site_name, data_source, person, help, setting, setting_category, group, policy, role, template, change_request]
+    SearchRef:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          $ref: "#/components/schemas/SearchType"
+        id:
+          type: string
+          maxLength: 200
+    SearchResult:
+      type: object
+      required: [type, id, title, subtitle, pinned]
+      properties:
+        type:
+          $ref: "#/components/schemas/SearchType"
+        id:
+          type: string
+        title:
+          type: string
+        subtitle:
+          type: string
+        link:
+          type: string
+          description: The page the result opens, when it has one.
+        pinned:
+          type: boolean
+        status:
+          type: string
+          description: An igloo's status, for its Start, Open and Finish actions.
+        address:
+          type: string
+          description: A site's address, for Open site.
+    SearchGroup:
+      type: object
+      required: [type, total, results]
+      properties:
+        type:
+          $ref: "#/components/schemas/SearchType"
+        total:
+          type: integer
+          description: How many of this type matched, beyond those returned.
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchResult"
+    SearchResults:
+      type: object
+      required: [groups, starting]
+      properties:
+        groups:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchGroup"
+        starting:
+          type: array
+          description: Pinned, then recent results, when nothing was typed.
+          items:
+            $ref: "#/components/schemas/SearchResult"
     TutorialProgressUpdate:
       type: object
       required: [step]

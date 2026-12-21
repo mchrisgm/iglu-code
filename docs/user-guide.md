@@ -68,6 +68,16 @@ The admin pages are where groups, policies, roles, catalogues and settings are k
 you see depends on your admin permissions. Every change is audited, and some need a second
 person to approve them before they take effect.
 
+## Search
+<!-- routes: /search -->
+
+Press **Ctrl+K** (or **Cmd+K** on a Mac), or the Search box at the top, to find your
+igloos, sites, data sources, people, help and, if you are an admin, settings and the
+things you manage. Results only ever include what you are allowed to see. Use the arrow
+keys and **Enter** to open a result or run an action such as **New igloo**. Before you
+type, your pinned and recent results are listed. **Show all results** opens the search
+page, where you can filter by kind and pin up to 20 results.
+
 ## Keyboard shortcuts
 <!-- routes: -->
 

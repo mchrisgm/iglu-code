@@ -21,6 +21,9 @@ Iglu has no release yet. Progress towards the first one is tracked in
   five-step tour, a getting-started checklist on the Dashboard, a "?" help panel that
   opens at the page you are on, and "What's new" after an upgrade, filtered to what each
   person can use. Admins set the message, support links and whether the tour is required.
+- Global search (§29.2): Ctrl+K opens a search box that finds igloos, sites, data sources,
+  people, help, settings and admin objects, showing only what each person may see, and runs
+  actions from the keyboard. A search page filters by kind, and results can be pinned.
 - Node failure (§15.3): igloos on an offline node show "Host unavailable". Admins recover
   them on other nodes, one or all, after confirming the node is powered off; with
   `ha.auto_recover` on, igloos on shared storage are Proxmox HA resources and Proxmox

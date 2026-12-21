@@ -8434,3 +8434,53 @@ Slice 9g.
 - **Tests:** Playwright specs stub `GET /api/me/onboarding` as done in the
   shared fixture, so the welcome does not stand over pages other specs test;
   `onboarding.spec.ts` turns the stub off with `test.use({ onboarding: true })`.
+
+## D-257: Global search index and command palette (§29.2)
+
+- **Index upkeep by triggers:** the spec asks for `search_index` to follow every
+  create, update and delete. Rather than add a call to each of the dozens of
+  write paths (and miss the next one), Postgres triggers on the source tables
+  (igloos, sites, site names, data sources, users and group members, groups,
+  policies and group policies, roles, templates, change requests) rewrite the
+  object's row in the same transaction as the change, so the index can never
+  disagree with a committed write. Update triggers on the busiest tables fire
+  only on the indexed columns. Help sections and settings come from the binary,
+  so the server writes them once a process and drops ones that are gone.
+- **Visibility in SQL before ranking:** each query carries the caller's id,
+  groups, data sources they may see, people behind a barrier from them, and
+  their admin reach per type (everywhere, groups, cost centres). One predicate
+  decides each row: help for everyone; people unless barred (barrier-exempt
+  callers bar no one); igloos, sites, change requests and site names by
+  ownership, reserved names also by the caller's groups; data sources by
+  entitlement; admin objects by the permission that reads them (settings by
+  `system.read`, groups by `groups.read`, policies, templates, data sources and
+  change requests by `policies.read`, people by `users.read`, roles by
+  `roles.read`), with types that have no scope needing everywhere reach.
+  Counts per group come from the same filtered rows, so nothing hidden is
+  counted.
+- **Matching:** each typed word (up to 8, letters and digits) becomes a prefix
+  `tsquery` over a `simple`-configuration `tsvector` (names are not English
+  words, so no stemming). Only when that finds nothing does a `pg_trgm`
+  similarity match on the title run, so typos still find "risk model" from
+  "rsk modl" without slowing every query. Rank is `ts_rank` plus a bonus when
+  the title starts with the text.
+- **Speed:** measured on 100,000 synthetic rows in the dev database: typical
+  queries 7–26 ms, a query matching 20,000 visible rows about 106 ms, the
+  fuzzy fallback about 95 ms, inside the 150 ms target. An earlier version
+  with the trigram match OR'd into every query took 240 ms and was dropped.
+- **Recent and pinned:** opening a result records it; the last 20 are kept.
+  Up to 20 pins a person; pinning something not in the index is 404 and a
+  21st pin is 409. Pins and recent results are shown only while still visible
+  to the person, through the same predicate.
+- **Palette:** Ctrl/Cmd+K or the header Search button opens a dialog with an
+  ARIA 1.2 combobox and grouped listbox, arrow keys, Ctrl+Home/End, Enter, a
+  polite live region with the count, and a "Show all results" link to
+  `/search`, which filters by kind and pins. Actions (go to a page, new igloo,
+  start/open an igloo, finish all running igloos except those with unsaved
+  work, ask for data, open help) run from the palette. Settings results link
+  to their category with `?q=` set, so the Settings and Users pages read the
+  query from the URL.
+- **Migration number:** `00499` because the triggers need `sites` (`00205`)
+  and the 00400 block's owner has stopped.
+- Gaps: projects, repos, jobs and alerts (#315); scoped hosting admins, held
+  names, suspended people (#316).

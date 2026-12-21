@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type AdminUser } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { SignOut } from './Admins'
@@ -15,7 +16,9 @@ type Doing = { what: 'suspend' | 'sign-out' | 'merge' | 'step-up'; user: AdminUs
 
 /** Admin → Users: find a person, see their accounts and standing, suspend, reinstate or sign them out (spec §4). */
 export function Users() {
-  const [q, setQ] = useState('')
+  // Search (spec §29.2) links to a person as ?q=<email>.
+  const [params] = useSearchParams()
+  const [q, setQ] = useState(() => params.get('q') ?? '')
   const [status, setStatus] = useState('')
   const [found, setFound] = useState<Found>()
   const [error, setError] = useState<ApiError>()

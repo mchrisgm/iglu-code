@@ -41,6 +41,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
+	"github.com/mchrisgm/iglu-code/internal/search"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
 	"github.com/mchrisgm/iglu-code/internal/source"
@@ -126,6 +127,8 @@ type Config struct {
 	AIProviders *aiproviders.Providers
 	// Learning keeps tutorial progress (spec §29.3).
 	Learning *learning.Progress
+	// Search is the global search index (spec §29.2).
+	Search *search.Service
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
 	// Changes keeps change requests (spec §13.1). Nil means governed
@@ -221,6 +224,7 @@ type Server struct {
 	codeQuality    *codequality.Profiles
 	aiProviders    *aiproviders.Providers
 	learning       *learning.Progress
+	search         *search.Service
 	runtimes       *runtimes.Service
 	overrides      *overrides.Service
 	changes        *changes.Service
@@ -293,6 +297,7 @@ func New(cfg Config) *Server {
 		codeQuality:    cfg.CodeQuality,
 		aiProviders:    cfg.AIProviders,
 		learning:       cfg.Learning,
+		search:         cfg.Search,
 		runtimes:       cfg.Runtimes,
 		overrides:      cfg.Overrides,
 		changes:        cfg.Changes,

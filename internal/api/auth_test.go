@@ -19,6 +19,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/metrics/metricstest"
+	"github.com/mchrisgm/iglu-code/internal/search"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -104,6 +105,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		CodeQuality:     codequality.NewProfiles(pool),
 		AIProviders:     aiproviders.New(pool),
 		Learning:        learning.NewProgress(pool),
+		Search:          search.New(pool),
 		Overrides:       overrides.New(pool),
 		AccessRequests:  accessrequests.New(pool),
 		AccessReviews:   accessreviews.New(pool),

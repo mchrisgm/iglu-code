@@ -857,6 +857,33 @@ type RuntimeRolloutIgloo struct {
 	At          pgtype.Timestamptz
 }
 
+type SearchIndex struct {
+	ObjectType    string
+	ObjectID      string
+	OwnerID       pgtype.UUID
+	ScopeGroupIds []pgtype.UUID
+	CostCentre    string
+	Title         string
+	Subtitle      string
+	Keywords      string
+	Tsv           interface{}
+	UpdatedAt     pgtype.Timestamptz
+}
+
+type SearchPin struct {
+	UserID     pgtype.UUID
+	ObjectType string
+	ObjectID   string
+	PinnedAt   pgtype.Timestamptz
+}
+
+type SearchRecent struct {
+	UserID     pgtype.UUID
+	ObjectType string
+	ObjectID   string
+	UsedAt     pgtype.Timestamptz
+}
+
 type SecretScanEvent struct {
 	IglooID pgtype.UUID
 	EventID string

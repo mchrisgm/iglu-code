@@ -2193,6 +2193,57 @@ func (e SavePointKind) Valid() bool {
 	}
 }
 
+// Defines values for SearchType.
+const (
+	SearchTypeChangeRequest   SearchType = "change_request"
+	SearchTypeDataSource      SearchType = "data_source"
+	SearchTypeGroup           SearchType = "group"
+	SearchTypeHelp            SearchType = "help"
+	SearchTypeIgloo           SearchType = "igloo"
+	SearchTypePerson          SearchType = "person"
+	SearchTypePolicy          SearchType = "policy"
+	SearchTypeRole            SearchType = "role"
+	SearchTypeSetting         SearchType = "setting"
+	SearchTypeSettingCategory SearchType = "setting_category"
+	SearchTypeSite            SearchType = "site"
+	SearchTypeSiteName        SearchType = "site_name"
+	SearchTypeTemplate        SearchType = "template"
+)
+
+// Valid indicates whether the value is a known member of the SearchType enum.
+func (e SearchType) Valid() bool {
+	switch e {
+	case SearchTypeChangeRequest:
+		return true
+	case SearchTypeDataSource:
+		return true
+	case SearchTypeGroup:
+		return true
+	case SearchTypeHelp:
+		return true
+	case SearchTypeIgloo:
+		return true
+	case SearchTypePerson:
+		return true
+	case SearchTypePolicy:
+		return true
+	case SearchTypeRole:
+		return true
+	case SearchTypeSetting:
+		return true
+	case SearchTypeSettingCategory:
+		return true
+	case SearchTypeSite:
+		return true
+	case SearchTypeSiteName:
+		return true
+	case SearchTypeTemplate:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SecretClassification.
 const (
 	SecretConfidential SecretClassification = "confidential"
@@ -7333,6 +7384,49 @@ type SavePoint struct {
 // SavePointKind defines model for SavePoint.Kind.
 type SavePointKind string
 
+// SearchGroup defines model for SearchGroup.
+type SearchGroup struct {
+	Results []SearchResult `json:"results"`
+
+	// Total How many of this type matched, beyond those returned.
+	Total int        `json:"total"`
+	Type  SearchType `json:"type"`
+}
+
+// SearchRef defines model for SearchRef.
+type SearchRef struct {
+	Id   string     `json:"id"`
+	Type SearchType `json:"type"`
+}
+
+// SearchResult defines model for SearchResult.
+type SearchResult struct {
+	// Address A site's address, for Open site.
+	Address *string `json:"address,omitempty"`
+	Id      string  `json:"id"`
+
+	// Link The page the result opens, when it has one.
+	Link   *string `json:"link,omitempty"`
+	Pinned bool    `json:"pinned"`
+
+	// Status An igloo's status, for its Start, Open and Finish actions.
+	Status   *string    `json:"status,omitempty"`
+	Subtitle string     `json:"subtitle"`
+	Title    string     `json:"title"`
+	Type     SearchType `json:"type"`
+}
+
+// SearchResults defines model for SearchResults.
+type SearchResults struct {
+	Groups []SearchGroup `json:"groups"`
+
+	// Starting Pinned, then recent results, when nothing was typed.
+	Starting []SearchResult `json:"starting"`
+}
+
+// SearchType defines model for SearchType.
+type SearchType string
+
 // SecretChoice defines model for SecretChoice.
 type SecretChoice struct {
 	Description string `json:"description"`
@@ -10359,6 +10453,17 @@ type DecideReviewItemJSONBody struct {
 // DecideReviewItemJSONBodyDecision defines model for DecideReviewItemJSONBody.Decision.
 type DecideReviewItemJSONBodyDecision string
 
+// SearchParams defines parameters for Search.
+type SearchParams struct {
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Type Only this type, for the search page's filter.
+	Type *SearchType `form:"type,omitempty" json:"type,omitempty"`
+
+	// Limit Results of each type, 1 to 50 (default 5).
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // CheckSiteNameParams defines parameters for CheckSiteName.
 type CheckSiteNameParams struct {
 	Site *openapi_types.UUID `form:"site,omitempty" json:"site,omitempty"`
@@ -10716,6 +10821,15 @@ type StartPracticeIglooJSONRequestBody StartPracticeIglooJSONBody
 
 // DecideReviewItemJSONRequestBody defines body for DecideReviewItem for application/json ContentType.
 type DecideReviewItemJSONRequestBody DecideReviewItemJSONBody
+
+// UnpinSearchResultJSONRequestBody defines body for UnpinSearchResult for application/json ContentType.
+type UnpinSearchResultJSONRequestBody = SearchRef
+
+// PinSearchResultJSONRequestBody defines body for PinSearchResult for application/json ContentType.
+type PinSearchResultJSONRequestBody = SearchRef
+
+// UseSearchResultJSONRequestBody defines body for UseSearchResult for application/json ContentType.
+type UseSearchResultJSONRequestBody = SearchRef
 
 // UpdateSiteJSONRequestBody defines body for UpdateSite for application/json ContentType.
 type UpdateSiteJSONRequestBody = SiteDraft
@@ -11676,6 +11790,18 @@ type ServerInterface interface {
 	// ListMyReviews The access review items the signed-in person may decide.
 	// (GET /api/reviews/mine)
 	ListMyReviews(w http.ResponseWriter, r *http.Request)
+	// Search Search everything the signed-in person may see.
+	// (GET /api/search)
+	Search(w http.ResponseWriter, r *http.Request, params SearchParams)
+	// UnpinSearchResult Take a pin away.
+	// (DELETE /api/search/pins)
+	UnpinSearchResult(w http.ResponseWriter, r *http.Request)
+	// PinSearchResult Pin a result to the top of the signed-in person's palette.
+	// (PUT /api/search/pins)
+	PinSearchResult(w http.ResponseWriter, r *http.Request)
+	// UseSearchResult Remember that the signed-in person chose a result.
+	// (POST /api/search/recent)
+	UseSearchResult(w http.ResponseWriter, r *http.Request)
 	// CheckSiteName Whether the caller may give a site this name, and its address.
 	// (GET /api/site-names/{name})
 	CheckSiteName(w http.ResponseWriter, r *http.Request, name string, params CheckSiteNameParams)
@@ -22603,6 +22729,107 @@ func (siw *ServerInterfaceWrapper) ListMyReviews(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// Search operation middleware
+func (siw *ServerInterfaceWrapper) Search(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SearchParams
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "type", r.URL.Query(), &params.Type, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Search(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UnpinSearchResult operation middleware
+func (siw *ServerInterfaceWrapper) UnpinSearchResult(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnpinSearchResult(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PinSearchResult operation middleware
+func (siw *ServerInterfaceWrapper) PinSearchResult(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PinSearchResult(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UseSearchResult operation middleware
+func (siw *ServerInterfaceWrapper) UseSearchResult(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UseSearchResult(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CheckSiteName operation middleware
 func (siw *ServerInterfaceWrapper) CheckSiteName(w http.ResponseWriter, r *http.Request) {
 
@@ -23425,6 +23652,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/tutorials/{id}", wrapper.GetTutorial)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/tutorials/{id}/progress", wrapper.SaveTutorialProgress)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/practice-igloo", wrapper.StartPracticeIgloo)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/search", wrapper.Search)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/search/recent", wrapper.UseSearchResult)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/search/pins", wrapper.UnpinSearchResult)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/search/pins", wrapper.PinSearchResult)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/onboarding", wrapper.GetMyOnboarding)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/me/onboarding", wrapper.SaveMyOnboarding)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/help", wrapper.GetHelp)
@@ -47246,6 +47477,188 @@ func (response ListMyReviews401JSONResponse) VisitListMyReviewsResponse(w http.R
 	return err
 }
 
+type SearchRequestObject struct {
+	Params SearchParams
+}
+
+type SearchResponseObject interface {
+	VisitSearchResponse(w http.ResponseWriter) error
+}
+
+type Search200JSONResponse SearchResults
+
+func (response Search200JSONResponse) VisitSearchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type Search400JSONResponse struct{ ErrorJSONResponse }
+
+func (response Search400JSONResponse) VisitSearchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type Search401JSONResponse Error
+
+func (response Search401JSONResponse) VisitSearchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnpinSearchResultRequestObject struct {
+	Body *UnpinSearchResultJSONRequestBody
+}
+
+type UnpinSearchResultResponseObject interface {
+	VisitUnpinSearchResultResponse(w http.ResponseWriter) error
+}
+
+type UnpinSearchResult204Response struct {
+}
+
+func (response UnpinSearchResult204Response) VisitUnpinSearchResultResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnpinSearchResult401JSONResponse struct{ ErrorJSONResponse }
+
+func (response UnpinSearchResult401JSONResponse) VisitUnpinSearchResultResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PinSearchResultRequestObject struct {
+	Body *PinSearchResultJSONRequestBody
+}
+
+type PinSearchResultResponseObject interface {
+	VisitPinSearchResultResponse(w http.ResponseWriter) error
+}
+
+type PinSearchResult204Response struct {
+}
+
+func (response PinSearchResult204Response) VisitPinSearchResultResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type PinSearchResult401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PinSearchResult401JSONResponse) VisitPinSearchResultResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PinSearchResult404JSONResponse Error
+
+func (response PinSearchResult404JSONResponse) VisitPinSearchResultResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PinSearchResult409JSONResponse Error
+
+func (response PinSearchResult409JSONResponse) VisitPinSearchResultResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UseSearchResultRequestObject struct {
+	Body *UseSearchResultJSONRequestBody
+}
+
+type UseSearchResultResponseObject interface {
+	VisitUseSearchResultResponse(w http.ResponseWriter) error
+}
+
+type UseSearchResult204Response struct {
+}
+
+func (response UseSearchResult204Response) VisitUseSearchResultResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UseSearchResult401JSONResponse struct{ ErrorJSONResponse }
+
+func (response UseSearchResult401JSONResponse) VisitUseSearchResultResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UseSearchResult404JSONResponse Error
+
+func (response UseSearchResult404JSONResponse) VisitUseSearchResultResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CheckSiteNameRequestObject struct {
 	Name   string `json:"name"`
 	Params CheckSiteNameParams
@@ -49405,6 +49818,18 @@ type StrictServerInterface interface {
 	// ListMyReviews The access review items the signed-in person may decide.
 	// (GET /api/reviews/mine)
 	ListMyReviews(ctx context.Context, request ListMyReviewsRequestObject) (ListMyReviewsResponseObject, error)
+	// Search Search everything the signed-in person may see.
+	// (GET /api/search)
+	Search(ctx context.Context, request SearchRequestObject) (SearchResponseObject, error)
+	// UnpinSearchResult Take a pin away.
+	// (DELETE /api/search/pins)
+	UnpinSearchResult(ctx context.Context, request UnpinSearchResultRequestObject) (UnpinSearchResultResponseObject, error)
+	// PinSearchResult Pin a result to the top of the signed-in person's palette.
+	// (PUT /api/search/pins)
+	PinSearchResult(ctx context.Context, request PinSearchResultRequestObject) (PinSearchResultResponseObject, error)
+	// UseSearchResult Remember that the signed-in person chose a result.
+	// (POST /api/search/recent)
+	UseSearchResult(ctx context.Context, request UseSearchResultRequestObject) (UseSearchResultResponseObject, error)
 	// CheckSiteName Whether the caller may give a site this name, and its address.
 	// (GET /api/site-names/{name})
 	CheckSiteName(ctx context.Context, request CheckSiteNameRequestObject) (CheckSiteNameResponseObject, error)
@@ -58406,6 +58831,125 @@ func (sh *strictHandler) ListMyReviews(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListMyReviewsResponseObject); ok {
 		if err := validResponse.VisitListMyReviewsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// Search operation middleware
+func (sh *strictHandler) Search(w http.ResponseWriter, r *http.Request, params SearchParams) {
+	var request SearchRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.Search(ctx, request.(SearchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "Search")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchResponseObject); ok {
+		if err := validResponse.VisitSearchResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnpinSearchResult operation middleware
+func (sh *strictHandler) UnpinSearchResult(w http.ResponseWriter, r *http.Request) {
+	var request UnpinSearchResultRequestObject
+
+	var body UnpinSearchResultJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnpinSearchResult(ctx, request.(UnpinSearchResultRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnpinSearchResult")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnpinSearchResultResponseObject); ok {
+		if err := validResponse.VisitUnpinSearchResultResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PinSearchResult operation middleware
+func (sh *strictHandler) PinSearchResult(w http.ResponseWriter, r *http.Request) {
+	var request PinSearchResultRequestObject
+
+	var body PinSearchResultJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PinSearchResult(ctx, request.(PinSearchResultRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PinSearchResult")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PinSearchResultResponseObject); ok {
+		if err := validResponse.VisitPinSearchResultResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UseSearchResult operation middleware
+func (sh *strictHandler) UseSearchResult(w http.ResponseWriter, r *http.Request) {
+	var request UseSearchResultRequestObject
+
+	var body UseSearchResultJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UseSearchResult(ctx, request.(UseSearchResultRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UseSearchResult")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UseSearchResultResponseObject); ok {
+		if err := validResponse.VisitUseSearchResultResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

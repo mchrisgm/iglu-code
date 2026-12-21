@@ -499,6 +499,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search everything the signed-in person may see.
+         * @description The command palette and the search page (spec §29.2). Results are
+         *     grouped by type, each group with its total, and only objects the
+         *     caller may see are counted or returned: their own igloos, sites and
+         *     reserved names, the data sources they may use or ask for, people not
+         *     behind an information barrier from them, help, and for admins what
+         *     their permissions reach (settings, groups, policies, people, roles,
+         *     templates, data sources and change requests). Words match as
+         *     prefixes, and close spellings of a title match too. With no `q`,
+         *     `starting` lists the person's pinned and recent results instead.
+         */
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Remember that the signed-in person chose a result.
+         * @description Keeps the person's 20 latest choices, shown before they type.
+         */
+        post: operations["useSearchResult"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/search/pins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Pin a result to the top of the signed-in person's palette. */
+        put: operations["pinSearchResult"];
+        post?: never;
+        /** Take a pin away. */
+        delete: operations["unpinSearchResult"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/onboarding": {
         parameters: {
             query?: never;
@@ -7067,6 +7133,36 @@ export interface components {
              */
             body: string;
         };
+        /** @enum {string} */
+        SearchType: "igloo" | "site" | "site_name" | "data_source" | "person" | "help" | "setting" | "setting_category" | "group" | "policy" | "role" | "template" | "change_request";
+        SearchRef: {
+            type: components["schemas"]["SearchType"];
+            id: string;
+        };
+        SearchResult: {
+            type: components["schemas"]["SearchType"];
+            id: string;
+            title: string;
+            subtitle: string;
+            /** @description The page the result opens, when it has one. */
+            link?: string;
+            pinned: boolean;
+            /** @description An igloo's status, for its Start, Open and Finish actions. */
+            status?: string;
+            /** @description A site's address, for Open site. */
+            address?: string;
+        };
+        SearchGroup: {
+            type: components["schemas"]["SearchType"];
+            /** @description How many of this type matched, beyond those returned. */
+            total: number;
+            results: components["schemas"]["SearchResult"][];
+        };
+        SearchResults: {
+            groups: components["schemas"]["SearchGroup"][];
+            /** @description Pinned, then recent results, when nothing was typed. */
+            starting: components["schemas"]["SearchResult"][];
+        };
         TutorialProgressUpdate: {
             step: number;
             /** @description Quiz answers by step index, added to those given before. */
@@ -11348,6 +11444,106 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    search: {
+        parameters: {
+            query?: {
+                q?: string;
+                /** @description Only this type, for the search page's filter. */
+                type?: components["schemas"]["SearchType"];
+                /** @description Results of each type, 1 to 50 (default 5). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResults"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+        };
+    };
+    useSearchResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRef"];
+            };
+        };
+        responses: {
+            /** @description Remembered. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    pinSearchResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRef"];
+            };
+        };
+        responses: {
+            /** @description Pinned. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    unpinSearchResult: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRef"];
+            };
+        };
+        responses: {
+            /** @description Not pinned now. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
         };
     };
     getMyOnboarding: {

@@ -263,3 +263,50 @@ func (s *Service) MembersOf(ctx context.Context, b Barrier) (Members, error) {
 	slices.SortFunc(out.Both, byName)
 	return out, nil
 }
+
+// Barred lists the people a barrier keeps actor from (spec §5.9), for
+// leaving them out of what actor can find: everyone on the far side of a
+// barrier in force, unless an approved crossing joins them for a
+// crossing_required one.
+//
+// shortcut: members of every far-side group are listed on each call; cache
+// them with the sides (see Check) if search shows it in profiles.
+func (s *Service) Barred(ctx context.Context, actor string) ([]string, error) {
+	q := store.New(s.pool)
+	rows, err := q.EnabledBarrierSides(ctx)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	mine, err := s.sidesOf(ctx, rows, actor)
+	if err != nil || len(mine) == 0 {
+		return nil, err
+	}
+	seen := map[string]bool{actor: true}
+	var out []string
+	for _, r := range rows {
+		if !across(mine[r.BarrierID.String()], map[string]bool{r.Side: true}) {
+			continue
+		}
+		members, err := s.groups.Members(ctx, r.GroupID.String())
+		if err != nil {
+			return nil, fmt.Errorf("barriers: members of %s: %w", r.GroupID.String(), err)
+		}
+		for _, m := range members {
+			if seen[m.User.ID] {
+				continue
+			}
+			if r.Mode == CrossingRequired {
+				ok, err := q.ActiveCrossing(ctx, store.ActiveCrossingParams{BarrierID: r.BarrierID, A: actor, B: m.User.ID})
+				if err != nil {
+					return nil, fmt.Errorf("barriers: crossing: %w", err)
+				}
+				if ok {
+					continue
+				}
+			}
+			seen[m.User.ID] = true
+			out = append(out, m.User.ID)
+		}
+	}
+	return out, nil
+}

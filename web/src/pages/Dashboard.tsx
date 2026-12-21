@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useOutletContext, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router'
 import { ApiError, deleteJSON, getJSON, postJSON, sendJSON, tagSource, type Me } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
@@ -32,6 +32,15 @@ export function Dashboard() {
   useEffect(() => {
     if (deep) setParams({}, { replace: true })
   }, [])
+  // The palette's New igloo (spec §29.2) arrives as navigation state, cleared so a reload does not open it again.
+  const { state } = useLocation()
+  const navigate = useNavigate()
+  useEffect(() => {
+    if ((state as { newIgloo?: boolean } | null)?.newIgloo) {
+      setMaking(true)
+      navigate('.', { replace: true, state: null })
+    }
+  }, [state])
 
   const load = () =>
     getJSON<{ igloos: Igloo[] }>('/api/igloos').then(
