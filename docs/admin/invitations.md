@@ -30,6 +30,8 @@ revoked), what the directory said, its groups and roles, who invited them and wh
 the start date and the last lookup. An open invitation can be edited, looked up again
 or revoked, and **Copy invite message** gives a ready-to-paste note with Iglu's address,
 how to sign in and the welcome note. Iglu sends no email.
+Each ticked group has an optional date on which that membership ends; editing an
+invitation keeps the dates already set.
 
 ## Importing a CSV file
 

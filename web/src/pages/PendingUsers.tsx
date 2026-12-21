@@ -1,5 +1,5 @@
 import { FirstDayPreview } from './FirstDay'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Group, type Me, type PendingUser, type Role } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
@@ -253,7 +253,29 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
             {choices.groups.length === 0 ? (
               <p className="field__help">You look after no groups.</p>
             ) : (
-              choices.groups.map((g) => <Checkbox key={g.id} label={g.name} checked={draft.groups.includes(g.id)} onChange={(e) => edit({ groups: toggle(draft.groups, g.id, e.target.checked) })} />)
+              choices.groups.map((g) => {
+                const chosen = draft.groups.find((m) => m.group_id === g.id)
+                return (
+                  <Fragment key={g.id}>
+                    <Checkbox
+                      label={g.name}
+                      checked={!!chosen}
+                      onChange={(e) => edit({ groups: e.target.checked ? [...draft.groups, { group_id: g.id }] : draft.groups.filter((m) => m.group_id !== g.id) })}
+                    />
+                    {chosen && (
+                      <TextField
+                        label={`Membership in ${g.name} ends`}
+                        type="date"
+                        help="Optional."
+                        value={chosen.expires_at?.slice(0, 10) ?? ''}
+                        onChange={(e) =>
+                          edit({ groups: draft.groups.map((m) => (m.group_id === g.id ? { group_id: g.id, expires_at: e.target.value ? `${e.target.value}T23:59:59Z` : undefined } : m)) })
+                        }
+                      />
+                    )}
+                  </Fragment>
+                )
+              })
             )}
             {fieldError('groups') && <p className="field__error">{fieldError('groups')}</p>}
           </fieldset>

@@ -48,7 +48,8 @@ export type InviteDraft = {
   note: string
   activeFrom: string
   expiresOn: string
-  groups: string[]
+  /** Each ticked group with its membership's end, kept as stored until changed. */
+  groups: { group_id: string; expires_at?: string }[]
   roles: string[]
 }
 
@@ -61,7 +62,7 @@ export function inviteDraftOf(p?: PendingUser): InviteDraft {
     note: p?.note ?? '',
     activeFrom: p?.active_from ?? '',
     expiresOn: p?.expires_at ? p.expires_at.slice(0, 10) : '',
-    groups: p?.groups.map((g) => g.group_id) ?? [],
+    groups: p?.groups.map((g) => ({ group_id: g.group_id, expires_at: g.expires_at })) ?? [],
     roles: p?.roles.map((r) => r.role_id) ?? [],
   }
 }
@@ -81,7 +82,7 @@ export function inviteBodyOf(d: InviteDraft) {
     active_from: d.activeFrom || undefined,
     // The end of the chosen day, UTC: the person keeps access all that day.
     expires_at: d.expiresOn ? `${d.expiresOn}T23:59:59Z` : undefined,
-    groups: d.groups.map((group_id) => ({ group_id })),
+    groups: d.groups.map((g) => ({ group_id: g.group_id, expires_at: g.expires_at })),
     roles: d.roles.map((role_id) => ({ role_id, scope: { type: 'global' as const } })),
   }
 }

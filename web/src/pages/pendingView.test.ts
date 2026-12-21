@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { PendingUser } from '../api/client'
 import { briefValue, directoryBadge, inviteBodyOf, inviteDraftOf, inviteMessage, tutorialsOf } from './pendingView'
 
 describe('pending users', () => {
@@ -19,7 +20,7 @@ describe('pending users', () => {
   })
 
   it('sends only what was filled in', () => {
-    const d = { ...inviteDraftOf(), email: ' tess@firm.example ', expiresOn: '2027-03-31', groups: ['g1'], roles: ['r1'] }
+    const d = { ...inviteDraftOf(), email: ' tess@firm.example ', expiresOn: '2027-03-31', groups: [{ group_id: 'g1' }], roles: ['r1'] }
     expect(inviteBodyOf(d)).toEqual({
       email: 'tess@firm.example',
       github_login: undefined,
@@ -31,6 +32,12 @@ describe('pending users', () => {
       groups: [{ group_id: 'g1' }],
       roles: [{ role_id: 'r1', scope: { type: 'global' } }],
     })
+  })
+
+  it('keeps each membership’s end date through an edit', () => {
+    const groups = [{ group_id: 'g1', group_name: 'Analysts', expires_at: '2027-06-30T16:00:00Z' }, { group_id: 'g2' }]
+    const d = inviteDraftOf({ email: 'a@firm.example', groups, roles: [] } as unknown as PendingUser)
+    expect(inviteBodyOf(d).groups).toEqual([{ group_id: 'g1', expires_at: '2027-06-30T16:00:00Z' }, { group_id: 'g2', expires_at: undefined }])
   })
 })
 
