@@ -649,7 +649,13 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 27a | Component states from readiness checks, worker heartbeats, external error rates and compute nodes ("Compute node N"); `/status` and `/status.json`; `status.public_on_lan`; admin overrides (`status.manage`) | §19.6 | done (#274) |
 | 27b | Incidents and scheduled maintenance (sanitised markdown, affected components, updates, resolution), 90 days of history with uptime per component, the admin screen for overrides (D-322) | §19.6 | done (#274) |
 | 27c | `/status/feed.atom`, `status.static_export_path` written every minute, `iglu-admin status post`, the header dot and incident banner; freeze and kill switch set states when row 14 adds them (D-323) | §19.6 | done (#274) |
-| 28 | Privacy and retention tooling | §21.1 | |
+| 28 | Privacy and retention tooling | §21.1 | in review (branch `feat/p1-21.1-privacy`, migration 00316, D-466 to D-471) |
+| 28a | Retention per data type in Settings → Privacy & records; one nightly purge job, batched, skipping legal holds, reporting counts; inactive viewers deleted and suspended people pseudonymised | §21.1 | in review (D-466) |
+| 28b | Subject access export: one zip of JSON and a readable summary, audited | §21.1 | in review (D-467; staging delivery [#314](https://github.com/mchrisgm/iglu-code/issues/314)) |
+| 28c | Erasure: blockers listed, suspend, igloos deleted, account deleted and data key destroyed, certificate in the audit log | §21.1 | in review (D-468) |
+| 28d | My data for each person: holdings, monitoring on their igloos, retention, locations, notice, self-download | §21.1 | in review (D-469) |
+| 28e | Personal data inventory `docs/privacy.md` generated from annotations; every table classified | §21.1 | in review (D-470) |
+| 28f | My data and Admin → Privacy screens, e2e at desktop and 360 px | §21.1 | in review |
 | 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | |
 | 30 | The installable PWA | §29.4 | |
 | 31 | P1 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | |
@@ -663,6 +669,12 @@ Admin UI for each feature lands in that feature's row.
 
 ## Known gaps
 
+- Privacy (§21.1): subject access exports download directly until the download staging
+  store (row 15, #300) merges ([#314](https://github.com/mchrisgm/iglu-code/issues/314)).
+  Command events, session recordings and download tickets show "not stored yet" until
+  their rows build those stores; the command auditor's co-approval for command logs in an
+  export comes with P2 command audit. Owning a project blocks erasure until projects can
+  change owner ([#317](https://github.com/mchrisgm/iglu-code/issues/317)).
 - Configuration export (§13.4) does not carry the runtime catalogue yet (metadata and
   checksums); code-quality profiles travel since row 23 (D-447). Repo starters writing the
   firm's code-quality files come with row 18.

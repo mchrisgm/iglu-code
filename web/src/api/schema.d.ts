@@ -1503,6 +1503,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What Iglu holds about the signed-in person.
+         * @description The My data page (spec §21.1): how many records of each kind Iglu
+         *     holds about them, the monitoring on each of their igloos (command
+         *     audit, session recording, how often admins opened its workspace
+         *     logs; the live console always shows admins its state), the
+         *     retention periods, where data is stored and the privacy notice.
+         */
+        get: operations["getMyData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/data/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download everything Iglu holds about me.
+         * @description The same zip a privacy officer's export gives (`export.json` and
+         *     `summary.html`), never with command logs or recordings (spec §21.1).
+         *     Audited as `privacy.export` with `self`.
+         */
+        get: operations["exportMyData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/export": {
         parameters: {
             query?: never;
@@ -3113,6 +3159,46 @@ export interface paths {
          *     groups, and the tutorial path (spec §4.2).
          */
         get: operations["previewPendingFirstDay"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/privacy/purges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The nightly purge job's latest runs and reports.
+         * @description Needs `privacy.manage` (spec §21.1). The last 30 nights, newest first, with the retention periods now set.
+         */
+        get: operations["listPurgeRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/privacy/erasures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The newest erasure requests and their certificates.
+         * @description Needs `privacy.manage` (spec §21.1). Up to 200, newest first.
+         */
+        get: operations["listErasures"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4941,6 +5027,65 @@ export interface paths {
         get: operations["previewUserFirstDay"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/personal-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export everything Iglu holds about a person.
+         * @description Needs `privacy.manage` (spec §21.1, a subject access request). A zip
+         *     of `export.json`, every section of the person's records and the
+         *     audit events where they acted or were the target, and
+         *     `summary.html`, the same as readable tables. Command events and
+         *     session recordings are not stored yet; the bundle says so. Each
+         *     export is audited (`privacy.export`).
+         */
+        get: operations["exportPersonalData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/erasure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What stops a person's erasure, and how far one has got.
+         * @description Needs `privacy.manage` (spec §21.1). Lists the blockers (an igloo on
+         *     legal hold, one under investigation, one in use, the break-glass
+         *     account, groups they own) and the erasure already asked for, if any.
+         */
+        get: operations["checkErasure"];
+        put?: never;
+        /**
+         * Erase a person's data.
+         * @description Needs `privacy.manage` (spec §21.1). Refused with 409 `blocked`
+         *     (`details.blockers`) while anything stops it, and 409 `conflict` for
+         *     yourself. Otherwise suspends the person, starts deleting their
+         *     igloos and records the request (`privacy.erase.request`). When no
+         *     igloo is left, their account and personal records are deleted, their
+         *     data key destroyed (their audit entries then show a former user) and
+         *     a certificate of erasure written to the audit log (`privacy.erase`).
+         *     200 with `finished_at` when done; 202 while igloos are being
+         *     deleted, which Iglu finishes on its own within minutes.
+         */
+        post: operations["erasePerson"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11003,6 +11148,82 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        PurgeRun: {
+            /** Format: date */
+            day: string;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at?: string;
+            /** @description Counts per data type, and why a type was skipped. */
+            report: {
+                [key: string]: unknown;
+            };
+        };
+        RetentionPeriod: {
+            /** @description The data type, as the purge report names it. */
+            type: string;
+            /** @description The setting that holds the period. */
+            key: string;
+            label: string;
+            value: number;
+            unit: string;
+        };
+        DataLocation: {
+            store: string;
+            location: string;
+        };
+        IglooMonitoring: {
+            /** Format: uuid */
+            igloo_id: string;
+            name: string;
+            /** @description `off` or `commands`. */
+            command_audit: string;
+            /** @description `off` or `on`. */
+            session_recording: string;
+            /** @description How many times an admin opened this igloo's workspace logs. */
+            log_reads: number;
+        };
+        MyData: {
+            /** @description How many records of each kind Iglu holds about you. */
+            holds: {
+                [key: string]: number;
+            };
+            igloos: components["schemas"]["IglooMonitoring"][];
+            retention: components["schemas"]["RetentionPeriod"][];
+            locations: components["schemas"]["DataLocation"][];
+            /** @description The firm's privacy notice; empty when none is set. */
+            notice_url: string;
+        };
+        /** @description Something that stops an erasure until someone deals with it. */
+        ErasureBlocker: {
+            /** @enum {string} */
+            code: "legal_hold" | "investigation" | "active_igloo" | "break_glass" | "group_owner" | "project_owner";
+            /** @description The igloo, group or project it concerns. */
+            name?: string;
+            message: string;
+        };
+        ErasureCheck: {
+            blockers: components["schemas"]["ErasureBlocker"][];
+            erasure?: components["schemas"]["Erasure"];
+        };
+        /** @description An erasure request (spec §21.1) and, once done, its certificate. */
+        Erasure: {
+            /** Format: uuid */
+            user_id: string;
+            /** Format: uuid */
+            requested_by?: string;
+            /** Format: date-time */
+            requested_at: string;
+            /** Format: date-time */
+            finished_at?: string;
+            /** @description How many of their igloos are still being deleted. */
+            igloos_left: number;
+            /** @description The certificate of erasure, as the audit log holds it. */
+            certificate?: {
+                [key: string]: unknown;
+            };
+        };
         Health: {
             /** @enum {string} */
             status: "ok";
@@ -13490,6 +13711,49 @@ export interface operations {
             401: components["responses"]["Error"];
         };
     };
+    getMyData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Their data. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyData"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    exportMyData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bundle, as a file to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
     exportMyConfiguration: {
         parameters: {
             query?: {
@@ -15700,6 +15964,55 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    listPurgeRuns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        runs: components["schemas"]["PurgeRun"][];
+                        retention: components["schemas"]["RetentionPeriod"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listErasures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The erasures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        erasures: components["schemas"]["Erasure"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     listUsers: {
@@ -19657,6 +19970,91 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    exportPersonalData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bundle, as a file to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    checkErasure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The blockers and the erasure. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasureCheck"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    erasePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erased; the certificate is in the answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Erasure"];
+                };
+            };
+            /** @description Started; igloos are still being deleted. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Erasure"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     suspendUser: {

@@ -38,9 +38,6 @@ ON CONFLICT (igloo_id, host, minute) DO UPDATE SET
     bytes_up = egress_usage.bytes_up + excluded.bytes_up,
     bytes_down = egress_usage.bytes_down + excluded.bytes_down;
 
--- name: PurgeEgressUsage :execrows
-DELETE FROM egress_usage WHERE minute < @before;
-
 -- name: EgressUsageOf :many
 -- One igloo's allowed egress by host and minute, oldest first, for a
 -- forensic bundle.

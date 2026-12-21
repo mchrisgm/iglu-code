@@ -109,6 +109,15 @@ export function Profile() {
         </div>
         <ImportIglooFile />
       </section>
+      <section aria-labelledby="my-data-heading" data-tour="profile-my-data">
+        <h2 id="my-data-heading">Your data</h2>
+        <p className="settings__help">See what Iglu holds about you, the monitoring on your igloos and how long data is kept, and download it.</p>
+        <div>
+          <Link to="/my-data" data-tour="profile-my-data-link">
+            My data
+          </Link>
+        </div>
+      </section>
     </main>
   )
 }

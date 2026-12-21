@@ -311,7 +311,7 @@ var policyFields = []Definition{
 		Scopes: []Scope{ScopePolicy}, Restart: RestartNone, Since: "0.1.0"},
 	policy(Definition{Key: "data.download_from_drives", Label: "Download from drives", Help: "Whether files on attached network drives may be downloaded, under the same download rules as the igloo.",
 		Type: TypeBool, Default: false, Category: "data_access", Subcategory: "Drives", Merge: MergeOr, Control: ControlHard}),
-	policy(Definition{Key: "features.download_approval", Label: "Download approval", Help: "How downloads are approved when file download needs approval: who approves, how many, which files, and the scanning applied.",
+	policy(Definition{Key: "features.download_approval", PersonalData: "approvers named as user:<sign-in name>", Label: "Download approval", Help: "How downloads are approved when file download needs approval: who approves, how many, which files, and the scanning applied.",
 		Type: TypeObject, Fields: []Definition{
 			{Key: "approvers", Label: "Approvers", Type: TypeList, Elem: TypeString, Pattern: `^(group_owners|line_manager|role:[a-z][a-z0-9_]*|group:[0-9a-f-]{36}|user:\S+)$`, Merge: MergeUnion},
 			{Key: "min_approvals", Label: "Approvals needed", Type: TypeInt, Min: one, Max: new(2.0), Merge: MergeMax},

@@ -2256,6 +2256,49 @@ paths:
                 $ref: "#/components/schemas/FirstDay"
         "401":
           $ref: "#/components/responses/Error"
+  /api/me/data:
+    get:
+      operationId: getMyData
+      summary: What Iglu holds about the signed-in person.
+      description: |
+        The My data page (spec §21.1): how many records of each kind Iglu
+        holds about them, the monitoring on each of their igloos (command
+        audit, session recording, how often admins opened its workspace
+        logs; the live console always shows admins its state), the
+        retention periods, where data is stored and the privacy notice.
+      tags: [me]
+      responses:
+        "200":
+          description: Their data.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MyData"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/me/data/export:
+    get:
+      operationId: exportMyData
+      summary: Download everything Iglu holds about me.
+      description: |
+        The same zip a privacy officer's export gives (`export.json` and
+        `summary.html`), never with command logs or recordings (spec §21.1).
+        Audited as `privacy.export` with `self`.
+      tags: [me]
+      responses:
+        "200":
+          description: The bundle, as a file to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
   /api/me/export:
     get:
       operationId: exportMyConfiguration
@@ -4791,6 +4834,56 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/privacy/purges:
+    get:
+      operationId: listPurgeRuns
+      summary: The nightly purge job's latest runs and reports.
+      description: Needs `privacy.manage` (spec §21.1). The last 30 nights, newest first, with the retention periods now set.
+      tags: [admin]
+      responses:
+        "200":
+          description: The runs.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [runs, retention]
+                properties:
+                  runs:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/PurgeRun"
+                  retention:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RetentionPeriod"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/privacy/erasures:
+    get:
+      operationId: listErasures
+      summary: The newest erasure requests and their certificates.
+      description: Needs `privacy.manage` (spec §21.1). Up to 200, newest first.
+      tags: [admin]
+      responses:
+        "200":
+          description: The erasures.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [erasures]
+                properties:
+                  erasures:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Erasure"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
           $ref: "#/components/responses/Error"
   /api/admin/users:
     get:
@@ -8741,6 +8834,112 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/personal-data:
+    get:
+      operationId: exportPersonalData
+      summary: Export everything Iglu holds about a person.
+      description: |
+        Needs `privacy.manage` (spec §21.1, a subject access request). A zip
+        of `export.json`, every section of the person's records and the
+        audit events where they acted or were the target, and
+        `summary.html`, the same as readable tables. Command events and
+        session recordings are not stored yet; the bundle says so. Each
+        export is audited (`privacy.export`).
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The bundle, as a file to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/erasure:
+    get:
+      operationId: checkErasure
+      summary: What stops a person's erasure, and how far one has got.
+      description: |
+        Needs `privacy.manage` (spec §21.1). Lists the blockers (an igloo on
+        legal hold, one under investigation, one in use, the break-glass
+        account, groups they own) and the erasure already asked for, if any.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The blockers and the erasure.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErasureCheck"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: erasePerson
+      summary: Erase a person's data.
+      description: |
+        Needs `privacy.manage` (spec §21.1). Refused with 409 `blocked`
+        (`details.blockers`) while anything stops it, and 409 `conflict` for
+        yourself. Otherwise suspends the person, starts deleting their
+        igloos and records the request (`privacy.erase.request`). When no
+        igloo is left, their account and personal records are deleted, their
+        data key destroyed (their audit entries then show a former user) and
+        a certificate of erasure written to the audit log (`privacy.erase`).
+        200 with `finished_at` when done; 202 while igloos are being
+        deleted, which Iglu finishes on its own within minutes.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Erased; the certificate is in the answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erasure"
+        "202":
+          description: Started; igloos are still being deleted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erasure"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /api/admin/users/{user}/suspend:
     post:
@@ -18518,6 +18717,136 @@ components:
         details:
           type: object
           description: Extra, code-specific information.
+          additionalProperties: true
+    PurgeRun:
+      type: object
+      required: [day, started_at, report]
+      properties:
+        day:
+          type: string
+          format: date
+        started_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        report:
+          type: object
+          description: Counts per data type, and why a type was skipped.
+          additionalProperties: true
+    RetentionPeriod:
+      type: object
+      required: [type, key, label, value, unit]
+      properties:
+        type:
+          type: string
+          description: The data type, as the purge report names it.
+        key:
+          type: string
+          description: The setting that holds the period.
+        label:
+          type: string
+        value:
+          type: integer
+        unit:
+          type: string
+    DataLocation:
+      type: object
+      required: [store, location]
+      properties:
+        store:
+          type: string
+        location:
+          type: string
+    IglooMonitoring:
+      type: object
+      required: [igloo_id, name, command_audit, session_recording, log_reads]
+      properties:
+        igloo_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        command_audit:
+          type: string
+          description: "`off` or `commands`."
+        session_recording:
+          type: string
+          description: "`off` or `on`."
+        log_reads:
+          type: integer
+          description: How many times an admin opened this igloo's workspace logs.
+    MyData:
+      type: object
+      required: [holds, igloos, retention, locations, notice_url]
+      properties:
+        holds:
+          type: object
+          description: How many records of each kind Iglu holds about you.
+          additionalProperties:
+            type: integer
+        igloos:
+          type: array
+          items:
+            $ref: "#/components/schemas/IglooMonitoring"
+        retention:
+          type: array
+          items:
+            $ref: "#/components/schemas/RetentionPeriod"
+        locations:
+          type: array
+          items:
+            $ref: "#/components/schemas/DataLocation"
+        notice_url:
+          type: string
+          description: The firm's privacy notice; empty when none is set.
+    ErasureBlocker:
+      type: object
+      description: Something that stops an erasure until someone deals with it.
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [legal_hold, investigation, active_igloo, break_glass, group_owner, project_owner]
+        name:
+          type: string
+          description: The igloo, group or project it concerns.
+        message:
+          type: string
+    ErasureCheck:
+      type: object
+      required: [blockers]
+      properties:
+        blockers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ErasureBlocker"
+        erasure:
+          $ref: "#/components/schemas/Erasure"
+    Erasure:
+      type: object
+      description: An erasure request (spec §21.1) and, once done, its certificate.
+      required: [user_id, requested_at, igloos_left]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        requested_by:
+          type: string
+          format: uuid
+        requested_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        igloos_left:
+          type: integer
+          description: How many of their igloos are still being deleted.
+        certificate:
+          type: object
+          description: The certificate of erasure, as the audit log holds it.
           additionalProperties: true
     Health:
       type: object

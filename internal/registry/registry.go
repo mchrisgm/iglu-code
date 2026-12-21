@@ -153,6 +153,11 @@ type Definition struct {
 	// An environment variable of that name sets the value on first start only;
 	// after that the database wins (spec §5.7).
 	EnvSeed string
+
+	// PersonalData says what personal data the value can hold, such as
+	// people named as approvers; empty for none. docs/privacy.md lists every
+	// setting that sets it (spec §21.1).
+	PersonalData string
 }
 
 // RequiresFourEyes reports whether changing the setting needs a second

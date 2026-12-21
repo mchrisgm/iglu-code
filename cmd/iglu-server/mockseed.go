@@ -175,7 +175,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			for _, e := range existing {
 				ids[e.Name] = e.ID
 			}
-			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids), seedMockBackups(ctx, pool))
+			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids), seedMockBackups(ctx, pool), seedMockPrivacy(ctx, pool))
 		}
 	}
 	// Analysts' lighter code-quality profile (spec §30): notebooks stripped and
@@ -287,7 +287,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			return fmt.Errorf("mock group %s link: %w", t.Name, err)
 		}
 	}
-	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockInvitations(ctx, pool, groupIDs), seedMockBackups(ctx, pool))
+	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockInvitations(ctx, pool, groupIDs), seedMockBackups(ctx, pool), seedMockPrivacy(ctx, pool))
 }
 
 // seedMockInvitations is spec §30's pending people: Sam, found in the
@@ -413,6 +413,20 @@ func seedMockBackups(ctx context.Context, pool *pgxpool.Pool) error {
 	_, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('backup.storage', '"pbs-mock"') ON CONFLICT (key) DO NOTHING;
 		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, labels, gpus)
 		VALUES ('pve-mock-2', true, 16, 65536, 2048, 100, now(), '{gpu,fast-disk}', 1) ON CONFLICT (node) DO NOTHING`)
+	return err
+}
+
+// seedMockPrivacy fills spec §21.1's records of processing and one finished
+// night's purge, so the privacy pages have something to show (spec §30).
+func seedMockPrivacy(ctx context.Context, pool *pgxpool.Pool) error {
+	_, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES
+		('privacy.data_locations', '[{"store":"Database","location":"PostgreSQL on db.firm.example, London"},{"store":"Backups","location":"pbs-mock, London"},{"store":"Logs","location":"Local disk on the Iglu server"}]'),
+		('privacy.notice_url', '"https://intranet.firm.example/privacy"')
+		ON CONFLICT (key) DO NOTHING;
+		INSERT INTO privacy_purge_runs (day, started_at, finished_at, report_json)
+		VALUES (current_date - 1, now() - interval '1 day', now() - interval '1 day' + interval '2 minutes',
+			jsonb_build_object('day', (current_date - 1)::text, 'counts', '{"platform_logs":1204,"notifications":37,"usage_hourly":12}'::jsonb))
+		ON CONFLICT (day) DO NOTHING`)
 	return err
 }
 

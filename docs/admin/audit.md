@@ -85,9 +85,11 @@ writes each new event there within about five seconds, as one JSON line:
 
 ## Retention and archives
 
-Events are kept for `AUDIT_RETENTION_DAYS` (default 2555, about 7 years; at least 30).
-When `AUDIT_ARCHIVE_DIR` is set, the instance that runs the nightly check also purges
-expired events, but only after the check found the chain whole. A broken chain is
+Events are kept for the setting `privacy.retention_audit_days` (Settings → Privacy &
+records; default 2555, about 7 years; at least 30; `AUDIT_RETENTION_DAYS` seeds it at
+the first start). When `AUDIT_ARCHIVE_DIR` is set, the nightly privacy purge job
+(see [Privacy and records](privacy.md)) also purges expired events, but only after it
+has checked the chain and found it whole. A broken chain is
 evidence, so nothing is removed until someone looks at it. One night handles at most
 100,000 events, and the rest wait for the next night.
 

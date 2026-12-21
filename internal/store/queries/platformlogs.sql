@@ -14,6 +14,3 @@ WHERE ts < @before::timestamptz
   AND event LIKE @event_prefix::text || '%' ESCAPE '\'
 ORDER BY ts DESC, id DESC
 LIMIT @max_rows;
-
--- name: DeletePlatformLogsBefore :execrows
-DELETE FROM platform_logs WHERE ts < @before::timestamptz;

@@ -39,6 +39,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/privacy"
 	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/roles"
@@ -122,6 +123,8 @@ type Config struct {
 	DataBroker *datasources.Broker
 	// Pending keeps people set up before their first sign-in (§4.2).
 	Pending *pending.Service
+	// Privacy exports and erases a person's data (spec §21.1).
+	Privacy *privacy.Service
 	// Directory looks invited emails up in the firm's directory; nil when
 	// there is none to ask.
 	Directory pending.Directory
@@ -232,6 +235,7 @@ type Server struct {
 	dataCreds      *datasources.Credentials
 	dataBroker     *datasources.Broker
 	pending        *pending.Service
+	privacy        *privacy.Service
 	directory      pending.Directory
 	caBundles      *packages.CABundles
 	secretsCatalog *secrets.Catalog
@@ -309,6 +313,7 @@ func New(cfg Config) *Server {
 		dataCreds:      cfg.DataCredentials,
 		dataBroker:     cfg.DataBroker,
 		pending:        cfg.Pending,
+		privacy:        cfg.Privacy,
 		directory:      cfg.Directory,
 		caBundles:      cfg.CABundles,
 		secretsCatalog: cfg.SecretsCatalog,

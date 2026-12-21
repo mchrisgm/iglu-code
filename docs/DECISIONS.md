@@ -8645,3 +8645,113 @@ Checked against the REST references (stored copies of December 2026):
 - `{group}` in a naming rule is the person's first group, held by hand or through an
   Entra or GitHub link (the same union as everywhere else). It first read hand-added
   members only, which left it empty for nearly everyone.
+
+## D-466: One nightly privacy purge owns every retention period (§21.1)
+
+- **One job, one report.** `internal/privacy` runs once a day from `privacy.purge_hour`
+  (UTC). Claiming the day's row in `privacy_purge_runs` picks the instance. It replaces
+  the per-package prunes (platform logs hourly at 7 days, egress usage at 395 days, data
+  usage and credential issuances at 25 months), so the settings, not constants, decide.
+- **Audit events** are purged by the same job: it verifies the chain and purges only a
+  whole one, as before. `AUDIT_RETENTION_DAYS` became the seed of
+  `privacy.retention_audit_days` (spec §5.7: every upper-case name but the bootstrap list
+  is a setting). The 03:00 check stays and only verifies.
+- **Mapping data types to tables.** "Egress and edge logs": the hosting edge's
+  `site_request_hours` and `site_viewers`. `egress_usage` is the metering record that AI
+  usage (D-457) and metering (§14) read, so it follows "usage hourly" (25 months, which
+  keeps the 395 days those reports need), with `data_usage` and `data_credential_issues`.
+  Command events, session recordings and download and ticket metadata have settings now
+  and report `not stored yet`; the rows that build their stores add their purge.
+- **Viewer users** are accounts with no igloos, group memberships or user role
+  assignments. Activity is the latest of creation, last sign-in and last site visit.
+- **Pseudonymisation delay** defaults to 30 days after `identity.suspended_delete_days`.
+  A suspended person is deleted only once their igloos are gone. Deleting the user
+  cascades to the data key, which crypto-shreds their audit entries.
+- **Legal hold** is on igloos, so the purge skips rows tied to a held igloo and every
+  row about a person who owns one. Break-glass accounts and group owners are never
+  deleted (their foreign keys refuse it, and both need a person to act).
+- **Batches:** 5,000 rows, at most 200 batches per kind per night.
+
+## D-467: A subject access export is one zip, built from one query (§21.1)
+
+- **Shape.** `GET /api/admin/users/{user}/personal-data` (`privacy.manage`) answers with
+  a zip of `export.json` and `summary.html`. One SQL query (`PersonalData`) gathers every
+  section as JSON: profile, identities, groups and groups owned, roles, sessions, igloos,
+  access, change and data-access requests the person made or decided, data grants, daily
+  egress and data usage, notifications, hosted sites and sites visited. Audit events where
+  they acted or were the target are read through the audit log, so their personal fields
+  are opened (or show a former user).
+- **The summary** is the same data as one escaped HTML table per section, with no
+  scripts or outside resources, so it opens safely anywhere.
+- **Command events and recordings** are not stored yet (command audit and recording are
+  P2). The bundle's `not_included` says so; the command auditor's co-approval comes with
+  the store that needs it. A person's own download says command logs are never included.
+- **Delivery.** The download staging store comes with download approval (row 15, PR #300),
+  not merged yet, so the zip is streamed directly to the officer and audited first
+  (`privacy.export`, with the number of audit events). Moving it to staging is
+  [#314](https://github.com/mchrisgm/iglu-code/issues/314).
+- **Admins are not privacy officers.** `privacy.manage` stays with `privacy_officer`, as
+  the built-in roles already had it.
+
+## D-468: Erasure is blocked, then finished in the background (§21.1)
+
+- **Blockers** are an igloo on legal hold, one under investigation (quarantined; Iglu has
+  no other investigation record), one in use (any state but stopped, saved, error or
+  deleting: the owner or an admin saves, transfers or stops it first, which is the spec's
+  "save and transfer options"), the break-glass account and groups the person owns (the
+  database refuses to delete either). Erase answers 409 `blocked` with the list.
+- **Then** it suspends the person (the same minimum-admin rules as a hand suspension),
+  records the request (`privacy_erasures`, `privacy.erase.request`) and starts deleting
+  their igloos. Igloo deletion is asynchronous, so a worker every five minutes finishes
+  erasures whose igloos are gone: in one transaction it deletes the account (cascading to
+  identities, sessions, memberships, notifications, personal secrets, data requests and
+  grants, sites, site visits and the data key), deletes user role assignments, and writes
+  the certificate as `privacy.erase`. The certificate lists what was deleted and what was
+  kept under a retention obligation (the pseudonymised audit log; usage counts that keep
+  only the bare user id). It is also kept in `privacy_erasures` for Admin → Privacy.
+- **Not governed by change approval:** erasure is outside §13.1's scope, and a person's
+  legal request should not wait on a second approver; blockers and the audited
+  certificate are the controls. Nobody can erase themselves.
+
+## D-469: My data reads the export, and admins' reach is stated, not inferred (§21.1)
+
+- `GET /api/me/data` counts the records of each kind from the same query as a subject
+  access export, so the page and the download can never disagree. `GET /api/me/data/export`
+  is that download with `self` (no command logs, ever), audited as `privacy.export` with
+  `self: true`.
+- **Monitoring per igloo** comes from the igloo's own settings snapshot
+  (`audit.command_audit`, `audit.session_recording`) and the count of
+  `workspace_logs.open` events on it. Live-console visibility is a fact for every igloo
+  (people with `ops.live.view` see its state and resource use), so the page states it
+  once rather than per igloo.
+- `GET /api/admin/privacy/purges` (`privacy.manage`) shows the last 30 purge reports
+  beside the retention periods now set.
+
+## D-470: The personal data inventory is generated, and every table must be classified (§21.1)
+
+- "Generated in part from a `personal_data` annotation on registry and schema
+  definitions": settings carry `PersonalData` in the registry (today only
+  `features.download_approval`, whose approvers can be `user:<UPN>`); a registry test fails
+  when a setting that accepts `user:` is not marked. Tables are annotated in
+  `internal/privacy/inventory.go` (what each holds, purpose, source, retention), because
+  goose SQL has no place for structured annotations; a test against a migrated database
+  fails when a table is in neither `Tables` nor `Impersonal`.
+- `docs/privacy.md` is written by `go generate` (`internal/privacy/gen`), checked by a test
+  and by `make lint`, and holds the logs outside the database, the records retention map
+  (with empty columns for the firm's references and confirmation) and a DPIA template.
+- A table holding only "who changed it" ids counts as personal: an id is personal data
+  until the person is erased.
+- Sent-reminder keys hold ids of people's grants and secrets, and were never dropped; the
+  purge now drops them with notifications.
+
+## D-471: Owning a project blocks erasure, like owning a group (§21.1)
+
+- Row 18's `projects.owner_id` references `users` with no `ON DELETE`, so deleting a
+  project owner would fail. Erasure lists `project_owner` as a blocker, and the nightly
+  purge never picks a project owner as an inactive viewer.
+- Making the column nullable would change row 18's code and leave projects without an
+  owner; handing the project to the privacy officer would be wrong. Projects need an
+  owner transfer, tracked as [#317](https://github.com/mchrisgm/iglu-code/issues/317).
+- The export and My data gain a `projects` section: projects the person owns or works on.
+- Row 18's other tables are classified in the inventory: members, linked repositories,
+  setups and uploaded starters hold people; naming rules, locations and starters do not.

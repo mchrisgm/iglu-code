@@ -1,0 +1,86 @@
+# Privacy and records
+
+Iglu holds personal data: identities, activity and logs. These tools help the firm's
+compliance team meet its GDPR and record-keeping obligations. They are tooling, not
+legal advice: every retention period is a setting for compliance to confirm.
+
+The [personal data inventory](../privacy.md) lists every table, setting and log that
+holds personal data, with a records retention map and a DPIA template.
+
+## Retention
+
+Settings → Privacy & records sets how long each kind of data is kept:
+
+| Data | Setting | Default | What it covers |
+|---|---|---|---|
+| Audit log | `privacy.retention_audit_days` | 2555 days (7 years) | Audit events, archived to `AUDIT_ARCHIVE_DIR` before deletion |
+| Command events | `privacy.retention_command_events_days` | 180 days | Commands recorded by command audit (comes with command audit, P2) |
+| Session recordings | `privacy.retention_recordings_days` | 180 days | Desktop recordings (comes with session recording, P2) |
+| Egress and edge logs | `privacy.retention_edge_logs_days` | 90 days | Hosted sites' hourly request counts and viewer lists |
+| Platform logs | `privacy.retention_platform_logs_days` | 7 days | Iglu's own log lines kept for the live console |
+| Notifications | `privacy.retention_notifications_days` | 365 days | Every notification, read or not |
+| Usage | `privacy.retention_usage_months` | 25 months | Egress proxy counts, data source usage and credential issuances |
+| Download and ticket metadata | `privacy.retention_downloads_days` | 2555 days | Download requests and decisions, ticket links (come with rows that build them) |
+| Inactive viewers | `privacy.retention_inactive_viewers_days` | 365 days | Accounts with no igloos, groups or roles, after their last sign-in or site visit |
+| Suspended people | `identity.suspended_delete_days` + `privacy.pseudonymise_delay_days` | 14 + 30 days | Accounts suspended that long, once their igloos are gone |
+
+## The nightly purge job
+
+Each night from `privacy.purge_hour` (UTC, default 02:00), one Iglu instance deletes
+expired data in batches of 5,000 rows, up to a million rows per kind per night; the
+rest waits for the next night. It skips anything tied to an igloo on legal hold, and
+everything about a person who owns one.
+
+Deleting a person's account deletes their identities, sessions, memberships,
+notifications and their data key. Their audit entries stay, and the chain still
+verifies, but they show `Former user #<short id>`. Break-glass accounts and group
+owners are never deleted by the job.
+
+The job writes its report, the count per kind and the reason for any kind it left
+alone, to the audit log as `privacy.purge`. Kinds whose store Iglu does not build yet
+are reported as `not stored yet`.
+
+## Subject access requests
+
+A person with `privacy.manage` (the `privacy_officer` role; admins do not hold it) opens
+Admin → Privacy, finds the person and chooses **Export personal data**. Iglu downloads a
+zip with two files:
+
+- `export.json`: every section in full, machine-readable.
+- `summary.html`: the same data as readable tables.
+
+It covers the profile, identities, groups and groups owned, roles, sessions, igloos,
+requests they made or decided (access, change and data access), data access grants,
+daily usage, notifications, hosted sites and sites visited, and every audit event where
+they acted or were the target. Command events and session recordings are not stored yet;
+the bundle lists what it leaves out and why. Each export is audited as `privacy.export`.
+
+## Erasure requests
+
+Admin → Privacy → **Erase** first lists anything that stops the erasure:
+
+- an igloo on legal hold (a second admin must remove the hold);
+- an igloo quarantined for an investigation;
+- an igloo in use (its owner or an admin saves, transfers or stops it first);
+- the break-glass account;
+- groups the person owns (give them another owner);
+- projects the person owns. Projects cannot change owner yet
+  ([#317](https://github.com/mchrisgm/iglu-code/issues/317)), so such an erasure waits.
+
+With nothing in the way, Iglu suspends the person and deletes their igloos. Within a
+few minutes of the last igloo going, it deletes their account and personal records,
+destroys their data key so their audit entries show `Former user #<short id>`, and
+writes a certificate of erasure to the audit log (`privacy.erase`). The certificate
+lists what was deleted and what is kept under a retention obligation: the
+pseudonymised audit log, and usage counts that carry only the bare user id. You cannot
+erase yourself.
+
+## What each person sees
+
+Every signed-in person has **Profile → Your data → My data** (`/my-data`). It shows how
+many records Iglu holds about them in each section, the monitoring on each of their
+igloos (command audit, session recording, and how often someone opened its workspace
+logs), the retention periods above, and the data locations and privacy notice from
+Settings → Privacy & records (`privacy.data_locations`, `privacy.notice_url`). **Download
+my data** gives them the same zip as a subject access export, audited as
+`privacy.export` with `self: true`.
