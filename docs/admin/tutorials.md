@@ -71,3 +71,21 @@ as `demo-market-data` (type Postgres, host `demo-market-data`, database
 `market`, classification public, environment dev, service sign-in with the Key
 Vault secret `demo-market-data-reader` holding the reader password). Mock mode
 registers it for you. Only practice igloos may attach it.
+
+## Onboarding and help
+
+New people see a welcome the first time they sign in, then a getting-started checklist on
+their Dashboard until they finish it or hide it. Set these under **Settings → General →
+Onboarding**:
+
+- **Welcome message:** what new people read first, in plain text (a blank line starts a
+  new paragraph). Empty shows Iglu's own welcome.
+- **Tour required for new people:** new people cannot skip the welcome tour. They can
+  still pause it, and anyone can take it again from Help.
+- **Firm support** and **Extra help links:** https links the help panel (the **?** in the
+  top bar) shows under "Still stuck?".
+
+The help panel shows `docs/user-guide.md`, built into Iglu, opening at the section about
+the page the person is on. "What's new" comes from the release notes built into each
+release (`releasenotes/notes.yaml`): after an upgrade, each person sees the notes for
+features they are entitled to, once.

@@ -17,6 +17,10 @@ Iglu has no release yet. Progress towards the first one is tracked in
   walks them through the real interface, moving on when they actually do each step.
 - Practice igloos (§29.3): tutorials offer a small, offline igloo that counts against no
   quota, reads only the fictional demo market data and is deleted after 24 hours.
+- Onboarding (§29.1): a welcome on first sign-in with the organisation's message and a
+  five-step tour, a getting-started checklist on the Dashboard, a "?" help panel that
+  opens at the page you are on, and "What's new" after an upgrade, filtered to what each
+  person can use. Admins set the message, support links and whether the tour is required.
 - Node failure (§15.3): igloos on an offline node show "Host unavailable". Admins recover
   them on other nodes, one or all, after confirming the node is powered off; with
   `ha.auto_recover` on, igloos on shared storage are Proxmox HA resources and Proxmox

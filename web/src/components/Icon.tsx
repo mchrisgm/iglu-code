@@ -16,6 +16,7 @@ const paths = {
   plus: 'M8 3v10M3 8h10',
   check: 'M3.5 8.5l3 3 6-7',
   open: 'M9 3h4v4M13 3 7.5 8.5M11.5 9.5v3.5h-8.5v-8.5h3.5',
+  help: 'M8 14A6 6 0 1 0 8 2a6 6 0 0 0 0 12zM6.2 6.4a1.8 1.8 0 1 1 2.6 1.6c-.5.3-.8.6-.8 1.2v.3M8 11.2v.1',
 } as const
 
 /** Names of the icons in the set. */

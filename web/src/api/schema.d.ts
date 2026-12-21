@@ -499,6 +499,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in person's first-run onboarding.
+         * @description The welcome flow's state with the organisation's message, the
+         *     getting-started checklist (spec §29.1) and the "What's new" notes of
+         *     releases newer than the last ones the person saw, filtered to what
+         *     they are entitled to. The first read makes the record, with "What's
+         *     new" already seen: a new person is not told what is new to others.
+         *     Checklist steps are ticked from the person's own successful actions
+         *     and stay ticked; the hosting and data steps appear only when the
+         *     person is entitled to them.
+         */
+        get: operations["getMyOnboarding"];
+        /**
+         * Answer the welcome, dismiss the checklist or mark "What's new" seen.
+         * @description `welcome: skipped` is refused while `onboarding.tour_mandatory` is
+         *     on and the person has not finished the welcome. `whats_new_seen`
+         *     marks every current note seen.
+         */
+        put: operations["saveMyOnboarding"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/help": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The user guide, as the help panel shows it.
+         * @description Every section of the embedded `docs/user-guide.md`, with `section`
+         *     naming the one about
+         *     `route` when one does, plus the firm's support link and help links
+         *     (settings General → Onboarding). Any signed-in person may read it.
+         */
+        get: operations["getHelp"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/capacity/estimate": {
         parameters: {
             query?: never;
@@ -6953,6 +7009,64 @@ export interface components {
             /** Format: date-time */
             completed_at?: string;
         };
+        Onboarding: {
+            /**
+             * @description Whether the person has been through the welcome flow.
+             * @enum {string}
+             */
+            welcome: "pending" | "done" | "skipped";
+            /** @description The organisation's welcome message, plain text. */
+            welcome_message?: string;
+            /** @description The welcome cannot be skipped (`onboarding.tour_mandatory`). */
+            tour_mandatory: boolean;
+            /** @description The getting-started checklist in order, for this person. */
+            steps: components["schemas"]["OnboardingStep"][];
+            checklist_dismissed: boolean;
+            /** @description Notes of releases newer than the person last saw, newest first. */
+            whats_new: components["schemas"]["ReleaseNote"][];
+        };
+        OnboardingStep: {
+            /** @enum {string} */
+            id: "create" | "open" | "finish" | "site" | "data";
+            done: boolean;
+            /** Format: date-time */
+            done_at?: string;
+        };
+        ReleaseNote: {
+            version: string;
+            id: string;
+            title: string;
+            /** @description Markdown (bold and code only). */
+            body: string;
+        };
+        OnboardingUpdate: {
+            /**
+             * @description `pending` restarts the welcome from the help menu.
+             * @enum {string}
+             */
+            welcome?: "done" | "skipped" | "pending";
+            checklist_dismissed?: boolean;
+            whats_new_seen?: boolean;
+        };
+        Help: {
+            /** @description The id of the section about the requested route. */
+            section?: string;
+            sections: components["schemas"]["HelpSection"][];
+            support_url?: string;
+            help_links: {
+                label: string;
+                url: string;
+            }[];
+        };
+        HelpSection: {
+            id: string;
+            title: string;
+            /**
+             * @description Markdown: paragraphs, `- ` lists, **bold** and `code`. Shown as
+             *     text, never as HTML.
+             */
+            body: string;
+        };
         TutorialProgressUpdate: {
             step: number;
             /** @description Quiz answers by step index, added to those given before. */
@@ -11234,6 +11348,78 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    getMyOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person's onboarding. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Onboarding"];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    saveMyOnboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingUpdate"];
+            };
+        };
+        responses: {
+            /** @description The onboarding as recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Onboarding"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getHelp: {
+        parameters: {
+            query?: {
+                /** @description The page's path, such as `/igloos/9f3c…`. */
+                route?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The guide. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Help"];
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     getCapacityEstimate: {

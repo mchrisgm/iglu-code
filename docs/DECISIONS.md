@@ -8398,3 +8398,39 @@ Slice 9g.
   before the @ (at most 12 name characters); private through the igloo's
   settings; the `practice-` prefix is kept from every other site.
 
+
+## D-256: First-run onboarding, help and What's new (§29.1)
+
+- **Welcome:** a dialog over the first page after the first sign-in, with the
+  organisation's message (`onboarding.welcome_message`, plain text) and two
+  answers, **Take the tour** (starts the five-step `welcome` tutorial) and
+  **Skip for now**. Either answer is kept in `onboarding_progress.welcome`, so
+  the dialog does not come back on its own; the help panel opens it again.
+  With `onboarding.tour_mandatory` on, the dialog has no Close or Skip and
+  Escape is ignored until the person takes the tour, and the server refuses
+  `welcome: skipped` (409 `tour_mandatory`). The tour itself can still be
+  paused, as every tutorial can. The persona question waits for row 19 (#310).
+- **Checklist:** steps are ticked from the person's own successful audit
+  entries (`igloo.create` that is not a practice igloo, `igloo.open`,
+  `igloo.finish`, `site.create`, `data.attach`), not from anything the browser
+  says, and the time a step was first seen done is kept in
+  `onboarding_progress.steps` so purging old audit entries never unticks it.
+  The site and data steps show only to people entitled to them (the same
+  expressions as tutorials). "Run a sample" joins with the samples (#311).
+- **Help:** `docs/user-guide.md` is embedded and split at `## ` headings; a
+  `<!-- routes: -->` comment maps a section to pages, an exact route beating
+  the longest `/prefix/*`. The server sends each section's markdown and the
+  page renders it as text (paragraphs, lists, **bold**, `code`), never as
+  HTML, so the guide cannot carry markup into the app. Support and extra links
+  come from `onboarding.support_url` and `onboarding.help_links` (https only).
+  `?` opens the panel unless the person is typing. Report a problem waits for
+  §13.5 (#312).
+- **What's new:** release notes are YAML embedded in the server
+  (`releasenotes/notes.yaml`), newest first, each with an optional `requires`
+  expression over entitlements. A person sees notes of releases newer than
+  `whats_new_seen` that they are entitled to. A new person's record starts at
+  the newest release, so someone new is not told what is new to others; "Got
+  it" moves it to the newest. Versions compare as MAJOR.MINOR.PATCH numbers.
+- **Tests:** Playwright specs stub `GET /api/me/onboarding` as done in the
+  shared fixture, so the welcome does not stand over pages other specs test;
+  `onboarding.spec.ts` turns the stub off with `test.use({ onboarding: true })`.

@@ -647,6 +647,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 29a | Tutorial catalogue: YAML format, the built-in library, CEL `requires`/`when` over entitlements, progress and quiz marking, `GET /api/tutorials` (D-253) | §29.3 | done |
 | 29b | Tutorial player (panel, spotlight, live events over the `activity` topic, quizzes, pause and resume, "Take me back"), the Learn page, step variables, `permissions` in expressions (D-254) | §29.3 | done |
 | 29c | Practice igloos (pool, no quota, network none, demo data only, 24-hour delete, Practice label, `practice-<user>-` site names) and the demo market-data database (D-255) | §29.3 | done |
+| 29d | Welcome dialog (organisation message, tour, skip unless mandatory, again from help), getting-started checklist, "?" help panel from `docs/user-guide.md`, What's new from embedded release notes, General → Onboarding settings (D-256). Gaps: persona question after row 19 ([#310](https://github.com/mchrisgm/iglu-code/issues/310)), samples and "Run a sample" after row 18 ([#311](https://github.com/mchrisgm/iglu-code/issues/311)), Report a problem with §13.5 ([#312](https://github.com/mchrisgm/iglu-code/issues/312)) | §29.1 | done |
 | 30 | The installable PWA | §29.4 | |
 | 31 | P1 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | |
 

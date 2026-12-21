@@ -8,7 +8,7 @@ prerequisites: [first-igloo]
 requires: "projects.enabled && projects.create_repos"
 steps:
   - title: Open the dialog
-    target: new-igloo-button
+    target: new-igloo
     where: the New igloo button, top right
     route: /
     complete_when: { event: dialog.opened, dialog: new-igloo }

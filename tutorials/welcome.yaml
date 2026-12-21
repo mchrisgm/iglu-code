@@ -12,7 +12,7 @@ steps:
     route: /
   - title: Make a new igloo
     body: "An igloo is your own workspace: a small computer with your tools and files. **New igloo** is where every one starts."
-    target: new-igloo-button
+    target: new-igloo
     where: the New igloo button, top right
     route: /
   - title: Open it

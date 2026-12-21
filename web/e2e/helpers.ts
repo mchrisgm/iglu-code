@@ -14,9 +14,23 @@ export function clientAddress(name: string): string {
  * requests and sign-ins per client; without this the whole suite would share
  * one allowance.
  */
-export const test = base.extend({
+export const test = base.extend<{ onboarding: boolean }>({
   extraHTTPHeaders: async ({}, use, testInfo) => {
     await use({ 'X-Forwarded-For': clientAddress(testInfo.testId) })
+  },
+  // Everyone signs in for the first time in these tests, and the welcome and
+  // checklist (spec §29.1) would stand over every page. Only specs about
+  // onboarding see them: test.use({ onboarding: true }).
+  onboarding: [false, { option: true }],
+  page: async ({ page, onboarding }, use) => {
+    if (!onboarding) {
+      await page.route('**/api/me/onboarding', (route) =>
+        route.request().method() === 'GET'
+          ? route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: true, steps: [], whats_new: [] } })
+          : route.continue(),
+      )
+    }
+    await use(page)
   },
 })
 

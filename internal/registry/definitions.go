@@ -1141,6 +1141,39 @@ var globalSettings = []Definition{
 		Category: "hosting_web_names", Subcategory: "Sites", Scopes: []Scope{ScopeGlobal}, Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
+		Key:   "onboarding.welcome_message",
+		Label: "Welcome message",
+		Help:  "What new people read first on the welcome screen, up to 1,000 characters. Plain text; a blank line starts a new paragraph. Empty shows Iglu's own welcome.",
+		Type:  TypeString, Default: "", Pattern: `(?s)^.{0,1000}$`,
+		Category: "general", Subcategory: "Onboarding", Scopes: []Scope{ScopeGlobal}, Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "onboarding.tour_mandatory",
+		Label: "Tour required for new people",
+		Help:  "Whether new people must take the welcome tour before they can skip it. They can still pause it.",
+		Type:  TypeBool, Default: false,
+		Category: "general", Subcategory: "Onboarding", Scopes: []Scope{ScopeGlobal}, Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "onboarding.support_url",
+		Label: "Firm support",
+		Help:  "Where the help panel sends people for the firm's own support, such as the service desk portal. Empty hides the link.",
+		Type:  TypeString, Default: "", Pattern: `^(https://[^\s/?#]+(/[^\s]*)?)?$`,
+		Category: "general", Subcategory: "Onboarding", Scopes: []Scope{ScopeGlobal}, Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "onboarding.help_links",
+		Label: "Extra help links",
+		Help:  "More links the help panel shows, such as the firm's data handling policy, each with its label.",
+		Type:  TypeList, Elem: TypeObject, Default: []map[string]any{},
+		Item: &Definition{Key: "link", Label: "Link", Type: TypeObject, Fields: []Definition{
+			{Key: "label", Label: "Label", Type: TypeString, Pattern: `^.{1,60}$`},
+			{Key: "url", Label: "Address", Type: TypeString, Pattern: `^https://[^\s/?#]+(/[^\s]*)?$`},
+		}},
+		Merge:    MergeRules, // entries stand alone; global only, so nothing merges
+		Category: "general", Subcategory: "Onboarding", Scopes: []Scope{ScopeGlobal}, Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
 		Key:   "learning.practice_template",
 		Label: "Practice igloo template",
 		Help:  "The template practice igloos are made from, by template ID. Keep it small: practice igloos are for tutorials.",

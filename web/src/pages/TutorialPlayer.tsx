@@ -259,9 +259,14 @@ function Practice({ tutorial }: { tutorial: string }) {
 function Body({ text }: { text: string }) {
   return (
     <p className="tutorial__body">
-      {inline(text).map((p, i) => (p.strong ? <strong key={i}>{p.text}</strong> : p.code ? <code key={i}>{p.text}</code> : <span key={i}>{p.text}</span>))}
+      <InlineText text={text} />
     </p>
   )
+}
+
+/** Text with the **bold** and `code` of tutorials and release notes, never as HTML. */
+export function InlineText({ text }: { text: string }) {
+  return inline(text).map((p, i) => (p.strong ? <strong key={i}>{p.text}</strong> : p.code ? <code key={i}>{p.text}</code> : <span key={i}>{p.text}</span>))
 }
 
 /** Offers the way back when the step's element is on another page. */

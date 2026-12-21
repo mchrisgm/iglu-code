@@ -11,6 +11,71 @@ sets the value only when nothing is stored yet; after that the stored value wins
 
 ## General
 
+### `onboarding.welcome_message`
+
+Welcome message. What new people read first on the welcome screen, up to 1,000 characters. Plain text; a blank line starts a new paragraph. Empty shows Iglu's own welcome.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Onboarding |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `onboarding.tour_mandatory`
+
+Tour required for new people. Whether new people must take the welcome tour before they can skip it. They can still pause it.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Onboarding |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `onboarding.support_url`
+
+Firm support. Where the help panel sends people for the firm's own support, such as the service desk portal. Empty hides the link.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Onboarding |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `onboarding.help_links`
+
+Extra help links. More links the help panel shows, such as the firm's data handling policy, each with its label.
+
+| | |
+|---|---|
+| Type | list of object: label (string); url (string) |
+| Default | `[]` |
+| Subcategory | Onboarding |
+| Scopes | global |
+| Policy merge | rules |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `learning.practice_template`
 
 Practice igloo template. The template practice igloos are made from, by template ID. Keep it small: practice igloos are for tutorials.

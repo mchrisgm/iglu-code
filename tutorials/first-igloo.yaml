@@ -10,7 +10,7 @@ requires: "igloos.max_igloos > 0"
 steps:
   - title: Open the New igloo dialog
     body: "Click **New igloo**. This is where every workspace starts."
-    target: new-igloo-button
+    target: new-igloo
     where: the New igloo button, top right
     route: /
     complete_when: { event: dialog.opened, dialog: new-igloo }

@@ -1,0 +1,103 @@
+import type { Page } from '@playwright/test'
+import { expect, overflow, scan, settled, signInAs, test } from './helpers'
+
+test.use({ onboarding: true })
+
+// Each project is its own newcomer, so the two never share a welcome.
+const newcomer: Record<string, string> = { desktop: 'Harry Hill', 'phone-360': 'Lucy Lopez' }
+const shoot = async (page: Page, name: string, project: string, fullPage = true) => {
+  if (process.env.IGLU_SCREENSHOTS === '1') await page.screenshot({ path: `../docs/screenshots/${name}-${project}.png`, fullPage })
+}
+const checked = async (page: Page) => {
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+}
+
+test('a newcomer is welcomed, finds help and gets started', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  await signInAs(page, 'Microsoft', newcomer[project])
+  await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
+  // A rerun against the same database starts from a fresh welcome.
+  await page.evaluate(() =>
+    fetch('/api/me/onboarding', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ welcome: 'pending', checklist_dismissed: false }) }),
+  )
+  await page.reload()
+
+  const welcome = page.getByRole('dialog', { name: 'Welcome to Iglu' })
+  await expect(welcome).toBeVisible()
+  await checked(page)
+  await shoot(page, 'welcome', project, false)
+  await welcome.getByRole('button', { name: 'Skip for now' }).click()
+  await expect(welcome).toBeHidden()
+
+  // The checklist stays on the Dashboard until done or hidden.
+  const checklist = page.locator('[data-tour="getting-started"]')
+  await expect(checklist.getByRole('heading', { name: 'Getting started' })).toBeVisible()
+  await expect(checklist.getByText(/^0 of \d done$/)).toBeVisible()
+  await expect(checklist.getByText('Create your first igloo')).toBeVisible()
+  await checked(page)
+  await shoot(page, 'getting-started', project)
+
+  // Help opens at this page's section, from the ? button or the ? key, and brings the welcome back.
+  const help = page.getByRole('dialog', { name: 'Help' })
+  await page.keyboard.press('?')
+  await expect(help).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(help).toBeHidden()
+  await page.getByRole('button', { name: 'Help' }).click()
+  await expect(help.getByRole('heading', { name: /Your dashboard/ })).toBeVisible()
+  await expect(help.getByText('This page')).toBeVisible()
+  await help.getByText('Keyboard shortcuts').click()
+  await checked(page)
+  await shoot(page, 'help-panel', project, false)
+  await help.getByRole('button', { name: 'Show the welcome again' }).click()
+  await expect(help).toBeHidden()
+  await expect(welcome).toBeVisible()
+  await welcome.getByRole('button', { name: 'Take the tour' }).click()
+  await expect(page.getByRole('complementary', { name: 'Tutorial' }).getByRole('heading', { name: 'Your dashboard' })).toBeVisible()
+
+  // Taken once, the welcome does not come back on its own.
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
+  await expect(welcome).toBeHidden()
+  await checklist.getByRole('button', { name: 'Hide' }).click()
+  await expect(checklist).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible()
+  await expect(checklist).toHaveCount(0)
+})
+
+test('after an upgrade the Dashboard says what is new', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  // What an upgrade brings depends on the release; this shows a known one.
+  await page.route('**/api/me/onboarding', (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill({
+          json: {
+            welcome: 'done',
+            tour_mandatory: false,
+            checklist_dismissed: false,
+            steps: [
+              { id: 'create', done: true, done_at: '2026-12-21T09:00:00Z' },
+              { id: 'open', done: true, done_at: '2026-12-21T09:05:00Z' },
+              { id: 'finish', done: false },
+              { id: 'site', done: false },
+            ],
+            whats_new: [
+              { version: '0.2.0', id: 'learn', title: 'Learn Iglu with hands-on tutorials', body: 'Open **Learn** in the top bar for short tutorials.' },
+              { version: '0.2.0', id: 'hosting', title: 'Share what you build on the firm’s network', body: 'Host a dashboard from your igloo for exactly the people you pick.' },
+            ],
+          },
+        })
+      : route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: false, steps: [], whats_new: [] } }),
+  )
+  await signInAs(page, 'Microsoft', newcomer[project])
+  const news = page.locator('[data-tour="whats-new"]')
+  await expect(news.getByText('Learn Iglu with hands-on tutorials')).toBeVisible()
+  await expect(page.locator('[data-tour="getting-started"]').getByText('2 of 4 done')).toBeVisible()
+  await checked(page)
+  await shoot(page, 'whats-new', project)
+  await news.getByRole('button', { name: 'Got it' }).click()
+  await expect(news).toHaveCount(0)
+})

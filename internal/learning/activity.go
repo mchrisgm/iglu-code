@@ -33,7 +33,7 @@ var activityEvents = map[string][]string{
 	"data_request.decide":    {"access_request.decided"},
 	"download.requested":     {"download.requested"},
 	"download.decided":       {"download.decided"},
-	"site.name_reserve":      {"site.named"},
+	"site.create":            {"site.named"}, // naming a site is making one (§24.4)
 	"data.attach":            {"data_source.attached"},
 	"access_review.decide":   {"review.decided"},
 	"change_request.approve": {"change.decided"},

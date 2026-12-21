@@ -1854,6 +1854,75 @@ func (e NotificationSeverity) Valid() bool {
 	}
 }
 
+// Defines values for OnboardingWelcome.
+const (
+	OnboardingWelcomeDone    OnboardingWelcome = "done"
+	OnboardingWelcomePending OnboardingWelcome = "pending"
+	OnboardingWelcomeSkipped OnboardingWelcome = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the OnboardingWelcome enum.
+func (e OnboardingWelcome) Valid() bool {
+	switch e {
+	case OnboardingWelcomeDone:
+		return true
+	case OnboardingWelcomePending:
+		return true
+	case OnboardingWelcomeSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OnboardingStepId.
+const (
+	OnboardingStepIdCreate OnboardingStepId = "create"
+	OnboardingStepIdData   OnboardingStepId = "data"
+	OnboardingStepIdFinish OnboardingStepId = "finish"
+	OnboardingStepIdOpen   OnboardingStepId = "open"
+	OnboardingStepIdSite   OnboardingStepId = "site"
+)
+
+// Valid indicates whether the value is a known member of the OnboardingStepId enum.
+func (e OnboardingStepId) Valid() bool {
+	switch e {
+	case OnboardingStepIdCreate:
+		return true
+	case OnboardingStepIdData:
+		return true
+	case OnboardingStepIdFinish:
+		return true
+	case OnboardingStepIdOpen:
+		return true
+	case OnboardingStepIdSite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OnboardingUpdateWelcome.
+const (
+	OnboardingUpdateWelcomeDone    OnboardingUpdateWelcome = "done"
+	OnboardingUpdateWelcomePending OnboardingUpdateWelcome = "pending"
+	OnboardingUpdateWelcomeSkipped OnboardingUpdateWelcome = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the OnboardingUpdateWelcome enum.
+func (e OnboardingUpdateWelcome) Valid() bool {
+	switch e {
+	case OnboardingUpdateWelcomeDone:
+		return true
+	case OnboardingUpdateWelcomePending:
+		return true
+	case OnboardingUpdateWelcomeSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PackageEcosystem.
 const (
 	Apt     PackageEcosystem = "apt"
@@ -5760,6 +5829,28 @@ type HeldWay struct {
 	Scope AssignmentScope `json:"scope"`
 }
 
+// Help defines model for Help.
+type Help struct {
+	HelpLinks []struct {
+		Label string `json:"label"`
+		Url   string `json:"url"`
+	} `json:"help_links"`
+
+	// Section The id of the section about the requested route.
+	Section    *string       `json:"section,omitempty"`
+	Sections   []HelpSection `json:"sections"`
+	SupportUrl *string       `json:"support_url,omitempty"`
+}
+
+// HelpSection defines model for HelpSection.
+type HelpSection struct {
+	// Body Markdown: paragraphs, `- ` lists, **bold** and `code`. Shown as
+	// text, never as HTML.
+	Body  string `json:"body"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+}
+
 // HostingLimits defines model for HostingLimits.
 type HostingLimits struct {
 	// Audience same_group, groups or any_user.
@@ -6571,6 +6662,51 @@ type ObjectVersion struct {
 	Version int `json:"version"`
 }
 
+// Onboarding defines model for Onboarding.
+type Onboarding struct {
+	ChecklistDismissed bool `json:"checklist_dismissed"`
+
+	// Steps The getting-started checklist in order, for this person.
+	Steps []OnboardingStep `json:"steps"`
+
+	// TourMandatory The welcome cannot be skipped (`onboarding.tour_mandatory`).
+	TourMandatory bool `json:"tour_mandatory"`
+
+	// Welcome Whether the person has been through the welcome flow.
+	Welcome OnboardingWelcome `json:"welcome"`
+
+	// WelcomeMessage The organisation's welcome message, plain text.
+	WelcomeMessage *string `json:"welcome_message,omitempty"`
+
+	// WhatsNew Notes of releases newer than the person last saw, newest first.
+	WhatsNew []ReleaseNote `json:"whats_new"`
+}
+
+// OnboardingWelcome Whether the person has been through the welcome flow.
+type OnboardingWelcome string
+
+// OnboardingStep defines model for OnboardingStep.
+type OnboardingStep struct {
+	Done   bool             `json:"done"`
+	DoneAt *time.Time       `json:"done_at,omitempty"`
+	Id     OnboardingStepId `json:"id"`
+}
+
+// OnboardingStepId defines model for OnboardingStep.Id.
+type OnboardingStepId string
+
+// OnboardingUpdate defines model for OnboardingUpdate.
+type OnboardingUpdate struct {
+	ChecklistDismissed *bool `json:"checklist_dismissed,omitempty"`
+
+	// Welcome `pending` restarts the welcome from the help menu.
+	Welcome      *OnboardingUpdateWelcome `json:"welcome,omitempty"`
+	WhatsNewSeen *bool                    `json:"whats_new_seen,omitempty"`
+}
+
+// OnboardingUpdateWelcome `pending` restarts the welcome from the help menu.
+type OnboardingUpdateWelcome string
+
 // PackageEcosystem defines model for PackageEcosystem.
 type PackageEcosystem string
 
@@ -6956,6 +7092,15 @@ type RegistryTest struct {
 
 	// Url The address asked for.
 	Url string `json:"url"`
+}
+
+// ReleaseNote defines model for ReleaseNote.
+type ReleaseNote struct {
+	// Body Markdown (bold and code only).
+	Body    string `json:"body"`
+	Id      string `json:"id"`
+	Title   string `json:"title"`
+	Version string `json:"version"`
 }
 
 // Repo defines model for Repo.
@@ -9874,6 +10019,12 @@ type DecideDataAccessRequestJSONBody struct {
 	Note *string `json:"note,omitempty"`
 }
 
+// GetHelpParams defines parameters for GetHelp.
+type GetHelpParams struct {
+	// Route The page's path, such as `/igloos/9f3c…`.
+	Route *string `form:"route,omitempty" json:"route,omitempty"`
+}
+
 // CreateIglooParams defines parameters for CreateIgloo.
 type CreateIglooParams struct {
 	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
@@ -10541,6 +10692,9 @@ type PutMyDataCredentialJSONRequestBody = DataCredentialDraft
 
 // SaveIglooPresetJSONRequestBody defines body for SaveIglooPreset for application/json ContentType.
 type SaveIglooPresetJSONRequestBody = NewIglooPreset
+
+// SaveMyOnboardingJSONRequestBody defines body for SaveMyOnboarding for application/json ContentType.
+type SaveMyOnboardingJSONRequestBody = OnboardingUpdate
 
 // ActivateMyRoleJSONRequestBody defines body for ActivateMyRole for application/json ContentType.
 type ActivateMyRoleJSONRequestBody ActivateMyRoleJSONBody
@@ -11258,6 +11412,9 @@ type ServerInterface interface {
 	// ListFreezes Freezes in force or scheduled, for the banner every signed-in page shows.
 	// (GET /api/freezes)
 	ListFreezes(w http.ResponseWriter, r *http.Request)
+	// GetHelp The user guide, as the help panel shows it.
+	// (GET /api/help)
+	GetHelp(w http.ResponseWriter, r *http.Request, params GetHelpParams)
 	// ListIgloos List the signed-in person's igloos.
 	// (GET /api/igloos)
 	ListIgloos(w http.ResponseWriter, r *http.Request)
@@ -11456,6 +11613,12 @@ type ServerInterface interface {
 	// StartLink Start linking another provider's account to the signed-in person.
 	// (POST /api/me/link/{provider})
 	StartLink(w http.ResponseWriter, r *http.Request, provider Provider)
+	// GetMyOnboarding The signed-in person's first-run onboarding.
+	// (GET /api/me/onboarding)
+	GetMyOnboarding(w http.ResponseWriter, r *http.Request)
+	// SaveMyOnboarding Answer the welcome, dismiss the checklist or mark "What's new" seen.
+	// (PUT /api/me/onboarding)
+	SaveMyOnboarding(w http.ResponseWriter, r *http.Request)
 	// ListMyPermissions What the signed-in person may do in the admin area, and why.
 	// (GET /api/me/permissions)
 	ListMyPermissions(w http.ResponseWriter, r *http.Request)
@@ -19922,6 +20085,39 @@ func (siw *ServerInterfaceWrapper) ListFreezes(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// GetHelp operation middleware
+func (siw *ServerInterfaceWrapper) GetHelp(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetHelpParams
+
+	// ------------- Optional query parameter "route" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "route", r.URL.Query(), &params.Route, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "route"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "route", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHelp(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListIgloos operation middleware
 func (siw *ServerInterfaceWrapper) ListIgloos(w http.ResponseWriter, r *http.Request) {
 
@@ -21963,6 +22159,34 @@ func (siw *ServerInterfaceWrapper) StartLink(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyOnboarding operation middleware
+func (siw *ServerInterfaceWrapper) GetMyOnboarding(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyOnboarding(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveMyOnboarding operation middleware
+func (siw *ServerInterfaceWrapper) SaveMyOnboarding(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveMyOnboarding(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMyPermissions operation middleware
 func (siw *ServerInterfaceWrapper) ListMyPermissions(w http.ResponseWriter, r *http.Request) {
 
@@ -23201,6 +23425,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/tutorials/{id}", wrapper.GetTutorial)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/tutorials/{id}/progress", wrapper.SaveTutorialProgress)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/practice-igloo", wrapper.StartPracticeIgloo)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/onboarding", wrapper.GetMyOnboarding)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/me/onboarding", wrapper.SaveMyOnboarding)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/help", wrapper.GetHelp)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/capacity/estimate", wrapper.GetCapacityEstimate)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/choices", wrapper.GetIglooChoices)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/data", wrapper.ListIglooData)
@@ -41098,6 +41325,42 @@ func (response ListFreezes401JSONResponse) VisitListFreezesResponse(w http.Respo
 	return err
 }
 
+type GetHelpRequestObject struct {
+	Params GetHelpParams
+}
+
+type GetHelpResponseObject interface {
+	VisitGetHelpResponse(w http.ResponseWriter) error
+}
+
+type GetHelp200JSONResponse Help
+
+func (response GetHelp200JSONResponse) VisitGetHelpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHelp401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetHelp401JSONResponse) VisitGetHelpResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListIgloosRequestObject struct {
 }
 
@@ -45833,6 +46096,105 @@ func (response StartLink429JSONResponse) VisitStartLinkResponse(w http.ResponseW
 	return err
 }
 
+type GetMyOnboardingRequestObject struct {
+}
+
+type GetMyOnboardingResponseObject interface {
+	VisitGetMyOnboardingResponse(w http.ResponseWriter) error
+}
+
+type GetMyOnboarding200JSONResponse Onboarding
+
+func (response GetMyOnboarding200JSONResponse) VisitGetMyOnboardingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyOnboarding401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetMyOnboarding401JSONResponse) VisitGetMyOnboardingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveMyOnboardingRequestObject struct {
+	Body *SaveMyOnboardingJSONRequestBody
+}
+
+type SaveMyOnboardingResponseObject interface {
+	VisitSaveMyOnboardingResponse(w http.ResponseWriter) error
+}
+
+type SaveMyOnboarding200JSONResponse Onboarding
+
+func (response SaveMyOnboarding200JSONResponse) VisitSaveMyOnboardingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveMyOnboarding400JSONResponse struct{ ErrorJSONResponse }
+
+func (response SaveMyOnboarding400JSONResponse) VisitSaveMyOnboardingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveMyOnboarding401JSONResponse Error
+
+func (response SaveMyOnboarding401JSONResponse) VisitSaveMyOnboardingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveMyOnboarding409JSONResponse Error
+
+func (response SaveMyOnboarding409JSONResponse) VisitSaveMyOnboardingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMyPermissionsRequestObject struct {
 }
 
@@ -48779,6 +49141,9 @@ type StrictServerInterface interface {
 	// ListFreezes Freezes in force or scheduled, for the banner every signed-in page shows.
 	// (GET /api/freezes)
 	ListFreezes(ctx context.Context, request ListFreezesRequestObject) (ListFreezesResponseObject, error)
+	// GetHelp The user guide, as the help panel shows it.
+	// (GET /api/help)
+	GetHelp(ctx context.Context, request GetHelpRequestObject) (GetHelpResponseObject, error)
 	// ListIgloos List the signed-in person's igloos.
 	// (GET /api/igloos)
 	ListIgloos(ctx context.Context, request ListIgloosRequestObject) (ListIgloosResponseObject, error)
@@ -48977,6 +49342,12 @@ type StrictServerInterface interface {
 	// StartLink Start linking another provider's account to the signed-in person.
 	// (POST /api/me/link/{provider})
 	StartLink(ctx context.Context, request StartLinkRequestObject) (StartLinkResponseObject, error)
+	// GetMyOnboarding The signed-in person's first-run onboarding.
+	// (GET /api/me/onboarding)
+	GetMyOnboarding(ctx context.Context, request GetMyOnboardingRequestObject) (GetMyOnboardingResponseObject, error)
+	// SaveMyOnboarding Answer the welcome, dismiss the checklist or mark "What's new" seen.
+	// (PUT /api/me/onboarding)
+	SaveMyOnboarding(ctx context.Context, request SaveMyOnboardingRequestObject) (SaveMyOnboardingResponseObject, error)
 	// ListMyPermissions What the signed-in person may do in the admin area, and why.
 	// (GET /api/me/permissions)
 	ListMyPermissions(ctx context.Context, request ListMyPermissionsRequestObject) (ListMyPermissionsResponseObject, error)
@@ -55599,6 +55970,32 @@ func (sh *strictHandler) ListFreezes(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetHelp operation middleware
+func (sh *strictHandler) GetHelp(w http.ResponseWriter, r *http.Request, params GetHelpParams) {
+	var request GetHelpRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetHelp(ctx, request.(GetHelpRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHelp")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHelpResponseObject); ok {
+		if err := validResponse.VisitGetHelpResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListIgloos operation middleware
 func (sh *strictHandler) ListIgloos(w http.ResponseWriter, r *http.Request) {
 	var request ListIgloosRequestObject
@@ -57433,6 +57830,61 @@ func (sh *strictHandler) StartLink(w http.ResponseWriter, r *http.Request, provi
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StartLinkResponseObject); ok {
 		if err := validResponse.VisitStartLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMyOnboarding operation middleware
+func (sh *strictHandler) GetMyOnboarding(w http.ResponseWriter, r *http.Request) {
+	var request GetMyOnboardingRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMyOnboarding(ctx, request.(GetMyOnboardingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyOnboarding")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyOnboardingResponseObject); ok {
+		if err := validResponse.VisitGetMyOnboardingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SaveMyOnboarding operation middleware
+func (sh *strictHandler) SaveMyOnboarding(w http.ResponseWriter, r *http.Request) {
+	var request SaveMyOnboardingRequestObject
+
+	var body SaveMyOnboardingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SaveMyOnboarding(ctx, request.(SaveMyOnboardingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SaveMyOnboarding")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SaveMyOnboardingResponseObject); ok {
+		if err := validResponse.VisitSaveMyOnboardingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -674,6 +674,17 @@ type ObjectVersion struct {
 	AppliedAt       pgtype.Timestamptz
 }
 
+type OnboardingProgress struct {
+	UserID               pgtype.UUID
+	Welcome              string
+	WelcomeAt            pgtype.Timestamptz
+	Steps                []byte
+	ChecklistDismissedAt pgtype.Timestamptz
+	WhatsNewSeen         string
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+}
+
 type OpsFreeze struct {
 	ID        pgtype.UUID
 	Scope     string

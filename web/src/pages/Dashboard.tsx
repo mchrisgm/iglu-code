@@ -4,6 +4,7 @@ import { ApiError, deleteJSON, getJSON, postJSON, sendJSON, tagSource, type Me }
 import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { NewIgloo } from './NewIgloo'
+import { GettingStarted } from './Onboarding'
 import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
 import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, busy, hostDown, lifetimeText, moveName, policyText, practiceText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo } from './iglooView'
@@ -75,6 +76,7 @@ export function Dashboard() {
       <p className="visually-hidden" role="status">
         {said}
       </p>
+      <GettingStarted onNewIgloo={() => setMaking(true)} firstIgloo={igloos?.find((i) => !i.practice)?.id} />
       {!igloos ? (
         failed ? (
           <ErrorState title="Can’t load your igloos" onRetry={load}>

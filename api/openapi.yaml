@@ -633,6 +633,83 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/me/onboarding:
+    get:
+      operationId: getMyOnboarding
+      summary: The signed-in person's first-run onboarding.
+      description: |
+        The welcome flow's state with the organisation's message, the
+        getting-started checklist (spec §29.1) and the "What's new" notes of
+        releases newer than the last ones the person saw, filtered to what
+        they are entitled to. The first read makes the record, with "What's
+        new" already seen: a new person is not told what is new to others.
+        Checklist steps are ticked from the person's own successful actions
+        and stay ticked; the hosting and data steps appear only when the
+        person is entitled to them.
+      tags: [learning]
+      responses:
+        "200":
+          description: The person's onboarding.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Onboarding"
+        "401":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: saveMyOnboarding
+      summary: Answer the welcome, dismiss the checklist or mark "What's new" seen.
+      description: |
+        `welcome: skipped` is refused while `onboarding.tour_mandatory` is
+        on and the person has not finished the welcome. `whats_new_seen`
+        marks every current note seen.
+      tags: [learning]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OnboardingUpdate"
+      responses:
+        "200":
+          description: The onboarding as recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Onboarding"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/help:
+    get:
+      operationId: getHelp
+      summary: The user guide, as the help panel shows it.
+      description: |
+        Every section of the embedded `docs/user-guide.md`, with `section`
+        naming the one about
+        `route` when one does, plus the firm's support link and help links
+        (settings General → Onboarding). Any signed-in person may read it.
+      tags: [learning]
+      parameters:
+        - name: route
+          in: query
+          required: false
+          description: The page's path, such as `/igloos/9f3c…`.
+          schema:
+            type: string
+            maxLength: 500
+      responses:
+        "200":
+          description: The guide.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Help"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/capacity/estimate:
     get:
       operationId: getCapacityEstimate
@@ -11850,6 +11927,105 @@ components:
         started_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
         completed_at: {type: string, format: date-time}
+    Onboarding:
+      type: object
+      required: [welcome, tour_mandatory, steps, checklist_dismissed, whats_new]
+      properties:
+        welcome:
+          type: string
+          enum: [pending, done, skipped]
+          description: Whether the person has been through the welcome flow.
+        welcome_message:
+          type: string
+          description: The organisation's welcome message, plain text.
+        tour_mandatory:
+          type: boolean
+          description: The welcome cannot be skipped (`onboarding.tour_mandatory`).
+        steps:
+          type: array
+          description: The getting-started checklist in order, for this person.
+          items:
+            $ref: "#/components/schemas/OnboardingStep"
+        checklist_dismissed:
+          type: boolean
+        whats_new:
+          type: array
+          description: Notes of releases newer than the person last saw, newest first.
+          items:
+            $ref: "#/components/schemas/ReleaseNote"
+    OnboardingStep:
+      type: object
+      required: [id, done]
+      properties:
+        id:
+          type: string
+          enum: [create, open, finish, site, data]
+        done:
+          type: boolean
+        done_at:
+          type: string
+          format: date-time
+    ReleaseNote:
+      type: object
+      required: [version, id, title, body]
+      properties:
+        version:
+          type: string
+        id:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+          description: Markdown (bold and code only).
+    OnboardingUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        welcome:
+          type: string
+          enum: [done, skipped, pending]
+          description: "`pending` restarts the welcome from the help menu."
+        checklist_dismissed:
+          type: boolean
+        whats_new_seen:
+          type: boolean
+    Help:
+      type: object
+      required: [sections, help_links]
+      properties:
+        section:
+          type: string
+          description: The id of the section about the requested route.
+        sections:
+          type: array
+          items:
+            $ref: "#/components/schemas/HelpSection"
+        support_url:
+          type: string
+        help_links:
+          type: array
+          items:
+            type: object
+            required: [label, url]
+            properties:
+              label:
+                type: string
+              url:
+                type: string
+    HelpSection:
+      type: object
+      required: [id, title, body]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+          description: |
+            Markdown: paragraphs, `- ` lists, **bold** and `code`. Shown as
+            text, never as HTML.
     TutorialProgressUpdate:
       type: object
       required: [step]

@@ -1,0 +1,290 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
+import { getJSON, sendJSON } from '../api/client'
+import { Button, Card, Dialog, ErrorState, Icon, Skeleton, StatusBadge } from '../components'
+import { blocks, checklistShown, doneText, firstSection, paragraphs, stepText, stepTutorial, welcomeDue, type Help, type Onboarding } from './onboardingView'
+import { InlineText, useTutorialPlayer } from './TutorialPlayer'
+import { useLoad } from './useLoad'
+import './onboarding.css'
+
+const save = (body: { welcome?: 'done' | 'skipped' | 'pending'; checklist_dismissed?: boolean; whats_new_seen?: boolean }) =>
+  sendJSON<Onboarding>('PUT', '/api/me/onboarding', body)
+
+/**
+ * The welcome on first sign-in (spec §29.1): the organisation's message, then
+ * the five-step welcome tour. Skippable unless the organisation makes the tour
+ * mandatory; the help panel opens it again.
+ */
+export function Welcome({ again, onClosed }: { again: boolean; onClosed: () => void }) {
+  const [state, setState] = useState<Onboarding>()
+  const [failed, setFailed] = useState(false)
+  const { start } = useTutorialPlayer()
+  useEffect(() => {
+    getJSON<Onboarding>('/api/me/onboarding').then(setState, () => undefined) // no welcome beats an error on every page
+  }, [])
+  const open = !!state && (again || welcomeDue(state))
+  const mandatory = !!state && state.tour_mandatory && state.welcome !== 'done'
+
+  const answer = (welcome: 'done' | 'skipped') =>
+    save({ welcome }).then(
+      (got) => {
+        setState(got)
+        setFailed(false)
+        onClosed()
+        if (welcome === 'done') start('welcome', true)
+      },
+      () => setFailed(true),
+    )
+  // Skipping a welcome opened again from help changes nothing.
+  const skip = () => (state?.welcome === 'pending' ? answer('skipped') : onClosed())
+  const message = paragraphs(state?.welcome_message ?? '')
+
+  return (
+    <Dialog
+      open={open}
+      title="Welcome to Iglu"
+      closable={!mandatory}
+      onClose={() => !mandatory && skip()}
+      onCancel={(e) => mandatory && e.preventDefault()}
+      footer={
+        <>
+          {!mandatory && (
+            <Button onClick={skip} data-tour="welcome-skip">
+              Skip for now
+            </Button>
+          )}
+          <Button variant="primary" icon="play" onClick={() => answer('done')} data-tour="welcome-tour">
+            Take the tour
+          </Button>
+        </>
+      }
+    >
+      <div className="welcome" data-tour="welcome">
+        {message.length > 0 ? (
+          message.map((p, i) => <p key={i}>{p}</p>)
+        ) : (
+          <p>Iglu gives you your own workspaces, called igloos, with your tools, your repositories and the data you may use, all in your browser.</p>
+        )}
+        <p>A short tour shows you around in five steps: your dashboard, making an igloo, opening it, saving with Finish and asking for access.</p>
+        <p>{mandatory ? 'Your organisation asks everyone new to take it. You can pause it at any time.' : 'You can take it later from Help, the ? at the top.'}</p>
+        {failed && (
+          <p className="notice notice--error" role="alert">
+            Couldn’t save your answer. Check your connection and try again.
+          </p>
+        )}
+      </div>
+    </Dialog>
+  )
+}
+
+/**
+ * The getting-started checklist on the Dashboard (spec §29.1), until every
+ * step is done or the person hides it, with "What's new" after an upgrade.
+ */
+export function GettingStarted({ onNewIgloo, firstIgloo }: { onNewIgloo: () => void; firstIgloo?: string }) {
+  const [state, setState] = useState<Onboarding>()
+  const { start } = useTutorialPlayer()
+  useEffect(() => {
+    getJSON<Onboarding>('/api/me/onboarding').then(setState, () => undefined) // the Dashboard works without it
+  }, [])
+  if (!state) return null
+  const dismiss = (body: { checklist_dismissed?: boolean; whats_new_seen?: boolean }) => save(body).then(setState, () => undefined)
+
+  return (
+    <>
+      {state.whats_new.length > 0 && (
+        <Card
+          title="What’s new"
+          className="whats-new"
+          data-tour="whats-new"
+          aside={
+            <Button variant="ghost" onClick={() => dismiss({ whats_new_seen: true })} data-tour="whats-new-dismiss">
+              Got it
+            </Button>
+          }
+        >
+          <ul className="whats-new__list">
+            {state.whats_new.map((n) => (
+              <li key={n.id}>
+                <p className="whats-new__title">{n.title}</p>
+                <p className="whats-new__body">
+                  <InlineText text={n.body} />
+                </p>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {checklistShown(state) && (
+        <Card
+          title="Getting started"
+          className="checklist"
+          data-tour="getting-started"
+          aside={
+            <span className="checklist__aside">
+              <span className="rows__meta">{doneText(state)}</span>
+              <Button variant="ghost" onClick={() => dismiss({ checklist_dismissed: true })} data-tour="getting-started-dismiss">
+                Hide
+              </Button>
+            </span>
+          }
+        >
+          <ol className="checklist__steps">
+            {state.steps.map((s) => (
+              <li key={s.id} className={s.done ? 'checklist__step checklist__step--done' : 'checklist__step'} data-tour={`getting-started-${s.id}`}>
+                <span className="checklist__mark" aria-hidden="true">
+                  {s.done && <Icon name="check" />}
+                </span>
+                <span className="checklist__text">
+                  {stepText[s.id]}
+                  {s.done && <span className="visually-hidden"> (done)</span>}
+                </span>
+                {!s.done && (
+                  <span className="checklist__actions">
+                    {s.id === 'create' && (
+                      <Button onClick={onNewIgloo} data-tour="getting-started-new-igloo">
+                        New igloo
+                      </Button>
+                    )}
+                    {(s.id === 'site' || s.id === 'data') && firstIgloo && (
+                      <Link className="btn btn--secondary" to={s.id === 'site' ? `/igloos/${firstIgloo}?tab=hosting` : `/igloos/${firstIgloo}`}>
+                        Go to your igloo
+                      </Link>
+                    )}
+                    {stepTutorial[s.id] && (
+                      <Button variant="ghost" onClick={() => start(stepTutorial[s.id]!)}>
+                        Show me
+                      </Button>
+                    )}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ol>
+        </Card>
+      )}
+    </>
+  )
+}
+
+/**
+ * The ? in the top bar (spec §29.1): the user guide's section about this page,
+ * the other sections, the firm's support links and the welcome again.
+ */
+export function HelpButton({ pathname, onWelcome }: { pathname: string; onWelcome: () => void }) {
+  const [open, setOpen] = useState(false)
+  useEffect(() => {
+    // "?" opens help from anywhere but a field being typed in (the guide's keyboard shortcuts).
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !t.closest('input, textarea, select, [contenteditable="true"]')) setOpen(true)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [])
+  return (
+    <>
+      <Button variant="ghost" icon="help" className="topbar__button" aria-label="Help" onClick={() => setOpen(true)} data-tour="help-button" />
+      {open && <HelpPanel pathname={pathname} onClose={() => setOpen(false)} onWelcome={onWelcome} />}
+    </>
+  )
+}
+
+/** A guide section's markdown as paragraphs and lists of text. */
+function GuideText({ md }: { md: string }) {
+  return (
+    <div className="help__body">
+      {blocks(md).map((b, i) =>
+        b.list ? (
+          <ul key={i}>
+            {b.items.map((item, j) => (
+              <li key={j}>
+                <InlineText text={item} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p key={i}>
+            <InlineText text={b.items[0]} />
+          </p>
+        ),
+      )}
+    </div>
+  )
+}
+
+function HelpPanel({ pathname, onClose, onWelcome }: { pathname: string; onClose: () => void; onWelcome: () => void }) {
+  const help = useLoad(() => getJSON<Help>(`/api/help?route=${encodeURIComponent(pathname)}`))
+  const first = help.status === 'ready' ? firstSection(help.data) : undefined
+  return (
+    <Dialog open title="Help" size="large" onClose={onClose}>
+      <div className="help" data-tour="help-panel">
+        {help.status === 'error' ? (
+          <ErrorState title="Can’t load help" onRetry={help.retry}>
+            Check your connection and try again.
+          </ErrorState>
+        ) : help.status !== 'ready' ? (
+          <Skeleton label="Loading help" />
+        ) : (
+          <>
+            {first && (
+              <section aria-labelledby="help-first" data-tour="help-section">
+                <h3 id="help-first" className="help__heading">
+                  {first.title}
+                  {first.id === help.data.section && <StatusBadge tone="info">This page</StatusBadge>}
+                </h3>
+                <GuideText md={first.body} />
+              </section>
+            )}
+            <section aria-labelledby="help-more">
+              <h3 id="help-more">More help</h3>
+              {help.data.sections
+                .filter((s) => s !== first)
+                .map((s) => (
+                  <details key={s.id} className="help__topic" data-tour={`help-topic-${s.id}`}>
+                    <summary>{s.title}</summary>
+                    <GuideText md={s.body} />
+                  </details>
+                ))}
+            </section>
+            <section aria-labelledby="help-links" className="help__links">
+              <h3 id="help-links">Still stuck?</h3>
+              <ul>
+                <li>
+                  <Link to="/learn" onClick={onClose} data-tour="help-learn">
+                    Tutorials in Learn
+                  </Link>
+                </li>
+                {help.data.support_url && (
+                  <li>
+                    <a href={help.data.support_url} target="_blank" rel="noreferrer" data-tour="help-support">
+                      Firm support
+                    </a>
+                  </li>
+                )}
+                {help.data.help_links.map((l) => (
+                  <li key={l.url + l.label}>
+                    <a href={l.url} target="_blank" rel="noreferrer">
+                      {l.label}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+              <div>
+                <Button
+                  onClick={() => {
+                    onClose()
+                    onWelcome()
+                  }}
+                  data-tour="help-welcome"
+                >
+                  Show the welcome again
+                </Button>
+              </div>
+            </section>
+          </>
+        )}
+      </div>
+    </Dialog>
+  )
+}

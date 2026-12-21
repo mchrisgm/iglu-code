@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
+import { HelpButton, Welcome } from './Onboarding'
 import { TutorialProvider } from './TutorialPlayer'
 import { getJSON, post, type AdminWarning, type Me } from '../api/client'
 import { Button, ErrorState, Icon, Logo, Skeleton } from '../components'
@@ -21,6 +22,7 @@ export function Shell() {
   const { pathname } = useLocation()
   const me = useLoad(() => getJSON<Me>('/api/me'))
   const [signOutFailed, setSignOutFailed] = useState(false)
+  const [welcomeAgain, setWelcomeAgain] = useState(false)
   const signedOut = me.status === 'error' && me.error.status === 401
   useEffect(() => {
     if (signedOut) navigate('/sign-in', { replace: true })
@@ -79,6 +81,7 @@ export function Shell() {
               Learn
             </Link>
             <StatusDot status={status} />
+            <HelpButton pathname={pathname} onWelcome={() => setWelcomeAgain(true)} />
             <Bell pathname={pathname} />
             <Link to="/profile" className="topbar__person" data-tour="profile-link">
               {me.data.display_name}
@@ -133,6 +136,7 @@ export function Shell() {
         <>
           <TutorialProvider>
             <Outlet context={me.data} />
+            <Welcome again={welcomeAgain} onClosed={() => setWelcomeAgain(false)} />
           </TutorialProvider>
           <ChangeReasonPrompt emergencyAllowed={me.data.emergency_changes} />
         </>

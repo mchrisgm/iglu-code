@@ -1,0 +1,65 @@
+import type { components } from '../api/schema'
+
+export type Onboarding = components['schemas']['Onboarding']
+export type Help = components['schemas']['Help']
+type StepID = Onboarding['steps'][number]['id']
+
+/** What each getting-started step asks of the person (spec §29.1). */
+export const stepText: Record<StepID, string> = {
+  create: 'Create your first igloo',
+  open: 'Open it in your browser',
+  finish: 'Save your work with Finish',
+  site: 'Name a hosted site',
+  data: 'Attach a data source',
+}
+
+/** The tutorial that shows each step, where one does. */
+export const stepTutorial: Partial<Record<StepID, string>> = {
+  create: 'first-igloo',
+  open: 'open-apps',
+  finish: 'finish-and-resume',
+  site: 'host-web-app',
+}
+
+/** The checklist stays on the Dashboard until every step is done or it is dismissed. */
+export const checklistShown = (o: Onboarding) => !o.checklist_dismissed && o.steps.some((s) => !s.done)
+
+/** "2 of 5 done". */
+export const doneText = (o: Onboarding) => `${o.steps.filter((s) => s.done).length} of ${o.steps.length} done`
+
+/** The welcome opens on first sign-in until it is taken or skipped. */
+export const welcomeDue = (o: Onboarding) => o.welcome === 'pending'
+
+/** The organisation's welcome message as paragraphs: a blank line starts a new one. */
+export const paragraphs = (text: string) =>
+  text
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+
+/** The section to open first: the page's own, else the first. */
+export const firstSection = (h: Help) => h.sections.find((s) => s.id === h.section) ?? h.sections[0]
+
+/** A block of a help section: a paragraph or a list. */
+export type Block = { list: boolean; items: string[] }
+
+/**
+ * The markdown the user guide uses, as blocks to render as text: paragraphs
+ * and "- " lists whose items may wrap onto indented lines. Inline marks are
+ * left for InlineText, so nothing reaches the page as HTML.
+ */
+export function blocks(md: string): Block[] {
+  return md
+    .split(/\n\s*\n/)
+    .map((chunk) => chunk.split('\n').filter((l) => l.trim()))
+    .filter((lines) => lines.length > 0)
+    .map((lines) => {
+      if (!lines[0].startsWith('- ')) return { list: false, items: [lines.map((l) => l.trim()).join(' ')] }
+      const items: string[] = []
+      for (const l of lines) {
+        if (l.startsWith('- ')) items.push(l.slice(2).trim())
+        else items[items.length - 1] += ' ' + l.trim()
+      }
+      return { list: true, items }
+    })
+}
