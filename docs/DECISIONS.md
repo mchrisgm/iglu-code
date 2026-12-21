@@ -2471,7 +2471,8 @@ themselves, "including nested groups". It does not say what
   A failed write is logged with the event's action, target and actor, so it is
   never silent; a crash between the change and the event loses the event.
   shortcut, issue #113: move each event into its change's transaction.
-- **The actor** is the session's person: name, UPN (the Microsoft e-mail),
+- **The actor** is the session's person: name, UPN (the Microsoft e-mail; D-187 is
+  what keeps a GitHub sign-in from replacing it),
   provider, the roles they hold at that moment, IP and user agent. The session
   is named by `SessionRef`: the first 8 bytes in hex of the stored token hash,
   which tells sessions apart but cannot be turned back into the cookie or the
@@ -6325,7 +6326,8 @@ reporting and activity; 6j the admin pages.
   memory with the session's key and drops it once that session no longer
   exists or has expired (sign-out deletes the session row). Shortcut: one
   server's memory, so behind several replicas only the server that took it
-  can hand it to the broker.
+  can hand it to the broker. *Replaced by D-188: it is kept in an
+  unlogged table that every server reads.*
 - **6g1, deleting needs no visibility.** A person may delete their sign-in
   for a source they can no longer see, since access may have ended.
 - **6g1, merging accounts deletes the merged person's data sign-ins.** They
@@ -9146,6 +9148,7 @@ Checked against the REST references (stored copies of December 2026):
   kept: an SVG can carry script. `GET /api/tutorial-images/{id}` serves them
   to anyone signed in with that type, `nosniff`, a `default-src 'none';
   sandbox` policy and a long private cache (the name never changes).
+  *Amended by D-189: an upload is drawn again, and that is what is kept and named.*
 - **In a step:** `image` names the picture and `image_alt` says what it
   shows (required with an image, so the picture is never the only way to
   learn the step). Publishing refuses a step whose image was not uploaded.
@@ -9563,7 +9566,8 @@ real. D-180 to D-186 record what the fixes decided.
   barrier names. The column has no foreign key, since it also holds the old free text.
 - Not done: a credential already inside a running igloo lasts until it expires, though
   the route closes at the next reconcile; shared igloos are checked on the owner only
-  (#350).
+  (#350). *Amended by D-188: the cached credential is dropped at the next reconcile
+  that reaches the agent, and igloos are not shared yet.*
 
 ## D-184: Admission for restores and races, the team queue, and igloos in error that still run (§5.8, §12.9, §15.1, §15.2)
 
@@ -9632,3 +9636,111 @@ real. D-180 to D-186 record what the fixes decided.
 - Not done: the hash of sent data files is still per instance, so with several servers
   a file can be sent once more than needed; a slow language rollout can still delay one
   pass's firewall step, though it no longer skips it (#355).
+
+## D-187: Scoped roles on igloos and sites, the break-glass account, and whose name a person carries (§4, §4.1, §4.2, §13)
+
+- The admin guard resolves a site (`{site}` in the path) to its owner's part of the firm,
+  as it does a person and an igloo. The site handlers check no owner themselves, so this
+  is the only scope check they get. The live console's row actions (details, processes,
+  workspace logs, message the owner) take an igloo by `{id}` and check its owner in the
+  handler; the guard lets any holder with some reach through to that check, as it does
+  for the live stream.
+- Messaging an igloo's owner needs no fresh sign-in. D-312 said so; the guard asked for
+  one anyway.
+- The break-glass account cannot be suspended (409 `conflict`). Suspended, it took the
+  one-time password and then had no session, so the emergency way in was gone exactly
+  when the sign-in provider was down. `iglu-admin breakglass enable` reinstates an
+  account suspended before this, and now alerts the admins before it writes the audit
+  event, so a failed audit write cannot leave the account on with nobody told.
+- A person with a Microsoft account keeps its name and e-mail when they sign in with
+  GitHub. A GitHub profile is whatever the person types, and audit records and notices
+  name people by these two columns. Someone with GitHub alone is still named by GitHub,
+  and follows its changes (amends D-024).
+- Check access asks about the target's cost centre and groups, which is what the real
+  request is checked against. It used the cost centre alone, so it said Denied where a
+  role limited to a group allows the action.
+- Changing or revoking an invitation acts on the whole of it. A helper whose role covers
+  only some groups may do either only when the invitation holds no role and no group
+  outside theirs (403 otherwise). They can still see it.
+- Not done: the list of all sites still needs a role for the whole firm; the user list
+  still offers Suspend on the break-glass account and the invitations page still offers
+  Edit and Revoke to a scoped helper (each is refused with a sentence that says why);
+  whether an admin's site actions should respect information barriers was not checked
+  (#349).
+
+## D-188: Session-only data passwords, S3 roles, naming, and deleting a data source (§8.1 to §8.6, §10.1, §5.9)
+
+- **A data password kept for the session only lives in an unlogged Postgres table**
+  (`data_session_credentials`, migration `00065`), sealed like a stored one and tied to
+  the session row, so it goes at sign-out, revocation and the session sweep, and is not
+  issued once the session has expired. §8.2 says it stays "in memory"; §15.3 runs two or
+  more servers that are "stateless apart from Postgres". One server's memory met the
+  first and broke the second: another server answered `no_credential`, or kept issuing a
+  password the person had removed. A row in `data_credentials` would meet the second and
+  break the first, since it reaches the WAL archive, the base backups and the replicas.
+  An unlogged table is never written to the WAL, so it reaches none of them, and it is
+  emptied after a database crash or a failover, when people enter the password again.
+  A `pg_dump` does include it: pass `--no-unlogged-table-data`. Replaces D-170 6g1.
+- Read mode on an S3 source with a role sends STS a session policy: list the bucket,
+  read objects under the prefix. A session policy can only narrow a role, so read is
+  now enforced by Iglu whatever the role allows (§8.6). Listing is not held to the
+  prefix, because Test connection's `HEAD bucket` names none.
+- S3 sources are the internal, S3-compatible kind of §8.1 (MinIO, Ceph): the endpoint is
+  required and STS is asked at that endpoint. AWS itself, whose STS has an address of its
+  own, is not supported; the `sts.amazonaws.com` branches in `sts.go` cannot be reached.
+- The STS call uses the checked client of Test connection: it dials only addresses in
+  `DATA_ALLOWED_CIDRS`, checked on the address dialled, follows no redirect and does not
+  use `HTTPS_PROXY`.
+- Under a locked naming rule a sent name counts as generated when it is one of the next
+  99 names the rule would suggest. Before, the suggested next number was refused as an
+  edit, so a taken name was a dead end. A person can skip numbers this way; every name
+  still follows the rule.
+- Once the provider has been asked to make a repository, the writes that record it no
+  longer follow the request's cancellation, and the setup row is saved (team step
+  failed) before the team is added, so Retry has a row to read after a dropped request
+  or a crash. Not done: if the database write that links the repository fails, there is
+  no setup row, and the owner links the repository by hand.
+- A data source with an attachment, a live grant or a pending request cannot be deleted
+  (409 `in_use`): disable it. Not done: once nothing is live, deleting still takes the
+  old requests, grants, issue records and usage with it; the audit log keeps the trace.
+  Keeping them needs a source that can be retired without being deleted (#350).
+- A request goes through the rule that covers the asked mode and folders and then needs
+  the least approval, then allows the longest grant. It was tied to the widest rule.
+- `git archive` puts a `pax_global_header` entry first; the upload check and the agent
+  both skip it. Igloos need the new agent for a starter made that way.
+- A source that changes state in an igloo has its data files sent again, since the agent
+  drops a cached credential as it takes them. A source already in error was out of the
+  files, so barring it sent nothing and a credential cached meanwhile lasted up to eight
+  hours (amends D-183). What cannot be taken back: a value a process already copied, and
+  passwords that do not expire (Key Vault service passwords, personal passwords). Those
+  need rotating at the source.
+- `barriers.exempt` says in its description that it does not open data sources that
+  have a barrier side.
+- Igloos are not shared yet (`sharing.*` are policy fields only). When sharing is built
+  it must check the viewer's barrier side, not only the owner's.
+
+## D-189: Download approvers, tutorials that could not appear, long notices, and uploaded images (§16.2, §22, §29.3, §31)
+
+- A `group:<id>` approver means the group's members however they belong: added by hand,
+  or through a linked Entra group or GitHub team. Only hand-added members were asked.
+- A download request is refused at once (409 `no_approvers`) when the rules resolve to
+  fewer people than the approvals it needs. It used to wait 72 hours and expire.
+- A tutorial's `requires` must be a rule that can be true. Two built-in ones named an
+  enum field alone and were never offered; a test now holds every built-in tutorial to
+  that, and every action the activity map waits for to one the code writes. Not done:
+  a custom tutorial can still name an enum field alone (#352).
+- A notice's title is cut to 200 characters and its body to 2,000, with "…". A long
+  download reason broke the table's length check, so no approver was told.
+- **An uploaded tutorial image is drawn again and only that is kept** (§31; amends
+  D-264, which stored the bytes as sent). Iglu decodes it within 16 million pixels and
+  writes it out: a JPEG as a JPEG (quality 85), anything else as a PNG. Metadata and
+  bytes behind the image are gone. `golang.org/x/image` is added to read WebP, which the
+  standard library cannot; Go writes no WebP, so a WebP is kept as a PNG.
+  - A GIF is kept as its first frame. Go's decoder holds every frame of an animation in
+    memory before it knows how many there are, so a 2 MB file could ask for gigabytes.
+    D-264 took GIF although §31 names PNG, JPEG and WebP only; it stays accepted, still.
+  - A photo that relies on its metadata to stand upright shows as the camera held it.
+  - An image over 2 MB once drawn again is refused (422).
+  - An imported bundle's images are kept as carried. Steps name an image by the hash of
+    its bytes, and a bundle's images were drawn again where they were uploaded.
+
