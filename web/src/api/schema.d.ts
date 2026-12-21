@@ -8712,7 +8712,7 @@ export interface components {
              * @enum {string}
              */
             subject_type: "membership" | "external_member" | "override" | "grant" | "role_assignment" | "barrier_crossing" | "pending_member";
-            /** @description The group of a membership, the person of an override, or the grant, role assignment or wall crossing. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`. */
+            /** @description The group of a membership, the person of an override, or the grant, role assignment or wall crossing. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`; with no group, the item is the roles the invitation pre-assigns. */
             subject_id: string;
             /** @description For a wall crossing (spec §5.9), with whom and across which barrier. */
             crossing_detail?: string;

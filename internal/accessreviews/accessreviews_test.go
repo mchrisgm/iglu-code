@@ -368,6 +368,46 @@ func TestInvitedPeopleWhoNeverSignedInAreReviewed(t *testing.T) {
 	}
 }
 
+// Spec §4.2, §13.3: roles pre-assigned to someone who never signed in are
+// reviewed by admins, in a review over everything; removing takes them off
+// the invitation.
+func TestRolesOnInvitationsAreReviewed(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	olga := person(t, pool, "Olga")
+	invite := row(t, pool, `INSERT INTO pending_users (email_normalised) VALUES ('sam@firm.example') RETURNING id::text`)
+	role := row(t, pool, `INSERT INTO roles (name) VALUES ('Desk') RETURNING id::text`)
+	sqlDo(t, pool, `INSERT INTO pending_role_assignments (pending_user_id, role_id, scope_json) VALUES ($1, $2, '{"type":"global"}')`, invite, role)
+
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	c, err := s.Create(ctx, Draft{Name: "Everything", ReviewerRule: "managers", Cadence: "one_off",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 14), AutoAction: "keep"}, olga)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := s.Items(ctx, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sam := itemOf(items, "pending_member", "")
+	if sam.UserName != "sam@firm.example" || sam.ReviewerPool != PoolAdmins || sam.GroupID != "" {
+		t.Fatalf("items = %+v; want Sam's pre-assigned roles for the admins", items)
+	}
+	if _, err := s.Decide(ctx, sam.ID, Reviewer{UserID: olga, Pools: []string{PoolAdmins}}, Action{Decision: "remove", Reason: "Never joined"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM pending_role_assignments WHERE pending_user_id = $1`, invite); n != 0 {
+		t.Errorf("%d roles left on the invitation", n)
+	}
+	if n := count(t, pool, `SELECT version FROM pending_users WHERE id = $1`, invite); n != 2 {
+		t.Errorf("version %d: a stale edit could put the role back", n)
+	}
+}
+
 // A review that removes what nobody answers needs a week for people to
 // answer, or one person strips access at once without approval.
 func TestARemovingReviewGivesAWeekToAnswer(t *testing.T) {

@@ -97,7 +97,9 @@ Invited people show in their groups' member lists as **Not signed in yet**.
 An invitation nobody signs in to is flagged **Not signed in after 60 days**, and expires
 after `identity.pending_expiry_days` (90 by default) as `pending_user.expire`. Access
 reviews of a group list its open invitations as "Invited but never signed in": removing
-one takes that group off the invitation.
+one takes that group off the invitation. A review over everything
+also lists each open invitation that pre-assigns roles, for admins to decide; removing it
+takes the roles off the invitation.
 
 When an invitation's end date passes, its groups lapse with it. If nothing else gives
 the person access (no other group, linked group, role or temporary grant), Iglu

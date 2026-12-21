@@ -22,7 +22,7 @@ export function howWords(item: ReviewItem): string {
     case 'barrier_crossing':
       return `A wall crossing to work with ${item.crossing_detail ?? 'someone across a barrier'}`
     case 'pending_member':
-      return `Invited to ${item.group_name ?? 'a group'} but never signed in`
+      return item.group_id ? `Invited to ${item.group_name ?? 'a group'} but never signed in` : 'Invited with roles but never signed in'
   }
 }
 
@@ -78,7 +78,7 @@ export function filtered(items: ReviewItem[], f: Filter, now = Date.now()): Revi
 export function byGroup(items: ReviewItem[]): { key: string; title: string; items: ReviewItem[] }[] {
   const groups = new Map<string, { key: string; title: string; items: ReviewItem[] }>()
   for (const i of items) {
-    const inGroup = i.subject_type === 'membership' || i.subject_type === 'external_member' || i.subject_type === 'pending_member'
+    const inGroup = i.subject_type === 'membership' || i.subject_type === 'external_member' || (i.subject_type === 'pending_member' && !!i.group_id)
     const key = inGroup ? (i.group_id ?? '') : 'other'
     const title = inGroup ? (i.group_name ?? 'A group') : 'Other access'
     const g = groups.get(key) ?? { key, title, items: [] }

@@ -778,6 +778,24 @@ func (q *Queries) RemovePendingMembership(ctx context.Context, arg RemovePending
 	return result.RowsAffected(), nil
 }
 
+const removePendingRolesReviewed = `-- name: RemovePendingRolesReviewed :execrows
+WITH gone AS (
+    DELETE FROM pending_role_assignments r USING pending_users p
+    WHERE p.id = r.pending_user_id AND p.status = 'pending' AND r.pending_user_id = $1
+    RETURNING r.pending_user_id
+)
+UPDATE pending_users SET version = version + 1, updated_at = now() WHERE id IN (SELECT pending_user_id FROM gone)
+`
+
+// An access review took the pre-assigned roles off an open invitation.
+func (q *Queries) RemovePendingRolesReviewed(ctx context.Context, pendingUserID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, removePendingRolesReviewed, pendingUserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const revokePendingUser = `-- name: RevokePendingUser :one
 UPDATE pending_users SET status = 'revoked', version = version + 1, updated_at = now()
 WHERE id = $1 AND status = 'pending'

@@ -189,6 +189,15 @@ WITH gone AS (
 )
 UPDATE pending_users SET version = version + 1, updated_at = now() WHERE id IN (SELECT pending_user_id FROM gone);
 
+-- name: RemovePendingRolesReviewed :execrows
+-- An access review took the pre-assigned roles off an open invitation.
+WITH gone AS (
+    DELETE FROM pending_role_assignments r USING pending_users p
+    WHERE p.id = r.pending_user_id AND p.status = 'pending' AND r.pending_user_id = @pending_user_id
+    RETURNING r.pending_user_id
+)
+UPDATE pending_users SET version = version + 1, updated_at = now() WHERE id IN (SELECT pending_user_id FROM gone);
+
 -- name: GroupOnboardingOf :many
 -- The onboarding settings of these groups, by name (spec §4.2).
 SELECT id, name, coalesce(default_persona, '')::text AS default_persona, welcome_message, onboarding_tutorials, tour_mandatory

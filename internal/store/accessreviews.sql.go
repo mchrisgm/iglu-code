@@ -802,6 +802,34 @@ func (q *Queries) ReviewPendingMembers(ctx context.Context, groups []pgtype.UUID
 	return items, nil
 }
 
+const reviewPendingRoles = `-- name: ReviewPendingRoles :many
+SELECT p.id FROM pending_users p
+WHERE p.status = 'pending' AND EXISTS (SELECT 1 FROM pending_role_assignments r WHERE r.pending_user_id = p.id)
+ORDER BY p.email_normalised
+`
+
+// Open invitations that pre-assign roles (§4.2): a review over everything
+// lists each once, for the admins.
+func (q *Queries) ReviewPendingRoles(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, reviewPendingRoles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reviewRemovalsToApply = `-- name: ReviewRemovalsToApply :many
 SELECT id, campaign_id, subject_type, subject_id, group_id, user_id, reviewer_id, reviewer_pool, decision, reason, decided_by, decided_at, applied_at, apply_error FROM access_review_items WHERE campaign_id = $1 AND decision = 'remove' AND applied_at IS NULL ORDER BY id
 `

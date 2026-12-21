@@ -178,3 +178,11 @@ JOIN pending_users p ON p.id = m.pending_user_id
 JOIN groups g ON g.id = m.group_id
 WHERE p.status = 'pending' AND (sqlc.narg(groups)::uuid[] IS NULL OR m.group_id = ANY (sqlc.narg(groups)::uuid[]))
 ORDER BY g.name, p.email_normalised;
+
+-- name: ReviewPendingRoles :many
+-- Open invitations that pre-assign roles (§4.2): a review over everything
+-- lists each once, for the admins.
+SELECT p.id FROM pending_users p
+WHERE p.status = 'pending' AND EXISTS (SELECT 1 FROM pending_role_assignments r WHERE r.pending_user_id = p.id)
+ORDER BY p.email_normalised;
+

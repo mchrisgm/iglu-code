@@ -213,6 +213,15 @@ func build(ctx context.Context, q *store.Queries, c store.AccessReviewCampaign) 
 		// reviews read effective membership (issue #227).
 		b.add("role_assignment", a.ID.String(), group, user, "", PoolAdmins)
 	}
+	// Roles pre-assigned on invitations (spec §4.2): "<invitation>:" with no
+	// group, one item however many roles.
+	invitedRoles, err := q.ReviewPendingRoles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range invitedRoles {
+		b.add("pending_member", id.String()+":", pgtype.UUID{}, pgtype.UUID{}, "", PoolAdmins)
+	}
 	crossings, err := q.ReviewCrossings(ctx)
 	if err != nil {
 		return nil, err
@@ -298,7 +307,11 @@ func (s *Service) apply(ctx context.Context, item store.AccessReviewItem, fallba
 	case "pending_member":
 		pendingID, _, _ := strings.Cut(item.SubjectID, ":")
 		var n int64
-		n, err = q.RemovePendingMembership(ctx, store.RemovePendingMembershipParams{PendingUserID: uuidOf(pendingID), GroupID: item.GroupID})
+		if item.GroupID.Valid {
+			n, err = q.RemovePendingMembership(ctx, store.RemovePendingMembershipParams{PendingUserID: uuidOf(pendingID), GroupID: item.GroupID})
+		} else {
+			n, err = q.RemovePendingRolesReviewed(ctx, uuidOf(pendingID))
+		}
 		if err == nil && n == 0 {
 			err = errors.New("the invitation is no longer open: they signed in, or it was revoked or expired")
 		}
