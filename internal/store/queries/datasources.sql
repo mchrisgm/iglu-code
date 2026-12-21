@@ -183,3 +183,19 @@ FROM (
     FROM data_usage WHERE source_id = ANY(@source_ids::uuid[]) AND hour >= @since GROUP BY source_id, user_id
 ) x
 GROUP BY x.source_id, x.user_id;
+
+-- name: DataFlowReads :many
+-- The gateways' data counters as last read (spec §8.7).
+SELECT node, igloo_ip, target_ip, port, connections, bytes_up, bytes_down FROM data_flow_reads;
+
+-- name: DeleteDataFlowReads :exec
+-- Forgets what was read on these nodes, before AddDataFlowReads puts what
+-- they answer now. A node not read this pass keeps its counters, for when
+-- an igloo runs there again, until no igloo is left on it.
+DELETE FROM data_flow_reads WHERE node = ANY(@nodes::text[]) OR node NOT IN (SELECT i.node FROM igloos i);
+
+-- name: AddDataFlowReads :exec
+-- Keys are unique in one call.
+INSERT INTO data_flow_reads (node, igloo_ip, target_ip, port, connections, bytes_up, bytes_down)
+SELECT unnest(@nodes::text[]), unnest(@igloo_ips::inet[]), unnest(@target_ips::inet[]), unnest(@ports::int[]),
+       unnest(@connections::bigint[]), unnest(@bytes_up::bigint[]), unnest(@bytes_down::bigint[]);

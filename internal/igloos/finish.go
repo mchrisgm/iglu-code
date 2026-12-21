@@ -91,14 +91,14 @@ func (s *Service) Finish(ctx context.Context, id string, fin Finish, by audit.Ev
 			vmid := int(ig.Vmid.Int32)
 			if fin.Replace != "" && fin.Keep > 0 {
 				if err := s.task(ctx, func() (string, error) { return s.pve.DeleteSnapshot(ctx, ig.Node, vmid, fin.Replace) }); err != nil {
-					return fmt.Errorf("save point %s could not be replaced: %w", fin.Replace, err)
+					return intact("stopped", fmt.Errorf("save point %s could not be replaced: %w", fin.Replace, err))
 				}
 			}
 			if err := s.task(ctx, func() (string, error) { return s.pve.Snapshot(ctx, ig.Node, vmid, name, fin.Note) }); err != nil {
-				return fmt.Errorf("the save point was not taken: %w", err)
+				return intact("stopped", fmt.Errorf("the save point was not taken: %w", err))
 			}
 			if fin.Keep <= 0 {
-				return s.pruneAutosaves(ctx, ig)
+				return intact("stopped", s.pruneAutosaves(ctx, ig))
 			}
 			return nil
 		},

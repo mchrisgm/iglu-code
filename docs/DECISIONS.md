@@ -2731,7 +2731,7 @@ themselves, "including nested groups". It does not say what
   page (§15.3).
 - **Token privileges** (`scripts/create-pve-token.sh`, from each endpoint's permission
   check in the schema): VM.Allocate, VM.Clone, VM.Audit, VM.Config.CPU/Memory/Disk/
-  Network/Options, VM.PowerMgmt, VM.Snapshot, VM.Snapshot.Rollback,
+  Network/Options, VM.PowerMgmt, VM.Snapshot, VM.Snapshot.Rollback, VM.Backup (D-185),
   Datastore.AllocateSpace, Datastore.Audit, SDN.Use; granted on the pool, the storage and
   the bridge (`/sdn/zones/localnetwork/<bridge>`, the local-bridge path added with
   bridge permission checks in Proxmox VE 8) only, with `privsep 0`.
@@ -6287,10 +6287,12 @@ reporting and activity; 6j the admin pages.
   cluster IPSet (comment `iglu:data`, one plain address each) the addresses
   attached data reaches, and leaves other entries alone. After a pass in which
   an igloo failed or was autosaving it only adds, so a failure never cuts
-  another igloo off. The IPSet itself is still created by hand (D-162).
+  another igloo off (since D-186 only a failure before the igloo's addresses
+  are known counts). The IPSet itself is still created by hand (D-162).
 - **6f3, connection files.** The reconcile loop sends `POST /apply-data` the
   attached sources whenever that list changes (a hash kept in memory, so a
-  restarted server sends each igloo its files once more). The agent writes
+  restarted server sends each igloo its files once more; since D-186 also
+  after every change of the igloo's status). The agent writes
   each file whole and removes the ones nothing needs: `/etc/odbc.ini`,
   `pg_service.conf`, `tnsnames.ora`, the AWS config, `iglu-<slug>.cnf`,
   `~/.iglu/data/<slug>.json`, `/etc/profile.d/iglu-data.sh` and
@@ -6501,7 +6503,8 @@ reporting and activity; 6j the admin pages.
   with nft 1.0.9. iglu-hostd's `flow_counts` reads them as JSON, and the
   reconcile loop takes the growth since its last read and books it to the
   source the igloo's rule for that address belongs to. The first read after a
-  restart of Iglu only sets the starting point, so nothing is counted twice;
+  restart of Iglu only sets the starting point, so nothing is counted twice
+  (replaced by D-186: the last read is kept in the database);
   a counter lower than last time was forgotten and restarted, and counts in
   full.
 - **6i2, the proxy counts by host,** so a host two attached sources share on
@@ -7464,8 +7467,9 @@ Slice 9g.
 - **A site's limits are read, never stored.** Every check takes the narrower of the
   igloo's setting and the owner's entitlement now, so a policy change reaches every site at
   its next request without a migration. The site keeps the exposure its owner chose; the
-  API shows `effective_exposure` and the reason it is capped. `max_site_exposure` from data
-  access rules joins the cap when data sources attach to igloos (STATUS row 6).
+  API shows `effective_exposure` and the reason it is capped. `max_site_exposure` from the
+  rules of attached data sources caps it too, and a source is blocked while a site is
+  wider (D-181).
 - **Names.** 3–40 lowercase letters, digits and hyphens, unique among sites that have not
   ended (a partial unique index). One `site_names` table holds what blocks a name:
   admin reservations (for everyone or one group, `owner_group`), an old name redirecting
@@ -9439,7 +9443,8 @@ Checked against the REST references (stored copies of December 2026):
   viewer and listing a request to an approver barred since are still possible (#372).
 - A data source's "Barrier side" stays a label. The form and the guide said it blocked
   access; they now say it does not. Enforcing it needs a rule for which barrier side a
-  free-text label means, so it is an issue (#327), not a quick fix.
+  free-text label means, so it is an issue (#327), not a quick fix. (Enforced since
+  D-183.)
 - A limit in a data rule reaches restricted sources by class, type or tag. Only rules
   need a restricted source named by slug (§8.3); a ceiling that skipped them capped
   nothing.
@@ -9455,6 +9460,7 @@ Checked against the REST references (stored copies of December 2026):
 - An igloo's backups are the ones made after it was created. Proxmox keeps a deleted
   container's backups under its number and Iglu reuses numbers, so the number alone is
   not ownership. Matching by igloo id, and what Delete does with old backups, is #338.
+  (Delete removes them since D-185.)
 - A download opens its staged files before it spends the link. Staged files live on the
   instance that staged them, so several instances need the staging folder on shared
   storage; `docs/admin/downloads.md` says so.
@@ -9463,3 +9469,166 @@ Checked against the REST references (stored copies of December 2026):
 - Pages load when first opened (the first script went from 300 kB to 138 kB gzip). A
   page whose script is gone after an upgrade shows "This page didn't load" with Try
   again, which reloads, instead of a blank screen.
+
+## D-180: The agent and what dev can put in its own home (§31)
+
+Row 32 traced the audit's must-fix findings one by one (#327 to #348). All of them were
+real. D-180 to D-186 record what the fixes decided.
+
+- The agent runs as root and `dev` owns `/home/dev`, so every path under it is input. The
+  agent reaches the site folder, `~/work`, a clone target and a restore target through an
+  `os.Root` opened on the home, and opens a target before any slow step (git, a
+  download), so a folder swapped for a link later changes nothing.
+- An absolute link at the site folder or at `~/work` is refused even when it points back
+  into the home. A relative link inside the home still works. Telling the two apart by
+  where the link ends would need the path walked by hand, which is the thing `os.Root`
+  is there to avoid.
+- `os.Root` stops links but not named pipes. A file `dev` could have replaced is opened
+  without waiting and used only if it is a regular file. This covers the hook spool, the
+  files apply-config and apply-data write, the locked override files and the work
+  archive.
+- Locking tool overrides (`~/.pip` and the like) replaces a plain file or an outside link
+  that sits where a folder goes. An error on one entry is kept and the others are still
+  locked: one bad path must not switch the lock off for every tool.
+- The work archive leaves out a file that vanishes during the walk and carries on. A
+  folder swapped for a link that leads out ends the stream with an error, so a move
+  fails instead of copying root's files.
+- Not done: disk usage and version pins still read `~/work` by path as root. They leak
+  names, sizes and version-looking first lines only (#353).
+
+## D-181: Data rules cap sites, and a halt closes open sockets (§8.3, §15.2, §24.3)
+
+- `max_site_exposure` works both ways. A source cannot be attached or used while the
+  igloo has a live site wider than its rule allows, and a site is capped at what the
+  attached sources' rules allow. The site keeps the exposure its owner chose; the cap is
+  read at each request, and the API gives the reason in the spec's words ("Capped at
+  Iglu users because trades-prod is attached.").
+- The cap is the widest level at which some rule still lets the person use the source.
+  If no rule does right now (outside its hours), the narrowest cap among the person's
+  rules stands, so a site does not widen for the hours the source is closed.
+- Detaching a source lifts the cap, although its data may still be in the igloo or in a
+  published snapshot. Tracking where data went is outside what Iglu can see (#354).
+- Quarantine and a network cut close open workspace sockets within 30 seconds (the
+  workspace re-reads the igloo) and site sockets within a minute (the edge's tick), and
+  the edge serves no request to a cut igloo. Only these two states close sockets: an
+  autosave, a save point, a clone and patching hold a running igloo in another status for
+  a while, and dropping editors at each would be a regression. A stopped igloo ends its
+  own connections.
+- Not done: a long HTTP response already in flight is not cut, the SSH relay and
+  collaboration channels were not checked (#354), and flushing the node's connection
+  table on a cut is still the spec gap in #359.
+
+## D-182: Failed actions, stuck igloos and idle time (§12.1, §12.2, §12.5)
+
+- A failure that leaves the igloo as it was is not an error state. A failed save point,
+  autosave, save-point delete or language upgrade leaves the igloo `running` (or
+  `stopped`, when its container had already shut down cleanly), records `action.failed`
+  and tells the owner.
+- **Retry** on an igloo in `error` is Stop allowed from `error`, with no new endpoint. It
+  shuts down what still runs and ends in `stopped`, from where Start works. It is
+  refused for a quarantined igloo, and for one with no base save point: that one never
+  finished building and may have no firewall yet, so Delete is its only way out. The
+  spec's Retry of a failed build (§12.2) is still not built (#355).
+- Stuck igloos are failed by the reconcile pass, every minute, not only at startup. The
+  limit is the longest single step plus a minute: 21 minutes without progress (an action
+  may take 15, installing languages 20). Each build step, each cloned repository and
+  copy progress restart the timer. An enrolled igloo waiting for a worker is not stuck.
+- A failure is written on a context that outlives the work's own, so a deploy in the
+  middle of a build marks the igloo `error` at once instead of leaving it for recovery.
+- Idle time counts from `last_active_at` alone. A start sets it; coming back from
+  `saving` does not, or autosaves more frequent than the idle limit would keep an unused
+  igloo up for ever. There is no migration: at upgrade a running igloo nobody has used
+  since its last start may be stopped as idle on the first pass. CHANGELOG says so.
+- Editing a practice igloo is checked against the practice limits, as create and the
+  reconcile loop already were.
+
+## D-183: A data source's barrier side is enforced (§5.9)
+
+- `barrier_side` holds a group's id. The source is on that group's side of every enabled
+  barrier that has the group, or a group above it, on a side. A person on the other
+  side, or on both sides, is never entitled to the source: it is not listed, and a
+  request, a decision, a grant, an attachment and a credential are refused (`barred`).
+  A running igloo loses it at the next reconcile and a bound drive is closed.
+- Approved crossings and `barriers.exempt` do not lift this. A crossing lets two people
+  work together; it does not move data to the other side, and an exemption held by an
+  admin must not open every sided source to them.
+- Only the igloo owner's side is checked. The approver's side does not matter: approving
+  is not access.
+- Create and change refuse a side that is not an existing group's id. Older free-text
+  values count as no side, are shown as such in the form, and get no migration: nobody
+  can know which group a label meant. CHANGELOG tells admins to choose a group.
+- Bundles carry the side as a group slug, like the steward group. A side with no
+  matching group fails the import, because dropping it would open the source.
+- A group that is a source's side cannot be deleted (409 `is_side`), as for a group a
+  barrier names. The column has no foreign key, since it also holds the old free text.
+- Not done: a credential already inside a running igloo lasts until it expires, though
+  the route closes at the next reconcile; shared igloos are checked on the owner only
+  (#350).
+
+## D-184: Admission for restores and races, the team queue, and igloos in error that still run (§5.8, §12.9, §15.1, §15.2)
+
+- A restore in place and recovery from a backup end in a start, so they pass admission
+  like a start (amends D-245). When there is no room they are refused (`no_capacity`),
+  not queued: a queued restore would hold a half-replaced container. An igloo that was
+  running already counts and is not checked again.
+- Every action locks the igloo's row and re-reads its status before admission, so two
+  starts at once cannot both be admitted. The order is always row, then quota, the same
+  as the waiting room uses.
+- A new request waits while an earlier one of its team waits for a pool up its chain.
+  D-236 already said so; the team check now does what the cluster check did. A waiting
+  request too big to ever fit holds back the team's new starts until it times out (#356).
+- The emergency stop also stops the container of an igloo in `error` (amends D-325).
+  The igloo stays in `error` and gets no save point: its state is not known to be sound.
+- Quarantine asks Proxmox whether the container of an igloo in `error` runs, stops it,
+  and records secrets as cleared only when the agent said so (amends D-326).
+- A container whose node is offline reports no state and counts as not running. Iglu
+  cannot stop it anyway; recovery deals with the node.
+
+## D-185: An igloo's backups go with it (§15.3)
+
+- Delete removes every backup filed under the igloo's container id on `backup.storage`
+  before it deletes the container. Proxmox keeps them otherwise, Iglu gives the id to a
+  later igloo, and the API token may only touch a backup while its container exists in
+  the pool. If one cannot be removed (protected, storage down) the delete fails, the
+  container is kept and the igloo ends in `error`; deleting again finishes the job. The
+  id is free only when nothing is filed under it.
+- Checked against the Proxmox API schema and `PVE::Storage::check_volume_access`
+  (2026-12-21): `DELETE /nodes/{node}/storage/{storage}/content/{volume}` answers with a
+  task id or with nothing when it is done at once, and needs `Datastore.Allocate`, or
+  `Datastore.AllocateSpace` with `VM.Backup` on the owning guest. Seeing and restoring a
+  backup need that same pair, and the listing silently leaves out what the token may not
+  touch. The role had no `VM.Backup`, so on a real cluster Iglu saw no backups at all.
+  The role now holds it, and the script can be run again on an existing install.
+- The created-at filter stays as a second line of defence, for backups left from before
+  this change or on a storage that was the backup storage earlier.
+- Delete is refused (409 `in_use`) while a new igloo made with "Restore as new igloo" is
+  still waiting to be built from one of the backups. Someone at their limit will delete
+  the old igloo to make room, and the backup is all the new one has.
+- Admin Destroy, the deletion of long-suspended people's igloos and practice expiry use
+  the same path, so they remove backups too. Legal hold still blocks all of them.
+- Not done: an install that upgrades without running the script again lists no backups,
+  so its deletes leave them behind; a backup that finishes between the listing and the
+  container delete is left too. Both are hidden from a later igloo by the filter (#355).
+
+## D-186: Reconcile without the agent, data files after a reset, and traffic counted once (§8.6, §8.7, §12.5)
+
+- The agent runs in the igloo, where its owner can make it fail. A failed agent step
+  stops only the agent's own steps in the reconcile pass. The firewall, drive holds and
+  the clean-up of `iglu_services` still run, so taking data away works on an igloo whose
+  agent does not answer. Only a failure before an igloo's data addresses are known makes
+  the pass add-only (amends D-170 6f2). The agent's error is still logged.
+- Data files are sent again after every change of an igloo's status, because a reset or
+  a restore puts back a disk without them (amends D-170 6f3). An autosave sends them
+  once more too, which costs one call and changes nothing.
+- The gateway counters as last read live in `data_flow_reads`, by node, and are written
+  in the same transaction as the usage they lead to (replaces the in-memory read of
+  D-170 6i2). Every Iglu instance counts on from the same place, and a restart loses
+  nothing. A node not read in a pass (no igloo runs there) keeps its rows, since the
+  gateway keeps its counters for three hours: an igloo that stops and starts again is
+  not counted twice. Rows go when the node has no igloo left.
+- With nothing on record, a server's first read only sets where counting begins. The
+  counters may be older than Iglu's record of them (an upgrade). The cost: a first flow
+  that began while the server was down loses what it sent before that read.
+- Not done: the hash of sent data files is still per instance, so with several servers
+  a file can be sent once more than needed; a slow language rollout can still delay one
+  pass's firewall step, though it no longer skips it (#355).

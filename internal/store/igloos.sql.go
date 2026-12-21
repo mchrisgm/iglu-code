@@ -154,7 +154,7 @@ func (q *Queries) BeginIglooAction(ctx context.Context, arg BeginIglooActionPara
 }
 
 const claimEnrolledIgloo = `-- name: ClaimEnrolledIgloo :one
-UPDATE igloos SET status_detail = 'Checking the agent'
+UPDATE igloos SET status_detail = 'Checking the agent', status_at = now()
 WHERE id = (
     SELECT id FROM igloos
     WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
@@ -1231,6 +1231,19 @@ func (q *Queries) LockIglooForGit(ctx context.Context, iglooID pgtype.UUID) erro
 	return err
 }
 
+const lockIglooStatus = `-- name: LockIglooStatus :one
+SELECT status FROM igloos WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// An action holds the igloo's row from before admission, so two calls at once
+// cannot both act on the status they read (spec §12.9 "No races").
+func (q *Queries) LockIglooStatus(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, lockIglooStatus, id)
+	var status string
+	err := row.Scan(&status)
+	return status, err
+}
+
 const lockOwnerIgloos = `-- name: LockOwnerIgloos :exec
 SELECT pg_advisory_xact_lock(hashtextextended('igloos.create:' || $1::text, 0))
 `
@@ -1273,7 +1286,8 @@ func (q *Queries) MarkIglooError(ctx context.Context, arg MarkIglooErrorParams) 
 }
 
 const moveIglooStatus = `-- name: MoveIglooStatus :execrows
-UPDATE igloos SET status = $1, status_detail = $2, status_at = now()
+UPDATE igloos SET status = $1, status_detail = $2, status_at = now(),
+    last_active_at = CASE WHEN $1 = 'running' AND status <> 'saving' THEN greatest(last_active_at, now()) ELSE last_active_at END
 WHERE id = $3 AND status = $4
 `
 
@@ -1284,7 +1298,9 @@ type MoveIglooStatusParams struct {
 	ExpectedStatus string
 }
 
-// Moves an igloo on to its next status, unless something else moved it.
+// Moves an igloo on to its next status, unless something else moved it. An igloo
+// that starts running starts its idle time afresh; one coming back from a save
+// (an autosave, a save point) does not, or autosaves would keep it awake.
 func (q *Queries) MoveIglooStatus(ctx context.Context, arg MoveIglooStatusParams) (int64, error) {
 	result, err := q.db.Exec(ctx, moveIglooStatus,
 		arg.Status,
@@ -1858,7 +1874,7 @@ func (q *Queries) SetIglooApps(ctx context.Context, arg SetIglooAppsParams) erro
 }
 
 const setIglooDetail = `-- name: SetIglooDetail :exec
-UPDATE igloos SET status_detail = $1 WHERE id = $2 AND status = $3
+UPDATE igloos SET status_detail = $1, status_at = now() WHERE id = $2 AND status = $3
 `
 
 type SetIglooDetailParams struct {
@@ -1867,7 +1883,8 @@ type SetIglooDetailParams struct {
 	Status string
 }
 
-// Says which step an igloo is on, without restarting its stuck timer.
+// Says which step an igloo is on. Progress restarts its stuck timer, so a slow
+// build or copy is not judged stuck.
 func (q *Queries) SetIglooDetail(ctx context.Context, arg SetIglooDetailParams) error {
 	_, err := q.db.Exec(ctx, setIglooDetail, arg.Detail, arg.ID, arg.Status)
 	return err
@@ -2063,6 +2080,7 @@ const stuckIgloos = `-- name: StuckIgloos :many
 SELECT id, status, owner_id FROM igloos
 WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'stopping', 'saving', 'restoring', 'moving', 'deleting')
   AND status_at < $1
+  AND NOT (status = 'configuring' AND status_detail = 'Waiting for the agent')
 `
 
 type StuckIgloosRow struct {
@@ -2071,7 +2089,8 @@ type StuckIgloosRow struct {
 	OwnerID pgtype.UUID
 }
 
-// Igloos in a transitional state since before a time.
+// Igloos in a transitional state since before a time. An enrolled igloo waiting
+// for a free worker is not stuck, however long the queue.
 func (q *Queries) StuckIgloos(ctx context.Context, before pgtype.Timestamptz) ([]StuckIgloosRow, error) {
 	rows, err := q.db.Query(ctx, stuckIgloos, before)
 	if err != nil {

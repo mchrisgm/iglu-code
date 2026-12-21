@@ -109,7 +109,9 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 				status, reason = "error", DriveUnavailable
 			}
 		}
-		if status == "outside_hours" && IsDrive(src.Type) && drives != nil {
+		// A barrier closes a bound drive now, not at the next stop (§5.9).
+		shut := status == "outside_hours" || no != nil && no.Code == "barred"
+		if shut && IsDrive(src.Type) && drives != nil {
 			if st := drives[src.Slug]; st.Bound {
 				st.Suspend = true
 				drives[src.Slug] = st

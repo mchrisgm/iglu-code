@@ -1,12 +1,18 @@
 package hosting
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -196,5 +202,109 @@ func TestTheEdgeLetsInOnlyTheAudience(t *testing.T) {
 	}
 	if w := short("riskboard.apps.firm.internal"); w.Code != http.StatusNotFound {
 		t.Errorf("a full name on the short-name listener: %d", w.Code)
+	}
+}
+
+func TestHaltingAnIglooClosesItsSitesWebSockets(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET ip = '10.20.0.5'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myapp", Type: "live_port", Port: 8501}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO sessions (id_hash, user_id, auth_provider, user_agent, created_at, last_seen_at, expires_at)
+		VALUES ('alice-session', $1, 'microsoft', '', now(), now(), now() + interval '1 day')`, f.owner); err != nil {
+		t.Fatal(err)
+	}
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, brw, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			return
+		}
+		defer func() { _ = c.Close() }()
+		_, _ = brw.WriteString("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+		_ = brw.Flush()
+		_, _ = io.Copy(io.Discard, brw)
+	}))
+	defer backend.Close()
+	target, _ := url.Parse(backend.URL)
+	e := &Edge{Sites: f.svc, Sessions: keys{"alice-session": f.owner}, BaseURL: "https://iglu.firm.internal", Now: func() time.Time { return f.now },
+		Upstream: func(store.Site, store.Igloo) http.Handler { return httputil.NewSingleHostReverseProxy(target) }}
+	front := httptest.NewServer(e)
+	defer front.Close()
+
+	address, err := f.svc.Open(ctx, audit.Actor{UserID: f.owner}, []byte("alice-session"), browser, "myapp", "/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodGet, address, nil)
+	r.Header.Set("User-Agent", browser)
+	w := httptest.NewRecorder()
+	e.ServeHTTP(w, r)
+	cookies := w.Result().Cookies()
+	if len(cookies) != 1 {
+		t.Fatalf("handshake: %d", w.Code)
+	}
+
+	const host = "myapp.apps.firm.internal"
+	for _, halt := range []string{`UPDATE igloos SET status = 'quarantined'`, `UPDATE igloos SET network_cut_at = now()`,
+		`UPDATE sites SET state = 'paused'`, `UPDATE sites SET state = 'suspended'`} {
+		if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = 'running', network_cut_at = NULL`); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.pool.Exec(ctx, `UPDATE sites SET state = 'live'`); err != nil {
+			t.Fatal(err)
+		}
+		conn, err := net.Dial("tcp", strings.TrimPrefix(front.URL, "http://"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = conn.Close() }()
+		_, _ = fmt.Fprintf(conn, "GET /ws HTTP/1.1\r\nHost: %s\r\nOrigin: https://%s\r\nCookie: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n", host, host, cookies[0].String())
+		rd := bufio.NewReader(conn)
+		res, err := http.ReadResponse(rd, nil)
+		if err != nil || res.StatusCode != http.StatusSwitchingProtocols {
+			t.Fatalf("upgrade before %s: %v %v", halt, res, err)
+		}
+		_ = res.Body.Close()
+		// An autosave holds a running igloo in another status for a while:
+		// the socket stays.
+		if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = 'saving'`); err != nil {
+			t.Fatal(err)
+		}
+		e.recheckConns(ctx)
+		_ = conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+		if _, err := rd.ReadByte(); !errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Fatalf("before %s the connection ended: %v", halt, err)
+		}
+		if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = 'running'`); err != nil {
+			t.Fatal(err)
+		}
+
+		if _, err := f.pool.Exec(ctx, halt); err != nil {
+			t.Fatal(err)
+		}
+		e.recheckConns(ctx)
+		_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		if _, err := rd.ReadByte(); !errors.Is(err, io.EOF) {
+			t.Errorf("after %s: %v, want the connection closed", halt, err)
+		}
+	}
+
+	// A new request to a cut igloo's site does not reach it.
+	if _, err := f.pool.Exec(ctx, `UPDATE sites SET state = 'live'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET status = 'running', network_cut_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+	r = httptest.NewRequest(http.MethodGet, "https://"+host+"/", nil)
+	r.AddCookie(cookies[0])
+	w = httptest.NewRecorder()
+	e.ServeHTTP(w, r)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Errorf("a request after a network cut: %d", w.Code)
 	}
 }

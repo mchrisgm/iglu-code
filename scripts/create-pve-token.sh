@@ -11,7 +11,7 @@ STORAGE=${2:-local-zfs}
 BRIDGE=${3:-vmbr1}
 BACKUP=${4:-}
 ROLE=IgluProvisioner
-PRIVS="VM.Allocate VM.Clone VM.Audit VM.Config.CPU VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollback Datastore.AllocateSpace Datastore.Audit SDN.Use"
+PRIVS="VM.Allocate VM.Clone VM.Audit VM.Config.CPU VM.Config.Memory VM.Config.Disk VM.Config.Network VM.Config.Options VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollback VM.Backup Datastore.AllocateSpace Datastore.Audit SDN.Use"
 
 pveum pool add "$POOL" -comment "Iglu igloos" 2>/dev/null || true
 pveum role add "$ROLE" -privs "$PRIVS" 2>/dev/null || pveum role modify "$ROLE" -privs "$PRIVS"
@@ -42,5 +42,8 @@ if [ "${IGLU_HA:-}" = 1 ]; then
   pveum acl modify / -user iglu@pve -role IgluHA -propagate 0
 fi
 
-# privsep 0: the token has exactly the user's privileges above.
-pveum user token add iglu@pve iglu -privsep 0 -comment "Iglu server"
+# privsep 0: the token has exactly the user's privileges above. Run again (to
+# add a privilege a later release needs), the role and grants above are
+# updated and the token and its secret stay as they are.
+pveum user token add iglu@pve iglu -privsep 0 -comment "Iglu server" ||
+  echo "No new token was made; pveum's reason is above. If iglu@pve!iglu already exists, its secret is unchanged and the role and grants are up to date." >&2

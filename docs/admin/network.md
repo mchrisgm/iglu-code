@@ -73,7 +73,8 @@ each way and new connections between each igloo and each `iglu_services` address
 port. When the gateway is a Proxmox node with iglu-hostd, Iglu reads them every
 minute (`flow_counts`) and records each igloo's traffic per data source and hour
 (§8.7). A flow idle for three hours drops out of the sets and is counted again from
-zero. A router VM gateway is not read yet, so only proxied sources are counted there.
+zero. What was last read is kept in the database (`data_flow_reads`), so several Iglu
+servers count the same traffic once and a restart loses none. A router VM gateway is not read yet, so only proxied sources are counted there.
 
 On Proxmox, keep the same two sets as cluster IPSets in
 `/etc/pve/firewall/cluster.fw` (or **Datacenter → Firewall → IPSet**), where the

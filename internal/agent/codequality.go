@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
@@ -75,10 +76,11 @@ func (s *Server) hooksHash() string {
 // HookBlockDays of blocks, and a bound on a file the dev user can write.
 const hookBlocksTail = 64 << 10
 
-// spoolTail opens a spool file at most hookBlocksTail bytes from its end:
-// the dev user can write it, so its size is not trusted.
-func (s *Server) spoolTail(name string) (*os.File, error) {
-	f, err := os.Open(filepath.Join(s.HooksSpool, name)) //nolint:gosec // a fixed file in the spool
+// spoolTail reads at most hookBlocksTail bytes from the end of a spool file.
+// The dev user can replace it, so neither its kind nor its size is trusted:
+// opening a pipe must not wait, and a link is not followed.
+func (s *Server) spoolTail(name string) (io.ReadCloser, error) {
+	f, err := regular(os.OpenFile(filepath.Join(s.HooksSpool, name), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)) //nolint:gosec // a fixed file in the spool, checked
 	if err != nil {
 		return nil, err
 	}
@@ -88,7 +90,10 @@ func (s *Server) spoolTail(name string) (*os.File, error) {
 			return nil, err
 		}
 	}
-	return f, nil
+	return struct {
+		io.Reader
+		io.Closer
+	}{io.LimitReader(f, hookBlocksTail), f}, nil
 }
 
 // hookBlocks counts the blocked commits noted in the spool by UTC day, for

@@ -24,6 +24,13 @@ func (s *Service) broke(ctx context.Context, id pgtype.UUID, reason string) {
 	})
 }
 
+// unharmed tells the owner something failed without harming their igloo.
+func (s *Service) unharmed(ctx context.Context, id pgtype.UUID, status, reason string) {
+	s.tell(ctx, id, func(name string) notify.Notice {
+		return notify.Notice{Kind: notify.IglooError, Severity: "warning", Title: "Something did not work on " + name, Body: reason + ". The igloo is " + status + " and its files are untouched. You can try again."}
+	})
+}
+
 // tell sends a notice about an igloo to its owner. A notice that cannot be
 // sent is logged, never allowed to fail the igloo's own work.
 func (s *Service) tell(ctx context.Context, id pgtype.UUID, notice func(name string) notify.Notice) {

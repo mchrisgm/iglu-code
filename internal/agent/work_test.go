@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -45,6 +46,7 @@ func putFile(t *testing.T, path, body string, mode os.FileMode) {
 
 func TestWorkArchiveMovesTheFolderToAnotherIgloo(t *testing.T) {
 	src := t.TempDir()
+	putFile(t, filepath.Join(src, "repo", "caf\xe9"), "", 0o644) // not UTF-8
 	putFile(t, filepath.Join(src, "notes.md"), "hello", 0o644)
 	putFile(t, filepath.Join(src, "repo", "run.sh"), "#!/bin/sh\necho hi\n", 0o755)
 	if err := os.Symlink("repo/run.sh", filepath.Join(src, "run")); err != nil {
@@ -65,8 +67,8 @@ func TestWorkArchiveMovesTheFolderToAnotherIgloo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Files != 2 || got.Bytes != size {
-		t.Errorf("restored %+v, want 2 files of %d bytes", got, size)
+	if got.Files != 3 || got.Bytes != size {
+		t.Errorf("restored %+v, want 3 files of %d bytes", got, size)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dst, "notes.md")); string(b) != "hello" { //nolint:gosec // a test folder
 		t.Errorf("notes.md = %q", b)
@@ -87,6 +89,118 @@ func TestWorkArchiveOfNoFolderIsEmpty(t *testing.T) {
 	defer func() { _ = tarball.Close() }()
 	if _, err := tar.NewReader(tarball).Next(); size != 0 || err != io.EOF {
 		t.Errorf("size %d, first entry %v; want an empty archive", size, err)
+	}
+}
+
+// onWrite runs f once, when the archive's bytes first hold marker: the walk
+// has listed that entry's folder and not yet reached what comes after it.
+type onWrite struct {
+	*httptest.ResponseRecorder
+	marker string
+	f      func()
+}
+
+func (o *onWrite) Write(b []byte) (int, error) {
+	if o.f != nil && bytes.Contains(b, []byte(o.marker)) {
+		o.f()
+		o.f = nil
+	}
+	return o.ResponseRecorder.Write(b)
+}
+
+// archiveWhile archives work, running f when marker's header is written, and
+// returns the entries' names and whether the stream was cut.
+func archiveWhile(work, marker string, f func()) (names []string, raw []byte, cut bool) {
+	w := &onWrite{httptest.NewRecorder(), marker, f}
+	func() {
+		defer func() { cut = recover() != nil }()
+		(&Server{Work: Work{Dir: work}}).archive(w, httptest.NewRequest("GET", "/work", nil))
+	}()
+	raw = w.Body.Bytes()
+	for tr := tar.NewReader(bytes.NewReader(raw)); ; {
+		h, err := tr.Next()
+		if err != nil {
+			return names, raw, cut
+		}
+		names = append(names, h.Name)
+	}
+}
+
+// The old igloo keeps running during a move: a file or folder that goes away
+// mid-copy must not take everything after it along (#334).
+func TestWorkArchiveSkipsWhatVanishesAndKeepsTheRest(t *testing.T) {
+	work := t.TempDir()
+	for _, name := range []string{"api/a", "api/index.lock", "api/tmp/x", "web/index.html"} {
+		putFile(t, filepath.Join(work, name), "x", 0o644)
+	}
+	names, _, cut := archiveWhile(work, "api/a", func() {
+		if err := errors.Join(os.Remove(filepath.Join(work, "api", "index.lock")), os.RemoveAll(filepath.Join(work, "api", "tmp"))); err != nil {
+			t.Error(err)
+		}
+	})
+	if cut || strings.Join(names, " ") != "api/ api/a web/ web/index.html" {
+		t.Errorf("cut %v, archived %v", cut, names)
+	}
+}
+
+// dev can swap a folder the walk has listed for a link: the files then
+// opened under it must not be the link target's (#335).
+func TestWorkArchiveReadsNothingThroughASwappedFolder(t *testing.T) {
+	work, outside := filepath.Join(t.TempDir(), "work"), t.TempDir()
+	putFile(t, filepath.Join(work, "a", "0decoy"), "x", 0o644)
+	putFile(t, filepath.Join(work, "a", "agent.key"), "", 0o644)
+	putFile(t, filepath.Join(outside, "agent.key"), "root-only-secret", 0o600)
+	_, raw, cut := archiveWhile(work, "a/0decoy", func() {
+		if err := os.Rename(filepath.Join(work, "a"), filepath.Join(work, "b")); err != nil {
+			t.Error(err)
+		}
+		plant(t, outside, filepath.Join(work, "a"))
+	})
+	if bytes.Contains(raw, []byte("root-only-secret")) {
+		t.Error("a file outside the work folder was archived")
+	}
+	if !cut {
+		t.Error("the stream looks complete")
+	}
+}
+
+// A work folder that is itself a link out of the home is refused (#335).
+// dev can swap a file for a pipe between the walk seeing it and the copy
+// opening it: the archive must end with an error, not wait for a writer.
+func TestWorkArchiveDoesNotWaitOnAFileSwappedForAPipe(t *testing.T) {
+	work := t.TempDir()
+	putFile(t, filepath.Join(work, "seen"), "x", 0o644)
+	if err := syscall.Mkfifo(filepath.Join(work, "pipe"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.OpenRoot(work)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = root.Close() }()
+	seen, err := root.Lstat("seen")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- addToTar(tar.NewWriter(io.Discard), root, "pipe", seen) }()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("a pipe was archived as a file")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the archive waits on a pipe")
+	}
+}
+
+func TestWorkArchiveOfALinkedWorkFolderIsRefused(t *testing.T) {
+	work, outside := filepath.Join(t.TempDir(), "work"), t.TempDir()
+	putFile(t, filepath.Join(outside, "token"), "root's", 0o600)
+	plant(t, outside, work)
+	if tarball, _, err := serveWork(t, work).WorkArchive(t.Context()); err == nil {
+		_ = tarball.Close()
+		t.Error("a linked work folder passed for an empty one")
 	}
 }
 
@@ -152,6 +266,18 @@ func TestRestoreRefusesUnsafeArchives(t *testing.T) {
 				t.Error("a file was written outside the work folder")
 			}
 		})
+	}
+}
+
+// ownFolder checks ~/work before untar opens it: dev can swap it between (#332).
+func TestRestoreWritesNothingThroughAWorkFolderSwappedForALink(t *testing.T) {
+	outside, work := t.TempDir(), filepath.Join(t.TempDir(), "work")
+	plant(t, outside, work)
+	if _, err := untar(tarOf(t, file("escape", "x")), work, os.Getuid(), os.Getgid()); err == nil {
+		t.Error("untar opened a link out of the home")
+	}
+	if _, err := os.Lstat(filepath.Join(outside, "escape")); err == nil {
+		t.Error("a file was written outside the work folder")
 	}
 }
 

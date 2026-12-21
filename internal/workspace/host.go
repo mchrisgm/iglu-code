@@ -49,7 +49,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.page(w, http.StatusNotFound, notFound, nil)
 		return
 	}
-	if ig.Status != "running" || ig.Ip == nil {
+	if ig.Status != "running" || ig.Ip == nil || ig.NetworkCutAt.Valid {
 		s.page(w, http.StatusServiceUnavailable, notRunning, s.about(ig))
 		return
 	}
@@ -70,8 +70,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// A WebSocket counts once someone sends more than heartbeats on it.
 		ctx := context.WithoutCancel(r.Context())
 		w = hijackWatch{ResponseWriter: w, active: func() { s.touch(ctx, ig) }, still: func() bool {
-			_, err := s.check(ctx, key)
-			return err == nil
+			return s.stillOpen(ctx, key)
 		}, every: s.liveRecheck, open: func(c *watched) func() {
 			return s.opened(c, OpenSession{IglooID: ig.ID.String(), App: app, Since: s.Now()})
 		}}
@@ -215,6 +214,20 @@ func (s *Service) check(ctx context.Context, key []byte) (*visit, error) {
 		return nil, pgx.ErrNoRows
 	}
 	return &visit{userID: row.UserID, iglooID: row.IglooID, app: row.App, checked: s.Now()}, nil
+}
+
+// stillOpen says whether an open WebSocket may stay: its cookie still lets
+// the browser in, and its igloo is still its owner's and neither quarantined
+// nor cut off (spec §15.2). Not "running": an autosave, a clone or patching
+// holds a running igloo in another status, and a stopped one ends its own
+// connections.
+func (s *Service) stillOpen(ctx context.Context, key []byte) bool {
+	v, err := s.check(ctx, key)
+	if err != nil {
+		return false
+	}
+	ig, err := store.New(s.pool).IglooByID(ctx, v.iglooID)
+	return err == nil && ig.Status != "quarantined" && ig.OwnerID == v.userID && !ig.NetworkCutAt.Valid
 }
 
 func isUpgrade(r *http.Request) bool {

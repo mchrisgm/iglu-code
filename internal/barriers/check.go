@@ -35,18 +35,58 @@ func (s *Service) sidesOf(ctx context.Context, rows []store.EnabledBarrierSidesR
 	if err != nil {
 		return nil, fmt.Errorf("barriers: groups of %s: %w", user, err)
 	}
-	in := map[string]bool{}
-	for _, g := range held {
-		in[g.ID] = true
+	in := make([]string, len(held))
+	for i, g := range held {
+		in[i] = g.ID
 	}
+	return sidesIn(rows, in), nil
+}
+
+// sidesIn is the sides held through any of groups.
+func sidesIn(rows []store.EnabledBarrierSidesRow, groups []string) sides {
 	out := sides{}
 	for _, r := range rows {
-		if in[r.GroupID.String()] {
+		if slices.Contains(groups, r.GroupID.String()) {
 			b := r.BarrierID.String()
 			if out[b] == nil {
 				out[b] = map[string]bool{}
 			}
 			out[b][r.Side] = true
+		}
+	}
+	return out
+}
+
+// OtherSide returns those of groups, naming what carries a side such as a
+// data source, that an enabled barrier keeps user from (spec §5.9). A group
+// is on its own side and on those of the groups above it. Neither an
+// approved crossing nor barriers.exempt counts: the spec says never. A group
+// that does not exist is on no side.
+//
+// shortcut: every group is loaded once for each of groups; load them once
+// if many sources carry different sides.
+func (s *Service) OtherSide(ctx context.Context, user string, groups []string) (map[string]bool, error) {
+	if len(groups) == 0 {
+		return nil, nil
+	}
+	rows, err := store.New(s.pool).EnabledBarrierSides(ctx)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	mine, err := s.sidesOf(ctx, rows, user)
+	if err != nil || len(mine) == 0 {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, g := range groups {
+		above, err := s.groups.Above(ctx, g)
+		if err != nil {
+			return nil, err
+		}
+		for b, theirs := range sidesIn(rows, above) {
+			if across(mine[b], theirs) {
+				out[g] = true
+			}
 		}
 	}
 	return out, nil

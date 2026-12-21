@@ -12,8 +12,10 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -47,22 +49,25 @@ func DefaultWork() Work {
 // many bytes of file content follow, so Iglu can refuse a folder over its
 // cap before anything moves.
 func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
+	// dev owns ~/work and everything in it, so it is read through an os.Root
+	// opened on the home: a folder swapped for a link mid-walk cannot put a
+	// root-only file in the copy (#335).
+	root, err := openBelow(filepath.Dir(s.Work.Dir), s.Work.Dir)
+	if errors.Is(err, fs.ErrNotExist) { // no work folder: an empty archive
+		w.Header().Set("Content-Type", "application/x-tar")
+		w.Header().Set(agentapi.WorkBytesHeader, "0")
+		_ = tar.NewWriter(w).Close()
+		return
+	}
 	var total int64
-	err := filepath.WalkDir(s.Work.Dir, func(_ string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.Type().IsRegular() {
-			info, err := d.Info()
-			if err != nil {
-				return err
+	if err == nil {
+		defer func() { _ = root.Close() }()
+		err = walkRoot(root, ".", func(_ string, info fs.FileInfo) error {
+			if info.Mode().IsRegular() {
+				total += info.Size()
 			}
-			total += info.Size()
-		}
-		return nil
-	})
-	if errors.Is(err, fs.ErrNotExist) {
-		err = nil // no work folder: an empty archive
+			return nil
+		})
 	}
 	if err != nil {
 		http.Error(w, "the work folder cannot be read: "+err.Error(), http.StatusUnprocessableEntity)
@@ -71,16 +76,13 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/x-tar")
 	w.Header().Set(agentapi.WorkBytesHeader, strconv.FormatInt(total, 10))
 	tw := tar.NewWriter(w)
-	err = filepath.WalkDir(s.Work.Dir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || path == s.Work.Dir {
-			return err
-		}
+	err = walkRoot(root, ".", func(name string, info fs.FileInfo) error {
 		if err := r.Context().Err(); err != nil {
 			return err
 		}
-		return addToTar(tw, s.Work.Dir, path, d)
+		return addToTar(tw, root, name, info)
 	})
-	if err == nil || errors.Is(err, fs.ErrNotExist) {
+	if err == nil {
 		err = tw.Close()
 	}
 	if err != nil {
@@ -90,46 +92,85 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func addToTar(tw *tar.Writer, root, path string, d fs.DirEntry) error {
-	info, err := d.Info()
+// walkRoot calls fn for everything under dir in root, a folder before what
+// is in it, names in order, links not followed. Not fs.WalkDir over
+// root.FS(), which refuses names that are not UTF-8.
+func walkRoot(root *os.Root, dir string, fn func(name string, info fs.FileInfo) error) error {
+	f, err := root.Open(dir)
 	if err != nil {
-		return err
+		return vanished(err)
 	}
+	entries, err := f.ReadDir(-1)
+	_ = f.Close()
+	if err != nil {
+		return vanished(err)
+	}
+	slices.SortFunc(entries, func(a, b fs.DirEntry) int { return strings.Compare(a.Name(), b.Name()) })
+	for _, e := range entries {
+		name := filepath.Join(dir, e.Name())
+		info, err := root.Lstat(name) // not e.Info(), which goes by path
+		if err == nil {
+			err = fn(name, info)
+		}
+		if err != nil {
+			if err = vanished(err); err != nil {
+				return err
+			}
+			continue
+		}
+		if info.IsDir() {
+			if err := walkRoot(root, name, fn); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// vanished drops the error for a file or folder that went away during a
+// walk: the igloo keeps running, so only that entry is left out (#334).
+func vanished(err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// addToTar adds one entry. It opens a file before writing its header, so a
+// vanished one leaves nothing in the stream.
+func addToTar(tw *tar.Writer, root *os.Root, name string, info fs.FileInfo) error {
+	var f *os.File
+	var err error
 	link := ""
-	switch {
-	case d.Type()&fs.ModeSymlink != 0:
-		if link, err = os.Readlink(path); err != nil {
+	switch mode := info.Mode(); {
+	case mode&fs.ModeSymlink != 0:
+		if link, err = root.Readlink(name); err != nil {
 			return err
 		}
-	case d.IsDir(), d.Type().IsRegular():
-	default:
+	case mode.IsRegular():
+		// dev can swap it for a pipe after the walk saw a file: do not wait on one
+		if f, err = regular(root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)); err != nil {
+			return err
+		}
+		defer func() { _ = f.Close() }()
+	case !mode.IsDir():
 		return nil // sockets, pipes and devices stay behind
 	}
 	hdr, err := tar.FileInfoHeader(info, link)
 	if err != nil {
 		return err
 	}
-	rel, err := filepath.Rel(root, path)
-	if err != nil {
-		return err
-	}
-	hdr.Name = filepath.ToSlash(rel)
-	if d.IsDir() {
+	hdr.Name = filepath.ToSlash(name)
+	if info.IsDir() {
 		hdr.Name += "/"
 	}
 	hdr.Uid, hdr.Gid, hdr.Uname, hdr.Gname = 0, 0, "", ""
 	if err := tw.WriteHeader(hdr); err != nil {
 		return err
 	}
-	if !d.Type().IsRegular() {
-		return nil
+	if f != nil {
+		_, err = io.CopyN(tw, f, hdr.Size)
 	}
-	f, err := os.Open(path) //nolint:gosec // a path the walk found inside the work folder
-	if err != nil {
-		return err
-	}
-	defer func() { _ = f.Close() }()
-	_, err = io.CopyN(tw, f, hdr.Size)
 	return err
 }
 
@@ -158,8 +199,9 @@ func (s *Server) restore(w http.ResponseWriter, r *http.Request) {
 func untar(r io.Reader, dir string, uid, gid int) (agentapi.Restored, error) {
 	var got agentapi.Restored
 	// dev owns the work folder, so every step goes through an os.Root: a
-	// link swapped in mid-restore still cannot lead out of it (#320).
-	root, err := os.OpenRoot(dir)
+	// link swapped in mid-restore still cannot lead out of it (#320), and
+	// one swapped in for the folder itself is not followed out (#332).
+	root, err := openBelow(filepath.Dir(dir), dir)
 	if err != nil {
 		return got, err
 	}

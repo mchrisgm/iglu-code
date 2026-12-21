@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
 	"time"
 
@@ -99,4 +100,37 @@ not json
 	if !slices.Equal(got, want) {
 		t.Errorf("events = %+v", got)
 	}
+}
+
+// mustReturn fails the test, instead of blocking the run, when f does not return.
+func mustReturn(t *testing.T, f func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { defer close(done); f() }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("still blocked after 5 s")
+	}
+}
+
+// dev can replace the spool files (#328): status must not wait on a pipe or
+// read a device for ever.
+func TestAPipeOrLinkInTheSpoolDoesNotHangStatus(t *testing.T) {
+	spool := t.TempDir()
+	s := &Server{HooksSpool: spool, Now: time.Now}
+	if err := syscall.Mkfifo(filepath.Join(spool, "blocks"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/dev/urandom", filepath.Join(spool, "secrets")); err != nil {
+		t.Fatal(err)
+	}
+	mustReturn(t, func() {
+		if got := s.hookBlocks(); got != nil {
+			t.Errorf("blocks from a pipe: %v", got)
+		}
+		if got := s.secretEvents(); got != nil {
+			t.Errorf("findings from a device: %v", got)
+		}
+	})
 }

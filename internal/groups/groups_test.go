@@ -276,6 +276,18 @@ func TestAGroupIsChangedByVersionAndDeletedWhenNothingHangsBelow(t *testing.T) {
 	if _, err := pool.Exec(ctx, "DELETE FROM role_assignments WHERE principal_id = $1", tech.ID); err != nil {
 		t.Fatal(err)
 	}
+	// A group that is a data source's barrier side stays too: the source
+	// names it without a foreign key, and without it has no side (§5.9).
+	if _, err := pool.Exec(ctx, `INSERT INTO data_sources (slug, name, type, environment, classification, auth_modes_allowed, discoverable, barrier_side)
+		VALUES ('trades', 'Trades', 'postgres', 'uat', 'internal', '{service}', true, $1)`, tech.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Delete(ctx, tech.ID); code(err) != "is_side" {
+		t.Errorf("delete a group that is a data source's side = %v", err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE data_sources SET barrier_side = ''"); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.Delete(ctx, tech.ID); err != nil {
 		t.Fatalf("delete: %v", err)
 	}

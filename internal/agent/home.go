@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -31,11 +32,56 @@ func openHome(root string) (*os.Root, error) {
 	return os.OpenRoot(filepath.Join(root, devHome))
 }
 
+// regular passes on an opened file only if it is a regular file. Open with
+// O_NONBLOCK where dev can name the file, so a pipe there cannot block.
+func regular(f *os.File, err error) (*os.File, error) {
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = fmt.Errorf("%s is not a regular file", f.Name())
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// holds says whether rel inside r is a regular file with exactly data. It
+// does not wait on a pipe there: the caller's rename replaces that.
+func holds(r *os.Root, rel string, data []byte) bool {
+	f, err := regular(r.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0))
+	if err != nil {
+		return false
+	}
+	defer func() { _ = f.Close() }()
+	have, err := io.ReadAll(io.LimitReader(f, int64(len(data))+1))
+	return err == nil && bytes.Equal(have, data)
+}
+
+// openBelow opens dir, a folder at or under home, through an os.Root on
+// home: a link at dir or on the way to it that leads out of home is refused
+// (os.OpenRoot(dir) would follow it), and so is every absolute link.
+func openBelow(home, dir string) (*os.Root, error) {
+	rel, err := filepath.Rel(home, dir)
+	if err != nil {
+		return nil, err
+	}
+	r, err := os.OpenRoot(home)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = r.Close() }()
+	return r.OpenRoot(rel)
+}
+
 // replaceIn writes data to rel inside r unless it already holds exactly
 // that, through a new file with a random name renamed into place, and
 // reports whether it wrote. A link at rel is replaced, never followed.
 func replaceIn(r *os.Root, rel string, data []byte, mode os.FileMode) (bool, error) {
-	if have, err := r.ReadFile(rel); err == nil && bytes.Equal(have, data) {
+	if holds(r, rel, data) {
 		return false, nil
 	}
 	var b [8]byte

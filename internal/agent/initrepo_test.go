@@ -51,6 +51,9 @@ func starterTar(t *testing.T, entries ...tarEntry) []byte {
 	return buf.Bytes()
 }
 
+// swapStarter, when set, runs during the starter download.
+var swapStarter func()
+
 // serveInit runs an agent whose git is the real git, as the test's user,
 // with an empty clone of a local bare repository in work/app.
 func serveInit(t *testing.T, archive *[]byte) (*agentapi.Client, string, string) {
@@ -71,6 +74,7 @@ func serveInit(t *testing.T, archive *[]byte) (*agentapi.Client, string, string)
 	if err != nil {
 		t.Fatal(err)
 	}
+	swapStarter = nil
 	s := &Server{Iglu: mustLoopback(), ControlHash: agentapi.Hash(control), Now: time.Now,
 		Git: Git{WorkDir: work, Owner: func() (int, int, error) { return os.Getuid(), os.Getgid(), nil },
 			Run: func(ctx context.Context, argv, env []string) ([]byte, error) {
@@ -78,7 +82,12 @@ func serveInit(t *testing.T, archive *[]byte) (*agentapi.Client, string, string)
 				cmd.Env = append(env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
 				return cmd.CombinedOutput()
 			}},
-		Starter: func(context.Context) ([]byte, error) { return *archive, nil },
+		Starter: func(context.Context) ([]byte, error) {
+			if swapStarter != nil {
+				swapStarter()
+			}
+			return *archive, nil
+		},
 	}
 	ts := httptest.NewUnstartedServer(s.Handler())
 	ts.TLS = &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{cert}}
@@ -123,6 +132,23 @@ func TestInitRepoCommitsTheRenderedStarterAsThePersonAndPushes(t *testing.T) {
 	// A repository that already has commits is left alone.
 	if err := c.InitRepo(context.Background(), initReq()); err == nil || !strings.Contains(err.Error(), "already has commits") {
 		t.Errorf("a second init = %v", err)
+	}
+}
+
+// dev can swap the repository for a link while git and the download run (#332).
+func TestInitRepoWritesNothingThroughAFolderSwappedForALink(t *testing.T) {
+	archive := starterTar(t, tarEntry{name: "LICENSE", body: "x", kind: tar.TypeReg})
+	c, _, work := serveInit(t, &archive)
+	outside, app := t.TempDir(), filepath.Join(work, "app")
+	swapStarter = func() {
+		if err := os.Rename(app, app+"-moved"); err != nil {
+			t.Error(err)
+		}
+		plant(t, outside, app)
+	}
+	_ = c.InitRepo(context.Background(), initReq()) // the commit may fail: the folder moved
+	if _, err := os.Lstat(filepath.Join(outside, "LICENSE")); err == nil {
+		t.Error("the starter was written outside the repository")
 	}
 }
 

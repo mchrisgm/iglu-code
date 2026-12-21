@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -264,7 +265,13 @@ func TestAnIdleIglooIsWarnedThenSavedAndStopped(t *testing.T) {
 
 	// Just started after a long break: the idle time counts from the start.
 	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"igloos.idle_stop_minutes": 30}',
-		last_active_at = now() - interval '3 hours', status_at = now() - interval '5 minutes' WHERE id = $1`, id)
+		last_active_at = now() - interval '3 hours' WHERE id = $1`, id)
+	for _, do := range []func(context.Context, string, audit.Event) (Igloo, error){f.Stop, f.Start} {
+		if _, err := do(ctx, id.String(), audit.Event{}); err != nil {
+			t.Fatal(err)
+		}
+		f.actions.Wait()
+	}
 	pass()
 	if status, _ := f.statusOf(t, id); status != "running" || count(notify.IglooIdleSoon) != 0 {
 		t.Fatalf("a just-started igloo: %s, %d warnings", status, count(notify.IglooIdleSoon))
@@ -304,5 +311,31 @@ func TestAnIdleIglooIsWarnedThenSavedAndStopped(t *testing.T) {
 	// Idle is not a rule against starting it again.
 	if _, err := f.Start(ctx, id.String(), audit.Event{Actor: audit.Actor{UserID: f.owner}}); err != nil {
 		t.Errorf("starting it again: %v", err)
+	}
+}
+
+func TestAutosavesDoNotKeepAnIdleIglooRunning(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	e := ents{"saving.autosave_interval_hours": "1", "igloos.idle_stop_minutes": "120"}
+	for k, v := range generous {
+		if _, set := e[k]; !set {
+			e[k] = v
+		}
+	}
+	id, _, r := f.running(t, e)
+	f.exec(t, `UPDATE igloos SET settings_json = settings_json || '{"saving.autosave_interval_hours": 1, "igloos.idle_stop_minutes": 120}' WHERE id = $1`, id)
+
+	// An hour passes and the autosave runs; another hour and a bit, and it is idle.
+	for i := range 2 {
+		f.Now = func() time.Time { return time.Now().Add(time.Duration(i) * time.Second) } // two save point names
+		f.exec(t, `UPDATE igloos SET last_active_at = last_active_at - interval '61 minutes', status_at = status_at - interval '61 minutes' WHERE id = $1`, id)
+		if err := r.Pass(ctx); err != nil {
+			t.Fatal(err)
+		}
+		f.actions.Wait()
+	}
+	if status, reason := f.statusOf(t, id); status != "saved" {
+		t.Fatalf("idle for 122 of 120 minutes: %s (%s)", status, reason)
 	}
 }

@@ -33,7 +33,8 @@ read answers carry `people`, the names of the owners and steward by id.
 | `auth_modes` | How connections authenticate: `service`, `user_password`, `entra_token` or `anonymous`, as the type allows. |
 | `secrets` | With `service`: the Key Vault secret names for read and, optionally, read-write. Iglu never stores the credentials. |
 | `discoverable` | Whether everyone sees it listed. Defaults to no for restricted sources and yes for the rest. |
-| `barrier_side`, `tags`, `docs_url`, `review_due` | Barrier side is a label for people and reports; it does not block access yet (set information barriers under Admin, Barriers). Tags, documentation link and review date are for search, documentation and review reminders. |
+| `barrier_side` | Optionally, a group: the source is on that group's side of the [information barriers](barriers.md#data-sources), and people on the other side are never given access. |
+| `tags`, `docs_url`, `review_due` | For search, documentation and review reminders. |
 | `owner_can_grant` | Owners may grant access directly, without a policy change. |
 | `enabled` | Off stops new connections. |
 
@@ -211,7 +212,8 @@ a rule or condition gone, outside its hours, or the source disabled) the
 rule goes within a minute and the owner is told. Connections already open
 are ended through `iglu-hostd` on the igloo's node (see
 [iglu-hostd](iglu-hostd.md#connecting-iglu)); without it they last until they
-close.
+close. An igloo whose agent does not answer still loses the rule and its
+drives; only its connection files wait until the agent answers again.
 
 Sources reached over HTTPS (Snowflake, Databricks, Azure storage, HTTPS
 APIs) open no firewall rule: the igloo's egress proxy allows their hosts in
@@ -220,7 +222,8 @@ the data networks. Iglu also keeps its own entries of the cluster IPSet
 `iglu_services`, which the igloo gateway forwards to: create the IPSet once
 (see the network guide) and leave entries marked `iglu:data` to Iglu.
 
-Within a minute of an attach or detach the igloo's agent also rewrites its
+Within a minute of an attach or detach, and after a reset or restore puts an
+older disk back, the igloo's agent also rewrites its
 connection files, which never hold a password or token:
 
 | Type | In the igloo |

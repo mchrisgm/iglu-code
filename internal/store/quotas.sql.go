@@ -250,7 +250,7 @@ WITH RECURSIVE below (group_id, depth) AS (
     SELECT p.group_id, b.depth + 1 FROM below b JOIN group_parents p ON p.parent_group_id = b.group_id WHERE b.depth < 10
 )
 SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.settings_json,
-       greatest(i.last_active_at, i.status_at)::timestamptz AS active_at
+       i.last_active_at AS active_at
 FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.status = 'running' AND i.billing_group_id IN (SELECT group_id FROM below)
 ORDER BY active_at, i.id

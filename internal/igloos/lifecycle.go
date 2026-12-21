@@ -47,9 +47,9 @@ func (s *Service) parking(why string) *action {
 			if err := s.task(ctx, func() (string, error) {
 				return s.pve.Snapshot(ctx, ig.Node, int(ig.Vmid.Int32), name, "Saved by Iglu: "+why)
 			}); err != nil {
-				return fmt.Errorf("the autosave was not taken: %w", err)
+				return intact("stopped", fmt.Errorf("the autosave was not taken: %w", err))
 			}
-			return s.pruneAutosaves(ctx, ig)
+			return intact("stopped", s.pruneAutosaves(ctx, ig))
 		},
 	}
 }
@@ -68,9 +68,9 @@ func (s *Service) Autosave(ctx context.Context, id string) (Igloo, error) {
 			if err := s.task(ctx, func() (string, error) {
 				return s.pve.Snapshot(ctx, ig.Node, int(ig.Vmid.Int32), name, "Autosaved by Iglu")
 			}); err != nil {
-				return fmt.Errorf("the autosave was not taken: %w", err)
+				return intact("running", fmt.Errorf("the autosave was not taken: %w", err))
 			}
-			return s.pruneAutosaves(ctx, ig)
+			return intact("running", s.pruneAutosaves(ctx, ig))
 		},
 	})
 }
@@ -132,17 +132,14 @@ func lifetimeEnd(settings []byte, created time.Time) (time.Time, bool, error) {
 }
 
 // idleEnd is when a running igloo is stopped for being idle (spec §12.5,
-// igloos.idle_stop_minutes): that long after the later of its last use and
-// its start. minutes is 0 when it is never stopped for that.
-func idleEnd(settings []byte, lastActive, started time.Time) (end time.Time, minutes int, err error) {
+// igloos.idle_stop_minutes): that long after its last use, which a start counts
+// as. minutes is 0 when it is never stopped for that.
+func idleEnd(settings []byte, lastActive time.Time) (end time.Time, minutes int, err error) {
 	var s struct {
 		Minutes int `json:"igloos.idle_stop_minutes"`
 	}
 	if err := json.Unmarshal(settings, &s); err != nil {
 		return time.Time{}, 0, fmt.Errorf("the igloo's settings cannot be read: %w", err)
-	}
-	if started.After(lastActive) {
-		lastActive = started
 	}
 	return lastActive.Add(time.Duration(s.Minutes) * time.Minute), s.Minutes, nil
 }

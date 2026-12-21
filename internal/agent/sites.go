@@ -259,7 +259,7 @@ func (st *Sites) apply(ctx context.Context, req agentapi.SitesRequest) (agentapi
 		sv := &served{spec: s, ln: ln}
 		st.running[s.ID] = sv
 		if s.Type == "static_live" {
-			sv.srv = &http.Server{Handler: staticFolder(s.Folder), ReadHeaderTimeout: 10 * time.Second}
+			sv.srv = &http.Server{Handler: staticFolder(st.Root, s.Folder), ReadHeaderTimeout: 10 * time.Second}
 			go func() { _ = sv.srv.Serve(ln) }()
 		} else {
 			go st.relay(sv, s.Port)
@@ -335,9 +335,11 @@ func (st *Sites) health(ctx context.Context, s agentapi.SiteSpec, errs []error) 
 		}
 	}
 	if s.Type == "static_live" {
-		if fi, err := os.Stat(s.Folder); err != nil || !fi.IsDir() {
+		folder, err := openBelow(filepath.Join(st.Root, devHome), filepath.Join(st.Root, s.Folder))
+		if err != nil {
 			return agentapi.SiteState{ID: s.ID, Error: "the folder " + s.Folder + " does not exist"}
 		}
+		_ = folder.Close()
 		return agentapi.SiteState{ID: s.ID, Up: true}
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
@@ -404,8 +406,9 @@ func (l *onlyFrom) Accept() (net.Conn, error) {
 
 // staticFolder serves a live folder (spec §24.2): index.html for a folder,
 // index.html again for a missing path without an extension (single-page
-// apps), no listings, no dotfiles, and no symlink out of the folder.
-func staticFolder(folder string) http.Handler {
+// apps), no listings, no dotfiles, and no symlink out of the folder, which
+// is itself reached through an os.Root on dev's home under igloo (#331).
+func staticFolder(igloo, folder string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -418,7 +421,7 @@ func staticFolder(folder string) http.Handler {
 				return
 			}
 		}
-		root, err := os.OpenRoot(folder)
+		root, err := openBelow(filepath.Join(igloo, devHome), filepath.Join(igloo, folder))
 		if err != nil {
 			http.NotFound(w, r)
 			return
@@ -469,13 +472,16 @@ func (s *Server) snapshot(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the request cannot be read", http.StatusBadRequest)
 		return
 	}
+	home, _ := filepath.EvalSymlinks(filepath.Dir(s.Work.Dir))
 	real, err := filepath.EvalSymlinks(req.Folder)
 	work, _ := filepath.EvalSymlinks(s.Work.Dir)
 	if err != nil || !inDir(real, work) {
 		http.Error(w, "The folder "+req.Folder+" does not exist in the work folder.", http.StatusUnprocessableEntity)
 		return
 	}
-	root, err := os.OpenRoot(real)
+	// dev can swap a part of real for a link after the check, or make ~/work
+	// one, so it is opened through the home.
+	root, err := openBelow(home, real)
 	if err != nil {
 		http.Error(w, "The folder "+req.Folder+" cannot be read.", http.StatusUnprocessableEntity)
 		return

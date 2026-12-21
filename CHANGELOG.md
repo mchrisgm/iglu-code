@@ -687,6 +687,22 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 - Pages load when first opened, so the first visit downloads less than half as much. If a
   page cannot load after an upgrade, Iglu says so and offers to reload.
+- Deleting an igloo now deletes its backups too. **On Proxmox, run
+  `scripts/create-pve-token.sh` again with the same arguments**: Iglu's role gains
+  `VM.Backup`, without which Iglu sees no backups and cannot restore or remove them. The
+  script keeps the token it made the first time. While a new igloo is still waiting to be
+  restored from one of the backups, the delete is refused.
+- A data source's barrier side is now a group, chosen from a list, and it is enforced (see
+  Security). A side typed as free text earlier has no effect: choose a group for each such
+  source. A group that is a source's side cannot be deleted.
+- An igloo's idle time counts from when it was last used. It used to start again at every
+  autosave, so an unused igloo with frequent autosaves was never stopped. After upgrading,
+  a running igloo nobody has used since it started may be stopped as idle on the first pass.
+- A save point, autosave or language upgrade that fails no longer puts a working igloo in
+  `error`. The igloo stays usable and its owner is told. An igloo that does end in `error`
+  has **Retry**, which shuts down whatever still runs and leaves it stopped.
+- New database table `data_flow_reads` (migration 00060) keeps the gateway's data counters
+  as Iglu last read them.
 
 ### Fixed
 
@@ -695,7 +711,16 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - A restrict policy on hosting days now applies to people no grant names.
 - A download link is no longer used up when the files are on another server instance.
 - Audit events are kept when the caller's connection drops mid-request.
-- The data source form no longer says "Barrier side" blocks access. It is a label for now.
+- An igloo stuck in a build or an action is put in `error` after about 20 minutes without
+  progress, while the server runs. It used to stay locked until the next restart.
+- Data connection files in `~/data` come back after Reset or Restore.
+- Data traffic is counted once when several Iglu servers run, is no longer lost over a
+  restart, and is no longer counted again when an igloo stops and starts.
+- Two starts of the same igloo at once no longer leave a running igloo waiting in the queue.
+- A team's new starts wait behind its earlier, bigger requests instead of taking every
+  freed core first.
+- Moving an igloo to a new template version no longer drops the rest of the work folder
+  when one file disappears during the copy.
 
 ### Security
 
@@ -708,3 +733,24 @@ Iglu has no release yet. Progress towards the first one is tracked in
   container number.
 - Publishing or blocking a runtime version waits for the second approval when four-eyes is
   on. It used to apply at once.
+- A data source's barrier side is enforced (§5.9). People on the other side of an
+  information barrier, or on both sides, cannot see, request, be granted, attach or get
+  credentials for the source, and a running igloo loses it within a minute. Approved
+  crossings and the barrier exemption do not lift this.
+- `max_site_exposure` in a data rule is enforced (§8.3). A source cannot be used while its
+  igloo has a site shared more widely than the rule allows, and a site is capped at what
+  the attached sources allow.
+- Quarantine and a network cut now close open terminals, editors and site connections
+  within a minute. They used to stay open until the person closed them.
+- The agent inside an igloo no longer trusts paths in the developer's home (§31). A site
+  folder, work folder or clone target swapped for a link could make it read or write
+  root-only files; a named pipe could hang it; one bad path could switch off the lock on
+  tool settings. All are refused or stepped over now.
+- Taking data access away works on an igloo whose agent does not answer. The firewall rule
+  and drives used to stay until the agent answered again.
+- Editing a practice igloo is held to the practice limits. One request could give it
+  cores, network access and secrets outside any quota.
+- Restoring a backup in place, and recovering an igloo from a backup, are checked against
+  quotas like a start.
+- The emergency stop and quarantine also stop the container of an igloo in `error`, which
+  can still be running.

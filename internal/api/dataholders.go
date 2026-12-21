@@ -101,7 +101,14 @@ func (s *Server) dataHolders(ctx context.Context, srcs []datasources.Source) (ma
 		if err != nil {
 			return nil, err
 		}
+		barred, err := s.dataAccess.Barred(ctx, person, srcs...)
+		if err != nil {
+			return nil, err
+		}
 		for _, src := range srcs {
+			if barred[src.Slug] {
+				continue
+			}
 			opts := all[src.Slug]
 			var mine []DataAccessHolder
 			for _, o := range opts {

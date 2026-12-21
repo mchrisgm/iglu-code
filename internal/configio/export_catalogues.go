@@ -95,7 +95,7 @@ type secretFile struct {
 }
 
 // dataSourceFile is a data source (spec §8.1): people by UPN, its steward
-// by group slug, its service account by Key Vault secret name only.
+// and barrier side by group slug, its service account by Key Vault secret name only.
 type dataSourceFile struct {
 	Slug           string         `json:"slug" yaml:"slug"`
 	Name           string         `json:"name" yaml:"name"`
@@ -132,7 +132,7 @@ func dataSourceFileOf(s datasources.Source, r refs) (*dataSourceFile, error) {
 	f := &dataSourceFile{Slug: s.Slug, Name: s.Name, Description: s.Description, Type: s.Type, Environment: s.Environment,
 		Classification: s.Classification, Steward: r.groups[s.Steward], AuthModes: s.AuthModes,
 		Secrets: dataSecrets{Read: s.Secrets.Read, ReadWrite: s.Secrets.ReadWrite}, Discoverable: s.Discoverable,
-		BarrierSide: s.BarrierSide, Tags: s.Tags, DocsURL: s.DocsURL, OwnerCanGrant: s.OwnerCanGrant, Enabled: s.Enabled}
+		BarrierSide: r.groups[s.BarrierSide], Tags: s.Tags, DocsURL: s.DocsURL, OwnerCanGrant: s.OwnerCanGrant, Enabled: s.Enabled}
 	if err := json.Unmarshal(raw, &f.Config); err != nil {
 		return nil, err
 	}

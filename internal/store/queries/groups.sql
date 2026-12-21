@@ -32,6 +32,11 @@ WHERE id = @id;
 -- name: CountRolesGivenToGroup :one
 SELECT count(*) FROM role_assignments WHERE principal_type = 'iglu_group' AND principal_id = sqlc.arg(id)::uuid::text;
 
+-- name: CountDataSourcesSidedWithGroup :one
+-- Data sources whose barrier side is the group (spec §5.9): the side is kept as
+-- text, so no foreign key guards it.
+SELECT count(*) FROM data_sources WHERE barrier_side = sqlc.arg(id)::uuid::text;
+
 -- name: DeleteGroup :exec
 DELETE FROM groups WHERE id = $1;
 

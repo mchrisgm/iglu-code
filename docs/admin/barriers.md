@@ -51,7 +51,21 @@ Iglu checks a barrier wherever one person reaches another or their igloo:
   members can add them anyway by giving a reason (`barrier_override_reason`); the
   override is audited, and the person can then share with neither side.
 
-People with `barriers.exempt`, such as the compliance team, are never stopped.
+People with `barriers.exempt`, such as the compliance team, are never stopped by
+the checks between people above. Data sources are different (below).
+
+## Data sources
+
+A data source's [barrier side](data-sources.md) names a group. The source is then on
+that group's side of every enabled barrier that has the group, or a group above it,
+on a side. A person on the other side, or on both sides, is never entitled to it,
+in either mode: it is not listed for them, and requests, owners' grants, approvals,
+attachments and credentials are refused. An approved crossing and `barriers.exempt`
+do not lift this, and the approver's own side does not matter. Someone who moves to
+the other side loses the source in their running igloos at the next reconcile, and
+a mounted drive is closed. The check covers the igloo's owner only. A group that is
+a source's barrier side cannot be deleted until the source has another side, and each
+change of a source's side is in the audit log.
 
 ## Watching a barrier
 

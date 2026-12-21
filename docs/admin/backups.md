@@ -29,6 +29,11 @@ joins a job within 10 minutes. The API token needs the backup storage and `Sys.M
 on `/` (not propagated) to manage the jobs; `scripts/create-pve-token.sh` grants both when
 given the backup storage ([Proxmox](proxmox.md#create-the-api-token)).
 
+Listing, restoring and removing backups need `VM.Backup` on the igloos and
+`Datastore.AllocateSpace` on the backup storage. Without `VM.Backup` Proxmox does not
+refuse: it lists no backups. A token made before the script granted it needs the script
+run again, with the same arguments.
+
 Jobs back up in `snapshot` mode, keep the retention as Proxmox prune settings (the
 largest across the job's igloos; one backup when none is set), and leave out
 `/var/lib/iglu` and `/run/iglu`, which hold the agent's credentials. Bind mounts, such as
@@ -42,7 +47,9 @@ a backup under **Backups**:
 - **Restore** replaces the igloo's disk with the backup. The save points on the disk go,
   and the dialog names them first. The igloo then starts and enrols again with a new
   agent token, because the agent's old credentials were never in the backup. Refused
-  while the igloo has forensic save points or is on legal hold.
+  while the igloo has forensic save points or is on legal hold. Restoring an igloo that
+  is not running starts it, so it is refused, not queued, while there is no capacity for
+  it in the team's quota or the cluster.
 - **Restore as a new igloo** makes a separate igloo from the backup, owned by the same
   person, with the same template version, settings and languages. Only the owner may, and
   it is checked as a new igloo: quotas, capacity and the template version (a blocked
@@ -53,6 +60,16 @@ Both are recorded in the audit log: `igloo.restore_backup`, and `igloo.create` w
 
 `shortcut:` backups do not yet count toward a person's storage in usage reporting (§14),
 until that row lands.
+
+## Deleting an igloo
+
+Deleting an igloo first removes every backup filed under its container id on
+`backup.storage`, because Proxmox would keep them and Iglu gives the id to a later igloo.
+If one cannot be removed (it is protected, or the storage is down), the delete fails and
+the container is kept: remove the protection or bring the storage back, then delete again.
+Backups on a storage that was `backup.storage` earlier are not removed. While a new igloo
+made with **Restore as new igloo** is still waiting to be built from one of the backups,
+the delete is refused (409 `in_use`), since that backup is all the new igloo has.
 
 ## Mock mode
 

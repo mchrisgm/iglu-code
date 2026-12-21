@@ -3,6 +3,7 @@ package agent
 import (
 	"bytes"
 	"errors"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -65,46 +66,65 @@ func (f Files) enforce(keep bool) ([]string, error) {
 		return nil, err
 	}
 	var fixed []string
+	var failed error
 	for _, o := range userOverrides {
 		if f.isOurs(home, o) {
 			continue
 		}
-		if err := f.clear(home, o.path, keep); err != nil {
-			return fixed, err
-		}
-		if err := mkdirs(home, filepath.Dir(o.path), owner); err != nil {
-			return fixed, err
-		}
-		file, err := home.OpenFile(o.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
-		if err != nil {
-			return fixed, err
-		}
-		_, err = file.WriteString(o.content)
-		if err == nil {
-			err = file.Chmod(0o644) // the mode passes through the umask
-		}
-		if err == nil && f.Immutable != nil {
-			_ = f.Immutable(file, true) // where the file system and capabilities allow
-		}
-		if cerr := file.Close(); err == nil {
-			err = cerr
-		}
-		if err != nil {
-			return fixed, err
+		// One file dev has made unwritable must not leave the rest unlocked.
+		if err := f.put(home, o, owner, keep); err != nil {
+			failed = errors.Join(failed, err)
+			continue
 		}
 		fixed = append(fixed, "~/"+o.path)
 	}
-	return fixed, nil
+	return fixed, failed
+}
+
+// put writes one override, clearing what is in its way.
+func (f Files) put(home *os.Root, o override, owner fs.FileInfo, keep bool) error {
+	// Folders first: a file or an outside link where a folder goes would fail
+	// every look at the path below it.
+	if err := mkdirs(home, filepath.Dir(o.path), owner); err != nil {
+		return err
+	}
+	if err := f.clear(home, o.path, keep); err != nil {
+		return err
+	}
+	file, err := home.OpenFile(o.path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = file.WriteString(o.content)
+	if err == nil {
+		err = file.Chmod(0o644) // the mode passes through the umask
+	}
+	if err == nil && f.Immutable != nil {
+		_ = f.Immutable(file, true) // where the file system and capabilities allow
+	}
+	if cerr := file.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 // isOurs says whether the override is in place: a plain file, owned by the
-// agent, with exactly Iglu's content.
+// agent, with exactly Iglu's content. dev can swap what is at the path, so
+// the owner is read from the file opened, and a pipe is not waited on.
 func (f Files) isOurs(home *os.Root, o override) bool {
 	info, err := home.Lstat(o.path)
-	if err != nil || !info.Mode().IsRegular() || !ownedByAgent(info) {
+	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
-	have, err := home.ReadFile(o.path)
+	file, err := regular(home.OpenFile(o.path, os.O_RDONLY|syscall.O_NONBLOCK, 0))
+	if err != nil {
+		return false
+	}
+	defer func() { _ = file.Close() }()
+	if info, err = file.Stat(); err != nil || !ownedByAgent(info) {
+		return false
+	}
+	have, err := io.ReadAll(io.LimitReader(file, int64(len(o.content))+1))
 	return err == nil && bytes.Equal(have, []byte(o.content))
 }
 
@@ -162,7 +182,7 @@ func (f Files) mutable(home *os.Root, path string) {
 	if f.Immutable == nil {
 		return
 	}
-	if file, err := home.Open(path); err == nil {
+	if file, err := regular(home.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)); err == nil {
 		_ = f.Immutable(file, false)
 		_ = file.Close()
 	}
@@ -213,11 +233,11 @@ type lockState struct {
 func (s *Server) setLock(on bool) error {
 	s.locks.Lock()
 	defer s.locks.Unlock()
-	if _, err := s.Files.lock(on); err != nil {
-		return err
+	_, err := s.Files.lock(on)
+	if err == nil || on { // a partly written lock is still rechecked
+		s.locks.on = on
 	}
-	s.locks.on = on
-	return nil
+	return err
 }
 
 // RecheckLocks puts back overrides that were changed or removed, and keeps

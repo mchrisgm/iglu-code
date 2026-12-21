@@ -324,6 +324,11 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
             {startLabel(igloo.status)}
           </Button>
         )}
+        {can.retry && (
+          <Button variant="primary" loading={doing === 'stop'} onClick={() => act('stop')} data-tour="igloo-retry">
+            Retry
+          </Button>
+        )}
         {can.open && (
           <ButtonLink
             variant="primary"
@@ -548,7 +553,7 @@ function DeleteIgloo({ igloo, onClose, onDeleted }: { igloo: Igloo; onClose: () 
         </>
       }
     >
-      <p>Its container, disk and every save point are deleted. Work not pushed to a repository is lost, and this cannot be undone.</p>
+      <p>Its container, disk, every save point and all its backups are deleted. Work not pushed to a repository is lost, and this cannot be undone.</p>
       <Unsaved repos={unsaved} advice="Deleting the igloo loses it. Push it first if you want to keep it." />
       <TextField label={`Type ${igloo.name} to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" spellCheck={false} />
       {problem && (

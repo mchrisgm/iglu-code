@@ -115,3 +115,31 @@ func TestHaltWaitsForAnIglooBusyWithAnotherAction(t *testing.T) {
 		t.Errorf("an igloo that never settles = %v", err)
 	}
 }
+
+// An action that failed leaves its igloo in error with the container still up.
+func TestHaltStopsTheRunningContainerOfAnIglooInError(t *testing.T) {
+	for _, mode := range []string{HardStop, SaveAndStop} {
+		ctx := context.Background()
+		f := newFixture(t, 20000, 20099)
+		by := audit.Event{Actor: audit.Actor{UserID: f.owner}, Details: map[string]any{"stop_id": "s1"}}
+		id := f.built(t, &dialled{})
+		f.exec(t, `UPDATE igloos SET status = 'error', error = 'the agent did not answer' WHERE id = $1`, id)
+
+		if did, err := f.Halt(ctx, id.String(), mode, by); err != nil || !did {
+			t.Fatalf("%s = %v %v", mode, did, err)
+		}
+		if c, _ := f.fake.Container(f.vmidOf(t, id)); c.Status != "stopped" {
+			t.Errorf("%s: container %s", mode, c.Status)
+		}
+		if status, reason := f.statusOf(t, id); status != "error" || reason != "the agent did not answer" {
+			t.Errorf("%s: %s %q, want the error kept", mode, status, reason)
+		}
+		var stopID string
+		if err := f.pool.QueryRow(ctx, `SELECT details_json->>'stop_id' FROM audit_events WHERE action IN ('igloo.hard_stop', 'igloo.stop')`).Scan(&stopID); err != nil || stopID != "s1" {
+			t.Errorf("%s: the igloo's record names the stop: %q %v", mode, stopID, err)
+		}
+		if did, err := f.Halt(ctx, id.String(), mode, by); err != nil || did {
+			t.Errorf("%s: a stopped container has nothing to stop: %v %v", mode, did, err)
+		}
+	}
+}

@@ -179,6 +179,9 @@ func (b *build) fail(ctx context.Context, err error) {
 	if errors.Is(err, errStopped) {
 		return
 	}
+	// The server may be stopping, which is often why the step failed.
+	ctx, done := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	defer done()
 	reason := err.Error()
 	slog.Error("an igloo could not be built", "event", "provision.failed", "igloo_id", b.id.String(), "step", b.step, "error", reason)
 	q := store.New(b.p.svc.pool)

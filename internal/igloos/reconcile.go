@@ -79,14 +79,13 @@ type Reconciler struct {
 	staleSince, unusedSince map[string]time.Time
 	// Activity records data traffic (§8.7); nil leaves it uncounted.
 	Activity *datasources.Activity
-	// flows is the gateway counters last read; flowsPrimed says counting
-	// has begun. dataTargets is, by igloo, the attached source each direct
+	// flowsPrimed says this server has read the gateways' data counters
+	// once. dataTargets is, by igloo, the attached source each direct
 	// address and port belongs to, as this pass delivered them.
-	// shortcut: in memory, so a restarted server starts counting afresh.
-	flows       map[flowKey]hostapi.FlowCount
 	flowsPrimed bool
 	dataTargets sync.Map
-	// dataSent is, by igloo, the hash of the data files its agent last took.
+	// dataSent is, by igloo, the hash of the data files its agent last took
+	// and the status time they were sent at.
 	// shortcut: in memory, so a restarted server sends each igloo its files once more.
 	dataSent sync.Map
 }
@@ -176,6 +175,10 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 			return err
 		}
 		defer func(start time.Time) { metrics.ReconcileDuration.Observe(time.Since(start).Seconds()) }(time.Now())
+		// A server that keeps running recovers stuck igloos too (spec §12.1).
+		if _, err := r.svc.failStuck(ctx); err != nil {
+			slog.ErrorContext(ctx, "stuck igloos could not be checked", "event", "reconcile.stuck_failed", "error", err.Error())
+		}
 		r.deleteLongSuspended(ctx)
 		r.deleteExpiredPractice(ctx)
 		targets, err := store.New(r.svc.pool).ReconcileTargets(ctx)
@@ -196,7 +199,6 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 			wg.Go(func() {
 				for t := range work {
 					if err := r.one(ctx, t); err != nil {
-						r.services.failed()
 						slog.Error("an igloo could not be reconciled", "event", "reconcile.failed", "igloo_id", t.ID.String(), "error", err.Error())
 					}
 				}
@@ -280,8 +282,16 @@ func (r *Reconciler) deleteLongSuspended(ctx context.Context) {
 
 // one brings one igloo back in line: settings within the owner's current
 // entitlements, the agent configured as they say, the baseline firewall in
-// place. Each fix is audited with what it changed.
-func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error {
+// place. Each fix is audited with what it changed. The agent runs in the
+// igloo, where its owner can make it fail, so the steps that need only
+// Proxmox and the database run all the same.
+func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err error) {
+	gathered := false
+	defer func() {
+		if err != nil && !gathered {
+			r.services.failed()
+		}
+	}()
 	if parked, err := r.rules(ctx, t); err != nil || parked {
 		return err
 	}
@@ -309,46 +319,8 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err := r.svc.patch(ctx, r.rollouts, t.ID, ents, settings); err != nil {
 		return err
 	}
-	cfg, err := r.agentConfig(ctx, t, settings)
-	if err != nil {
-		return err
-	}
-	if err := r.secrets(ctx, t, settings); err != nil {
-		return err
-	}
-	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
-	if err != nil {
-		return err
-	}
-	// One status a pass: what it reports drifted is reported once.
-	st, err := agent.Status(ctx)
-	if err != nil {
-		return fmt.Errorf("agent: %w", err)
-	}
-	// Apps added or removed in Edit settings change live, with no restart (spec §12.15).
-	if err := r.svc.applyApps(ctx, t.ID, agent, settings, false, st); err != nil {
-		return err
-	}
-	if err := r.svc.applySites(ctx, t.ID, agent); err != nil {
-		return err
-	}
-	if err := r.editor(ctx, t, agent, settings, st); err != nil {
-		return err
-	}
-	if err := r.hooks(ctx, agent, ents, st); err != nil {
-		return err
-	}
-	if err := r.recordBlocks(ctx, t, st.HookBlocks); err != nil {
-		return err
-	}
-	if err := r.recordSecretEvents(ctx, t, st.SecretEvents); err != nil {
-		return err
-	}
-	if cfg.PackagesLocked && len(st.PackageDrift) > 0 {
-		if err := r.fixed(ctx, t, "package_config", map[string]any{"paths": st.PackageDrift}); err != nil {
-			return err
-		}
-	}
+	agent, agentErr := r.agentSteps(ctx, t, ents, settings)
+	defer func() { err = errors.Join(agentErr, err) }()
 	have, err := r.svc.pve.Config(ctx, t.Node, int(t.Vmid.Int32))
 	if err != nil {
 		return err
@@ -361,10 +333,59 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err := r.holdDrives(ctx, t, drives); err != nil {
 		return err
 	}
-	if err := r.dataFiles(ctx, t, agent, files); err != nil {
-		return err
+	gathered = true // its data addresses and drive mounts are known
+	if agentErr == nil {
+		if err := r.dataFiles(ctx, t, agent, files); err != nil {
+			return err
+		}
 	}
 	return r.restartNeeded(ctx, t, settings, have)
+}
+
+// agentSteps configures the igloo's agent and records what it reports. It
+// stops at the first failure.
+func (r *Reconciler) agentSteps(ctx context.Context, t store.ReconcileTargetsRow, ents map[string]entitlements.Field, settings []byte) (Agent, error) {
+	cfg, err := r.agentConfig(ctx, t, settings)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.secrets(ctx, t, settings); err != nil {
+		return nil, err
+	}
+	agent, err := r.svc.agent(t.ID, t.Ip, t.AgentCertFingerprint, t.AgentControlSealed)
+	if err != nil {
+		return nil, err
+	}
+	// One status a pass: what it reports drifted is reported once.
+	st, err := agent.Status(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("agent: %w", err)
+	}
+	// Apps added or removed in Edit settings change live, with no restart (spec §12.15).
+	if err := r.svc.applyApps(ctx, t.ID, agent, settings, false, st); err != nil {
+		return nil, err
+	}
+	if err := r.svc.applySites(ctx, t.ID, agent); err != nil {
+		return nil, err
+	}
+	if err := r.editor(ctx, t, agent, settings, st); err != nil {
+		return nil, err
+	}
+	if err := r.hooks(ctx, agent, ents, st); err != nil {
+		return nil, err
+	}
+	if err := r.recordBlocks(ctx, t, st.HookBlocks); err != nil {
+		return nil, err
+	}
+	if err := r.recordSecretEvents(ctx, t, st.SecretEvents); err != nil {
+		return nil, err
+	}
+	if cfg.PackagesLocked && len(st.PackageDrift) > 0 {
+		if err := r.fixed(ctx, t, "package_config", map[string]any{"paths": st.PackageDrift}); err != nil {
+			return nil, err
+		}
+	}
+	return agent, nil
 }
 
 // firewall keeps the igloo's rules to the baseline, its site ports and what
@@ -423,14 +444,15 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 
 // dataFiles sends the agent the attached sources when they changed since it
 // last took them, so the igloo's connection files and ~/data/README.md
-// follow attach and detach within a pass (spec §8.6).
+// follow attach and detach within a pass (spec §8.6). A change of status
+// sends them again: a reset or restore puts back a disk without them.
 func (r *Reconciler) dataFiles(ctx context.Context, t store.ReconcileTargetsRow, agent Agent, files []agentapi.DataSource) error {
 	if files == nil {
 		return nil
 	}
 	raw, _ := json.Marshal(files) // strings and ints always marshal
 	sum := sha256.Sum256(raw)
-	hash := hex.EncodeToString(sum[:])
+	hash := hex.EncodeToString(sum[:]) + t.StatusAt.Time.UTC().Format(time.RFC3339Nano)
 	if last, ok := r.dataSent.Load(t.ID.String()); ok && last == hash {
 		return nil
 	}
@@ -545,7 +567,7 @@ func (r *Reconciler) rules(ctx context.Context, t store.ReconcileTargetsRow) (bo
 	if err != nil {
 		return false, err
 	}
-	idle, idleMinutes, err := idleEnd(t.SettingsJson, t.LastActiveAt.Time, t.StatusAt.Time)
+	idle, idleMinutes, err := idleEnd(t.SettingsJson, t.LastActiveAt.Time)
 	if err != nil {
 		return false, err
 	}

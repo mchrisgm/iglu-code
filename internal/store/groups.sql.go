@@ -39,6 +39,19 @@ func (q *Queries) AddGroupParents(ctx context.Context, arg AddGroupParentsParams
 	return err
 }
 
+const countDataSourcesSidedWithGroup = `-- name: CountDataSourcesSidedWithGroup :one
+SELECT count(*) FROM data_sources WHERE barrier_side = $1::uuid::text
+`
+
+// Data sources whose barrier side is the group (spec §5.9): the side is kept as
+// text, so no foreign key guards it.
+func (q *Queries) CountDataSourcesSidedWithGroup(ctx context.Context, id pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countDataSourcesSidedWithGroup, id)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countRolesGivenToGroup = `-- name: CountRolesGivenToGroup :one
 SELECT count(*) FROM role_assignments WHERE principal_type = 'iglu_group' AND principal_id = $1::uuid::text
 `

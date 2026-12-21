@@ -492,7 +492,7 @@ func (s *Server) DeleteIgloo(ctx context.Context, request DeleteIglooRequestObje
 			return ig, err
 		}
 		if typed != ig.Name {
-			return ig, &unconfirmed{message: "Type the igloo's name to delete it. Its files and every save point go, and can't be brought back."}
+			return ig, &unconfirmed{message: "Type the igloo's name to delete it. Its files, save points and backups go, and can't be brought back."}
 		}
 		return s.igloos.Delete(ctx, id, by)
 	})

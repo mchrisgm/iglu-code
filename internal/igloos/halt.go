@@ -60,6 +60,9 @@ func (s *Service) haltOnce(ctx context.Context, id, mode string, by audit.Event)
 	if slices.Contains(transitional, ig.Status) {
 		return false, &Busy{Status: ig.Status}
 	}
+	if ig.Status == "error" && ig.Vmid.Valid && ig.Node != "" {
+		return s.haltStray(ctx, ig, mode, by)
+	}
 	if ig.Status != "running" {
 		return false, nil
 	}
@@ -90,6 +93,39 @@ func (s *Service) haltOnce(ctx context.Context, id, mode string, by audit.Event)
 	case <-ctx.Done():
 		return false, ctx.Err()
 	}
+}
+
+// haltStray stops the container an igloo in error still runs: a failed
+// action leaves it up. The igloo stays in error with its reason, so what may
+// bring it back does not change, and nothing is saved.
+func (s *Service) haltStray(ctx context.Context, ig Igloo, mode string, by audit.Event) (bool, error) {
+	running, err := s.containerRuns(ctx, ig)
+	if err != nil || !running {
+		return false, err
+	}
+	name := "stop"
+	switch mode {
+	case SaveAndStop:
+		err = s.stopWork(ctx, ig)
+	case HardStop:
+		name = "hard_stop"
+		err = s.task(ctx, func() (string, error) { return s.pve.Stop(ctx, ig.Node, int(ig.Vmid.Int32)) })
+	default:
+		return false, fmt.Errorf("unknown stop mode %q", mode)
+	}
+	if err != nil {
+		return false, fmt.Errorf("the container did not stop: %w", err)
+	}
+	return true, pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := event(ctx, store.New(tx), ig.ID, "action."+name, map[string]any{"by": by.Actor.UserID}); err != nil {
+			return err
+		}
+		by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo."+name, "igloo", ig.ID.String(), audit.Success
+		given := by.Details
+		by.Details = map[string]any{"owner": ig.OwnerID.String(), "from": ig.Status}
+		maps.Copy(by.Details, given)
+		return s.audit.Record(ctx, tx, by)
+	})
 }
 
 // cutNetwork marks the igloo's network cut and, if its container exists,

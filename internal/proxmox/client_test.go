@@ -421,3 +421,21 @@ func TestResourcesCarryUsage(t *testing.T) {
 		t.Errorf("resources = %+v", got)
 	}
 }
+
+func TestDeleteBackupNamesTheVolumeAndTakesATaskOrNone(t *testing.T) {
+	const upid = "UPID:pve1:0000ABCD:00000001:65000000:imgdel:20000@pbs:iglu@pve!api:"
+	for answer, want := range map[string]string{`"` + upid + `"`: upid, "null": ""} {
+		var method, path, query string
+		c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+			method, path, query = r.Method, r.URL.EscapedPath(), r.URL.RawQuery
+			_, _ = io.WriteString(w, `{"data":`+answer+`}`)
+		})
+		got, err := c.DeleteBackup(context.Background(), "pve1", "pbs", "pbs:backup/ct/20000/2026-12-17T02:14:00Z")
+		if err != nil || got != want {
+			t.Errorf("answer %s gave %q, %v", answer, got, err)
+		}
+		if method != http.MethodDelete || path != "/api2/json/nodes/pve1/storage/pbs/content/pbs:backup%2Fct%2F20000%2F2026-12-17T02:14:00Z" || query != "" {
+			t.Errorf("%s %s ?%s", method, path, query)
+		}
+	}
+}

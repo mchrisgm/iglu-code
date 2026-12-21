@@ -19,14 +19,14 @@ describe('status', () => {
   })
 
   it('offers start when stopped or saved and stop when running', () => {
-    expect(actions('stopped')).toEqual({ edit: true, start: true, open: false, stop: false, finish: false, savePoints: true, remove: true })
-    expect(actions('saved')).toEqual({ edit: true, start: true, open: false, stop: false, finish: false, savePoints: true, remove: true })
-    expect(actions('running')).toEqual({ edit: true, start: false, open: true, stop: true, finish: true, savePoints: true, remove: true })
+    expect(actions('stopped')).toEqual({ edit: true, start: true, open: false, stop: false, retry: false, finish: false, savePoints: true, remove: true })
+    expect(actions('saved')).toEqual({ edit: true, start: true, open: false, stop: false, retry: false, finish: false, savePoints: true, remove: true })
+    expect(actions('running')).toEqual({ edit: true, start: false, open: true, stop: true, retry: false, finish: true, savePoints: true, remove: true })
     // Under review by IT: the owner can do nothing with it (spec §15.2).
-    expect(actions('quarantined')).toEqual({ edit: false, start: false, open: false, stop: false, finish: false, savePoints: false, remove: false })
+    expect(actions('quarantined')).toEqual({ edit: false, start: false, open: false, stop: false, retry: false, finish: false, savePoints: false, remove: false })
     expect(actions('stopped', true).start).toBe(false)
-    expect(actions('creating')).toEqual({ edit: false, start: false, open: false, stop: false, finish: false, savePoints: false, remove: false })
-    expect(actions('error')).toEqual({ edit: false, start: false, open: false, stop: false, finish: false, savePoints: false, remove: true })
+    expect(actions('creating')).toEqual({ edit: false, start: false, open: false, stop: false, retry: false, finish: false, savePoints: false, remove: false })
+    expect(actions('error')).toEqual({ edit: false, start: false, open: false, stop: false, retry: true, finish: false, savePoints: false, remove: true })
   })
 
   it('resumes a saved igloo and starts a stopped one', () => {

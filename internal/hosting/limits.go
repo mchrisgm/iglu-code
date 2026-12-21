@@ -90,7 +90,16 @@ func (s *Service) limits(ctx context.Context, q *store.Queries, ig store.Igloo) 
 	} else if l.MaxExposure != "firm" {
 		l.ExposureWhy = "Capped at " + exposureNames[l.MaxExposure] + " by your policies."
 	}
-	// shortcut: data access rules' max_site_exposure (spec §8.3) caps it further once data sources attach to igloos (STATUS row 6).
+	// The data attached to the igloo narrows it too (spec §8.3).
+	if s.DataCap != nil {
+		capped, source, err := s.DataCap(ctx, ig)
+		if err != nil {
+			return Limits{}, err
+		}
+		if capped != "" && narrower(capped, l.MaxExposure) != l.MaxExposure {
+			l.MaxExposure, l.ExposureWhy = capped, "Capped at "+exposureNames[capped]+" because "+source+" is attached."
+		}
+	}
 	l.Audience = narrowerAudience(l.Audience, deref(mine.Audience, "same_group"))
 	l.KeepAwake = narrowerAwake(l.KeepAwake, deref(mine.Awake, "off"))
 	l.WakeOnRequest = l.WakeOnRequest && deref(mine.Wake, false)

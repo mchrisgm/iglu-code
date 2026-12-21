@@ -117,6 +117,14 @@ func (s *Service) copyWork(ctx context.Context, old Igloo, to Agent, detail func
 		if err := s.wake(ctx, old); err != nil {
 			return agentapi.Restored{}, err
 		}
+		// Each report of the copy restarts the old igloo's stuck timer too.
+		report := detail
+		detail = func(d string) error {
+			if err := store.New(s.pool).SetIglooDetail(ctx, store.SetIglooDetailParams{ID: old.ID, Status: "starting", Detail: "Sending its work folder"}); err != nil {
+				return err
+			}
+			return report(d)
+		}
 		defer func() {
 			if serr := s.sleep(context.WithoutCancel(ctx), old); serr != nil && err == nil {
 				err = serr

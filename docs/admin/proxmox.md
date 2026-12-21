@@ -27,7 +27,7 @@ It creates the user `iglu@pve`, the role `IgluProvisioner` and the token
 
 `VM.Allocate VM.Clone VM.Audit VM.Config.CPU VM.Config.Memory VM.Config.Disk
 VM.Config.Network VM.Config.Options VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollback
-Datastore.AllocateSpace Datastore.Audit SDN.Use`
+VM.Backup Datastore.AllocateSpace Datastore.Audit SDN.Use`
 
 and it is granted on three paths only: the pool (`/pool/iglu`), the igloo storage
 (`/storage/<storage>`) and the igloo bridge (`/sdn/zones/localnetwork/<bridge>`). If
@@ -75,7 +75,9 @@ answers (it tries again every minute until then):
   deletes it. Decide on Proxmox whether to keep or remove it.
 - An igloo whose container is gone is put in error with "container missing".
 - An igloo stuck in a transitional state (creating, starting, stopping and so on) for
-  over 15 minutes is put in error.
+  over 15 minutes is put in error. This one is also checked every minute while Iglu runs.
+  The check waits until 21 minutes have passed with no progress, because one build step
+  (installing languages) may take 20.
 
 Each change is in the igloo's event log and the audit log (`igloo.recover`).
 

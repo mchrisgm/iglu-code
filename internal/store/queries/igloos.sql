@@ -14,10 +14,12 @@ SELECT id, vmid::int AS vmid, status, owner_id FROM igloos
 WHERE vmid IS NOT NULL AND status NOT IN ('queued', 'creating', 'archived', 'error');
 
 -- name: StuckIgloos :many
--- Igloos in a transitional state since before a time.
+-- Igloos in a transitional state since before a time. An enrolled igloo waiting
+-- for a free worker is not stuck, however long the queue.
 SELECT id, status, owner_id FROM igloos
 WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'stopping', 'saving', 'restoring', 'moving', 'deleting')
-  AND status_at < @before;
+  AND status_at < @before
+  AND NOT (status = 'configuring' AND status_detail = 'Waiting for the agent');
 
 -- name: MarkIglooError :execrows
 -- Puts an igloo in error with a readable reason, unless its status moved on.
@@ -78,12 +80,16 @@ WHERE i.id = @id;
 UPDATE igloos SET node = @node WHERE id = @id;
 
 -- name: SetIglooDetail :exec
--- Says which step an igloo is on, without restarting its stuck timer.
-UPDATE igloos SET status_detail = @detail WHERE id = @id AND status = @status;
+-- Says which step an igloo is on. Progress restarts its stuck timer, so a slow
+-- build or copy is not judged stuck.
+UPDATE igloos SET status_detail = @detail, status_at = now() WHERE id = @id AND status = @status;
 
 -- name: MoveIglooStatus :execrows
--- Moves an igloo on to its next status, unless something else moved it.
-UPDATE igloos SET status = @status, status_detail = @detail, status_at = now()
+-- Moves an igloo on to its next status, unless something else moved it. An igloo
+-- that starts running starts its idle time afresh; one coming back from a save
+-- (an autosave, a save point) does not, or autosaves would keep it awake.
+UPDATE igloos SET status = @status, status_detail = @detail, status_at = now(),
+    last_active_at = CASE WHEN @status = 'running' AND status <> 'saving' THEN greatest(last_active_at, now()) ELSE last_active_at END
 WHERE id = @id AND status = @expected_status;
 
 -- name: UpsertTemplate :exec
@@ -111,7 +117,7 @@ WHERE id = @id AND status = 'starting' AND agent_token_hash IS NULL;
 -- Takes the igloo that enrolled longest ago for its first configure (spec
 -- §12.2 step 7). The new detail marks it taken; SKIP LOCKED lets every Iglu
 -- instance take a different one.
-UPDATE igloos SET status_detail = 'Checking the agent'
+UPDATE igloos SET status_detail = 'Checking the agent', status_at = now()
 WHERE id = (
     SELECT id FROM igloos
     WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
@@ -198,6 +204,11 @@ SELECT * FROM igloos WHERE id = @id;
 -- name: IgloosOf :many
 -- A person's igloos, newest first.
 SELECT * FROM igloos WHERE owner_id = @owner_id ORDER BY created_at DESC, id;
+
+-- name: LockIglooStatus :one
+-- An action holds the igloo's row from before admission, so two calls at once
+-- cannot both act on the status they read (spec §12.9 "No races").
+SELECT status FROM igloos WHERE id = @id FOR NO KEY UPDATE;
 
 -- name: BeginIglooAction :one
 -- Moves an igloo into an action's transitional status, unless its status is

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -1095,6 +1096,11 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices)
 	sites.Barred = func(ctx context.Context, owner, viewer string) (bool, error) {
 		return barredFor(ctx, barrierSvc, access, viewer, owner)
+	}
+	sites.DataCap = func(ctx context.Context, ig store.Igloo) (string, string, error) {
+		var held map[string]json.RawMessage
+		_ = json.Unmarshal(ig.SettingsJson, &held) // an igloo without settings meets no condition on them
+		return dataCheck.SiteCap(ctx, ig.OwnerID.String(), ig.ID.String(), ig.TemplateID, held)
 	}
 	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor)
 	catalogue := runtimes.New(pool)

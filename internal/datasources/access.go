@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -59,10 +61,52 @@ type Grant struct {
 }
 
 // Access keeps requests for data access and the grants they make.
-type Access struct{ pool *store.DB }
+type Access struct {
+	pool     *store.DB
+	barriers *barriers.Service
+}
 
 // NewAccess returns Access on pool.
-func NewAccess(pool *pgxpool.Pool) *Access { return &Access{pool: store.Route(pool)} }
+func NewAccess(pool *pgxpool.Pool) *Access {
+	return &Access{pool: store.Route(pool), barriers: barriers.New(pool, groups.New(pool))}
+}
+
+// BarredReason is what a person across a source's information barrier reads.
+const BarredReason = "This data source is on the other side of an information barrier."
+
+var errBarred = &Problem{Code: "barred", Message: BarredReason, Field: "source"}
+
+// Barred returns, by slug, those of srcs that an information barrier keeps
+// userID from: a source sits on the side of the group its barrier_side names,
+// and no policy, grant or approval lifts that (spec §5.9).
+func (a *Access) Barred(ctx context.Context, userID string, srcs ...Source) (map[string]bool, error) {
+	var sided []string
+	for _, s := range srcs {
+		if s.BarrierSide != "" && !slices.Contains(sided, s.BarrierSide) {
+			sided = append(sided, s.BarrierSide)
+		}
+	}
+	other, err := a.barriers.OtherSide(ctx, userID, sided)
+	if err != nil {
+		return nil, fmt.Errorf("datasources: barriers: %w", err)
+	}
+	out := map[string]bool{}
+	for _, s := range srcs {
+		if other[s.BarrierSide] {
+			out[s.Slug] = true
+		}
+	}
+	return out, nil
+}
+
+// barred is errBarred when userID is across src's barrier.
+func (a *Access) barred(ctx context.Context, userID string, src Source) error {
+	no, err := a.Barred(ctx, userID, src)
+	if err == nil && no[src.Slug] {
+		return errBarred
+	}
+	return err
+}
 
 // Practice says whether an igloo is a practice igloo (spec §29.3); false
 // for one that does not exist.
@@ -78,6 +122,23 @@ func (a *Access) Practice(ctx context.Context, iglooID string) (bool, error) {
 	return practice, err
 }
 
+// siteExposure is the widest exposure of the igloo's sites that have not
+// ended, for max_site_exposure; "" when it has none.
+func (a *Access) siteExposure(ctx context.Context, iglooID string) (string, error) {
+	var id pgtype.UUID
+	if err := id.Scan(iglooID); err != nil {
+		return "", err
+	}
+	sites, err := store.New(a.pool).SitesOfIgloo(ctx, id)
+	widest := ""
+	for _, s := range sites {
+		if exposureRank[s.Exposure] > exposureRank[widest] {
+			widest = s.Exposure
+		}
+	}
+	return widest, err
+}
+
 var errNoRequest = &Problem{Code: "not_found", Message: "There is no such request."}
 
 // Request stores userID's request for src. opts are the ways the person's
@@ -85,6 +146,9 @@ var errNoRequest = &Problem{Code: "not_found", Message: "There is no such reques
 // only when none lets them use the mode without it.
 func (a *Access) Request(ctx context.Context, userID string, d RequestDraft, src Source, opts []Option) (Request, error) {
 	d.Justification = strings.TrimSpace(d.Justification)
+	if err := a.barred(ctx, userID, src); err != nil {
+		return Request{}, err
+	}
 	if !slices.Contains([]string{"read", "read_write"}, d.Mode) {
 		return Request{}, invalid("mode", "Choose read or read-write.")
 	}
@@ -263,14 +327,19 @@ func (a *Access) Decide(ctx context.Context, id, decider string, approve bool, n
 		case done:
 			p.Status = "approved"
 		}
+		src, err := sourceOf(srcs[0])
+		if err != nil {
+			return err
+		}
+		if approve { // the requester's side, not the approver's; a denial stays open
+			if err := a.barred(ctx, r.UserID.String(), src); err != nil {
+				return err
+			}
+		}
 		if p.Status != "pending" {
 			p.DecidedAt = pgtype.Timestamptz{Time: time.Now(), Valid: true}
 		}
 		row, err := q.DecideDataRequest(ctx, p)
-		if err != nil {
-			return err
-		}
-		src, err := sourceOf(srcs[0])
 		if err != nil {
 			return err
 		}
@@ -510,6 +579,9 @@ func (a *Access) Grant(ctx context.Context, owner string, src Source, d OwnerGra
 		return Grant{}, fmt.Errorf("datasources: grant: %w", err)
 	} else if len(active) == 0 {
 		return Grant{}, invalid("user_id", "Choose an active person from Iglu's people.")
+	}
+	if err := a.barred(ctx, d.UserID, src); err != nil {
+		return Grant{}, err
 	}
 	now := time.Now()
 	p.ApprovedAt = pgtype.Timestamptz{Time: now, Valid: true}

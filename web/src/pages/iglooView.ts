@@ -47,6 +47,8 @@ export const actions = (s: IglooStatus, waiting = false) => ({
   start: !waiting && (s === 'stopped' || s === 'saved'),
   open: s === 'running',
   stop: s === 'running',
+  // Stop on an igloo in error shuts down what still runs, so it can start again (spec §12.2).
+  retry: s === 'error',
   finish: s === 'running',
   savePoints: s === 'running' || s === 'stopped' || s === 'saved',
   remove: !busy(s) && s !== 'quarantined',

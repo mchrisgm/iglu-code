@@ -118,9 +118,9 @@ GROUP BY g.id, g.name ORDER BY 3 DESC, 2 LIMIT @top;
 -- Running igloos nobody has used since @before, longest idle first:
 -- candidates to stop.
 SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.settings_json,
-       greatest(i.last_active_at, i.status_at)::timestamptz AS active_at
+       i.last_active_at AS active_at
 FROM igloos i JOIN users u ON u.id = i.owner_id
-WHERE i.status = 'running' AND greatest(i.last_active_at, i.status_at) < @before
+WHERE i.status = 'running' AND i.last_active_at < @before
 ORDER BY active_at, i.id LIMIT @top;
 
 -- name: ClusterNodes :many

@@ -61,6 +61,20 @@ func (q *Queries) ForgetAgent(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const igloosAwaitingBackups = `-- name: IgloosAwaitingBackups :one
+SELECT count(*) FROM igloos
+WHERE restore_from = ANY($1::text[]) AND status IN ('waiting', 'queued', 'creating')
+`
+
+// How many igloos not yet built are to be restored from one of these backups
+// (spec §15.3, "Restore as new igloo").
+func (q *Queries) IgloosAwaitingBackups(ctx context.Context, volids []string) (int64, error) {
+	row := q.db.QueryRow(ctx, igloosAwaitingBackups, volids)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const setIglooRestoredFrom = `-- name: SetIglooRestoredFrom :exec
 UPDATE igloos SET restore_from = $1 WHERE id = $2
 `

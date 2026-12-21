@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -100,5 +101,41 @@ func TestTheServerRechecksLocksAndReportsDriftOnce(t *testing.T) {
 	s.RecheckLocks()
 	if raw, _ := os.ReadFile(filepath.Join(f.Home, ".npmrc")); string(raw) != "mine\n" || len(s.takeDrift()) != 0 {
 		t.Errorf("an unlocked recheck changed .npmrc: %q", raw)
+	}
+}
+
+// One thing in the way of one override must not switch the lock off for the
+// rest (#333).
+func TestSomethingInTheWayOfOneOverrideDoesNotStopTheOthers(t *testing.T) {
+	f, _ := testFiles(t)
+	f.Home = t.TempDir()
+	at := func(p string) string { return filepath.Join(f.Home, p) }
+	s := &Server{Files: f}
+	// A file where a folder goes, and a folder link that leads out.
+	if err := os.WriteFile(at(".pip"), []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(t.TempDir(), at(".config")); err != nil {
+		t.Fatal(err)
+	}
+	// And one override that cannot be written at all.
+	all := userOverrides
+	t.Cleanup(func() { userOverrides = all })
+	userOverrides = append([]override{{strings.Repeat("x", 300), ""}}, all...)
+
+	if err := s.setLock(true); err == nil {
+		t.Error("the override that cannot be written was not reported")
+	}
+	for _, o := range all {
+		if raw, err := os.ReadFile(at(o.path)); err != nil || string(raw) != o.content { //nolint:gosec // the test's own file
+			t.Errorf("%s = %q, %v", o.path, raw, err)
+		}
+	}
+	if err := os.Remove(at(".npmrc")); err != nil {
+		t.Fatal(err)
+	}
+	s.RecheckLocks()
+	if got := s.takeDrift(); !slices.Equal(got, []string{"~/.npmrc"}) {
+		t.Errorf("after a partly failed lock, drift = %v", got)
 	}
 }

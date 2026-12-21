@@ -52,10 +52,12 @@ type wait struct {
 }
 
 // admitTeam reports a wait when n would take any group up the billing
-// group's chain past one of its pooled quotas (spec §5.8). It locks those
+// group's chain past one of its pooled quotas (spec §5.8), or when an earlier
+// request waits for one of them (self is the igloo asking, if it exists;
+// priority its owner's). It locks those
 // quotas for the rest of q's transaction, so two admissions cannot both take
 // the last of a pool. A billing group with no quota up its chain admits all.
-func admitTeam(ctx context.Context, q *store.Queries, group pgtype.UUID, n need) (*wait, error) {
+func admitTeam(ctx context.Context, q *store.Queries, self, group pgtype.UUID, priority int16, n need) (*wait, error) {
 	if !group.Valid {
 		return nil, nil
 	}
@@ -63,7 +65,9 @@ func admitTeam(ctx context.Context, q *store.Queries, group pgtype.UUID, n need)
 	if err != nil {
 		return nil, err
 	}
+	groups := make([]pgtype.UUID, 0, len(chain))
 	for _, c := range chain {
+		groups = append(groups, c.GroupQuota.GroupID)
 		used, err := q.GroupQuotaUsage(ctx, c.GroupQuota.GroupID)
 		if err != nil {
 			return nil, err
@@ -85,7 +89,18 @@ func admitTeam(ctx context.Context, q *store.Queries, group pgtype.UUID, n need)
 			}
 		}
 	}
-	return nil, nil
+	if len(groups) == 0 {
+		return nil, nil
+	}
+	// First in, first out per team (D-236): a smaller request waits its turn.
+	ahead, err := q.TeamWaitAhead(ctx, store.TeamWaitAheadParams{ID: self, Priority: priority, Groups: groups})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &wait{group: ahead, reason: "Waiting for team capacity: requests made earlier go first."}, nil
 }
 
 // queueTimeout is how long a request may wait for admission
@@ -263,7 +278,7 @@ func (s *Service) admit(ctx context.Context, q *store.Queries, self, owner, grou
 	if n.practice {
 		err = s.admitPractice(ctx, q, self, n)
 	} else {
-		w, err = admitTeam(ctx, q, group, n)
+		w, err = admitTeam(ctx, q, self, group, priority, n)
 	}
 	if w == nil && err == nil {
 		w, p, err = s.admitHost(ctx, q, self, owner, priority, n)

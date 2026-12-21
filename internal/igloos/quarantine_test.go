@@ -89,3 +89,28 @@ func TestQuarantineCutsClearsSnapshotsHoldsAndReleasesToSaved(t *testing.T) {
 		t.Errorf("remove hold = %v %v", changed, err)
 	}
 }
+
+func TestQuarantineOfAnIglooInErrorAsksProxmoxWhetherItRuns(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Internal = testNetwork.Internal
+	d := &dialled{}
+	id := f.built(t, d)
+	d.secrets = nil
+	f.exec(t, `UPDATE igloos SET status = 'error', error = 'the agent did not answer' WHERE id = $1`, id)
+
+	ig, err := f.Quarantine(ctx, id.String(), "Beaconing", true, audit.Event{Actor: audit.Actor{UserID: f.owner}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := QuarantineOf(ig)
+	if ig.Status != "quarantined" || q == nil || !q.SecretsCleared || len(q.Problems) != 0 || len(q.Snapshots) != 2 {
+		t.Fatalf("after quarantine: %s %+v", ig.Status, q)
+	}
+	if len(d.secrets) != 1 || len(d.secrets[0].Secrets) != 0 {
+		t.Errorf("the agent was not told to drop its secrets: %+v", d.secrets)
+	}
+	if c, _ := f.fake.Container(f.vmidOf(t, id)); c.Status != "stopped" {
+		t.Errorf("container %s after quarantine with a stop", c.Status)
+	}
+}

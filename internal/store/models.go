@@ -365,6 +365,16 @@ type DataCredentialIssue struct {
 	IssuedAt pgtype.Timestamptz
 }
 
+type DataFlowRead struct {
+	Node        string
+	IglooIp     netip.Addr
+	TargetIp    netip.Addr
+	Port        int32
+	Connections int64
+	BytesUp     int64
+	BytesDown   int64
+}
+
 type DataSource struct {
 	ID                    pgtype.UUID
 	Slug                  string

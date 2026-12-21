@@ -942,15 +942,17 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete an igloo, its container and every save point.
+         * Delete an igloo, its container, every save point and its backups.
          * @description The caller types the igloo's name in `confirm`; without it, or with
          *     another name, the answer is 400 `confirmation_required`. Then 202 with
          *     the igloo in `deleting`: the container is renamed
          *     `iglu-deleting-<short id>` (so one left by a crash says what it was),
          *     stopped, and deleted with its snapshots, the address is released and
          *     the record removed. If that breaks part way the igloo ends in `error`
-         *     and deleting it again finishes the job. Refused with 409 `kept` on
-         *     legal hold. Open to the owner and to holders of `igloos.delete_any`
+         *     and deleting it again finishes the job. Its backups are removed
+         *     before the container; one that cannot be removed fails the delete.
+         *     Refused with 409 `kept` on legal hold, and `in_use` while a new igloo
+         *     is still to be built from one of its backups. Open to the owner and to holders of `igloos.delete_any`
          *     (with a fresh sign-in) for the owner's part of the organisation.
          */
         delete: operations["deleteIgloo"];
@@ -1461,7 +1463,11 @@ export interface paths {
          *     background the agent flushes the disks, then the container shuts
          *     down, forced after 30 seconds, and the igloo is `stopped` (spec
          *     §12.6). Stopping an igloo that is stopping or stopped changes
-         *     nothing. Who may, and `Idempotency-Key`, as for start.
+         *     nothing. On an igloo in `error` this is the Retry of spec §12.2:
+         *     whatever still runs is shut down and the igloo is `stopped`, ready
+         *     to start again. That is refused with 409 for an igloo under review
+         *     or one that never finished building. Who may, and
+         *     `Idempotency-Key`, as for start.
          */
         post: operations["stopIgloo"];
         delete?: never;
@@ -11558,6 +11564,7 @@ export interface components {
             secrets?: components["schemas"]["DataSourceSecrets"];
             /** @description Listed to everyone; defaults to false for restricted sources and true otherwise. */
             discoverable?: boolean;
+            /** @description The id of the group whose side of the information barriers the source is on; empty for none. Enforced: a person on the other side of an enabled barrier is never entitled to the source (spec §5.9). */
             barrier_side?: string;
             tags?: string[];
             docs_url?: string;
@@ -11590,6 +11597,7 @@ export interface components {
             auth_modes: components["schemas"]["DataAuthMode"][];
             secrets: components["schemas"]["DataSourceSecrets"];
             discoverable: boolean;
+            /** @description A group's id, or empty. A value that is not a group's id is no side. */
             barrier_side: string;
             tags: string[];
             docs_url: string;

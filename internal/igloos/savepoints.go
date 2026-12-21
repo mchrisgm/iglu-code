@@ -101,9 +101,9 @@ func (s *Service) Snapshot(ctx context.Context, id, note string, keep int, by au
 			if was == "running" {
 				s.flush(ctx, ig)
 			}
-			return s.task(ctx, func() (string, error) {
+			return intact(was, s.task(ctx, func() (string, error) {
 				return s.pve.Snapshot(ctx, ig.Node, int(ig.Vmid.Int32), name, note)
-			})
+			}))
 		},
 	})
 }
@@ -127,8 +127,8 @@ func (s *Service) DeleteSavePoint(ctx context.Context, id, name string, by audit
 			}
 			return nil
 		},
-		work: func(ctx context.Context, ig Igloo, _ string) error {
-			return s.task(ctx, func() (string, error) { return s.pve.DeleteSnapshot(ctx, ig.Node, int(ig.Vmid.Int32), name) })
+		work: func(ctx context.Context, ig Igloo, was string) error {
+			return intact(was, s.task(ctx, func() (string, error) { return s.pve.DeleteSnapshot(ctx, ig.Node, int(ig.Vmid.Int32), name) }))
 		},
 	})
 }
