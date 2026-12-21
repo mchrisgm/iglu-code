@@ -129,7 +129,7 @@ func (s *Service) Flush(ctx context.Context) error {
 	s.traffic.counts = nil
 	s.traffic.mu.Unlock()
 	q := store.New(s.pool)
-	var errs []error
+	errs := []error{s.forgetEnded(ctx, q)}
 	for k, c := range counts {
 		err := q.CountSiteVisit(ctx, store.CountSiteVisitParams{SiteID: k.site, UserID: k.user, At: at(c.last), Requests: c.requests, Errors: c.errors})
 		if err != nil {
@@ -137,4 +137,30 @@ func (s *Service) Flush(ctx context.Context) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// forgetEnded drops what this instance keeps in memory for sites that have
+// ended, on whichever instance they were ended: their access-log tails and
+// snapshot file lists.
+func (s *Service) forgetEnded(ctx context.Context, q *store.Queries) error {
+	// Listed before the database is asked, so a site made meanwhile is not dropped.
+	held := append(s.logs.held(), s.snaps.held()...)
+	if len(held) == 0 {
+		return nil
+	}
+	rows, err := q.LiveSites(ctx)
+	if err != nil {
+		return err
+	}
+	live := make(map[pgtype.UUID]bool, len(rows))
+	for _, r := range rows {
+		live[r.ID] = true
+	}
+	for _, id := range held {
+		if !live[id] {
+			s.logs.drop(id)
+			s.snaps.drop(id)
+		}
+	}
+	return nil
 }

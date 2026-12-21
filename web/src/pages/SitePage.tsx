@@ -280,6 +280,7 @@ function Requests({ requests }: { requests: SiteDetail['requests'] }) {
   const shown = all ? requests : requests.slice(0, 25)
   return (
     <Card title="Recent requests" data-tour="site-requests">
+      <p className="igloo-page__muted">With more than one Iglu server, this shows only the requests served by the one that answered this page.</p>
       {requests.length === 0 ? (
         <EmptyState title="No requests yet">The last 200 requests show here.</EmptyState>
       ) : (

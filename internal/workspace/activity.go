@@ -103,17 +103,18 @@ func (c *watched) Close() error {
 	return c.Conn.Close()
 }
 
-// keepChecking closes c once still says its cookie no longer lets it in.
-func (c *watched) keepChecking(every time.Duration, still func() bool) {
+// keepChecking calls end once still says a connection's cookie no longer lets
+// it in, until done closes.
+func keepChecking[T any](done <-chan T, every time.Duration, still func() bool, end func()) {
 	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
 		select {
-		case <-c.closed:
+		case <-done:
 			return
 		case <-tick.C:
 			if !still() {
-				_ = c.Close()
+				end()
 				return
 			}
 		}
@@ -153,7 +154,7 @@ func (w hijackWatch) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	if w.open != nil {
 		wc.gone = w.open(wc)
 	}
-	go wc.keepChecking(w.every, w.still)
+	go keepChecking(wc.closed, w.every, w.still, func() { _ = wc.Close() })
 	return wc, brw, nil
 }
 

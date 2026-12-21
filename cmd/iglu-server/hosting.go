@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/hosting"
@@ -71,10 +72,15 @@ func listenShortNames(ctx context.Context, addr string, e *hosting.Edge) error {
 }
 
 // newSites keeps hosted sites (spec §24) with people's entitlements and
-// groups, the audit log and notices.
-func newSites(pool *pgxpool.Pool, keys *keyring.Keyring, config *settings.Service, ents *entitlements.Service, log *audit.Log, notices *notify.Service) *hosting.Service {
+// groups, the audit log, notices and the data rules' cap.
+func newSites(pool *pgxpool.Pool, keys *keyring.Keyring, config *settings.Service, ents *entitlements.Service, log *audit.Log, notices *notify.Service, data *datasources.Checker) *hosting.Service {
 	sites := hosting.New(pool, config)
 	sites.Audit, sites.Keys = log, keys
+	sites.DataCap = func(ctx context.Context, ig store.Igloo) (string, string, error) {
+		var held map[string]json.RawMessage
+		_ = json.Unmarshal(ig.SettingsJson, &held) // an igloo without settings meets no condition on them
+		return data.SiteCap(ctx, ig.OwnerID.String(), ig.ID.String(), ig.TemplateID, held)
+	}
 	sites.Entitlements = func(ctx context.Context, user string) (map[string]json.RawMessage, error) {
 		held, err := ents.For(ctx, user)
 		out := make(map[string]json.RawMessage, len(held))

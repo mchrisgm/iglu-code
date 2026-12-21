@@ -10,6 +10,7 @@ import (
 	"net/http/httputil"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -64,6 +65,7 @@ type seen struct {
 	allowed    bool
 	gen        int64
 	checked    time.Time
+	updated    time.Time // the site as it was checked
 }
 
 // rebuildEvery catches changes made by other Iglu instances.
@@ -264,7 +266,7 @@ func (e *Edge) proxy(w http.ResponseWriter, r *http.Request, site store.Site, v 
 			r.Header.Set("X-Iglu-Viewer", "upn="+url.QueryEscape(viewer.UPN)+"; name="+url.QueryEscape(viewer.Name))
 		}
 	}
-	rec := &recorder{ResponseWriter: w, status: http.StatusOK, site: site, base: e.BaseURL}
+	rec := &recorder{ResponseWriter: w, status: http.StatusOK, site: site, base: e.BaseURL, own: h.Clone()}
 	var out http.ResponseWriter = rec
 	if isUpgrade(r) {
 		if r.Header.Get("Origin") != e.Sites.origin(site.Name, e.Sites.zone()) {
@@ -272,10 +274,19 @@ func (e *Edge) proxy(w http.ResponseWriter, r *http.Request, site store.Site, v 
 			return
 		}
 		out = &hijacker{recorder: rec, edge: e, key: key, site: site.ID}
+	} else {
+		// An answer can stream for hours, so it is re-checked like a socket.
+		cut, cancel := context.WithCancel(ctx)
+		defer cancel()
+		defer e.watch(key, site.ID, cancel)()
+		r = r.WithContext(cut)
 	}
+	// Deferred: a cut or abandoned answer ends in a panic (http.ErrAbortHandler).
+	defer func() {
+		e.Sites.Count(site.ID, v.user, Request{At: start, Method: r.Method, Path: truncate(r.URL.Path, 300), Status: rec.status,
+			Ms: int(e.now().Sub(start).Milliseconds()), Viewer: v.user.String()})
+	}()
 	next.ServeHTTP(out, r)
-	e.Sites.Count(site.ID, v.user, Request{At: start, Method: r.Method, Path: truncate(r.URL.Path, 300), Status: rec.status,
-		Ms: int(e.now().Sub(start).Milliseconds()), Viewer: v.user.String()})
 }
 
 // Proxy proxies to a live site in its igloo: the relay port for a live port,
@@ -291,6 +302,14 @@ func Proxy(site store.Site, ig store.Igloo) http.Handler {
 			pr.SetURL(target)
 			pr.SetXForwarded()
 			pr.Out.Host = pr.In.Host
+		},
+		// A switched protocol's answer is written past the recorder, to the
+		// hijacked connection.
+		ModifyResponse: func(res *http.Response) error {
+			if res.StatusCode == http.StatusSwitchingProtocols {
+				clean(res.Header)
+			}
+			return nil
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			slog.WarnContext(r.Context(), "a site could not be reached", "event", "hosting.unreachable", "site_id", site.ID.String(), "error", err.Error())
@@ -318,11 +337,29 @@ type recorder struct {
 	wrote  bool
 	site   store.Site
 	base   string
+	// own are the headers the edge set before the site answered. The reverse
+	// proxy clears every header after an early (1xx) answer.
+	own   http.Header
+	early bool
 }
 
 func (rec *recorder) WriteHeader(code int) {
+	if code < http.StatusOK && code != http.StatusSwitchingProtocols {
+		// An early answer: no cookie goes with it, and the rules still wait
+		// for the real one.
+		clean(rec.Header())
+		rec.Header().Del("Set-Cookie")
+		rec.early = true
+		rec.ResponseWriter.WriteHeader(code)
+		return
+	}
 	if !rec.wrote {
 		rec.wrote, rec.status = true, code
+		if rec.early {
+			for k, v := range rec.own {
+				rec.Header()[k] = append(slices.Clone(v), rec.Header()[k]...)
+			}
+		}
 		rules(rec.Header(), rec.site, rec.base)
 	}
 	rec.ResponseWriter.WriteHeader(code)
@@ -341,10 +378,9 @@ func (rec *recorder) Flush() {
 	}
 }
 
-// rules are the response header rules (spec §24.6): no Server or
-// X-Powered-By, no cookie that widens its scope or poses as Iglu's, and
-// framing and, for static sites, a strict CSP.
-func rules(h http.Header, site store.Site, base string) {
+// clean drops what no answer of a site may carry (spec §24.6): Server,
+// X-Powered-By and cookies that widen their scope or pose as Iglu's.
+func clean(h http.Header) {
 	h.Del("Server")
 	h.Del("X-Powered-By")
 	if cookies := h.Values("Set-Cookie"); len(cookies) > 0 {
@@ -360,6 +396,12 @@ func rules(h http.Header, site store.Site, base string) {
 			}
 		}
 	}
+}
+
+// rules are the response header rules (spec §24.6): clean, then framing and,
+// for static sites, a strict CSP.
+func rules(h http.Header, site store.Site, base string) {
+	clean(h)
 	frame := "frame-ancestors 'none'"
 	if site.AllowEmbed {
 		frame = "frame-ancestors " + base
@@ -424,7 +466,9 @@ func (e *Edge) visitor(r *http.Request, site store.Site, gen int64) (*seen, stri
 	e.mu.Lock()
 	v := e.known[key]
 	e.mu.Unlock()
-	if v == nil || v.gen != gen || now.Sub(v.checked) >= recheck {
+	// updated_at moves with a change made on any instance; gen only with ours.
+	// Only a newer site than the one checked counts: the route table can be the older.
+	if v == nil || v.gen != gen || v.site == site.ID && site.UpdatedAt.Time.After(v.updated) || now.Sub(v.checked) >= recheck {
 		if v, err = e.check(r.Context(), []byte(key), gen); err != nil {
 			e.mu.Lock()
 			delete(e.known, key)
@@ -470,7 +514,7 @@ func (e *Edge) check(ctx context.Context, key []byte, gen int64) (*seen, error) 
 			return nil, err
 		}
 	}
-	return &seen{site: row.SiteID, user: row.UserID, session: row.SessionHash, inspect: row.Inspect, allowed: allowed, gen: gen, checked: e.now()}, nil
+	return &seen{site: row.SiteID, user: row.UserID, session: row.SessionHash, inspect: row.Inspect, allowed: allowed, gen: gen, checked: e.now(), updated: site.UpdatedAt.Time}, nil
 }
 
 // sweep forgets cookies not checked within the re-check interval, at most
@@ -508,7 +552,7 @@ func truncate(s string, n int) string {
 	return s[:n]
 }
 
-// Run re-checks open WebSockets every minute, so one whose viewer no longer
+// Run re-checks open WebSockets and unfinished answers every minute, so one whose viewer no longer
 // qualifies closes (spec §24.6, step 3), until ctx ends.
 func (e *Edge) Run(ctx context.Context) {
 	tick := time.NewTicker(time.Minute)

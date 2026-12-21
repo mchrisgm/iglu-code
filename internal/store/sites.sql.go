@@ -106,6 +106,27 @@ func (q *Queries) BurnSiteTicket(ctx context.Context, arg BurnSiteTicketParams) 
 	return i, err
 }
 
+const claimSiteHealth = `-- name: ClaimSiteHealth :execrows
+INSERT INTO site_health_checks (site_id, checked_at) VALUES ($1, $2)
+ON CONFLICT (site_id) DO UPDATE SET checked_at = EXCLUDED.checked_at
+WHERE site_health_checks.checked_at <= $3
+`
+
+type ClaimSiteHealthParams struct {
+	SiteID pgtype.UUID
+	Now    pgtype.Timestamptz
+	Due    pgtype.Timestamptz
+}
+
+// One server checks a site once per interval: no row comes back to the others.
+func (q *Queries) ClaimSiteHealth(ctx context.Context, arg ClaimSiteHealthParams) (int64, error) {
+	result, err := q.db.Exec(ctx, claimSiteHealth, arg.SiteID, arg.Now, arg.Due)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const countActiveUsersIn = `-- name: CountActiveUsersIn :one
 SELECT count(*) FROM users WHERE id = ANY($1::uuid[]) AND status = 'active'
 `
@@ -209,6 +230,15 @@ func (q *Queries) DeleteSiteBlobs(ctx context.Context, siteID pgtype.UUID) error
 	return err
 }
 
+const deleteSiteHealthCheck = `-- name: DeleteSiteHealthCheck :exec
+DELETE FROM site_health_checks WHERE site_id = $1
+`
+
+func (q *Queries) DeleteSiteHealthCheck(ctx context.Context, siteID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSiteHealthCheck, siteID)
+	return err
+}
+
 const deleteSiteHoursBefore = `-- name: DeleteSiteHoursBefore :exec
 DELETE FROM site_request_hours WHERE hour < $1
 `
@@ -228,6 +258,16 @@ func (q *Queries) DeleteSiteName(ctx context.Context, name string) (int64, error
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteSiteRedirect = `-- name: DeleteSiteRedirect :exec
+DELETE FROM site_names WHERE name = $1 AND kind = 'redirect'
+`
+
+// A name taken into use stops redirecting. An admin's reservation stays.
+func (q *Queries) DeleteSiteRedirect(ctx context.Context, name string) error {
+	_, err := q.db.Exec(ctx, deleteSiteRedirect, name)
+	return err
 }
 
 const endSite = `-- name: EndSite :one
@@ -625,6 +665,7 @@ INSERT INTO site_names (name, kind, site_id, owner_group, reason, created_by, un
 VALUES ($1, $2, $3, $4, $5, $6, $7)
 ON CONFLICT (name) DO UPDATE SET kind = EXCLUDED.kind, site_id = EXCLUDED.site_id, owner_group = EXCLUDED.owner_group,
     reason = EXCLUDED.reason, created_by = EXCLUDED.created_by, until = EXCLUDED.until, created_at = now()
+WHERE site_names.kind <> 'reserved' OR EXCLUDED.kind = 'reserved'
 `
 
 type PutSiteNameParams struct {
@@ -637,6 +678,7 @@ type PutSiteNameParams struct {
 	Until      pgtype.Timestamptz
 }
 
+// A site's redirect or cooldown never replaces an admin's reservation.
 func (q *Queries) PutSiteName(ctx context.Context, arg PutSiteNameParams) error {
 	_, err := q.db.Exec(ctx, putSiteName,
 		arg.Name,
@@ -1264,8 +1306,9 @@ func (q *Queries) SitesOfIgloo(ctx context.Context, iglooID pgtype.UUID) ([]Site
 }
 
 const takeSiteSummaries = `-- name: TakeSiteSummaries :many
-UPDATE site_viewers v SET unsummed = 0 FROM site_viewers old
-WHERE v.site_id = old.site_id AND v.user_id = old.user_id AND old.unsummed > 0
+WITH old AS (SELECT site_id, user_id, unsummed FROM site_viewers WHERE unsummed > 0 FOR UPDATE)
+UPDATE site_viewers v SET unsummed = 0 FROM old
+WHERE v.site_id = old.site_id AND v.user_id = old.user_id
 RETURNING v.site_id, v.user_id, old.unsummed AS requests, v.last_seen
 `
 
@@ -1278,6 +1321,8 @@ type TakeSiteSummariesRow struct {
 
 // The daily access summary per viewer (spec §24.6): what each viewer did
 // since the last one, taken once.
+// The rows are locked as they are read, so a second server doing the same waits
+// and then finds nothing left.
 func (q *Queries) TakeSiteSummaries(ctx context.Context) ([]TakeSiteSummariesRow, error) {
 	rows, err := q.db.Query(ctx, takeSiteSummaries)
 	if err != nil {
