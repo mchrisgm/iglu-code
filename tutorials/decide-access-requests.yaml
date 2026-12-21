@@ -1,0 +1,17 @@
+id: decide-access-requests
+version: 1
+title: Review and decide access requests
+summary: Approve or refuse what people in your groups ask for.
+audience: [group_owner, approver]
+duration_min: 4
+steps:
+  - title: Your queue
+    body: "**Requests** lists what is waiting for you, oldest first, with who asked, for what and why."
+    target: access-requests-queue
+    where: the request queue on the Requests page
+    route: /requests
+  - title: Decide
+    body: "Approve for the time asked, shorten it, or refuse with a reason. The person is told at once."
+    target: decide-access-confirm
+    where: the confirm button in the decision dialog
+    complete_when: { event: access_request.decided }

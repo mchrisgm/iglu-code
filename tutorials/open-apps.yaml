@@ -1,0 +1,25 @@
+id: open-apps
+version: 1
+title: Open your apps (VS Code, JupyterLab, RStudio)
+summary: Open the tools inside a running igloo.
+audience: [everyone]
+duration_min: 3
+prerequisites: [first-igloo]
+requires: "igloos.max_igloos > 0"
+steps:
+  - title: Open the igloo
+    body: "**Open** starts your default app in a new tab."
+    target: igloo-open
+    where: the Open button on a running igloo's card
+    route: /
+    complete_when: { event: igloo.opened, owner: me }
+  - title: Choose another app
+    body: "The arrow next to Open lists every app you may use in this igloo."
+    target: igloo-open-apps
+    where: the arrow beside the Open button
+  - title: JupyterLab
+    body: "JupyterLab is for notebooks: code, charts and notes in one page."
+    when: "'jupyterlab' in workspace.apps"
+  - title: RStudio
+    body: "RStudio is the editor for R, with your plots and data side by side."
+    when: "'rstudio' in workspace.apps"

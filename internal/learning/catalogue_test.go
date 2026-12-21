@@ -1,0 +1,130 @@
+package learning
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+func TestTheBuiltInLibraryLoads(t *testing.T) {
+	c, err := Builtins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The spec's library (§29.3), one tutorial per entry, plus the
+	// "Handling firm data" training its examples gate on.
+	for _, id := range strings.Fields(`welcome first-igloo finish-and-resume open-apps request-access download-a-file find-anything get-help
+		new-project-repo clone-commit-push install-packages host-web-app run-schedule-job review-pr-igloo cli-localhost pair-with-colleague
+		notebook-basics query-demo-data open-network-drive share-dashboard schedule-notebook save-a-version work-in-rstudio windows-desktop
+		decide-access-requests approve-downloads quarterly-access-review manage-team-quotas team-template
+		setup-wizard group-and-policies per-group-setting add-data-source package-registries live-console kill-switch-drill export-import-config approve-change
+		information-barrier export-person-data retention-purge handling-firm-data`) {
+		if _, ok := c[id]; !ok {
+			t.Errorf("missing %s", id)
+		}
+	}
+}
+
+// Every target a built-in tutorial points at is a data-tour id in the web
+// app, so no spotlight points at nothing (spec §29.3, §33).
+func TestEveryTargetIsInTheWebApp(t *testing.T) {
+	ids := map[string]bool{}
+	attr := regexp.MustCompile(`data-tour="([a-z0-9-]+)"`)
+	err := filepath.WalkDir("../../web/src", func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".tsx") {
+			return err
+		}
+		src, err := os.ReadFile(path) //nolint:gosec // test reads the repository
+		for _, m := range attr.FindAllSubmatch(src, -1) {
+			ids[string(m[1])] = true
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _ := Builtins()
+	for _, id := range c.IDs() {
+		for i, s := range c[id].Steps {
+			if s.Target != "" && !ids[s.Target] {
+				t.Errorf("%s step %d: no element has data-tour=%q", id, i+1, s.Target)
+			}
+		}
+	}
+}
+
+func TestACatalogueRefusesMissingAndCircularPrerequisites(t *testing.T) {
+	tut := func(id, pre string) string {
+		return "id: " + id + "\nversion: 1\ntitle: T\naudience: [everyone]\nduration_min: 1\nprerequisites: [" + pre + "]\nsteps:\n  - title: S\n"
+	}
+	_, err := load(fstest.MapFS{"a.yaml": {Data: []byte(tut("a", "b"))}, "b.yaml": {Data: []byte(tut("b", "a"))}, "c.yaml": {Data: []byte(tut("c", "nope"))}})
+	for _, want := range []string{"a: its prerequisites lead back", "b: its prerequisites lead back", `c: prerequisite "nope"`} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want %q in %v", want, err)
+		}
+	}
+	if _, err := load(fstest.MapFS{"x.yaml": {Data: []byte(tut("y", ""))}}); err == nil || !strings.Contains(err.Error(), "match the file name") {
+		t.Errorf("file name: %v", err)
+	}
+}
+
+func TestParseRefusesABadTutorial(t *testing.T) {
+	_, err := Parse([]byte(`id: Bad_ID
+version: 0
+title: ""
+audience: [martians]
+duration_min: 0
+surprise: true
+steps: []
+`))
+	if err == nil || !strings.Contains(err.Error(), "surprise") {
+		t.Fatalf("unknown field: %v", err)
+	}
+	_, err = Parse([]byte(`id: bad
+version: 1
+title: T
+audience: [martians]
+duration_min: 3
+requires: "nope.x"
+steps:
+  - title: A
+    target: Not An Id
+  - title: B
+    target: ok-id
+  - title: C
+    complete_when: { event: made.up }
+  - title: D
+    quiz: { question: Q, options: [one], answer: 3 }
+`))
+	for _, want := range []string{"martians", "requires:", "step 1: target", "step 2: where", "step 3: complete_when", "step 4: a quiz"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("want %q in %v", want, err)
+		}
+	}
+}
+
+func TestStepsAndScoresFollowTheEntitlements(t *testing.T) {
+	c, _ := Builtins()
+	fh := c["finish-and-resume"]
+	without := fh.For(facts(map[string]any{"features.snapshots": false}))
+	with := fh.For(facts(map[string]any{"features.snapshots": true}))
+	if len(with) != len(without)+1 {
+		t.Fatalf("snapshot step: %d vs %d", len(with), len(without))
+	}
+	quiz := with[len(with)-1].Index
+	if pct, ok := fh.Score(with, map[int]int{quiz: 0}); pct != 100 || !ok {
+		t.Errorf("right answer: %d %v", pct, ok)
+	}
+	if pct, ok := fh.Score(with, map[int]int{quiz: 2}); pct != 0 || ok {
+		t.Errorf("wrong answer: %d %v", pct, ok)
+	}
+	if pct, ok := c["welcome"].Score(c["welcome"].For(Facts{}), nil); pct != 100 || !ok {
+		t.Errorf("no quiz: %d %v", pct, ok)
+	}
+	if c["first-igloo"].Offered(facts(map[string]any{"igloos.max_igloos": 0})) {
+		t.Error("offered with no igloos allowed")
+	}
+}

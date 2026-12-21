@@ -986,6 +986,18 @@ reconciler then keeps the cut firewall in place of the baseline.
 `problems` and `quota_excluded`. Release clears it with `network_cut_at`; the
 `legal_hold` column stays until a second admin approves its removal.
 
+## Learning
+
+### `tutorial_progress`
+
+Each person's place in each tutorial (migration `00119`, spec §29.3, D-253), keyed by
+person and tutorial id; tutorials themselves are YAML, built in under `tutorials/`.
+`version` is the version being taken, `step` the index of the current step in the full
+tutorial, `answers` the quiz answers by step index. `score` is the last quiz score in
+percent (quizzes can be retried); `passed_version` and `passed_at` are from the last pass
+and are never cleared by a later failed attempt. Starting another version starts the
+answers afresh.
+
 ## Internal
 
 ### `first_start_imports`

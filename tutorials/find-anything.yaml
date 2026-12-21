@@ -1,0 +1,12 @@
+id: find-anything
+version: 1
+title: Find anything with Ctrl+K
+summary: Search igloos, people, help and settings, and run actions from the keyboard.
+audience: [everyone]
+duration_min: 2
+steps:
+  - title: Open the palette
+    body: "Press **Ctrl+K** (or **Cmd+K** on a Mac) anywhere in Iglu."
+    complete_when: { event: palette.opened }
+  - title: Search and act
+    body: "Type part of a name. Results are grouped: your igloos, sites, people, help. Pick an action such as **Start igloo** and press Enter."

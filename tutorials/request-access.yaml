@@ -1,0 +1,21 @@
+id: request-access
+version: 1
+title: Request access to something locked
+summary: Ask for a locked option and follow your request.
+audience: [everyone]
+duration_min: 3
+steps:
+  - title: Locked options
+    body: "Options you can't use yet show a lock and a **Request access** link. Say why you need it; your group owner or approver decides."
+    target: new-igloo-button
+    where: the New igloo button, where many locked options appear
+    route: /
+  - title: Follow your requests
+    body: "Your requests and their answers are on your **Profile**, under Access requests."
+    target: profile-access-requests
+    where: the Access requests section of your Profile
+    route: /profile
+  - title: Request a data source
+    body: "Data sources you may ask for are listed on an igloo's **Data** tab, each with **Request access**."
+    target: igloo-data
+    where: the Data tab on an igloo's page

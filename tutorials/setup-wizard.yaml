@@ -1,0 +1,39 @@
+id: setup-wizard
+version: 1
+title: First-run setup wizard
+summary: The eight steps that make a fresh Iglu ready for people.
+audience: [admin]
+duration_min: 20
+steps:
+  - title: Sign-in providers
+    body: "Confirm Entra and GitHub with a test sign-in."
+  - title: Proxmox and the network
+    body: "Connect Proxmox and run the network verification."
+    target: system-checks
+    where: the checks on the System page
+    route: /admin/system
+  - title: Storage encryption
+    body: "Run the storage encryption check."
+  - title: Web zone
+    body: "Set the web zone and test DNS and TLS."
+    route: /admin/hosting
+  - title: Groups and policies
+    body: "Import a configuration bundle, or create the starter groups: Developers, Analysts and Everyone (no access)."
+    target: config-import
+    where: the Import button on the Settings page
+    route: /admin/settings
+  - title: A second admin and an approver
+    body: "Give a second person the admin role, and name an approver."
+    target: admins-list
+    where: the list on the Admins page
+    route: /admin/admins
+  - title: The first template
+    body: "Build or register the first template."
+    target: templates-versions
+    where: the template versions on the Templates page
+    route: /admin/templates
+  - title: Security defaults
+    body: "Review the security settings before inviting people."
+    target: settings-categories
+    where: the setting categories on the Settings page
+    route: /admin/settings

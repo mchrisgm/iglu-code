@@ -1,0 +1,24 @@
+id: notebook-basics
+version: 1
+title: Notebook basics
+summary: Cells, running them, and keeping notes beside your results.
+audience: [analyst]
+duration_min: 5
+prerequisites: [first-igloo]
+practice: true
+requires: "'jupyterlab' in workspace.apps"
+steps:
+  - title: Open JupyterLab
+    body: "Open your igloo with **JupyterLab**."
+    target: igloo-open-apps
+    where: the arrow beside the Open button
+    route: /
+  - title: Find the tutorials folder
+    body: "In JupyterLab, open `tutorials/01-notebook-basics.ipynb` from the file list on the left. It walks you through cells step by step."
+  - title: Run a cell
+    body: "Click in a cell and press **Shift+Enter**. The result shows underneath."
+  - title: Quick check
+    quiz:
+      question: "How do you run a cell?"
+      options: ["Shift+Enter", "Ctrl+S", "Double-click the file"]
+      answer: 0

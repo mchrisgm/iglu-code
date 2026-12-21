@@ -1,0 +1,36 @@
+id: first-igloo
+version: 1
+title: Create your first igloo
+summary: Pick a template, create an igloo and watch it start.
+audience: [everyone]
+duration_min: 5
+prerequisites: [welcome]
+practice: true
+requires: "igloos.max_igloos > 0"
+steps:
+  - title: Open the New igloo dialog
+    body: "Click **New igloo**. This is where every workspace starts."
+    target: new-igloo-button
+    where: the New igloo button, top right
+    route: /
+    complete_when: { event: dialog.opened, dialog: new-igloo }
+  - title: Pick a template
+    body: "A template is a ready-made setup, such as **{{first_entitled('templates')}}**. Pick the one that fits your work."
+    target: new-igloo-templates
+    where: the list of templates in the dialog
+    complete_when: { event: dialog.field_set, field: template }
+  - title: Name it
+    body: "Give it a short name you'll recognise, such as `risk-model`."
+    target: new-igloo-name
+    where: the Name box in the dialog
+    complete_when: { event: dialog.field_set, field: name }
+  - title: Create it
+    body: "Click **Create**. Iglu builds the igloo and shows each step on its card."
+    target: new-igloo-create
+    where: the Create button at the bottom of the dialog
+    complete_when: { event: igloo.created, owner: me }
+  - title: Quick check
+    quiz:
+      question: "Where does every igloo start?"
+      options: ["The New igloo button", "The Profile page", "A request to an admin"]
+      answer: 0

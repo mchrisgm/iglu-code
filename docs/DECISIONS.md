@@ -8305,3 +8305,33 @@ Slice 9g.
   `/` (apidoc). `scripts/create-pve-token.sh` grants both, not propagated, only with
   `IGLU_HA=1`, since it lets the token put any guest under HA. While the setting is off, a
   token that cannot read HA resources is not an error.
+
+## D-253: Tutorial catalogue and progress (§29.3)
+
+- **Built-ins:** one YAML file per tutorial in `tutorials/`, embedded in the server
+  (`tutorials.Files`), parsed strictly (unknown fields refused) and checked when the
+  server first needs them: id matches the file name, audiences and events from fixed
+  lists, quiz answers among the options, prerequisites exist and do not loop. A test
+  checks every `target` is a `data-tour` id in the web app.
+- **Library:** every tutorial the spec's table lists, plus "Handling firm data in
+  Iglu", the training its examples gate on. Steps inside an editor point at the
+  in-workspace tutorials (row 29i) rather than at elements Iglu cannot spotlight.
+- **Fields beyond the spec's example:** `summary`, a step's `where` (the target named in
+  words, required with a target, for the accessibility rule) and `route` (the page the
+  target is on, for "Take me back to this step"), and `pass_mark` (default 80).
+- **Expressions:** CEL with `cel.dev/cel-go` (the module's current path; v0.33.5). The
+  only variables are the policy field groups (`hosting`, `workspace`, ...) as maps of the
+  person's effective entitlements, and `data_access`, the data sources they may use
+  (`slug`, `classification`, `environment`, `type`). Only CEL's standard functions are
+  registered, plus an `any(...)` macro so `data_access.any(source.slug == 'x')` reads as
+  the spec writes it (`source` for data_access, `it` for other lists). An enum that merges
+  by most or least permissive compares by its options' order, so
+  `hosting.max_exposure >= 'iglu_users'` means "at least iglu_users" (value on the left).
+  Expressions are capped at 500 characters and a cost limit; one that errors (such as a
+  field with no value) does not hold. Compiled programs are cached.
+- **Progress:** `tutorial_progress` per person and tutorial. The server marks quizzes:
+  answers are never sent to the browser, the score is the share of the person's quiz
+  steps answered right, and a pass is kept through later failed retries. Steps a `when`
+  rules out are left out of both the steps and the score.
+- **Not yet here:** custom tutorials stored in the database (29g), `{{...}}` step
+  variables (29b), audit of required-tutorial completions and gate unlocks (29f).

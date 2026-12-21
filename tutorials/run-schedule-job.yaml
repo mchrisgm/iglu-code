@@ -1,0 +1,14 @@
+id: run-schedule-job
+version: 1
+title: Run and schedule a job
+summary: Run a script once or on a schedule, without keeping your igloo open.
+audience: [developer]
+duration_min: 5
+requires: "jobs.jobs != 'off'"
+steps:
+  - title: Run now
+    body: "A job runs a command from your igloo's files in a copy of the igloo, and keeps its output."
+  - title: Schedule it
+    body: "Give the job a schedule, such as every weekday at 06:00."
+    when: "jobs.jobs == 'scheduled'"
+    complete_when: { event: job.scheduled, owner: me }

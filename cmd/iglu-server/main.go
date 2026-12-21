@@ -47,6 +47,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/internalapi"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/mock"
@@ -1119,6 +1120,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Profiles:        packages.NewProfiles(pool),
 		CodeQuality:     codequality.NewProfiles(pool),
 		AIProviders:     aiproviders.New(pool),
+		Learning:        learning.NewProgress(pool),
 		Runtimes:        catalogue,
 		Overrides:       overrides.New(pool),
 		Changes:         changeRequests,

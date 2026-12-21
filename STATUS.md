@@ -644,6 +644,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 27c | `/status/feed.atom`, `status.static_export_path` written every minute, `iglu-admin status post`, the header dot and incident banner; freeze and kill switch set states when row 14 adds them (D-323) | §19.6 | done (#274) |
 | 28 | Privacy and retention tooling | §21.1 | |
 | 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | in progress (approval thread, branch `feat/p1-29-onboarding-learning-search`, migrations 00119+, D-253+) |
+| 29a | Tutorial catalogue: YAML format, the built-in library, CEL `requires`/`when` over entitlements, progress and quiz marking, `GET /api/tutorials` (D-253) | §29.3 | done |
 | 30 | The installable PWA | §29.4 | |
 | 31 | P1 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | |
 

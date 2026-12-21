@@ -1,0 +1,15 @@
+id: manage-team-quotas
+version: 1
+title: Manage your team's quotas
+summary: See what your team uses and share out its pooled allowance.
+audience: [group_owner]
+duration_min: 4
+steps:
+  - title: Your team's use
+    body: "The team quota bars show cores, memory and disk in use against the team's pool."
+    target: team-quotas
+    where: the team quota bars
+  - title: Ask for more
+    body: "If the team needs more, ask from here; an admin decides."
+    target: team-ask
+    where: the Ask for more button

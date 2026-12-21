@@ -1,0 +1,22 @@
+id: new-project-repo
+version: 1
+title: Start a project with a new repository
+summary: Create a project and its repository from the New igloo dialog.
+audience: [developer]
+duration_min: 5
+prerequisites: [first-igloo]
+requires: "projects.enabled && projects.create_repos"
+steps:
+  - title: Open the dialog
+    target: new-igloo-button
+    where: the New igloo button, top right
+    route: /
+    complete_when: { event: dialog.opened, dialog: new-igloo }
+  - title: Choose a repository
+    body: "Under **Repository**, pick an existing one or create a new one where your firm allows, named by its naming rules."
+    target: new-igloo-repo
+    where: the Repository section of the dialog
+  - title: Create it
+    target: new-igloo-create
+    where: the Create button at the bottom of the dialog
+    complete_when: { event: project.created, owner: me }

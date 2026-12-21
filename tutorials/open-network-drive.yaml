@@ -1,0 +1,15 @@
+id: open-network-drive
+version: 1
+title: Open a network drive
+summary: Reach a firm file share from your igloo.
+audience: [analyst]
+duration_min: 4
+requires: "data_access.any(source.type in ['smb', 'nfs'])"
+steps:
+  - title: Attach the drive
+    body: "On the igloo's **Data** tab, attach a network drive you are entitled to."
+    target: igloo-data-attach
+    where: the Attach button on the Data tab
+    complete_when: { event: data_source.attached, owner: me }
+  - title: Find your files
+    body: "After the igloo restarts, the drive is a folder under `~/drives/`."

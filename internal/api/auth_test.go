@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/metrics/metricstest"
 
@@ -102,6 +103,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Profiles:        packages.NewProfiles(pool),
 		CodeQuality:     codequality.NewProfiles(pool),
 		AIProviders:     aiproviders.New(pool),
+		Learning:        learning.NewProgress(pool),
 		Overrides:       overrides.New(pool),
 		AccessRequests:  accessrequests.New(pool),
 		AccessReviews:   accessreviews.New(pool),

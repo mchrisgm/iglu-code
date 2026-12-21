@@ -1,0 +1,20 @@
+id: approve-downloads
+version: 1
+title: Approve downloads (reading DLP findings)
+summary: Read what the scan found in a file and decide whether it may leave.
+audience: [approver]
+duration_min: 5
+steps:
+  - title: Waiting downloads
+    body: "Downloads waiting for you are in **Requests**, each with the scan's findings."
+    route: /requests
+  - title: Read the findings
+    body: "Each finding says what was matched (such as an account number) and where in the file. Look at the context before deciding."
+  - title: Decide
+    body: "Approve, or refuse with a reason the person will see."
+    complete_when: { event: download.decided }
+  - title: Quick check
+    quiz:
+      question: "A file matches a client account pattern in a test fixture of made-up numbers. What do you check first?"
+      options: ["The finding's context in the file", "Who sent it", "The file's size"]
+      answer: 0

@@ -1057,6 +1057,21 @@ type Template struct {
 	Apps                []string
 }
 
+type TutorialProgress struct {
+	UserID        pgtype.UUID
+	TutorialID    string
+	Version       int32
+	Status        string
+	Step          int32
+	Answers       []byte
+	Score         pgtype.Int4
+	PassedVersion pgtype.Int4
+	PassedAt      pgtype.Timestamptz
+	StartedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+	CompletedAt   pgtype.Timestamptz
+}
+
 type User struct {
 	ID              pgtype.UUID
 	DisplayName     string

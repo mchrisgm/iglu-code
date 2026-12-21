@@ -11,6 +11,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Tutorials (§29.3): Iglu ships a library of tutorials for every kind of user, each offered
+  only when the person's entitlements allow it, with progress and quiz marks kept.
 - Node failure (§15.3): igloos on an offline node show "Host unavailable". Admins recover
   them on other nodes, one or all, after confirming the node is powered off; with
   `ha.auto_recover` on, igloos on shared storage are Proxmox HA resources and Proxmox

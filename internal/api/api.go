@@ -30,6 +30,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/ops"
@@ -123,6 +124,8 @@ type Config struct {
 	CodeQuality *codequality.Profiles
 	// AIProviders reads and changes the AI provider catalogue (§12.11).
 	AIProviders *aiproviders.Providers
+	// Learning keeps tutorial progress (spec §29.3).
+	Learning *learning.Progress
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
 	// Changes keeps change requests (spec §13.1). Nil means governed
@@ -217,6 +220,7 @@ type Server struct {
 	profiles       *packages.Profiles
 	codeQuality    *codequality.Profiles
 	aiProviders    *aiproviders.Providers
+	learning       *learning.Progress
 	runtimes       *runtimes.Service
 	overrides      *overrides.Service
 	changes        *changes.Service
@@ -288,6 +292,7 @@ func New(cfg Config) *Server {
 		profiles:       cfg.Profiles,
 		codeQuality:    cfg.CodeQuality,
 		aiProviders:    cfg.AIProviders,
+		learning:       cfg.Learning,
 		runtimes:       cfg.Runtimes,
 		overrides:      cfg.Overrides,
 		changes:        cfg.Changes,

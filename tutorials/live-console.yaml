@@ -1,0 +1,18 @@
+id: live-console
+version: 1
+title: Use the live console
+summary: Watch igloos, events and logs as they happen.
+audience: [admin]
+duration_min: 4
+steps:
+  - title: Live igloos
+    target: live-igloos
+    where: the igloo table on the Live page
+    route: /admin/live
+  - title: Events
+    target: live-events
+    where: the event stream on the Live page
+  - title: One igloo in detail
+    body: "Click an igloo to open its drawer: charts, processes and logs."
+    target: live-drawer
+    where: the drawer that opens beside the table

@@ -1,0 +1,31 @@
+id: finish-and-resume
+version: 1
+title: Finish and Resume (saving your work)
+summary: Save everything and stop paying, then pick up where you left off.
+audience: [everyone]
+duration_min: 4
+prerequisites: [first-igloo]
+practice: true
+requires: "igloos.max_igloos > 0"
+steps:
+  - title: Finish your igloo
+    body: "**Finish** saves your files and installed tools, then stops the igloo so it uses nothing while you're away."
+    target: igloo-finish
+    where: the Finish button on the igloo card
+    route: /
+    complete_when: { event: igloo.saved, owner: me }
+  - title: Resume it
+    body: "Click **Start** on a saved igloo. It comes back exactly as you left it, files and tools included."
+    target: igloo-start
+    where: the Start button on the igloo card
+    complete_when: { event: igloo.resumed, owner: me }
+  - title: Save points
+    body: "Each Finish keeps a **save point**. You can go back to an earlier one from the igloo's page."
+    target: igloo-save-points
+    where: the Save points button on the igloo's page
+    when: "features.snapshots"
+  - title: Quick check
+    quiz:
+      question: "What does Finish keep?"
+      options: ["Files and installed tools", "Running programs", "Nothing"]
+      answer: 0

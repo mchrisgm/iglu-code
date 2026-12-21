@@ -1,0 +1,12 @@
+id: get-help
+version: 1
+title: Get help and report a problem
+summary: Help for the page you're on, firm support and how to report a problem.
+audience: [everyone]
+duration_min: 2
+steps:
+  - title: Help for this page
+    body: "The **?** button on every page opens help about that page, plus links to firm support and keyboard shortcuts."
+    complete_when: { event: help.opened }
+  - title: Report a problem
+    body: "**Report a problem** in the help panel sends what you saw, with the page and time, to the people who run Iglu."

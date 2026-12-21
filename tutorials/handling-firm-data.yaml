@@ -1,0 +1,24 @@
+id: handling-firm-data
+version: 1
+title: Handling firm data in Iglu
+summary: How Iglu keeps firm data safe, and what you must do.
+audience: [everyone]
+duration_min: 6
+pass_mark: 80
+steps:
+  - title: Data stays in your igloo
+    body: "Data you're allowed to use is reached from inside your igloo. Copies leave only through approved downloads or hosting, and every access is recorded."
+  - title: Credentials
+    body: "Iglu connects you to data sources without passwords in your code. Never paste a password into a notebook or a repository."
+  - title: Sharing
+    body: "Share results through Iglu's hosting or a team template, never by e-mailing extracts."
+  - title: Check 1
+    quiz:
+      question: "How should you share a dashboard built on firm data?"
+      options: ["Host it in Iglu for the right audience", "E-mail a CSV extract", "Upload it to a personal drive"]
+      answer: 0
+  - title: Check 2
+    quiz:
+      question: "Where should a database password go?"
+      options: ["Nowhere: Iglu connects for you", "In the notebook", "In the repository's README"]
+      answer: 0

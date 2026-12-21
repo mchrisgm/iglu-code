@@ -1,0 +1,17 @@
+id: per-group-setting
+version: 1
+title: Set a per-group value from Settings
+summary: Give one group a different value for a setting.
+audience: [admin]
+duration_min: 4
+steps:
+  - title: Find the setting
+    target: settings-search
+    where: the search box on the Settings page
+    route: /admin/settings
+  - title: Add a group value
+    target: settings-add-group-value
+    where: the Add group value button under the setting
+  - title: Save
+    target: settings-save
+    where: the Save button at the bottom of the page

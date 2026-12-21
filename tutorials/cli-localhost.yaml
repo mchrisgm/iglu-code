@@ -1,0 +1,19 @@
+id: cli-localhost
+version: 1
+title: Use the CLI and .localhost names
+summary: Reach your igloo from your own machine.
+audience: [developer]
+duration_min: 5
+requires: "sync.local_ide == 'ssh_gateway' || hosting.local_forward"
+steps:
+  - title: Install the CLI
+    body: "Download `iglu` from your Profile and sign in with `iglu login`."
+    target: profile-link
+    where: the Link a device section of your Profile
+    route: /profile
+  - title: Connect
+    body: "`iglu ssh <igloo>` opens a shell; your editor can connect the same way."
+    when: "sync.local_ide == 'ssh_gateway'"
+  - title: .localhost names
+    body: "`iglu forward <igloo>` makes each app in the igloo reachable as `<app>.<igloo>.localhost` in your browser."
+    when: "hosting.local_forward"

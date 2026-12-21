@@ -405,6 +405,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tutorials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tutorials offered to the signed-in person, with their progress.
+         * @description Built-in tutorials (spec §29.3) whose `requires` expression holds for
+         *     the person's effective entitlements, in id order, each with where the
+         *     person is in it. Any signed-in person may ask, for themselves.
+         */
+        get: operations["listTutorials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tutorials/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One tutorial as the signed-in person takes it.
+         * @description Steps whose `when` expression does not hold for the person are left
+         *     out (spec §29.3); each step keeps its index in the full tutorial,
+         *     which progress refers to. Quiz answers are not sent.
+         */
+        get: operations["getTutorial"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tutorials/{id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Record where the signed-in person is in a tutorial.
+         * @description `step` is the index of the step the person is on. With `completed`,
+         *     the quiz answers given so far are marked: the score is the share of
+         *     quiz steps answered right, and the tutorial is passed at or above its
+         *     pass mark (default 80%). Quizzes can be retried; the last score is
+         *     kept, and a pass is never taken back by a later attempt.
+         */
+        put: operations["saveTutorialProgress"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/capacity/estimate": {
         parameters: {
             query?: never;
@@ -6793,6 +6861,79 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        TutorialSummary: {
+            id: string;
+            version: number;
+            title: string;
+            summary?: string;
+            audience: ("everyone" | "developer" | "analyst" | "group_owner" | "approver" | "admin" | "compliance" | "privacy_officer")[];
+            duration_min: number;
+            prerequisites: string[];
+            /** @description Whether the tutorial can run against a practice igloo. */
+            practice: boolean;
+            /** @description How many steps apply to the person. */
+            steps: number;
+            /** @description How many of those steps are quiz questions. */
+            quizzes: number;
+            progress?: components["schemas"]["TutorialProgress"];
+        };
+        Tutorial: components["schemas"]["TutorialSummary"] & {
+            /** @description Percent of quiz answers needed to pass. */
+            pass_mark: number;
+            step_list: components["schemas"]["TutorialStep"][];
+        };
+        TutorialStep: {
+            /** @description The step's index in the full tutorial. */
+            index: number;
+            title: string;
+            /** @description Markdown, with {{...}} variables still to fill. */
+            body?: string;
+            /** @description The data-tour id of the element to spotlight. */
+            target?: string;
+            /** @description The target named in words. */
+            where?: string;
+            route?: string;
+            /** @description The event that completes the step and the values it must carry; absent means the step completes on Next. */
+            complete_when?: {
+                [key: string]: string;
+            };
+            quiz?: {
+                question: string;
+                options: string[];
+            };
+        };
+        TutorialProgress: {
+            version: number;
+            /** @enum {string} */
+            status: "in_progress" | "completed";
+            step: number;
+            /** @description Quiz answers by step index. */
+            answers: {
+                [key: string]: number;
+            };
+            /** @description The last quiz score, in percent. */
+            score?: number;
+            /** @description The version last passed. */
+            passed_version?: number;
+            /** Format: date-time */
+            passed_at?: string;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: date-time */
+            completed_at?: string;
+        };
+        TutorialProgressUpdate: {
+            step: number;
+            /** @description Quiz answers by step index, added to those given before. */
+            answers?: {
+                [key: string]: number;
+            };
+            completed?: boolean;
+            /** @description Start again from the first step, clearing the answers. */
+            restart?: boolean;
+        };
         AccessReviewDraft: {
             name: string;
             /** @description The groups whose direct members are reviewed. Left out, the review covers everything. */
@@ -10415,6 +10556,7 @@ export interface components {
         };
     };
     parameters: {
+        TutorialID: string;
         RolloutLang: string;
         RolloutVersion: string;
         /** @description A component's id, such as `egress` or `node-2`. */
@@ -10938,6 +11080,82 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    listTutorials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tutorials. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tutorials: components["schemas"]["TutorialSummary"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getTutorial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["TutorialID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tutorial. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tutorial"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    saveTutorialProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["TutorialID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TutorialProgressUpdate"];
+            };
+        };
+        responses: {
+            /** @description The progress as recorded. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TutorialProgress"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getCapacityEstimate: {

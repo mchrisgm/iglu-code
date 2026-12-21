@@ -1,0 +1,14 @@
+id: schedule-notebook
+version: 1
+title: Schedule a notebook to run overnight
+summary: Refresh a report every morning without opening your igloo.
+audience: [analyst]
+duration_min: 5
+prerequisites: [notebook-basics]
+requires: "jobs.jobs == 'scheduled'"
+steps:
+  - title: Pick the notebook
+    body: "Open `tutorials/04-schedule-a-notebook.ipynb`; it explains which notebooks run well unattended."
+  - title: Schedule it
+    body: "Schedule it for 06:00 on weekdays. Each run keeps its output so you can read it in the morning."
+    complete_when: { event: job.scheduled, owner: me }

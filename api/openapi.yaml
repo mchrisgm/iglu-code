@@ -507,6 +507,84 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/tutorials:
+    get:
+      operationId: listTutorials
+      summary: The tutorials offered to the signed-in person, with their progress.
+      description: |
+        Built-in tutorials (spec §29.3) whose `requires` expression holds for
+        the person's effective entitlements, in id order, each with where the
+        person is in it. Any signed-in person may ask, for themselves.
+      tags: [learning]
+      responses:
+        "200":
+          description: The tutorials.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tutorials]
+                properties:
+                  tutorials:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TutorialSummary"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/tutorials/{id}:
+    get:
+      operationId: getTutorial
+      summary: One tutorial as the signed-in person takes it.
+      description: |
+        Steps whose `when` expression does not hold for the person are left
+        out (spec §29.3); each step keeps its index in the full tutorial,
+        which progress refers to. Quiz answers are not sent.
+      tags: [learning]
+      parameters:
+        - $ref: "#/components/parameters/TutorialID"
+      responses:
+        "200":
+          description: The tutorial.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tutorial"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/tutorials/{id}/progress:
+    put:
+      operationId: saveTutorialProgress
+      summary: Record where the signed-in person is in a tutorial.
+      description: |
+        `step` is the index of the step the person is on. With `completed`,
+        the quiz answers given so far are marked: the score is the share of
+        quiz steps answered right, and the tutorial is passed at or above its
+        pass mark (default 80%). Quizzes can be retried; the last score is
+        kept, and a pass is never taken back by a later attempt.
+      tags: [learning]
+      parameters:
+        - $ref: "#/components/parameters/TutorialID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TutorialProgressUpdate"
+      responses:
+        "200":
+          description: The progress as recorded.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TutorialProgress"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/capacity/estimate:
     get:
       operationId: getCapacityEstimate
@@ -11412,6 +11490,14 @@ components:
         The server-side session (spec §4). Requests that change something must
         also carry an `Origin` header naming this server, and JSON bodies.
   parameters:
+    TutorialID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+        maxLength: 60
     RolloutLang:
       name: lang
       in: path
@@ -11619,6 +11705,120 @@ components:
               change_request:
                 $ref: "#/components/schemas/ChangeRequest"
   schemas:
+    TutorialSummary:
+      type: object
+      required: [id, version, title, audience, duration_min, prerequisites, practice, steps, quizzes]
+      properties:
+        id: {type: string}
+        version: {type: integer}
+        title: {type: string}
+        summary: {type: string}
+        audience:
+          type: array
+          items:
+            type: string
+            enum: [everyone, developer, analyst, group_owner, approver, admin, compliance, privacy_officer]
+        duration_min: {type: integer}
+        prerequisites:
+          type: array
+          items: {type: string}
+        practice:
+          type: boolean
+          description: Whether the tutorial can run against a practice igloo.
+        steps:
+          type: integer
+          description: How many steps apply to the person.
+        quizzes:
+          type: integer
+          description: How many of those steps are quiz questions.
+        progress:
+          $ref: "#/components/schemas/TutorialProgress"
+    Tutorial:
+      allOf:
+        - $ref: "#/components/schemas/TutorialSummary"
+        - type: object
+          required: [pass_mark, step_list]
+          properties:
+            pass_mark:
+              type: integer
+              description: Percent of quiz answers needed to pass.
+            step_list:
+              type: array
+              items:
+                $ref: "#/components/schemas/TutorialStep"
+    TutorialStep:
+      type: object
+      required: [index, title]
+      properties:
+        index:
+          type: integer
+          description: The step's index in the full tutorial.
+        title: {type: string}
+        body:
+          type: string
+          description: Markdown, with {{...}} variables still to fill.
+        target:
+          type: string
+          description: The data-tour id of the element to spotlight.
+        where:
+          type: string
+          description: The target named in words.
+        route: {type: string}
+        complete_when:
+          type: object
+          description: The event that completes the step and the values it must carry; absent means the step completes on Next.
+          additionalProperties: {type: string}
+        quiz:
+          type: object
+          required: [question, options]
+          properties:
+            question: {type: string}
+            options:
+              type: array
+              items: {type: string}
+    TutorialProgress:
+      type: object
+      required: [version, status, step, answers, started_at, updated_at]
+      properties:
+        version: {type: integer}
+        status:
+          type: string
+          enum: [in_progress, completed]
+        step: {type: integer}
+        answers:
+          type: object
+          description: Quiz answers by step index.
+          additionalProperties: {type: integer}
+        score:
+          type: integer
+          description: The last quiz score, in percent.
+        passed_version:
+          type: integer
+          description: The version last passed.
+        passed_at: {type: string, format: date-time}
+        started_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        completed_at: {type: string, format: date-time}
+    TutorialProgressUpdate:
+      type: object
+      required: [step]
+      properties:
+        step:
+          type: integer
+          minimum: 0
+          maximum: 49
+        answers:
+          type: object
+          description: Quiz answers by step index, added to those given before.
+          additionalProperties:
+            type: integer
+            minimum: 0
+            maximum: 20
+        completed:
+          type: boolean
+        restart:
+          type: boolean
+          description: Start again from the first step, clearing the answers.
     AccessReviewDraft:
       type: object
       required: [name, reviewer_rule, cadence, start_at, due_at, auto_action_on_no_response]
