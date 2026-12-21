@@ -173,6 +173,8 @@ func (s *Server) unpackStarter(root *os.Root, archive []byte, values map[string]
 			return fmt.Errorf("the starter names a path that cannot be used: %s", h.Name)
 		}
 		switch h.Typeflag {
+		case tar.TypeXGlobalHeader: // git archive's commit id, not a file
+			continue
 		case tar.TypeDir:
 			if err := mkdirOwned(root, name, uid, gid); err != nil {
 				return err
