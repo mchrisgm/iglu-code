@@ -61,6 +61,22 @@ func holds(r *os.Root, rel string, data []byte) bool {
 	return err == nil && bytes.Equal(have, data)
 }
 
+// openBelow opens dir, a folder at or under home, through an os.Root on
+// home: a link at dir or on the way to it that leads out of home is refused
+// (os.OpenRoot(dir) would follow it), and so is every absolute link.
+func openBelow(home, dir string) (*os.Root, error) {
+	rel, err := filepath.Rel(home, dir)
+	if err != nil {
+		return nil, err
+	}
+	r, err := os.OpenRoot(home)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = r.Close() }()
+	return r.OpenRoot(rel)
+}
+
 // replaceIn writes data to rel inside r unless it already holds exactly
 // that, through a new file with a random name renamed into place, and
 // reports whether it wrote. A link at rel is replaced, never followed.

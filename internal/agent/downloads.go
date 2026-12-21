@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"os"
 	"path"
+	"path/filepath"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
 )
@@ -24,7 +24,7 @@ func (s *Server) stage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the request cannot be read", http.StatusBadRequest)
 		return
 	}
-	root, err := os.OpenRoot(s.Work.Dir)
+	root, err := openBelow(filepath.Dir(s.Work.Dir), s.Work.Dir)
 	if err != nil {
 		http.Error(w, "the work folder cannot be opened", http.StatusNotFound)
 		return

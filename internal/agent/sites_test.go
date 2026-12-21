@@ -89,7 +89,8 @@ func TestTheRelayReachesAnAppOnLocalhostForIgluOnly(t *testing.T) {
 }
 
 func TestAStaticFolderServesFilesNotSecrets(t *testing.T) {
-	dir := t.TempDir()
+	st, _ := testSites(t, "127.0.0.1")
+	dir := filepath.Join(st.Root, devHome, "work", "site")
 	for name, body := range map[string]string{"index.html": "<h1>home</h1>", "app.css": "body{}", ".env": "TOKEN=x", "docs/index.html": "docs", ".git/config": "x"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o750); err != nil {
 			t.Fatal(err)
@@ -105,8 +106,7 @@ func TestAStaticFolderServesFilesNotSecrets(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(dir, "leak.txt")); err != nil {
 		t.Fatal(err)
 	}
-	st, _ := testSites(t, "127.0.0.1")
-	if _, err := st.apply(t.Context(), agentapi.SitesRequest{Sites: []agentapi.SiteSpec{{ID: siteA, Type: "static_live", Folder: dir, Static: 41000}}}); err != nil {
+	if _, err := st.apply(t.Context(), agentapi.SitesRequest{Sites: []agentapi.SiteSpec{{ID: siteA, Type: "static_live", Folder: workDir + "/site", Static: 41000}}}); err != nil {
 		t.Fatal(err)
 	}
 	base := "http://" + st.addr(siteA)
@@ -127,6 +127,29 @@ func TestAStaticFolderServesFilesNotSecrets(t *testing.T) {
 	_ = res.Body.Close()
 	if ct := res.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/css") {
 		t.Errorf("content type %q", ct)
+	}
+}
+
+// dev owns ~/work: the site folder itself, or ~/work, can be a link (#331).
+func TestAStaticFolderThatIsALinkOutOfTheHomeServesNothing(t *testing.T) {
+	for _, linked := range []string{"work/site", "work"} {
+		t.Run(linked, func(t *testing.T) {
+			st, _ := testSites(t, "127.0.0.1")
+			outside := t.TempDir()
+			putFile(t, filepath.Join(outside, "token"), "root's", 0o600)
+			putFile(t, filepath.Join(outside, "site", "token"), "root's", 0o600)
+			plant(t, outside, filepath.Join(st.Root, devHome, linked))
+			got, err := st.apply(t.Context(), agentapi.SitesRequest{Sites: []agentapi.SiteSpec{{ID: siteA, Type: "static_live", Folder: workDir + "/site", Static: 41000}}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Sites[0].Up {
+				t.Errorf("health = %+v", got.Sites[0])
+			}
+			if code, body := get(t, "http://"+st.addr(siteA)+"/token"); code != 404 {
+				t.Errorf("/token: %d %q, want 404", code, body)
+			}
+		})
 	}
 }
 
@@ -218,5 +241,24 @@ func TestASnapshotCopiesFilesNotDotfilesOrLinks(t *testing.T) {
 	}
 	if _, err := c.SnapshotFolder(t.Context(), agentapi.SnapshotRequest{Folder: "/etc", MaxBytes: 1, MaxFiles: 1}); !errors.As(err, &refused) || refused.Status != 400 {
 		t.Errorf("outside the work folder: %v", err)
+	}
+}
+
+func TestALinkedWorkFolderLeadsNowhereOutsideTheHome(t *testing.T) {
+	home, outside := t.TempDir(), t.TempDir()
+	putFile(t, filepath.Join(outside, "site", "token"), "root's", 0o600)
+	work := filepath.Join(home, "work")
+	plant(t, outside, work)
+	c := serveWork(t, work)
+	if got, err := c.WorkFiles(t.Context(), ""); err == nil {
+		t.Errorf("listed %+v", got.Entries)
+	}
+	if stream, err := c.StageFiles(t.Context(), agentapi.StageRequest{Paths: []string{"site/token"}, MaxBytes: 1 << 20}); err == nil {
+		_ = stream.Close()
+		t.Error("an outside file was staged")
+	}
+	if stream, err := c.SnapshotFolder(t.Context(), agentapi.SnapshotRequest{Folder: filepath.Join(work, "site"), MaxBytes: 1 << 20, MaxFiles: 10}); err == nil {
+		_ = stream.Close()
+		t.Error("an outside folder was snapshotted")
 	}
 }
