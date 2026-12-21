@@ -938,9 +938,9 @@ func (q *Queries) IgloosWithUpdate(ctx context.Context) ([]IgloosWithUpdateRow, 
 }
 
 const insertIgloo = `-- name: InsertIgloo :one
-INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json)
+INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id)
 VALUES ($1, $2, $3, $4, $5, $6, coalesce($7::jsonb, '[]'),
-        $8, coalesce($9::jsonb, '{}'))
+        $8, coalesce($9::jsonb, '{}'), $10)
 RETURNING id
 `
 
@@ -954,6 +954,7 @@ type InsertIglooParams struct {
 	RepoRefsJson    []byte
 	MovedFrom       pgtype.UUID
 	RuntimesJson    []byte
+	BillingGroupID  pgtype.UUID
 }
 
 // A new igloo waits in the provision queue.
@@ -968,6 +969,7 @@ func (q *Queries) InsertIgloo(ctx context.Context, arg InsertIglooParams) (pgtyp
 		arg.RepoRefsJson,
 		arg.MovedFrom,
 		arg.RuntimesJson,
+		arg.BillingGroupID,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)

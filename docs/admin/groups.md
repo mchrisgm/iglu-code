@@ -39,6 +39,11 @@ An igloo counts against its billing group and **every group above it**, so a
 groups. Running cores, memory and GPUs count running igloos only; disk counts
 every igloo that is not archived.
 
+An igloo's billing group is the group whose policy gave its owner the most
+cores. Creating, starting or resuming an igloo that would take any group up that
+chain past a quota is refused with "Waiting for team capacity: Technology is
+using 62 of 64 cores".
+
 People with `groups.manage`, and the group's owners, set a group's quotas.
 Changes go through change approval like any other admin change and keep a
 version you can roll back to. Reading them needs `groups.read`, or owning the

@@ -27,8 +27,8 @@ UPDATE group_quotas SET change_request_id = @change_request_id WHERE group_id::t
 -- name: GroupQuotaUsage :one
 -- What a group and every group below it use (spec §5.8): an igloo counts
 -- against its billing group and every ancestor. Cores, memory, igloos and
--- GPUs count igloos that hold host resources; disk counts every igloo that
--- still has a disk.
+-- GPUs count running igloos, as CountIgloosOf counts them; disk counts every
+-- igloo that still has a disk.
 -- shortcut: disk is the size given to each igloo, not rootfs plus its
 -- snapshots; add snapshot sizes once they are stored (D-234).
 WITH RECURSIVE below (group_id, depth) AS (
@@ -36,17 +36,18 @@ WITH RECURSIVE below (group_id, depth) AS (
     UNION
     SELECT p.group_id, b.depth + 1 FROM below b JOIN group_parents p ON p.parent_group_id = b.group_id WHERE b.depth < 10
 ), counted AS (
-    SELECT i.status, coalesce((i.settings_json->>'igloos.cores')::int, 0) AS cores,
+    SELECT i.status, i.status NOT IN ('stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') AS running,
+           coalesce((i.settings_json->>'igloos.cores')::int, 0) AS cores,
            coalesce((i.settings_json->>'igloos.memory_mb')::int, 0) AS memory_mb,
            coalesce((i.settings_json->>'igloos.disk_gb')::int, 0) AS disk_gb,
            coalesce((i.gpu_json->>'count')::int, 0) AS gpus
     FROM igloos i WHERE i.billing_group_id IN (SELECT group_id FROM below)
 )
-SELECT coalesce(sum(cores) FILTER (WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'running', 'restoring')), 0)::int AS running_cores,
-       coalesce(sum(memory_mb) FILTER (WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'running', 'restoring')), 0)::int AS running_memory_mb,
-       (count(*) FILTER (WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'running', 'restoring')))::int AS running_igloos,
+SELECT coalesce(sum(cores) FILTER (WHERE running), 0)::int AS running_cores,
+       coalesce(sum(memory_mb) FILTER (WHERE running), 0)::int AS running_memory_mb,
+       (count(*) FILTER (WHERE running))::int AS running_igloos,
        coalesce(sum(disk_gb) FILTER (WHERE status NOT IN ('archived', 'deleting')), 0)::int AS total_disk_gb,
-       coalesce(sum(gpus) FILTER (WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'running', 'restoring')), 0)::int AS gpus
+       coalesce(sum(gpus) FILTER (WHERE running), 0)::int AS gpus
 FROM counted;
 
 -- name: QuotaChain :many

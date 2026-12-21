@@ -237,6 +237,7 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	}
 	n.Settings = normalised
 	n.MaxIgloos, n.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
+	n.BillingGroup = billingGroup(ents["igloos.cores"])
 	ig, err := s.igloos.Create(ctx, audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)}, n)
 	var no *igloos.Refusal
 	if errors.As(err, &no) {
@@ -252,6 +253,23 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	}
 	body, err := json.Marshal(igloo(ig))
 	return answer{http.StatusAccepted, body}, err
+}
+
+// billingGroup is the group whose policy granted the most cores (spec
+// §14.2), the first such grant on a tie; empty when no group's grant set
+// them.
+func billingGroup(cores entitlements.Field) string {
+	group, most := "", -1
+	for _, st := range cores.Steps {
+		var n int
+		if st.Layer != entitlements.LayerGrant || st.GroupID == "" || json.Unmarshal(st.Value, &n) != nil {
+			continue
+		}
+		if n > most {
+			group, most = st.GroupID, n
+		}
+	}
+	return group
 }
 
 // checkSettings checks settings asked for against the owner's entitlements,

@@ -247,6 +247,11 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		if a.done == "running" { // starting or resuming takes from the team's pools
+			if err := admitTeam(ctx, q, ig.BillingGroupID, needOf(ig.SettingsJson, ig.GpuJson, false)); err != nil {
+				return err
+			}
+		}
 		moved, err := q.BeginIglooAction(ctx, store.BeginIglooActionParams{ID: ig.ID, Status: a.to, Detail: a.detail, ExpectedStatus: was})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return &Busy{Status: ig.Status}

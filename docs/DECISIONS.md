@@ -6596,3 +6596,22 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **Team templates and sites** are stored and versioned now, and counted once those
   features exist.
 - **Limits are 0 to 1,000,000**; 0 is a real limit (nothing may run), empty is none.
+
+## D-235: Billing group and team admission (§5.8, §14.2)
+
+- **The billing group is set at create**: the group of the grant that gave the most
+  `igloos.cores`, the first on a tie. Someone whose cores come only from the global
+  policy or an override has no billing group, so no pooled quota applies to them.
+  Choosing another group in the dialog (`allow_billing_group_choice`) comes with
+  cost reporting (§14.2).
+- **One check, three doors.** Create, start and resume (restoring a saved igloo) run
+  the same check inside the transaction that queues or moves the igloo. It locks the
+  quota rows up the billing group's chain (`FOR UPDATE`), so two admissions in the
+  same team wait for each other instead of both taking the last cores.
+- **Running means what the owner's own limit counts**: every status but stopped,
+  saved, archived, error, deleting and quarantined. Memory in use is rounded up to
+  whole GB, as the limit is set in GB. Creating also asks for its disk; starting does
+  not, as a stopped igloo's disk is counted already.
+- **Over a pool, the request is refused for now** with 409 `team_capacity` and the
+  spec's words ("Waiting for team capacity: Technology is using 4 of 6 cores."). The
+  waiting room (10c) turns that refusal into a place in the group's queue.
