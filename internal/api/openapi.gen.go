@@ -683,6 +683,7 @@ const (
 	ExportSelectionKindsAccessReviews       ExportSelectionKinds = "access_reviews"
 	ExportSelectionKindsCaBundles           ExportSelectionKinds = "ca_bundles"
 	ExportSelectionKindsCodeQualityProfiles ExportSelectionKinds = "code_quality_profiles"
+	ExportSelectionKindsDlpPatterns         ExportSelectionKinds = "dlp_patterns"
 	ExportSelectionKindsEgressSets          ExportSelectionKinds = "egress_sets"
 	ExportSelectionKindsGroups              ExportSelectionKinds = "groups"
 	ExportSelectionKindsIgloos              ExportSelectionKinds = "igloos"
@@ -703,6 +704,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsCaBundles:
 		return true
 	case ExportSelectionKindsCodeQualityProfiles:
+		return true
+	case ExportSelectionKindsDlpPatterns:
 		return true
 	case ExportSelectionKindsEgressSets:
 		return true
@@ -2154,6 +2157,24 @@ func (e ExportCodeQualityProfileParamsFormat) Valid() bool {
 	}
 }
 
+// Defines values for ExportDLPPatternParamsFormat.
+const (
+	ExportDLPPatternParamsFormatJson ExportDLPPatternParamsFormat = "json"
+	ExportDLPPatternParamsFormatYaml ExportDLPPatternParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportDLPPatternParamsFormat enum.
+func (e ExportDLPPatternParamsFormat) Valid() bool {
+	switch e {
+	case ExportDLPPatternParamsFormatJson:
+		return true
+	case ExportDLPPatternParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportEgressSetParamsFormat.
 const (
 	ExportEgressSetParamsFormatJson ExportEgressSetParamsFormat = "json"
@@ -3458,6 +3479,27 @@ type ConfigBackups struct {
 	// Path Where nightly backups go; empty when there are none.
 	Path          string `json:"path"`
 	RetentionDays int    `json:"retention_days"`
+}
+
+// DLPPattern A named regular expression of the DLP library that download approval scans text with (spec §16.1).
+type DLPPattern struct {
+	Description string `json:"description"`
+	Id          string `json:"id"`
+	Name        string `json:"name"`
+
+	// Regex Go regular expression syntax (RE2), which runs in linear time.
+	Regex     string    `json:"regex"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Version   int       `json:"version"`
+}
+
+// DLPPatternDraft defines model for DLPPatternDraft.
+type DLPPatternDraft struct {
+	Description *string `json:"description,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name  string `json:"name"`
+	Regex string `json:"regex"`
 }
 
 // DetectedPort A server listening in an igloo, which a live port site could host (spec §24.2).
@@ -6459,6 +6501,70 @@ type ExportCodeQualityProfileParams struct {
 // ExportCodeQualityProfileParamsFormat defines parameters for ExportCodeQualityProfile.
 type ExportCodeQualityProfileParamsFormat string
 
+// CreateDLPPatternJSONBody defines body for CreateDLPPattern for application/json ContentType.
+type CreateDLPPatternJSONBody struct {
+	Description *string `json:"description,omitempty"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes; policies name the pattern by it.
+	Id string `json:"id"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name  string `json:"name"`
+	Regex string `json:"regex"`
+}
+
+// CreateDLPPatternParams defines parameters for CreateDLPPattern.
+type CreateDLPPatternParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeDLPPatternJSONBody defines body for ChangeDLPPattern for application/json ContentType.
+type ChangeDLPPatternJSONBody struct {
+	Description *string `json:"description,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name  string `json:"name"`
+	Regex string `json:"regex"`
+
+	// Version The version when it was read.
+	Version int `json:"version"`
+}
+
+// ChangeDLPPatternParams defines parameters for ChangeDLPPattern.
+type ChangeDLPPatternParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ExportDLPPatternParams defines parameters for ExportDLPPattern.
+type ExportDLPPatternParams struct {
+	Format *ExportDLPPatternParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportDLPPatternParamsFormat defines parameters for ExportDLPPattern.
+type ExportDLPPatternParamsFormat string
+
 // CreateEgressSetJSONBody defines body for CreateEgressSet for application/json ContentType.
 type CreateEgressSetJSONBody struct {
 	Description *string  `json:"description,omitempty"`
@@ -8010,6 +8116,12 @@ type CreateCodeQualityProfileJSONRequestBody CreateCodeQualityProfileJSONBody
 // ChangeCodeQualityProfileJSONRequestBody defines body for ChangeCodeQualityProfile for application/json ContentType.
 type ChangeCodeQualityProfileJSONRequestBody ChangeCodeQualityProfileJSONBody
 
+// CreateDLPPatternJSONRequestBody defines body for CreateDLPPattern for application/json ContentType.
+type CreateDLPPatternJSONRequestBody CreateDLPPatternJSONBody
+
+// ChangeDLPPatternJSONRequestBody defines body for ChangeDLPPattern for application/json ContentType.
+type ChangeDLPPatternJSONRequestBody ChangeDLPPatternJSONBody
+
 // CreateEgressSetJSONRequestBody defines body for CreateEgressSet for application/json ContentType.
 type CreateEgressSetJSONRequestBody CreateEgressSetJSONBody
 
@@ -8363,6 +8475,21 @@ type ServerInterface interface {
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(w http.ResponseWriter, r *http.Request)
+	// ListDLPPatterns List the DLP pattern library.
+	// (GET /api/admin/dlp-patterns)
+	ListDLPPatterns(w http.ResponseWriter, r *http.Request)
+	// CreateDLPPattern Add a pattern to the DLP library.
+	// (POST /api/admin/dlp-patterns)
+	CreateDLPPattern(w http.ResponseWriter, r *http.Request, params CreateDLPPatternParams)
+	// GetDLPPattern One DLP pattern.
+	// (GET /api/admin/dlp-patterns/{pattern})
+	GetDLPPattern(w http.ResponseWriter, r *http.Request, pattern string)
+	// ChangeDLPPattern Replace a DLP pattern.
+	// (PATCH /api/admin/dlp-patterns/{pattern})
+	ChangeDLPPattern(w http.ResponseWriter, r *http.Request, pattern string, params ChangeDLPPatternParams)
+	// ExportDLPPattern Export a DLP pattern as YAML.
+	// (GET /api/admin/dlp-patterns/{slug}/export)
+	ExportDLPPattern(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportDLPPatternParams)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(w http.ResponseWriter, r *http.Request)
@@ -10656,6 +10783,217 @@ func (siw *ServerInterfaceWrapper) GetConfigBackups(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetConfigBackups(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDLPPatterns operation middleware
+func (siw *ServerInterfaceWrapper) ListDLPPatterns(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDLPPatterns(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDLPPattern operation middleware
+func (siw *ServerInterfaceWrapper) CreateDLPPattern(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateDLPPatternParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDLPPattern(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDLPPattern operation middleware
+func (siw *ServerInterfaceWrapper) GetDLPPattern(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pattern" -------------
+	var pattern string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pattern", r.PathValue("pattern"), &pattern, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pattern", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDLPPattern(w, r, pattern)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeDLPPattern operation middleware
+func (siw *ServerInterfaceWrapper) ChangeDLPPattern(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pattern" -------------
+	var pattern string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pattern", r.PathValue("pattern"), &pattern, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pattern", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeDLPPatternParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeDLPPattern(w, r, pattern, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportDLPPattern operation middleware
+func (siw *ServerInterfaceWrapper) ExportDLPPattern(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportDLPPatternParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportDLPPattern(w, r, slug, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -19165,6 +19503,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries/{slug}/export", wrapper.ExportPackageRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{slug}/export", wrapper.ExportPackageProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{slug}/export", wrapper.ExportCodeQualityProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns/{slug}/export", wrapper.ExportDLPPattern)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles/{slug}/export", wrapper.ExportCABundle)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/secrets-catalog/{slug}/export", wrapper.ExportCatalogSecret)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates/{slug}/export", wrapper.ExportTemplate)
@@ -19205,6 +19544,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/code-quality-profiles", wrapper.CreateCodeQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{profile}", wrapper.GetCodeQualityProfile)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/code-quality-profiles/{profile}", wrapper.ChangeCodeQualityProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns", wrapper.ListDLPPatterns)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/dlp-patterns", wrapper.CreateDLPPattern)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns/{pattern}", wrapper.GetDLPPattern)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/dlp-patterns/{pattern}", wrapper.ChangeDLPPattern)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles", wrapper.ListCABundles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/ca-bundles", wrapper.CreateCABundle)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/ca-bundles/{bundle}", wrapper.DeleteCABundle)
@@ -22583,6 +22926,438 @@ func (response GetConfigBackups403JSONResponse) VisitGetConfigBackupsResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDLPPatternsRequestObject struct {
+}
+
+type ListDLPPatternsResponseObject interface {
+	VisitListDLPPatternsResponse(w http.ResponseWriter) error
+}
+
+type ListDLPPatterns200JSONResponse struct {
+	Patterns []DLPPattern `json:"patterns"`
+}
+
+func (response ListDLPPatterns200JSONResponse) VisitListDLPPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDLPPatterns401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListDLPPatterns401JSONResponse) VisitListDLPPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDLPPatterns403JSONResponse Error
+
+func (response ListDLPPatterns403JSONResponse) VisitListDLPPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDLPPatternRequestObject struct {
+	Params CreateDLPPatternParams
+	Body   *CreateDLPPatternJSONRequestBody
+}
+
+type CreateDLPPatternResponseObject interface {
+	VisitCreateDLPPatternResponse(w http.ResponseWriter) error
+}
+
+type CreateDLPPattern201JSONResponse DLPPattern
+
+func (response CreateDLPPattern201JSONResponse) VisitCreateDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDLPPattern202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateDLPPattern202JSONResponse) VisitCreateDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDLPPattern401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateDLPPattern401JSONResponse) VisitCreateDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDLPPattern403JSONResponse Error
+
+func (response CreateDLPPattern403JSONResponse) VisitCreateDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDLPPattern409JSONResponse Error
+
+func (response CreateDLPPattern409JSONResponse) VisitCreateDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDLPPattern422JSONResponse Error
+
+func (response CreateDLPPattern422JSONResponse) VisitCreateDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDLPPatternRequestObject struct {
+	Pattern string `json:"pattern"`
+}
+
+type GetDLPPatternResponseObject interface {
+	VisitGetDLPPatternResponse(w http.ResponseWriter) error
+}
+
+type GetDLPPattern200JSONResponse DLPPattern
+
+func (response GetDLPPattern200JSONResponse) VisitGetDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDLPPattern401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDLPPattern401JSONResponse) VisitGetDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDLPPattern403JSONResponse Error
+
+func (response GetDLPPattern403JSONResponse) VisitGetDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDLPPattern404JSONResponse Error
+
+func (response GetDLPPattern404JSONResponse) VisitGetDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDLPPatternRequestObject struct {
+	Pattern string `json:"pattern"`
+	Params  ChangeDLPPatternParams
+	Body    *ChangeDLPPatternJSONRequestBody
+}
+
+type ChangeDLPPatternResponseObject interface {
+	VisitChangeDLPPatternResponse(w http.ResponseWriter) error
+}
+
+type ChangeDLPPattern200JSONResponse DLPPattern
+
+func (response ChangeDLPPattern200JSONResponse) VisitChangeDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDLPPattern202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeDLPPattern202JSONResponse) VisitChangeDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDLPPattern401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeDLPPattern401JSONResponse) VisitChangeDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDLPPattern403JSONResponse Error
+
+func (response ChangeDLPPattern403JSONResponse) VisitChangeDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDLPPattern404JSONResponse Error
+
+func (response ChangeDLPPattern404JSONResponse) VisitChangeDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDLPPattern409JSONResponse Error
+
+func (response ChangeDLPPattern409JSONResponse) VisitChangeDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDLPPattern422JSONResponse Error
+
+func (response ChangeDLPPattern422JSONResponse) VisitChangeDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportDLPPatternRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportDLPPatternParams
+}
+
+type ExportDLPPatternResponseObject interface {
+	VisitExportDLPPatternResponse(w http.ResponseWriter) error
+}
+
+type ExportDLPPattern200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportDLPPattern200JSONResponse) VisitExportDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportDLPPattern200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportDLPPattern200ApplicationyamlResponse) VisitExportDLPPatternResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportDLPPattern401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportDLPPattern401JSONResponse) VisitExportDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportDLPPattern403JSONResponse Error
+
+func (response ExportDLPPattern403JSONResponse) VisitExportDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportDLPPattern404JSONResponse Error
+
+func (response ExportDLPPattern404JSONResponse) VisitExportDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportDLPPattern422JSONResponse Error
+
+func (response ExportDLPPattern422JSONResponse) VisitExportDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -40397,6 +41172,21 @@ type StrictServerInterface interface {
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(ctx context.Context, request GetConfigBackupsRequestObject) (GetConfigBackupsResponseObject, error)
+	// ListDLPPatterns List the DLP pattern library.
+	// (GET /api/admin/dlp-patterns)
+	ListDLPPatterns(ctx context.Context, request ListDLPPatternsRequestObject) (ListDLPPatternsResponseObject, error)
+	// CreateDLPPattern Add a pattern to the DLP library.
+	// (POST /api/admin/dlp-patterns)
+	CreateDLPPattern(ctx context.Context, request CreateDLPPatternRequestObject) (CreateDLPPatternResponseObject, error)
+	// GetDLPPattern One DLP pattern.
+	// (GET /api/admin/dlp-patterns/{pattern})
+	GetDLPPattern(ctx context.Context, request GetDLPPatternRequestObject) (GetDLPPatternResponseObject, error)
+	// ChangeDLPPattern Replace a DLP pattern.
+	// (PATCH /api/admin/dlp-patterns/{pattern})
+	ChangeDLPPattern(ctx context.Context, request ChangeDLPPatternRequestObject) (ChangeDLPPatternResponseObject, error)
+	// ExportDLPPattern Export a DLP pattern as YAML.
+	// (GET /api/admin/dlp-patterns/{slug}/export)
+	ExportDLPPattern(ctx context.Context, request ExportDLPPatternRequestObject) (ExportDLPPatternResponseObject, error)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(ctx context.Context, request ListEgressSetsRequestObject) (ListEgressSetsResponseObject, error)
@@ -42346,6 +43136,150 @@ func (sh *strictHandler) GetConfigBackups(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetConfigBackupsResponseObject); ok {
 		if err := validResponse.VisitGetConfigBackupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDLPPatterns operation middleware
+func (sh *strictHandler) ListDLPPatterns(w http.ResponseWriter, r *http.Request) {
+	var request ListDLPPatternsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDLPPatterns(ctx, request.(ListDLPPatternsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDLPPatterns")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDLPPatternsResponseObject); ok {
+		if err := validResponse.VisitListDLPPatternsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateDLPPattern operation middleware
+func (sh *strictHandler) CreateDLPPattern(w http.ResponseWriter, r *http.Request, params CreateDLPPatternParams) {
+	var request CreateDLPPatternRequestObject
+
+	request.Params = params
+
+	var body CreateDLPPatternJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateDLPPattern(ctx, request.(CreateDLPPatternRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDLPPattern")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDLPPatternResponseObject); ok {
+		if err := validResponse.VisitCreateDLPPatternResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDLPPattern operation middleware
+func (sh *strictHandler) GetDLPPattern(w http.ResponseWriter, r *http.Request, pattern string) {
+	var request GetDLPPatternRequestObject
+
+	request.Pattern = pattern
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDLPPattern(ctx, request.(GetDLPPatternRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDLPPattern")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDLPPatternResponseObject); ok {
+		if err := validResponse.VisitGetDLPPatternResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeDLPPattern operation middleware
+func (sh *strictHandler) ChangeDLPPattern(w http.ResponseWriter, r *http.Request, pattern string, params ChangeDLPPatternParams) {
+	var request ChangeDLPPatternRequestObject
+
+	request.Pattern = pattern
+	request.Params = params
+
+	var body ChangeDLPPatternJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeDLPPattern(ctx, request.(ChangeDLPPatternRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeDLPPattern")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeDLPPatternResponseObject); ok {
+		if err := validResponse.VisitChangeDLPPatternResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportDLPPattern operation middleware
+func (sh *strictHandler) ExportDLPPattern(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportDLPPatternParams) {
+	var request ExportDLPPatternRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportDLPPattern(ctx, request.(ExportDLPPatternRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportDLPPattern")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportDLPPatternResponseObject); ok {
+		if err := validResponse.VisitExportDLPPatternResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

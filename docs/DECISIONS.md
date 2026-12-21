@@ -7384,3 +7384,20 @@ Slice 9g.
 - Short values (under 8 characters) and short lines of file secrets (under 20, and PEM
   armour lines) are skipped: matching them would block ordinary code. Marked as a
   shortcut in the code.
+
+## D-500: The DLP pattern library is a governed catalogue (§16.1, §5.7 category 14)
+
+- §16.1 asks for DLP scanning "with the firm's own patterns" and §5.7 lists a DLP pattern
+  library under catalogues, with its own `catalog.dlp.manage` permission. The library is
+  a table (`dlp_patterns`: slug id, name, description, regex, version) behind
+  `/api/admin/dlp-patterns`, built like code-quality profiles: list and get with
+  `policies.read`, create and change with `catalog.dlp.manage`, both governed by change
+  approval (kind `dlp_pattern`) with history rollback, audited as `dlp_pattern.create` and
+  `dlp_pattern.change`, and exported and imported as `dlp-patterns/<id>.yaml`.
+- A policy's `download_approval.dlp_patterns` lists pattern ids, as the settings model
+  already had it. Patterns are not deleted (mirror mode keeps them), so a policy never
+  names a pattern that has gone; a version bump is how a pattern is retired.
+- Expressions are Go regular expressions (RE2), so a scan runs in linear time whatever an
+  admin writes; an expression that does not compile or that matches empty text is refused.
+- Seeded with two common examples, ISIN (`isin`) and card-like numbers (`card-number`),
+  which no policy uses until an admin names them.

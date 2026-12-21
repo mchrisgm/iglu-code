@@ -185,6 +185,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ExportPackageProfile":     "config.export",
 	"ExportCABundle":           "config.export",
 	"ExportCodeQualityProfile": "config.export",
+	"ExportDLPPattern":         "config.export",
 	"ExportCatalogSecret":      "config.export",
 	"ExportTemplate":           "config.export",
 	"ExportAccessReview":       "config.export",
@@ -248,6 +249,10 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetCodeQualityProfile":    "policies.read",
 	"CreateCodeQualityProfile": "settings.manage",
 	"ChangeCodeQualityProfile": "settings.manage",
+	"ListDLPPatterns":          "policies.read",
+	"GetDLPPattern":            "policies.read",
+	"CreateDLPPattern":         "catalog.dlp.manage",
+	"ChangeDLPPattern":         "catalog.dlp.manage",
 }
 
 // reachLists are the lists that show each caller what their role reaches,
@@ -261,12 +266,12 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListCatalogSecrets": true, "GetCatalogSecret": true,
 	"ListTemplates": true, "ListRuntimes": true, "GetRuntimeReport": true, "ListRuntimeRollouts": true,
 	"ListPackageProfiles": true, "GetPackageProfile": true, "GetPackageProfileFiles": true,
-	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "GetCodeQualityReport": true,
+	"ListCodeQualityProfiles": true, "GetCodeQualityProfile": true, "GetCodeQualityReport": true, "ListDLPPatterns": true, "GetDLPPattern": true,
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,
 	"ExportConfig":           true,
-	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
+	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportDLPPattern": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
 
 // ownerOperations are what owning a group opens without any role (spec
 // §5.1): seeing the group and the groups below it (false), and managing the

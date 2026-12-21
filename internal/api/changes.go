@@ -172,6 +172,8 @@ var governedOperations = map[string]governedOp{
 	}},
 	"CreateCodeQualityProfile": {kind: "code_quality_profile"},
 	"ChangeCodeQualityProfile": {kind: "code_quality_profile", target: 4, view: own},
+	"CreateDLPPattern":         {kind: "dlp_pattern"},
+	"ChangeDLPPattern":         {kind: "dlp_pattern", target: 4, view: own},
 	"CreatePackageProfile":     {kind: "package_profile"},
 	"ChangePackageProfile":     {kind: "package_profile", target: 4, view: own},
 	"DeletePackageProfile":     {kind: "package_profile", target: 4, view: own},

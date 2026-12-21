@@ -2287,6 +2287,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/dlp-patterns/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a DLP pattern as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportDLPPattern"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/ca-bundles/{slug}/export": {
         parameters: {
             query?: never;
@@ -3015,6 +3036,60 @@ export interface paths {
          *     `version` was read; 422 `invalid` as for create.
          */
         patch: operations["changeCodeQualityProfile"];
+        trace?: never;
+    };
+    "/api/admin/dlp-patterns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the DLP pattern library.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can name patterns in `dlp_patterns` (spec §16.1). By name.
+         */
+        get: operations["listDLPPatterns"];
+        put?: never;
+        /**
+         * Add a pattern to the DLP library.
+         * @description Needs `catalog.dlp.manage` and a sign-in from the last few minutes,
+         *     and goes through change approval. 422 `invalid` names the field in
+         *     `details.field` (an expression that does not compile, or matches
+         *     empty text); 409 `id_taken` or `name_taken`.
+         */
+        post: operations["createDLPPattern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/dlp-patterns/{pattern}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One DLP pattern.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getDLPPattern"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Replace a DLP pattern.
+         * @description Needs `catalog.dlp.manage` and a sign-in from the last few minutes,
+         *     and goes through change approval. 409 `stale` when it changed since
+         *     `version` was read; 422 `invalid` as for create.
+         */
+        patch: operations["changeDLPPattern"];
         trace?: never;
     };
     "/api/admin/ca-bundles": {
@@ -6826,7 +6901,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "code_quality_profiles" | "templates" | "access_reviews" | "igloos")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "code_quality_profiles" | "dlp_patterns" | "templates" | "access_reviews" | "igloos")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /**
@@ -7876,6 +7951,23 @@ export interface components {
             ruff_toml?: string;
             /** @description A JSON object; `{}` when left out. */
             prettierrc?: string;
+        };
+        /** @description A named regular expression of the DLP library that download approval scans text with (spec §16.1). */
+        DLPPattern: {
+            id: string;
+            name: string;
+            description: string;
+            /** @description Go regular expression syntax (RE2), which runs in linear time. */
+            regex: string;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        DLPPatternDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            regex: string;
         };
         CodeQualityBlockCount: {
             /** Format: uuid */
@@ -11686,6 +11778,32 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    exportDLPPattern: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     exportCABundle: {
         parameters: {
             query?: {
@@ -13085,6 +13203,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CodeQualityProfile"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listDLPPatterns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The patterns. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        patterns: components["schemas"]["DLPPattern"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createDLPPattern: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DLPPatternDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; policies name the pattern by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The pattern. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DLPPattern"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getDLPPattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pattern: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pattern. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DLPPattern"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeDLPPattern: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                pattern: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DLPPatternDraft"] & {
+                    /** @description The version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The pattern after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DLPPattern"];
                 };
             };
             202: components["responses"]["ChangeProposed"];

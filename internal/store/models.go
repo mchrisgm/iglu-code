@@ -225,6 +225,16 @@ type ConfigSigningKey struct {
 	RetiredAt        pgtype.Timestamptz
 }
 
+type DlpPattern struct {
+	ID          string
+	Name        string
+	Description string
+	Regex       string
+	Version     int32
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
 type EgressSet struct {
 	ID          string
 	Name        string

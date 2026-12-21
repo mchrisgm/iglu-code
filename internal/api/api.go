@@ -20,6 +20,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/forensics"
@@ -108,6 +109,8 @@ type Config struct {
 	Runtimes *runtimes.Service
 	// CodeQuality reads and changes code-quality profiles (§12.21).
 	CodeQuality *codequality.Profiles
+	// DLPPatterns reads and changes the DLP pattern library (§16.1).
+	DLPPatterns *downloads.Patterns
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
 	// Changes keeps change requests (spec §13.1). Nil means governed
@@ -192,6 +195,7 @@ type Server struct {
 	personal       *secrets.Personal
 	profiles       *packages.Profiles
 	codeQuality    *codequality.Profiles
+	dlpPatterns    *downloads.Patterns
 	runtimes       *runtimes.Service
 	overrides      *overrides.Service
 	changes        *changes.Service
@@ -256,6 +260,7 @@ func New(cfg Config) *Server {
 		personal:       cfg.PersonalSecrets,
 		profiles:       cfg.Profiles,
 		codeQuality:    cfg.CodeQuality,
+		dlpPatterns:    cfg.DLPPatterns,
 		runtimes:       cfg.Runtimes,
 		overrides:      cfg.Overrides,
 		changes:        cfg.Changes,
