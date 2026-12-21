@@ -38,3 +38,14 @@ WHERE b.day >= @since::date AND b.blocks > 0
        OR EXISTS (SELECT 1 FROM member_groups_of(u.id) AS m WHERE m = ANY(@groups::uuid[])))
 GROUP BY g.id, g.name, week
 ORDER BY week DESC, g.name, g.id;
+
+-- name: NoteSecretScanEvent :one
+-- Whether this finding is new: true once, on the first report.
+WITH ins AS (
+    INSERT INTO secret_scan_events (igloo_id, event_id) VALUES (@igloo_id, @event_id)
+    ON CONFLICT DO NOTHING RETURNING 1
+)
+SELECT EXISTS (SELECT 1 FROM ins) AS new;
+
+-- name: PruneSecretScanEvents :exec
+DELETE FROM secret_scan_events WHERE seen_at < now() - interval '30 days';

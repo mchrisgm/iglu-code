@@ -109,6 +109,10 @@ Iglu seals each value with its keyring (`IGLU_ENC_KEYS`); it never appears in an
 answer, a log or the audit. Create, change, rotate, delete and every injection are
 audited by name (`personal_secret.*`).
 
+Where the igloo's policy turns on [secret scanning](secret-scanning.md), a commit or push
+that contains a personal secret's value is flagged like any other secret (rule
+`personal-secret-<name>`), in warn or block mode.
+
 Igloos get them at first configure, every start and Refresh secrets. The reconcile
 loop also delivers when one is added, rotated, deleted or rescoped, when it expires,
 or when the owner loses `secrets.personal`. A personal secret whose name is a

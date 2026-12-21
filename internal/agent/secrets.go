@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
@@ -98,7 +99,12 @@ func (f Files) secrets(list []agentapi.Secret, creds []agentapi.Cred) error {
 			return err
 		}
 	}
-	dirs := map[string]map[string]string{filepath.Join(f.Root, agentapi.PersonalDir): files, filepath.Join(f.Root, agentapi.CredsDir): credFiles}
+	scan := map[string]string{}
+	if c := personalScan(list); c != "" {
+		scan["gitleaks.toml"] = c
+	}
+	dirs := map[string]map[string]string{filepath.Join(f.Root, agentapi.PersonalDir): files, filepath.Join(f.Root, agentapi.CredsDir): credFiles,
+		filepath.Join(f.Root, agentapi.ScanDir): scan}
 	for dir, content := range dirs {
 		if len(content) == 0 {
 			if err := os.RemoveAll(dir); err != nil {
@@ -205,4 +211,40 @@ func onTmpfs(dir string) error {
 		return fmt.Errorf("%s is not on tmpfs, so secrets would reach the disk", dir)
 	}
 	return nil
+}
+
+// personalScan is the gitleaks config that flags the owner's personal
+// secrets if committed (spec §12.10): the firm's config extended with one
+// rule per value, matched literally. "" when there is nothing to flag.
+// shortcut: values under 8 characters and lines of a file secret under 20
+// (or PEM armour lines) are not matched, as they would flag ordinary code;
+// upgrade if the firm needs short secrets caught.
+func personalScan(list []agentapi.Secret) string {
+	q := func(s string) string { b, _ := json.Marshal(s); return string(b) } // a string always marshals
+	var b strings.Builder
+	for _, sec := range list {
+		if !sec.Personal {
+			continue
+		}
+		var parts []string
+		if v := strings.TrimSpace(sec.Value); !strings.Contains(v, "\n") && len(v) >= 8 {
+			parts = []string{v}
+		} else {
+			for _, line := range strings.Split(v, "\n") {
+				if line = strings.TrimSpace(line); len(line) >= 20 && !strings.HasPrefix(line, "-----") {
+					parts = append(parts, line)
+				}
+			}
+		}
+		for i, part := range parts {
+			fmt.Fprintf(&b, "\n[[rules]]\nid = %s\ndescription = %s\nregex = %s\n",
+				q(fmt.Sprintf("personal-secret-%s", strings.ReplaceAll(strings.ToLower(sec.Name), "_", "-"))),
+				q(fmt.Sprintf("The value of your personal secret %s (part %d)", sec.Name, i+1)), q(regexp.QuoteMeta(part)))
+		}
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "# Written by iglu-agent: your personal secrets, flagged if committed (spec §12.10).\n[extend]\npath = " +
+		q(agentapi.CodeQualityDir+"/gitleaks.toml") + "\n" + b.String()
 }

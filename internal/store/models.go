@@ -603,6 +603,12 @@ type RuntimeRolloutIgloo struct {
 	At          pgtype.Timestamptz
 }
 
+type SecretScanEvent struct {
+	IglooID pgtype.UUID
+	EventID string
+	SeenAt  pgtype.Timestamptz
+}
+
 type SecretsCatalog struct {
 	ID                 string
 	Name               string

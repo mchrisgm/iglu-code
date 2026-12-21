@@ -27,6 +27,7 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Igloos run the firm's code-quality checks on commit through a root-owned hook dispatcher: warn or enforce by policy, then the repository's own pre-commit config.
 - Igloo templates ship pre-commit, ruff, prettier and nbstripout, and VS Code and JupyterLab format with the firm's configs.
 - CI templates (`ci/github-actions.yml`, `ci/azure-pipelines.yml`) run the firm's code-quality checks on pull requests.
+- Secret scanning in igloos (`hygiene.secret_scanning`): gitleaks checks every commit and push in warn or block mode, with the firm's own rules (`hygiene.secret_rules`) on top of gitleaks' built-in ones, and each finding (never the secret) lands in the audit log as `igloo.secret_detected`.
 - Code-quality profiles travel in configuration bundles, and Admin → Code quality → Blocked commits counts enforce-mode blocks by group and week.
 - Templates ship Iglu's editor integrations: `make clients` builds them and the template build installs them.
 - Iglu's RStudio addin (`clients/igluaddin`): Insert data snippet and Finish in the Addins menu.

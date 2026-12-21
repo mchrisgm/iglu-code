@@ -308,6 +308,27 @@ var globalSettings = []Definition{
 		Since:       "0.1.0",
 	},
 	{
+		Key:   "hygiene.secret_rules",
+		Label: "Firm secret-scanning rules",
+		Help: "Rules igloos check commits and pushes with, beside gitleaks' built-in ones: each has an id, what it finds, " +
+			"a regular expression (Go syntax, as gitleaks uses), and optional keywords, lower-case words that must appear on the line " +
+			"before the expression is tried. Policies set whether a match warns or blocks (hygiene.secret_scanning).",
+		Type: TypeList, Elem: TypeObject, Item: &Definition{Key: "rule", Label: "Rule", Type: TypeObject, Fields: []Definition{
+			{Key: "id", Label: "Rule ID", Type: TypeString, Pattern: `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`, Required: true},
+			{Key: "description", Label: "What it finds", Type: TypeString, Pattern: `^[^\x00-\x1f]{1,200}$`, Required: true},
+			{Key: "regex", Label: "Regular expression", Type: TypeRegex, Required: true},
+			{Key: "keywords", Label: "Keywords", Type: TypeList, Elem: TypeString},
+		}},
+		Default:     []map[string]any{},
+		Merge:       MergeRules, // global only, so nothing merges
+		Category:    "security_monitoring",
+		Subcategory: "Secret scanning",
+		Scopes:      []Scope{ScopeGlobal},
+		Control:     ControlAdvisory,
+		Restart:     RestartNone,
+		Since:       "0.1.0",
+	},
+	{
 		Key:         "templates.vuln_block_severity",
 		Label:       "Severity that deprecates a template version",
 		Help:        "When a vulnerability scan finds something of this severity or worse that has a fix available, the template version is marked deprecated and admins are told. People can still make igloos from a deprecated version; blocking it stays an admin's decision. Choose none to switch this off.",

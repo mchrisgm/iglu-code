@@ -113,6 +113,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 	}
 	st.Apps = s.Apps.lastStates(r.Context())
 	st.KeptWorkingAt, st.EditorHash, st.HooksHash, st.HookBlocks = s.keptWorking(), s.editorHash(), s.hooksHash(), s.hookBlocks()
+	st.SecretEvents = s.secretEvents()
 	var fs syscall.Statfs_t
 	if err := syscall.Statfs(s.Root, &fs); err == nil {
 		bsize := uint64(fs.Bsize) //nolint:gosec // block sizes are positive

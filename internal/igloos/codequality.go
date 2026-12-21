@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -50,8 +52,20 @@ func (r *Reconciler) hooksRequest(ctx context.Context, ents map[string]entitleme
 	if err != nil {
 		return agentapi.HooksRequest{}, err
 	}
+	secretMode := "off"
+	if f, ok := ents["hygiene.secret_scanning"]; ok && len(f.Value) > 0 {
+		if err := json.Unmarshal(f.Value, &secretMode); err != nil {
+			return agentapi.HooksRequest{}, fmt.Errorf("hygiene.secret_scanning: %w", err)
+		}
+	}
+	var rules []codequality.SecretRule
+	if r.svc.Settings != nil {
+		if err := r.svc.Settings.Decode("hygiene.secret_rules", &rules); err != nil {
+			return agentapi.HooksRequest{}, fmt.Errorf("hygiene.secret_rules: %w", err)
+		}
+	}
 	return agentapi.HooksRequest{Mode: s.Mode, PreCommitConfig: codequality.PreCommitConfig(p), RuffTOML: p.RuffTOML,
-		Prettierrc: p.Prettierrc, Fixes: codequality.Fixes(p)}, nil
+		Prettierrc: p.Prettierrc, Fixes: codequality.Fixes(p), SecretMode: secretMode, SecretRules: codequality.SecretRulesTOML(rules)}, nil
 }
 
 // maxDayBlocks bounds one igloo's count for a day: the spool is written by
@@ -71,6 +85,46 @@ func (r *Reconciler) recordBlocks(ctx context.Context, t store.ReconcileTargetsR
 		}
 		if err := q.RecordCodeQualityBlocks(ctx, store.RecordCodeQualityBlocksParams{IglooID: t.ID, OwnerID: t.OwnerID,
 			Day: pgtype.Date{Time: d, Valid: true}, Blocks: int32(min(max(n, 0), maxDayBlocks))}); err != nil { //nolint:gosec // clamped above
+			return err
+		}
+	}
+	return nil
+}
+
+// secretEventOK says whether a finding the agent reports reads as one the
+// hook wrote: the spool is dev-writable, so every field is checked before
+// it reaches the audit log.
+func secretEventOK(e agentapi.SecretEvent) bool {
+	_, err := time.Parse(time.RFC3339, e.At)
+	return err == nil && e.ID != "" && len(e.ID) <= 100 && slices.Contains([]string{"pre-commit", "pre-push"}, e.Hook) &&
+		slices.Contains([]string{"warned", "blocked"}, e.Outcome) && len(e.Repo) <= 500 && e.Rule != "" && len(e.Rule) <= 100 &&
+		len(e.File) <= 1000 && e.Line >= 0 && len(e.Commit) <= 64
+}
+
+// recordSecretEvents writes each new secret-scanning finding to the audit
+// log, once (spec §12.12): rule, file, line, repository and commit, never
+// the secret, by the igloo's owner. Blocked findings are denied actions.
+func (r *Reconciler) recordSecretEvents(ctx context.Context, t store.ReconcileTargetsRow, events []agentapi.SecretEvent) error {
+	q := store.New(r.svc.pool)
+	for _, e := range events {
+		if !secretEventOK(e) {
+			continue
+		}
+		fresh, err := q.NoteSecretScanEvent(ctx, store.NoteSecretScanEventParams{IglooID: t.ID, EventID: e.ID})
+		if err != nil {
+			return err
+		}
+		if !fresh {
+			continue
+		}
+		outcome := audit.Success
+		if e.Outcome == "blocked" {
+			outcome = audit.Denied
+		}
+		if err := r.svc.audit.Write(ctx, audit.Event{Actor: audit.Actor{UserID: t.OwnerID.String()}, Action: "igloo.secret_detected",
+			TargetType: "igloo", TargetID: t.ID.String(), Outcome: outcome, Details: map[string]any{
+				"hook": e.Hook, "outcome": e.Outcome, "repo": e.Repo, "rule": e.Rule, "file": e.File, "line": e.Line,
+				"commit": e.Commit, "at": e.At}}); err != nil {
 			return err
 		}
 	}
