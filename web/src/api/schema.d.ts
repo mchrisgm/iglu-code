@@ -11395,6 +11395,13 @@ export interface components {
             /** @description The groups nested under this one. */
             children: components["schemas"]["NamedRef"][];
             onboarding: components["schemas"]["GroupOnboarding"];
+            /**
+             * @description On the groups list only, and not for a built-in group: how many
+             *     the member list holds, pending members included (spec §4.2).
+             */
+            member_count?: number;
+            /** @description How many of `member_count` have not signed in yet. */
+            pending_count?: number;
         };
         /** @description How the group shapes its new members' first day (spec §4.2, §29.1). */
         GroupOnboarding: {

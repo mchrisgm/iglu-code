@@ -461,6 +461,39 @@ func (q *Queries) PendingLapsed(ctx context.Context, now pgtype.Timestamptz) ([]
 	return items, nil
 }
 
+const pendingMemberCounts = `-- name: PendingMemberCounts :many
+SELECT m.group_id, count(*) AS n
+FROM pending_memberships m JOIN pending_users p ON p.id = m.pending_user_id
+WHERE p.status = 'pending'
+GROUP BY m.group_id
+`
+
+type PendingMemberCountsRow struct {
+	GroupID pgtype.UUID
+	N       int64
+}
+
+// How many open invitations each group has.
+func (q *Queries) PendingMemberCounts(ctx context.Context) ([]PendingMemberCountsRow, error) {
+	rows, err := q.db.Query(ctx, pendingMemberCounts)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PendingMemberCountsRow
+	for rows.Next() {
+		var i PendingMemberCountsRow
+		if err := rows.Scan(&i.GroupID, &i.N); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pendingMembersOf = `-- name: PendingMembersOf :many
 SELECT p.id, p.email_normalised, p.display_name, p.active_from, m.expires_at
 FROM pending_memberships m JOIN pending_users p ON p.id = m.pending_user_id

@@ -720,3 +720,29 @@ func TestGroupOwnersRemoveAPendingMember(t *testing.T) {
 		t.Errorf("audited %d (%v)", audited, err)
 	}
 }
+
+// Spec §4.2: pending members count toward a group's member number, which the
+// groups list shows as the member list counts it.
+func TestTheGroupsListCountsPendingMembers(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	research, trading := twoGroups(t, pool)
+	signIn(t, s, "microsoft", "dave")
+	daveID := userID(t, pool, "Dave Diaz")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_parents (group_id, parent_group_id) VALUES ($1, $2)`, trading, research); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_members (group_id, user_id) VALUES ($1, $3), ($2, $3)`, research, trading, daveID); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, "/api/groups/"+research+"/pending-members", `{"email":"sam@firm.example"}`, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("invite = %d %s", rec.Code, rec.Body)
+	}
+	got := map[string]string{}
+	for _, g := range decode[struct{ Groups []Group }](t, call(s, http.MethodGet, "/api/admin/groups", carol)).Groups {
+		got[g.Id.String()] = fmt.Sprintf("%d/%d builtin=%t", deref(g.MemberCount), deref(g.PendingCount), g.Builtin)
+	}
+	if got[research] != "2/1 builtin=false" || got[trading] != "1/0 builtin=false" {
+		t.Errorf("counts %v", got)
+	}
+}

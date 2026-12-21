@@ -7356,7 +7356,11 @@ type Group struct {
 	CostCentre  string             `json:"cost_centre"`
 	Description string             `json:"description"`
 	Id          openapi_types.UUID `json:"id"`
-	Name        string             `json:"name"`
+
+	// MemberCount On the groups list only, and not for a built-in group: how many
+	// the member list holds, pending members included (spec §4.2).
+	MemberCount *int   `json:"member_count,omitempty"`
+	Name        string `json:"name"`
 
 	// Onboarding How the group shapes its new members' first day (spec §4.2, §29.1).
 	Onboarding GroupOnboarding `json:"onboarding"`
@@ -7364,6 +7368,9 @@ type Group struct {
 
 	// Parents The groups this one is nested under.
 	Parents []NamedRef `json:"parents"`
+
+	// PendingCount How many of `member_count` have not signed in yet.
+	PendingCount *int `json:"pending_count,omitempty"`
 
 	// Version Goes up with every change; a change names the version it read.
 	Version int `json:"version"`
@@ -7406,7 +7413,11 @@ type GroupDetail struct {
 	Description string             `json:"description"`
 	Id          openapi_types.UUID `json:"id"`
 	Links       []GroupLink        `json:"links"`
-	Name        string             `json:"name"`
+
+	// MemberCount On the groups list only, and not for a built-in group: how many
+	// the member list holds, pending members included (spec §4.2).
+	MemberCount *int   `json:"member_count,omitempty"`
+	Name        string `json:"name"`
 
 	// Onboarding How the group shapes its new members' first day (spec §4.2, §29.1).
 	Onboarding GroupOnboarding `json:"onboarding"`
@@ -7414,6 +7425,9 @@ type GroupDetail struct {
 
 	// Parents The groups this one is nested under.
 	Parents []NamedRef `json:"parents"`
+
+	// PendingCount How many of `member_count` have not signed in yet.
+	PendingCount *int `json:"pending_count,omitempty"`
 
 	// Version Goes up with every change; a change names the version it read.
 	Version int `json:"version"`

@@ -20,6 +20,12 @@ export function memberSources(m: GroupMember, now: Date): string[] {
   return out
 }
 
+/** A group's member number: pending members count, and are said apart (spec §4.2). */
+export function memberCount(total: number, pending: number): string {
+  const members = total === 1 ? '1 member' : `${total} members`
+  return pending > 0 ? `${members} (${pending} not signed in yet)` : members
+}
+
 /** Whether a group matches what was typed in the search: part of its name or cost centre. */
 export function groupMatches(g: Group, typed: string): boolean {
   const q = typed.trim().toLowerCase()

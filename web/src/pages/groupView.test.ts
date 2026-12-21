@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Group, GroupImportRow, GroupMember } from '../api/client'
-import { addedText, groupMatches, importAdds, importOutcome, linkName, memberSources } from './groupView'
+import { addedText, groupMatches, importAdds, importOutcome, memberCount, linkName, memberSources } from './groupView'
 
 const member = (over: Partial<GroupMember>): GroupMember => ({ user: { id: 'u', name: 'Bob Brown' }, direct: false, via: [], inherited: [], ...over })
 const now = new Date(2026, 11, 18, 12)
@@ -36,6 +36,11 @@ test('says what an import will do with each entry', () => {
   expect(importOutcome(row('duplicate', 'Bob Brown'))).toBe('Skipped: Bob Brown is named earlier in the list')
   expect(importOutcome(row('not_found'))).toBe('Skipped: nobody who has signed in to Iglu matches')
   expect(importOutcome(row('ambiguous'))).toBe('Skipped: matches more than one person')
+})
+
+test('says a group’s member number with those not signed in', () => {
+  expect(memberCount(1, 0)).toBe('1 member')
+  expect(memberCount(4, 2)).toBe('4 members (2 not signed in yet)')
 })
 
 test('counts the people an import adds', () => {

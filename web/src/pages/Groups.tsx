@@ -5,7 +5,7 @@ import { getJSON, type Group, type GroupDetail, type GroupMember, type Me, type 
 import { Button, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
 import { AddPeople, InviteByEmail, RemoveMember, RemovePending } from './GroupMembers'
 import { GroupPolicies } from './GroupPolicies'
-import { addedText, groupMatches, linkName, memberSources } from './groupView'
+import { addedText, groupMatches, linkName, memberCount, memberSources } from './groupView'
 import './shell.css'
 import { useLoad } from './useLoad'
 import { dayText } from './pendingView'
@@ -90,6 +90,7 @@ function GroupList({ groups, q, setQ }: { groups: Group[]; q: string; setQ: (q: 
                   {g.builtin && <StatusBadge tone="neutral">Built-in</StatusBadge>}
                 </div>
                 <div className="rows__meta">
+                  {g.member_count !== undefined && <span>{memberCount(g.member_count, g.pending_count ?? 0)}</span>}
                   {g.cost_centre && <span>Cost centre {g.cost_centre}</span>}
                   {g.parents.length > 0 && <span>Under {g.parents.map((p) => p.name).join(', ')}</span>}
                   {g.children.length > 0 && <span>{g.children.length === 1 ? '1 group below' : `${g.children.length} groups below`}</span>}
@@ -185,6 +186,7 @@ function GroupView({ id }: { id: string }) {
             )}
           </div>
         </div>
+        {!group.builtin && members.length + pending.length > 0 && <p className="page__hint">{memberCount(members.length + pending.length, pending.length)}</p>}
         {done && (
           <p className="notice" role="status">
             {done}

@@ -19235,6 +19235,14 @@ components:
             $ref: "#/components/schemas/NamedRef"
         onboarding:
           $ref: "#/components/schemas/GroupOnboarding"
+        member_count:
+          type: integer
+          description: |
+            On the groups list only, and not for a built-in group: how many
+            the member list holds, pending members included (spec §4.2).
+        pending_count:
+          type: integer
+          description: How many of `member_count` have not signed in yet.
     GroupOnboarding:
       type: object
       description: How the group shapes its new members' first day (spec §4.2, §29.1).

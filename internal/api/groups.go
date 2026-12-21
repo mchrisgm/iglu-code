@@ -37,6 +37,16 @@ func (s *Server) ListGroups(ctx context.Context, _ ListGroupsRequestObject) (Lis
 	for _, g := range all {
 		parents[g.ID] = refIDs(g.Parents)
 	}
+	members, err := s.groups.MemberCounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	invited := map[string]int{}
+	if s.pending != nil {
+		if invited, err = s.pending.InviteeCounts(ctx); err != nil {
+			return nil, err
+		}
+	}
 	out := ListGroups200JSONResponse{Groups: []Group{}} // never null in JSON
 	for _, g := range all {
 		on := roles.Resource{CostCentre: g.CostCentre, GroupIDs: []string{g.ID}, Above: above(parents, g.ID)}
@@ -46,6 +56,10 @@ func (s *Server) ListGroups(ctx context.Context, _ ListGroupsRequestObject) (Lis
 		row, err := group(g)
 		if err != nil {
 			return nil, err
+		}
+		if !g.Builtin {
+			total, waiting := members[g.ID]+invited[g.ID], invited[g.ID]
+			row.MemberCount, row.PendingCount = &total, &waiting
 		}
 		out.Groups = append(out.Groups, row)
 	}

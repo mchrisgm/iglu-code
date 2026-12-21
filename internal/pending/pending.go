@@ -448,6 +448,19 @@ func (s *Service) Invitees(ctx context.Context, group string) ([]Invited, error)
 	return out, nil
 }
 
+// InviteeCounts is how many open invitations each group has.
+func (s *Service) InviteeCounts(ctx context.Context) (map[string]int, error) {
+	rows, err := store.New(s.pool).PendingMemberCounts(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("pending: counts: %w", err)
+	}
+	out := map[string]int{}
+	for _, r := range rows {
+		out[r.GroupID.String()] = int(r.N)
+	}
+	return out, nil
+}
+
 // OpenFor is the open invitation for an email, if there is one.
 func (s *Service) OpenFor(ctx context.Context, email string) (Person, bool, error) {
 	id, err := store.New(s.pool).OpenPendingIDByEmail(ctx, email)

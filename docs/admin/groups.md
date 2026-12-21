@@ -75,6 +75,10 @@ filter narrows it to one group's igloos.
 
 ## Adding and removing members
 
+The groups list and each group's page give its member number. People
+[invited](invitations.md) who have not signed in yet count towards it and are shown
+apart, as "N not signed in yet"; they use no quota and appear in no usage figure.
+
 If you hold `groups.members.manage` for the group, or own it, its page has
 **Add people**. Paste sign-in names, email addresses or GitHub logins (one per
 line or separated by commas), or pick a CSV file whose first column holds them;

@@ -143,6 +143,13 @@ FROM pending_memberships m JOIN pending_users p ON p.id = m.pending_user_id
 WHERE m.group_id = @group_id AND p.status = 'pending'
 ORDER BY p.email_normalised;
 
+-- name: PendingMemberCounts :many
+-- How many open invitations each group has.
+SELECT m.group_id, count(*) AS n
+FROM pending_memberships m JOIN pending_users p ON p.id = m.pending_user_id
+WHERE p.status = 'pending'
+GROUP BY m.group_id;
+
 -- name: OpenPendingIDByEmail :one
 SELECT id FROM pending_users WHERE status = 'pending' AND email_normalised = @email;
 

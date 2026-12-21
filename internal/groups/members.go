@@ -350,3 +350,56 @@ func (s *Service) Above(ctx context.Context, group string) ([]string, error) {
 	}
 	return out, nil
 }
+
+// MemberCounts is how many people Members lists for each group made by
+// hand, from one read of every membership.
+func (s *Service) MemberCounts(ctx context.Context) (map[string]int, error) {
+	q := store.New(s.pool)
+	all, err := load(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	var keys []pgtype.UUID
+	for id, g := range all {
+		var key pgtype.UUID
+		if _ = key.Scan(id); !g.Builtin {
+			keys = append(keys, key)
+		}
+	}
+	direct, err := q.ListDirectMembers(ctx, keys)
+	if err != nil {
+		return nil, fmt.Errorf("groups: %w", err)
+	}
+	linked, err := q.ListLinkedMembers(ctx, keys)
+	if err != nil {
+		return nil, fmt.Errorf("groups: %w", err)
+	}
+	own := map[string][]string{}
+	for _, m := range direct {
+		own[m.GroupID.String()] = append(own[m.GroupID.String()], m.UserID.String())
+	}
+	for _, m := range linked {
+		own[m.GroupID.String()] = append(own[m.GroupID.String()], m.UserID.String())
+	}
+	out := map[string]int{}
+	for id, g := range all {
+		if g.Builtin {
+			continue
+		}
+		// The group and every group below it, as in Members.
+		people, seen := map[string]bool{}, map[string]bool{id: true}
+		for todo := []string{id}; len(todo) > 0; todo = todo[1:] {
+			for _, user := range own[todo[0]] {
+				people[user] = true
+			}
+			for _, child := range all[todo[0]].Children {
+				if !seen[child.ID] {
+					seen[child.ID] = true
+					todo = append(todo, child.ID)
+				}
+			}
+		}
+		out[id] = len(people)
+	}
+	return out, nil
+}
