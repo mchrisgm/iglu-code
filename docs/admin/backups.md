@@ -67,7 +67,9 @@ Deleting an igloo first removes every backup filed under its container id on
 `backup.storage`, because Proxmox would keep them and Iglu gives the id to a later igloo.
 If one cannot be removed (it is protected, or the storage is down), the delete fails and
 the container is kept: remove the protection or bring the storage back, then delete again.
-Backups on a storage that was `backup.storage` earlier are not removed.
+Backups on a storage that was `backup.storage` earlier are not removed. While a new igloo
+made with **Restore as new igloo** is still waiting to be built from one of the backups,
+the delete is refused (409 `in_use`), since that backup is all the new igloo has.
 
 ## Mock mode
 

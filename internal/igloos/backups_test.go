@@ -323,3 +323,42 @@ func TestDeletingWithBackupsOffAsksNothingOfTheBackupStorage(t *testing.T) {
 		t.Errorf("deleted: %t, %d backup calls", err != nil, counted.n.Load())
 	}
 }
+
+// Deleting removes the igloo's backups, and one of them may be all a new
+// igloo still in the queue is to be built from.
+func TestAnIglooIsKeptWhileAnotherWaitsToBeRestoredFromItsBackup(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Settings = settingsMap{"backup.storage": "pbs"}
+	id := f.built(t, &dialled{})
+	vmid := f.vmidOf(t, id)
+	ig, _ := f.Get(ctx, id.String())
+	f.fake.BackUp(vmid, "pbs", time.Now())
+	own, err := f.Backups(ctx, ig)
+	if err != nil || len(own) != 1 {
+		t.Fatalf("backups %+v, %v", own, err)
+	}
+	waiting := f.queue(t, "from-backup", "1", size(2, 2048, 20, false))
+	f.exec(t, "UPDATE igloos SET restore_from = $1 WHERE id = $2", own[0].Volid, waiting)
+
+	var no *Refusal
+	if _, err := f.Delete(ctx, id.String(), audit.Event{}); !errors.As(err, &no) || no.Code != "in_use" {
+		t.Fatalf("Delete while another igloo waits on its backup = %v", err)
+	}
+	if status, _ := f.statusOf(t, id); status != "running" {
+		t.Errorf("the refused igloo is %s", status)
+	}
+	if left, err := f.fake.Backups(ctx, ig.Node, "pbs", vmid); err != nil || len(left) != 1 {
+		t.Errorf("backups after the refusal: %+v, %v", left, err)
+	}
+
+	// Built, the other igloo holds its own copy: the backup may go.
+	f.exec(t, "UPDATE igloos SET status = 'running' WHERE id = $1", waiting)
+	if _, err := f.Delete(ctx, id.String(), audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if f.exists(t, id) {
+		t.Error("the igloo is still there")
+	}
+}

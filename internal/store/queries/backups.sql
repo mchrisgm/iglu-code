@@ -19,3 +19,9 @@ WHERE id = @id;
 -- The igloo's disk now comes from a backup, so its next configure neither
 -- clones nor copies work into it (spec §15.3).
 UPDATE igloos SET restore_from = @volid WHERE id = @id;
+
+-- name: IgloosAwaitingBackups :one
+-- How many igloos not yet built are to be restored from one of these backups
+-- (spec §15.3, "Restore as new igloo").
+SELECT count(*) FROM igloos
+WHERE restore_from = ANY(@volids::text[]) AND status IN ('waiting', 'queued', 'creating');

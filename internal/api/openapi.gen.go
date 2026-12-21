@@ -14999,7 +14999,7 @@ type ServerInterface interface {
 	// ValidateSettings Check igloo settings against the signed-in person's entitlements.
 	// (POST /api/igloos/validate-settings)
 	ValidateSettings(w http.ResponseWriter, r *http.Request)
-	// DeleteIgloo Delete an igloo, its container and every save point.
+	// DeleteIgloo Delete an igloo, its container, every save point and its backups.
 	// (DELETE /api/igloos/{id})
 	DeleteIgloo(w http.ResponseWriter, r *http.Request, id IglooId, params DeleteIglooParams)
 	// GetIgloo One igloo.
@@ -61095,7 +61095,7 @@ type StrictServerInterface interface {
 	// ValidateSettings Check igloo settings against the signed-in person's entitlements.
 	// (POST /api/igloos/validate-settings)
 	ValidateSettings(ctx context.Context, request ValidateSettingsRequestObject) (ValidateSettingsResponseObject, error)
-	// DeleteIgloo Delete an igloo, its container and every save point.
+	// DeleteIgloo Delete an igloo, its container, every save point and its backups.
 	// (DELETE /api/igloos/{id})
 	DeleteIgloo(ctx context.Context, request DeleteIglooRequestObject) (DeleteIglooResponseObject, error)
 	// GetIgloo One igloo.

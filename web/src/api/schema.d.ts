@@ -942,15 +942,17 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete an igloo, its container and every save point.
+         * Delete an igloo, its container, every save point and its backups.
          * @description The caller types the igloo's name in `confirm`; without it, or with
          *     another name, the answer is 400 `confirmation_required`. Then 202 with
          *     the igloo in `deleting`: the container is renamed
          *     `iglu-deleting-<short id>` (so one left by a crash says what it was),
          *     stopped, and deleted with its snapshots, the address is released and
          *     the record removed. If that breaks part way the igloo ends in `error`
-         *     and deleting it again finishes the job. Refused with 409 `kept` on
-         *     legal hold. Open to the owner and to holders of `igloos.delete_any`
+         *     and deleting it again finishes the job. Its backups are removed
+         *     before the container; one that cannot be removed fails the delete.
+         *     Refused with 409 `kept` on legal hold, and `in_use` while a new igloo
+         *     is still to be built from one of its backups. Open to the owner and to holders of `igloos.delete_any`
          *     (with a fresh sign-in) for the owner's part of the organisation.
          */
         delete: operations["deleteIgloo"];
