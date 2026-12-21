@@ -29,7 +29,7 @@ test('an admin invites someone before their first sign-in', async ({ page }, tes
   await page.getByRole('link', { name: 'Invite someone' }).click()
   await page.getByRole('textbox', { name: 'Email' }).fill('joiner')
   await page.getByRole('combobox', { name: 'What they will mostly do' }).selectOption('analyst')
-  await page.getByRole('checkbox', { name: 'Analysts' }).check()
+  await page.getByRole('checkbox', { name: 'Analysts', exact: true }).check()
   await page.getByLabel('Access starts on').fill('2099-01-06')
   await page.getByRole('textbox', { name: 'Welcome note' }).fill('Welcome to Analysts. Your team works in JupyterLab.')
   // The server names the bad field; the form keeps everything.
@@ -117,11 +117,11 @@ test('an admin imports invitations from a CSV file after checking them', async (
 test('an admin previews an invited person’s first day and sets a group’s', async ({ page }, testInfo) => {
   const project = testInfo.project.name
   await signInAs(page, 'Microsoft', 'Carol Clark')
-  // Sam is in the seed: invited into Analysts 64 days ago.
+  // Tess was invited 64 days ago; Sam, into Analysts, may have signed in since.
   await page.goto('/admin/users/pending')
-  const sam = page.getByRole('list', { name: 'Invitations' }).getByRole('listitem').filter({ hasText: 'sam@firm.example' })
-  await expect(sam).toContainText('Not signed in after 60 days')
-  await sam.getByRole('link', { name: 'sam@firm.example' }).click()
+  const invitations = page.getByRole('list', { name: 'Invitations' }).getByRole('listitem')
+  await expect(invitations.filter({ hasText: 'tess@firm.example' })).toContainText('Not signed in after 60 days')
+  await invitations.filter({ hasText: 'sam@firm.example' }).getByRole('link', { name: 'sam@firm.example' }).click()
   await page.getByRole('button', { name: 'Preview first day' }).click()
   const preview = page.locator('[data-tour="first-day-preview"]')
   await expect(preview).toContainText('Analyse data, from their invitation')
