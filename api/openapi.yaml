@@ -13424,7 +13424,7 @@ components:
         completed_at: {type: string, format: date-time}
     Onboarding:
       type: object
-      required: [welcome, tour_mandatory, steps, checklist_dismissed, whats_new]
+      required: [welcome, tour_mandatory, steps, checklist_dismissed, whats_new, persona, group_welcomes, welcome_note, path]
       properties:
         welcome:
           type: string
@@ -13435,7 +13435,27 @@ components:
           description: The organisation's welcome message, plain text.
         tour_mandatory:
           type: boolean
-          description: The welcome cannot be skipped (`onboarding.tour_mandatory`).
+          description: The welcome cannot be skipped (`onboarding.tour_mandatory`, or any of the person's groups asks for the tour).
+        persona:
+          type: string
+          enum: ["", developer, analyst, other]
+          description: The person's persona (spec §4.2); empty asks them in the welcome.
+        group_welcomes:
+          type: array
+          description: Their groups' welcome messages, plain text.
+          items:
+            $ref: "#/components/schemas/FirstDayWelcome"
+        welcome_note:
+          type: string
+          description: The personal note on the invitation they claimed.
+        path:
+          type: array
+          description: |
+            The first-day path (spec §4.2, §29.3): required tutorials, then
+            their groups' pinned ones, then those for what they can use, not
+            yet passed. The Learn page and Dashboard recommend from it.
+          items:
+            $ref: "#/components/schemas/PathTutorial"
         steps:
           type: array
           description: The getting-started checklist in order, for this person.
@@ -13448,6 +13468,19 @@ components:
           description: Notes of releases newer than the person last saw, newest first.
           items:
             $ref: "#/components/schemas/ReleaseNote"
+    PathTutorial:
+      type: object
+      required: [id, title, duration_min, reason]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        duration_min:
+          type: integer
+        reason:
+          type: string
+          description: Why it is on the path, such as "Required by policy" or "Pinned by Analysts".
     OnboardingStep:
       type: object
       required: [id, done]
@@ -13481,6 +13514,10 @@ components:
           type: string
           enum: [done, skipped, pending]
           description: "`pending` restarts the welcome from the help menu."
+        persona:
+          type: string
+          enum: [developer, analyst, other]
+          description: The answer to the welcome's persona question.
         checklist_dismissed:
           type: boolean
         whats_new_seen:

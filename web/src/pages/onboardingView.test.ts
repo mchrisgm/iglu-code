@@ -6,6 +6,10 @@ const base: Onboarding = {
   tour_mandatory: false,
   checklist_dismissed: false,
   whats_new: [],
+  persona: '',
+  group_welcomes: [],
+  welcome_note: '',
+  path: [],
   steps: [
     { id: 'create', done: true, done_at: '2026-12-21T10:00:00Z' },
     { id: 'open', done: false },

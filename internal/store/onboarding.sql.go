@@ -134,3 +134,18 @@ func (q *Queries) SaveOnboarding(ctx context.Context, arg SaveOnboardingParams) 
 	)
 	return i, err
 }
+
+const setPersona = `-- name: SetPersona :exec
+UPDATE users SET persona = $1 WHERE id = $2
+`
+
+type SetPersonaParams struct {
+	Persona pgtype.Text
+	UserID  pgtype.UUID
+}
+
+// The welcome's persona question (spec §4.2, §29.1).
+func (q *Queries) SetPersona(ctx context.Context, arg SetPersonaParams) error {
+	_, err := q.db.Exec(ctx, setPersona, arg.Persona, arg.UserID)
+	return err
+}

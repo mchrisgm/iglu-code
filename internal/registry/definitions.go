@@ -1225,6 +1225,13 @@ var globalSettings = []Definition{
 		Category: "general", Subcategory: "Learning", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
+		Key:   "learning.practice_before_start",
+		Label: "Practice before access starts",
+		Help:  "Whether people invited with a later start date may use practice igloos for tutorials before their access starts.",
+		Type:  TypeBool, Default: false,
+		Category: "general", Subcategory: "Learning", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
 		Key:   "learning.practice_memory_gb",
 		Label: "Practice pool memory",
 		Help:  "How much memory all running practice igloos may use together. Each practice igloo has 2 GB.",

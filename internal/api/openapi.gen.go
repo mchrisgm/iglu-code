@@ -2193,6 +2193,30 @@ func (e NotificationSeverity) Valid() bool {
 	}
 }
 
+// Defines values for OnboardingPersona.
+const (
+	OnboardingPersonaAnalyst   OnboardingPersona = "analyst"
+	OnboardingPersonaDeveloper OnboardingPersona = "developer"
+	OnboardingPersonaEmpty     OnboardingPersona = ""
+	OnboardingPersonaOther     OnboardingPersona = "other"
+)
+
+// Valid indicates whether the value is a known member of the OnboardingPersona enum.
+func (e OnboardingPersona) Valid() bool {
+	switch e {
+	case OnboardingPersonaAnalyst:
+		return true
+	case OnboardingPersonaDeveloper:
+		return true
+	case OnboardingPersonaEmpty:
+		return true
+	case OnboardingPersonaOther:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OnboardingWelcome.
 const (
 	OnboardingWelcomeDone    OnboardingWelcome = "done"
@@ -2235,6 +2259,27 @@ func (e OnboardingStepId) Valid() bool {
 	case OnboardingStepIdOpen:
 		return true
 	case OnboardingStepIdSite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OnboardingUpdatePersona.
+const (
+	OnboardingUpdatePersonaAnalyst   OnboardingUpdatePersona = "analyst"
+	OnboardingUpdatePersonaDeveloper OnboardingUpdatePersona = "developer"
+	OnboardingUpdatePersonaOther     OnboardingUpdatePersona = "other"
+)
+
+// Valid indicates whether the value is a known member of the OnboardingUpdatePersona enum.
+func (e OnboardingUpdatePersona) Valid() bool {
+	switch e {
+	case OnboardingUpdatePersonaAnalyst:
+		return true
+	case OnboardingUpdatePersonaDeveloper:
+		return true
+	case OnboardingUpdatePersonaOther:
 		return true
 	default:
 		return false
@@ -8051,10 +8096,21 @@ type ObjectVersion struct {
 type Onboarding struct {
 	ChecklistDismissed bool `json:"checklist_dismissed"`
 
+	// GroupWelcomes Their groups' welcome messages, plain text.
+	GroupWelcomes []FirstDayWelcome `json:"group_welcomes"`
+
+	// Path The first-day path (spec §4.2, §29.3): required tutorials, then
+	// their groups' pinned ones, then those for what they can use, not
+	// yet passed. The Learn page and Dashboard recommend from it.
+	Path []PathTutorial `json:"path"`
+
+	// Persona The person's persona (spec §4.2); empty asks them in the welcome.
+	Persona OnboardingPersona `json:"persona"`
+
 	// Steps The getting-started checklist in order, for this person.
 	Steps []OnboardingStep `json:"steps"`
 
-	// TourMandatory The welcome cannot be skipped (`onboarding.tour_mandatory`).
+	// TourMandatory The welcome cannot be skipped (`onboarding.tour_mandatory`, or any of the person's groups asks for the tour).
 	TourMandatory bool `json:"tour_mandatory"`
 
 	// Welcome Whether the person has been through the welcome flow.
@@ -8063,9 +8119,15 @@ type Onboarding struct {
 	// WelcomeMessage The organisation's welcome message, plain text.
 	WelcomeMessage *string `json:"welcome_message,omitempty"`
 
+	// WelcomeNote The personal note on the invitation they claimed.
+	WelcomeNote string `json:"welcome_note"`
+
 	// WhatsNew Notes of releases newer than the person last saw, newest first.
 	WhatsNew []ReleaseNote `json:"whats_new"`
 }
+
+// OnboardingPersona The person's persona (spec §4.2); empty asks them in the welcome.
+type OnboardingPersona string
 
 // OnboardingWelcome Whether the person has been through the welcome flow.
 type OnboardingWelcome string
@@ -8084,10 +8146,16 @@ type OnboardingStepId string
 type OnboardingUpdate struct {
 	ChecklistDismissed *bool `json:"checklist_dismissed,omitempty"`
 
+	// Persona The answer to the welcome's persona question.
+	Persona *OnboardingUpdatePersona `json:"persona,omitempty"`
+
 	// Welcome `pending` restarts the welcome from the help menu.
 	Welcome      *OnboardingUpdateWelcome `json:"welcome,omitempty"`
 	WhatsNewSeen *bool                    `json:"whats_new_seen,omitempty"`
 }
+
+// OnboardingUpdatePersona The answer to the welcome's persona question.
+type OnboardingUpdatePersona string
 
 // OnboardingUpdateWelcome `pending` restarts the welcome from the help menu.
 type OnboardingUpdateWelcome string
@@ -8219,6 +8287,16 @@ type PackageRegistryDraft struct {
 
 	// Url https, or http when `trusted_host`; no credentials, query or fragment.
 	Url string `json:"url"`
+}
+
+// PathTutorial defines model for PathTutorial.
+type PathTutorial struct {
+	DurationMin int    `json:"duration_min"`
+	Id          string `json:"id"`
+
+	// Reason Why it is on the path, such as "Required by policy" or "Pinned by Analysts".
+	Reason string `json:"reason"`
+	Title  string `json:"title"`
 }
 
 // PendingAccessRequest defines model for PendingAccessRequest.

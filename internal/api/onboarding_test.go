@@ -125,3 +125,46 @@ func TestHelpOpensAtThePagesSection(t *testing.T) {
 		t.Errorf("signed out = %d", rec.Code)
 	}
 }
+
+// Spec §4.2, §29.3: the first-day path puts a group's pinned tutorials
+// before the rest, the group's welcome and required tour reach the
+// welcome, and the persona question is answered once.
+func TestTheFirstDayPathFollowsThePersonsGroups(t *testing.T) {
+	s, pool := authServer(t)
+	dave := signIn(t, s, "microsoft", "dave")
+	got := decode[Onboarding](t, send(s, http.MethodGet, "/api/me/onboarding", "", dave))
+	if got.Persona != "" || len(got.Path) == 0 || got.Path[0].Id != "welcome" || got.Path[0].Reason != "For everyone" {
+		t.Fatalf("a new person's path = %+v, persona %q", got.Path, got.Persona)
+	}
+
+	research, _ := twoGroups(t, pool)
+	if _, err := pool.Exec(t.Context(), `UPDATE groups SET onboarding_tutorials = '{find-anything, no-such-tutorial}', tour_mandatory = true,
+		welcome_message = 'Hello from Research' WHERE id = $1`, research); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, research, userID(t, pool, "Dave Diaz")); err != nil {
+		t.Fatal(err)
+	}
+	got = decode[Onboarding](t, send(s, http.MethodGet, "/api/me/onboarding", "", dave))
+	if !got.TourMandatory || len(got.GroupWelcomes) != 1 || got.GroupWelcomes[0].Message != "Hello from Research" {
+		t.Errorf("the group's welcome and tour = %+v", got)
+	}
+	if got.Path[0].Id != "find-anything" || !strings.HasPrefix(got.Path[0].Reason, "Pinned by ") {
+		t.Errorf("path starts %+v (the pinned tutorial first)", got.Path[0])
+	}
+	day := decode[FirstDay](t, send(s, http.MethodGet, "/api/me/first-day", "", dave))
+	if len(day.Tutorials) < 3 || day.Tutorials[1].Id != "no-such-tutorial" || day.Tutorials[1].Included {
+		t.Errorf("first day = %+v (an unknown pinned id is skipped)", day.Tutorials)
+	}
+	if rec := send(s, http.MethodPut, "/api/me/onboarding", `{"welcome":"skipped"}`, dave); rec.Code != http.StatusConflict {
+		t.Errorf("skipping a tour the group requires = %d", rec.Code)
+	}
+
+	rec := send(s, http.MethodPut, "/api/me/onboarding", `{"persona":"developer"}`, dave)
+	if rec.Code != http.StatusOK || decode[Onboarding](t, rec).Persona != "developer" {
+		t.Errorf("answering the persona question = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPut, "/api/me/onboarding", `{"persona":"manager"}`, dave); rec.Code != http.StatusBadRequest {
+		t.Errorf("an unknown persona = %d", rec.Code)
+	}
+}

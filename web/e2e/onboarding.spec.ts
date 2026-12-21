@@ -28,8 +28,16 @@ test('a newcomer is welcomed, finds help and gets started', async ({ page }, tes
   await expect(welcome).toBeVisible()
   await checked(page)
   await shoot(page, 'welcome', project, false)
+  // The persona question shows until answered once (a rerun finds it answered).
+  const persona = welcome.getByRole('group', { name: /What kind of work do you do/ })
+  if (await persona.isVisible()) await persona.getByLabel(/I work with data/).check()
   await welcome.getByRole('button', { name: 'Skip for now' }).click()
   await expect(welcome).toBeHidden()
+  await expect(persona).toHaveCount(0)
+
+  // Tutorials are recommended from the first-day path, the tour first.
+  const recommended = page.locator('[data-tour="recommended"]')
+  await expect(recommended.getByText('Welcome tour')).toBeVisible()
 
   // The checklist stays on the Dashboard until done or hidden.
   const checklist = page.locator('[data-tour="getting-started"]')
@@ -88,9 +96,13 @@ test('after an upgrade the Dashboard says what is new', async ({ page }, testInf
               { version: '0.2.0', id: 'learn', title: 'Learn Iglu with hands-on tutorials', body: 'Open **Learn** in the top bar for short tutorials.' },
               { version: '0.2.0', id: 'hosting', title: 'Share what you build on the firm’s network', body: 'Host a dashboard from your igloo for exactly the people you pick.' },
             ],
+            persona: 'developer',
+            group_welcomes: [],
+            welcome_note: '',
+            path: [],
           },
         })
-      : route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: false, steps: [], whats_new: [] } }),
+      : route.fulfill({ json: { welcome: 'done', tour_mandatory: false, checklist_dismissed: false, steps: [], whats_new: [], persona: 'developer', group_welcomes: [], welcome_note: '', path: [] } }),
   )
   await signInAs(page, 'Microsoft', newcomer[project])
   const news = page.locator('[data-tour="whats-new"]')

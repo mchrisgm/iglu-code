@@ -96,7 +96,7 @@ func (c Catalogue) IDs() []string {
 	return ids
 }
 
-// Ordered lists the ids as a learning path: tutorials for everyone first,
+// Ordered lists the ids as a learning path: the welcome tour, tutorials for everyone,
 // then each tutorial after its prerequisites, then by id.
 func (c Catalogue) Ordered() []string {
 	depth := map[string]int{}
@@ -115,6 +115,9 @@ func (c Catalogue) Ordered() []string {
 	}
 	ids := c.IDs()
 	rank := func(id string) int {
+		if id == "welcome" {
+			return -1 // the tour starts every path
+		}
 		if slices.Contains(c[id].Audience, "everyone") {
 			return deep(id)
 		}

@@ -1,16 +1,23 @@
+import { useEffect, useState } from 'react'
 import { getJSON } from '../api/client'
 import { Button, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
+import { Recommended } from './Onboarding'
+import type { Onboarding } from './onboardingView'
 import { useTutorialPlayer } from './TutorialPlayer'
 import { progressText, type TutorialSummary } from './tutorialView'
 import { useLoad } from './useLoad'
 
 /**
  * The learning centre (spec §29.3): every tutorial offered to the person,
- * with where they are in each. Recommendations and required training join it
- * with their features.
+ * with where they are in each, under those recommended from their first-day
+ * path.
  */
 export function Learn() {
   const load = useLoad(() => getJSON<{ tutorials: TutorialSummary[] }>('/api/tutorials'))
+  const [path, setPath] = useState<Onboarding['path']>([])
+  useEffect(() => {
+    getJSON<Onboarding>('/api/me/onboarding').then((o) => setPath(o.path), () => undefined) // the full list stands alone
+  }, [])
   const { start, active } = useTutorialPlayer()
   return (
     <main className="page">
@@ -25,6 +32,9 @@ export function Learn() {
       ) : load.data.tutorials.length === 0 ? (
         <EmptyState title="No tutorials for you yet">Tutorials appear here as your access grows.</EmptyState>
       ) : (
+        <>
+        <Recommended path={path} limit={5} />
+        <h2>All your tutorials</h2>
         <ul className="rows" aria-label="Tutorials" data-tour="learn-tutorials">
           {load.data.tutorials.map((t) => {
             const state = progressText(t)
@@ -55,6 +65,7 @@ export function Learn() {
             )
           })}
         </ul>
+        </>
       )}
     </main>
   )

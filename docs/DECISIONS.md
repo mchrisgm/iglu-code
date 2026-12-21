@@ -8830,3 +8830,37 @@ Checked against the REST references (stored copies of December 2026):
 - `{group}` in a naming rule is the person's first group, held by hand or through an
   Entra or GitHub link (the same union as everywhere else). It first read hand-added
   members only, which left it empty for nearly everyone.
+
+## D-258: First-day path, persona question and recommendations (§4.2, §29.3)
+
+- **One path:** `learning.Catalogue.Path` builds the first-day path the
+  welcome, the Learn page, the Dashboard and the admin previews share:
+  `learning.required_tutorials` first ("Required by policy"), then the
+  tutorials the person's groups pin (`groups.onboarding_tutorials`, "Pinned by
+  <group>"), then every other tutorial written for them that their
+  entitlements offer, in learning order with the welcome tour first. Each id
+  appears once. A required or pinned id that is not a tutorial, that their
+  access does not offer, or that they have passed stays on the preview as
+  skipped with that reason (#307); the person sees only what is on it.
+- **Who it is for:** audiences come from the persona (developer, or analyst
+  for analyst and "other", the path for non-technical staff), owning a group
+  (group owner) and holding `access_requests.decide`, `downloads.approve_any`
+  or `changes.approve` (approver). Admin, compliance and privacy tutorials
+  are always candidates because their `requires` names the permission they
+  need. "Features not used yet" reads as "not passed yet": a tutorial leaves
+  the path once passed, and the next one moves up.
+- **Invitations:** a preview of someone not yet in Iglu has only their
+  groups' entitlements, so tutorials gated on data sources or permissions
+  appear once they sign in.
+- **Persona question (#310):** the welcome asks "What kind of work do you
+  do?" only when neither the invitation nor a group sets a persona, and the
+  answer (optional) is saved to `users.persona` with the welcome's answer.
+  Groups' welcome messages and the invitation's note show in the welcome, and
+  the tour is mandatory when the setting or any of the person's groups says.
+- **Recommended for you:** the Dashboard shows the first three path tutorials
+  and the Learn page the first five, each with its reason and Start.
+- **Practice before the start date:** a new global setting,
+  `learning.practice_before_start` (default off), lets someone whose access
+  has not started use practice igloos; otherwise `POST /api/practice-igloo`
+  answers 403 `not_started`. It is global because before the start date the
+  person is in no group for a policy to reach.

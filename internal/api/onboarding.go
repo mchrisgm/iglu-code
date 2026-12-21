@@ -7,6 +7,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/learning"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -32,8 +33,14 @@ func (s *Server) SaveMyOnboarding(ctx context.Context, req SaveMyOnboardingReque
 		return SaveMyOnboarding401JSONResponse(unauthenticated), nil
 	}
 	body := req.Body
-	if body.Welcome == nil && body.ChecklistDismissed == nil && body.WhatsNewSeen == nil {
-		return SaveMyOnboarding400JSONResponse{ErrorJSONResponse{Error: "nothing_to_save", Message: "Say what to record: welcome, checklist_dismissed or whats_new_seen."}}, nil
+	if body.Welcome == nil && body.ChecklistDismissed == nil && body.WhatsNewSeen == nil && body.Persona == nil {
+		return SaveMyOnboarding400JSONResponse{ErrorJSONResponse{Error: "nothing_to_save", Message: "Say what to record: welcome, persona, checklist_dismissed or whats_new_seen."}}, nil
+	}
+	if body.Persona != nil && !body.Persona.Valid() {
+		return SaveMyOnboarding400JSONResponse{ErrorJSONResponse{Error: "invalid", Message: "persona is developer, analyst or other."}}, nil
+	}
+	if body.Welcome != nil && !body.Welcome.Valid() {
+		return SaveMyOnboarding400JSONResponse{ErrorJSONResponse{Error: "invalid", Message: "welcome is done, skipped or pending."}}, nil
 	}
 	cur, err := s.onboardingOf(ctx, session) // makes the record on a first save
 	if err != nil {
@@ -62,6 +69,11 @@ func (s *Server) SaveMyOnboarding(ctx context.Context, req SaveMyOnboardingReque
 	}
 	if _, err := s.learning.SaveOnboarding(ctx, p); err != nil {
 		return nil, err
+	}
+	if body.Persona != nil {
+		if err := s.learning.SetPersona(ctx, user, string(*body.Persona)); err != nil {
+			return nil, err
+		}
 	}
 	out, err := s.onboardingOf(ctx, session)
 	if err != nil {
@@ -92,7 +104,11 @@ func (s *Server) onboardingOf(ctx context.Context, session identity.Session) (On
 		return Onboarding{}, err
 	}
 	out := Onboarding{Welcome: OnboardingWelcome(row.Welcome), WelcomeMessage: optional(message), TourMandatory: mandatory,
-		ChecklistDismissed: row.ChecklistDismissedAt.Valid, Steps: []OnboardingStep{}, WhatsNew: []ReleaseNote{}}
+		ChecklistDismissed: row.ChecklistDismissedAt.Valid, Steps: []OnboardingStep{}, WhatsNew: []ReleaseNote{},
+		GroupWelcomes: []FirstDayWelcome{}, Path: []PathTutorial{}}
+	if err := s.firstDayInto(ctx, session, facts, &out); err != nil {
+		return Onboarding{}, err
+	}
 	for _, st := range row.Steps {
 		step := OnboardingStep{Id: OnboardingStepId(st.ID), Done: st.Done}
 		if st.Done && !st.DoneAt.IsZero() {
@@ -130,4 +146,39 @@ func (s *Server) GetHelp(ctx context.Context, req GetHelpRequestObject) (GetHelp
 		return nil, err
 	}
 	return GetHelp200JSONResponse(out), nil
+}
+
+// firstDayInto adds what the person's groups and invitation give their
+// welcome, and their first-day path (spec §4.2, §29.3).
+func (s *Server) firstDayInto(ctx context.Context, session identity.Session, facts learning.Facts, out *Onboarding) error {
+	var day pending.FirstDay
+	if s.pending != nil {
+		var err error
+		if day, err = s.pending.FirstDayOfUser(ctx, session.UserID); err != nil {
+			return err
+		}
+	}
+	out.Persona, out.WelcomeNote = OnboardingPersona(day.Persona), day.WelcomeNote
+	out.TourMandatory = out.TourMandatory || day.TourMandatory
+	for _, w := range day.Welcome {
+		out.GroupWelcomes = append(out.GroupWelcomes, FirstDayWelcome{GroupId: uuidOf(w.GroupID), GroupName: w.GroupName, Message: w.Message})
+	}
+	owns, err := s.ownsAnyGroup(ctx, session.UserID)
+	if err != nil {
+		return err
+	}
+	path, err := s.firstDayPath(ctx, facts, learning.AudiencesOf(day.Persona, owns, facts.Permissions), day.Tutorials, session.UserID)
+	if err != nil {
+		return err
+	}
+	cat, err := learning.Builtins()
+	if err != nil {
+		return err
+	}
+	for _, p := range path {
+		if t, ok := cat[p.ID]; ok && p.Included {
+			out.Path = append(out.Path, PathTutorial{Id: t.ID, Title: t.Title, DurationMin: t.DurationMin, Reason: p.Reason})
+		}
+	}
+	return nil
 }

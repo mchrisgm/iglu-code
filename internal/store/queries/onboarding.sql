@@ -27,3 +27,7 @@ UPDATE onboarding_progress SET
     whats_new_seen = coalesce(sqlc.narg(whats_new_seen)::text, whats_new_seen),
     updated_at = now()
 WHERE user_id = @user_id RETURNING *;
+
+-- name: SetPersona :exec
+-- The welcome's persona question (spec §4.2, §29.1).
+UPDATE users SET persona = @persona WHERE id = @user_id;

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -43,6 +44,18 @@ func TestPracticeIgloosStandApart(t *testing.T) {
 		t.Fatalf("a full pool = %d %s", rec.Code, rec.Body)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE igloos SET status = 'stopped' WHERE name = 'practice-x'`); err != nil {
+		t.Fatal(err)
+	}
+
+	// Invited with a later start, he practises only if the firm allows it (spec §4.2).
+	if _, err := pool.Exec(ctx, `INSERT INTO pending_users (email_normalised, status, claimed_user_id, claimed_at, active_from)
+		VALUES ('dave@firm.example', 'claimed', $1, now(), '2099-01-06')`, daveID); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, "/api/practice-igloo", `{"tutorial_id":"first-igloo"}`, dave); rec.Code != http.StatusForbidden || decode[Error](t, rec).Error != "not_started" {
+		t.Errorf("before his start = %d %s", rec.Code, rec.Body)
+	}
+	if err := s.settings.Set(ctx, "learning.practice_before_start", json.RawMessage(`true`)); err != nil {
 		t.Fatal(err)
 	}
 

@@ -2,14 +2,19 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 
+	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/pending"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // firstDayOut adds the entitlements a day's groups (or the person, when
-// userID is set) give to what the welcome screen shows (spec §4.2).
+// userID is set) give to what the welcome screen shows, and orders the
+// tutorials on the path (spec §4.2, §29.3).
 func (s *Server) firstDayOut(ctx context.Context, day pending.FirstDay, userID string) (FirstDay, error) {
 	var out FirstDay
 	got, err := s.entitlements.ForGroups(ctx, day.GroupIDs)
@@ -19,15 +24,65 @@ func (s *Server) firstDayOut(ctx context.Context, day pending.FirstDay, userID s
 	if err != nil {
 		return out, err
 	}
+	// An invitation has only its groups' entitlements to go on; someone in
+	// Iglu also has their data sources, roles and progress.
+	facts := learning.Facts{Entitlements: map[string]json.RawMessage{}}
+	for k, v := range got {
+		facts.Entitlements[k] = v.Value
+	}
+	var owns bool
+	if userID != "" {
+		session := identity.Session{UserID: userID}
+		if facts, err = s.learningFacts(ctx, session); err != nil {
+			return out, err
+		}
+		if owns, err = s.ownsAnyGroup(ctx, userID); err != nil {
+			return out, err
+		}
+	}
+	path, err := s.firstDayPath(ctx, facts, learning.AudiencesOf(day.Persona, owns, facts.Permissions), day.Tutorials, userID)
+	if err != nil {
+		return out, err
+	}
 	out = FirstDay{Persona: FirstDayPersona(day.Persona), PersonaFrom: day.PersonaFrom, WelcomeNote: day.WelcomeNote,
 		TourMandatory: day.TourMandatory, Entitlements: entitlementsOf(got), Welcome: []FirstDayWelcome{}, Tutorials: []FirstDayStep{}}
 	for _, w := range day.Welcome {
 		out.Welcome = append(out.Welcome, FirstDayWelcome{GroupId: uuidOf(w.GroupID), GroupName: w.GroupName, Message: w.Message})
 	}
-	for _, t := range day.Tutorials {
+	for _, t := range path {
 		out.Tutorials = append(out.Tutorials, FirstDayStep{Id: t.ID, Included: t.Included, Reason: t.Reason})
 	}
 	return out, nil
+}
+
+// firstDayPath orders a person's first-day tutorials around their groups'
+// pinned ones, leaving out what they have passed (none, for an invitation).
+func (s *Server) firstDayPath(ctx context.Context, facts learning.Facts, audiences []string, pinned []pending.Step, userID string) ([]learning.PathStep, error) {
+	cat, err := learning.Builtins()
+	if err != nil {
+		return nil, err
+	}
+	progress := map[string]store.TutorialProgress{}
+	if userID != "" {
+		if progress, err = s.learning.Of(ctx, userID); err != nil {
+			return nil, err
+		}
+	}
+	pins := make([]learning.PathStep, len(pinned))
+	for i, p := range pinned {
+		pins[i] = learning.PathStep{ID: p.ID, Reason: p.Reason}
+	}
+	return cat.Path(facts, audiences, pins, func(id string) bool { return progress[id].PassedAt.Valid }), nil
+}
+
+// ownsAnyGroup is whether someone owns a group, which puts the group-owner
+// tutorials on their path.
+func (s *Server) ownsAnyGroup(ctx context.Context, userID string) (bool, error) {
+	if s.groups == nil {
+		return false, nil
+	}
+	owned, _, err := s.groups.OwnedBy(ctx, userID)
+	return len(owned) > 0, err
 }
 
 // GetMyFirstDay is what the welcome screen shows the signed-in person.

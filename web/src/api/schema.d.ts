@@ -7754,13 +7754,35 @@ export interface components {
             welcome: "pending" | "done" | "skipped";
             /** @description The organisation's welcome message, plain text. */
             welcome_message?: string;
-            /** @description The welcome cannot be skipped (`onboarding.tour_mandatory`). */
+            /** @description The welcome cannot be skipped (`onboarding.tour_mandatory`, or any of the person's groups asks for the tour). */
             tour_mandatory: boolean;
+            /**
+             * @description The person's persona (spec §4.2); empty asks them in the welcome.
+             * @enum {string}
+             */
+            persona: "" | "developer" | "analyst" | "other";
+            /** @description Their groups' welcome messages, plain text. */
+            group_welcomes: components["schemas"]["FirstDayWelcome"][];
+            /** @description The personal note on the invitation they claimed. */
+            welcome_note: string;
+            /**
+             * @description The first-day path (spec §4.2, §29.3): required tutorials, then
+             *     their groups' pinned ones, then those for what they can use, not
+             *     yet passed. The Learn page and Dashboard recommend from it.
+             */
+            path: components["schemas"]["PathTutorial"][];
             /** @description The getting-started checklist in order, for this person. */
             steps: components["schemas"]["OnboardingStep"][];
             checklist_dismissed: boolean;
             /** @description Notes of releases newer than the person last saw, newest first. */
             whats_new: components["schemas"]["ReleaseNote"][];
+        };
+        PathTutorial: {
+            id: string;
+            title: string;
+            duration_min: number;
+            /** @description Why it is on the path, such as "Required by policy" or "Pinned by Analysts". */
+            reason: string;
         };
         OnboardingStep: {
             /** @enum {string} */
@@ -7782,6 +7804,11 @@ export interface components {
              * @enum {string}
              */
             welcome?: "done" | "skipped" | "pending";
+            /**
+             * @description The answer to the welcome's persona question.
+             * @enum {string}
+             */
+            persona?: "developer" | "analyst" | "other";
             checklist_dismissed?: boolean;
             whats_new_seen?: boolean;
         };

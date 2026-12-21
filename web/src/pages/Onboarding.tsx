@@ -9,8 +9,16 @@ import { emitTutorialEvent } from './tutorialBus'
 import { useLoad } from './useLoad'
 import './onboarding.css'
 
-const save = (body: { welcome?: 'done' | 'skipped' | 'pending'; checklist_dismissed?: boolean; whats_new_seen?: boolean }) =>
+type Persona = 'developer' | 'analyst' | 'other'
+const save = (body: { welcome?: 'done' | 'skipped' | 'pending'; persona?: Persona; checklist_dismissed?: boolean; whats_new_seen?: boolean }) =>
   sendJSON<Onboarding>('PUT', '/api/me/onboarding', body)
+
+/** The persona question's answers (spec §4.2): who Iglu suggests tutorials for. */
+const personas: { id: Persona; label: string }[] = [
+  { id: 'developer', label: 'I write code: apps, services, scripts' },
+  { id: 'analyst', label: 'I work with data: notebooks, reports, dashboards' },
+  { id: 'other', label: 'Something else' },
+]
 
 /**
  * The welcome on first sign-in (spec §29.1): the organisation's message, then
@@ -26,9 +34,12 @@ export function Welcome({ again, onClosed }: { again: boolean; onClosed: () => v
   }, [])
   const open = !!state && (again || welcomeDue(state))
   const mandatory = !!state && state.tour_mandatory && state.welcome !== 'done'
+  // Asked once, unless an invitation or a group already says.
+  const [persona, setPersona] = useState<Persona>()
+  const asking = !!state && state.persona === ''
 
   const answer = (welcome: 'done' | 'skipped') =>
-    save({ welcome }).then(
+    save({ welcome, ...(asking && persona ? { persona } : {}) }).then(
       (got) => {
         setState(got)
         setFailed(false)
@@ -66,6 +77,25 @@ export function Welcome({ again, onClosed }: { again: boolean; onClosed: () => v
           message.map((p, i) => <p key={i}>{p}</p>)
         ) : (
           <p>Iglu gives you your own workspaces, called igloos, with your tools, your repositories and the data you may use, all in your browser.</p>
+        )}
+        {state?.group_welcomes.map((w) => (
+          <section key={w.group_id} className="welcome__group" aria-label={`From ${w.group_name}`}>
+            <p className="welcome__from">From {w.group_name}</p>
+            {paragraphs(w.message).map((p, i) => (
+              <p key={i}>{p}</p>
+            ))}
+          </section>
+        ))}
+        {state?.welcome_note && <p className="welcome__note">{state.welcome_note}</p>}
+        {asking && (
+          <fieldset className="welcome__persona" data-tour="welcome-persona">
+            <legend>What kind of work do you do? We’ll suggest tutorials to match.</legend>
+            {personas.map((p) => (
+              <label key={p.id}>
+                <input type="radio" name="persona" checked={persona === p.id} onChange={() => setPersona(p.id)} /> {p.label}
+              </label>
+            ))}
+          </fieldset>
         )}
         <p>A short tour shows you around in five steps: your dashboard, making an igloo, opening it, saving with Finish and asking for access.</p>
         <p>{mandatory ? 'Your organisation asks everyone new to take it. You can pause it at any time.' : 'You can take it later from Help, the ? at the top.'}</p>
@@ -165,7 +195,37 @@ export function GettingStarted({ onNewIgloo, firstIgloo }: { onNewIgloo: () => v
           </ol>
         </Card>
       )}
+      <Recommended path={state.path} limit={3} />
     </>
+  )
+}
+
+/**
+ * Tutorials recommended from the person's first-day path (spec §29.3):
+ * required ones first, then their groups' picks, then what they can use.
+ */
+export function Recommended({ path, limit }: { path: Onboarding['path']; limit: number }) {
+  const { start, active } = useTutorialPlayer()
+  if (path.length === 0) return null
+  return (
+    <Card title="Recommended for you" className="recommended" data-tour="recommended" aside={<Link to="/learn">All tutorials</Link>}>
+      <ul className="rows">
+        {path.slice(0, limit).map((t) => (
+          <li key={t.id} className="rows__split">
+            <div>
+              <p className="rows__title">{t.title}</p>
+              <p className="rows__meta">
+                <span>{t.duration_min} min</span>
+                <span>{t.reason}</span>
+              </p>
+            </div>
+            <Button disabled={active === t.id} onClick={() => start(t.id)} data-tour={`recommended-start-${t.id}`}>
+              {active === t.id ? 'In progress' : 'Start'}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </Card>
   )
 }
 

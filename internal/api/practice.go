@@ -42,6 +42,20 @@ func (s *Server) StartPracticeIgloo(ctx context.Context, req StartPracticeIglooR
 	if !entitled[bool](ents, "learning.practice_igloos") {
 		return StartPracticeIgloo403JSONResponse(Error{Error: "practice_off", Message: "Practice igloos are not part of your access. Follow the tutorial in one of your own igloos."}), nil
 	}
+	// Before an invited person's access starts, only if the firm allows it (spec §4.2).
+	if s.pending != nil {
+		_, _, waiting, err := s.pending.StartsOn(ctx, session.UserID)
+		if err != nil {
+			return nil, err
+		}
+		var early bool
+		if err := s.settings.Decode("learning.practice_before_start", &early); err != nil {
+			return nil, err
+		}
+		if waiting && !early {
+			return StartPracticeIgloo403JSONResponse(Error{Error: "not_started", Message: "Practice igloos open when your access starts. Until then you can read the tutorials."}), nil
+		}
+	}
 	if ig, ok, err := s.igloos.PracticeOf(ctx, session.UserID); err != nil || ok {
 		return StartPracticeIgloo200JSONResponse(igloo(ig)), err
 	}

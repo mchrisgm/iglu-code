@@ -378,7 +378,11 @@ func TestTheFirstDayFollowsTheGroupsOnboarding(t *testing.T) {
 	}
 	preview := decode[FirstDay](t, call(s, http.MethodGet, "/api/admin/pending-users/"+decode[PendingUser](t, sam).Id.String()+"/first-day", carol))
 	if preview.Persona != "analyst" || preview.PersonaFrom != "Quant Research" || preview.WelcomeNote != "Hi Sam." || len(preview.Welcome) != 1 ||
-		!preview.TourMandatory || len(preview.Tutorials) != 1 || preview.Tutorials[0].Id != "jupyter-basics" || len(preview.Entitlements.Fields) == 0 {
+		!preview.TourMandatory || len(preview.Entitlements.Fields) == 0 {
+		t.Errorf("Sam's preview = %+v", preview)
+	}
+	// The pinned id comes first; not being a tutorial, it is skipped (#307).
+	if st := preview.Tutorials; len(st) < 2 || st[0].Id != "jupyter-basics" || st[0].Included || st[0].Reason != "Not in the tutorial library" || st[1].Id != "welcome" {
 		t.Errorf("Sam's preview = %+v", preview)
 	}
 	if p := decode[FirstDay](t, call(s, http.MethodGet, "/api/admin/pending-users/"+decode[PendingUser](t, wes).Id.String()+"/first-day", carol)); p.Persona != "developer" || p.PersonaFrom != "invitation" {

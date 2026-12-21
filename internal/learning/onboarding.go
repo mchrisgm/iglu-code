@@ -108,3 +108,12 @@ func (p *Progress) SaveOnboarding(ctx context.Context, params store.SaveOnboardi
 	}
 	return row, nil
 }
+
+// SetPersona records the person's answer to the welcome's persona question
+// (spec §4.2, §29.1).
+func (p *Progress) SetPersona(ctx context.Context, user pgtype.UUID, persona string) error {
+	if err := store.New(p.pool).SetPersona(ctx, store.SetPersonaParams{UserID: user, Persona: pgtype.Text{String: persona, Valid: true}}); err != nil {
+		return fmt.Errorf("learning: persona: %w", err)
+	}
+	return nil
+}
