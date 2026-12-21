@@ -2559,6 +2559,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/groups/{group}/quotas/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A group's use over the last 30 days.
+         * @description The highest use in each hour of the last 30 days, sampled every five
+         *     minutes, for the usage bars' history (spec §5.8). Only groups with
+         *     quotas are sampled. Needs `groups.read` for the group, or owning it or
+         *     a group above it.
+         */
+        get: operations["getGroupQuotaHistory"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/groups/{group}/owners": {
         parameters: {
             query?: never;
@@ -6716,6 +6739,14 @@ export interface components {
             /** @description Save & stop may take it now. */
             can_save_stop: boolean;
         };
+        QuotaUsagePoint: {
+            /**
+             * Format: date-time
+             * @description The start of the hour.
+             */
+            at: string;
+            usage: components["schemas"]["QuotaUsage"];
+        };
         /** @description A group or a person, by id and name. */
         NamedRef: {
             /** Format: uuid */
@@ -10764,6 +10795,33 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getGroupQuotaHistory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hourly use, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        points: components["schemas"]["QuotaUsagePoint"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     setGroupOwners: {

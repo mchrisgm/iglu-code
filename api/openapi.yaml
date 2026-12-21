@@ -3910,6 +3910,42 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/quotas/history:
+    get:
+      operationId: getGroupQuotaHistory
+      summary: A group's use over the last 30 days.
+      description: |
+        The highest use in each hour of the last 30 days, sampled every five
+        minutes, for the usage bars' history (spec §5.8). Only groups with
+        quotas are sampled. Needs `groups.read` for the group, or owning it or
+        a group above it.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Hourly use, oldest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [points]
+                properties:
+                  points:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/QuotaUsagePoint"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/groups/{group}/owners:
     put:
       operationId: setGroupOwners
@@ -11394,6 +11430,16 @@ components:
         can_save_stop:
           type: boolean
           description: Save & stop may take it now.
+    QuotaUsagePoint:
+      type: object
+      required: [at, usage]
+      properties:
+        at:
+          type: string
+          format: date-time
+          description: The start of the hour.
+        usage:
+          $ref: "#/components/schemas/QuotaUsage"
     NamedRef:
       type: object
       description: A group or a person, by id and name.

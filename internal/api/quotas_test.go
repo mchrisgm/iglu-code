@@ -57,6 +57,16 @@ func TestPooledQuotasAreSetAndCountTheGroupsBelow(t *testing.T) {
 		t.Errorf("list = %+v", list)
 	}
 
+	if err := s.quotas.Sample(ctx, time.Now(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(s, http.MethodGet, techPath+"/history", dave); rec.Code != http.StatusForbidden {
+		t.Errorf("history as the owner of a group below = %d, want it refused", rec.Code)
+	}
+	if h := decode[GetGroupQuotaHistory200JSONResponse](t, call(s, http.MethodGet, techPath+"/history", carol)); len(h.Points) != 1 || h.Points[0].Usage.RunningCores != 4 {
+		t.Errorf("history = %+v", h)
+	}
+
 	// An owner reads and sets their own group's quotas, not the group above.
 	if rec := call(s, http.MethodGet, "/api/admin/groups/"+quant+"/quotas", dave); rec.Code != http.StatusOK {
 		t.Errorf("an owner reading their group's quotas = %d", rec.Code)

@@ -305,6 +305,16 @@ type GroupQuota struct {
 	UpdatedAt       pgtype.Timestamptz
 }
 
+type GroupQuotaSample struct {
+	GroupID         pgtype.UUID
+	At              pgtype.Timestamptz
+	RunningCores    int32
+	RunningMemoryMb int32
+	RunningIgloos   int32
+	TotalDiskGb     int32
+	Gpus            int32
+}
+
 type IdempotencyKey struct {
 	UserID    pgtype.UUID
 	Key       string

@@ -852,6 +852,17 @@ group above it.
 | `change_request_id` | `uuid` | yes | The change request that made the current values. |
 | `updated_at` | `timestamptz` | no | |
 
+### `group_quota_samples`
+
+What each group with quotas used, every five minutes (migration `00113`, §5.8,
+D-238), for the group page's 30-day history and the 90% rule. Kept 30 days.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `group_id` | `uuid` | no | References `groups`, deleted with it. With `at`, the primary key. |
+| `at` | `timestamptz` | no | The minute it was taken. |
+| `running_cores`, `running_memory_mb`, `running_igloos`, `total_disk_gb`, `gpus` | `integer` | no | Use counted over the group and every group below it. |
+
 ## Status page
 
 ### `status_overrides`

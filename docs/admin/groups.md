@@ -54,6 +54,10 @@ the igloo's owner an in-app message with an optional note. When an admin turns o
 igloos**, **Save & stop** saves and stops an igloo idle for longer than the time
 set there (two hours unless changed), and tells its owner.
 
+When a group has used 90% or more of a limit for an hour, its owners get a
+notice, once a day for each limit. Iglu samples use every five minutes and keeps
+30 days of it for the group page's history.
+
 People with `groups.manage`, and the group's owners, set a group's quotas.
 Changes go through change approval like any other admin change and keep a
 version you can roll back to. Reading them needs `groups.read`, or owning the

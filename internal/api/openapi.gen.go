@@ -4499,6 +4499,17 @@ type QuotaUsage struct {
 	TotalDiskGb     int     `json:"total_disk_gb"`
 }
 
+// QuotaUsagePoint defines model for QuotaUsagePoint.
+type QuotaUsagePoint struct {
+	// At The start of the hour.
+	At time.Time `json:"at"`
+
+	// Usage What a group and every group below it use now. Cores, memory, igloos
+	// and GPUs count igloos holding host resources; disk counts every igloo
+	// that still has a disk, at its allocated size.
+	Usage QuotaUsage `json:"usage"`
+}
+
 // Readiness defines model for Readiness.
 type Readiness struct {
 	// Checks Each check by name, `ok` or `failing`. Causes are logged, not returned.
@@ -7472,6 +7483,9 @@ type ServerInterface interface {
 	// PutGroupQuotas Set a group's pooled quotas.
 	// (PUT /api/admin/groups/{group}/quotas)
 	PutGroupQuotas(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params PutGroupQuotasParams)
+	// GetGroupQuotaHistory A group's use over the last 30 days.
+	// (GET /api/admin/groups/{group}/quotas/history)
+	GetGroupQuotaHistory(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
 	// ExportGroup Export a group as YAML.
 	// (GET /api/admin/groups/{slug}/export)
 	ExportGroup(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportGroupParams)
@@ -10670,6 +10684,32 @@ func (siw *ServerInterfaceWrapper) PutGroupQuotas(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutGroupQuotas(w, r, group, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetGroupQuotaHistory operation middleware
+func (siw *ServerInterfaceWrapper) GetGroupQuotaHistory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetGroupQuotaHistory(w, r, group)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16643,6 +16683,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/igloos/{id}/save-stop", wrapper.SaveStopGroupIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/quotas", wrapper.GetGroupQuotas)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/groups/{group}/quotas", wrapper.PutGroupQuotas)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/quotas/history", wrapper.GetGroupQuotaHistory)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/groups/{group}/owners", wrapper.SetGroupOwners)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/external-links", wrapper.AddGroupLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}/external-links/{provider}/{ref}", wrapper.RemoveGroupLink)
@@ -21838,6 +21879,72 @@ func (response PutGroupQuotas422JSONResponse) VisitPutGroupQuotasResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGroupQuotaHistoryRequestObject struct {
+	Group openapi_types.UUID `json:"group"`
+}
+
+type GetGroupQuotaHistoryResponseObject interface {
+	VisitGetGroupQuotaHistoryResponse(w http.ResponseWriter) error
+}
+
+type GetGroupQuotaHistory200JSONResponse struct {
+	Points []QuotaUsagePoint `json:"points"`
+}
+
+func (response GetGroupQuotaHistory200JSONResponse) VisitGetGroupQuotaHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGroupQuotaHistory401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetGroupQuotaHistory401JSONResponse) VisitGetGroupQuotaHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGroupQuotaHistory403JSONResponse Error
+
+func (response GetGroupQuotaHistory403JSONResponse) VisitGetGroupQuotaHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetGroupQuotaHistory404JSONResponse Error
+
+func (response GetGroupQuotaHistory404JSONResponse) VisitGetGroupQuotaHistoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -34366,6 +34473,9 @@ type StrictServerInterface interface {
 	// PutGroupQuotas Set a group's pooled quotas.
 	// (PUT /api/admin/groups/{group}/quotas)
 	PutGroupQuotas(ctx context.Context, request PutGroupQuotasRequestObject) (PutGroupQuotasResponseObject, error)
+	// GetGroupQuotaHistory A group's use over the last 30 days.
+	// (GET /api/admin/groups/{group}/quotas/history)
+	GetGroupQuotaHistory(ctx context.Context, request GetGroupQuotaHistoryRequestObject) (GetGroupQuotaHistoryResponseObject, error)
 	// ExportGroup Export a group as YAML.
 	// (GET /api/admin/groups/{slug}/export)
 	ExportGroup(ctx context.Context, request ExportGroupRequestObject) (ExportGroupResponseObject, error)
@@ -36759,6 +36869,32 @@ func (sh *strictHandler) PutGroupQuotas(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutGroupQuotasResponseObject); ok {
 		if err := validResponse.VisitPutGroupQuotasResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetGroupQuotaHistory operation middleware
+func (sh *strictHandler) GetGroupQuotaHistory(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+	var request GetGroupQuotaHistoryRequestObject
+
+	request.Group = group
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetGroupQuotaHistory(ctx, request.(GetGroupQuotaHistoryRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetGroupQuotaHistory")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetGroupQuotaHistoryResponseObject); ok {
+		if err := validResponse.VisitGetGroupQuotaHistoryResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

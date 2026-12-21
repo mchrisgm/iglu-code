@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
@@ -47,6 +48,26 @@ func (s *Server) GetGroupQuotas(ctx context.Context, request GetGroupQuotasReque
 	return GetGroupQuotas200JSONResponse(groupQuota(q, g.Name, u)), nil
 }
 
+// GetGroupQuotaHistory is a group's hourly use over the last 30 days.
+func (s *Server) GetGroupQuotaHistory(ctx context.Context, request GetGroupQuotaHistoryRequestObject) (GetGroupQuotaHistoryResponseObject, error) {
+	g, err := s.groups.Get(ctx, request.Group.String())
+	if r, ok := groupRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	points, err := s.quotas.History(ctx, g.ID, time.Now().AddDate(0, 0, -30))
+	if err != nil {
+		return nil, err
+	}
+	out := GetGroupQuotaHistory200JSONResponse{Points: make([]QuotaUsagePoint, 0, len(points))}
+	for _, p := range points {
+		out.Points = append(out.Points, QuotaUsagePoint{At: p.At, Usage: usage(p.Usage)})
+	}
+	return out, nil
+}
+
 // PutGroupQuotas sets a group's pooled quotas at the version read.
 func (s *Server) PutGroupQuotas(ctx context.Context, request PutGroupQuotasRequestObject) (PutGroupQuotasResponseObject, error) {
 	session, _ := currentSession(ctx)
@@ -84,12 +105,16 @@ func (q GroupQuota) limits() QuotaLimits {
 		TotalDiskGb: q.TotalDiskGb, Gpus: q.Gpus, TeamTemplates: q.TeamTemplates, Sites: q.Sites}
 }
 
+func usage(u quotas.Usage) QuotaUsage {
+	return QuotaUsage{RunningCores: u.RunningCores, RunningMemoryGb: float32(u.RunningMemoryMB) / 1024, RunningIgloos: u.RunningIgloos,
+		TotalDiskGb: u.TotalDiskGB, Gpus: u.GPUs}
+}
+
 func groupQuota(q quotas.Quota, name string, u quotas.Usage) GroupQuota {
 	out := GroupQuota{Group: NamedRef{Id: mustUUID(q.Group), Name: name}, Version: q.Version,
 		RunningCores: q.RunningCores, RunningMemoryGb: q.RunningMemoryGB, RunningIgloos: q.RunningIgloos, TotalDiskGb: q.TotalDiskGB,
 		Gpus: q.GPUs, TeamTemplates: q.TeamTemplates, Sites: q.Sites,
-		Usage: QuotaUsage{RunningCores: u.RunningCores, RunningMemoryGb: float32(u.RunningMemoryMB) / 1024, RunningIgloos: u.RunningIgloos,
-			TotalDiskGb: u.TotalDiskGB, Gpus: u.GPUs}}
+		Usage: usage(u)}
 	if q.Version > 0 {
 		out.UpdatedAt = &q.UpdatedAt
 	}
@@ -131,4 +156,7 @@ func quotaRefusal(err error) (refused, bool) {
 }
 
 func (r refused) VisitGetGroupQuotasResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitGetGroupQuotaHistoryResponse(w http.ResponseWriter) error {
+	return r.write(w)
+}
 func (r refused) VisitPutGroupQuotasResponse(w http.ResponseWriter) error { return r.write(w) }

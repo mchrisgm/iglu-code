@@ -15,6 +15,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 )
 
@@ -101,7 +102,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			for _, e := range existing {
 				ids[e.Name] = e.ID
 			}
-			return seedMockBarrier(ctx, pool, g, ids)
+			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids))
 		}
 	}
 	policyIDs := map[string]string{}
@@ -165,7 +166,26 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			return fmt.Errorf("mock group %s link: %w", t.Name, err)
 		}
 	}
-	return seedMockBarrier(ctx, pool, g, groupIDs)
+	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs))
+}
+
+// seedMockQuotas is spec §30's pooled quotas: 40 cores for Technology and
+// 16 for Developers below it.
+func seedMockQuotas(ctx context.Context, pool *pgxpool.Pool, groupIDs map[string]string) error {
+	var seeded bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM group_quotas)`).Scan(&seeded); err != nil || seeded {
+		return err
+	}
+	pools := quotas.New(pool)
+	for name, cores := range map[string]int{"Technology": 40, "Developers": 16} {
+		if groupIDs[name] == "" {
+			continue // the admin has reshaped the seed organisation
+		}
+		if _, err := pools.Put(ctx, groupIDs[name], 0, quotas.Limits{RunningCores: &cores}, ""); err != nil {
+			return fmt.Errorf("mock quota %s: %w", name, err)
+		}
+	}
+	return nil
 }
 
 // seedMockBarrier is spec §30's information barrier between Research and

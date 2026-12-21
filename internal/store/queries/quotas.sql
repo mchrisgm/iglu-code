@@ -76,3 +76,26 @@ SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.settings_json,
 FROM igloos i JOIN users u ON u.id = i.owner_id
 WHERE i.status = 'running' AND i.billing_group_id IN (SELECT group_id FROM below)
 ORDER BY active_at, i.id;
+
+-- name: InsertGroupQuotaSample :exec
+INSERT INTO group_quota_samples (group_id, at, running_cores, running_memory_mb, running_igloos, total_disk_gb, gpus)
+VALUES (@group_id, @at, @running_cores, @running_memory_mb, @running_igloos, @total_disk_gb, @gpus)
+ON CONFLICT (group_id, at) DO NOTHING;
+
+-- name: DeleteGroupQuotaSamplesBefore :exec
+DELETE FROM group_quota_samples WHERE at < @before;
+
+-- name: GroupQuotaSamplesSince :many
+-- Samples of every group with quotas since @since, for the 90% rule.
+SELECT * FROM group_quota_samples WHERE at >= @since ORDER BY group_id, at;
+
+-- name: GroupQuotaHistory :many
+-- A group's use, the highest in each hour, since @since (spec §5.8).
+SELECT date_trunc('hour', at)::timestamptz AS hour, max(running_cores)::int AS running_cores,
+       max(running_memory_mb)::int AS running_memory_mb, max(running_igloos)::int AS running_igloos,
+       max(total_disk_gb)::int AS total_disk_gb, max(gpus)::int AS gpus
+FROM group_quota_samples WHERE group_id = @group_id AND at >= @since
+GROUP BY 1 ORDER BY 1;
+
+-- name: GroupOwnerIDs :many
+SELECT user_id FROM group_owners WHERE group_id = @group_id ORDER BY user_id;

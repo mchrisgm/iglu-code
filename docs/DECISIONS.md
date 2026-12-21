@@ -6818,3 +6818,20 @@ Slice 9g.
   igloo stopped under a setting that is itself governed.
 - **Ask to finish** is a notice of its own kind, `igloo.finish_asked`, so people can
   mute it apart from admin messages.
+
+## D-238: Quota samples, the metric and the 90% rule (§5.8)
+
+- **One sampler for both.** Every five minutes Iglu records each group's use in
+  `group_quota_samples` (kept 30 days). The group page's history reads the highest
+  sample in each hour; the 90% rule reads the last hour.
+- **"Sustained for an hour"** means every sample in the last hour is at 90% or more of
+  the limit, and the samples reach back at least 55 minutes, so a sampler that just
+  started does not alert early. Owners get an `alert.group_quota` notice once a day
+  for each limit (a `SendOnce` key per group, limit and UTC day).
+- **The metric is computed at scrape** from the quotas and live use, so it is exact
+  at that moment. Only groups with quotas get a series, labelled with the group's
+  name, which bounds the label as the spec asks. A limit of 0 reads 1 once anything
+  uses it. The Prometheus rule `IgluGroupQuotaNearlyFull` mirrors the in-app rule for
+  operators.
+- **Mock mode** seeds 40 cores on Technology and 16 on Developers (§30), once, and
+  only while no group has quotas.

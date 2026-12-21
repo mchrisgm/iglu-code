@@ -82,6 +82,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"PutGroupQuotas":        "groups.manage",
 	"ListGroupQuotas":       "groups.read",
 	"ListGroupIgloos":       "groups.read",
+	"GetGroupQuotaHistory":  "groups.read",
 	"AskToFinishGroupIgloo": "groups.manage",
 	"SaveStopGroupIgloo":    "groups.manage",
 	"AddGroupLink":          "groups.manage",
@@ -230,7 +231,7 @@ var ownerOperations = map[string]bool{
 	"AddGroupMembers": true, "ImportGroupMembers": true, "RemoveGroupMember": true,
 	// Owners manage their team's quotas (spec §5.8), through change approval.
 	"GetGroupQuotas": false, "PutGroupQuotas": true,
-	"ListGroupIgloos": false, "AskToFinishGroupIgloo": true, "SaveStopGroupIgloo": true,
+	"ListGroupIgloos": false, "GetGroupQuotaHistory": false, "AskToFinishGroupIgloo": true, "SaveStopGroupIgloo": true,
 }
 
 // owns says whether owning groups opens the operation on the group (empty

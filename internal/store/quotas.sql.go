@@ -11,6 +11,39 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteGroupQuotaSamplesBefore = `-- name: DeleteGroupQuotaSamplesBefore :exec
+DELETE FROM group_quota_samples WHERE at < $1
+`
+
+func (q *Queries) DeleteGroupQuotaSamplesBefore(ctx context.Context, before pgtype.Timestamptz) error {
+	_, err := q.db.Exec(ctx, deleteGroupQuotaSamplesBefore, before)
+	return err
+}
+
+const groupOwnerIDs = `-- name: GroupOwnerIDs :many
+SELECT user_id FROM group_owners WHERE group_id = $1 ORDER BY user_id
+`
+
+func (q *Queries) GroupOwnerIDs(ctx context.Context, groupID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, groupOwnerIDs, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var user_id pgtype.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const groupQuota = `-- name: GroupQuota :one
 SELECT group_id, running_cores, running_memory_gb, running_igloos, total_disk_gb, gpus, team_templates, sites, version, updated_by, change_request_id, updated_at FROM group_quotas WHERE group_id = $1
 `
@@ -33,6 +66,89 @@ func (q *Queries) GroupQuota(ctx context.Context, groupID pgtype.UUID) (GroupQuo
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const groupQuotaHistory = `-- name: GroupQuotaHistory :many
+SELECT date_trunc('hour', at)::timestamptz AS hour, max(running_cores)::int AS running_cores,
+       max(running_memory_mb)::int AS running_memory_mb, max(running_igloos)::int AS running_igloos,
+       max(total_disk_gb)::int AS total_disk_gb, max(gpus)::int AS gpus
+FROM group_quota_samples WHERE group_id = $1 AND at >= $2
+GROUP BY 1 ORDER BY 1
+`
+
+type GroupQuotaHistoryParams struct {
+	GroupID pgtype.UUID
+	Since   pgtype.Timestamptz
+}
+
+type GroupQuotaHistoryRow struct {
+	Hour            pgtype.Timestamptz
+	RunningCores    int32
+	RunningMemoryMb int32
+	RunningIgloos   int32
+	TotalDiskGb     int32
+	Gpus            int32
+}
+
+// A group's use, the highest in each hour, since @since (spec §5.8).
+func (q *Queries) GroupQuotaHistory(ctx context.Context, arg GroupQuotaHistoryParams) ([]GroupQuotaHistoryRow, error) {
+	rows, err := q.db.Query(ctx, groupQuotaHistory, arg.GroupID, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GroupQuotaHistoryRow
+	for rows.Next() {
+		var i GroupQuotaHistoryRow
+		if err := rows.Scan(
+			&i.Hour,
+			&i.RunningCores,
+			&i.RunningMemoryMb,
+			&i.RunningIgloos,
+			&i.TotalDiskGb,
+			&i.Gpus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const groupQuotaSamplesSince = `-- name: GroupQuotaSamplesSince :many
+SELECT group_id, at, running_cores, running_memory_mb, running_igloos, total_disk_gb, gpus FROM group_quota_samples WHERE at >= $1 ORDER BY group_id, at
+`
+
+// Samples of every group with quotas since @since, for the 90% rule.
+func (q *Queries) GroupQuotaSamplesSince(ctx context.Context, since pgtype.Timestamptz) ([]GroupQuotaSample, error) {
+	rows, err := q.db.Query(ctx, groupQuotaSamplesSince, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GroupQuotaSample
+	for rows.Next() {
+		var i GroupQuotaSample
+		if err := rows.Scan(
+			&i.GroupID,
+			&i.At,
+			&i.RunningCores,
+			&i.RunningMemoryMb,
+			&i.RunningIgloos,
+			&i.TotalDiskGb,
+			&i.Gpus,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const groupQuotaUsage = `-- name: GroupQuotaUsage :one
@@ -226,6 +342,35 @@ func (q *Queries) InsertGroupQuota(ctx context.Context, arg InsertGroupQuotaPara
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const insertGroupQuotaSample = `-- name: InsertGroupQuotaSample :exec
+INSERT INTO group_quota_samples (group_id, at, running_cores, running_memory_mb, running_igloos, total_disk_gb, gpus)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (group_id, at) DO NOTHING
+`
+
+type InsertGroupQuotaSampleParams struct {
+	GroupID         pgtype.UUID
+	At              pgtype.Timestamptz
+	RunningCores    int32
+	RunningMemoryMb int32
+	RunningIgloos   int32
+	TotalDiskGb     int32
+	Gpus            int32
+}
+
+func (q *Queries) InsertGroupQuotaSample(ctx context.Context, arg InsertGroupQuotaSampleParams) error {
+	_, err := q.db.Exec(ctx, insertGroupQuotaSample,
+		arg.GroupID,
+		arg.At,
+		arg.RunningCores,
+		arg.RunningMemoryMb,
+		arg.RunningIgloos,
+		arg.TotalDiskGb,
+		arg.Gpus,
+	)
+	return err
 }
 
 const quotaChain = `-- name: QuotaChain :many

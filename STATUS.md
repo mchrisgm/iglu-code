@@ -473,7 +473,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 10c | The group's waiting room: queue, cancel, timeout, admitted when capacity frees (D-236) | §5.8 | done |
 | 10d | Group owners' view: running igloos by idle time, ask to finish, save & stop (D-237) | §5.8 | done |
 | 10e | Quotas tab with usage bars and 30-day history, Team quotas settings, the dialog's team line, Live console group filter | §5.8 | |
-| 10f | `iglu_group_quota_used_ratio`, the 90% anomaly rule, mock quotas | §5.8 | |
+| 10f | Usage samples and 30-day history API, `iglu_group_quota_used_ratio`, the 90% rule, mock quotas (D-238) | §5.8 | done |
 | 11 | Capacity and admission control | §12.9 | |
 | 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | |
 | 13 | Template versioning, patching and vulnerability scanning | §12.7 | done (#271, D-400; 13h is P2) |
