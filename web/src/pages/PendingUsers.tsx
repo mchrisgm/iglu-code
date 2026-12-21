@@ -3,6 +3,8 @@ import { Fragment, useState } from 'react'
 import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Group, type Me, type PendingUser, type Role } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { scopeText } from './assignmentView'
+import { ScopeGroups } from './GiveRole'
 import { ImportInvitations } from './PendingImport'
 import { dayText, directoryBadge, flaggedText, inviteBodyOf, personaText, inviteDraftOf, inviteMessage, statusText, type InviteDraft } from './pendingView'
 import './shell.css'
@@ -194,8 +196,8 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
     if (draft) setDraft({ ...draft, ...patch })
     if (field) setError(undefined)
   }
-  const toggle = (list: string[], id: string, on: boolean) => (on ? [...list, id] : list.filter((x) => x !== id))
   const open = invite?.status === 'pending'
+  const names = new Map(choices.groups.map((g) => [g.id, g.name]))
   const badge = invite && directoryBadge(invite)
   return (
     <main className="page">
@@ -281,11 +283,50 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
           </fieldset>
           {choices.roles.length > 0 && (
             <fieldset className="checks">
-              <legend>Roles, for the whole organisation</legend>
+              <legend>Roles</legend>
               <p className="field__help">An invitation that gives roles is sent for approval.</p>
-              {choices.roles.map((r) => (
-                <Checkbox key={r.id} label={r.name} checked={draft.roles.includes(r.id)} onChange={(e) => edit({ roles: toggle(draft.roles, r.id, e.target.checked) })} />
-              ))}
+              {choices.roles.map((r) => {
+                const chosen = draft.roles.find((x) => x.role_id === r.id)
+                const set = (change: Partial<NonNullable<typeof chosen>>) => edit({ roles: draft.roles.map((x) => (x.role_id === r.id ? { ...x, ...change } : x)) })
+                return (
+                  <Fragment key={r.id}>
+                    <Checkbox
+                      label={r.name}
+                      checked={!!chosen}
+                      onChange={(e) => edit({ roles: e.target.checked ? [...draft.roles, { role_id: r.id, scope: { type: 'global' } }] : draft.roles.filter((x) => x.role_id !== r.id) })}
+                    />
+                    {chosen && (
+                      <>
+                        <Select
+                          label={`Where ${r.name} counts`}
+                          value={chosen.scope.type}
+                          onChange={(e) => set({ scope: { type: e.target.value as typeof chosen.scope.type }, centres: undefined })}
+                        >
+                          <option value="global">The whole organisation</option>
+                          <option value="groups">Some groups</option>
+                          <option value="cost_centres">Some cost centres</option>
+                        </Select>
+                        {chosen.scope.type === 'groups' && (
+                          <>
+                            <ScopeGroups legend={`Groups ${r.name} counts for`} groups={choices.groups} chosen={chosen.scope.group_ids ?? []} onChange={(group_ids) => set({ scope: { ...chosen.scope, group_ids } })} />
+                            <Checkbox label="Include the groups below" checked={chosen.scope.include_descendants ?? false} onChange={(e) => set({ scope: { ...chosen.scope, include_descendants: e.target.checked } })} />
+                          </>
+                        )}
+                        {chosen.scope.type === 'cost_centres' && (
+                          <TextField
+                            label={`Cost centres ${r.name} counts for`}
+                            help="Separate them with commas. For example CC-100, CC-200."
+                            value={chosen.centres ?? chosen.scope.values?.join(', ') ?? ''}
+                            autoComplete="off"
+                            spellCheck={false}
+                            onChange={(e) => set({ centres: e.target.value })}
+                          />
+                        )}
+                      </>
+                    )}
+                  </Fragment>
+                )
+              })}
               {fieldError('roles') && <p className="field__error">{fieldError('roles')}</p>}
             </fieldset>
           )}
@@ -307,7 +348,7 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
               <dt>Groups</dt>
               <dd>{invite.groups.length === 0 ? 'None' : invite.groups.map((g) => g.group_name + (g.expires_at ? ` (until ${when(g.expires_at)})` : '')).join(', ')}</dd>
               <dt>Roles</dt>
-              <dd>{invite.roles.length === 0 ? 'None' : invite.roles.map((r) => r.role_name).join(', ')}</dd>
+              <dd>{invite.roles.length === 0 ? 'None' : invite.roles.map((r) => `${r.role_name} (${scopeText(r.scope, names)})`).join('; ')}</dd>
               <dt>Sign-in</dt>
               <dd>{invite.github_login ? `GitHub as ${invite.github_login}` : 'Microsoft'}</dd>
               <dt>Starts</dt>

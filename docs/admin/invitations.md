@@ -31,7 +31,9 @@ the start date and the last lookup. An open invitation can be edited, looked up 
 or revoked, and **Copy invite message** gives a ready-to-paste note with Iglu's address,
 how to sign in and the welcome note. Iglu sends no email.
 Each ticked group has an optional date on which that membership ends; editing an
-invitation keeps the dates already set.
+invitation keeps the dates already set. Each ticked role has a scope (the whole
+organisation, some groups or some cost centres), shown on the invitation and kept when
+it is edited.
 
 ## Importing a CSV file
 

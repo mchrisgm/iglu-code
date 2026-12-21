@@ -20,7 +20,7 @@ describe('pending users', () => {
   })
 
   it('sends only what was filled in', () => {
-    const d = { ...inviteDraftOf(), email: ' tess@firm.example ', expiresOn: '2027-03-31', groups: [{ group_id: 'g1' }], roles: ['r1'] }
+    const d = { ...inviteDraftOf(), email: ' tess@firm.example ', expiresOn: '2027-03-31', groups: [{ group_id: 'g1' }], roles: [{ role_id: 'r1', scope: { type: 'global' as const } }] }
     expect(inviteBodyOf(d)).toEqual({
       email: 'tess@firm.example',
       github_login: undefined,
@@ -32,6 +32,14 @@ describe('pending users', () => {
       groups: [{ group_id: 'g1' }],
       roles: [{ role_id: 'r1', scope: { type: 'global' } }],
     })
+  })
+
+  it('keeps each role’s scope through an edit, and reads typed cost centres', () => {
+    const scope = { type: 'groups' as const, group_ids: ['g1'], include_descendants: true }
+    const d = inviteDraftOf({ email: 'a@firm.example', groups: [], roles: [{ role_id: 'r1', scope }] } as unknown as PendingUser)
+    expect(inviteBodyOf(d).roles).toEqual([{ role_id: 'r1', scope }])
+    const typed = { ...d, roles: [{ role_id: 'r2', scope: { type: 'cost_centres' as const }, centres: 'CC-1, CC-2' }] }
+    expect(inviteBodyOf(typed).roles).toEqual([{ role_id: 'r2', scope: { type: 'cost_centres', values: ['CC-1', 'CC-2'] } }])
   })
 
   it('keeps each membership’s end date through an edit', () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Group, type Me, type PermissionCategory, type Person, type Role, type RoleAssignment } from '../api/client'
 import { Button, Checkbox, ErrorState, Icon, Select, Skeleton, TextField } from '../components'
@@ -356,14 +356,15 @@ function GroupChoice({ groups, value, error, onChange }: { groups?: Group[]; val
 }
 
 /** The groups a role counts for. */
-function ScopeGroups({ groups, chosen, error, onChange }: { groups?: Group[]; chosen: string[]; error?: string; onChange: (ids: string[]) => void }) {
+export function ScopeGroups({ groups, chosen, error, onChange, legend = 'Groups it counts for' }: { groups?: Group[]; chosen: string[]; error?: string; onChange: (ids: string[]) => void; legend?: string }) {
+  const errorId = useId()
   if (!groups) return <Skeleton label="Loading groups" lines={2} />
   if (groups.length === 0) return <p className="notice">There are no groups you can see. Choose another scope.</p>
   return (
-    <fieldset className="checks" aria-describedby={error ? 'scope-groups-error' : undefined} data-tour="assignment-scope-groups">
-      <legend>Groups it counts for</legend>
+    <fieldset className="checks" aria-describedby={error ? errorId : undefined} data-tour="assignment-scope-groups">
+      <legend>{legend}</legend>
       {error && (
-        <p id="scope-groups-error" className="field__error">
+        <p id={errorId} className="field__error">
           <Icon name="alert" />
           {error}
         </p>

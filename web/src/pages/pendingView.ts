@@ -1,4 +1,5 @@
-import type { PendingUser } from '../api/client'
+import type { AssignmentScope, PendingUser } from '../api/client'
+import { costCentres } from './assignmentView'
 
 /** A YYYY-MM-DD date as people read it, without a time zone shifting the day. */
 export function dayText(date: string): string {
@@ -50,7 +51,8 @@ export type InviteDraft = {
   expiresOn: string
   /** Each ticked group with its membership's end, kept as stored until changed. */
   groups: { group_id: string; expires_at?: string }[]
-  roles: string[]
+  /** Each ticked role with its scope, and the cost centres as typed. */
+  roles: { role_id: string; scope: AssignmentScope; centres?: string }[]
 }
 
 export function inviteDraftOf(p?: PendingUser): InviteDraft {
@@ -63,15 +65,11 @@ export function inviteDraftOf(p?: PendingUser): InviteDraft {
     activeFrom: p?.active_from ?? '',
     expiresOn: p?.expires_at ? p.expires_at.slice(0, 10) : '',
     groups: p?.groups.map((g) => ({ group_id: g.group_id, expires_at: g.expires_at })) ?? [],
-    roles: p?.roles.map((r) => r.role_id) ?? [],
+    roles: p?.roles.map((r) => ({ role_id: r.role_id, scope: r.scope })) ?? [],
   }
 }
 
-/**
- * The request body for a draft. Roles from the form hold for the whole
- * organisation; a scoped role is given through the API.
- */
-// shortcut: the form gives roles only for the whole organisation; add a scope picker if admins invite scoped helpdesk staff often.
+/** The request body for a draft. */
 export function inviteBodyOf(d: InviteDraft) {
   return {
     email: d.email.trim(),
@@ -83,7 +81,7 @@ export function inviteBodyOf(d: InviteDraft) {
     // The end of the chosen day, UTC: the person keeps access all that day.
     expires_at: d.expiresOn ? `${d.expiresOn}T23:59:59Z` : undefined,
     groups: d.groups.map((g) => ({ group_id: g.group_id, expires_at: g.expires_at })),
-    roles: d.roles.map((role_id) => ({ role_id, scope: { type: 'global' as const } })),
+    roles: d.roles.map((r) => ({ role_id: r.role_id, scope: r.centres === undefined ? r.scope : { ...r.scope, values: costCentres(r.centres) } })),
   }
 }
 
