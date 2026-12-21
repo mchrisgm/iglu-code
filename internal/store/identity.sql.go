@@ -774,34 +774,39 @@ func (q *Queries) NextDueToken(ctx context.Context, dueBefore pgtype.Timestamptz
 
 const recordLogin = `-- name: RecordLogin :exec
 WITH renamed AS (
-    UPDATE identities SET login = $5
-    WHERE provider = $6 AND subject = $7
+    UPDATE identities SET login = $6
+    WHERE identities.provider = $2 AND identities.subject = $7
 )
 UPDATE users
-SET display_name = $1, email = $2, last_login_at = $3
-WHERE id = $4
+SET last_login_at = $1,
+    display_name = CASE WHEN $2::text <> 'microsoft' AND EXISTS (SELECT 1 FROM identities m WHERE m.user_id = users.id AND m.provider = 'microsoft')
+        THEN users.display_name ELSE $3 END,
+    email = CASE WHEN $2::text <> 'microsoft' AND EXISTS (SELECT 1 FROM identities m WHERE m.user_id = users.id AND m.provider = 'microsoft')
+        THEN users.email ELSE $4 END
+WHERE id = $5
 `
 
 type RecordLoginParams struct {
+	At          pgtype.Timestamptz
+	Provider    string
 	DisplayName string
 	Email       pgtype.Text
-	At          pgtype.Timestamptz
 	UserID      pgtype.UUID
 	Login       string
-	Provider    string
 	Subject     string
 }
 
 // The provider is the source of the name, e-mail and login, so each sign-in
-// refreshes them.
+// refreshes them. A person with a Microsoft account keeps its name and
+// e-mail: audit records use them, and a GitHub profile is self-written.
 func (q *Queries) RecordLogin(ctx context.Context, arg RecordLoginParams) error {
 	_, err := q.db.Exec(ctx, recordLogin,
+		arg.At,
+		arg.Provider,
 		arg.DisplayName,
 		arg.Email,
-		arg.At,
 		arg.UserID,
 		arg.Login,
-		arg.Provider,
 		arg.Subject,
 	)
 	return err

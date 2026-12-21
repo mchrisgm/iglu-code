@@ -38,9 +38,9 @@ func TestAnAdminMergesAPersonIntoAnother(t *testing.T) {
 		t.Errorf("GitHub sign-in after the merge is user %q (%v), want Dave %s", me.ID, err, daveID)
 	}
 
-	// Signing in took the name from GitHub, so Dave is now called Hugo Hale too.
+	// Dave keeps his Microsoft name after the GitHub sign-in.
 	list := call(s, http.MethodGet, "/api/admin/users?q=hugo&status=suspended", carol).Body.String()
-	if !strings.Contains(list, `"suspended_by":"merged"`) || !strings.Contains(list, `"merged_into":"Hugo Hale"`) || !strings.Contains(list, `"can_merge":false`) {
+	if !strings.Contains(list, `"suspended_by":"merged"`) || !strings.Contains(list, `"merged_into":"Dave Diaz"`) || !strings.Contains(list, `"can_merge":false`) {
 		t.Errorf("the list does not show Hugo as merged into Dave: %s", list)
 	}
 	var n int

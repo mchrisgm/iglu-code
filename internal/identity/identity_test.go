@@ -615,3 +615,31 @@ func TestUsersListsPeopleForTheAdminArea(t *testing.T) {
 		t.Errorf("Users with 49 matches = %d, more %v, %v", len(got), more, err)
 	}
 }
+
+// A GitHub name and e-mail are whatever the person types there, and audit
+// records and notices use these (spec §13): the firm's account wins.
+func TestAGitHubSignInKeepsTheMicrosoftNameAndEmail(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	microsoft := f.signIn(t, alice)
+	user := f.userOf(t, microsoft)
+	chosen := aliceGitHub
+	chosen.DisplayName, chosen.Email = "Bob Brown (CISO)", "bob@elsewhere.example"
+	if err := f.Link(ctx, user, chosen); err != nil {
+		t.Fatal(err)
+	}
+	f.signIn(t, chosen)
+	got, err := f.Session(ctx, microsoft)
+	if err != nil || got.DisplayName != alice.DisplayName || got.Email != alice.Email {
+		t.Errorf("after a GitHub sign-in: %q %q %v", got.DisplayName, got.Email, err)
+	}
+
+	// Someone with GitHub alone is named by it, and follows its changes.
+	f.signIn(t, bob)
+	renamed := bob
+	renamed.DisplayName = "Robert Brown"
+	got, err = f.Session(ctx, f.signIn(t, renamed))
+	if err != nil || got.DisplayName != "Robert Brown" {
+		t.Errorf("a GitHub-only rename: %q %v", got.DisplayName, err)
+	}
+}

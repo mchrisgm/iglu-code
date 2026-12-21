@@ -15,13 +15,18 @@ VALUES ($1, $2, $3, $4, $5);
 
 -- name: RecordLogin :exec
 -- The provider is the source of the name, e-mail and login, so each sign-in
--- refreshes them.
+-- refreshes them. A person with a Microsoft account keeps its name and
+-- e-mail: audit records use them, and a GitHub profile is self-written.
 WITH renamed AS (
     UPDATE identities SET login = sqlc.arg(login)
-    WHERE provider = sqlc.arg(provider) AND subject = sqlc.arg(subject)
+    WHERE identities.provider = sqlc.arg(provider) AND identities.subject = sqlc.arg(subject)
 )
 UPDATE users
-SET display_name = sqlc.arg(display_name), email = sqlc.arg(email), last_login_at = sqlc.arg(at)
+SET last_login_at = sqlc.arg(at),
+    display_name = CASE WHEN sqlc.arg(provider)::text <> 'microsoft' AND EXISTS (SELECT 1 FROM identities m WHERE m.user_id = users.id AND m.provider = 'microsoft')
+        THEN users.display_name ELSE sqlc.arg(display_name) END,
+    email = CASE WHEN sqlc.arg(provider)::text <> 'microsoft' AND EXISTS (SELECT 1 FROM identities m WHERE m.user_id = users.id AND m.provider = 'microsoft')
+        THEN users.email ELSE sqlc.arg(email) END
 WHERE id = sqlc.arg(user_id);
 
 -- name: CreateSession :exec
