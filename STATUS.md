@@ -676,6 +676,9 @@ Admin UI for each feature lands in that feature's row.
 
 ## Known gaps
 
+- Agent hardening ([#320](https://github.com/mchrisgm/iglu-code/issues/320)): fixed on
+  `fix/agent-home-writes` (D-268), waiting for its PR to merge before the P1 close.
+
 - Privacy (§21.1): subject access exports download directly until the download staging
   store (row 15, #300) merges ([#314](https://github.com/mchrisgm/iglu-code/issues/314)).
   Command events, session recordings and download tickets show "not stored yet" until

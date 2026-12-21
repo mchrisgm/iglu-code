@@ -8949,3 +8949,20 @@ Checked against the REST references (stored copies of December 2026):
   worker can't answer requests out of `page.route`'s sight. `pwa.spec.ts` lets it run.
   Its update test uses a stand-in worker container, because the browser fetches a worker
   script beyond Playwright's routing and one server binary can't stage a deploy.
+
+## D-268: The agent reaches dev's folders only through an os.Root (§31, #320)
+
+- iglu-agent runs as root, and dev controls every name under `/home/dev`. Files the agent
+  writes or removes there (`~/data/README.md`, `~/.iglu/data/*`, the Gradle init script)
+  now go through an `os.Root` opened on the home: a link dev plants can lead a write, a
+  removal or a change of owner only to somewhere else inside the home, never to `/etc`.
+- Replacing a file there writes a new file with a random name, opened `O_EXCL`, and
+  renames it into place, so a link at the file's name or at a fixed temporary name is
+  replaced, never followed. Folders the agent makes for dev are made and given to dev
+  inside the root, and one already there must be a real folder.
+- The work folder (clone and restore) is given to dev with `Lchown` after checking it is a
+  real folder, and a restore unpacks through an `os.Root` on it, so a link swapped in
+  mid-restore stays inside. Secrets in dev-owned tmpfs folders get their owner through the
+  open file (`fchown`), not by name.
+- An igloo with no `/home/dev` now fails a data or package apply instead of skipping the
+  home's files: every template has the home, so a missing one is a broken image.

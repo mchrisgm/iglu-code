@@ -1,0 +1,122 @@
+package agent
+
+import (
+	"bytes"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+)
+
+// devHome is the dev user's home folder. dev controls every name in it, so
+// the agent, running as root, reaches it only through an os.Root: a link dev
+// plants can never lead a write, a removal or a change of owner out of it
+// (#320, spec §31).
+const devHome = "/home/dev"
+
+// inHome reports whether p, an absolute path, is under dev's home, and its
+// path relative to the home.
+func inHome(p string) (string, bool) {
+	rel, ok := strings.CutPrefix(p, devHome+"/")
+	return rel, ok && rel != ""
+}
+
+// openHome opens dev's home under root.
+func openHome(root string) (*os.Root, error) {
+	return os.OpenRoot(filepath.Join(root, devHome))
+}
+
+// replaceIn writes data to rel inside r unless it already holds exactly
+// that, through a new file with a random name renamed into place, and
+// reports whether it wrote. A link at rel is replaced, never followed.
+func replaceIn(r *os.Root, rel string, data []byte, mode os.FileMode) (bool, error) {
+	if have, err := r.ReadFile(rel); err == nil && bytes.Equal(have, data) {
+		return false, nil
+	}
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return false, err
+	}
+	tmp := filepath.Join(filepath.Dir(rel), "."+filepath.Base(rel)+".iglu-"+hex.EncodeToString(b[:]))
+	f, err := r.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
+	if err != nil {
+		return false, err
+	}
+	_, werr := f.Write(data)
+	err = errors.Join(werr, f.Chmod(mode), f.Close()) // Chmod: the mode passed through the umask
+	if err == nil {
+		err = r.Rename(tmp, rel)
+	}
+	if err != nil {
+		_ = r.Remove(tmp)
+		return false, fmt.Errorf("~/%s cannot be saved: %w", rel, err)
+	}
+	return true, nil
+}
+
+// removeIn removes rel inside r, a link itself rather than what it names,
+// and reports whether there was one.
+func removeIn(r *os.Root, rel string) (bool, error) {
+	err := r.Remove(rel)
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// devDirs makes the folders under dev's home that the files go in as dev's,
+// so ~/data stays dev's own folder while the files Iglu writes are root's.
+// A folder already there must be a real folder, not a link.
+func devDirs(root string, dirs ...string) error {
+	r, err := openHome(root)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = r.Close() }()
+	info, err := r.Stat(".")
+	if err != nil {
+		return err
+	}
+	owner, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return errors.New("the dev user's home folder has no owner")
+	}
+	for _, d := range dirs {
+		if err := r.Mkdir(d, 0o755); err == nil { //nolint:gosec // dev's own folders, readable like the home
+			if err := r.Lchown(d, int(owner.Uid), int(owner.Gid)); err != nil {
+				return err
+			}
+			continue
+		} else if !errors.Is(err, fs.ErrExist) {
+			return err
+		}
+		if info, err := r.Lstat(d); err != nil {
+			return err
+		} else if !info.IsDir() {
+			return fmt.Errorf("~/%s is not a folder", d)
+		}
+	}
+	return nil
+}
+
+// ownFolder makes dir, if it is missing, and gives it to uid and gid. An
+// existing dir must be a real folder: a link there is refused, so a change
+// of owner never reaches what it names.
+func ownFolder(dir string, uid, gid int) error {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return err
+	}
+	info, err := os.Lstat(dir)
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s is not a folder", dir)
+	}
+	return os.Lchown(dir, uid, gid)
+}
