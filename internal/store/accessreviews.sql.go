@@ -27,6 +27,17 @@ func (q *Queries) AutoDecideReviewItems(ctx context.Context, arg AutoDecideRevie
 	return err
 }
 
+const crossingCounterpart = `-- name: CrossingCounterpart :one
+SELECT coalesce(counterpart_json->>'id', '')::text FROM barrier_crossings WHERE id::text = $1::text
+`
+
+func (q *Queries) CrossingCounterpart(ctx context.Context, id string) (string, error) {
+	row := q.db.QueryRow(ctx, crossingCounterpart, id)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const decideReviewItem = `-- name: DecideReviewItem :exec
 UPDATE access_review_items SET decision = $1, reason = $2, decided_by = $3::uuid, decided_at = now()
 WHERE id = $4
@@ -409,6 +420,36 @@ func (q *Queries) ReviewCampaignsToStart(ctx context.Context, now pgtype.Timesta
 	return items, nil
 }
 
+const reviewCrossings = `-- name: ReviewCrossings :many
+SELECT id, user_id FROM barrier_crossings WHERE status = 'approved' AND expires_at > now() ORDER BY created_at
+`
+
+type ReviewCrossingsRow struct {
+	ID     pgtype.UUID
+	UserID pgtype.UUID
+}
+
+// The wall crossings in force, for a campaign over everything (spec §13.3).
+func (q *Queries) ReviewCrossings(ctx context.Context) ([]ReviewCrossingsRow, error) {
+	rows, err := q.db.Query(ctx, reviewCrossings)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReviewCrossingsRow
+	for rows.Next() {
+		var i ReviewCrossingsRow
+		if err := rows.Scan(&i.ID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const reviewDueReviewers = `-- name: ReviewDueReviewers :many
 SELECT DISTINCT coalesce(reviewer_id::text, '')::text AS reviewer_id, reviewer_pool FROM access_review_items
 WHERE campaign_id = $1 AND decision IS NULL AND subject_type <> 'external_member'
@@ -535,7 +576,11 @@ SELECT i.id, i.campaign_id, i.subject_type, i.subject_id, i.group_id, i.user_id,
        u.last_login_at,
        (SELECT max(gi.last_active_at) FROM igloos gi WHERE gi.owner_id = i.user_id)::timestamptz AS last_igloo_activity_at,
        coalesce((SELECT jsonb_agg(jsonb_build_object('id', p.id, 'name', p.name, 'version', p.version) ORDER BY p.name)
-                 FROM group_policies gp JOIN policies p ON p.id = gp.policy_id WHERE gp.group_id = i.group_id), '[]')::jsonb AS group_policies
+                 FROM group_policies gp JOIN policies p ON p.id = gp.policy_id WHERE gp.group_id = i.group_id), '[]')::jsonb AS group_policies,
+       coalesce((SELECT coalesce(cu.display_name, 'someone') || ', across ' || b.name
+                 FROM barrier_crossings bc JOIN barriers b ON b.id = bc.barrier_id
+                 LEFT JOIN users cu ON cu.id::text = bc.counterpart_json->>'id'
+                 WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id), '')::text AS crossing_detail
 FROM access_review_items i
 JOIN access_review_campaigns c ON c.id = i.campaign_id
 LEFT JOIN groups g ON g.id = i.group_id
@@ -546,6 +591,9 @@ WHERE ($1::uuid IS NULL OR i.campaign_id = $1::uuid)
   AND ($2::uuid IS NULL OR i.id = $2::uuid)
   AND ($3::uuid IS NULL OR (c.status = 'open'
        AND i.user_id IS DISTINCT FROM $3::uuid
+       -- Neither person in a crossing reviews it.
+       AND NOT EXISTS (SELECT 1 FROM barrier_crossings bc WHERE i.subject_type = 'barrier_crossing' AND bc.id::text = i.subject_id
+                       AND bc.counterpart_json->>'id' = $3::uuid::text)
        AND (i.reviewer_id = $3::uuid OR i.reviewer_id IS NULL AND i.reviewer_pool = ANY ($4::text[]))))
 ORDER BY c.due_at, g.name NULLS LAST, u.display_name, i.subject_type, i.id
 `
@@ -569,6 +617,7 @@ type ReviewItemsRow struct {
 	LastLoginAt         pgtype.Timestamptz
 	LastIglooActivityAt pgtype.Timestamptz
 	GroupPolicies       []byte
+	CrossingDetail      string
 }
 
 // A campaign's items, or those a reviewer may decide in open campaigns (with the
@@ -613,6 +662,7 @@ func (q *Queries) ReviewItems(ctx context.Context, arg ReviewItemsParams) ([]Rev
 			&i.LastLoginAt,
 			&i.LastIglooActivityAt,
 			&i.GroupPolicies,
+			&i.CrossingDetail,
 		); err != nil {
 			return nil, err
 		}
@@ -784,6 +834,19 @@ func (q *Queries) ReviewRoleAssignments(ctx context.Context) ([]ReviewRoleAssign
 		return nil, err
 	}
 	return items, nil
+}
+
+const revokeReviewedCrossing = `-- name: RevokeReviewedCrossing :execrows
+UPDATE barrier_crossings SET status = 'revoked', decided_at = now(), decision_note = 'Removed in an access review.'
+WHERE id::text = $1::text AND status = 'approved'
+`
+
+func (q *Queries) RevokeReviewedCrossing(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeReviewedCrossing, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setReviewCampaignStatus = `-- name: SetReviewCampaignStatus :exec

@@ -207,7 +207,7 @@ func reviewItem(i accessreviews.Item) AccessReviewItem {
 	out := AccessReviewItem{Id: mustUUID(i.ID), ReviewId: mustUUID(i.CampaignID), ReviewName: i.CampaignName, DueAt: i.DueAt,
 		SubjectType: AccessReviewItemSubjectType(i.SubjectType), SubjectId: i.SubjectID, GroupId: optionalUUID(i.GroupID),
 		GroupName: optional(i.GroupName), UserId: optionalUUID(i.UserID), UserName: optional(i.UserName), LastLoginAt: i.LastLoginAt,
-		ReviewerId: optionalUUID(i.ReviewerID), ReviewerName: optional(i.ReviewerName), ReviewerPool: optional(i.ReviewerPool),
+		ReviewerId: optionalUUID(i.ReviewerID), ReviewerName: optional(i.ReviewerName), ReviewerPool: optional(i.ReviewerPool), CrossingDetail: optional(i.CrossingDetail),
 		Reason: optional(i.Reason), DecidedBy: optionalUUID(i.DecidedBy), DeciderName: optional(i.DeciderName),
 		DecidedAt: i.DecidedAt, AppliedAt: i.AppliedAt, ApplyError: optional(i.ApplyError), LastIglooActivityAt: i.LastIglooActivityAt}
 	if len(i.GroupPolicies) > 0 {

@@ -16,7 +16,9 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
@@ -86,6 +88,8 @@ type Config struct {
 	Policies *policies.Service
 	// EgressSets reads and changes the egress set catalogue (spec §7.6).
 	EgressSets *egress.Sets
+	// Barriers keeps information barriers (spec §5.9).
+	Barriers *barriers.Service
 	// Registries reads and changes the package registry catalogue (§9.1).
 	Registries *packages.Registries
 	// CABundles reads and changes the CA bundle catalogue (§9.1).
@@ -98,6 +102,8 @@ type Config struct {
 	Profiles *packages.Profiles
 	// Runtimes reads and changes the runtime catalogue (§12.22).
 	Runtimes *runtimes.Service
+	// CodeQuality reads and changes code-quality profiles (§12.21).
+	CodeQuality *codequality.Profiles
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
 	// Changes keeps change requests (spec §13.1). Nil means governed
@@ -172,11 +178,13 @@ type Server struct {
 	groups         *groups.Service
 	policies       *policies.Service
 	egressSets     *egress.Sets
+	barriers       *barriers.Service
 	registries     *packages.Registries
 	caBundles      *packages.CABundles
 	secretsCatalog *secrets.Catalog
 	personal       *secrets.Personal
 	profiles       *packages.Profiles
+	codeQuality    *codequality.Profiles
 	runtimes       *runtimes.Service
 	overrides      *overrides.Service
 	changes        *changes.Service
@@ -232,11 +240,13 @@ func New(cfg Config) *Server {
 		groups:         cfg.Groups,
 		policies:       cfg.Policies,
 		egressSets:     cfg.EgressSets,
+		barriers:       cfg.Barriers,
 		registries:     cfg.Registries,
 		caBundles:      cfg.CABundles,
 		secretsCatalog: cfg.SecretsCatalog,
 		personal:       cfg.PersonalSecrets,
 		profiles:       cfg.Profiles,
+		codeQuality:    cfg.CodeQuality,
 		runtimes:       cfg.Runtimes,
 		overrides:      cfg.Overrides,
 		changes:        cfg.Changes,

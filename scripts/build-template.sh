@@ -42,6 +42,7 @@ PROVISION=$HERE/deploy/template/provision.sh
 CLIENTS=${CLIENTS:-$HERE/bin/clients}
 VSIX=$CLIENTS/iglu.vsix
 ADDIN=$CLIENTS/igluaddin.tar.gz
+HOOKS=$HERE/deploy/template/iglu-hooks/pre-commit
 WHEEL=$(find "$CLIENTS" -maxdepth 1 -name 'jupyterlab_iglu-*-py3-none-any.whl' 2>/dev/null | sort -V | tail -n 1)
 { [ -r "$VSIX" ] && [ -r "$ADDIN" ] && [ -n "$WHEEL" ]; } || die "no editor integrations in $CLIENTS; run make clients first"
 TEMPLATE_ID=${TEMPLATE_ID:-$FLAVOUR}
@@ -91,7 +92,7 @@ done
 printf 'FLAVOUR=%s\nIGLU_URL=%s\nBUILD_ID=%s\n' "$FLAVOUR" "$IGLU_URL" "$BUILD_ID" >"$WORK/build.env"
 printf '%s\n' "$KEY" >"$WORK/enrol.key"
 pct exec "$VMID" -- install -d -m 0700 /root/iglu-build
-for f in "$WORK/build.env" "$WORK/enrol.key" "$PROVISION" "$AGENT" "$CA" "$VSIX" "$ADDIN" "$WHEEL"; do
+for f in "$WORK/build.env" "$WORK/enrol.key" "$PROVISION" "$AGENT" "$CA" "$VSIX" "$ADDIN" "$WHEEL" "$HOOKS"; do
 	name=$(basename "$f")
 	[ "$f" = "$CA" ] && name=iglu-internal-ca.pem
 	[ "$f" = "$AGENT" ] && name=iglu-agent

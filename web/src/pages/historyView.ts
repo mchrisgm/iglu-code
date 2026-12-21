@@ -1,7 +1,7 @@
 import type { components } from '../api/schema'
 
 export type ObjectVersion = components['schemas']['ObjectVersion']
-export type VersionedKind = 'policy' | 'egress_set' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'role' | 'group' | 'override' | 'setting'
+export type VersionedKind = 'policy' | 'egress_set' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'role' | 'group' | 'override' | 'setting' | 'barrier'
 
 type KindInfo = { noun: string; page: (id: string) => string; edit: string; history?: (id: string) => string; exports?: ExportKind }
 
@@ -12,9 +12,11 @@ export const kinds: Record<VersionedKind, KindInfo> = {
   package_registry: { noun: 'registry', page: (id) => `/admin/package-registries/${id}`, edit: 'catalog.registries.manage', exports: 'package-registries' },
   ca_bundle: { noun: 'CA bundle', page: (id) => `/admin/ca-bundles/${id}`, edit: 'catalog.registries.manage', exports: 'ca-bundles' },
   package_profile: { noun: 'registry profile', page: (id) => `/admin/package-profiles/${id}`, edit: 'catalog.registries.manage', exports: 'package-profiles' },
+  code_quality_profile: { noun: 'code-quality profile', page: (id) => `/admin/code-quality/${id}`, edit: 'settings.manage', exports: 'code-quality-profiles' },
   role: { noun: 'role', page: (id) => `/admin/roles/${id}`, edit: 'roles.manage', exports: 'roles' },
   group: { noun: 'group', page: (id) => `/admin/groups/${id}`, edit: 'groups.manage', exports: 'groups' },
   override: { noun: 'override', page: (id) => `/admin/overrides/${id}`, edit: 'policies.propose' },
+  barrier: { noun: 'barrier', page: (id) => `/admin/barriers/${id}`, edit: 'barriers.manage' },
   setting: { noun: 'setting', page: () => '/admin/settings', edit: 'settings.manage', history: (key) => `/admin/settings/history/${key}` },
 }
 
@@ -29,6 +31,7 @@ export type ExportKind =
   | 'package-registries'
   | 'package-profiles'
   | 'ca-bundles'
+  | 'code-quality-profiles'
   | 'secrets-catalog'
   | 'templates'
   | 'access-reviews'

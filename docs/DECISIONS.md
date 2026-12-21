@@ -4421,6 +4421,108 @@ from 00300. Decision ids follow the same split (D-200 to D-299 here).
   written; within a range the numbers still give the order. Expand/contract (§15.4)
   already keeps migrations additive, which is what makes any order safe.
 
+## D-227: barrier definitions (§5.9)
+
+Slice 9a of row 9.
+
+- **Sides are rows, not arrays.** The spec writes `side_a_group_ids[]`; a
+  `barrier_sides` table holds the same thing with a restricting foreign key, so a
+  group a barrier names cannot be deleted from under it (409 `in_barrier`). The API
+  still shows and takes `side_a` and `side_b`.
+- **Routes as §28 names them:** `GET/POST /api/admin/barriers`, `GET/PATCH
+  /api/admin/barriers/{id}`. There is no delete; a barrier is switched off with
+  `enabled: false`, so its history and events keep their barrier. PATCH carries the
+  whole barrier with the version read, like the other catalogue changes.
+- **`barriers.manage` reads them too.** Who is on which side of a barrier is itself
+  sensitive, so neither admins nor auditors see barriers without the permission;
+  the built-in `compliance` role holds it.
+- **Governed like the other catalogues.** Barriers are in §13.1's scope, so creating
+  and changing one is a change request under the usual mode, kept in history with
+  roll back.
+- All three tables arrive in one migration: crossings and stopped attempts are used
+  by slices 9b to 9e.
+
+## D-228: barrier_check and where it applies (§5.9)
+
+Slice 9b.
+
+- **One check, two forms.** `barriers.Check(actor, other)` returns the barrier that
+  keeps them apart: always in block mode, and in crossing-required mode unless an
+  approved, unexpired crossing between the two is in force, whoever asked for it.
+  Sides come from `groups.Of`, so nested and linked membership count, and someone on
+  both sides is across from everyone on either. The API's `barrierStop` records the
+  attempt (a `barrier_events` row and a `barrier.blocked` audit event);
+  `barrierBetween` only answers, for hiding people from lists, since not finding
+  someone is no attempt and would set off the anomaly rule.
+- **`barriers.exempt` covers every check.** The spec names it for support and admin
+  inspection; its description is "work across information barriers without a
+  crossing", and compliance needs to see everyone to run barriers, so it applies to
+  lists and routing too.
+- **Where it applies today:**
+  - admin inspection of someone's igloo: every route that goes through `iglooFor`
+    (view, graphs, timeline, disk use, logs, messages, actions); the igloo answers
+    404, as hosted sites do across a barrier;
+  - the admin people list and the role-assignment person search hide people across
+    a barrier;
+  - access requests are never routed to an owner or helpdesk member across a barrier,
+    and deciding one is refused with the barrier named.
+- **Added with their features:** read-only shares and live collaboration (§12.14,
+  §12.19), hosted-site audiences (§24), project collaborators and transfers (§10.1,
+  §25.2), team templates (§12.16), data sources with `barrier_side` (§8.1) and
+  global search (§29.2) call the same check when those rows land. Group membership
+  conflicts are slice 9c.
+- **Not cached yet.** Sides are read on each check; the LISTEN/NOTIFY cache of §18
+  comes when profiles ask for it (`shortcut:` in `check.go`).
+
+## D-229: group conflicts and the compliance override (§5.9)
+
+Slice 9c.
+
+- **Checked where people are added by hand:** adding members and applying a member
+  import. A person counts as joining the group and every group above it; it is a
+  conflict when that gives them a side of a barrier they did not have and so puts
+  them on both. Refused with 409 `barrier_conflict`, naming the barrier and listing
+  each person in `details.conflicts`; each refusal is a stopped attempt.
+- **The override is a field, not a route:** `barrier_override_reason` (10 to 500
+  characters) on the same request, honoured only for `barriers.manage` holders, who
+  still need the right to manage the group's members. It is audited as
+  `barrier.override` with the conflicts and reason. The person is then on both sides
+  and, by D-228, across from everyone on either.
+- **Not checked here:** putting a group under another, linking it to an Entra group or
+  GitHub team, and memberships that arrive from those providers can also put people
+  on both sides. Those are changes to groups, not to one person, and they are found
+  by the barrier reconcile of slice 9e, which reports them to compliance.
+
+## D-230: wall crossings (§5.9)
+
+Slice 9d.
+
+- **Between two people, for now.** A crossing names the person asking and the person
+  on the other side (`counterpart_json` `{"type":"user"}`); the barrier is the one
+  that stands between them, found when it is asked for. Crossings to a resource
+  (`{"type":"resource"}`) arrive with the shared resources of §8, §12.14 and §24,
+  whose checks map to a person today (an igloo to its owner).
+- **Routes.** §28's `GET/POST /api/admin/barrier-crossings` and
+  `POST .../{id}/approve|reject|revoke` (one route with the decision as a path
+  segment), plus `GET .../export` for the register as CSV, `GET /api/me/barrier-crossings`
+  and `POST /api/me/barrier-crossings` for people asking themselves. The admin POST
+  asks on someone's behalf and needs `barriers.manage`; the register and decisions
+  need `barriers.cross_approve`.
+- **The other person is named by email, UPN or sign-in name,** since people across a
+  barrier are hidden from pickers (D-228). Asking says whether a barrier stands
+  between them, which the person asking already believes.
+- **Separation of duties.** Neither person in a crossing may decide it. A
+  crossing waiting does not open the barrier; an approved one runs for its 1 to 30
+  days from the approval and then ends by itself (`expired` is worked out, not
+  stored). `block` barriers cannot be crossed. One crossing between two people may
+  be waiting or in force at a time.
+- **Its own approval, not a change request.** A crossing is decided by a
+  `barriers.cross_approve` holder, which is the approval the spec gives it, so the
+  routes are named in `ungoverned`.
+- **Left for later slices:** the badge on objects a crossing touches (the page,
+  9f) and active crossings as access review items reviewed by compliance (§13.3,
+  slice 9g).
+
 ## D-300: metrics endpoint and how row 25 is sliced (§19.2–19.4)
 
 - **Row 25 in five slices**: 25a `/metrics`, its protection and the gauges read from
@@ -6315,6 +6417,69 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - `ImportRuntime` and `CheckRuntimeUpdates` stay outside it: an import adds an
   unpublished version that no igloo can install, and a check changes nothing.
 
+## D-231: barrier anomalies and reconcile report (§5.9)
+
+Slice 9e.
+
+- **The anomaly rule is §17's "more than 3 blocked a day"**: the fourth attempt
+  by the same person in 24 hours (rolling, counted in `barrier_events`) sends one
+  `alert.barrier_attempts` warning to `barriers.manage` holders other than that
+  person. Later attempts that day do not alert again, so a loop cannot flood
+  compliance.
+- **Reconcile means people on both sides.** Objects shared across a barrier (shares,
+  sites, projects) do not exist yet; when they land they use the same check
+  (D-228). Today the existing objects that can break a new barrier are group
+  memberships, so creating or changing an enabled barrier lists who is on both
+  sides, audits `barrier.report` and tells compliance and the owner. Nothing is
+  removed: membership comes from the directory or group owners, and taking someone
+  out of a group is their call.
+- **Routes.** `GET /api/admin/barrier-events` (last 30 days, at most 500, optional
+  `barrier`) and `GET /api/admin/barriers/{id}/members`, both `barriers.manage`.
+  A deleted person or barrier keeps its name in the list with a nil id.
+- Group changes after a barrier exists are refused at the join (D-229); nesting
+  and link changes that create overlap show up in the members list.
+
+## D-232: the barriers page, crossing requests and the badge (§5.9)
+
+Slice 9f.
+
+- **One admin page, "Barriers & crossings",** as §28 names it, shown to holders of
+  `barriers.manage` or `barriers.cross_approve`; each part shows only to the
+  permission its API needs (barriers and stopped attempts: manage; register and
+  decisions: cross_approve). A barrier's own page lists members per side, its
+  crossings and its stopped attempts, with the History tab of D-208.
+- **Sides are chosen from Iglu's groups as checkboxes,** the way access reviews pick
+  groups; the owner defaults to whoever creates the barrier and changes through the
+  person search. Barriers are switched off, never deleted (no delete route in §28).
+- **The badge.** `GET /api/igloos/{id}` read by someone other than the owner carries
+  `crossing`, the crossing in force between the two, and the igloo page shows "Wall
+  crossing until …". The objects of later rows (shares, sites, collaborations) show
+  the same badge from the same lookup (`barriers.Service.Between`).
+- **Profile → Information barriers** lists the crossings you are in and asks for one
+  by the other person's email or sign-in name (D-230).
+- **Mock seed (§30).** "Research and Trading" between the Research and Trading
+  groups, owned by quinn, crossing required, with an approved 14-day crossing between
+  bob and pete written directly (neither has memberships before first sign-in). A
+  database seeded before barriers existed gets it at the next start.
+
+## D-233: active wall crossings in access reviews (§5.9, §13.3)
+
+Slice 9g.
+
+- **A campaign over everything lists each crossing in force** (approved, not yet
+  expired) as an item `barrier_crossing` whose subject is the crossing, under the
+  person who asked for it. Like role assignments, a campaign over some groups does not
+  list them: crossings belong to no group. Migration 00110 widens the item's type
+  check.
+- **Compliance reviews them:** the item is left to the pool `barriers.cross_approve`
+  ("Compliance" in reports). Neither person in the crossing reviews it: the asker is
+  the item's own person, and the counterpart is left out of their list and refused
+  (`own_access`) on deciding.
+- **Removing it revokes the crossing** when the removal applies (at once or at close,
+  as for every item), with the note "Removed in an access review."
+- Items carry `crossing_detail` ("Pete Park, across Research and Trading") so the
+  reviewer sees with whom and across which barrier.
+
 ## D-427: Opt-in minor and major upgrades per igloo (§12.22)
 
 - **Where**: the spec puts the button on "the igloo's Settings", which is the Edit
@@ -6743,3 +6908,185 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   (`agent.addin_missing`), not reported: R works without it.
 - **Pushing new versions to running igloos** needs the staged agent rollout (§15.4),
   which is P2. Until then new versions come with template rebuilds.
+
+## D-443: Code-quality profiles name checks, not hook YAML (§12.21)
+
+- **A profile names checks from Iglu's catalogue** (`internal/codequality`), and Iglu
+  writes the `.pre-commit-config.yaml`. The spec's `code_quality_profiles` row has a
+  `hooks_yaml` column; free YAML would let a profile name a remote hook repository or
+  another language, which the spec rules out ("every hook is `repo: local` with
+  `language: system`"). Generating the YAML enforces that by construction. The table
+  keeps `hooks` (check ids) and `max_file_kb` instead, and the API shows the generated
+  YAML as `pre_commit_config`.
+- **The catalogue** is the spec's list: ruff check and ruff format, prettier,
+  nbstripout, gitleaks, the end-of-file and trailing-whitespace fixers, YAML, JSON and
+  TOML syntax, merge-conflict markers and the large-file guard. The fixers and syntax
+  checks are the `pre-commit-hooks` package's console scripts (checked:
+  `end-of-file-fixer`, `trailing-whitespace-fixer`, `check-yaml`, `check-json`,
+  `check-toml`, `check-merge-conflict`, `check-added-large-files --maxkb`). Checks run
+  read-only where the tool allows it (`ruff format --check`, `prettier --check`), so
+  warn mode reports without rewriting code. The fixers and nbstripout change files
+  by nature.
+- **Verified** with pre-commit 4.7.0, ruff 0.17.8, nbstripout 0.9.2 and gitleaks
+  8.30.1 (`gitleaks git --pre-commit --staged --redact --no-banner`): the generated
+  config ran from a path outside the repository (`pre-commit run --config`), and each
+  check failed on a bad file and passed on a clean one.
+- **The firm default** (`firm`) is seeded by the migration and is what an empty
+  `code_quality.profile` means. Profiles have no delete: the spec's API lists
+  GET, POST and PATCH only.
+- **Governed** (`code_quality_profile`, §13.1) with `settings.manage`; lists and reads
+  need `policies.read`, like registry profiles. `ruff.toml` is checked for size and text
+  only, since the module has no TOML parser and ruff reports a broken file in the
+  igloo (a `shortcut:` in `check`).
+- **The admin page** sits in the Admin nav as **Code quality**, next to Runtimes. The
+  spec files it under Settings → Languages, tools & code quality, which Iglu's admin
+  area doesn't have as its own page yet; the nav entry is where admins look for the
+  other catalogues. Profiles get a History tab (`code_quality_profile` is versioned,
+  §13.2).
+
+## D-444: The commit hook dispatcher and how checks reach igloos (§12.21, §12.12)
+
+- The reconciler reads `code_quality.profile` and `code_quality.mode` from the owner's
+  entitlements (they are policy fields, not igloo settings) and sends the agent
+  `POST /hooks/apply` when the hash of mode, generated config, ruff.toml, prettier config
+  and fix hints differs from the agent's `hooks_hash`. Same push pattern as the editor info.
+- The agent writes the files root-owned 0644 under `/etc/iglu/code-quality`; the request is
+  capped at 256 KB and unknown fields are refused.
+- One root-owned dispatcher (`deploy/template/iglu-hooks/pre-commit`) is installed as the
+  system `core.hooksPath`. It runs the firm profile, then the repository's own
+  `.pre-commit-config.yaml`, so repository hooks keep working. Row 17 (secret scanning)
+  adds its own mode to the same dispatcher.
+- Enforce-mode blocks append a UTC timestamp to `/var/spool/iglu-hooks/blocks`
+  (dev-writable). The agent reads that file for the weekly per-group count, so the server
+  only ever sees counts, never file names or contents.
+- A missing named profile falls back to the firm default rather than to no checks.
+- The dispatcher reads `IGLU_CODE_QUALITY` and `IGLU_HOOKS_SPOOL` only so its test can run
+  outside an igloo; in an igloo they are unset and the fixed paths apply.
+
+## D-445: How the template installs the code-quality tools (§12.21)
+
+- uv now installs in every flavour, because the base flavour needs it for the tools too.
+  Each PyPI tool goes into its own `uv tool` environment under `/opt/iglu/tools`, with its
+  commands in `/usr/local/bin`, so the firm's `language: system` hooks find them and they
+  stay apart from the notebook venv and the user's projects. Verified: the pinned
+  pre-commit-hooks 6.0.0 install gives every entry the catalogue names.
+- prettier has no dependencies, so its npm tarball is fetched and checked by SHA-256 (it
+  matches the registry's sha512 integrity) and run with Debian's `nodejs`, instead of
+  adding npm. Verified locally: prettier 3.10.3 `--check --config` flags a badly formatted
+  file.
+- Editors: verified in each extension's `package.json` that `ruff.configuration` takes a
+  path to a `ruff.toml` and `prettier.configPath` takes a path; the Iglu extension sets
+  both as configuration defaults. Open VSX versions checked: charliermarsh.ruff 2026.102.0,
+  esbenp.prettier-vscode 12.4.0.
+- JupyterLab: `jupyterlab-code-formatter` 3.1.0 has `ruff` (fix) and `ruffformat`
+  formatters whose `args` are appended after `-`; verified that ruff 0.17.8 honours
+  `--config` placed after `-`. Set through the venv's `share/jupyter/lab/settings/overrides.json`.
+- The tool versions are pinned per template build. Upgrades through the tool catalogue
+  (§12.22) use the runtime store's tool entries (`runtimes.Tools`), installed by the agent.
+- Not run on a real Proxmox build from this container (no Proxmox here); shellcheck is clean.
+
+## D-446: CI templates run the commit hook's checks on the pull request's changes (§12.21)
+
+- The firm's files live in the repository under `.iglu/code-quality/`; CI has no Iglu
+  credentials, and the starters (row 18) will write them. The generated config names
+  `/etc/iglu/code-quality/...`, so CI copies the files there (hosted Ubuntu agents on both
+  GitHub and Azure DevOps have passwordless sudo) rather than Iglu keeping a second,
+  path-relative copy of every hook entry.
+- CI runs `git reset --soft <merge-base>` and then plain `pre-commit run`: the whole pull
+  request is staged as one commit, so `gitleaks --staged` and `check-added-large-files`
+  (which only looks at added, staged files) judge exactly what an igloo's commit hook would.
+  `--from-ref/--to-ref` would have skipped both. Verified locally with the generated firm
+  config: a pull request adding an unused import fails ruff check and ruff format; a clean
+  one passes.
+- Tools are installed at the template's pinned versions with the runners' own Python and
+  Node, so only `actions/checkout` (pinned by commit, as in Iglu's own CI) is used.
+
+## D-447: Code-quality profiles in configuration export and import (§12.21, §13.4)
+
+- Folder `code-quality-profiles/`, one file per profile with its checks, large-file limit,
+  `ruff.toml` and prettier config, named by id. They import before policies (with the
+  other catalogues), through the governed create and change routes, so an import of a
+  profile is approved like any other change. The change route is PATCH, so catalogue routes
+  now carry their change method.
+- Mirror mode never deletes them (`kept`): profiles have no delete (D-443), and a policy
+  may still name one.
+- "Export as YAML" on the profile page: `GET /api/admin/code-quality-profiles/{slug}/export`.
+
+## D-448: Blocked-commit counts and the weekly report (§12.21)
+
+- The agent reports `hook_blocks` in its status: per UTC day, the last 8 days, counted from
+  the last 64 KB of the spool (the dev user can write that file, so it is bounded and
+  non-timestamp lines are skipped). The server keeps them in `code_quality_blocks` per igloo
+  and day, dropping days outside the window by its own clock, clamping a day to 10,000 and
+  never lowering a stored count (a restored disk has a shorter file).
+- Rows carry the owner, not a foreign key to the igloo, so a deleted igloo's blocks stay in
+  the report. The report groups by the owner's groups at the time it is read (like the
+  runtime report) and is limited to the owners the caller's `igloos.read_all` reaches.
+- Profile ids `new` and `report` are refused: they are the admin pages' own addresses.
+
+## D-449: The firm's secret-scanning rules are a global setting (§12.12)
+
+- The spec asks for an admin-editable custom ruleset pushed with config. It is the global
+  setting `hygiene.secret_rules` (Security & monitoring, four-eyes like the rest of that
+  category): a list of rules, each with an id, a description, a Go regular expression
+  (validated as one; gitleaks uses Go's regexp) and optional keywords. A structured list
+  is validated field by field, where a raw TOML text box would not be.
+- Iglu turns it into a gitleaks config with `[extend] useDefault = true`, so the firm's
+  rules add to gitleaks' built-in ones. Strings are written as JSON strings, whose escapes
+  are valid TOML basic-string escapes. Verified with gitleaks 8.30.1: a generated config
+  with a firm rule finds both the firm rule and a built-in AWS key in staged changes, and
+  the JSON report (with `--redact`) carries the rule id, file and line, with the secret
+  replaced by REDACTED.
+
+## D-450: One dispatcher scans commits and pushes for secrets (§12.12)
+
+- The row 23 dispatcher is installed as both `pre-commit` and `pre-push` (a link) and
+  branches on its name. The secret scan runs first: `gitleaks git --pre-commit --staged`
+  for a commit; for a push, `--log-opts=<remote>..<local>`, or `<local> --not --remotes`
+  for a new branch. Verified with gitleaks 8.30.1: a range of clean commits passes, and a
+  new branch with a secret is found, the report naming the commit.
+- The mode (`hygiene.secret_scanning`) and the gitleaks config travel in the existing
+  `POST /hooks/apply` request and hash (`secret_mode`, `secret_rules`); the agent writes
+  `secret-mode` and `gitleaks.toml` beside the code-quality files. The code-quality
+  profile's gitleaks check uses the same config, so both scans apply the firm's rules.
+- A finding is written to the dev-writable spool `/var/spool/iglu-hooks/secrets` as one
+  JSON line with an id, time, hook, outcome, repository (the origin URL without
+  credentials), rule, file, line and commit, built by `jq` from the redacted report's
+  named fields only. gitleaks prints its findings with `--verbose --redact`, so the
+  person sees what and where, never the value.
+- If gitleaks cannot run (missing, a broken config), the hook says so and lets the commit
+  through: the scan is advisory, and a broken scanner should not stop all work.
+
+## D-451: Secret findings reach the audit log through the agent's status (§12.12)
+
+- The agent reads the hook spool's `secrets` file (last 64 KB, the last 200 findings of
+  the last 8 days) and reports it in `Status.secret_events`; the reconciler already pulls
+  status every pass, so no new agent-to-Iglu call or credential is needed.
+- The spool is written by the igloo's user, so Iglu treats each finding as untrusted:
+  every field is checked for shape and length (hook, outcome, an RFC 3339 time, rule,
+  file, line, commit), and a malformed one is dropped.
+- `secret_scan_events (igloo_id, event_id)` remembers which findings were recorded, so
+  a finding the agent repeats on each pass is audited once. Rows older than 30 days are
+  pruned in the reconcile pass (the agent reports only 8 days back).
+- Each new finding is an `igloo.secret_detected` audit event with the owner as actor,
+  `denied` for a block and `success` for a warning, carrying rule, file, line, repo,
+  commit and hook. The anomalies feed (§17, P2) reads these events for repeated blocks.
+- Mock mode: Dev-Standard blocks, Analyst-Notebook warns.
+
+## D-452: Personal secrets are flagged through a per-user gitleaks config on tmpfs (§12.10)
+
+- §12.10 asks the secret scan to flag a personal secret's value if it is committed. The
+  values must not reach the root-owned, world-readable firm config, so the agent writes
+  a second config in `/run/iglu/scan/gitleaks.toml` (tmpfs, folder 0700 and file 0600,
+  owned by `dev`, the same handling as `/run/iglu/personal`) whenever personal secrets
+  are delivered, and removes it when none are.
+- That config is `[extend] path = "/etc/iglu/code-quality/gitleaks.toml"` (the firm's
+  config, which itself extends gitleaks' defaults; checked with gitleaks 8.30.1, all three
+  rule sets fire) plus one rule per value, matched literally (`regexp.QuoteMeta`), id
+  `personal-secret-<name>`. The hooks use it when it is readable, so mode, spool and
+  audit work as for any finding, and the audit names the secret, never its value.
+- `agentapi.Secret.personal` tells the agent which secrets are the owner's; catalogue
+  secrets are not matched (§12.10 names personal secrets only).
+- Short values (under 8 characters) and short lines of file secrets (under 20, and PEM
+  armour lines) are skipped: matching them would block ordinary code. Marked as a
+  shortcut in the code.

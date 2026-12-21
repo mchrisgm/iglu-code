@@ -9,7 +9,9 @@ for you: Finish, Settings, Save points and the other actions open Iglu in your b
 where your own session and Iglu's checks apply.
 
 It also makes ruff the default formatter for Python and prettier for JavaScript,
-TypeScript, JSON, CSS, Markdown and YAML.
+TypeScript, JSON, CSS, Markdown and YAML, reading the firm's configs from
+`/etc/iglu/code-quality` (`ruff.configuration` and `prettier.configPath`). The igloo
+template installs both extensions from Open VSX.
 
 ## Building
 

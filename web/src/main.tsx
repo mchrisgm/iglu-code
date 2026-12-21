@@ -17,6 +17,7 @@ import { Notifications } from './pages/Notifications'
 import { Decide } from './pages/Decide'
 import { Reviews } from './pages/Reviews'
 import { AccessReviewPage, AccessReviews } from './pages/AccessReviews'
+import { BarrierPage, Barriers } from './pages/Barriers'
 import { Profile } from './pages/Profile'
 import { RoleEditorPage } from './pages/RoleEditor'
 import { RolePage, Roles } from './pages/Roles'
@@ -29,7 +30,9 @@ import { SecretPage, Secrets } from './pages/Secrets'
 import { StatusAdmin } from './pages/StatusAdmin'
 import { Operations } from './pages/Operations'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
+import { CodeQualityProfilePage, CodeQualityProfiles } from './pages/CodeQualityProfiles'
 import { RuntimeReport } from './pages/RuntimeReport'
+import { CodeQualityReport } from './pages/CodeQualityReport'
 import { Runtimes } from './pages/Runtimes'
 import { Templates } from './pages/Templates'
 import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistries'
@@ -77,6 +80,9 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/changes" element={<ChangeRequests />} />
           <Route path="admin/access-reviews" element={<AccessReviews />} />
           <Route path="admin/access-reviews/:id" element={<AccessReviewPage />} />
+          <Route path="admin/barriers" element={<Barriers />} />
+          <Route path="admin/barriers/:id" element={<BarrierPage />} />
+          <Route path="admin/barriers/:id/history" element={<HistoryPage kind="barrier" />} />
           <Route path="admin/changes/:id" element={<ChangeRequestPage />} />
           <Route path="admin/egress-sets" element={<EgressSets />} />
           <Route path="admin/egress-sets/:id" element={<EgressSetPage />} />
@@ -96,6 +102,10 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/package-profiles/:id/history" element={<HistoryPage kind="package_profile" />} />
           <Route path="admin/templates" element={<Templates />} />
           <Route path="admin/runtimes" element={<Runtimes />} />
+          <Route path="admin/code-quality" element={<CodeQualityProfiles />} />
+          <Route path="admin/code-quality/report" element={<CodeQualityReport />} />
+          <Route path="admin/code-quality/:id" element={<CodeQualityProfilePage />} />
+          <Route path="admin/code-quality/:id/history" element={<HistoryPage kind="code_quality_profile" />} />
           <Route path="admin/runtimes/report" element={<RuntimeReport />} />
           <Route path="admin/overrides" element={<Overrides />} />
           <Route path="admin/overrides/:user" element={<OverridePage />} />

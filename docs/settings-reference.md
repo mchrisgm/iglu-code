@@ -2138,6 +2138,23 @@ Schedules. How many job schedules a person may keep.
 
 ## Security & monitoring
 
+### `hygiene.secret_rules`
+
+Firm secret-scanning rules. Rules igloos check commits and pushes with, beside gitleaks' built-in ones: each has an id, what it finds, a regular expression (Go syntax, as gitleaks uses), and optional keywords, lower-case words that must appear on the line before the expression is tried. Policies set whether a match warns or blocks (hygiene.secret_scanning).
+
+| | |
+|---|---|
+| Type | list of object: id (string, required); description (string, required); regex (regex, required); keywords (list of string) |
+| Default | `[]` |
+| Subcategory | Secret scanning |
+| Scopes | global |
+| Policy merge | rules |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `audit.command_audit`
 
 Command audit. Whether the commands typed in an igloo's terminals are recorded. A requirement: the strictest value among a person's policies applies.

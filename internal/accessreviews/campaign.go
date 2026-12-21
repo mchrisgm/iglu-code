@@ -121,8 +121,8 @@ func (s *Service) Start(ctx context.Context, id string) error {
 
 // build lists a campaign's items: the direct members of the groups it
 // reviews (and, for information, those a linked group makes members), and
-// for a campaign over everything, overrides, temporary grants and role
-// assignments too (D-211).
+// for a campaign over everything, overrides, temporary grants, role
+// assignments and wall crossings in force too (D-211, D-233).
 func build(ctx context.Context, q *store.Queries, c store.AccessReviewCampaign) (*items, error) {
 	ch := &chooser{rule: c.ReviewerRule, owners: map[string][]string{}, managers: map[string]string{}, turn: map[string]int{}}
 	for _, u := range c.ReviewerIds {
@@ -202,6 +202,13 @@ func build(ctx context.Context, q *store.Queries, c store.AccessReviewCampaign) 
 		// reviews read effective membership (issue #227).
 		b.add("role_assignment", a.ID.String(), group, user, "", PoolAdmins)
 	}
+	crossings, err := q.ReviewCrossings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, c := range crossings {
+		b.add("barrier_crossing", c.ID.String(), pgtype.UUID{}, c.UserID, "", PoolCompliance)
+	}
 	return b, nil
 }
 
@@ -267,6 +274,8 @@ func (s *Service) apply(ctx context.Context, item store.AccessReviewItem, fallba
 		_, err = q.RemoveReviewedOverride(ctx, item.UserID)
 	case "grant":
 		_, err = q.EndReviewedGrant(ctx, uuidOf(item.SubjectID))
+	case "barrier_crossing":
+		_, err = q.RevokeReviewedCrossing(ctx, item.SubjectID)
 	case "role_assignment":
 		actor := idOf(item.DecidedBy)
 		if actor == "" {

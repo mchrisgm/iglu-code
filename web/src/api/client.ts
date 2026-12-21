@@ -139,6 +139,9 @@ export type EnvironmentSetting = components['schemas']['EnvironmentSetting']
 export type Policy = components['schemas']['Policy']
 export type EgressSet = components['schemas']['EgressSet']
 export type PackageProfile = components['schemas']['PackageProfile']
+export type CodeQualityProfile = components['schemas']['CodeQualityProfile']
+export type CodeQualityHook = components['schemas']['CodeQualityHook']
+export type CodeQualityBlockCount = components['schemas']['CodeQualityBlockCount']
 export type PackageFile = components['schemas']['PackageFile']
 export type PackageRegistry = components['schemas']['PackageRegistry']
 export type CABundle = components['schemas']['CABundle']
@@ -190,3 +193,6 @@ export async function downloadJSON(path: string, body: unknown): Promise<{ blob:
   const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'download'
   return { blob: await res.blob(), name }
 }
+export type Barrier = components['schemas']['Barrier']
+export type BarrierCrossing = components['schemas']['BarrierCrossing']
+export type BarrierEvent = components['schemas']['BarrierEvent']

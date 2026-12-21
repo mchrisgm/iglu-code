@@ -3324,6 +3324,28 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/code-quality-profiles/{slug}/export:
+    get:
+      operationId: exportCodeQualityProfile
+      summary: Export a code-quality profile as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/ca-bundles/{slug}/export:
     get:
       operationId: exportCABundle
@@ -3833,6 +3855,9 @@ paths:
         Someone who is a member already gets the new end. 422
         `unknown_member` when one of them is not a person in Iglu, 409
         `builtin_group` for a built-in group.
+        409 `barrier_conflict` when it would put someone on both sides of an
+        information barrier (spec §5.9): `details.conflicts` names each person
+        and barrier.
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
@@ -3860,6 +3885,13 @@ paths:
                   type: string
                   format: date-time
                   description: When the memberships end. Left out, they do not end.
+                barrier_override_reason:
+                  type: string
+                  maxLength: 500
+                  description: |
+                    Only with `barriers.manage`: add people even though it puts them on
+                    both sides of an information barrier, for this reason (10 to 500
+                    characters). They can then share with neither side.
       responses:
         "204":
           description: Added.
@@ -3888,6 +3920,7 @@ paths:
         the answer is the preview: every entry with the person it matched
         or why it will be skipped. With `apply`, the entries that matched
         are added and the rest are skipped. At most 1,000 entries.
+        Applying answers 409 `barrier_conflict` as adding does.
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ChangeReason"
@@ -3918,6 +3951,13 @@ paths:
                 apply:
                   type: boolean
                   description: Add the people that matched. Left out or false, only preview.
+                barrier_override_reason:
+                  type: string
+                  maxLength: 500
+                  description: |
+                    Only with `barriers.manage`: add people even though it puts them on
+                    both sides of an information barrier, for this reason (10 to 500
+                    characters). They can then share with neither side.
       responses:
         "200":
           description: Every entry and what happens to it.
@@ -4306,6 +4346,183 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/code-quality/report:
+    get:
+      operationId: getCodeQualityReport
+      summary: Report commits the firm's code-quality checks blocked, by group and week.
+      description: |
+        Needs `igloos.read_all` for any part of the organisation, and covers
+        the owners that role reaches (spec §12.21): commits stopped in
+        enforce mode in the last 12 weeks, per week (starting Monday, UTC)
+        and group of the igloo's owner (a block counts in each group the
+        owner belongs to now). Counts only, never code or file names.
+      tags: [admin]
+      responses:
+        "200":
+          description: The report, newest week first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [since, rows]
+                properties:
+                  since:
+                    type: string
+                    format: date
+                    description: The first day counted.
+                  rows:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CodeQualityBlockCount"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/code-quality-profiles:
+    get:
+      operationId: listCodeQualityProfiles
+      summary: List code-quality profiles.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can choose one (spec §12.21). By name; `firm` is the firm
+        default, which policies naming no profile get. `hooks` lists the
+        checks a profile may name, in the order they run.
+      tags: [admin]
+      responses:
+        "200":
+          description: The profiles and the checks they can name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profiles, hooks]
+                properties:
+                  profiles:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CodeQualityProfile"
+                  hooks:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CodeQualityHook"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createCodeQualityProfile
+      summary: Create a code-quality profile.
+      description: |
+        Needs `settings.manage` and a sign-in from the last few minutes, and
+        goes through change approval. 422 `invalid` names the field in
+        `details.field`; 409 `id_taken` or `name_taken`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/CodeQualityProfileDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes; policies name the profile by it.
+      responses:
+        "201":
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CodeQualityProfile"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/code-quality-profiles/{profile}:
+    get:
+      operationId: getCodeQualityProfile
+      summary: One code-quality profile, with the pre-commit config Iglu writes for it.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: profile
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CodeQualityProfile"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: changeCodeQualityProfile
+      summary: Replace a code-quality profile.
+      description: |
+        Needs `settings.manage` and a sign-in from the last few minutes, and
+        goes through change approval. 409 `stale` when it changed since
+        `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: profile
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/CodeQualityProfileDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read.
+      responses:
+        "200":
+          description: The profile after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CodeQualityProfile"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/admin/ca-bundles:
     get:
@@ -4841,6 +5058,362 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/barrier-crossings:
+    get:
+      operationId: listBarrierCrossings
+      summary: The crossings register.
+      description: |
+        Needs `barriers.cross_approve` (spec §5.9). Every crossing, newest
+        first, at most 500: waiting, approved (until `expires_at`), expired,
+        rejected and revoked.
+      tags: [admin]
+      responses:
+        "200":
+          description: The crossings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [crossings]
+                properties:
+                  crossings:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BarrierCrossing"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createBarrierCrossing
+      summary: Ask for a crossing on someone's behalf.
+      description: |
+        Needs `barriers.manage` and a recent sign-in. The crossing waits for a
+        `barriers.cross_approve` holder who is neither of the two people.
+        409 `not_needed` when no barrier stands between them,
+        `not_crossable` when the barrier blocks outright, `duplicate` when a
+        crossing between them is already waiting or in force; 422 `invalid`
+        names the field.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user, counterpart, reason, days]
+              properties:
+                user:
+                  type: string
+                  format: uuid
+                counterpart:
+                  type: string
+                  format: uuid
+                reason:
+                  type: string
+                  maxLength: 1000
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 30
+      responses:
+        "201":
+          description: The crossing, waiting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BarrierCrossing"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/barrier-crossings/export:
+    get:
+      operationId: exportBarrierCrossings
+      summary: Download the crossings register as CSV.
+      description: Needs `barriers.cross_approve`. The register as `GET /api/admin/barrier-crossings` lists it.
+      tags: [admin]
+      responses:
+        "200":
+          description: The register.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            text/csv:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/barrier-crossings/{id}/{decision}:
+    post:
+      operationId: decideBarrierCrossing
+      summary: Approve, reject or revoke a crossing.
+      description: |
+        Needs `barriers.cross_approve` and a recent sign-in. `approve` and
+        `reject` decide a waiting crossing; an approved one runs for its days
+        from now and ends by itself. `revoke` ends one waiting or in force.
+        Neither person in the crossing may decide it (403 `own_crossing`).
+        409 `decided` when it is no longer open.
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: decision
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [approve, reject, revoke]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 1000
+      responses:
+        "200":
+          description: The crossing after the decision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BarrierCrossing"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/barrier-events:
+    get:
+      operationId: listBarrierEvents
+      summary: Attempts information barriers stopped.
+      description: |
+        Needs `barriers.manage` (spec §5.9). The attempts of the last 30 days
+        that a barrier stopped, newest first, at most 500; with `barrier`,
+        only that barrier's.
+      tags: [admin]
+      parameters:
+        - name: barrier
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The attempts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [events]
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BarrierEvent"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/barriers:
+    get:
+      operationId: listBarriers
+      summary: List information barriers.
+      description: |
+        Needs `barriers.manage` (spec §5.9). Every barrier with the groups on
+        each side, by name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The barriers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [barriers]
+                properties:
+                  barriers:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Barrier"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createBarrier
+      summary: Create an information barrier.
+      description: |
+        Needs `barriers.manage` and a sign-in from the last few minutes; goes
+        through change approval (spec §13.1). 422 `invalid` names the field in
+        `details.field`; 409 `name_taken` when another barrier has the name.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BarrierDraft"
+      responses:
+        "201":
+          description: The barrier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Barrier"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/barriers/{id}:
+    get:
+      operationId: getBarrier
+      summary: One information barrier.
+      description: Needs `barriers.manage`.
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The barrier.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Barrier"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: changeBarrier
+      summary: Change an information barrier.
+      description: |
+        Needs `barriers.manage` and a sign-in from the last few minutes; goes
+        through change approval. The body is the whole barrier as it should
+        be, with the version read; switch a barrier off with `enabled: false`.
+        409 `stale` when it changed since `version` was read; 422 `invalid` as
+        for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/BarrierDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The barrier's version when it was read.
+      responses:
+        "200":
+          description: The barrier after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Barrier"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/barriers/{id}/members:
+    get:
+      operationId: getBarrierMembers
+      summary: Who is on each side of a barrier.
+      description: |
+        Needs `barriers.manage` (spec §5.9). The people in each side's groups,
+        the groups below them and their links, and those on both sides, who
+        can share with neither side until their groups change.
+      tags: [admin]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The people by side.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [side_a, side_b, both]
+                properties:
+                  side_a:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamedRef"
+                  side_b:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamedRef"
+                  both:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamedRef"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/admin/egress-sets:
     get:
@@ -5775,6 +6348,68 @@ paths:
         "401":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+  /api/me/barrier-crossings:
+    get:
+      operationId: listMyBarrierCrossings
+      summary: The crossings the signed-in person is part of.
+      description: Spec §5.9. Newest first, whoever asked for them.
+      tags: [me]
+      responses:
+        "200":
+          description: The crossings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [crossings]
+                properties:
+                  crossings:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BarrierCrossing"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: requestBarrierCrossing
+      summary: Ask to cross an information barrier to work with someone.
+      description: |
+        Spec §5.9. `counterpart` is the other person's email address, UPN or
+        sign-in name, since people across a barrier are hidden from pickers.
+        The crossing waits for a `barriers.cross_approve` holder. 409
+        `not_needed`, `not_crossable` or `duplicate` as for the admin route;
+        422 `invalid` names the field.
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [counterpart, reason, days]
+              properties:
+                counterpart:
+                  type: string
+                  maxLength: 320
+                reason:
+                  type: string
+                  maxLength: 1000
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 30
+      responses:
+        "201":
+          description: The crossing, waiting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BarrierCrossing"
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
           $ref: "#/components/responses/Error"
   /api/me/secrets:
     get:
@@ -8200,7 +8835,7 @@ components:
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, role, group, override, secret, setting]
+        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, code_quality_profile, role, group, override, secret, setting]
     VersionedObject:
       name: object
       in: path
@@ -8411,11 +9046,14 @@ components:
           format: date-time
         subject_type:
           type: string
-          enum: [membership, external_member, override, grant, role_assignment]
+          enum: [membership, external_member, override, grant, role_assignment, barrier_crossing]
           description: How the person has the access. `external_member` is for information only.
         subject_id:
           type: string
-          description: The group of a membership, the person of an override, or the grant or role assignment.
+          description: The group of a membership, the person of an override, or the grant, role assignment or wall crossing.
+        crossing_detail:
+          type: string
+          description: For a wall crossing (spec §5.9), with whom and across which barrier.
         group_id:
           type: string
           format: uuid
@@ -9595,6 +10233,13 @@ components:
       type: object
       required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions, apps]
       properties:
+        crossing:
+          description: |
+            On one igloo read by someone other than its owner: the wall crossing
+            (spec §5.9) that lets them reach it across an information barrier,
+            shown as a badge.
+          allOf:
+            - $ref: "#/components/schemas/BarrierCrossing"
         apps:
           type: array
           description: |
@@ -9919,7 +10564,7 @@ components:
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, templates, access_reviews, igloos]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, code_quality_profiles, templates, access_reviews, igloos]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.
@@ -11449,6 +12094,88 @@ components:
         updated_at:
           type: string
           format: date-time
+    CodeQualityProfile:
+      type: object
+      description: The firm's ruff and prettier configs and the checks igloos run on commit (spec §12.21).
+      required: [id, name, description, hooks, max_file_kb, ruff_toml, prettierrc, pre_commit_config, version, updated_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        hooks:
+          type: array
+          description: Check ids from the catalogue; they run in catalogue order.
+          items:
+            type: string
+        max_file_kb:
+          type: integer
+          description: The large-file guard's limit in KB.
+        ruff_toml:
+          type: string
+        prettierrc:
+          type: string
+          description: A JSON object.
+        pre_commit_config:
+          type: string
+          description: The .pre-commit-config.yaml Iglu writes for it, every check a local system hook.
+        version:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    CodeQualityProfileDraft:
+      type: object
+      required: [name, hooks]
+      properties:
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        description:
+          type: string
+          maxLength: 500
+        hooks:
+          type: array
+          items:
+            type: string
+        max_file_kb:
+          type: integer
+          description: 1 to 1048576; 5120 (5 MB) when left out.
+        ruff_toml:
+          type: string
+          maxLength: 65536
+        prettierrc:
+          type: string
+          maxLength: 65536
+          description: A JSON object; `{}` when left out.
+    CodeQualityBlockCount:
+      type: object
+      required: [group_id, group_name, week, blocks]
+      properties:
+        group_id:
+          type: string
+          format: uuid
+        group_name:
+          type: string
+        week:
+          type: string
+          format: date
+          description: The Monday the week starts on.
+        blocks:
+          type: integer
+    CodeQualityHook:
+      type: object
+      required: [id, name, fix]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        fix:
+          type: string
+          description: What fixes its findings, as the commit message says.
     PackageProfileDraft:
       type: object
       required: [name, entries]
@@ -11728,6 +12455,124 @@ components:
     PackageRegistryAuth:
       type: string
       enum: [none, basic, bearer, netrc]
+    BarrierEvent:
+      type: object
+      description: An attempt an information barrier stopped (spec §5.9).
+      required: [id, barrier, actor, other, purpose, at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        barrier:
+          $ref: "#/components/schemas/NamedRef"
+        actor:
+          $ref: "#/components/schemas/NamedRef"
+        other:
+          $ref: "#/components/schemas/NamedRef"
+        purpose:
+          type: string
+          enum: [inspect, approve, find, membership]
+        at:
+          type: string
+          format: date-time
+    BarrierCrossing:
+      type: object
+      description: A time-boxed crossing of an information barrier between two people (spec §5.9).
+      required: [id, barrier, user, counterpart, reason, status, days, created_at, note]
+      properties:
+        id:
+          type: string
+          format: uuid
+        barrier:
+          $ref: "#/components/schemas/NamedRef"
+        user:
+          $ref: "#/components/schemas/NamedRef"
+        counterpart:
+          $ref: "#/components/schemas/NamedRef"
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, expired, rejected, revoked]
+        days:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        decided_by:
+          $ref: "#/components/schemas/NamedRef"
+        decided_at:
+          type: string
+          format: date-time
+        note:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+    Barrier:
+      type: object
+      description: An information barrier (spec §5.9) keeping two sides of groups apart.
+      required: [id, name, description, mode, enabled, side_a, side_b, version, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        mode:
+          type: string
+          enum: [block, crossing_required]
+          description: block denies outright; crossing_required denies unless an approved crossing is active.
+        owner:
+          $ref: "#/components/schemas/NamedRef"
+        enabled:
+          type: boolean
+        side_a:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamedRef"
+        side_b:
+          type: array
+          items:
+            $ref: "#/components/schemas/NamedRef"
+        version:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    BarrierDraft:
+      type: object
+      required: [name, mode, owner, enabled, side_a, side_b]
+      properties:
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        description:
+          type: string
+          maxLength: 500
+        mode:
+          type: string
+          enum: [block, crossing_required]
+        owner:
+          type: string
+          format: uuid
+        enabled:
+          type: boolean
+        side_a:
+          type: array
+          description: Group ids, 1 to 50; members of nested and linked groups count.
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+        side_b:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
     EgressSet:
       type: object
       description: A named list of destinations policies give igloos in allowlist mode (spec §7.6).

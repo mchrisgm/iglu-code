@@ -96,6 +96,8 @@ func PoolName(pool string) string {
 		return "Helpdesk"
 	case PoolAdmins:
 		return "Admins"
+	case PoolCompliance:
+		return "Compliance"
 	}
 	return pool
 }

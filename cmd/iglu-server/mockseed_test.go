@@ -74,4 +74,9 @@ func TestTheMockOrganisationIsSeededOnceAndGrantsWhatSection30Says(t *testing.T)
 	if err != nil || len(mine) != 1 || mine[0].Name != "OPENAI_API_KEY" {
 		t.Fatalf("alice's personal secrets = %+v, %v; want OPENAI_API_KEY once", mine, err)
 	}
+	var barrier, crossing string
+	if err := pool.QueryRow(ctx, `SELECT b.name, c.status FROM barriers b JOIN barrier_crossings c ON c.barrier_id = b.id`).Scan(&barrier, &crossing); err != nil ||
+		barrier != "Research and Trading" || crossing != "approved" {
+		t.Errorf("mock barrier = %q with a %q crossing, %v", barrier, crossing, err)
+	}
 }

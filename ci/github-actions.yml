@@ -1,0 +1,59 @@
+# The firm's code-quality checks on pull requests (Iglu, spec §12.21).
+#
+# Copy this file to .github/workflows/code-quality.yml in a repository, and
+# commit the firm's files from Iglu (Admin → Code quality → the profile) under
+# .iglu/code-quality/: pre-commit-config.yaml, ruff.toml and prettierrc.json.
+# Iglu's repository starters add them for you.
+#
+# The job stages the pull request's changes as one commit would, then runs the
+# firm's checks exactly as an igloo's commit hook does in enforce mode. Branch
+# protection can require it: local hooks are advisory (git commit --no-verify
+# skips them), this check is the hard control.
+name: code quality
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # The versions Iglu's igloo template pins; keep them in step.
+  PRE_COMMIT_VERSION: 4.7.0
+  PRE_COMMIT_HOOKS_VERSION: 6.0.0
+  RUFF_VERSION: 0.17.8
+  NBSTRIPOUT_VERSION: 0.9.2
+  PRETTIER_VERSION: 3.10.3
+  GITLEAKS_VERSION: 8.30.1
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install the checks' tools
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install --quiet "pre-commit==$PRE_COMMIT_VERSION" \
+            "pre-commit-hooks==$PRE_COMMIT_HOOKS_VERSION" "ruff==$RUFF_VERSION" "nbstripout==$NBSTRIPOUT_VERSION"
+          echo "$RUNNER_TEMP/tools/bin" >>"$GITHUB_PATH"
+          npm install --global --silent "prettier@$PRETTIER_VERSION"
+          curl -fsSL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "$GITLEAKS_SHA256  gitleaks.tar.gz" | sha256sum -c --quiet -
+          sudo tar -xzf gitleaks.tar.gz -C /usr/local/bin gitleaks
+          rm gitleaks.tar.gz
+      - name: Put the firm's files where the checks read them
+        run: |
+          sudo install -d -m 0755 /etc/iglu/code-quality
+          sudo install -m 0644 .iglu/code-quality/pre-commit-config.yaml .iglu/code-quality/ruff.toml \
+            .iglu/code-quality/prettierrc.json /etc/iglu/code-quality/
+      - name: Run the firm's checks on the pull request's changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git reset --quiet --soft "$(git merge-base "$BASE" HEAD)"
+          pre-commit run --config /etc/iglu/code-quality/pre-commit-config.yaml --show-diff-on-failure --color always

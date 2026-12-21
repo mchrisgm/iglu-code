@@ -81,6 +81,48 @@ type AuditEvent struct {
 	Hash            []byte
 }
 
+type Barrier struct {
+	ID          pgtype.UUID
+	Name        string
+	Description string
+	Mode        string
+	OwnerID     pgtype.UUID
+	Enabled     bool
+	Version     int32
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+}
+
+type BarrierCrossing struct {
+	ID              pgtype.UUID
+	BarrierID       pgtype.UUID
+	UserID          pgtype.UUID
+	CounterpartJson []byte
+	Reason          string
+	Status          string
+	Days            int32
+	CreatedAt       pgtype.Timestamptz
+	ApprovedBy      pgtype.UUID
+	DecidedAt       pgtype.Timestamptz
+	DecisionNote    string
+	ExpiresAt       pgtype.Timestamptz
+}
+
+type BarrierEvent struct {
+	ID        int64
+	BarrierID pgtype.UUID
+	ActorID   pgtype.UUID
+	OtherID   pgtype.UUID
+	Purpose   string
+	CreatedAt pgtype.Timestamptz
+}
+
+type BarrierSide struct {
+	BarrierID pgtype.UUID
+	Side      string
+	GroupID   pgtype.UUID
+}
+
 type BreakGlass struct {
 	OnlyRow       bool
 	UserID        pgtype.UUID
@@ -131,6 +173,26 @@ type ChangeRequest struct {
 	ReviewedBy      pgtype.UUID
 	ReviewedAt      pgtype.Timestamptz
 	ReviewComment   string
+}
+
+type CodeQualityBlock struct {
+	IglooID pgtype.UUID
+	OwnerID pgtype.UUID
+	Day     pgtype.Date
+	Blocks  int32
+}
+
+type CodeQualityProfile struct {
+	ID          string
+	Name        string
+	Description string
+	Hooks       []string
+	MaxFileKb   int32
+	RuffToml    string
+	Prettierrc  string
+	Version     int32
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
 }
 
 type ConfigExport struct {
@@ -574,6 +636,12 @@ type RuntimeRolloutIgloo struct {
 	Ok          bool
 	Error       string
 	At          pgtype.Timestamptz
+}
+
+type SecretScanEvent struct {
+	IglooID pgtype.UUID
+	EventID string
+	SeenAt  pgtype.Timestamptz
 }
 
 type SecretsCatalog struct {

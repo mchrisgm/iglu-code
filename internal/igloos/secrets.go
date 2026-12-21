@@ -186,7 +186,7 @@ func (s *Service) applySecrets(ctx context.Context, id, owner pgtype.UUID, agent
 		} else if value, err := s.Personal.Value(ctx, owner, p.ID); err != nil {
 			failed = err
 		} else {
-			out.Secrets = append(out.Secrets, agentapi.Secret{Name: p.Name, Value: value, File: p.Delivery == "file"})
+			out.Secrets = append(out.Secrets, agentapi.Secret{Name: p.Name, Value: value, File: p.Delivery == "file", Personal: true})
 			taken[p.Name] = true
 		}
 		if err := note(e, failed); err != nil {

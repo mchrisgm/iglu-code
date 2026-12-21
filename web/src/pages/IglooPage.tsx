@@ -74,6 +74,11 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
       <div className="igloo-page__head">
         <h1>{igloo.name}</h1>
         <StatusBadge tone={statusTone(status)}>{statusLabel(status)}</StatusBadge>
+        {igloo.crossing && (
+          <span data-tour="igloo-crossing" title={`${igloo.crossing.barrier.name}: ${igloo.crossing.reason}`}>
+            <StatusBadge tone="info">{`Wall crossing until ${new Date(igloo.crossing.expires_at ?? '').toLocaleDateString()}`}</StatusBadge>
+          </span>
+        )}
         <ButtonLink href={`/api/igloos/${igloo.id}/export-settings`} download variant="ghost" className="igloo-page__export" data-tour="igloo-export-settings">
           Export settings
         </ButtonLink>

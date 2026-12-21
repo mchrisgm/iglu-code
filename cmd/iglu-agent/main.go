@@ -87,8 +87,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	srv := &agent.Server{
 		Iglu: igluIP, ControlHash: control, Dir: *state, Version: version, Started: time.Now(),
 		Root: "/", Now: time.Now, Sync: syscall.Sync, Git: agent.DefaultGit(), Journal: agent.DefaultJournal, Patch: agent.DefaultPatcher(), Work: agent.DefaultWork(),
+		Apps:        agent.DefaultApps(),
+		CodeQuality: agentapi.CodeQualityDir,
+		HooksSpool:  agentapi.HooksSpool,
 		// The internal CA is in the template's system trust store (spec §12.3).
-		Apps:     agent.DefaultApps(),
 		Runtimes: agent.DefaultRuntimes(*iglu, *state, &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS13}}}),
 		Files: agent.DefaultFiles(func(unit string) error {
 			return exec.CommandContext(ctx, "systemctl", "restart", unit).Run() //nolint:gosec // units come from agent.Files, never from Iglu

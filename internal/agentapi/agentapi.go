@@ -74,6 +74,15 @@ type Status struct {
 	// EditorHash is the EditorHash of the editor information the agent
 	// holds; empty before Iglu first sends it, as after the agent restarts.
 	EditorHash string `json:"editor_hash,omitempty"`
+	// HooksHash is the HooksHash of the code-quality checks the agent last
+	// wrote (spec §12.21); empty before any.
+	HooksHash string `json:"hooks_hash,omitempty"`
+	// HookBlocks counts the commits the firm's checks stopped in enforce
+	// mode, by UTC day (YYYY-MM-DD), for the last HookBlockDays days.
+	HookBlocks map[string]int `json:"hook_blocks,omitempty"`
+	// SecretEvents are the secret-scanning findings the hooks noted in the
+	// last HookBlockDays days, newest last, at most MaxSecretEvents.
+	SecretEvents []SecretEvent `json:"secret_events,omitempty"`
 }
 
 // DiskUsage is GET /disk-usage (spec §19.3): how much of the disk the work
@@ -185,6 +194,11 @@ const SecretsFile = "/run/iglu/secrets.env" //nolint:gosec // G101: a path, not 
 // secret named after it, on the same tmpfs as SecretsFile (spec §12.10).
 const PersonalDir = "/run/iglu/personal"
 
+// ScanDir holds the gitleaks config the dev user's commits are scanned
+// with when they have personal secrets: the firm's config plus one rule
+// per value, so it is on tmpfs and only dev can read it (spec §12.10).
+const ScanDir = "/run/iglu/scan"
+
 // CredsDir holds registry credential files (spec §9.3), on the same tmpfs
 // as SecretsFile, readable only by dev. The tools find them through
 // variables in /etc/iglu/packages.env.
@@ -219,6 +233,9 @@ type Secret struct {
 	Value string `json:"value"`
 	// File delivers it as PersonalDir/<name> instead of a variable.
 	File bool `json:"file,omitempty"`
+	// Personal marks the owner's own secret, whose value the secret scan
+	// flags if it is ever committed (spec §12.10).
+	Personal bool `json:"personal,omitempty"`
 }
 
 // Applied is the answer to POST /apply-config: the services the agent

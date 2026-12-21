@@ -209,16 +209,19 @@ func (e AccessReviewItemDecision) Valid() bool {
 
 // Defines values for AccessReviewItemSubjectType.
 const (
-	AccessReviewItemSubjectTypeExternalMember AccessReviewItemSubjectType = "external_member"
-	AccessReviewItemSubjectTypeGrant          AccessReviewItemSubjectType = "grant"
-	AccessReviewItemSubjectTypeMembership     AccessReviewItemSubjectType = "membership"
-	AccessReviewItemSubjectTypeOverride       AccessReviewItemSubjectType = "override"
-	AccessReviewItemSubjectTypeRoleAssignment AccessReviewItemSubjectType = "role_assignment"
+	AccessReviewItemSubjectTypeBarrierCrossing AccessReviewItemSubjectType = "barrier_crossing"
+	AccessReviewItemSubjectTypeExternalMember  AccessReviewItemSubjectType = "external_member"
+	AccessReviewItemSubjectTypeGrant           AccessReviewItemSubjectType = "grant"
+	AccessReviewItemSubjectTypeMembership      AccessReviewItemSubjectType = "membership"
+	AccessReviewItemSubjectTypeOverride        AccessReviewItemSubjectType = "override"
+	AccessReviewItemSubjectTypeRoleAssignment  AccessReviewItemSubjectType = "role_assignment"
 )
 
 // Valid indicates whether the value is a known member of the AccessReviewItemSubjectType enum.
 func (e AccessReviewItemSubjectType) Valid() bool {
 	switch e {
+	case AccessReviewItemSubjectTypeBarrierCrossing:
+		return true
 	case AccessReviewItemSubjectTypeExternalMember:
 		return true
 	case AccessReviewItemSubjectTypeGrant:
@@ -336,6 +339,93 @@ func (e AuditEventOutcome) Valid() bool {
 	case AuditEventOutcomeFailure:
 		return true
 	case AuditEventOutcomeSuccess:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BarrierMode.
+const (
+	BarrierModeBlock            BarrierMode = "block"
+	BarrierModeCrossingRequired BarrierMode = "crossing_required"
+)
+
+// Valid indicates whether the value is a known member of the BarrierMode enum.
+func (e BarrierMode) Valid() bool {
+	switch e {
+	case BarrierModeBlock:
+		return true
+	case BarrierModeCrossingRequired:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BarrierCrossingStatus.
+const (
+	BarrierCrossingStatusApproved BarrierCrossingStatus = "approved"
+	BarrierCrossingStatusExpired  BarrierCrossingStatus = "expired"
+	BarrierCrossingStatusPending  BarrierCrossingStatus = "pending"
+	BarrierCrossingStatusRejected BarrierCrossingStatus = "rejected"
+	BarrierCrossingStatusRevoked  BarrierCrossingStatus = "revoked"
+)
+
+// Valid indicates whether the value is a known member of the BarrierCrossingStatus enum.
+func (e BarrierCrossingStatus) Valid() bool {
+	switch e {
+	case BarrierCrossingStatusApproved:
+		return true
+	case BarrierCrossingStatusExpired:
+		return true
+	case BarrierCrossingStatusPending:
+		return true
+	case BarrierCrossingStatusRejected:
+		return true
+	case BarrierCrossingStatusRevoked:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BarrierDraftMode.
+const (
+	BarrierDraftModeBlock            BarrierDraftMode = "block"
+	BarrierDraftModeCrossingRequired BarrierDraftMode = "crossing_required"
+)
+
+// Valid indicates whether the value is a known member of the BarrierDraftMode enum.
+func (e BarrierDraftMode) Valid() bool {
+	switch e {
+	case BarrierDraftModeBlock:
+		return true
+	case BarrierDraftModeCrossingRequired:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for BarrierEventPurpose.
+const (
+	BarrierEventPurposeApprove    BarrierEventPurpose = "approve"
+	BarrierEventPurposeFind       BarrierEventPurpose = "find"
+	BarrierEventPurposeInspect    BarrierEventPurpose = "inspect"
+	BarrierEventPurposeMembership BarrierEventPurpose = "membership"
+)
+
+// Valid indicates whether the value is a known member of the BarrierEventPurpose enum.
+func (e BarrierEventPurpose) Valid() bool {
+	switch e {
+	case BarrierEventPurposeApprove:
+		return true
+	case BarrierEventPurposeFind:
+		return true
+	case BarrierEventPurposeInspect:
+		return true
+	case BarrierEventPurposeMembership:
 		return true
 	default:
 		return false
@@ -572,18 +662,19 @@ func (e ExportSelectionFormat) Valid() bool {
 
 // Defines values for ExportSelectionKinds.
 const (
-	ExportSelectionKindsAccessReviews     ExportSelectionKinds = "access_reviews"
-	ExportSelectionKindsCaBundles         ExportSelectionKinds = "ca_bundles"
-	ExportSelectionKindsEgressSets        ExportSelectionKinds = "egress_sets"
-	ExportSelectionKindsGroups            ExportSelectionKinds = "groups"
-	ExportSelectionKindsIgloos            ExportSelectionKinds = "igloos"
-	ExportSelectionKindsPackageProfiles   ExportSelectionKinds = "package_profiles"
-	ExportSelectionKindsPackageRegistries ExportSelectionKinds = "package_registries"
-	ExportSelectionKindsPolicies          ExportSelectionKinds = "policies"
-	ExportSelectionKindsRoleAssignments   ExportSelectionKinds = "role_assignments"
-	ExportSelectionKindsRoles             ExportSelectionKinds = "roles"
-	ExportSelectionKindsSecrets           ExportSelectionKinds = "secrets"
-	ExportSelectionKindsTemplates         ExportSelectionKinds = "templates"
+	ExportSelectionKindsAccessReviews       ExportSelectionKinds = "access_reviews"
+	ExportSelectionKindsCaBundles           ExportSelectionKinds = "ca_bundles"
+	ExportSelectionKindsCodeQualityProfiles ExportSelectionKinds = "code_quality_profiles"
+	ExportSelectionKindsEgressSets          ExportSelectionKinds = "egress_sets"
+	ExportSelectionKindsGroups              ExportSelectionKinds = "groups"
+	ExportSelectionKindsIgloos              ExportSelectionKinds = "igloos"
+	ExportSelectionKindsPackageProfiles     ExportSelectionKinds = "package_profiles"
+	ExportSelectionKindsPackageRegistries   ExportSelectionKinds = "package_registries"
+	ExportSelectionKindsPolicies            ExportSelectionKinds = "policies"
+	ExportSelectionKindsRoleAssignments     ExportSelectionKinds = "role_assignments"
+	ExportSelectionKindsRoles               ExportSelectionKinds = "roles"
+	ExportSelectionKindsSecrets             ExportSelectionKinds = "secrets"
+	ExportSelectionKindsTemplates           ExportSelectionKinds = "templates"
 )
 
 // Valid indicates whether the value is a known member of the ExportSelectionKinds enum.
@@ -592,6 +683,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsAccessReviews:
 		return true
 	case ExportSelectionKindsCaBundles:
+		return true
+	case ExportSelectionKindsCodeQualityProfiles:
 		return true
 	case ExportSelectionKindsEgressSets:
 		return true
@@ -1781,22 +1874,25 @@ func (e ExportFormat) Valid() bool {
 
 // Defines values for VersionedKind.
 const (
-	VersionedKindCaBundle        VersionedKind = "ca_bundle"
-	VersionedKindEgressSet       VersionedKind = "egress_set"
-	VersionedKindGroup           VersionedKind = "group"
-	VersionedKindOverride        VersionedKind = "override"
-	VersionedKindPackageProfile  VersionedKind = "package_profile"
-	VersionedKindPackageRegistry VersionedKind = "package_registry"
-	VersionedKindPolicy          VersionedKind = "policy"
-	VersionedKindRole            VersionedKind = "role"
-	VersionedKindSecret          VersionedKind = "secret"
-	VersionedKindSetting         VersionedKind = "setting"
+	VersionedKindCaBundle           VersionedKind = "ca_bundle"
+	VersionedKindCodeQualityProfile VersionedKind = "code_quality_profile"
+	VersionedKindEgressSet          VersionedKind = "egress_set"
+	VersionedKindGroup              VersionedKind = "group"
+	VersionedKindOverride           VersionedKind = "override"
+	VersionedKindPackageProfile     VersionedKind = "package_profile"
+	VersionedKindPackageRegistry    VersionedKind = "package_registry"
+	VersionedKindPolicy             VersionedKind = "policy"
+	VersionedKindRole               VersionedKind = "role"
+	VersionedKindSecret             VersionedKind = "secret"
+	VersionedKindSetting            VersionedKind = "setting"
 )
 
 // Valid indicates whether the value is a known member of the VersionedKind enum.
 func (e VersionedKind) Valid() bool {
 	switch e {
 	case VersionedKindCaBundle:
+		return true
+	case VersionedKindCodeQualityProfile:
 		return true
 	case VersionedKindEgressSet:
 		return true
@@ -1917,6 +2013,45 @@ func (e ExportAuditEventsParamsOutcome) Valid() bool {
 	}
 }
 
+// Defines values for DecideBarrierCrossingParamsDecision.
+const (
+	DecideBarrierCrossingParamsDecisionApprove DecideBarrierCrossingParamsDecision = "approve"
+	DecideBarrierCrossingParamsDecisionReject  DecideBarrierCrossingParamsDecision = "reject"
+	DecideBarrierCrossingParamsDecisionRevoke  DecideBarrierCrossingParamsDecision = "revoke"
+)
+
+// Valid indicates whether the value is a known member of the DecideBarrierCrossingParamsDecision enum.
+func (e DecideBarrierCrossingParamsDecision) Valid() bool {
+	switch e {
+	case DecideBarrierCrossingParamsDecisionApprove:
+		return true
+	case DecideBarrierCrossingParamsDecisionReject:
+		return true
+	case DecideBarrierCrossingParamsDecisionRevoke:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeBarrierJSONBodyMode.
+const (
+	ChangeBarrierJSONBodyModeBlock            ChangeBarrierJSONBodyMode = "block"
+	ChangeBarrierJSONBodyModeCrossingRequired ChangeBarrierJSONBodyMode = "crossing_required"
+)
+
+// Valid indicates whether the value is a known member of the ChangeBarrierJSONBodyMode enum.
+func (e ChangeBarrierJSONBodyMode) Valid() bool {
+	switch e {
+	case ChangeBarrierJSONBodyModeBlock:
+		return true
+	case ChangeBarrierJSONBodyModeCrossingRequired:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportCABundleParamsFormat.
 const (
 	ExportCABundleParamsFormatJson ExportCABundleParamsFormat = "json"
@@ -1953,6 +2088,24 @@ func (e ListChangeRequestsParamsQueue) Valid() bool {
 	case ListChangeRequestsParamsQueueMine:
 		return true
 	case ListChangeRequestsParamsQueueReview:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ExportCodeQualityProfileParamsFormat.
+const (
+	ExportCodeQualityProfileParamsFormatJson ExportCodeQualityProfileParamsFormat = "json"
+	ExportCodeQualityProfileParamsFormatYaml ExportCodeQualityProfileParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportCodeQualityProfileParamsFormat enum.
+func (e ExportCodeQualityProfileParamsFormat) Valid() bool {
+	switch e {
+	case ExportCodeQualityProfileParamsFormatJson:
+		return true
+	case ExportCodeQualityProfileParamsFormatYaml:
 		return true
 	default:
 		return false
@@ -2015,22 +2168,25 @@ func (e ExportGroupParamsFormat) Valid() bool {
 
 // Defines values for ListObjectVersionsParamsKind.
 const (
-	ListObjectVersionsParamsKindCaBundle        ListObjectVersionsParamsKind = "ca_bundle"
-	ListObjectVersionsParamsKindEgressSet       ListObjectVersionsParamsKind = "egress_set"
-	ListObjectVersionsParamsKindGroup           ListObjectVersionsParamsKind = "group"
-	ListObjectVersionsParamsKindOverride        ListObjectVersionsParamsKind = "override"
-	ListObjectVersionsParamsKindPackageProfile  ListObjectVersionsParamsKind = "package_profile"
-	ListObjectVersionsParamsKindPackageRegistry ListObjectVersionsParamsKind = "package_registry"
-	ListObjectVersionsParamsKindPolicy          ListObjectVersionsParamsKind = "policy"
-	ListObjectVersionsParamsKindRole            ListObjectVersionsParamsKind = "role"
-	ListObjectVersionsParamsKindSecret          ListObjectVersionsParamsKind = "secret"
-	ListObjectVersionsParamsKindSetting         ListObjectVersionsParamsKind = "setting"
+	ListObjectVersionsParamsKindCaBundle           ListObjectVersionsParamsKind = "ca_bundle"
+	ListObjectVersionsParamsKindCodeQualityProfile ListObjectVersionsParamsKind = "code_quality_profile"
+	ListObjectVersionsParamsKindEgressSet          ListObjectVersionsParamsKind = "egress_set"
+	ListObjectVersionsParamsKindGroup              ListObjectVersionsParamsKind = "group"
+	ListObjectVersionsParamsKindOverride           ListObjectVersionsParamsKind = "override"
+	ListObjectVersionsParamsKindPackageProfile     ListObjectVersionsParamsKind = "package_profile"
+	ListObjectVersionsParamsKindPackageRegistry    ListObjectVersionsParamsKind = "package_registry"
+	ListObjectVersionsParamsKindPolicy             ListObjectVersionsParamsKind = "policy"
+	ListObjectVersionsParamsKindRole               ListObjectVersionsParamsKind = "role"
+	ListObjectVersionsParamsKindSecret             ListObjectVersionsParamsKind = "secret"
+	ListObjectVersionsParamsKindSetting            ListObjectVersionsParamsKind = "setting"
 )
 
 // Valid indicates whether the value is a known member of the ListObjectVersionsParamsKind enum.
 func (e ListObjectVersionsParamsKind) Valid() bool {
 	switch e {
 	case ListObjectVersionsParamsKindCaBundle:
+		return true
+	case ListObjectVersionsParamsKindCodeQualityProfile:
 		return true
 	case ListObjectVersionsParamsKindEgressSet:
 		return true
@@ -2057,22 +2213,25 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 
 // Defines values for GetObjectVersionParamsKind.
 const (
-	GetObjectVersionParamsKindCaBundle        GetObjectVersionParamsKind = "ca_bundle"
-	GetObjectVersionParamsKindEgressSet       GetObjectVersionParamsKind = "egress_set"
-	GetObjectVersionParamsKindGroup           GetObjectVersionParamsKind = "group"
-	GetObjectVersionParamsKindOverride        GetObjectVersionParamsKind = "override"
-	GetObjectVersionParamsKindPackageProfile  GetObjectVersionParamsKind = "package_profile"
-	GetObjectVersionParamsKindPackageRegistry GetObjectVersionParamsKind = "package_registry"
-	GetObjectVersionParamsKindPolicy          GetObjectVersionParamsKind = "policy"
-	GetObjectVersionParamsKindRole            GetObjectVersionParamsKind = "role"
-	GetObjectVersionParamsKindSecret          GetObjectVersionParamsKind = "secret"
-	GetObjectVersionParamsKindSetting         GetObjectVersionParamsKind = "setting"
+	GetObjectVersionParamsKindCaBundle           GetObjectVersionParamsKind = "ca_bundle"
+	GetObjectVersionParamsKindCodeQualityProfile GetObjectVersionParamsKind = "code_quality_profile"
+	GetObjectVersionParamsKindEgressSet          GetObjectVersionParamsKind = "egress_set"
+	GetObjectVersionParamsKindGroup              GetObjectVersionParamsKind = "group"
+	GetObjectVersionParamsKindOverride           GetObjectVersionParamsKind = "override"
+	GetObjectVersionParamsKindPackageProfile     GetObjectVersionParamsKind = "package_profile"
+	GetObjectVersionParamsKindPackageRegistry    GetObjectVersionParamsKind = "package_registry"
+	GetObjectVersionParamsKindPolicy             GetObjectVersionParamsKind = "policy"
+	GetObjectVersionParamsKindRole               GetObjectVersionParamsKind = "role"
+	GetObjectVersionParamsKindSecret             GetObjectVersionParamsKind = "secret"
+	GetObjectVersionParamsKindSetting            GetObjectVersionParamsKind = "setting"
 )
 
 // Valid indicates whether the value is a known member of the GetObjectVersionParamsKind enum.
 func (e GetObjectVersionParamsKind) Valid() bool {
 	switch e {
 	case GetObjectVersionParamsKindCaBundle:
+		return true
+	case GetObjectVersionParamsKindCodeQualityProfile:
 		return true
 	case GetObjectVersionParamsKindEgressSet:
 		return true
@@ -2099,22 +2258,25 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 
 // Defines values for RollBackObjectVersionParamsKind.
 const (
-	RollBackObjectVersionParamsKindCaBundle        RollBackObjectVersionParamsKind = "ca_bundle"
-	RollBackObjectVersionParamsKindEgressSet       RollBackObjectVersionParamsKind = "egress_set"
-	RollBackObjectVersionParamsKindGroup           RollBackObjectVersionParamsKind = "group"
-	RollBackObjectVersionParamsKindOverride        RollBackObjectVersionParamsKind = "override"
-	RollBackObjectVersionParamsKindPackageProfile  RollBackObjectVersionParamsKind = "package_profile"
-	RollBackObjectVersionParamsKindPackageRegistry RollBackObjectVersionParamsKind = "package_registry"
-	RollBackObjectVersionParamsKindPolicy          RollBackObjectVersionParamsKind = "policy"
-	RollBackObjectVersionParamsKindRole            RollBackObjectVersionParamsKind = "role"
-	RollBackObjectVersionParamsKindSecret          RollBackObjectVersionParamsKind = "secret"
-	RollBackObjectVersionParamsKindSetting         RollBackObjectVersionParamsKind = "setting"
+	RollBackObjectVersionParamsKindCaBundle           RollBackObjectVersionParamsKind = "ca_bundle"
+	RollBackObjectVersionParamsKindCodeQualityProfile RollBackObjectVersionParamsKind = "code_quality_profile"
+	RollBackObjectVersionParamsKindEgressSet          RollBackObjectVersionParamsKind = "egress_set"
+	RollBackObjectVersionParamsKindGroup              RollBackObjectVersionParamsKind = "group"
+	RollBackObjectVersionParamsKindOverride           RollBackObjectVersionParamsKind = "override"
+	RollBackObjectVersionParamsKindPackageProfile     RollBackObjectVersionParamsKind = "package_profile"
+	RollBackObjectVersionParamsKindPackageRegistry    RollBackObjectVersionParamsKind = "package_registry"
+	RollBackObjectVersionParamsKindPolicy             RollBackObjectVersionParamsKind = "policy"
+	RollBackObjectVersionParamsKindRole               RollBackObjectVersionParamsKind = "role"
+	RollBackObjectVersionParamsKindSecret             RollBackObjectVersionParamsKind = "secret"
+	RollBackObjectVersionParamsKindSetting            RollBackObjectVersionParamsKind = "setting"
 )
 
 // Valid indicates whether the value is a known member of the RollBackObjectVersionParamsKind enum.
 func (e RollBackObjectVersionParamsKind) Valid() bool {
 	switch e {
 	case RollBackObjectVersionParamsKindCaBundle:
+		return true
+	case RollBackObjectVersionParamsKindCodeQualityProfile:
 		return true
 	case RollBackObjectVersionParamsKindEgressSet:
 		return true
@@ -2590,8 +2752,11 @@ type AccessReviewItem struct {
 	AppliedAt *time.Time `json:"applied_at,omitempty"`
 
 	// ApplyError Why a removal could not take effect.
-	ApplyError *string    `json:"apply_error,omitempty"`
-	DecidedAt  *time.Time `json:"decided_at,omitempty"`
+	ApplyError *string `json:"apply_error,omitempty"`
+
+	// CrossingDetail For a wall crossing (spec §5.9), with whom and across which barrier.
+	CrossingDetail *string    `json:"crossing_detail,omitempty"`
+	DecidedAt      *time.Time `json:"decided_at,omitempty"`
 
 	// DecidedBy Left out for a decision the review's rule made when nobody answered.
 	DecidedBy   *openapi_types.UUID       `json:"decided_by,omitempty"`
@@ -2617,7 +2782,7 @@ type AccessReviewItem struct {
 	// ReviewerPool The permission an item with no reviewer of its own is left to.
 	ReviewerPool *string `json:"reviewer_pool,omitempty"`
 
-	// SubjectId The group of a membership, the person of an override, or the grant or role assignment.
+	// SubjectId The group of a membership, the person of an override, or the grant, role assignment or wall crossing.
 	SubjectId string `json:"subject_id"`
 
 	// SubjectType How the person has the access. `external_member` is for information only.
@@ -2816,6 +2981,89 @@ type AvailableRuntime struct {
 	Url          string  `json:"url"`
 	Version      string  `json:"version"`
 }
+
+// Barrier An information barrier (spec §5.9) keeping two sides of groups apart.
+type Barrier struct {
+	Description string             `json:"description"`
+	Enabled     bool               `json:"enabled"`
+	Id          openapi_types.UUID `json:"id"`
+
+	// Mode block denies outright; crossing_required denies unless an approved crossing is active.
+	Mode BarrierMode `json:"mode"`
+	Name string      `json:"name"`
+
+	// Owner A group or a person, by id and name.
+	Owner     *NamedRef  `json:"owner,omitempty"`
+	SideA     []NamedRef `json:"side_a"`
+	SideB     []NamedRef `json:"side_b"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	Version   int        `json:"version"`
+}
+
+// BarrierMode block denies outright; crossing_required denies unless an approved crossing is active.
+type BarrierMode string
+
+// BarrierCrossing A time-boxed crossing of an information barrier between two people (spec §5.9).
+type BarrierCrossing struct {
+	// Barrier A group or a person, by id and name.
+	Barrier NamedRef `json:"barrier"`
+
+	// Counterpart A group or a person, by id and name.
+	Counterpart NamedRef   `json:"counterpart"`
+	CreatedAt   time.Time  `json:"created_at"`
+	Days        int        `json:"days"`
+	DecidedAt   *time.Time `json:"decided_at,omitempty"`
+
+	// DecidedBy A group or a person, by id and name.
+	DecidedBy *NamedRef             `json:"decided_by,omitempty"`
+	ExpiresAt *time.Time            `json:"expires_at,omitempty"`
+	Id        openapi_types.UUID    `json:"id"`
+	Note      string                `json:"note"`
+	Reason    string                `json:"reason"`
+	Status    BarrierCrossingStatus `json:"status"`
+
+	// User A group or a person, by id and name.
+	User NamedRef `json:"user"`
+}
+
+// BarrierCrossingStatus defines model for BarrierCrossing.Status.
+type BarrierCrossingStatus string
+
+// BarrierDraft defines model for BarrierDraft.
+type BarrierDraft struct {
+	Description *string          `json:"description,omitempty"`
+	Enabled     bool             `json:"enabled"`
+	Mode        BarrierDraftMode `json:"mode"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name  string             `json:"name"`
+	Owner openapi_types.UUID `json:"owner"`
+
+	// SideA Group ids, 1 to 50; members of nested and linked groups count.
+	SideA []openapi_types.UUID `json:"side_a"`
+	SideB []openapi_types.UUID `json:"side_b"`
+}
+
+// BarrierDraftMode defines model for BarrierDraft.Mode.
+type BarrierDraftMode string
+
+// BarrierEvent An attempt an information barrier stopped (spec §5.9).
+type BarrierEvent struct {
+	// Actor A group or a person, by id and name.
+	Actor NamedRef  `json:"actor"`
+	At    time.Time `json:"at"`
+
+	// Barrier A group or a person, by id and name.
+	Barrier NamedRef `json:"barrier"`
+	Id      int64    `json:"id"`
+
+	// Other A group or a person, by id and name.
+	Other   NamedRef            `json:"other"`
+	Purpose BarrierEventPurpose `json:"purpose"`
+}
+
+// BarrierEventPurpose defines model for BarrierEvent.Purpose.
+type BarrierEventPurpose string
 
 // BreakGlassSignIn defines model for BreakGlassSignIn.
 type BreakGlassSignIn struct {
@@ -3044,6 +3292,62 @@ type CloneRequest struct {
 
 	// Shallow Clone only the latest commit (`--depth 1`), for large repositories.
 	Shallow *bool `json:"shallow,omitempty"`
+}
+
+// CodeQualityBlockCount defines model for CodeQualityBlockCount.
+type CodeQualityBlockCount struct {
+	Blocks    int                `json:"blocks"`
+	GroupId   openapi_types.UUID `json:"group_id"`
+	GroupName string             `json:"group_name"`
+
+	// Week The Monday the week starts on.
+	Week openapi_types.Date `json:"week"`
+}
+
+// CodeQualityHook defines model for CodeQualityHook.
+type CodeQualityHook struct {
+	// Fix What fixes its findings, as the commit message says.
+	Fix  string `json:"fix"`
+	Id   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// CodeQualityProfile The firm's ruff and prettier configs and the checks igloos run on commit (spec §12.21).
+type CodeQualityProfile struct {
+	Description string `json:"description"`
+
+	// Hooks Check ids from the catalogue; they run in catalogue order.
+	Hooks []string `json:"hooks"`
+	Id    string   `json:"id"`
+
+	// MaxFileKb The large-file guard's limit in KB.
+	MaxFileKb int    `json:"max_file_kb"`
+	Name      string `json:"name"`
+
+	// PreCommitConfig The .pre-commit-config.yaml Iglu writes for it, every check a local system hook.
+	PreCommitConfig string `json:"pre_commit_config"`
+
+	// Prettierrc A JSON object.
+	Prettierrc string    `json:"prettierrc"`
+	RuffToml   string    `json:"ruff_toml"`
+	UpdatedAt  time.Time `json:"updated_at"`
+	Version    int       `json:"version"`
+}
+
+// CodeQualityProfileDraft defines model for CodeQualityProfileDraft.
+type CodeQualityProfileDraft struct {
+	Description *string  `json:"description,omitempty"`
+	Hooks       []string `json:"hooks"`
+
+	// MaxFileKb 1 to 1048576; 5120 (5 MB) when left out.
+	MaxFileKb *int `json:"max_file_kb,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Prettierrc A JSON object; `{}` when left out.
+	Prettierrc *string `json:"prettierrc,omitempty"`
+	RuffToml   *string `json:"ruff_toml,omitempty"`
 }
 
 // ConfigBackups defines model for ConfigBackups.
@@ -3624,9 +3928,14 @@ type Igloo struct {
 	// §12.15), as its agent was last asked: code-server before the
 	// first push. `state` is what systemd last reported in the igloo:
 	// `not_reported` until the agent answers.
-	Apps        []IglooApp `json:"apps"`
-	CreatedAt   time.Time  `json:"created_at"`
-	Description string     `json:"description"`
+	Apps      []IglooApp `json:"apps"`
+	CreatedAt time.Time  `json:"created_at"`
+
+	// Crossing On one igloo read by someone other than its owner: the wall crossing
+	// (spec §5.9) that lets them reach it across an information barrier,
+	// shown as a badge.
+	Crossing    *BarrierCrossing `json:"crossing,omitempty"`
+	Description string           `json:"description"`
 
 	// Error Why the igloo is in error; empty otherwise.
 	Error string             `json:"error"`
@@ -5483,6 +5792,80 @@ type ExportAuditEventsParamsFormat string
 // ExportAuditEventsParamsOutcome defines parameters for ExportAuditEvents.
 type ExportAuditEventsParamsOutcome string
 
+// CreateBarrierCrossingJSONBody defines body for CreateBarrierCrossing for application/json ContentType.
+type CreateBarrierCrossingJSONBody struct {
+	Counterpart openapi_types.UUID `json:"counterpart"`
+	Days        int                `json:"days"`
+	Reason      string             `json:"reason"`
+	User        openapi_types.UUID `json:"user"`
+}
+
+// DecideBarrierCrossingJSONBody defines body for DecideBarrierCrossing for application/json ContentType.
+type DecideBarrierCrossingJSONBody struct {
+	Note *string `json:"note,omitempty"`
+}
+
+// DecideBarrierCrossingParamsDecision defines parameters for DecideBarrierCrossing.
+type DecideBarrierCrossingParamsDecision string
+
+// ListBarrierEventsParams defines parameters for ListBarrierEvents.
+type ListBarrierEventsParams struct {
+	Barrier *openapi_types.UUID `form:"barrier,omitempty" json:"barrier,omitempty"`
+}
+
+// CreateBarrierParams defines parameters for CreateBarrier.
+type CreateBarrierParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeBarrierJSONBody defines body for ChangeBarrier for application/json ContentType.
+type ChangeBarrierJSONBody struct {
+	Description *string                   `json:"description,omitempty"`
+	Enabled     bool                      `json:"enabled"`
+	Mode        ChangeBarrierJSONBodyMode `json:"mode"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name  string             `json:"name"`
+	Owner openapi_types.UUID `json:"owner"`
+
+	// SideA Group ids, 1 to 50; members of nested and linked groups count.
+	SideA []openapi_types.UUID `json:"side_a"`
+	SideB []openapi_types.UUID `json:"side_b"`
+
+	// Version The barrier's version when it was read.
+	Version int `json:"version"`
+}
+
+// ChangeBarrierParams defines parameters for ChangeBarrier.
+type ChangeBarrierParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeBarrierJSONBodyMode defines model for ChangeBarrierJSONBody.Mode.
+type ChangeBarrierJSONBodyMode string
+
 // CreateCABundleJSONBody defines body for CreateCABundle for application/json ContentType.
 type CreateCABundleJSONBody struct {
 	// Id 2 to 64 lower-case letters, digits and dashes; registries name the bundle by it.
@@ -5590,6 +5973,84 @@ type RejectChangeRequestJSONBody struct {
 type ReviewChangeRequestJSONBody struct {
 	Comment *string `json:"comment,omitempty"`
 }
+
+// CreateCodeQualityProfileJSONBody defines body for CreateCodeQualityProfile for application/json ContentType.
+type CreateCodeQualityProfileJSONBody struct {
+	Description *string  `json:"description,omitempty"`
+	Hooks       []string `json:"hooks"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes; policies name the profile by it.
+	Id string `json:"id"`
+
+	// MaxFileKb 1 to 1048576; 5120 (5 MB) when left out.
+	MaxFileKb *int `json:"max_file_kb,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Prettierrc A JSON object; `{}` when left out.
+	Prettierrc *string `json:"prettierrc,omitempty"`
+	RuffToml   *string `json:"ruff_toml,omitempty"`
+}
+
+// CreateCodeQualityProfileParams defines parameters for CreateCodeQualityProfile.
+type CreateCodeQualityProfileParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeCodeQualityProfileJSONBody defines body for ChangeCodeQualityProfile for application/json ContentType.
+type ChangeCodeQualityProfileJSONBody struct {
+	Description *string  `json:"description,omitempty"`
+	Hooks       []string `json:"hooks"`
+
+	// MaxFileKb 1 to 1048576; 5120 (5 MB) when left out.
+	MaxFileKb *int `json:"max_file_kb,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name string `json:"name"`
+
+	// Prettierrc A JSON object; `{}` when left out.
+	Prettierrc *string `json:"prettierrc,omitempty"`
+	RuffToml   *string `json:"ruff_toml,omitempty"`
+
+	// Version The version when it was read.
+	Version int `json:"version"`
+}
+
+// ChangeCodeQualityProfileParams defines parameters for ChangeCodeQualityProfile.
+type ChangeCodeQualityProfileParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ExportCodeQualityProfileParams defines parameters for ExportCodeQualityProfile.
+type ExportCodeQualityProfileParams struct {
+	Format *ExportCodeQualityProfileParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportCodeQualityProfileParamsFormat defines parameters for ExportCodeQualityProfile.
+type ExportCodeQualityProfileParamsFormat string
 
 // CreateEgressSetJSONBody defines body for CreateEgressSet for application/json ContentType.
 type CreateEgressSetJSONBody struct {
@@ -5766,6 +6227,11 @@ type RemoveGroupLinkParams struct {
 
 // AddGroupMembersJSONBody defines body for AddGroupMembers for application/json ContentType.
 type AddGroupMembersJSONBody struct {
+	// BarrierOverrideReason Only with `barriers.manage`: add people even though it puts them on
+	// both sides of an information barrier, for this reason (10 to 500
+	// characters). They can then share with neither side.
+	BarrierOverrideReason *string `json:"barrier_override_reason,omitempty"`
+
 	// ExpiresAt When the memberships end. Left out, they do not end.
 	ExpiresAt *time.Time           `json:"expires_at,omitempty"`
 	Users     []openapi_types.UUID `json:"users"`
@@ -5791,6 +6257,11 @@ type AddGroupMembersParams struct {
 type ImportGroupMembersJSONBody struct {
 	// Apply Add the people that matched. Left out or false, only preview.
 	Apply *bool `json:"apply,omitempty"`
+
+	// BarrierOverrideReason Only with `barriers.manage`: add people even though it puts them on
+	// both sides of an information barrier, for this reason (10 to 500
+	// characters). They can then share with neither side.
+	BarrierOverrideReason *string `json:"barrier_override_reason,omitempty"`
 
 	// ExpiresAt When the memberships end. Left out, they do not end.
 	ExpiresAt *time.Time                       `json:"expires_at,omitempty"`
@@ -6910,6 +7381,13 @@ type CreateAccessRequestJSONBody struct {
 	Value any `json:"value"`
 }
 
+// RequestBarrierCrossingJSONBody defines body for RequestBarrierCrossing for application/json ContentType.
+type RequestBarrierCrossingJSONBody struct {
+	Counterpart string `json:"counterpart"`
+	Days        int    `json:"days"`
+	Reason      string `json:"reason"`
+}
+
 // ExportMyConfigurationParams defines parameters for ExportMyConfiguration.
 type ExportMyConfigurationParams struct {
 	Format *ExportMyConfigurationParamsFormat `form:"format,omitempty" json:"format,omitempty"`
@@ -7001,6 +7479,18 @@ type DecideAccessRequestJSONRequestBody DecideAccessRequestJSONBody
 // CreateAccessReviewJSONRequestBody defines body for CreateAccessReview for application/json ContentType.
 type CreateAccessReviewJSONRequestBody = AccessReviewDraft
 
+// CreateBarrierCrossingJSONRequestBody defines body for CreateBarrierCrossing for application/json ContentType.
+type CreateBarrierCrossingJSONRequestBody CreateBarrierCrossingJSONBody
+
+// DecideBarrierCrossingJSONRequestBody defines body for DecideBarrierCrossing for application/json ContentType.
+type DecideBarrierCrossingJSONRequestBody DecideBarrierCrossingJSONBody
+
+// CreateBarrierJSONRequestBody defines body for CreateBarrier for application/json ContentType.
+type CreateBarrierJSONRequestBody = BarrierDraft
+
+// ChangeBarrierJSONRequestBody defines body for ChangeBarrier for application/json ContentType.
+type ChangeBarrierJSONRequestBody ChangeBarrierJSONBody
+
 // CreateCABundleJSONRequestBody defines body for CreateCABundle for application/json ContentType.
 type CreateCABundleJSONRequestBody CreateCABundleJSONBody
 
@@ -7018,6 +7508,12 @@ type ReviewChangeRequestJSONRequestBody ReviewChangeRequestJSONBody
 
 // CheckAccessJSONRequestBody defines body for CheckAccess for application/json ContentType.
 type CheckAccessJSONRequestBody = AccessQuestion
+
+// CreateCodeQualityProfileJSONRequestBody defines body for CreateCodeQualityProfile for application/json ContentType.
+type CreateCodeQualityProfileJSONRequestBody CreateCodeQualityProfileJSONBody
+
+// ChangeCodeQualityProfileJSONRequestBody defines body for ChangeCodeQualityProfile for application/json ContentType.
+type ChangeCodeQualityProfileJSONRequestBody ChangeCodeQualityProfileJSONBody
 
 // CreateEgressSetJSONRequestBody defines body for CreateEgressSet for application/json ContentType.
 type CreateEgressSetJSONRequestBody CreateEgressSetJSONBody
@@ -7190,6 +7686,9 @@ type SnapshotIglooJSONRequestBody SnapshotIglooJSONBody
 // CreateAccessRequestJSONRequestBody defines body for CreateAccessRequest for application/json ContentType.
 type CreateAccessRequestJSONRequestBody CreateAccessRequestJSONBody
 
+// RequestBarrierCrossingJSONRequestBody defines body for RequestBarrierCrossing for application/json ContentType.
+type RequestBarrierCrossingJSONRequestBody RequestBarrierCrossingJSONBody
+
 // SaveIglooPresetJSONRequestBody defines body for SaveIglooPreset for application/json ContentType.
 type SaveIglooPresetJSONRequestBody = NewIglooPreset
 
@@ -7252,6 +7751,36 @@ type ServerInterface interface {
 	// VerifyAuditChain Check the audit chain.
 	// (GET /api/admin/audit/verify)
 	VerifyAuditChain(w http.ResponseWriter, r *http.Request)
+	// ListBarrierCrossings The crossings register.
+	// (GET /api/admin/barrier-crossings)
+	ListBarrierCrossings(w http.ResponseWriter, r *http.Request)
+	// CreateBarrierCrossing Ask for a crossing on someone's behalf.
+	// (POST /api/admin/barrier-crossings)
+	CreateBarrierCrossing(w http.ResponseWriter, r *http.Request)
+	// ExportBarrierCrossings Download the crossings register as CSV.
+	// (GET /api/admin/barrier-crossings/export)
+	ExportBarrierCrossings(w http.ResponseWriter, r *http.Request)
+	// DecideBarrierCrossing Approve, reject or revoke a crossing.
+	// (POST /api/admin/barrier-crossings/{id}/{decision})
+	DecideBarrierCrossing(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, decision DecideBarrierCrossingParamsDecision)
+	// ListBarrierEvents Attempts information barriers stopped.
+	// (GET /api/admin/barrier-events)
+	ListBarrierEvents(w http.ResponseWriter, r *http.Request, params ListBarrierEventsParams)
+	// ListBarriers List information barriers.
+	// (GET /api/admin/barriers)
+	ListBarriers(w http.ResponseWriter, r *http.Request)
+	// CreateBarrier Create an information barrier.
+	// (POST /api/admin/barriers)
+	CreateBarrier(w http.ResponseWriter, r *http.Request, params CreateBarrierParams)
+	// GetBarrier One information barrier.
+	// (GET /api/admin/barriers/{id})
+	GetBarrier(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// ChangeBarrier Change an information barrier.
+	// (PATCH /api/admin/barriers/{id})
+	ChangeBarrier(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ChangeBarrierParams)
+	// GetBarrierMembers Who is on each side of a barrier.
+	// (GET /api/admin/barriers/{id}/members)
+	GetBarrierMembers(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// ListCABundles List CA bundles.
 	// (GET /api/admin/ca-bundles)
 	ListCABundles(w http.ResponseWriter, r *http.Request)
@@ -7291,6 +7820,24 @@ type ServerInterface interface {
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(w http.ResponseWriter, r *http.Request)
+	// ListCodeQualityProfiles List code-quality profiles.
+	// (GET /api/admin/code-quality-profiles)
+	ListCodeQualityProfiles(w http.ResponseWriter, r *http.Request)
+	// CreateCodeQualityProfile Create a code-quality profile.
+	// (POST /api/admin/code-quality-profiles)
+	CreateCodeQualityProfile(w http.ResponseWriter, r *http.Request, params CreateCodeQualityProfileParams)
+	// GetCodeQualityProfile One code-quality profile, with the pre-commit config Iglu writes for it.
+	// (GET /api/admin/code-quality-profiles/{profile})
+	GetCodeQualityProfile(w http.ResponseWriter, r *http.Request, profile string)
+	// ChangeCodeQualityProfile Replace a code-quality profile.
+	// (PATCH /api/admin/code-quality-profiles/{profile})
+	ChangeCodeQualityProfile(w http.ResponseWriter, r *http.Request, profile string, params ChangeCodeQualityProfileParams)
+	// ExportCodeQualityProfile Export a code-quality profile as YAML.
+	// (GET /api/admin/code-quality-profiles/{slug}/export)
+	ExportCodeQualityProfile(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportCodeQualityProfileParams)
+	// GetCodeQualityReport Report commits the firm's code-quality checks blocked, by group and week.
+	// (GET /api/admin/code-quality/report)
+	GetCodeQualityReport(w http.ResponseWriter, r *http.Request)
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(w http.ResponseWriter, r *http.Request)
@@ -7810,6 +8357,12 @@ type ServerInterface interface {
 	// WithdrawAccessRequest Withdraw one's own open request.
 	// (POST /api/me/access-requests/{id}/withdraw)
 	WithdrawAccessRequest(w http.ResponseWriter, r *http.Request, id AccessRequestId)
+	// ListMyBarrierCrossings The crossings the signed-in person is part of.
+	// (GET /api/me/barrier-crossings)
+	ListMyBarrierCrossings(w http.ResponseWriter, r *http.Request)
+	// RequestBarrierCrossing Ask to cross an information barrier to work with someone.
+	// (POST /api/me/barrier-crossings)
+	RequestBarrierCrossing(w http.ResponseWriter, r *http.Request)
 	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
 	// (GET /api/me/export)
 	ExportMyConfiguration(w http.ResponseWriter, r *http.Request, params ExportMyConfigurationParams)
@@ -8483,6 +9036,311 @@ func (siw *ServerInterfaceWrapper) VerifyAuditChain(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// ListBarrierCrossings operation middleware
+func (siw *ServerInterfaceWrapper) ListBarrierCrossings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBarrierCrossings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateBarrierCrossing operation middleware
+func (siw *ServerInterfaceWrapper) CreateBarrierCrossing(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateBarrierCrossing(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportBarrierCrossings operation middleware
+func (siw *ServerInterfaceWrapper) ExportBarrierCrossings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportBarrierCrossings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DecideBarrierCrossing operation middleware
+func (siw *ServerInterfaceWrapper) DecideBarrierCrossing(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "decision" -------------
+	var decision DecideBarrierCrossingParamsDecision
+
+	err = runtime.BindStyledParameterWithOptions("simple", "decision", r.PathValue("decision"), &decision, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "decision", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DecideBarrierCrossing(w, r, id, decision)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBarrierEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListBarrierEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListBarrierEventsParams
+
+	// ------------- Optional query parameter "barrier" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "barrier", r.URL.Query(), &params.Barrier, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "barrier"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "barrier", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBarrierEvents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListBarriers operation middleware
+func (siw *ServerInterfaceWrapper) ListBarriers(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListBarriers(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateBarrier operation middleware
+func (siw *ServerInterfaceWrapper) CreateBarrier(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateBarrierParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateBarrier(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBarrier operation middleware
+func (siw *ServerInterfaceWrapper) GetBarrier(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBarrier(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeBarrier operation middleware
+func (siw *ServerInterfaceWrapper) ChangeBarrier(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeBarrierParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeBarrier(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBarrierMembers operation middleware
+func (siw *ServerInterfaceWrapper) GetBarrierMembers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBarrierMembers(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListCABundles operation middleware
 func (siw *ServerInterfaceWrapper) ListCABundles(w http.ResponseWriter, r *http.Request) {
 
@@ -8944,6 +9802,231 @@ func (siw *ServerInterfaceWrapper) CheckAccess(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CheckAccess(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListCodeQualityProfiles operation middleware
+func (siw *ServerInterfaceWrapper) ListCodeQualityProfiles(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListCodeQualityProfiles(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateCodeQualityProfile operation middleware
+func (siw *ServerInterfaceWrapper) CreateCodeQualityProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateCodeQualityProfileParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateCodeQualityProfile(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCodeQualityProfile operation middleware
+func (siw *ServerInterfaceWrapper) GetCodeQualityProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profile" -------------
+	var profile string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profile", r.PathValue("profile"), &profile, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profile", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCodeQualityProfile(w, r, profile)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeCodeQualityProfile operation middleware
+func (siw *ServerInterfaceWrapper) ChangeCodeQualityProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "profile" -------------
+	var profile string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "profile", r.PathValue("profile"), &profile, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "profile", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeCodeQualityProfileParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeCodeQualityProfile(w, r, profile, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportCodeQualityProfile operation middleware
+func (siw *ServerInterfaceWrapper) ExportCodeQualityProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportCodeQualityProfileParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportCodeQualityProfile(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCodeQualityReport operation middleware
+func (siw *ServerInterfaceWrapper) GetCodeQualityReport(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCodeQualityReport(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15403,6 +16486,34 @@ func (siw *ServerInterfaceWrapper) WithdrawAccessRequest(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// ListMyBarrierCrossings operation middleware
+func (siw *ServerInterfaceWrapper) ListMyBarrierCrossings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyBarrierCrossings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RequestBarrierCrossing operation middleware
+func (siw *ServerInterfaceWrapper) RequestBarrierCrossing(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RequestBarrierCrossing(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ExportMyConfiguration operation middleware
 func (siw *ServerInterfaceWrapper) ExportMyConfiguration(w http.ResponseWriter, r *http.Request) {
 
@@ -16487,6 +17598,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/egress-sets/{slug}/export", wrapper.ExportEgressSet)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries/{slug}/export", wrapper.ExportPackageRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{slug}/export", wrapper.ExportPackageProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{slug}/export", wrapper.ExportCodeQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles/{slug}/export", wrapper.ExportCABundle)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/secrets-catalog/{slug}/export", wrapper.ExportCatalogSecret)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates/{slug}/export", wrapper.ExportTemplate)
@@ -16515,6 +17627,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{profile}", wrapper.GetPackageProfile)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/package-profiles/{profile}", wrapper.ChangePackageProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{profile}/files", wrapper.GetPackageProfileFiles)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality/report", wrapper.GetCodeQualityReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles", wrapper.ListCodeQualityProfiles)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/code-quality-profiles", wrapper.CreateCodeQualityProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{profile}", wrapper.GetCodeQualityProfile)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/code-quality-profiles/{profile}", wrapper.ChangeCodeQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles", wrapper.ListCABundles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/ca-bundles", wrapper.CreateCABundle)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/ca-bundles/{bundle}", wrapper.DeleteCABundle)
@@ -16531,6 +17648,16 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.DeletePackageRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.GetPackageRegistry)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.ChangePackageRegistry)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barrier-crossings", wrapper.ListBarrierCrossings)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/barrier-crossings", wrapper.CreateBarrierCrossing)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barrier-crossings/export", wrapper.ExportBarrierCrossings)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/barrier-crossings/{id}/{decision}", wrapper.DecideBarrierCrossing)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barrier-events", wrapper.ListBarrierEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barriers", wrapper.ListBarriers)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/barriers", wrapper.CreateBarrier)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barriers/{id}", wrapper.GetBarrier)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/barriers/{id}", wrapper.ChangeBarrier)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/barriers/{id}/members", wrapper.GetBarrierMembers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/egress-sets", wrapper.ListEgressSets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/egress-sets", wrapper.CreateEgressSet)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/egress-sets/{set}", wrapper.DeleteEgressSet)
@@ -16561,6 +17688,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/igloo-presets", wrapper.ListIglooPresets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/igloo-presets", wrapper.SaveIglooPreset)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/igloo-presets/{id}", wrapper.DeleteIglooPreset)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/barrier-crossings", wrapper.ListMyBarrierCrossings)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/barrier-crossings", wrapper.RequestBarrierCrossing)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/secrets", wrapper.ListPersonalSecrets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/secrets", wrapper.CreatePersonalSecret)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/secrets/{id}", wrapper.DeletePersonalSecret)
@@ -17525,6 +18654,734 @@ func (response VerifyAuditChain403JSONResponse) VisitVerifyAuditChainResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarrierCrossingsRequestObject struct {
+}
+
+type ListBarrierCrossingsResponseObject interface {
+	VisitListBarrierCrossingsResponse(w http.ResponseWriter) error
+}
+
+type ListBarrierCrossings200JSONResponse struct {
+	Crossings []BarrierCrossing `json:"crossings"`
+}
+
+func (response ListBarrierCrossings200JSONResponse) VisitListBarrierCrossingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarrierCrossings401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListBarrierCrossings401JSONResponse) VisitListBarrierCrossingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarrierCrossings403JSONResponse Error
+
+func (response ListBarrierCrossings403JSONResponse) VisitListBarrierCrossingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBarrierCrossingRequestObject struct {
+	Body *CreateBarrierCrossingJSONRequestBody
+}
+
+type CreateBarrierCrossingResponseObject interface {
+	VisitCreateBarrierCrossingResponse(w http.ResponseWriter) error
+}
+
+type CreateBarrierCrossing201JSONResponse BarrierCrossing
+
+func (response CreateBarrierCrossing201JSONResponse) VisitCreateBarrierCrossingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBarrierCrossing401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateBarrierCrossing401JSONResponse) VisitCreateBarrierCrossingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBarrierCrossing403JSONResponse Error
+
+func (response CreateBarrierCrossing403JSONResponse) VisitCreateBarrierCrossingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBarrierCrossing409JSONResponse Error
+
+func (response CreateBarrierCrossing409JSONResponse) VisitCreateBarrierCrossingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBarrierCrossing422JSONResponse Error
+
+func (response CreateBarrierCrossing422JSONResponse) VisitCreateBarrierCrossingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportBarrierCrossingsRequestObject struct {
+}
+
+type ExportBarrierCrossingsResponseObject interface {
+	VisitExportBarrierCrossingsResponse(w http.ResponseWriter) error
+}
+
+type ExportBarrierCrossings200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportBarrierCrossings200TextcsvResponse struct {
+	Body          io.Reader
+	Headers       ExportBarrierCrossings200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportBarrierCrossings200TextcsvResponse) VisitExportBarrierCrossingsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportBarrierCrossings401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportBarrierCrossings401JSONResponse) VisitExportBarrierCrossingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportBarrierCrossings403JSONResponse Error
+
+func (response ExportBarrierCrossings403JSONResponse) VisitExportBarrierCrossingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideBarrierCrossingRequestObject struct {
+	Id       openapi_types.UUID                  `json:"id"`
+	Decision DecideBarrierCrossingParamsDecision `json:"decision"`
+	Body     *DecideBarrierCrossingJSONRequestBody
+}
+
+type DecideBarrierCrossingResponseObject interface {
+	VisitDecideBarrierCrossingResponse(w http.ResponseWriter) error
+}
+
+type DecideBarrierCrossing200JSONResponse BarrierCrossing
+
+func (response DecideBarrierCrossing200JSONResponse) VisitDecideBarrierCrossingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideBarrierCrossing401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DecideBarrierCrossing401JSONResponse) VisitDecideBarrierCrossingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideBarrierCrossing403JSONResponse Error
+
+func (response DecideBarrierCrossing403JSONResponse) VisitDecideBarrierCrossingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideBarrierCrossing404JSONResponse Error
+
+func (response DecideBarrierCrossing404JSONResponse) VisitDecideBarrierCrossingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideBarrierCrossing409JSONResponse Error
+
+func (response DecideBarrierCrossing409JSONResponse) VisitDecideBarrierCrossingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideBarrierCrossing422JSONResponse Error
+
+func (response DecideBarrierCrossing422JSONResponse) VisitDecideBarrierCrossingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarrierEventsRequestObject struct {
+	Params ListBarrierEventsParams
+}
+
+type ListBarrierEventsResponseObject interface {
+	VisitListBarrierEventsResponse(w http.ResponseWriter) error
+}
+
+type ListBarrierEvents200JSONResponse struct {
+	Events []BarrierEvent `json:"events"`
+}
+
+func (response ListBarrierEvents200JSONResponse) VisitListBarrierEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarrierEvents401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListBarrierEvents401JSONResponse) VisitListBarrierEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarrierEvents403JSONResponse Error
+
+func (response ListBarrierEvents403JSONResponse) VisitListBarrierEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarriersRequestObject struct {
+}
+
+type ListBarriersResponseObject interface {
+	VisitListBarriersResponse(w http.ResponseWriter) error
+}
+
+type ListBarriers200JSONResponse struct {
+	Barriers []Barrier `json:"barriers"`
+}
+
+func (response ListBarriers200JSONResponse) VisitListBarriersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarriers401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListBarriers401JSONResponse) VisitListBarriersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListBarriers403JSONResponse Error
+
+func (response ListBarriers403JSONResponse) VisitListBarriersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBarrierRequestObject struct {
+	Params CreateBarrierParams
+	Body   *CreateBarrierJSONRequestBody
+}
+
+type CreateBarrierResponseObject interface {
+	VisitCreateBarrierResponse(w http.ResponseWriter) error
+}
+
+type CreateBarrier201JSONResponse Barrier
+
+func (response CreateBarrier201JSONResponse) VisitCreateBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBarrier202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateBarrier202JSONResponse) VisitCreateBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBarrier401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateBarrier401JSONResponse) VisitCreateBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBarrier403JSONResponse Error
+
+func (response CreateBarrier403JSONResponse) VisitCreateBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBarrier409JSONResponse Error
+
+func (response CreateBarrier409JSONResponse) VisitCreateBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateBarrier422JSONResponse Error
+
+func (response CreateBarrier422JSONResponse) VisitCreateBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBarrierRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetBarrierResponseObject interface {
+	VisitGetBarrierResponse(w http.ResponseWriter) error
+}
+
+type GetBarrier200JSONResponse Barrier
+
+func (response GetBarrier200JSONResponse) VisitGetBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBarrier401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetBarrier401JSONResponse) VisitGetBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBarrier403JSONResponse Error
+
+func (response GetBarrier403JSONResponse) VisitGetBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBarrier404JSONResponse Error
+
+func (response GetBarrier404JSONResponse) VisitGetBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeBarrierRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params ChangeBarrierParams
+	Body   *ChangeBarrierJSONRequestBody
+}
+
+type ChangeBarrierResponseObject interface {
+	VisitChangeBarrierResponse(w http.ResponseWriter) error
+}
+
+type ChangeBarrier200JSONResponse Barrier
+
+func (response ChangeBarrier200JSONResponse) VisitChangeBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeBarrier202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeBarrier202JSONResponse) VisitChangeBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeBarrier401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeBarrier401JSONResponse) VisitChangeBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeBarrier403JSONResponse Error
+
+func (response ChangeBarrier403JSONResponse) VisitChangeBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeBarrier404JSONResponse Error
+
+func (response ChangeBarrier404JSONResponse) VisitChangeBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeBarrier409JSONResponse Error
+
+func (response ChangeBarrier409JSONResponse) VisitChangeBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeBarrier422JSONResponse Error
+
+func (response ChangeBarrier422JSONResponse) VisitChangeBarrierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBarrierMembersRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type GetBarrierMembersResponseObject interface {
+	VisitGetBarrierMembersResponse(w http.ResponseWriter) error
+}
+
+type GetBarrierMembers200JSONResponse struct {
+	Both  []NamedRef `json:"both"`
+	SideA []NamedRef `json:"side_a"`
+	SideB []NamedRef `json:"side_b"`
+}
+
+func (response GetBarrierMembers200JSONResponse) VisitGetBarrierMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBarrierMembers401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetBarrierMembers401JSONResponse) VisitGetBarrierMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBarrierMembers403JSONResponse Error
+
+func (response GetBarrierMembers403JSONResponse) VisitGetBarrierMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBarrierMembers404JSONResponse Error
+
+func (response GetBarrierMembers404JSONResponse) VisitGetBarrierMembersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -18595,6 +20452,493 @@ func (response CheckAccess422JSONResponse) VisitCheckAccessResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCodeQualityProfilesRequestObject struct {
+}
+
+type ListCodeQualityProfilesResponseObject interface {
+	VisitListCodeQualityProfilesResponse(w http.ResponseWriter) error
+}
+
+type ListCodeQualityProfiles200JSONResponse struct {
+	Hooks    []CodeQualityHook    `json:"hooks"`
+	Profiles []CodeQualityProfile `json:"profiles"`
+}
+
+func (response ListCodeQualityProfiles200JSONResponse) VisitListCodeQualityProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCodeQualityProfiles401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListCodeQualityProfiles401JSONResponse) VisitListCodeQualityProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListCodeQualityProfiles403JSONResponse Error
+
+func (response ListCodeQualityProfiles403JSONResponse) VisitListCodeQualityProfilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCodeQualityProfileRequestObject struct {
+	Params CreateCodeQualityProfileParams
+	Body   *CreateCodeQualityProfileJSONRequestBody
+}
+
+type CreateCodeQualityProfileResponseObject interface {
+	VisitCreateCodeQualityProfileResponse(w http.ResponseWriter) error
+}
+
+type CreateCodeQualityProfile201JSONResponse CodeQualityProfile
+
+func (response CreateCodeQualityProfile201JSONResponse) VisitCreateCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCodeQualityProfile202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateCodeQualityProfile202JSONResponse) VisitCreateCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCodeQualityProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateCodeQualityProfile401JSONResponse) VisitCreateCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCodeQualityProfile403JSONResponse Error
+
+func (response CreateCodeQualityProfile403JSONResponse) VisitCreateCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCodeQualityProfile409JSONResponse Error
+
+func (response CreateCodeQualityProfile409JSONResponse) VisitCreateCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateCodeQualityProfile422JSONResponse Error
+
+func (response CreateCodeQualityProfile422JSONResponse) VisitCreateCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCodeQualityProfileRequestObject struct {
+	Profile string `json:"profile"`
+}
+
+type GetCodeQualityProfileResponseObject interface {
+	VisitGetCodeQualityProfileResponse(w http.ResponseWriter) error
+}
+
+type GetCodeQualityProfile200JSONResponse CodeQualityProfile
+
+func (response GetCodeQualityProfile200JSONResponse) VisitGetCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCodeQualityProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetCodeQualityProfile401JSONResponse) VisitGetCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCodeQualityProfile403JSONResponse Error
+
+func (response GetCodeQualityProfile403JSONResponse) VisitGetCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCodeQualityProfile404JSONResponse Error
+
+func (response GetCodeQualityProfile404JSONResponse) VisitGetCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCodeQualityProfileRequestObject struct {
+	Profile string `json:"profile"`
+	Params  ChangeCodeQualityProfileParams
+	Body    *ChangeCodeQualityProfileJSONRequestBody
+}
+
+type ChangeCodeQualityProfileResponseObject interface {
+	VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error
+}
+
+type ChangeCodeQualityProfile200JSONResponse CodeQualityProfile
+
+func (response ChangeCodeQualityProfile200JSONResponse) VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCodeQualityProfile202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeCodeQualityProfile202JSONResponse) VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCodeQualityProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeCodeQualityProfile401JSONResponse) VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCodeQualityProfile403JSONResponse Error
+
+func (response ChangeCodeQualityProfile403JSONResponse) VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCodeQualityProfile404JSONResponse Error
+
+func (response ChangeCodeQualityProfile404JSONResponse) VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCodeQualityProfile409JSONResponse Error
+
+func (response ChangeCodeQualityProfile409JSONResponse) VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeCodeQualityProfile422JSONResponse Error
+
+func (response ChangeCodeQualityProfile422JSONResponse) VisitChangeCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportCodeQualityProfileRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportCodeQualityProfileParams
+}
+
+type ExportCodeQualityProfileResponseObject interface {
+	VisitExportCodeQualityProfileResponse(w http.ResponseWriter) error
+}
+
+type ExportCodeQualityProfile200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportCodeQualityProfile200JSONResponse) VisitExportCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportCodeQualityProfile200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportCodeQualityProfile200ApplicationyamlResponse) VisitExportCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportCodeQualityProfile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportCodeQualityProfile401JSONResponse) VisitExportCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportCodeQualityProfile403JSONResponse Error
+
+func (response ExportCodeQualityProfile403JSONResponse) VisitExportCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportCodeQualityProfile404JSONResponse Error
+
+func (response ExportCodeQualityProfile404JSONResponse) VisitExportCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportCodeQualityProfile422JSONResponse Error
+
+func (response ExportCodeQualityProfile422JSONResponse) VisitExportCodeQualityProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCodeQualityReportRequestObject struct {
+}
+
+type GetCodeQualityReportResponseObject interface {
+	VisitGetCodeQualityReportResponse(w http.ResponseWriter) error
+}
+
+type GetCodeQualityReport200JSONResponse struct {
+	Rows []CodeQualityBlockCount `json:"rows"`
+
+	// Since The first day counted.
+	Since openapi_types.Date `json:"since"`
+}
+
+func (response GetCodeQualityReport200JSONResponse) VisitGetCodeQualityReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCodeQualityReport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetCodeQualityReport401JSONResponse) VisitGetCodeQualityReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCodeQualityReport403JSONResponse Error
+
+func (response GetCodeQualityReport403JSONResponse) VisitGetCodeQualityReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -32092,6 +34436,107 @@ func (response WithdrawAccessRequest404JSONResponse) VisitWithdrawAccessRequestR
 	return err
 }
 
+type ListMyBarrierCrossingsRequestObject struct {
+}
+
+type ListMyBarrierCrossingsResponseObject interface {
+	VisitListMyBarrierCrossingsResponse(w http.ResponseWriter) error
+}
+
+type ListMyBarrierCrossings200JSONResponse struct {
+	Crossings []BarrierCrossing `json:"crossings"`
+}
+
+func (response ListMyBarrierCrossings200JSONResponse) VisitListMyBarrierCrossingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyBarrierCrossings401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListMyBarrierCrossings401JSONResponse) VisitListMyBarrierCrossingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestBarrierCrossingRequestObject struct {
+	Body *RequestBarrierCrossingJSONRequestBody
+}
+
+type RequestBarrierCrossingResponseObject interface {
+	VisitRequestBarrierCrossingResponse(w http.ResponseWriter) error
+}
+
+type RequestBarrierCrossing201JSONResponse BarrierCrossing
+
+func (response RequestBarrierCrossing201JSONResponse) VisitRequestBarrierCrossingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestBarrierCrossing401JSONResponse struct{ ErrorJSONResponse }
+
+func (response RequestBarrierCrossing401JSONResponse) VisitRequestBarrierCrossingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestBarrierCrossing409JSONResponse Error
+
+func (response RequestBarrierCrossing409JSONResponse) VisitRequestBarrierCrossingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestBarrierCrossing422JSONResponse Error
+
+func (response RequestBarrierCrossing422JSONResponse) VisitRequestBarrierCrossingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ExportMyConfigurationRequestObject struct {
 	Params ExportMyConfigurationParams
 }
@@ -34132,6 +36577,36 @@ type StrictServerInterface interface {
 	// VerifyAuditChain Check the audit chain.
 	// (GET /api/admin/audit/verify)
 	VerifyAuditChain(ctx context.Context, request VerifyAuditChainRequestObject) (VerifyAuditChainResponseObject, error)
+	// ListBarrierCrossings The crossings register.
+	// (GET /api/admin/barrier-crossings)
+	ListBarrierCrossings(ctx context.Context, request ListBarrierCrossingsRequestObject) (ListBarrierCrossingsResponseObject, error)
+	// CreateBarrierCrossing Ask for a crossing on someone's behalf.
+	// (POST /api/admin/barrier-crossings)
+	CreateBarrierCrossing(ctx context.Context, request CreateBarrierCrossingRequestObject) (CreateBarrierCrossingResponseObject, error)
+	// ExportBarrierCrossings Download the crossings register as CSV.
+	// (GET /api/admin/barrier-crossings/export)
+	ExportBarrierCrossings(ctx context.Context, request ExportBarrierCrossingsRequestObject) (ExportBarrierCrossingsResponseObject, error)
+	// DecideBarrierCrossing Approve, reject or revoke a crossing.
+	// (POST /api/admin/barrier-crossings/{id}/{decision})
+	DecideBarrierCrossing(ctx context.Context, request DecideBarrierCrossingRequestObject) (DecideBarrierCrossingResponseObject, error)
+	// ListBarrierEvents Attempts information barriers stopped.
+	// (GET /api/admin/barrier-events)
+	ListBarrierEvents(ctx context.Context, request ListBarrierEventsRequestObject) (ListBarrierEventsResponseObject, error)
+	// ListBarriers List information barriers.
+	// (GET /api/admin/barriers)
+	ListBarriers(ctx context.Context, request ListBarriersRequestObject) (ListBarriersResponseObject, error)
+	// CreateBarrier Create an information barrier.
+	// (POST /api/admin/barriers)
+	CreateBarrier(ctx context.Context, request CreateBarrierRequestObject) (CreateBarrierResponseObject, error)
+	// GetBarrier One information barrier.
+	// (GET /api/admin/barriers/{id})
+	GetBarrier(ctx context.Context, request GetBarrierRequestObject) (GetBarrierResponseObject, error)
+	// ChangeBarrier Change an information barrier.
+	// (PATCH /api/admin/barriers/{id})
+	ChangeBarrier(ctx context.Context, request ChangeBarrierRequestObject) (ChangeBarrierResponseObject, error)
+	// GetBarrierMembers Who is on each side of a barrier.
+	// (GET /api/admin/barriers/{id}/members)
+	GetBarrierMembers(ctx context.Context, request GetBarrierMembersRequestObject) (GetBarrierMembersResponseObject, error)
 	// ListCABundles List CA bundles.
 	// (GET /api/admin/ca-bundles)
 	ListCABundles(ctx context.Context, request ListCABundlesRequestObject) (ListCABundlesResponseObject, error)
@@ -34171,6 +36646,24 @@ type StrictServerInterface interface {
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(ctx context.Context, request CheckAccessRequestObject) (CheckAccessResponseObject, error)
+	// ListCodeQualityProfiles List code-quality profiles.
+	// (GET /api/admin/code-quality-profiles)
+	ListCodeQualityProfiles(ctx context.Context, request ListCodeQualityProfilesRequestObject) (ListCodeQualityProfilesResponseObject, error)
+	// CreateCodeQualityProfile Create a code-quality profile.
+	// (POST /api/admin/code-quality-profiles)
+	CreateCodeQualityProfile(ctx context.Context, request CreateCodeQualityProfileRequestObject) (CreateCodeQualityProfileResponseObject, error)
+	// GetCodeQualityProfile One code-quality profile, with the pre-commit config Iglu writes for it.
+	// (GET /api/admin/code-quality-profiles/{profile})
+	GetCodeQualityProfile(ctx context.Context, request GetCodeQualityProfileRequestObject) (GetCodeQualityProfileResponseObject, error)
+	// ChangeCodeQualityProfile Replace a code-quality profile.
+	// (PATCH /api/admin/code-quality-profiles/{profile})
+	ChangeCodeQualityProfile(ctx context.Context, request ChangeCodeQualityProfileRequestObject) (ChangeCodeQualityProfileResponseObject, error)
+	// ExportCodeQualityProfile Export a code-quality profile as YAML.
+	// (GET /api/admin/code-quality-profiles/{slug}/export)
+	ExportCodeQualityProfile(ctx context.Context, request ExportCodeQualityProfileRequestObject) (ExportCodeQualityProfileResponseObject, error)
+	// GetCodeQualityReport Report commits the firm's code-quality checks blocked, by group and week.
+	// (GET /api/admin/code-quality/report)
+	GetCodeQualityReport(ctx context.Context, request GetCodeQualityReportRequestObject) (GetCodeQualityReportResponseObject, error)
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(ctx context.Context, request GetConfigBackupsRequestObject) (GetConfigBackupsResponseObject, error)
@@ -34690,6 +37183,12 @@ type StrictServerInterface interface {
 	// WithdrawAccessRequest Withdraw one's own open request.
 	// (POST /api/me/access-requests/{id}/withdraw)
 	WithdrawAccessRequest(ctx context.Context, request WithdrawAccessRequestRequestObject) (WithdrawAccessRequestResponseObject, error)
+	// ListMyBarrierCrossings The crossings the signed-in person is part of.
+	// (GET /api/me/barrier-crossings)
+	ListMyBarrierCrossings(ctx context.Context, request ListMyBarrierCrossingsRequestObject) (ListMyBarrierCrossingsResponseObject, error)
+	// RequestBarrierCrossing Ask to cross an information barrier to work with someone.
+	// (POST /api/me/barrier-crossings)
+	RequestBarrierCrossing(ctx context.Context, request RequestBarrierCrossingRequestObject) (RequestBarrierCrossingResponseObject, error)
 	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
 	// (GET /api/me/export)
 	ExportMyConfiguration(ctx context.Context, request ExportMyConfigurationRequestObject) (ExportMyConfigurationResponseObject, error)
@@ -35169,6 +37668,291 @@ func (sh *strictHandler) VerifyAuditChain(w http.ResponseWriter, r *http.Request
 	}
 }
 
+// ListBarrierCrossings operation middleware
+func (sh *strictHandler) ListBarrierCrossings(w http.ResponseWriter, r *http.Request) {
+	var request ListBarrierCrossingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBarrierCrossings(ctx, request.(ListBarrierCrossingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBarrierCrossings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBarrierCrossingsResponseObject); ok {
+		if err := validResponse.VisitListBarrierCrossingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateBarrierCrossing operation middleware
+func (sh *strictHandler) CreateBarrierCrossing(w http.ResponseWriter, r *http.Request) {
+	var request CreateBarrierCrossingRequestObject
+
+	var body CreateBarrierCrossingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateBarrierCrossing(ctx, request.(CreateBarrierCrossingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateBarrierCrossing")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateBarrierCrossingResponseObject); ok {
+		if err := validResponse.VisitCreateBarrierCrossingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportBarrierCrossings operation middleware
+func (sh *strictHandler) ExportBarrierCrossings(w http.ResponseWriter, r *http.Request) {
+	var request ExportBarrierCrossingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportBarrierCrossings(ctx, request.(ExportBarrierCrossingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportBarrierCrossings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportBarrierCrossingsResponseObject); ok {
+		if err := validResponse.VisitExportBarrierCrossingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DecideBarrierCrossing operation middleware
+func (sh *strictHandler) DecideBarrierCrossing(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, decision DecideBarrierCrossingParamsDecision) {
+	var request DecideBarrierCrossingRequestObject
+
+	request.Id = id
+	request.Decision = decision
+
+	var body DecideBarrierCrossingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DecideBarrierCrossing(ctx, request.(DecideBarrierCrossingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DecideBarrierCrossing")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DecideBarrierCrossingResponseObject); ok {
+		if err := validResponse.VisitDecideBarrierCrossingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBarrierEvents operation middleware
+func (sh *strictHandler) ListBarrierEvents(w http.ResponseWriter, r *http.Request, params ListBarrierEventsParams) {
+	var request ListBarrierEventsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBarrierEvents(ctx, request.(ListBarrierEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBarrierEvents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBarrierEventsResponseObject); ok {
+		if err := validResponse.VisitListBarrierEventsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListBarriers operation middleware
+func (sh *strictHandler) ListBarriers(w http.ResponseWriter, r *http.Request) {
+	var request ListBarriersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListBarriers(ctx, request.(ListBarriersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListBarriers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListBarriersResponseObject); ok {
+		if err := validResponse.VisitListBarriersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateBarrier operation middleware
+func (sh *strictHandler) CreateBarrier(w http.ResponseWriter, r *http.Request, params CreateBarrierParams) {
+	var request CreateBarrierRequestObject
+
+	request.Params = params
+
+	var body CreateBarrierJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateBarrier(ctx, request.(CreateBarrierRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateBarrier")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateBarrierResponseObject); ok {
+		if err := validResponse.VisitCreateBarrierResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBarrier operation middleware
+func (sh *strictHandler) GetBarrier(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetBarrierRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetBarrier(ctx, request.(GetBarrierRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBarrier")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBarrierResponseObject); ok {
+		if err := validResponse.VisitGetBarrierResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeBarrier operation middleware
+func (sh *strictHandler) ChangeBarrier(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params ChangeBarrierParams) {
+	var request ChangeBarrierRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body ChangeBarrierJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeBarrier(ctx, request.(ChangeBarrierRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeBarrier")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeBarrierResponseObject); ok {
+		if err := validResponse.VisitChangeBarrierResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBarrierMembers operation middleware
+func (sh *strictHandler) GetBarrierMembers(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request GetBarrierMembersRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetBarrierMembers(ctx, request.(GetBarrierMembersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBarrierMembers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBarrierMembersResponseObject); ok {
+		if err := validResponse.VisitGetBarrierMembersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListCABundles operation middleware
 func (sh *strictHandler) ListCABundles(w http.ResponseWriter, r *http.Request) {
 	var request ListCABundlesRequestObject
@@ -35547,6 +38331,174 @@ func (sh *strictHandler) CheckAccess(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CheckAccessResponseObject); ok {
 		if err := validResponse.VisitCheckAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListCodeQualityProfiles operation middleware
+func (sh *strictHandler) ListCodeQualityProfiles(w http.ResponseWriter, r *http.Request) {
+	var request ListCodeQualityProfilesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListCodeQualityProfiles(ctx, request.(ListCodeQualityProfilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListCodeQualityProfiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListCodeQualityProfilesResponseObject); ok {
+		if err := validResponse.VisitListCodeQualityProfilesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateCodeQualityProfile operation middleware
+func (sh *strictHandler) CreateCodeQualityProfile(w http.ResponseWriter, r *http.Request, params CreateCodeQualityProfileParams) {
+	var request CreateCodeQualityProfileRequestObject
+
+	request.Params = params
+
+	var body CreateCodeQualityProfileJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateCodeQualityProfile(ctx, request.(CreateCodeQualityProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateCodeQualityProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateCodeQualityProfileResponseObject); ok {
+		if err := validResponse.VisitCreateCodeQualityProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCodeQualityProfile operation middleware
+func (sh *strictHandler) GetCodeQualityProfile(w http.ResponseWriter, r *http.Request, profile string) {
+	var request GetCodeQualityProfileRequestObject
+
+	request.Profile = profile
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCodeQualityProfile(ctx, request.(GetCodeQualityProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCodeQualityProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCodeQualityProfileResponseObject); ok {
+		if err := validResponse.VisitGetCodeQualityProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeCodeQualityProfile operation middleware
+func (sh *strictHandler) ChangeCodeQualityProfile(w http.ResponseWriter, r *http.Request, profile string, params ChangeCodeQualityProfileParams) {
+	var request ChangeCodeQualityProfileRequestObject
+
+	request.Profile = profile
+	request.Params = params
+
+	var body ChangeCodeQualityProfileJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeCodeQualityProfile(ctx, request.(ChangeCodeQualityProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeCodeQualityProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeCodeQualityProfileResponseObject); ok {
+		if err := validResponse.VisitChangeCodeQualityProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportCodeQualityProfile operation middleware
+func (sh *strictHandler) ExportCodeQualityProfile(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportCodeQualityProfileParams) {
+	var request ExportCodeQualityProfileRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportCodeQualityProfile(ctx, request.(ExportCodeQualityProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportCodeQualityProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportCodeQualityProfileResponseObject); ok {
+		if err := validResponse.VisitExportCodeQualityProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCodeQualityReport operation middleware
+func (sh *strictHandler) GetCodeQualityReport(w http.ResponseWriter, r *http.Request) {
+	var request GetCodeQualityReportRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCodeQualityReport(ctx, request.(GetCodeQualityReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCodeQualityReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCodeQualityReportResponseObject); ok {
+		if err := validResponse.VisitGetCodeQualityReportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -40429,6 +43381,61 @@ func (sh *strictHandler) WithdrawAccessRequest(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(WithdrawAccessRequestResponseObject); ok {
 		if err := validResponse.VisitWithdrawAccessRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyBarrierCrossings operation middleware
+func (sh *strictHandler) ListMyBarrierCrossings(w http.ResponseWriter, r *http.Request) {
+	var request ListMyBarrierCrossingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyBarrierCrossings(ctx, request.(ListMyBarrierCrossingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyBarrierCrossings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyBarrierCrossingsResponseObject); ok {
+		if err := validResponse.VisitListMyBarrierCrossingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RequestBarrierCrossing operation middleware
+func (sh *strictHandler) RequestBarrierCrossing(w http.ResponseWriter, r *http.Request) {
+	var request RequestBarrierCrossingRequestObject
+
+	var body RequestBarrierCrossingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RequestBarrierCrossing(ctx, request.(RequestBarrierCrossingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RequestBarrierCrossing")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RequestBarrierCrossingResponseObject); ok {
+		if err := validResponse.VisitRequestBarrierCrossingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
