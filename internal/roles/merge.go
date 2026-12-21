@@ -97,6 +97,7 @@ var mergedColumns = map[string]string{
 	"access_review_campaigns.created_by": "kept",
 	"config_exports.created_by":          "kept: who made a bundle stays in the record",
 	"config_imports.created_by":          "kept: who uploaded a bundle stays in the record",
+	"repo_template_archives.uploaded_by": "kept: who uploaded a starter stays in the record",
 	"igloo_definitions.owner_id":         "moved, except names the user kept already has",
 	"igloo_definitions.created_by":       "kept",
 }
