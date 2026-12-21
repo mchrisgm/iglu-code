@@ -336,6 +336,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the signed-in person may choose when making a project.
+         * @description From their policies (spec §10.1): whether they may make projects and
+         *     repositories, the repository locations, repo naming rules (the first is
+         *     the default) and starters they are given, in policy order and only
+         *     those in use, and their groups. Starters need `source.git_push`, so
+         *     `git_push` says whether the dialog offers them.
+         */
+        get: operations["getProjectChoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}": {
         parameters: {
             query?: never;
@@ -7101,6 +7125,13 @@ export interface components {
             name: string;
             description?: string;
             template_id: string;
+            /**
+             * Format: uuid
+             * @description The project the igloo is for ("New igloo for this project", spec
+             *     §10.1): one the person owns or collaborates on, not archived; 422
+             *     `invalid` otherwise.
+             */
+            project?: string;
             /** @description Cloned when the igloo first starts. Leave out for a blank workspace. */
             repos?: components["schemas"]["CloneRequest"][];
             /** @description Igloo setting key → chosen value, as for validate-settings. */
@@ -7704,6 +7735,11 @@ export interface components {
             until: string;
         };
         Igloo: {
+            /**
+             * Format: uuid
+             * @description The project the igloo was made for, if any (spec §10.1).
+             */
+            project_id?: string;
             /**
              * @description On one igloo read by someone other than its owner: the wall crossing
              *     (spec §5.9) that lets them reach it across an information barrier,
@@ -10854,6 +10890,38 @@ export interface operations {
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getProjectChoices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choices. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        enabled: boolean;
+                        create_repos: boolean;
+                        collaborators: boolean;
+                        git_push: boolean;
+                        /** @enum {string} */
+                        allowed_visibility: "private" | "internal";
+                        locations: components["schemas"]["RepoLocation"][];
+                        naming_rules: components["schemas"]["NamingRule"][];
+                        templates: components["schemas"]["RepoTemplate"][];
+                        groups: components["schemas"]["NamedRef"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     getProject: {

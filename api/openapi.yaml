@@ -414,6 +414,55 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/projects/choices:
+    get:
+      operationId: getProjectChoices
+      summary: What the signed-in person may choose when making a project.
+      description: |
+        From their policies (spec §10.1): whether they may make projects and
+        repositories, the repository locations, repo naming rules (the first is
+        the default) and starters they are given, in policy order and only
+        those in use, and their groups. Starters need `source.git_push`, so
+        `git_push` says whether the dialog offers them.
+      tags: [projects]
+      responses:
+        "200":
+          description: The choices.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, create_repos, collaborators, git_push, allowed_visibility, locations, naming_rules, templates, groups]
+                properties:
+                  enabled:
+                    type: boolean
+                  create_repos:
+                    type: boolean
+                  collaborators:
+                    type: boolean
+                  git_push:
+                    type: boolean
+                  allowed_visibility:
+                    type: string
+                    enum: [private, internal]
+                  locations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RepoLocation"
+                  naming_rules:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamingRule"
+                  templates:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RepoTemplate"
+                  groups:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamedRef"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/projects/{project}:
     get:
       operationId: getProject
@@ -12342,6 +12391,13 @@ components:
         template_id:
           type: string
           maxLength: 63
+        project:
+          type: string
+          format: uuid
+          description: |
+            The project the igloo is for ("New igloo for this project", spec
+            §10.1): one the person owns or collaborates on, not archived; 422
+            `invalid` otherwise.
         repos:
           type: array
           maxItems: 10
@@ -13332,6 +13388,10 @@ components:
       type: object
       required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions, apps]
       properties:
+        project_id:
+          type: string
+          format: uuid
+          description: The project the igloo was made for, if any (spec §10.1).
         crossing:
           description: |
             On one igloo read by someone other than its owner: the wall crossing

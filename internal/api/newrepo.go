@@ -281,3 +281,46 @@ func setupRow(st projects.Setup) map[string]any {
 }
 
 func (r refused) VisitRetryProjectSetupResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// GetProjectChoices lists what the person may choose when making a
+// project, from their policies, in policy order (spec §10.1).
+func (s *Server) GetProjectChoices(ctx context.Context, _ GetProjectChoicesRequestObject) (GetProjectChoicesResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return GetProjectChoices401JSONResponse{unauthenticated}, nil
+	}
+	ents, err := s.entitlements.For(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	out := GetProjectChoices200JSONResponse{Enabled: entitled[bool](ents, "projects.enabled"),
+		CreateRepos: entitled[bool](ents, "projects.create_repos"), Collaborators: entitled[bool](ents, "projects.collaborators"),
+		GitPush: entitled[bool](ents, "source.git_push"), AllowedVisibility: GetProjectChoices200JSONResponseBodyAllowedVisibility(entitled[string](ents, "projects.allowed_visibility")),
+		Locations: []RepoLocation{}, NamingRules: []NamingRule{}, Templates: []RepoTemplate{}, Groups: []NamedRef{}}
+	if out.AllowedVisibility == "" {
+		out.AllowedVisibility = "private"
+	}
+	for _, id := range entitled[[]string](ents, "projects.repo_locations") {
+		if l, err := s.repoLocations.Get(ctx, id); err == nil && l.Enabled {
+			out.Locations = append(out.Locations, repoLocationRow(l))
+		}
+	}
+	for _, id := range entitled[[]string](ents, "projects.naming_rules") {
+		if r, err := s.namingRules.Get(ctx, id); err == nil && r.AppliesTo == "repo" {
+			out.NamingRules = append(out.NamingRules, namingRuleRow(r))
+		}
+	}
+	for _, id := range entitled[[]string](ents, "projects.repo_templates") {
+		if t, err := s.repoTemplates.Get(ctx, id); err == nil && t.Enabled {
+			out.Templates = append(out.Templates, repoTemplateRow(t))
+		}
+	}
+	_, groups, err := s.namingRules.Person(ctx, session.UserID)
+	if _, ok := namingRefusal(err); !ok && err != nil {
+		return nil, err
+	}
+	for _, g := range groups {
+		out.Groups = append(out.Groups, NamedRef{Id: mustUUID(g.ID), Name: g.Name})
+	}
+	return out, nil
+}

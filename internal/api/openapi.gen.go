@@ -4329,6 +4329,24 @@ func (e ExportMyConfigurationParamsFormat) Valid() bool {
 	}
 }
 
+// Defines values for GetProjectChoices200JSONResponseBodyAllowedVisibility.
+const (
+	GetProjectChoices200JSONResponseBodyAllowedVisibilityInternal GetProjectChoices200JSONResponseBodyAllowedVisibility = "internal"
+	GetProjectChoices200JSONResponseBodyAllowedVisibilityPrivate  GetProjectChoices200JSONResponseBodyAllowedVisibility = "private"
+)
+
+// Valid indicates whether the value is a known member of the GetProjectChoices200JSONResponseBodyAllowedVisibility enum.
+func (e GetProjectChoices200JSONResponseBodyAllowedVisibility) Valid() bool {
+	switch e {
+	case GetProjectChoices200JSONResponseBodyAllowedVisibilityInternal:
+		return true
+	case GetProjectChoices200JSONResponseBodyAllowedVisibilityPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DecideReviewItemJSONBodyDecision.
 const (
 	DecideReviewItemJSONBodyDecisionDelegate DecideReviewItemJSONBodyDecision = "delegate"
@@ -6372,6 +6390,9 @@ type Igloo struct {
 	// running igloo is first reconciled.
 	PolicyVersions []PolicyVersionRef `json:"policy_versions"`
 
+	// ProjectId The project the igloo was made for, if any (spec §10.1).
+	ProjectId *openapi_types.UUID `json:"project_id,omitempty"`
+
 	// Repos The repositories it was made with, cloned at its first start.
 	Repos []CloneRequest `json:"repos"`
 
@@ -7137,6 +7158,11 @@ type NewIgloo struct {
 
 	// Name Unique among the person's igloos.
 	Name string `json:"name"`
+
+	// Project The project the igloo is for ("New igloo for this project", spec
+	// §10.1): one the person owns or collaborates on, not archived; 422
+	// `invalid` otherwise.
+	Project *openapi_types.UUID `json:"project,omitempty"`
 
 	// Repos Cloned when the igloo first starts. Leave out for a blank workspace.
 	Repos *[]CloneRequest `json:"repos,omitempty"`
@@ -11186,6 +11212,9 @@ type CreateProjectJSONBody struct {
 	Repos   *[]RepoRef          `json:"repos,omitempty"`
 }
 
+// GetProjectChoices200JSONResponseBodyAllowedVisibility defines model for GetProjectChoices200JSONResponseBody.AllowedVisibility.
+type GetProjectChoices200JSONResponseBodyAllowedVisibility string
+
 // SetProjectMembersJSONBody defines body for SetProjectMembers for application/json ContentType.
 type SetProjectMembersJSONBody struct {
 	Members []openapi_types.UUID `json:"members"`
@@ -12496,6 +12525,9 @@ type ServerInterface interface {
 	// CreateProject Make a project.
 	// (POST /api/projects)
 	CreateProject(w http.ResponseWriter, r *http.Request)
+	// GetProjectChoices What the signed-in person may choose when making a project.
+	// (GET /api/projects/choices)
+	GetProjectChoices(w http.ResponseWriter, r *http.Request)
 	// GetProject One project.
 	// (GET /api/projects/{project})
 	GetProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
@@ -23426,6 +23458,20 @@ func (siw *ServerInterfaceWrapper) CreateProject(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// GetProjectChoices operation middleware
+func (siw *ServerInterfaceWrapper) GetProjectChoices(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetProjectChoices(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetProject operation middleware
 func (siw *ServerInterfaceWrapper) GetProject(w http.ResponseWriter, r *http.Request) {
 
@@ -24420,6 +24466,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entitlements", wrapper.GetEntitlements)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects", wrapper.ListProjects)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects", wrapper.CreateProject)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/choices", wrapper.GetProjectChoices)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/{project}", wrapper.GetProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/retry", wrapper.RetryProjectSetup)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/archive", wrapper.ArchiveProject)
@@ -47671,6 +47718,51 @@ func (response CreateProject422JSONResponse) VisitCreateProjectResponse(w http.R
 	return err
 }
 
+type GetProjectChoicesRequestObject struct {
+}
+
+type GetProjectChoicesResponseObject interface {
+	VisitGetProjectChoicesResponse(w http.ResponseWriter) error
+}
+
+type GetProjectChoices200JSONResponse struct {
+	AllowedVisibility GetProjectChoices200JSONResponseBodyAllowedVisibility `json:"allowed_visibility"`
+	Collaborators     bool                                                  `json:"collaborators"`
+	CreateRepos       bool                                                  `json:"create_repos"`
+	Enabled           bool                                                  `json:"enabled"`
+	GitPush           bool                                                  `json:"git_push"`
+	Groups            []NamedRef                                            `json:"groups"`
+	Locations         []RepoLocation                                        `json:"locations"`
+	NamingRules       []NamingRule                                          `json:"naming_rules"`
+	Templates         []RepoTemplate                                        `json:"templates"`
+}
+
+func (response GetProjectChoices200JSONResponse) VisitGetProjectChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetProjectChoices401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetProjectChoices401JSONResponse) VisitGetProjectChoicesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetProjectRequestObject struct {
 	Project openapi_types.UUID `json:"project"`
 }
@@ -50390,6 +50482,9 @@ type StrictServerInterface interface {
 	// CreateProject Make a project.
 	// (POST /api/projects)
 	CreateProject(ctx context.Context, request CreateProjectRequestObject) (CreateProjectResponseObject, error)
+	// GetProjectChoices What the signed-in person may choose when making a project.
+	// (GET /api/projects/choices)
+	GetProjectChoices(ctx context.Context, request GetProjectChoicesRequestObject) (GetProjectChoicesResponseObject, error)
 	// GetProject One project.
 	// (GET /api/projects/{project})
 	GetProject(ctx context.Context, request GetProjectRequestObject) (GetProjectResponseObject, error)
@@ -59133,6 +59228,30 @@ func (sh *strictHandler) CreateProject(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateProjectResponseObject); ok {
 		if err := validResponse.VisitCreateProjectResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetProjectChoices operation middleware
+func (sh *strictHandler) GetProjectChoices(w http.ResponseWriter, r *http.Request) {
+	var request GetProjectChoicesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetProjectChoices(ctx, request.(GetProjectChoicesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetProjectChoices")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetProjectChoicesResponseObject); ok {
+		if err := validResponse.VisitGetProjectChoicesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

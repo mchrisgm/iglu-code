@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/source"
 )
 
@@ -104,5 +106,42 @@ func TestProjectWithANewRepository(t *testing.T) {
 	}
 	if rec := send(s, http.MethodPost, path, "", alice); rec.Code != http.StatusConflict {
 		t.Errorf("retry with nothing failed = %d", rec.Code)
+	}
+}
+
+func TestProjectChoicesAndIglooProjects(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	dave := signIn(t, s, "microsoft", "dave")
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO naming_rules (id, name, applies_to, template) VALUES ('r1', 'One', 'repo', 'a-{project|kebab}'), ('i1', 'Igloo', 'igloo', '{name}');
+		INSERT INTO repo_locations (id, name, provider, org, enabled) VALUES ('on', 'On', 'github', 'firm', true), ('off', 'Off', 'github', 'firm', false);
+		INSERT INTO policies (name, kind, fields) VALUES ('Proj', 'grant', '{"projects.enabled": true, "projects.max_projects": 3, "projects.create_repos": true,
+			"projects.repo_locations": ["off", "on"], "projects.naming_rules": ["i1", "r1"], "projects.repo_templates": ["react-vite", "blank"]}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Proj'`); err != nil {
+		t.Fatal(err)
+	}
+	c := decode[GetProjectChoices200JSONResponse](t, send(s, http.MethodGet, "/api/projects/choices", "", alice))
+	if !c.Enabled || !c.CreateRepos || c.GitPush || c.AllowedVisibility != "private" || len(c.Locations) != 1 || c.Locations[0].Id != "on" ||
+		len(c.NamingRules) != 1 || c.NamingRules[0].Id != "r1" || len(c.Templates) != 2 || c.Templates[0].Id != "react-vite" {
+		t.Errorf("choices = %+v", c)
+	}
+	p := decode[ProjectDetail](t, send(s, http.MethodPost, "/api/projects", `{"name":"Mine"}`, alice))
+	body := `{"name":"proj-igloo","template_id":"base","settings":{},"project":"` + p.Id.String() + `"}`
+	if rec := send(s, http.MethodPost, "/api/igloos", body, dave); rec.Code != http.StatusUnprocessableEntity || decode[Error](t, rec).Error != "invalid" {
+		t.Errorf("someone else's project = %d %s", rec.Code, rec.Body)
+	}
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000);
+		INSERT INTO policies (name, kind, fields) VALUES ('Ig', 'grant', '{"igloos.max_igloos": 2, "igloos.max_running_igloos": 1, "igloos.allowed_templates": ["base"]}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Ig'`); err != nil {
+		t.Fatal(err)
+	}
+	rec := send(s, http.MethodPost, "/api/igloos", body, alice)
+	if got := decode[Igloo](t, rec); rec.Code != http.StatusAccepted || got.ProjectId == nil || got.ProjectId.String() != p.Id.String() {
+		t.Fatalf("igloo for the project = %d %s", rec.Code, rec.Body)
+	}
+	if got := decode[ProjectDetail](t, send(s, http.MethodGet, "/api/projects/"+p.Id.String(), "", alice)); len(got.Igloos) != 1 {
+		t.Errorf("the project's igloos = %+v", got.Igloos)
 	}
 }

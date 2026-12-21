@@ -15,6 +15,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
@@ -194,6 +195,21 @@ func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObje
 			ref.Shallow = *r.Shallow
 		}
 		n.Repos = append(n.Repos, ref)
+	}
+	if b.Project != nil {
+		p, err := s.projects.Get(ctx, b.Project.String())
+		acc := projects.Access{}
+		if err == nil {
+			acc, err = s.projects.AccessOf(ctx, p, session.UserID)
+		}
+		if _, ok := projectsRefusal(err); !ok && err != nil {
+			return nil, err
+		}
+		if !acc.See || p.ArchivedAt != nil {
+			return refusedAnswer(refused{status: http.StatusUnprocessableEntity, body: Error{Error: "invalid",
+				Message: "Choose one of your projects that is not archived."}, details: map[string]any{"field": "project"}})
+		}
+		n.Project = p.ID
 	}
 	var asked map[string]string
 	if b.Runtimes != nil {
