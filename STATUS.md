@@ -3,8 +3,11 @@
 The working log for the Iglu build. Read this first in every session. The specification
 is `Iglu-build-prompt.md`; section numbers below refer to it.
 
-**Current tier:** P2 (scale and convenience). P0 and P1 are closed; see their tier summaries.
-**Next task:** order the P2 work from spec §0 into a "P2 order of work" table.
+**Current tier:** P1 (governed use). Every P1 feature row is merged, but the close audit
+(row 31) left must-fix issues open, so P1 is not closed yet; see "P1 tier summary".
+**Next task:** row 32, the must-fix issues from the P1 close audit ([#327](https://github.com/mchrisgm/iglu-code/issues/327) to [#348](https://github.com/mchrisgm/iglu-code/issues/348)),
+each to be traced and then fixed or closed with the reason; then row 33. P2 starts when
+P1 is closed, unless the owner decides otherwise.
 
 ## Open pull requests
 
@@ -230,6 +233,7 @@ None.
 - [#323](https://github.com/mchrisgm/iglu-code/pull/323) Show apps, sessions, data and sites in the live console.
 - [#324](https://github.com/mchrisgm/iglu-code/pull/324) Make Iglu an installable app.
 - [#326](https://github.com/mchrisgm/iglu-code/pull/326) Reach dev's folders only through an os.Root.
+- [#374](https://github.com/mchrisgm/iglu-code/pull/374) P1 close, part 1: the audit, 13 confirmed findings fixed, the ship checklist and the tier summary. P1 stays open.
 
 ## P0 order of work
 
@@ -729,9 +733,72 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 29i | In-workspace tutorials: VS Code walkthrough (terminal, git, iglu-data, sites, help) ticked by real actions; read-only `~/tutorials` notebooks and R Markdown written by the agent on each start; steps reported through the agent socket to `POST /internal/tutorial-events` (audited) and shown on Learn under "In your igloo" (D-266). Gap: Windows "Start here" shortcut is §12.18, P2 (#321) | §29.3 | done |
 | 29j | The `data-tour` check: every built-in tutorial's targets must be `data-tour` ids in the built web app (`internal/webui`, read from the embedded bundle; fails in CI when the app is not built) as well as in the source (`internal/learning`); closes the last gate of #1 (D-267) | §29.3, §33 | done |
 | 30 | The installable PWA | §29.4 | done ([#324](https://github.com/mchrisgm/iglu-code/pull/324)); D-509: manifest with icons from the igloo mark, a service worker that keeps only the app shell (never API answers), the offline page, the new-version toast, caches cleared on sign-out |
-| 31 | P1 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | done (see "P1 tier summary") |
+| 31 | P1 close, part 1: `ponytail-audit`, ship checklist, fixes for the confirmed findings, tier summary | §31, §33 | done ([#374](https://github.com/mchrisgm/iglu-code/pull/374)); the audit was stopped early and the tier stays open, see "P1 tier summary" |
+| 32 | P1 close, part 2: the must-fix findings nobody double-checked ([#328](https://github.com/mchrisgm/iglu-code/issues/328) to [#348](https://github.com/mchrisgm/iglu-code/issues/348)) and the "Barrier side" label ([#327](https://github.com/mchrisgm/iglu-code/issues/327)): trace each, then fix it or close it with the reason | §31, §33 | not started |
+| 33 | P1 close, part 3: finish the audit ([#371](https://github.com/mchrisgm/iglu-code/issues/371)), then go through the should-fix ([#349](https://github.com/mchrisgm/iglu-code/issues/349) to [#356](https://github.com/mchrisgm/iglu-code/issues/356), [#372](https://github.com/mchrisgm/iglu-code/issues/372), [#373](https://github.com/mchrisgm/iglu-code/issues/373)) and spec-gap issues ([#357](https://github.com/mchrisgm/iglu-code/issues/357) to [#370](https://github.com/mchrisgm/iglu-code/issues/370)); close P1 in the tier summary | §31, §33 | not started |
 
 Admin UI for each feature lands in that feature's row.
+
+## P1 tier summary
+
+P1 (governed use) is built but not closed. Its 30 feature rows merged between 2026-12-18
+and 2026-12-21 in about 75 pull requests (#162 to #326). Each row's feature runs in mock mode
+(`make demo`), with the gaps the close found listed below:
+
+- **Network and packages:** `iglu-hostd` on each node, the egress proxy with per-igloo
+  allowlists and firewall rules, package registries and mirrors (§2, §7, §9).
+- **Secrets, credentials and data:** Key Vault and personal secrets, the credential
+  broker, data sources with access rules, requests and grants, network drives and
+  database connections (§8, §10, §12.10).
+- **Governance:** four-eyes change approval, policy history, access reviews,
+  configuration export and import, information barriers, pooled team quotas, capacity
+  and admission control (§5.8, §5.9, §12.9, §13).
+- **Operations:** placement, node drain and igloo backups; template versions, patching
+  and scanning; freeze, emergency stop and quarantine; download approval; privacy and
+  retention tools (§12.7, §15, §16, §21.1).
+- **Developer tools:** AI assistant control, secret scanning, projects and new
+  repositories with naming rules and starters, managed runtimes, workspace apps, the
+  VS Code extension and JupyterLab sidebar, firm code-quality hooks (§10.1, §12.11,
+  §12.12, §12.15, §12.20 to §12.22).
+- **Hosting and observability:** LAN hosting with web names, metrics and graphs, the
+  live operations console, the status page (§19, §24).
+- **People:** pre-provisioning by email, onboarding, tutorials with practice igloos,
+  global search, the installable app (§4.2, §29).
+- **Quality bar:** the close gate ran golangci-lint (with gosec) clean, 61 Go packages with
+  `-race`, 423 Vitest and 387 Playwright tests (axe scans, desktop and 360 px), the
+  editor client tests, govulncheck and npm audit with nothing found.
+
+How the close went so far (row 31, 2026-12-21):
+
+- **Audit.** `ponytail-audit` read 8 of 11 code areas and reported 89 findings; a second
+  reader checked four of the areas and refuted two findings. A pass of the P1 spec
+  sections against the code covered 14 of 18 parts and reported 266 gaps (9 large, 111
+  medium, 146 small), second-checked for three parts only. Both were stopped early to
+  save model usage, so the rest of the audit is an issue ([#371](https://github.com/mchrisgm/iglu-code/issues/371)).
+- **Fixed in the close.** The 13 findings a second reader or a failing test confirmed, each with a test (D-179):
+  invitations and merges that gave roles or crossed barriers unchecked; approvers
+  approving a role for their own group; barriers not checked for project collaborators,
+  hosted-site viewers and download approvers; runtime publish and block skipping change
+  approval; limits that never reached restricted data sources; requests that dropped
+  their rule's folders; hosting caps that failed open; audit events lost when the caller
+  hung up; download links spent on an instance without the files; and a new igloo
+  listing the backups of a deleted one. What those fixes left open is one issue
+  ([#372](https://github.com/mchrisgm/iglu-code/issues/372)). Two ship-checklist gaps were also fixed: the single large script,
+  and an environment variable missing from the README.
+- **Left open, each with an issue.** 20 must-fix findings nobody has double-checked,
+  and the rest of the backup finding
+  ([#328](https://github.com/mchrisgm/iglu-code/issues/328) to [#348](https://github.com/mchrisgm/iglu-code/issues/348)): the agent following links and pipes that the untrusted `dev` user
+  plants, igloo lifecycle and backup edges, admission and emergency-stop edges, and open
+  connections that outlive quarantine. The data source "Barrier side" field is a label
+  that blocks nothing ([#327](https://github.com/mchrisgm/iglu-code/issues/327)). Should-fix findings are grouped by area
+  ([#349](https://github.com/mchrisgm/iglu-code/issues/349) to [#356](https://github.com/mchrisgm/iglu-code/issues/356)) and the spec gaps by spec part ([#357](https://github.com/mchrisgm/iglu-code/issues/357) to [#370](https://github.com/mchrisgm/iglu-code/issues/370)).
+- **Ship checklist.** Passed for code quality, dependency audits, migrations (every one
+  has a Down), secrets and documentation. The web app was one 300 kB (gzip) script; pages
+  now load when first opened and the first script is 138 kB. Not checked: Core Web
+  Vitals, and anything against a real Entra tenant, GitHub or Proxmox (see Blockers).
+
+To close P1: rows 32 and 33. The audit report and the ship checklist are kept with the
+project's files (`audits/p1-audit.md`, `audits/p1-ship-checklist.md`).
 
 ## Tiers after P1
 
@@ -739,6 +806,21 @@ Admin UI for each feature lands in that feature's row.
   table here when P1 closes.
 
 ## Known gaps
+
+- From the P1 close audit (2026-12-21, see "P1 tier summary"):
+  - Must-fix findings not yet double-checked, one issue each: the agent and node daemon
+    ([#328](https://github.com/mchrisgm/iglu-code/issues/328) to [#335](https://github.com/mchrisgm/iglu-code/issues/335)), hosting and workspace edges ([#336](https://github.com/mchrisgm/iglu-code/issues/336), [#337](https://github.com/mchrisgm/iglu-code/issues/337)), igloo lifecycle
+    and backups ([#338](https://github.com/mchrisgm/iglu-code/issues/338) to [#344](https://github.com/mchrisgm/iglu-code/issues/344)), operations and capacity ([#345](https://github.com/mchrisgm/iglu-code/issues/345) to [#348](https://github.com/mchrisgm/iglu-code/issues/348)).
+  - A data source's "Barrier side" is a label: nothing checks it against information
+    barriers yet ([#327](https://github.com/mchrisgm/iglu-code/issues/327)).
+  - Should-fix findings by area: [#349](https://github.com/mchrisgm/iglu-code/issues/349) to [#356](https://github.com/mchrisgm/iglu-code/issues/356).
+  - Spec gaps by spec part, 266 reported and mostly not double-checked: [#357](https://github.com/mchrisgm/iglu-code/issues/357) to [#370](https://github.com/mchrisgm/iglu-code/issues/370).
+  - What the close's own fixes left open (barrier checks when naming a site viewer or
+    listing a download to approve, roles reached through group links): [#372](https://github.com/mchrisgm/iglu-code/issues/372).
+  - The tutorial quiz browser test passes only once per database, so a second local
+    `make test` fails until `make db-down`; CI is not affected ([#373](https://github.com/mchrisgm/iglu-code/issues/373)).
+  - Audit areas not read or not double-checked: [#371](https://github.com/mchrisgm/iglu-code/issues/371). It also lists entries below
+    that name P1 rows since merged and may be out of date.
 
 - Privacy (§21.1): subject access exports download directly until the download staging
   store (row 15, #300) merges ([#314](https://github.com/mchrisgm/iglu-code/issues/314)).

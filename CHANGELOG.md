@@ -682,3 +682,29 @@ Iglu has no release yet. Progress towards the first one is tracked in
   version and removes the blocked one. Edit settings lists an igloo's languages and offers
   "Upgrade Python 3.12 → 3.13" for each newer allowed release line, after the
   unpushed-work check and a save point.
+
+### Changed
+
+- Pages load when first opened, so the first visit downloads less than half as much. If a
+  page cannot load after an upgrade, Iglu says so and offers to reload.
+
+### Fixed
+
+- A limit on restricted data sources (read only, extra approvers, no downloads) now applies
+  to them. A request with no folders chosen keeps the folders its rule allows.
+- A restrict policy on hosting days now applies to people no grant names.
+- A download link is no longer used up when the files are on another server instance.
+- Audit events are kept when the caller's connection drops mid-request.
+- The data source form no longer says "Barrier side" blocks access. It is a label for now.
+
+### Security
+
+- Information barriers (§5.9) now also stop adding a project collaborator, opening a hosted
+  site and approving a download across a barrier. These three were not checked before.
+- Inviting someone into a group that holds a role, and merging two people, now meet the same
+  role check as adding a group member by hand. An admin can no longer merge someone into
+  their own account, and an approver can no longer approve a role for a group they are in.
+- A new igloo no longer lists or restores the backups of a deleted igloo that had the same
+  container number.
+- Publishing or blocking a runtime version waits for the second approval when four-eyes is
+  on. It used to apply at once.
