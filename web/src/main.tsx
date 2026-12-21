@@ -1,76 +1,105 @@
-import { UserFirstDayPage } from './pages/FirstDay'
 import { UpdateToast } from './components'
 import '@fontsource-variable/ibm-plex-sans'
 import './styles/tokens.css'
 import './styles/base.css'
 import { StrictMode } from 'react'
+import { page } from './page'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Route, Routes } from 'react-router'
-import { Admins } from './pages/Admins'
-import { Assignments } from './pages/Assignments'
-import { CheckAccess } from './pages/CheckAccess'
 import { DesignSystem } from './pages/DesignSystem'
-import { GiveRolePage } from './pages/GiveRole'
-import { GroupPage, Groups } from './pages/Groups'
-import { GroupQuotasPage } from './pages/GroupQuotas'
 import { MockSignIn } from './pages/MockSignIn'
 import { BreakGlass } from './pages/BreakGlass'
 import { NotFound } from './pages/NotFound'
-import { Notifications } from './pages/Notifications'
-import { Decide } from './pages/Decide'
-import { Reviews } from './pages/Reviews'
-import { AccessReviewPage, AccessReviews } from './pages/AccessReviews'
-import { BarrierPage, Barriers } from './pages/Barriers'
-import { Profile } from './pages/Profile'
-import { Learn } from './pages/Learn'
-import { SearchPage } from './pages/SearchPage'
-import { MyData } from './pages/MyData'
-import { AdminPrivacy } from './pages/AdminPrivacy'
-import { RoleEditorPage } from './pages/RoleEditor'
-import { RolePage, Roles } from './pages/Roles'
-import { Policies, PolicyPage } from './pages/Policies'
-import { ChangeRequestPage, ChangeRequests } from './pages/ChangeRequests'
-import { HistoryPage } from './pages/History'
-import { DataSourcePage, DataSources } from './pages/DataSources'
-import { DataAccessReport } from './pages/DataAccessReport'
-import { LearningReport } from './pages/LearningReport'
-import { TutorialEditor } from './pages/TutorialEditor'
-import { TutorialLibrary } from './pages/TutorialLibrary'
-import { EgressSetPage, EgressSets } from './pages/EgressSets'
-import { CABundlePage, CABundles } from './pages/CABundles'
-import { SecretPage, Secrets } from './pages/Secrets'
-import { SetupWizard } from './pages/SetupWizard'
-import { StatusAdmin } from './pages/StatusAdmin'
-import { Operations } from './pages/Operations'
-import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
-import { AIProviderPage, AIProviders } from './pages/AIProviders'
-import { PendingUserPage, PendingUsers } from './pages/PendingUsers'
-import { AIUsage } from './pages/AIUsage'
-import { CodeQualityProfilePage, CodeQualityProfiles } from './pages/CodeQualityProfiles'
-import { RuntimeReport } from './pages/RuntimeReport'
-import { CodeQualityReport } from './pages/CodeQualityReport'
-import { AdminDownloads, DLPPatternPage } from './pages/AdminDownloads'
-import { DownloadApprovalPage, DownloadApprovals, MyDownloads } from './pages/Downloads'
-import { Runtimes } from './pages/Runtimes'
-import { Templates } from './pages/Templates'
-import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistries'
-import { OverridePage, Overrides } from './pages/Overrides'
-import { Audit } from './pages/Audit'
-import { Live } from './pages/Live'
-import { Capacity } from './pages/Capacity'
-import { Cluster } from './pages/Cluster'
-import { SystemStatus } from './pages/SystemStatus'
-import { Settings } from './pages/Settings'
 import { Dashboard } from './pages/Dashboard'
-import { IglooPage } from './pages/IglooPage'
-import { AdminHosting } from './pages/AdminHosting'
 import { SiteNotFound } from './pages/SiteNotFound'
-import { SitePage } from './pages/SitePage'
 import { Shell } from './pages/Shell'
 import { SignIn } from './pages/SignIn'
-import { Users } from './pages/Users'
-import { NewProject, ProjectPage, Projects } from './pages/Projects'
-import { NamingRulePage, NamingRules, RepoLocationPage, RepoLocations, RepoTemplatePage, RepoTemplates } from './pages/RepoCatalog'
+
+// Pages load when first opened, so the first visit fetches only the shell.
+const UserFirstDayPage = page(() => import('./pages/FirstDay'), 'UserFirstDayPage')
+const Admins = page(() => import('./pages/Admins'), 'Admins')
+const Assignments = page(() => import('./pages/Assignments'), 'Assignments')
+const CheckAccess = page(() => import('./pages/CheckAccess'), 'CheckAccess')
+const GiveRolePage = page(() => import('./pages/GiveRole'), 'GiveRolePage')
+const GroupPage = page(() => import('./pages/Groups'), 'GroupPage')
+const Groups = page(() => import('./pages/Groups'), 'Groups')
+const GroupQuotasPage = page(() => import('./pages/GroupQuotas'), 'GroupQuotasPage')
+const Notifications = page(() => import('./pages/Notifications'), 'Notifications')
+const Decide = page(() => import('./pages/Decide'), 'Decide')
+const Reviews = page(() => import('./pages/Reviews'), 'Reviews')
+const AccessReviewPage = page(() => import('./pages/AccessReviews'), 'AccessReviewPage')
+const AccessReviews = page(() => import('./pages/AccessReviews'), 'AccessReviews')
+const BarrierPage = page(() => import('./pages/Barriers'), 'BarrierPage')
+const Barriers = page(() => import('./pages/Barriers'), 'Barriers')
+const Profile = page(() => import('./pages/Profile'), 'Profile')
+const Learn = page(() => import('./pages/Learn'), 'Learn')
+const SearchPage = page(() => import('./pages/SearchPage'), 'SearchPage')
+const MyData = page(() => import('./pages/MyData'), 'MyData')
+const AdminPrivacy = page(() => import('./pages/AdminPrivacy'), 'AdminPrivacy')
+const RoleEditorPage = page(() => import('./pages/RoleEditor'), 'RoleEditorPage')
+const RolePage = page(() => import('./pages/Roles'), 'RolePage')
+const Roles = page(() => import('./pages/Roles'), 'Roles')
+const Policies = page(() => import('./pages/Policies'), 'Policies')
+const PolicyPage = page(() => import('./pages/Policies'), 'PolicyPage')
+const ChangeRequestPage = page(() => import('./pages/ChangeRequests'), 'ChangeRequestPage')
+const ChangeRequests = page(() => import('./pages/ChangeRequests'), 'ChangeRequests')
+const HistoryPage = page(() => import('./pages/History'), 'HistoryPage')
+const DataSourcePage = page(() => import('./pages/DataSources'), 'DataSourcePage')
+const DataSources = page(() => import('./pages/DataSources'), 'DataSources')
+const DataAccessReport = page(() => import('./pages/DataAccessReport'), 'DataAccessReport')
+const LearningReport = page(() => import('./pages/LearningReport'), 'LearningReport')
+const TutorialEditor = page(() => import('./pages/TutorialEditor'), 'TutorialEditor')
+const TutorialLibrary = page(() => import('./pages/TutorialLibrary'), 'TutorialLibrary')
+const EgressSetPage = page(() => import('./pages/EgressSets'), 'EgressSetPage')
+const EgressSets = page(() => import('./pages/EgressSets'), 'EgressSets')
+const CABundlePage = page(() => import('./pages/CABundles'), 'CABundlePage')
+const CABundles = page(() => import('./pages/CABundles'), 'CABundles')
+const SecretPage = page(() => import('./pages/Secrets'), 'SecretPage')
+const Secrets = page(() => import('./pages/Secrets'), 'Secrets')
+const SetupWizard = page(() => import('./pages/SetupWizard'), 'SetupWizard')
+const StatusAdmin = page(() => import('./pages/StatusAdmin'), 'StatusAdmin')
+const Operations = page(() => import('./pages/Operations'), 'Operations')
+const PackageProfilePage = page(() => import('./pages/PackageProfiles'), 'PackageProfilePage')
+const PackageProfiles = page(() => import('./pages/PackageProfiles'), 'PackageProfiles')
+const AIProviderPage = page(() => import('./pages/AIProviders'), 'AIProviderPage')
+const AIProviders = page(() => import('./pages/AIProviders'), 'AIProviders')
+const PendingUserPage = page(() => import('./pages/PendingUsers'), 'PendingUserPage')
+const PendingUsers = page(() => import('./pages/PendingUsers'), 'PendingUsers')
+const AIUsage = page(() => import('./pages/AIUsage'), 'AIUsage')
+const CodeQualityProfilePage = page(() => import('./pages/CodeQualityProfiles'), 'CodeQualityProfilePage')
+const CodeQualityProfiles = page(() => import('./pages/CodeQualityProfiles'), 'CodeQualityProfiles')
+const RuntimeReport = page(() => import('./pages/RuntimeReport'), 'RuntimeReport')
+const CodeQualityReport = page(() => import('./pages/CodeQualityReport'), 'CodeQualityReport')
+const AdminDownloads = page(() => import('./pages/AdminDownloads'), 'AdminDownloads')
+const DLPPatternPage = page(() => import('./pages/AdminDownloads'), 'DLPPatternPage')
+const DownloadApprovalPage = page(() => import('./pages/Downloads'), 'DownloadApprovalPage')
+const DownloadApprovals = page(() => import('./pages/Downloads'), 'DownloadApprovals')
+const MyDownloads = page(() => import('./pages/Downloads'), 'MyDownloads')
+const Runtimes = page(() => import('./pages/Runtimes'), 'Runtimes')
+const Templates = page(() => import('./pages/Templates'), 'Templates')
+const PackageRegistries = page(() => import('./pages/PackageRegistries'), 'PackageRegistries')
+const PackageRegistryPage = page(() => import('./pages/PackageRegistries'), 'PackageRegistryPage')
+const OverridePage = page(() => import('./pages/Overrides'), 'OverridePage')
+const Overrides = page(() => import('./pages/Overrides'), 'Overrides')
+const Audit = page(() => import('./pages/Audit'), 'Audit')
+const Live = page(() => import('./pages/Live'), 'Live')
+const Capacity = page(() => import('./pages/Capacity'), 'Capacity')
+const Cluster = page(() => import('./pages/Cluster'), 'Cluster')
+const SystemStatus = page(() => import('./pages/SystemStatus'), 'SystemStatus')
+const Settings = page(() => import('./pages/Settings'), 'Settings')
+const IglooPage = page(() => import('./pages/IglooPage'), 'IglooPage')
+const AdminHosting = page(() => import('./pages/AdminHosting'), 'AdminHosting')
+const SitePage = page(() => import('./pages/SitePage'), 'SitePage')
+const Users = page(() => import('./pages/Users'), 'Users')
+const NewProject = page(() => import('./pages/Projects'), 'NewProject')
+const ProjectPage = page(() => import('./pages/Projects'), 'ProjectPage')
+const Projects = page(() => import('./pages/Projects'), 'Projects')
+const NamingRulePage = page(() => import('./pages/RepoCatalog'), 'NamingRulePage')
+const NamingRules = page(() => import('./pages/RepoCatalog'), 'NamingRules')
+const RepoLocationPage = page(() => import('./pages/RepoCatalog'), 'RepoLocationPage')
+const RepoLocations = page(() => import('./pages/RepoCatalog'), 'RepoLocations')
+const RepoTemplatePage = page(() => import('./pages/RepoCatalog'), 'RepoTemplatePage')
+const RepoTemplates = page(() => import('./pages/RepoCatalog'), 'RepoTemplates')
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
