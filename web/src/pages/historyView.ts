@@ -1,7 +1,7 @@
 import type { components } from '../api/schema'
 
 export type ObjectVersion = components['schemas']['ObjectVersion']
-export type VersionedKind = 'policy' | 'egress_set' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'role' | 'group' | 'override' | 'setting'
+export type VersionedKind = 'policy' | 'egress_set' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'role' | 'group' | 'override' | 'setting' | 'barrier'
 
 type KindInfo = { noun: string; page: (id: string) => string; edit: string; history?: (id: string) => string; exports?: ExportKind }
 
@@ -16,6 +16,7 @@ export const kinds: Record<VersionedKind, KindInfo> = {
   role: { noun: 'role', page: (id) => `/admin/roles/${id}`, edit: 'roles.manage', exports: 'roles' },
   group: { noun: 'group', page: (id) => `/admin/groups/${id}`, edit: 'groups.manage', exports: 'groups' },
   override: { noun: 'override', page: (id) => `/admin/overrides/${id}`, edit: 'policies.propose' },
+  barrier: { noun: 'barrier', page: (id) => `/admin/barriers/${id}`, edit: 'barriers.manage' },
   setting: { noun: 'setting', page: () => '/admin/settings', edit: 'settings.manage', history: (key) => `/admin/settings/history/${key}` },
 }
 

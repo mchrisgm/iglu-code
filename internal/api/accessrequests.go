@@ -156,6 +156,10 @@ func (s *Server) decider(session identity.Session) accessrequests.Decider {
 			return false, err
 		}
 		return held.Authorize("access_requests.decide", on).Allowed, nil
+	}, Across: func(ctx context.Context, requester string) (bool, error) {
+		// A request is never routed across an information barrier (§5.9).
+		stop, err := s.barrierBetween(ctx, session, requester)
+		return stop != nil, err
 	}}
 }
 

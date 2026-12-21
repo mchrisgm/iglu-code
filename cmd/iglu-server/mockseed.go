@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
@@ -97,7 +98,12 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 	}
 	for _, e := range existing {
 		if e.Name == "All Staff" {
-			return nil
+			// Seeded before barriers existed: add the barrier to that organisation.
+			ids := map[string]string{}
+			for _, e := range existing {
+				ids[e.Name] = e.ID
+			}
+			return seedMockBarrier(ctx, pool, g, ids)
 		}
 	}
 	// Analysts' lighter code-quality profile (spec §30): notebooks stripped and
@@ -172,6 +178,41 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 		if err := g.AddLink(ctx, groupIDs[t.Name], l); err != nil {
 			return fmt.Errorf("mock group %s link: %w", t.Name, err)
 		}
+	}
+	return seedMockBarrier(ctx, pool, g, groupIDs)
+}
+
+// seedMockBarrier is spec §30's information barrier between Research and
+// Trading, owned by quinn, with one active wall crossing: bob works with
+// pete for two weeks, approved by quinn.
+func seedMockBarrier(ctx context.Context, pool *pgxpool.Pool, g *groups.Service, groupIDs map[string]string) error {
+	var seeded bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM barriers)`).Scan(&seeded); err != nil || seeded {
+		return err
+	}
+	if groupIDs["Research"] == "" || groupIDs["Trading"] == "" {
+		return nil // the admin has reshaped the seed organisation
+	}
+	people := map[string]string{}
+	for _, code := range []string{"quinn", "bob", "pete"} {
+		id, err := mockPerson(ctx, pool, code)
+		if err != nil {
+			return err
+		}
+		people[code] = id
+	}
+	b, err := barriers.New(pool, g).Create(ctx, barriers.Draft{Name: "Research and Trading", Mode: "crossing_required", Owner: people["quinn"], Enabled: true,
+		Description: "Research keeps its views from the trading desk until they are published.",
+		SideA:       []string{groupIDs["Research"]}, SideB: []string{groupIDs["Trading"]}})
+	if err != nil {
+		return fmt.Errorf("mock barrier: %w", err)
+	}
+	// Written directly: bob and pete have no memberships until they first sign in.
+	_, err = pool.Exec(ctx, `INSERT INTO barrier_crossings (barrier_id, user_id, counterpart_json, reason, status, days, approved_by, decided_at, decision_note, expires_at)
+		VALUES ($1, $2, jsonb_build_object('type', 'user', 'id', $3::text), 'Reviewing the published rates model with the desk.', 'approved', 14, $4, now(), 'Published material only.', now() + interval '14 days')`,
+		b.ID, people["bob"], people["pete"], people["quinn"])
+	if err != nil {
+		return fmt.Errorf("mock crossing: %w", err)
 	}
 	return nil
 }

@@ -193,3 +193,6 @@ export async function downloadJSON(path: string, body: unknown): Promise<{ blob:
   const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'download'
   return { blob: await res.blob(), name }
 }
+export type Barrier = components['schemas']['Barrier']
+export type BarrierCrossing = components['schemas']['BarrierCrossing']
+export type BarrierEvent = components['schemas']['BarrierEvent']
