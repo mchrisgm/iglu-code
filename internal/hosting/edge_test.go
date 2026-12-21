@@ -308,3 +308,151 @@ func TestHaltingAnIglooClosesItsSitesWebSockets(t *testing.T) {
 		t.Errorf("a request after a network cut: %d", w.Code)
 	}
 }
+
+// shared is a fixture with a live site that Bob may view, and a way to sign
+// in to it through an edge.
+type shared struct {
+	*fixture
+	site     Site
+	sessions keys
+}
+
+const sharedHost = "myapp.apps.firm.internal"
+
+func newShared(t *testing.T) *shared {
+	t.Helper()
+	f := &shared{fixture: newFixture(t)}
+	ctx := t.Context()
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET ip = '10.20.0.5'`); err != nil {
+		t.Fatal(err)
+	}
+	f.ents[f.owner]["hosting.audience"] = json.RawMessage(`"any_user"`)
+	var err error
+	if f.site, err = f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myapp", Type: "live_port", Port: 8501, Exposure: "iglu_users",
+		Audience: Audience{Users: []string{f.other}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `UPDATE sites SET state = 'live'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO sessions (id_hash, user_id, auth_provider, user_agent, created_at, last_seen_at, expires_at)
+		VALUES ('bob-session', $1, 'microsoft', '', now(), now(), now() + interval '1 day')`, f.other); err != nil {
+		t.Fatal(err)
+	}
+	f.sessions = keys{"bob-session": f.other}
+	return f
+}
+
+// edge is an edge over svc whose live sites answer with app.
+func (f *shared) edge(svc *Service, app http.Handler) *Edge {
+	return &Edge{Sites: svc, Sessions: f.sessions, BaseURL: "https://iglu.firm.internal", Now: func() time.Time { return f.now },
+		Upstream: func(store.Site, store.Igloo) http.Handler { return app }}
+}
+
+// bob signs Bob in to the site through e and returns his site cookie.
+func (f *shared) bob(t *testing.T, e *Edge) *http.Cookie {
+	t.Helper()
+	address, err := f.svc.Open(t.Context(), audit.Actor{UserID: f.other}, []byte("bob-session"), browser, "myapp", "/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest(http.MethodGet, address, nil)
+	r.Header.Set("User-Agent", browser)
+	w := httptest.NewRecorder()
+	e.ServeHTTP(w, r)
+	cookies := w.Result().Cookies()
+	if len(cookies) != 1 {
+		t.Fatalf("handshake: %d", w.Code)
+	}
+	return cookies[0]
+}
+
+// removeBob takes Bob off the site's audience, through svc.
+func (f *shared) removeBob(t *testing.T, svc *Service) {
+	t.Helper()
+	if _, err := svc.Update(t.Context(), alice, f.site.ID.String(), Draft{Name: "myapp", Port: 8501, Exposure: "iglu_users"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// rawBackend is a site's app that answers any request with exactly head, then
+// reads until the edge hangs up.
+func rawBackend(t *testing.T, head string) http.Handler {
+	t.Helper()
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		c, brw, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			return
+		}
+		defer func() { _ = c.Close() }()
+		_, _ = brw.WriteString(head)
+		_ = brw.Flush()
+		_, _ = io.Copy(io.Discard, brw)
+	}))
+	t.Cleanup(backend.Close)
+	target, _ := url.Parse(backend.URL)
+	return httputil.NewSingleHostReverseProxy(target)
+}
+
+// ask sends one request to the edge served at front, over its own connection.
+func ask(t *testing.T, front string, cookie *http.Cookie, extra string) (net.Conn, *bufio.Reader) {
+	t.Helper()
+	conn, err := net.Dial("tcp", strings.TrimPrefix(front, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	_, _ = fmt.Fprintf(conn, "GET /x HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\nCookie: %s\r\n%s\r\n", sharedHost, browser, cookie.String(), extra)
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	return conn, bufio.NewReader(conn)
+}
+
+const upgrade = "Origin: https://" + sharedHost + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+
+const switching = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n"
+
+// Spec §30: revocation closes WebSockets.
+func TestRemovingAViewerClosesTheirWebSocket(t *testing.T) {
+	for _, how := range []struct {
+		name   string
+		revoke func(t *testing.T, f *shared, e *Edge)
+	}{
+		{"the minute's re-check after the audience changed", func(t *testing.T, f *shared, e *Edge) {
+			f.removeBob(t, f.svc)
+			e.recheckConns(t.Context())
+		}},
+		{"the route table noticing the change", func(t *testing.T, f *shared, e *Edge) {
+			f.removeBob(t, f.svc)
+			if _, err := e.table(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"the minute's re-check after sign-out", func(t *testing.T, f *shared, e *Edge) {
+			delete(f.sessions, "bob-session")
+			e.recheckConns(t.Context())
+		}},
+	} {
+		t.Run(how.name, func(t *testing.T) {
+			f := newShared(t)
+			e := f.edge(f.svc, rawBackend(t, switching))
+			front := httptest.NewServer(e)
+			defer front.Close()
+			conn, rd := ask(t, front.URL, f.bob(t, e), upgrade)
+			res, err := http.ReadResponse(rd, nil)
+			if err != nil || res.StatusCode != http.StatusSwitchingProtocols {
+				t.Fatalf("upgrade: %v %v", res, err)
+			}
+			_ = res.Body.Close()
+			e.recheckConns(t.Context())
+			_ = conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+			if _, err := rd.ReadByte(); !errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Fatalf("an allowed viewer's socket ended: %v", err)
+			}
+			how.revoke(t, f, e)
+			_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+			if _, err := rd.ReadByte(); !errors.Is(err, io.EOF) {
+				t.Errorf("after revocation: %v, want the connection closed", err)
+			}
+		})
+	}
+}
