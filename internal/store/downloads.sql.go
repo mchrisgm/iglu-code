@@ -54,20 +54,6 @@ func (q *Queries) CountDownloadApprovals(ctx context.Context, requestID pgtype.U
 	return count, err
 }
 
-const countDownloadsToDecide = `-- name: CountDownloadsToDecide :one
-SELECT count(*) FROM download_requests r
-JOIN download_approvers a ON a.request_id = r.id AND a.user_id = $1
-WHERE r.status = 'pending' AND r.expires_at > now()
-  AND NOT EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = $1)
-`
-
-func (q *Queries) CountDownloadsToDecide(ctx context.Context, userID pgtype.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countDownloadsToDecide, userID)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const dLPPattern = `-- name: DLPPattern :one
 SELECT id, name, description, regex, version, created_at, updated_at FROM dlp_patterns WHERE id = $1
 `
@@ -390,6 +376,34 @@ func (q *Queries) DownloadRequest(ctx context.Context, id pgtype.UUID) (Download
 		&i.RequesterName,
 	)
 	return i, err
+}
+
+const downloadRequestersToDecide = `-- name: DownloadRequestersToDecide :many
+SELECT r.requester_id FROM download_requests r
+JOIN download_approvers a ON a.request_id = r.id AND a.user_id = $1
+WHERE r.status = 'pending' AND r.expires_at > now()
+  AND NOT EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = $1)
+`
+
+// One row per pending request the person may still decide.
+func (q *Queries) DownloadRequestersToDecide(ctx context.Context, userID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, downloadRequestersToDecide, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var requester_id pgtype.UUID
+		if err := rows.Scan(&requester_id); err != nil {
+			return nil, err
+		}
+		items = append(items, requester_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const downloadRequestsOf = `-- name: DownloadRequestsOf :many

@@ -138,8 +138,9 @@ WHERE r.created_at >= @since
 GROUP BY g.id, gr.name
 ORDER BY count(*) DESC, gr.name;
 
--- name: CountDownloadsToDecide :one
-SELECT count(*) FROM download_requests r
+-- name: DownloadRequestersToDecide :many
+-- One row per pending request the person may still decide.
+SELECT r.requester_id FROM download_requests r
 JOIN download_approvers a ON a.request_id = r.id AND a.user_id = @user_id
 WHERE r.status = 'pending' AND r.expires_at > now()
   AND NOT EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = @user_id);

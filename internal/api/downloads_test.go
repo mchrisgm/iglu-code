@@ -326,6 +326,17 @@ func TestAnApproverAcrossABarrierSinceCannotDecide(t *testing.T) {
 	if rec := send(s, http.MethodPost, "/api/downloads/"+req.Id.String()+"/decision", `{"approve":true}`, dave); rec.Code != http.StatusNotFound {
 		t.Errorf("a barred approver decides: %d %s", rec.Code, rec.Body)
 	}
+	if todo := decode[ListDownloadApprovals200JSONResponse](t, call(s, http.MethodGet, "/api/approvals/downloads", dave)); len(todo.Requests) != 0 {
+		t.Errorf("a barred approver is listed the request: %+v", todo)
+	}
+	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", dave)); me.DownloadApprovals != 0 {
+		t.Errorf("a barred approver counts %d to decide", me.DownloadApprovals)
+	}
+	for _, path := range []string{"", "/files/0/preview"} {
+		if rec := call(s, http.MethodGet, "/api/downloads/"+req.Id.String()+path, dave); rec.Code != http.StatusNotFound {
+			t.Errorf("a barred approver reads %q: %d %s", path, rec.Code, rec.Body)
+		}
+	}
 	s.downloads.Across = nil
 	if rec := send(s, http.MethodPost, "/api/downloads/"+req.Id.String()+"/decision", `{"approve":true}`, dave); rec.Code != http.StatusOK {
 		t.Errorf("the same approver without a barrier: %d %s", rec.Code, rec.Body)
