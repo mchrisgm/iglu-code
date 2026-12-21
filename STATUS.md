@@ -768,7 +768,7 @@ and 2026-12-21 in about 75 pull requests (#162 to #326). Each row's feature runs
 - **People:** pre-provisioning by email, onboarding, tutorials with practice igloos,
   global search, the installable app (§4.2, §29).
 - **Quality bar:** the close gate ran golangci-lint (with gosec) clean, 61 Go packages with
-  `-race`, 423 Vitest and 387 Playwright tests (axe scans, desktop and 360 px), the
+  `-race`, 425 Vitest and 387 Playwright tests (axe scans, desktop and 360 px), the
   editor client tests, govulncheck and npm audit with nothing found.
 
 How the close went so far (rows 31 and 32, 2026-12-21):
