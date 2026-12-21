@@ -102,7 +102,7 @@ func TestThePurgeDeletesExpiredDataSkipsLegalHoldAndReports(t *testing.T) {
 		($2, $3, 'held.example', now() - interval '26 months'),
 		(gen_random_uuid(), $1, 'new.example', now()) RETURNING host`, newViewer, heldIgloo, held)
 
-	p := NewPurger(pool, log, defaults{})
+	p := New(pool, log, defaults{})
 	r, err := p.Run(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -137,7 +137,7 @@ func TestNightlyRunsOncePerDayFromThePurgeHour(t *testing.T) {
 	pool, log := privacyDB(t)
 	ctx := context.Background()
 	now := time.Date(2026, 12, 21, 1, 59, 0, 0, time.UTC)
-	p := NewPurger(pool, log, defaults{})
+	p := New(pool, log, defaults{})
 	p.Now = func() time.Time { return now }
 	runs := func() int {
 		return count(t, pool, `SELECT count(*) FROM privacy_purge_runs WHERE finished_at IS NOT NULL`)

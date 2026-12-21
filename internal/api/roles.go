@@ -277,6 +277,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetPendingUser":           "users.preprovision",
 	"PreviewPendingFirstDay":   "users.preprovision",
 	"PreviewUserFirstDay":      "users.read",
+	"ExportPersonalData":       "privacy.manage",
 	"CreatePendingUser":        "users.preprovision",
 	"ChangePendingUser":        "users.preprovision",
 	"RevokePendingUser":        "users.preprovision",

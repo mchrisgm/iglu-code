@@ -1,0 +1,74 @@
+package privacy
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"strings"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+)
+
+func TestAnExportHoldsThePersonsRecordsAndAuditEvents(t *testing.T) {
+	pool, log := privacyDB(t)
+	svc := New(pool, log, defaults{})
+	ctx := context.Background()
+	ana := row(t, pool, `INSERT INTO users (display_name, email) VALUES ('Ana <b>Ames</b>', 'ana@firm.example') RETURNING id::text`)
+	bob := row(t, pool, `INSERT INTO users (display_name) VALUES ('Bob') RETURNING id::text`)
+	group := row(t, pool, `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`)
+	row(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2) RETURNING user_id::text`, group, ana)
+	row(t, pool, `INSERT INTO notifications (user_id, kind, title) VALUES ($1, 'x.y', 'Hello Ana'), ($2, 'x.y', 'Hello Bob') RETURNING id::text`, ana, bob)
+	if err := log.Write(ctx,
+		audit.Event{Actor: audit.Actor{UserID: ana, Display: "Ana"}, Action: "igloo.create", Outcome: audit.Success},
+		audit.Event{Actor: audit.Actor{UserID: bob, Display: "Bob"}, Action: "user.suspend", TargetType: "user", TargetID: ana, Outcome: audit.Success},
+		audit.Event{Actor: audit.Actor{UserID: bob, Display: "Bob"}, Action: "igloo.create", Outcome: audit.Success},
+	); err != nil {
+		t.Fatal(err)
+	}
+
+	x, err := svc.Collect(ctx, ana, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(x.AuditEvents) != 2 || x.AuditEvents[0].Action != "igloo.create" || x.AuditEvents[1].Action != "user.suspend" {
+		t.Errorf("audit events = %+v, want Ana's own and the one about her", x.AuditEvents)
+	}
+	if !strings.Contains(string(x.Sections["groups"]), "Quants") || strings.Contains(string(x.Sections["notifications"]), "Bob") {
+		t.Errorf("sections = %s / %s", x.Sections["groups"], x.Sections["notifications"])
+	}
+	if !strings.Contains(x.NotIncluded[CommandEvents], "co-approval") {
+		t.Errorf("not included = %v", x.NotIncluded)
+	}
+	if own, _ := svc.Collect(ctx, ana, true); !strings.Contains(own.NotIncluded[CommandEvents], "never") {
+		t.Errorf("own download: %v", own.NotIncluded)
+	}
+	if _, err := svc.Collect(ctx, "00000000-0000-0000-0000-000000000009", false); !errors.Is(err, ErrNoPerson) {
+		t.Errorf("unknown person: %v", err)
+	}
+
+	var buf bytes.Buffer
+	if err := WriteZip(&buf, x); err != nil {
+		t.Fatal(err)
+	}
+	z, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil || len(z.File) != 2 {
+		t.Fatalf("zip: %v, %d files", err, len(z.File))
+	}
+	read := func(i int) string {
+		f, _ := z.File[i].Open()
+		b, _ := io.ReadAll(f)
+		return string(b)
+	}
+	var back Export
+	if err := json.Unmarshal([]byte(read(0)), &back); err != nil || back.Subject != ana {
+		t.Errorf("export.json: %v %q", err, back.Subject)
+	}
+	html := read(1)
+	if !strings.Contains(html, "Quants") || strings.Contains(html, "<b>Ames</b>") || !strings.Contains(html, "&lt;b&gt;Ames") {
+		t.Errorf("summary.html does not show the data escaped:\n%s", html)
+	}
+}

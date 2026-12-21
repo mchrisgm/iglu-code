@@ -50,8 +50,9 @@ type Settings interface {
 	Decode(key string, into any) error
 }
 
-// Purger runs the nightly retention purge.
-type Purger struct {
+// Service is the privacy tooling: the nightly retention purge, exports
+// and erasure.
+type Service struct {
 	pool     *store.DB
 	log      *audit.Log
 	Settings Settings
@@ -62,9 +63,9 @@ type Purger struct {
 	Now func() time.Time
 }
 
-// NewPurger returns a Purger on pool that audits to log.
-func NewPurger(pool *pgxpool.Pool, log *audit.Log, settings Settings) *Purger {
-	return &Purger{pool: store.Route(pool), log: log, Settings: settings}
+// New returns a Service on pool that audits to log.
+func New(pool *pgxpool.Pool, log *audit.Log, settings Settings) *Service {
+	return &Service{pool: store.Route(pool), log: log, Settings: settings}
 }
 
 // Report is what one night's purge did: rows deleted or people
@@ -75,16 +76,16 @@ type Report struct {
 	Skipped map[string]string `json:"skipped,omitempty"`
 }
 
-func (p *Purger) now() time.Time {
-	if p.Now != nil {
-		return p.Now()
+func (s *Service) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
 	}
 	return time.Now()
 }
 
-func (p *Purger) setting(key string) (int, error) {
+func (s *Service) setting(key string) (int, error) {
 	var n int
-	if err := p.Settings.Decode(key, &n); err != nil {
+	if err := s.Settings.Decode(key, &n); err != nil {
 		return 0, fmt.Errorf("privacy: %s: %w", key, err)
 	}
 	return n, nil
@@ -92,22 +93,22 @@ func (p *Purger) setting(key string) (int, error) {
 
 // Nightly runs the purge once a day, from privacy.purge_hour (UTC); call it
 // every few minutes. The instance that claims the day runs it.
-func (p *Purger) Nightly(ctx context.Context) error {
-	hour, err := p.setting("privacy.purge_hour")
+func (s *Service) Nightly(ctx context.Context) error {
+	hour, err := s.setting("privacy.purge_hour")
 	if err != nil {
 		return err
 	}
-	now := p.now().UTC()
+	now := s.now().UTC()
 	if now.Hour() < hour {
 		return nil
 	}
 	day := pgtype.Date{Time: time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC), Valid: true}
-	q := store.New(p.pool)
+	q := store.New(s.pool)
 	claimed, err := q.ClaimPurgeRun(ctx, store.ClaimPurgeRunParams{Day: day, Now: pgtype.Timestamptz{Time: now, Valid: true}})
 	if err != nil || claimed == 0 {
 		return err
 	}
-	r, err := p.Run(ctx)
+	r, err := s.Run(ctx)
 	if err != nil {
 		return err
 	}
@@ -115,7 +116,7 @@ func (p *Purger) Nightly(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return q.FinishPurgeRun(ctx, store.FinishPurgeRunParams{Day: day, Now: pgtype.Timestamptz{Time: p.now(), Valid: true}, ReportJson: body})
+	return q.FinishPurgeRun(ctx, store.FinishPurgeRunParams{Day: day, Now: pgtype.Timestamptz{Time: s.now(), Valid: true}, ReportJson: body})
 }
 
 // table is one purge query: it deletes up to max rows older than before.
@@ -123,18 +124,18 @@ type table func(ctx context.Context, q *store.Queries, before pgtype.Timestamptz
 
 // Run purges every type now and writes the report to the audit log
 // (privacy.purge). A type that fails is reported and the rest still run.
-func (p *Purger) Run(ctx context.Context) (Report, error) {
-	now := p.now().UTC()
+func (s *Service) Run(ctx context.Context) (Report, error) {
+	now := s.now().UTC()
 	r := Report{Day: now.Format(time.DateOnly), Counts: map[string]int64{}, Skipped: map[string]string{}}
 	for _, t := range NotStored {
 		r.Skipped[t] = "not stored yet"
 	}
-	q := store.New(p.pool)
+	q := store.New(s.pool)
 	days := func(key string) (pgtype.Timestamptz, error) {
-		n, err := p.setting(key)
+		n, err := s.setting(key)
 		return pgtype.Timestamptz{Time: now.AddDate(0, 0, -n), Valid: true}, err
 	}
-	months, err := p.setting("privacy.retention_usage_months")
+	months, err := s.setting("privacy.retention_usage_months")
 	if err != nil {
 		return r, err
 	}
@@ -196,10 +197,10 @@ func (p *Purger) Run(ctx context.Context) (Report, error) {
 			}
 		}
 	}
-	if err := p.people(ctx, now, &r); err != nil {
+	if err := s.people(ctx, now, &r); err != nil {
 		return r, err
 	}
-	if err := p.auditEvents(ctx, &r); err != nil {
+	if err := s.auditEvents(ctx, &r); err != nil {
 		return r, err
 	}
 	if len(r.Skipped) == 0 {
@@ -209,7 +210,7 @@ func (p *Purger) Run(ctx context.Context) (Report, error) {
 	if r.Skipped != nil {
 		details["skipped"] = r.Skipped
 	}
-	if err := p.log.Write(ctx, audit.Event{Action: "privacy.purge", TargetType: "privacy", TargetID: r.Day, Outcome: audit.Success, Details: details}); err != nil {
+	if err := s.log.Write(ctx, audit.Event{Action: "privacy.purge", TargetType: "privacy", TargetID: r.Day, Outcome: audit.Success, Details: details}); err != nil {
 		return r, fmt.Errorf("privacy: audit the purge report: %w", err)
 	}
 	return r, nil
@@ -230,20 +231,20 @@ func batches(ctx context.Context, q *store.Queries, t table, before pgtype.Times
 // people deletes viewer accounts unused for privacy.retention_inactive_viewers_days
 // and suspended people past identity.suspended_delete_days plus
 // privacy.pseudonymise_delay_days, destroying their data keys.
-func (p *Purger) people(ctx context.Context, now time.Time, r *Report) error {
-	inactive, err := p.setting("privacy.retention_inactive_viewers_days")
+func (s *Service) people(ctx context.Context, now time.Time, r *Report) error {
+	inactive, err := s.setting("privacy.retention_inactive_viewers_days")
 	if err != nil {
 		return err
 	}
-	suspended, err := p.setting("identity.suspended_delete_days")
+	suspended, err := s.setting("identity.suspended_delete_days")
 	if err != nil {
 		return err
 	}
-	delay, err := p.setting("privacy.pseudonymise_delay_days")
+	delay, err := s.setting("privacy.pseudonymise_delay_days")
 	if err != nil {
 		return err
 	}
-	q := store.New(p.pool)
+	q := store.New(s.pool)
 	r.Counts[InactiveViewers], r.Counts[SuspendedUsers] = 0, 0
 	for range maxBatches {
 		due, err := q.ExpiredPeople(ctx, store.ExpiredPeopleParams{
@@ -256,7 +257,7 @@ func (p *Purger) people(ctx context.Context, now time.Time, r *Report) error {
 		}
 		erased := 0
 		for _, person := range due {
-			if err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error { return ErasePerson(ctx, store.New(tx), person.ID) }); err != nil {
+			if err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return ErasePerson(ctx, store.New(tx), person.ID) }); err != nil {
 				slog.WarnContext(ctx, "an expired account could not be deleted", "event", "privacy.person_kept", "user_id", person.ID.String(), "error", err.Error())
 				continue
 			}
@@ -293,16 +294,16 @@ func ErasePerson(ctx context.Context, q *store.Queries, id pgtype.UUID) error {
 // auditEvents archives and deletes audit events past
 // privacy.retention_audit_days, but only from a whole chain: a broken one is
 // evidence and stays as it is.
-func (p *Purger) auditEvents(ctx context.Context, r *Report) error {
-	if p.AuditArchive == "" {
+func (s *Service) auditEvents(ctx context.Context, r *Report) error {
+	if s.AuditArchive == "" {
 		r.Skipped[AuditLog] = "no archive folder (AUDIT_ARCHIVE_DIR)"
 		return nil
 	}
-	days, err := p.setting("privacy.retention_audit_days")
+	days, err := s.setting("privacy.retention_audit_days")
 	if err != nil {
 		return err
 	}
-	v, err := p.log.Verify(ctx)
+	v, err := s.log.Verify(ctx)
 	if err != nil {
 		return fmt.Errorf("privacy: verify the audit chain: %w", err)
 	}
@@ -310,7 +311,7 @@ func (p *Purger) auditEvents(ctx context.Context, r *Report) error {
 		r.Skipped[AuditLog] = "the audit chain is broken"
 		return nil
 	}
-	n, err := p.log.Purge(ctx, days, p.AuditArchive)
+	n, err := s.log.Purge(ctx, days, s.AuditArchive)
 	if err != nil {
 		return fmt.Errorf("privacy: purge audit events: %w", err)
 	}

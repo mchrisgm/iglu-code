@@ -7729,6 +7729,43 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/personal-data:
+    get:
+      operationId: exportPersonalData
+      summary: Export everything Iglu holds about a person.
+      description: |
+        Needs `privacy.manage` (spec §21.1, a subject access request). A zip
+        of `export.json`, every section of the person's records and the
+        audit events where they acted or were the target, and
+        `summary.html`, the same as readable tables. Command events and
+        session recordings are not stored yet; the bundle says so. Each
+        export is audited (`privacy.export`).
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The bundle, as a file to save.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/users/{user}/suspend:
     post:
       operationId: suspendUser

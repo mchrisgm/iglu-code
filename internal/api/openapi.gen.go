@@ -11511,6 +11511,9 @@ type ServerInterface interface {
 	// MergeUser Merge a person into someone else.
 	// (POST /api/admin/users/{user}/merge)
 	MergeUser(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// ExportPersonalData Export everything Iglu holds about a person.
+	// (GET /api/admin/users/{user}/personal-data)
+	ExportPersonalData(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
 	// QuarantineUserIgloos Quarantine every igloo a person has.
 	// (POST /api/admin/users/{user}/quarantine)
 	QuarantineUserIgloos(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
@@ -20164,6 +20167,32 @@ func (siw *ServerInterfaceWrapper) MergeUser(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// ExportPersonalData operation middleware
+func (siw *ServerInterfaceWrapper) ExportPersonalData(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportPersonalData(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // QuarantineUserIgloos operation middleware
 func (siw *ServerInterfaceWrapper) QuarantineUserIgloos(w http.ResponseWriter, r *http.Request) {
 
@@ -24029,6 +24058,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.GetPolicy)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.ChangePolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/first-day", wrapper.PreviewUserFirstDay)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/personal-data", wrapper.ExportPersonalData)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/suspend", wrapper.SuspendUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/reinstate", wrapper.ReinstateUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/merge", wrapper.MergeUser)
@@ -41475,6 +41505,90 @@ func (response MergeUser422JSONResponse) VisitMergeUserResponse(w http.ResponseW
 	return err
 }
 
+type ExportPersonalDataRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+}
+
+type ExportPersonalDataResponseObject interface {
+	VisitExportPersonalDataResponse(w http.ResponseWriter) error
+}
+
+type ExportPersonalData200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportPersonalData200ApplicationzipResponse struct {
+	Body          io.Reader
+	Headers       ExportPersonalData200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportPersonalData200ApplicationzipResponse) VisitExportPersonalDataResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/zip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportPersonalData401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportPersonalData401JSONResponse) VisitExportPersonalDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportPersonalData403JSONResponse Error
+
+func (response ExportPersonalData403JSONResponse) VisitExportPersonalDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportPersonalData404JSONResponse Error
+
+func (response ExportPersonalData404JSONResponse) VisitExportPersonalDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type QuarantineUserIgloosRequestObject struct {
 	User openapi_types.UUID `json:"user"`
 	Body *QuarantineUserIgloosJSONRequestBody
@@ -49961,6 +50075,9 @@ type StrictServerInterface interface {
 	// MergeUser Merge a person into someone else.
 	// (POST /api/admin/users/{user}/merge)
 	MergeUser(ctx context.Context, request MergeUserRequestObject) (MergeUserResponseObject, error)
+	// ExportPersonalData Export everything Iglu holds about a person.
+	// (GET /api/admin/users/{user}/personal-data)
+	ExportPersonalData(ctx context.Context, request ExportPersonalDataRequestObject) (ExportPersonalDataResponseObject, error)
 	// QuarantineUserIgloos Quarantine every igloo a person has.
 	// (POST /api/admin/users/{user}/quarantine)
 	QuarantineUserIgloos(ctx context.Context, request QuarantineUserIgloosRequestObject) (QuarantineUserIgloosResponseObject, error)
@@ -56637,6 +56754,32 @@ func (sh *strictHandler) MergeUser(w http.ResponseWriter, r *http.Request, user 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(MergeUserResponseObject); ok {
 		if err := validResponse.VisitMergeUserResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportPersonalData operation middleware
+func (sh *strictHandler) ExportPersonalData(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+	var request ExportPersonalDataRequestObject
+
+	request.User = user
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportPersonalData(ctx, request.(ExportPersonalDataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportPersonalData")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportPersonalDataResponseObject); ok {
+		if err := validResponse.VisitExportPersonalDataResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

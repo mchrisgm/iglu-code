@@ -8460,3 +8460,24 @@ Slice 9g.
   row about a person who owns one. Break-glass accounts and group owners are never
   deleted (their foreign keys refuse it, and both need a person to act).
 - **Batches:** 5,000 rows, at most 200 batches per kind per night.
+
+## D-467: A subject access export is one zip, built from one query (§21.1)
+
+- **Shape.** `GET /api/admin/users/{user}/personal-data` (`privacy.manage`) answers with
+  a zip of `export.json` and `summary.html`. One SQL query (`PersonalData`) gathers every
+  section as JSON: profile, identities, groups and groups owned, roles, sessions, igloos,
+  access, change and data-access requests the person made or decided, data grants, daily
+  egress and data usage, notifications, hosted sites and sites visited. Audit events where
+  they acted or were the target are read through the audit log, so their personal fields
+  are opened (or show a former user).
+- **The summary** is the same data as one escaped HTML table per section, with no
+  scripts or outside resources, so it opens safely anywhere.
+- **Command events and recordings** are not stored yet (command audit and recording are
+  P2). The bundle's `not_included` says so; the command auditor's co-approval comes with
+  the store that needs it. A person's own download says command logs are never included.
+- **Delivery.** The download staging store comes with download approval (row 15, PR #300),
+  not merged yet, so the zip is streamed directly to the officer and audited first
+  (`privacy.export`, with the number of audit events). Moving it to staging is
+  [#314](https://github.com/mchrisgm/iglu-code/issues/314).
+- **Admins are not privacy officers.** `privacy.manage` stays with `privacy_officer`, as
+  the built-in roles already had it.

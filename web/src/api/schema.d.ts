@@ -4482,6 +4482,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/users/{user}/personal-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export everything Iglu holds about a person.
+         * @description Needs `privacy.manage` (spec §21.1, a subject access request). A zip
+         *     of `export.json`, every section of the person's records and the
+         *     audit events where they acted or were the target, and
+         *     `summary.html`, the same as readable tables. Command events and
+         *     session recordings are not stored yet; the bundle says so. Each
+         *     export is audited (`privacy.export`).
+         */
+        get: operations["exportPersonalData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users/{user}/suspend": {
         parameters: {
             query?: never;
@@ -17981,6 +18006,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FirstDay"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    exportPersonalData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The bundle, as a file to save. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
                 };
             };
             401: components["responses"]["Error"];

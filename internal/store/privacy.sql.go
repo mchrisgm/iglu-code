@@ -150,6 +150,57 @@ func (q *Queries) LatestPurgeRuns(ctx context.Context, maxRows int32) ([]Privacy
 	return items, nil
 }
 
+const personalData = `-- name: PersonalData :one
+SELECT json_build_object(
+  'profile', (SELECT json_build_object('id', u.id, 'display_name', u.display_name, 'email', u.email, 'status', u.status,
+      'suspended_at', u.suspended_at, 'created_at', u.created_at, 'last_login_at', u.last_login_at, 'department', u.department,
+      'job_title', u.job_title, 'cost_centre', u.cost_centre, 'manager', m.display_name, 'persona', u.persona)
+      FROM users u LEFT JOIN users m ON m.id = u.manager_user_id WHERE u.id = $1),
+  'identities', (SELECT coalesce(json_agg(json_build_object('provider', i.provider, 'login', i.login, 'status', i.status, 'linked_at', i.linked_at) ORDER BY i.linked_at), '[]')
+      FROM identities i WHERE i.user_id = $1),
+  'groups', (SELECT coalesce(json_agg(json_build_object('group', g.name, 'added_at', gm.added_at, 'expires_at', gm.expires_at) ORDER BY g.name), '[]')
+      FROM group_members gm JOIN groups g ON g.id = gm.group_id WHERE gm.user_id = $1),
+  'groups_owned', (SELECT coalesce(json_agg(g.name ORDER BY g.name), '[]')
+      FROM group_owners o JOIN groups g ON g.id = o.group_id WHERE o.user_id = $1),
+  'roles', (SELECT coalesce(json_agg(json_build_object('role', r.name, 'scope', a.scope_json, 'eligible', a.eligible, 'expires_at', a.expires_at, 'created_at', a.created_at) ORDER BY r.name), '[]')
+      FROM role_assignments a JOIN roles r ON r.id = a.role_id WHERE a.principal_type = 'user' AND a.principal_id = cast($1::uuid AS text)),
+  'sessions', (SELECT coalesce(json_agg(json_build_object('provider', s.auth_provider, 'ip', s.ip, 'user_agent', s.user_agent, 'created_at', s.created_at, 'last_seen_at', s.last_seen_at, 'expires_at', s.expires_at) ORDER BY s.created_at), '[]')
+      FROM sessions s WHERE s.user_id = $1),
+  'igloos', (SELECT coalesce(json_agg(json_build_object('name', i.name, 'status', i.status, 'legal_hold', i.legal_hold, 'created_at', i.created_at, 'last_active_at', i.last_active_at) ORDER BY i.created_at), '[]')
+      FROM igloos i WHERE i.owner_id = $1),
+  'access_requests', (SELECT coalesce(json_agg(json_build_object('field', a.field, 'value', a.value, 'justification', a.justification, 'status', a.status, 'created_at', a.created_at, 'decided_at', a.decided_at, 'requested_by_them', a.user_id = $1, 'decided_by_them', a.decided_by = $1) ORDER BY a.created_at), '[]')
+      FROM access_requests a WHERE a.user_id = $1 OR a.decided_by = $1),
+  'change_requests', (SELECT coalesce(json_agg(json_build_object('kind', c.kind, 'target_id', c.target_id, 'reason', c.reason, 'status', c.status, 'created_at', c.created_at, 'decided_at', c.decided_at, 'authored_by_them', c.author_id = $1, 'decided_by_them', c.decided_by = $1) ORDER BY c.created_at), '[]')
+      FROM change_requests c WHERE c.author_id = $1 OR c.decided_by = $1),
+  'data_access_requests', (SELECT coalesce(json_agg(json_build_object('source', d.name, 'mode', r.mode, 'justification', r.justification, 'status', r.status, 'created_at', r.created_at, 'decided_at', r.decided_at, 'requested_by_them', r.user_id = $1, 'decided_by_them', $1 IN (r.owner_decided_by, r.manager_decided_by)) ORDER BY r.created_at), '[]')
+      FROM data_access_requests r JOIN data_sources d ON d.id = r.source_id WHERE $1 IN (r.user_id, r.owner_decided_by, r.manager_decided_by)),
+  'data_access_grants', (SELECT coalesce(json_agg(json_build_object('source', d.name, 'mode', g.mode, 'approved_at', g.approved_at, 'expires_at', g.expires_at, 'revoked_at', g.revoked_at) ORDER BY g.approved_at), '[]')
+      FROM data_access_grants g JOIN data_sources d ON d.id = g.source_id WHERE g.user_id = $1),
+  'usage', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'egress_connections', x.connections, 'egress_bytes_up', x.up, 'egress_bytes_down', x.down) ORDER BY x.day), '[]')
+      FROM (SELECT date_trunc('day', e.minute)::date AS day, sum(e.connections) AS connections, sum(e.bytes_up) AS up, sum(e.bytes_down) AS down
+            FROM egress_usage e WHERE e.user_id = $1 GROUP BY 1) x),
+  'data_usage', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'source', x.source, 'connections', x.connections, 'bytes_up', x.up, 'bytes_down', x.down) ORDER BY x.day, x.source), '[]')
+      FROM (SELECT date_trunc('day', du.hour)::date AS day, s.name AS source, sum(du.connections) AS connections, sum(du.bytes_up) AS up, sum(du.bytes_down) AS down
+            FROM data_usage du JOIN data_sources s ON s.id = du.source_id WHERE du.user_id = $1 GROUP BY 1, 2) x),
+  'notifications', (SELECT coalesce(json_agg(json_build_object('kind', n.kind, 'title', n.title, 'body', n.body, 'created_at', n.created_at, 'read_at', n.read_at) ORDER BY n.created_at), '[]')
+      FROM notifications n WHERE n.user_id = $1),
+  'hosted_sites', (SELECT coalesce(json_agg(json_build_object('name', s.name, 'type', s.type, 'exposure', s.exposure, 'state', s.state, 'created_at', s.created_at, 'ended_at', s.ended_at) ORDER BY s.created_at), '[]')
+      FROM sites s WHERE s.owner_id = $1),
+  'sites_visited', (SELECT coalesce(json_agg(json_build_object('site', s.name, 'first_seen', v.first_seen, 'last_seen', v.last_seen, 'requests', v.requests) ORDER BY v.last_seen), '[]')
+      FROM site_viewers v JOIN sites s ON s.id = v.site_id WHERE v.user_id = $1)
+)::jsonb AS data
+`
+
+// Everything Iglu's tables hold about one person, for a subject access
+// export (spec §21.1), as one JSON object of sections. Audit events are
+// added in Go, where their personal fields are opened.
+func (q *Queries) PersonalData(ctx context.Context, userID pgtype.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, personalData, userID)
+	var data []byte
+	err := row.Scan(&data)
+	return data, err
+}
+
 const purgeDataIssues = `-- name: PurgeDataIssues :execrows
 DELETE FROM data_credential_issues WHERE id IN (
     SELECT c.id FROM data_credential_issues c

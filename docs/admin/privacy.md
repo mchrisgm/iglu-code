@@ -36,3 +36,18 @@ owners are never deleted by the job.
 The job writes its report, the count per kind and the reason for any kind it left
 alone, to the audit log as `privacy.purge`. Kinds whose store Iglu does not build yet
 are reported as `not stored yet`.
+
+## Subject access requests
+
+A person with `privacy.manage` (the `privacy_officer` role; admins do not hold it) opens
+Admin → Privacy, finds the person and chooses **Export personal data**. Iglu downloads a
+zip with two files:
+
+- `export.json`: every section in full, machine-readable.
+- `summary.html`: the same data as readable tables.
+
+It covers the profile, identities, groups and groups owned, roles, sessions, igloos,
+requests they made or decided (access, change and data access), data access grants,
+daily usage, notifications, hosted sites and sites visited, and every audit event where
+they acted or were the target. Command events and session recordings are not stored yet;
+the bundle lists what it leaves out and why. Each export is audited as `privacy.export`.

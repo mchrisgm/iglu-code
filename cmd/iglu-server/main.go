@@ -636,9 +636,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// Timed notices: roles and grants about to end, requests owners left (spec §22).
 	go monitor.Every(ctx, "reminders", 15*time.Minute, nil, reminders.New(pool, notices, access).Once)
 	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx) })
-	purger := privacy.NewPurger(pool, auditLog, config)
-	purger.AuditArchive = cfg.auditArchive
-	go monitor.Every(ctx, "privacy-purge", 10*time.Minute, nil, purger.Nightly)
+	privacySvc := privacy.New(pool, auditLog, config)
+	privacySvc.AuditArchive = cfg.auditArchive
+	go monitor.Every(ctx, "privacy-purge", 10*time.Minute, nil, privacySvc.Nightly)
 	// Change approval (spec §13.1): four-eyes unless switched off, bootstrap
 	// mode until two people can approve, and requests that expire unanswered.
 	changeRequests := changes.New(pool)
@@ -1138,6 +1138,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		CodeQuality:     codequality.NewProfiles(pool),
 		AIProviders:     aiproviders.New(pool),
 		Pending:         invites,
+		Privacy:         privacySvc,
 		Directory:       directory,
 		Runtimes:        catalogue,
 		Overrides:       overrides.New(pool),
