@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -112,5 +113,48 @@ func TestQuarantineOfAnIglooInErrorAsksProxmoxWhetherItRuns(t *testing.T) {
 	}
 	if c, _ := f.fake.Container(f.vmidOf(t, id)); c.Status != "stopped" {
 		t.Errorf("container %s after quarantine with a stop", c.Status)
+	}
+}
+
+// firstApplyFails fails the first call network.Apply makes.
+type firstApplyFails struct {
+	proxmox.API
+	failed *bool
+}
+
+func (p firstApplyFails) FirewallOptions(ctx context.Context, node string, vmid int, v url.Values) error {
+	if !*p.failed {
+		*p.failed = true
+		return errors.New("the Proxmox API timed out")
+	}
+	return p.API.FirewallOptions(ctx, node, vmid, v)
+}
+
+func TestQuarantineAgainRunsTheStepsThatFailed(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Internal = testNetwork.Internal
+	d := &dialled{}
+	id := f.built(t, d)
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	f.pve = firstApplyFails{API: f.pve, failed: new(bool)}
+
+	ig, err := f.Quarantine(ctx, id.String(), "Beaconing", false, by)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := QuarantineOf(ig); q == nil || len(q.Problems) != 1 || !strings.HasPrefix(q.Problems[0], "firewall: ") {
+		t.Fatalf("after the failed cut: %+v", q)
+	}
+	ig, err = f.Quarantine(ctx, id.String(), "Again", false, by)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q := QuarantineOf(ig); q == nil || len(q.Problems) != 0 || q.Reason != "Beaconing" {
+		t.Errorf("after trying again: %+v", q)
+	}
+	rules, _ := f.fake.FirewallRules(ctx, proxmox.FakeNode, f.vmidOf(t, id))
+	if len(rules) != 1 || rules[0].Dport != "8081" {
+		t.Errorf("firewall %+v", rules)
 	}
 }

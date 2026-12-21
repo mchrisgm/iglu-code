@@ -90,7 +90,8 @@ Quarantine a person's igloos**. A reason is required. In order, Iglu:
 4. puts it on legal hold and marks it **Quarantined**.
 
 A step that fails is listed on the igloo's row and in the audit event; the quarantine
-holds anyway. The owner sees "This igloo is under review by IT" and can't open, start,
+holds anyway. A failed firewall cut, secrets wipe or token revocation can be run again
+(**Try again** on the Quarantine list, or quarantine it again). The owner sees "This igloo is under review by IT" and can't open, start,
 delete or share it. It still counts toward their igloo limit unless you choose
 **Exclude from quota**.
 

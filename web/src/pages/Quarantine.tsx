@@ -37,9 +37,9 @@ export function QuarantineSection({ igloos, permissions, reload }: { igloos: Qua
   )
 }
 
-type Doing = 'release' | 'destroy' | 'hold' | 'export' | undefined
+type Doing = 'release' | 'destroy' | 'hold' | 'export' | 'retry' | undefined
 
-const doingText = { release: 'Release', destroy: 'Destroy', hold: 'Put on legal hold', export: 'Write the forensic bundle' }
+const doingText = { release: 'Release', destroy: 'Destroy', hold: 'Put on legal hold', export: 'Write the forensic bundle', retry: 'Try the failed steps again' }
 
 function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quarantined; security: boolean; legal: boolean; forensics: boolean; reload: () => void }) {
   const [doing, setDoing] = useState<Doing>()
@@ -65,6 +65,12 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
     if (doing === 'release') send('POST', 'release', { reason: reason.trim() })
     if (doing === 'destroy') send('POST', 'destroy', { reason: reason.trim(), confirm: confirm.trim() })
     if (doing === 'hold') send('PUT', 'legal-hold', { reason: reason.trim() })
+    // Quarantining it again runs the steps that failed.
+    if (doing === 'retry')
+      sendJSON('POST', `/api/admin/igloos/${q.igloo_id}/quarantine`, { reason: reason.trim() }).then(() => {
+        setDoing(undefined)
+        reload()
+      }, (e) => setError(failure(e)))
     if (doing === 'export')
       sendJSON<Bundle>('POST', `/api/admin/igloos/${q.igloo_id}/forensic-export`, { reason: reason.trim() }).then((b) => {
         setDoing(undefined)
@@ -103,6 +109,7 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
                   release: `${q.name} becomes saved, never running, and gets a new agent token. Its forensic save points are kept.`,
                   destroy: `${q.name} and its disk are deleted for good. Type its name to confirm.`,
                   hold: `${q.name} can’t be deleted, and its save points are kept, until a second admin approves removing the hold.`,
+                  retry: `Iglu cuts ${q.name}’s network, revokes its agent token and removes its secrets again, whichever of these failed.`,
                   export: `A signed bundle of ${q.name}’s settings, save points, events, audit events and egress is written on the Iglu host, not downloaded. The export is audited.`,
                 }[doing]
               }
@@ -132,6 +139,7 @@ function QuarantinedRow({ q, security, legal, forensics, reload }: { q: Quaranti
       </div>
       {(security || forensics) && !doing && (
         <div className="page__actions" role="group" aria-label={`Actions for ${q.name}`}>
+          {security && (q.problems ?? []).length > 0 && <Button onClick={() => open('retry')}>Try again</Button>}
           {security && (
             <Button onClick={() => open('release')} data-tour="ops-release">
               Release
