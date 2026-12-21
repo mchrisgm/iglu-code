@@ -113,6 +113,9 @@ Each site has its own page: the address with Copy and a QR code for a phone on t
 network, Change, Publish (snapshots), Pause or Resume, Revoke, the last 24 hours of
 requests and errors, who opened it, published versions with rollback, the last 200
 requests and, for a managed process, its logs. Sites also show in the editor's Iglu panel.
+The last requests are kept in each Iglu server's memory: with more than one server, the
+page shows only those served by the server that answered it. The hourly counts and the
+list of viewers cover them all.
 
 ## What keeps a site in step
 

@@ -38,6 +38,8 @@ people inside them.
   (`hosting.revoke_any`) ask for a reason, as on Admin → Hosting. **Legal hold**
   (`igloos.legal_hold`) puts the igloo on hold with a reason; **Remove legal hold** goes
   to a second admin first.
+  With more than one Iglu server, the open browsers, the Who has it open column and a
+  site's last requests show only what one server has seen.
 - **Events**: status changes as they happen, newest first.
 - The line under the title says how the page is connected (live, streaming or polling)
   and when the numbers were sampled. When Proxmox cannot be read it says so and keeps

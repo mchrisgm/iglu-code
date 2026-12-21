@@ -15,6 +15,7 @@ const clock = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
 export function DrawerSessions({ igloo: ig }: { igloo: LiveIgloo }) {
   return (
     <Card title="Sessions" data-tour="live-drawer-sessions">
+      <p className="live__muted">With more than one Iglu server, this lists only the browsers connected through one of them.</p>
       {ig.sessions.length === 0 ? (
         <p className="live__muted">Nobody has the igloo open in a browser now.</p>
       ) : (
@@ -106,6 +107,7 @@ export function DrawerDataAndSites({ igloo: ig, permissions }: { igloo: LiveIglo
                 {s.recent && (
                   <details className="live__access">
                     <summary>Last requests ({s.recent.length})</summary>
+                    <p className="live__muted">Only those served by the Iglu server that answered; with several, others have the rest.</p>
                     {s.recent.length === 0 ? (
                       <p className="live__muted">No requests since Iglu last started.</p>
                     ) : (
