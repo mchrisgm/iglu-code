@@ -316,9 +316,6 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 	if err != nil {
 		return err
 	}
-	if err := r.svc.patch(ctx, r.rollouts, t.ID, ents, settings); err != nil {
-		return err
-	}
 	agent, agentErr := r.agentSteps(ctx, t, ents, settings)
 	defer func() { err = errors.Join(agentErr, err) }()
 	have, err := r.svc.pve.Config(ctx, t.Node, int(t.Vmid.Int32))
@@ -339,7 +336,11 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) (err 
 			return err
 		}
 	}
-	return r.restartNeeded(ctx, t, settings, have)
+	if err := r.restartNeeded(ctx, t, settings, have); err != nil {
+		return err
+	}
+	// Last: installing a language patch may take 20 minutes (spec §12.22).
+	return r.svc.patch(ctx, r.rollouts, t.ID, ents, settings)
 }
 
 // agentSteps configures the igloo's agent and records what it reports. It

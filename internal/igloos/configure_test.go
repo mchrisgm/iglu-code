@@ -50,6 +50,7 @@ type dialled struct {
 	patch         agentapi.Patched
 	patchErr      error
 	runtimesErr   error
+	onRuntimes    func() // runs while the agent installs languages
 	repoPins      agentapi.Pins
 	workSize      int64
 	workErr       error
@@ -122,6 +123,9 @@ func (d *dialled) ApplyApps(ctx context.Context, req agentapi.AppsRequest) (agen
 
 func (d *dialled) ApplyRuntimes(ctx context.Context, req agentapi.RuntimesRequest) (agentapi.RuntimesApplied, error) {
 	d.runtimes = append(d.runtimes, req)
+	if d.onRuntimes != nil {
+		d.onRuntimes()
+	}
 	if d.runtimesErr != nil {
 		return agentapi.RuntimesApplied{}, d.runtimesErr
 	}
