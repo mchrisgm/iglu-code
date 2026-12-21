@@ -589,6 +589,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 	}
 
+	barrierSvc := barriers.New(pool, groups.New(pool))
 	access := roles.New(pool, cfg.bootstrapAdmins...)
 	access.RoleMap = cfg.roleMap
 	access.AccountRule = func() (pattern string, err error) {
@@ -655,6 +656,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx) })
 	downloadRequests := downloads.New(pool, stagingDir(cfg.mock, os.Getenv), requestTTL(os.Getenv))
 	downloadRequests.Policy, downloadRequests.Notify = downloads.PolicyFrom(ents.For), notices
+	downloadRequests.Across = func(ctx context.Context, requester, approver string) (bool, error) {
+		return barredFor(ctx, barrierSvc, access, approver, requester) // the approver's own exemption counts
+	}
 	privacySvc := privacy.New(pool, auditLog, config)
 	privacySvc.Unstage = downloadRequests.Unstage
 	privacySvc.AuditArchive = cfg.auditArchive
@@ -1089,6 +1093,9 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return string(held["hosting.enabled"].Value) == "true"
 	}
 	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices)
+	sites.Barred = func(ctx context.Context, owner, viewer string) (bool, error) {
+		return barredFor(ctx, barrierSvc, access, viewer, owner)
+	}
 	siteEdge := newEdge(ctx, cfg, sites, sessions, iglooRecords, monitor)
 	catalogue := runtimes.New(pool)
 	catalogue.Scanner = scanRuntime
@@ -1165,7 +1172,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Capacity:       room,
 		Policies:       policies.New(pool),
 		EgressSets:     egress.NewSets(pool), NamingRules: naming.NewRules(pool), RepoLocations: projects.NewLocations(pool), RepoTemplates: repoTemplates, Projects: projects.New(pool),
-		Barriers:        barriers.New(pool, groups.New(pool)),
+		Barriers:        barrierSvc,
 		Registries:      packages.NewRegistries(pool),
 		DataSources:     dataCatalog,
 		DataAccess:      dataAccess,
@@ -1256,6 +1263,17 @@ func repoTokens(sessions *identity.Service, refreshers map[identity.Provider]ide
 		}
 		return token, err
 	}
+}
+
+// barredFor says whether an information barrier stands between actor and
+// other (spec §5.9). Holders of barriers.exempt are never stopped.
+func barredFor(ctx context.Context, b *barriers.Service, access *roles.Service, actor, other string) (bool, error) {
+	held, err := access.Effective(ctx, actor, true)
+	if err != nil || slices.Contains(held.Names(), "barriers.exempt") {
+		return false, err
+	}
+	stop, err := b.Check(ctx, actor, other)
+	return stop != nil, err
 }
 
 // alertBrokenChain tells everyone who reads the audit log or handles alerts

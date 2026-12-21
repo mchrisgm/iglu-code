@@ -44,6 +44,9 @@ type Service struct {
 	// Groups are the groups a person counts as a member of, built-in ones
 	// included.
 	Groups func(ctx context.Context, userID string) ([]GroupRef, error)
+	// Barred says whether an information barrier stands between a site's
+	// owner and a viewer (spec §5.9); nil means there are no barriers.
+	Barred func(ctx context.Context, owner, viewer string) (bool, error)
 	Audit  *audit.Log
 	// Notify tells users something; nil tells nobody.
 	Notify  func(ctx context.Context, users []string, n Notice)

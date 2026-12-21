@@ -102,3 +102,30 @@ func TestPolicyReadsTheRulesAndTheGroupsThatSetApproval(t *testing.T) {
 		t.Errorf("policy = %+v %v %v", rules, groups, err)
 	}
 }
+
+func TestApproversAcrossABarrierFromTheRequesterAreSkipped(t *testing.T) {
+	ctx := context.Background()
+	pool, err := store.Open(ctx, storetest.NewDatabase(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := store.Prepare(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	var req, near, far string
+	for name, to := range map[string]*string{"req": &req, "near": &near, "far": &far} {
+		if err := pool.QueryRow(ctx, `INSERT INTO users (display_name) VALUES ($1) RETURNING id::text`, name).Scan(to); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &Service{pool: store.Route(pool), Now: time.Now}
+	rules := Rules{Approvers: []string{"user:" + near, "user:" + far}}
+	s.Across = func(_ context.Context, requester, candidate string) (bool, error) {
+		return requester == req && candidate == far, nil
+	}
+	got, err := s.approvers(ctx, req, rules, nil)
+	if err != nil || len(got) != 1 || got[0].String() != near {
+		t.Errorf("approvers %v, %v; want only %s", got, err, near)
+	}
+}

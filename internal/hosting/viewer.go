@@ -64,6 +64,11 @@ func (s *Service) MayView(ctx context.Context, site store.Site, user string) (bo
 	if err != nil || !v.Active {
 		return false, err
 	}
+	if s.Barred != nil {
+		if barred, err := s.Barred(ctx, site.OwnerID.String(), user); err != nil || barred {
+			return false, err
+		}
+	}
 	switch narrower(site.Exposure, l.MaxExposure) {
 	case "firm":
 		return v.member(), nil
