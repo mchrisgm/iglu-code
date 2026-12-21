@@ -333,6 +333,13 @@ and the check that proves an igloo cannot reach an internal address it was not g
   share. Keep allowlists short, and use the audit log and the per-minute traffic
   counts to look for unusual use.
 
+## Patching Proxmox nodes
+
+Patch one node at a time: drain it in Admin → Cluster, run `scripts/patch-node.sh` on it
+once it is in maintenance, then return it to service. Running igloos get 10 minutes'
+notice and restart on another node. The full runbook is in
+[docs/admin/cluster.md](docs/admin/cluster.md#kernel-patching-runbook).
+
 ## Not implemented
 
 Iglu is built in three tiers (spec §0). The core tier (P0) is built; the gaps it

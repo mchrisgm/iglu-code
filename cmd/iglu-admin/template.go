@@ -70,6 +70,7 @@ func registerTemplate(ctx context.Context, args []string, getenv func(string) st
 	flags.StringVar(&t.Flavour, "flavour", "", "flavour: base, python-data or data-plus (default: the ID)")
 	flags.StringVar(&t.Description, "description", "", "one line shown in the setup dialog")
 	flags.StringVar(&t.AgentVersion, "agent-version", "", "version of iglu-agent in the template (default: the manifest's)")
+	labels := flags.String("node-labels", "", "labels a node needs to run its igloos, comma-separated, such as gpu,fast-disk")
 	manifestFile := flags.String("manifest", "", "the package manifest build-template.sh wrote")
 	sbomFile := flags.String("sbom", "", "the CycloneDX JSON SBOM of the build (default: derived from the manifest)")
 	if err := flags.Parse(args); err != nil {
@@ -81,6 +82,11 @@ func registerTemplate(ctx context.Context, args []string, getenv func(string) st
 	}
 	if t.Flavour == "" {
 		t.Flavour = t.ID
+	}
+	for _, l := range strings.Split(*labels, ",") {
+		if l = strings.TrimSpace(l); l != "" {
+			t.NodeLabels = append(t.NodeLabels, l)
+		}
 	}
 	if *manifestFile != "" {
 		raw, err := readCapped(*manifestFile, maxScanBytes)

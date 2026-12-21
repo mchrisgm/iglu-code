@@ -731,6 +731,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			iglooRecords.Drives = &datasources.Drives{Hosts: cfg.hosts, Broker: dataBroker}
 			if fake, ok := pve.(*proxmox.Fake); ok && cfg.hostFake != nil {
 				cfg.hostFake.OnBind = mockBinds(fake)
+				cfg.hostFake.OnAdopt = func(node string, a hostapi.Adopt) error { return fake.Adopt(a.VMID, node) }
 			}
 		}
 		var pvePool, storage string
@@ -843,6 +844,12 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go controls.Resume(ctx)
 				// Requests waiting for capacity get in as it frees (spec §5.8, §12.9).
 				go monitor.Every(ctx, "admission", 15*time.Second, nil, iglooRecords.AdmitWaiting)
+				// Draining nodes move their igloos off one at a time (spec §15.3).
+				go monitor.Every(ctx, "drain", 15*time.Second, nil, iglooRecords.DrainNodes)
+				// Failed nodes an admin confirmed off have their igloos recovered (spec §15.3).
+				go monitor.Every(ctx, "recover", 15*time.Second, nil, iglooRecords.RecoverNodes)
+				// Igloos become Proxmox HA resources while ha.auto_recover is on (spec §15.3).
+				go monitor.Every(ctx, "ha", 30*time.Second, nil, iglooRecords.SyncHA)
 				// The cluster's size and what igloos take of it, every minute (spec §12.9).
 				sampled := storage
 				if cfg.mock && sampled == "" {
@@ -851,6 +858,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				go monitor.Every(ctx, "capacity-samples", time.Minute, nil, func(ctx context.Context) error {
 					return room.Sample(ctx, pve.Resources, sampled, time.Now())
 				})
+				// The cluster's backup jobs follow who may have backups (spec §15.3).
+				go monitor.Every(ctx, "backup-jobs", 10*time.Minute, nil, iglooRecords.SyncBackupJobs)
 				provisioner.Run(ctx)
 				monitor.Every(ctx, "reconciler", time.Minute, reconciler.Woken(), reconciler.Pass)
 			}()

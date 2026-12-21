@@ -1198,6 +1198,22 @@ Disk ceiling. The share of the igloo storage that igloos' disks may take up. A n
 | Since | 0.1.0 |
 | First-start value from | the `DISK_CEILING_PCT` environment variable |
 
+### `capacity.n_plus_one`
+
+Keep room for a node failure. Admission keeps uncommitted the cores and memory that the busiest node's running igloos have, so they could restart on the other nodes if it failed (N+1).
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Limits |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `capacity.max_running_igloos_global`
 
 Most running igloos. How many igloos may run at once across the whole cluster. 0 sets no cap beyond CPU, memory and disk.
@@ -2857,6 +2873,54 @@ Igloo container ids. The Proxmox VM ids Iglu may give igloos, written first-last
 | Sensitive | no |
 | Since | 0.1.0 |
 | First-start value from | the `PVE_VMID_RANGE` environment variable |
+
+### `backup.storage`
+
+Backup storage. The Proxmox storage igloo backups go to: a Proxmox Backup Server storage with client-side encryption, or vzdump onto an encrypted target. Leave empty for no igloo backups.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Igloo backups |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `backup.window`
+
+Backup window. When igloo backups run, written HH:MM-HH:MM in the server's time zone. Iglu spreads igloos over one backup job per hour of the window.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"01:00-05:00"` |
+| Subcategory | Igloo backups |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `ha.auto_recover`
+
+Recover igloos automatically. Igloos on shared storage become Proxmox HA resources, so when a node fails Proxmox fences it and restarts its igloos on other nodes. Needs Proxmox HA set up and the API token's Sys.Console privilege. Igloos on a node's own storage still need an admin's Recover.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Node failure |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
 
 ### `backup.schedule`
 

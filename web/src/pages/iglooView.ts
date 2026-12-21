@@ -19,6 +19,7 @@ const labels: Record<IglooStatus, string> = {
   saving: 'Saving',
   saved: 'Saved',
   restoring: 'Restoring',
+  moving: 'Moving',
   archived: 'Archived',
   quarantined: 'Quarantined',
   error: 'Error',
@@ -53,6 +54,14 @@ export const actions = (s: IglooStatus, waiting = false) => ({
 
 /** What the owner reads while security looks at their igloo (spec §15.2). */
 export const underReview = 'This igloo is under review by IT. You can’t open, start, delete or share it until IT releases it.'
+
+/** The badge: the status, or Host unavailable while its node is offline (spec §15.3). */
+export const badgeOf = (i: Igloo): { label: string; tone: ReturnType<typeof statusTone> } =>
+  i.host_unavailable ? { label: 'Host unavailable', tone: 'danger' } : { label: statusLabel(i.status), tone: statusTone(i.status) }
+
+/** What the owner reads while their igloo's server is down. */
+export const hostDown =
+  'The server this igloo runs on is not answering. An administrator will bring it back or move the igloo to another server; changes since its last save point may be lost.'
 
 /** A saved igloo resumes where Finish work left it (spec §12.8). */
 export const startLabel = (s: IglooStatus) => (s === 'saved' ? 'Resume' : 'Start')
@@ -114,6 +123,20 @@ export const savePointKind = (k: SavePoint['kind']) => kinds[k]
 
 /** Save points newest first, as a person looks for the latest. */
 export const savePointRows = (points: SavePoint[]) => [...points].reverse()
+
+/** "Backup 17 Dec 02:14", as the Save points list names a backup (spec §15.3). */
+export const backupTitle = (at: Date) =>
+  `Backup ${at.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(',', '')}`
+
+/** What the owner's backup policy means for this igloo. */
+export function backupScheduleText(schedule: 'off' | 'daily' | 'weekly'): string {
+  if (schedule === 'daily') return 'Backed up every night, kept as your policy says.'
+  if (schedule === 'weekly') return 'Backed up every week, kept as your policy says.'
+  return 'This igloo is not backed up. An admin decides which igloos are.'
+}
+
+/** "alpha-restored", cut to fit the 64 characters a name may have. */
+export const restoredName = (name: string) => `${name.slice(0, 64 - '-restored'.length)}-restored`
 
 /** Only named saves and autosaves can be deleted; the server keeps the rest. */
 export const deletable = (k: SavePoint['kind']) => k === 'save' || k === 'auto'

@@ -16,7 +16,10 @@ import (
 )
 
 // need is what an igloo adds to its billing group's pooled use.
-type need struct{ cores, memoryMB, igloos, diskGB, gpus int }
+type need struct {
+	cores, memoryMB, igloos, diskGB, gpus int
+	spot                                  // where it may go, for placement (spec §15.3)
+}
 
 // needOf reads an igloo's size from its settings and GPU columns; creating
 // adds its disk too, while starting a stopped or saved one does not (its
@@ -194,12 +197,19 @@ func (s *Service) admitOne(ctx context.Context, w store.IglooWaitsRow) (bool, er
 		if err := s.frozen(ctx, ig.OwnerID, ig.TemplateID); err != nil {
 			return err
 		}
-		wt, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, needOf(ig.SettingsJson, nil, true))
+		size := needOf(ig.SettingsJson, nil, true)
+		if size.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ""); err != nil {
+			return err
+		}
+		wt, at, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, size)
 		if err != nil || wt != nil {
 			still = wt != nil
 			return err
 		}
 		if err := q.AdmitWaitingCreate(ctx, w.ID); err != nil {
+			return err
+		}
+		if err := placed(ctx, q, ig.ID, at, true); err != nil {
 			return err
 		}
 		return s.audit.Record(ctx, tx, audit.Event{Action: "igloo.admit", TargetType: "igloo", TargetID: w.ID.String(), Outcome: audit.Success,
@@ -238,19 +248,22 @@ func (s *Service) endWait(ctx context.Context, id pgtype.UUID, why string) error
 // billing group's chain (spec §5.8), or past the cluster's capacity (spec
 // §12.9). It locks the quotas, then the node rows, for the rest of q's
 // transaction, always in that order. self is the igloo asking, if it exists.
-func (s *Service) admit(ctx context.Context, q *store.Queries, self, owner, group pgtype.UUID, n need) (*wait, error) {
+// When it fits, the placement names the node it goes to, if the sampler has
+// seen any (spec §15.3).
+func (s *Service) admit(ctx context.Context, q *store.Queries, self, owner, group pgtype.UUID, n need) (*wait, placement, error) {
 	priority, err := s.priority(ctx, q, owner)
 	if err != nil {
-		return nil, err
+		return nil, placement{}, err
 	}
+	var p placement
 	w, err := admitTeam(ctx, q, group, n)
 	if w == nil && err == nil {
-		w, err = s.admitHost(ctx, q, self, priority, n)
+		w, p, err = s.admitHost(ctx, q, self, owner, priority, n)
 	}
 	if w != nil {
 		w.priority = priority
 	}
-	return w, err
+	return w, p, err
 }
 
 // priority is 1 when owner is in one of capacity.priority_groups.
@@ -275,24 +288,24 @@ func (s *Service) priority(ctx context.Context, q *store.Queries, owner pgtype.U
 // admitHost reports a wait when n would take the cluster past its limits:
 // committed cores or memory over the overcommit ratios, disk over the disk
 // ceiling, or the global running cap, or when earlier requests wait for
-// capacity. Until the sampler has seen a node, only the running cap applies.
-// shortcut: the cluster is checked as a whole, not node by node; placement
-// (§15.3, STATUS P1 row 12) picks a node and narrows this to it.
-func (s *Service) admitHost(ctx context.Context, q *store.Queries, self pgtype.UUID, priority int16, n need) (*wait, error) {
+// capacity, or when no node can take it (spec §15.3); otherwise it places n
+// on a node. Until the sampler has seen a node, only the running cap applies
+// and nothing is placed.
+func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner pgtype.UUID, priority int16, n need) (*wait, placement, error) {
 	nodes, err := q.LockCapacityNodes(ctx)
 	if err != nil {
-		return nil, err
+		return nil, placement{}, err
 	}
 	ahead, err := q.CountHostWaitsAhead(ctx, store.CountHostWaitsAheadParams{ID: self, Priority: priority})
 	if err != nil {
-		return nil, err
+		return nil, placement{}, err
 	}
 	if ahead > 0 {
-		return &wait{reason: "Waiting for capacity: requests made earlier go first."}, nil
+		return &wait{reason: "Waiting for capacity: requests made earlier go first."}, placement{}, nil
 	}
 	used, err := q.ClusterCommitment(ctx)
 	if err != nil {
-		return nil, err
+		return nil, placement{}, err
 	}
 	cpu, mem, disk, running := 3.0, 1.0, 85, 0
 	if s.Settings != nil { // the registry's defaults on a miss
@@ -302,28 +315,86 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self pgtype.U
 		_ = s.Settings.Decode("capacity.max_running_igloos_global", &running)
 	}
 	if running > 0 && n.igloos > 0 && int(used.RunningIgloos)+n.igloos > running {
-		return &wait{reason: fmt.Sprintf("Waiting for capacity: %d of %d igloos are running.", used.RunningIgloos, running)}, nil
+		return &wait{reason: fmt.Sprintf("Waiting for capacity: %d of %d igloos are running.", used.RunningIgloos, running)}, placement{}, nil
 	}
 	if len(nodes) == 0 {
-		return nil, nil
+		return nil, placement{}, nil
 	}
 	var cores, memMB, diskGB int64
 	for _, nd := range nodes {
 		cores, memMB, diskGB = cores+int64(nd.Cores), memMB+nd.MemoryMb, diskGB+nd.StorageGb
 	}
+	committed, err := q.NodeCommitments(ctx, owner)
+	if err != nil {
+		return nil, placement{}, err
+	}
+	// N+1 (spec §15.3): keep free what the busiest node's running igloos
+	// have committed, so they fit elsewhere if that node fails.
+	var spareCores, spareMemMB int64
+	nPlusOne, kept := false, ""
+	if s.Settings != nil {
+		_ = s.Settings.Decode("capacity.n_plus_one", &nPlusOne)
+	}
+	if nPlusOne {
+		for _, c := range committed {
+			spareCores, spareMemMB = max(spareCores, int64(c.Cores)), max(spareMemMB, c.MemoryMb)
+		}
+		kept = ", keeping room for the busiest node's igloos"
+	}
 	for _, r := range []struct {
-		used, adds, limit int64
-		unit              string
+		used, adds, limit, spare int64
+		unit                     string
 	}{
-		{int64(used.Cores), int64(n.cores), int64(float64(cores) * cpu), "cores"},
-		{(used.MemoryMb + 1023) / 1024, (int64(n.memoryMB) + 1023) / 1024, int64(float64(memMB)*mem) / 1024, "GB of memory"},
-		{used.DiskGb, int64(n.diskGB), diskGB * int64(disk) / 100, "GB of disk"},
+		{int64(used.Cores), int64(n.cores), int64(float64(cores) * cpu), spareCores, "cores"},
+		{(used.MemoryMb + 1023) / 1024, (int64(n.memoryMB) + 1023) / 1024, int64(float64(memMB)*mem) / 1024, (spareMemMB + 1023) / 1024, "GB of memory"},
+		{used.DiskGb, int64(n.diskGB), diskGB * int64(disk) / 100, 0, "GB of disk"},
 	} {
-		if r.adds > 0 && r.used+r.adds > r.limit {
-			return &wait{reason: fmt.Sprintf("Waiting for capacity: the cluster has %d of %d %s committed.", r.used, r.limit, r.unit)}, nil
+		if r.adds > 0 && r.used+r.adds > r.limit-r.spare {
+			why := ""
+			if r.spare > 0 {
+				why = kept
+			}
+			return &wait{reason: fmt.Sprintf("Waiting for capacity: the cluster has %d of %d %s committed%s.", r.used, r.limit, r.unit, why)}, placement{}, nil
 		}
 	}
-	return nil, nil
+	storage, _, _ := s.placing()
+	p, why := place(s.loadsOf(nodes, committed), n, storage, cpu, mem, s.Now())
+	if why != "" {
+		return &wait{reason: why}, p, nil
+	}
+	return nil, p, nil
+}
+
+// loadsOf joins each node with what running igloos have taken of it, and
+// whether it can mount drives: any node can when drives are not set up.
+func (s *Service) loadsOf(nodes []store.CapacityNode, committed []store.NodeCommitmentsRow) []nodeLoad {
+	loads := make([]nodeLoad, len(nodes))
+	for i, nd := range nodes {
+		loads[i].CapacityNode = nd
+		loads[i].hostd = s.Drives == nil
+		if !loads[i].hostd {
+			_, err := s.Drives.Hosts.For(nd.Node)
+			loads[i].hostd = err == nil
+		}
+		for _, c := range committed {
+			if c.Node == nd.Node {
+				loads[i].cores, loads[i].memoryMB, loads[i].gpus, loads[i].mine = int(c.Cores), c.MemoryMb, int(c.Gpus), int(c.Mine)
+			}
+		}
+	}
+	return loads
+}
+
+// placing is the igloo storage and overcommit ratios placement weighs; no
+// storage set means storage does not filter.
+func (s *Service) placing() (storage string, cpu, mem float64) {
+	cpu, mem = 3.0, 1.0
+	if s.Settings != nil { // the registry's defaults on a miss
+		_ = s.Settings.Decode("cluster.pve_storage", &storage)
+		_ = s.Settings.Decode("capacity.cpu_overcommit", &cpu)
+		_ = s.Settings.Decode("capacity.mem_overcommit", &mem)
+	}
+	return storage, cpu, mem
 }
 
 // Positions gives each waiting igloo's place in the admission queue,
@@ -380,7 +451,7 @@ func (s *Service) Estimate(ctx context.Context, owner, group string, cores, memo
 		return "", err
 	}
 	defer func() { _ = tx.Rollback(ctx) }() // only read, and its locks let go
-	w, err := s.admit(ctx, store.New(tx), pgtype.UUID{}, o, g, need{cores: cores, memoryMB: memoryMB, igloos: 1, diskGB: diskGB})
+	w, _, err := s.admit(ctx, store.New(tx), pgtype.UUID{}, o, g, need{cores: cores, memoryMB: memoryMB, igloos: 1, diskGB: diskGB})
 	if w == nil || err != nil {
 		return "", err
 	}

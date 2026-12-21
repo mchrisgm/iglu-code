@@ -162,3 +162,46 @@ func TestTaggedFindsContainersCarryingATag(t *testing.T) {
 		t.Errorf("Tagged = %v %v", got, err)
 	}
 }
+
+func TestTheFakeKeepsContainersOnTheirNodeAndMigratesThem(t *testing.T) {
+	ctx := context.Background()
+	f := NewFake(9000)
+	f.AddNode("pve2", 16, 64)
+	if _, err := f.Clone(ctx, CloneRequest{Node: FakeNode, Template: 9000, NewID: 20001, Hostname: "a"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Migrate(ctx, MigrateRequest{Node: FakeNode, VMID: 20001, Target: "pve2"}); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := f.Container(20001); c.Node != "pve2" {
+		t.Errorf("moved to %q", c.Node)
+	}
+	if _, err := f.Start(ctx, FakeNode, 20001); err == nil {
+		t.Error("a container is reached on its own node only")
+	}
+	if _, err := f.Start(ctx, "pve2", 20001); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Migrate(ctx, MigrateRequest{Node: "pve2", VMID: 20001, Target: FakeNode}); err == nil {
+		t.Error("a running container does not move")
+	}
+	if _, err := f.Stop(ctx, "pve2", 20001); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Migrate(ctx, MigrateRequest{Node: "pve2", VMID: 20001, Target: FakeNode}); err != nil {
+		t.Fatal(err)
+	}
+	f.SetNodeStatus("pve2", "offline")
+	if _, err := f.Migrate(ctx, MigrateRequest{Node: FakeNode, VMID: 20001, Target: "pve2"}); err == nil {
+		t.Error("no move to an offline node")
+	}
+	c, _ := f.Container(20001)
+	if c.Node != FakeNode || c.Status != "stopped" || len(f.Migrated) != 2 {
+		t.Errorf("after the moves: %+v %v", c, f.Migrated)
+	}
+	nodes, _ := f.Resources(ctx, "node")
+	vms, _ := f.Resources(ctx, "vm")
+	if len(nodes) != 2 || nodes[1].Status != "offline" || !vms[0].Template {
+		t.Errorf("resources: %+v %+v", nodes, vms)
+	}
+}

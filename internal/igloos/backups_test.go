@@ -1,0 +1,141 @@
+package igloos
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+)
+
+// settingsMap is global settings for a test, by key.
+type settingsMap map[string]any
+
+func (m settingsMap) Decode(key string, into any) error {
+	v, ok := m[key]
+	if !ok {
+		return nil
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, into)
+}
+
+func TestBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	d := &dialled{}
+	id := f.built(t, d)
+	vmid := f.vmidOf(t, id)
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+
+	// No storage, no jobs, whatever the policy says.
+	f.Entitlements = ents{"backup.schedule": `"daily"`, "backup.retention": `{"keep_daily": 7, "keep_monthly": 3}`}
+	f.Settings = settingsMap{"backup.window": "01:00-03:00"}
+	if err := f.SyncBackupJobs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if jobs, _ := f.fake.BackupJobs(ctx); len(jobs) != 0 {
+		t.Fatalf("jobs without storage: %+v", jobs)
+	}
+
+	f.Settings = settingsMap{"backup.window": "01:00-03:00", "backup.storage": "pbs"}
+	if err := f.SyncBackupJobs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	job, ok := f.fake.Job("iglu-daily-0") // 20000 % 2 hours
+	if !ok || job.Get("vmid") != "20000" || job.Get("schedule") != "01:00" || job.Get("storage") != "pbs" ||
+		job.Get("prune-backups") != "keep-daily=7,keep-monthly=3" || job.Get("mode") != "snapshot" ||
+		!slices.Equal(job["exclude-path"], []string{"/var/lib/iglu", "/run/iglu"}) {
+		t.Fatalf("job %v (%t)", job, ok)
+	}
+	// Unchanged, it is left alone: the Fake refuses creating it twice.
+	if err := f.SyncBackupJobs(ctx); err != nil {
+		t.Fatalf("second sync: %v", err)
+	}
+
+	ig, _ := f.Get(ctx, id.String())
+	backups, err := f.Backups(ctx, ig)
+	if err != nil || len(backups) != 1 || backups[0].VMID != vmid {
+		t.Fatalf("backups %+v, %v", backups, err)
+	}
+	volid := backups[0].Volid
+	if lost, err := f.BackupLosses(ctx, ig, volid); err != nil || !slices.Equal(lost, []string{"base"}) {
+		t.Errorf("losses %v, %v", lost, err)
+	}
+	var refused *Refusal
+	if _, err := f.RestoreBackup(ctx, id.String(), "pbs:backup/ct/1/elsewhere", by); !errors.As(err, &refused) || refused.Code != "no_backup" {
+		t.Errorf("restoring a backup of another guest = %v", err)
+	}
+
+	ig, err = f.RestoreBackup(ctx, id.String(), volid, by)
+	if err != nil || ig.Status != "restoring" {
+		t.Fatalf("RestoreBackup = %s, %v", ig.Status, err)
+	}
+	f.actions.Wait()
+	var status, restored string
+	var hashed bool
+	if err := f.pool.QueryRow(ctx, "SELECT status, restore_from, agent_token_hash IS NOT NULL FROM igloos WHERE id = $1", id).Scan(&status, &restored, &hashed); err != nil {
+		t.Fatal(err)
+	}
+	if status != "starting" || restored != volid || hashed {
+		t.Errorf("after the restore: %s from %q, token kept %t", status, restored, hashed)
+	}
+	if c, _ := f.fake.Container(vmid); c.Status != "running" || len(c.Snapshots) != 0 {
+		t.Errorf("container %s with snapshots %v", c.Status, c.Snapshots)
+	}
+	if n := f.audits(t, "igloo.restore_backup", audit.Success); n != 1 {
+		t.Errorf("%d igloo.restore_backup records", n)
+	}
+
+	// As new: the source's template and settings, its own container.
+	ig, _ = f.Get(ctx, id.String())
+	n, err := f.RestoreAsNew(ctx, ig, volid, "restored-one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.MaxIgloos, n.MaxRunning = 5, 5
+	fresh, err := f.Create(ctx, by, n)
+	if err != nil || fresh.TemplateVersion != ig.TemplateVersion || fresh.Description != "Restored from a backup of "+ig.Name {
+		t.Fatalf("RestoreAsNew = %+v, %v", fresh, err)
+	}
+	p := NewProvisioner(f.Service, testNetwork, "iglu", "local-zfs")
+	if took, err := p.Next(ctx); err != nil || !took {
+		t.Fatalf("Next = %v, %v", took, err)
+	}
+	if status, reason := f.statusOf(t, fresh.ID); status != "starting" {
+		t.Fatalf("restored igloo %s (%s)", status, reason)
+	}
+	c, _ := f.fake.Container(f.vmidOf(t, fresh.ID))
+	if c.Config.Get("hostname") != "iglu-restored-one" || c.VMID == vmid {
+		t.Errorf("new container %d named %q", c.VMID, c.Config.Get("hostname"))
+	}
+
+	// Off: the job goes.
+	f.Entitlements = ents{"backup.schedule": `"off"`}
+	if err := f.SyncBackupJobs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if jobs, _ := f.fake.BackupJobs(ctx); len(jobs) != 0 {
+		t.Errorf("jobs after backups were turned off: %+v", jobs)
+	}
+}
+
+func TestTheBackupWindowSpreadsJobsAcrossItsHours(t *testing.T) {
+	for w, want := range map[string][2]int{"01:00-05:00": {60, 4}, "23:30-01:30": {23*60 + 30, 2}, "02:00-02:20": {120, 1}} {
+		start, hours, err := window(w)
+		if err != nil || start != want[0] || hours != want[1] {
+			t.Errorf("window(%s) = %d, %d, %v", w, start, hours, err)
+		}
+	}
+	if schedule("iglu-weekly-1", 23*60+30+60-24*60) != "sun 00:30" || schedule("iglu-daily-0", 60) != "01:00" {
+		t.Error("schedules")
+	}
+	if (retention{}).prune() != "keep-last=1" {
+		t.Error("no retention keeps the newest")
+	}
+}

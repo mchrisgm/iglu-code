@@ -16,7 +16,7 @@ WHERE vmid IS NOT NULL AND status NOT IN ('queued', 'creating', 'archived', 'err
 -- name: StuckIgloos :many
 -- Igloos in a transitional state since before a time.
 SELECT id, status, owner_id FROM igloos
-WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'stopping', 'saving', 'restoring', 'deleting')
+WHERE status IN ('creating', 'starting', 'configuring', 'cloning', 'stopping', 'saving', 'restoring', 'moving', 'deleting')
   AND status_at < @before;
 
 -- name: MarkIglooError :execrows
@@ -40,9 +40,9 @@ SELECT vmid, node, name, tags, first_seen, last_seen FROM igloo_orphans ORDER BY
 
 -- name: InsertIgloo :one
 -- A new igloo waits in the provision queue.
-INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id)
+INSERT INTO igloos (owner_id, name, description, template_id, template_version, settings_json, repo_refs_json, moved_from, runtimes_json, billing_group_id, restore_from)
 VALUES (@owner_id, @name, @description, @template_id, @template_version, @settings_json, coalesce(sqlc.narg(repo_refs_json)::jsonb, '[]'),
-        sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'), sqlc.narg(billing_group_id))
+        sqlc.narg(moved_from), coalesce(sqlc.narg(runtimes_json)::jsonb, '{}'), sqlc.narg(billing_group_id), sqlc.narg(restore_from))
 RETURNING id;
 
 -- name: ClearIglooMovedFrom :exec
@@ -62,7 +62,7 @@ RETURNING i.id, extract(epoch FROM now() - next.status_at)::float8 AS waited_sec
 
 -- name: ProvisionPlan :one
 -- What provisioning needs to know about one igloo and its template.
-SELECT i.id, i.short_id, i.owner_id, i.name, i.settings_json, i.vmid, i.node, i.ip, i.mac,
+SELECT i.id, i.short_id, i.owner_id, i.name, i.settings_json, i.vmid, i.node, i.ip, i.mac, i.restore_from,
        -- The owner's sign-in name: the Microsoft UPN, else the GitHub login.
        coalesce((SELECT login FROM identities d WHERE d.user_id = i.owner_id
                  ORDER BY d.provider <> 'microsoft', d.linked_at LIMIT 1), '')::text AS upn,
@@ -115,7 +115,7 @@ WHERE id = (
     WHERE status = 'configuring' AND status_detail = 'Waiting for the agent'
     ORDER BY status_at, id
     FOR UPDATE SKIP LOCKED LIMIT 1)
-RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from, runtimes_json;
+RETURNING id, owner_id, name, node, vmid, ip, agent_cert_fingerprint, agent_control_sealed, settings_json, repo_refs_json, moved_from, runtimes_json, restore_from;
 
 -- name: SetIglooSettingsHash :exec
 -- Records the hash of the configuration the agent last applied, which the
@@ -143,9 +143,9 @@ WHERE i.status = 'starting' AND i.agent_token_hash IS NULL AND i.ip IS NOT NULL 
 -- name: RegisterTemplate :exec
 -- Registers a built template version with its enrolment key (spec §12.7).
 INSERT INTO templates (id, version, name, description, flavour, vmid, build_id, enrol_key_hash, agent_version,
-    package_manifest_json, sbom_ref, sbom_json, apps)
+    package_manifest_json, sbom_ref, sbom_json, apps, node_labels)
 VALUES (@id, @version, @name, @description, @flavour, @vmid, @build_id, @enrol_key_hash, @agent_version,
-    @package_manifest_json, @sbom_ref, @sbom_json, @apps::text[]);
+    @package_manifest_json, @sbom_ref, @sbom_json, @apps::text[], @node_labels::text[]);
 
 -- name: SetTemplateEnrolKey :exec
 -- Gives the mock template a build id and enrolment key (spec §30).

@@ -291,6 +291,7 @@ const adminSections = [
   { name: 'Settings', to: '/admin/settings', needs: 'system.read', under: '/admin/settings' },
   { name: 'Live', to: '/admin/live', needs: 'ops.live.view', under: '/admin/live' },
   { name: 'Capacity', to: '/admin/capacity', needs: 'ops.live.view', under: '/admin/capacity' },
+  { name: 'Cluster', to: '/admin/cluster', needs: 'ops.live.view', under: '/admin/cluster' },
   { name: 'Hosting', to: '/admin/hosting', needs: 'hosting.read_all', under: '/admin/hosting' },
   { name: 'System status', to: '/admin/system', needs: 'system.read', under: '/admin/system' },
   { name: 'Status page', to: '/admin/status', needs: 'status.manage', under: '/admin/status' },

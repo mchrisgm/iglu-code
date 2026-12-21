@@ -11,6 +11,23 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- Node failure (§15.3): igloos on an offline node show "Host unavailable". Admins recover
+  them on other nodes, one or all, after confirming the node is powered off; with
+  `ha.auto_recover` on, igloos on shared storage are Proxmox HA resources and Proxmox
+  restarts them itself.
+- N+1 headroom (§15.3): with `capacity.n_plus_one` on, admission keeps enough cores and
+  memory free for the busiest node's running igloos to restart elsewhere.
+- Draining a node (§15.3): admins drain a Proxmox node with a reason; its igloos move to
+  other nodes one at a time, running ones after a 10-minute notice to their owners, and the
+  node goes into maintenance for `scripts/patch-node.sh`, then back into service.
+- Placement (§15.3): each new igloo, start and resume goes to the node with the most room that
+  carries the template's labels, spreading a person's igloos; it is moved there if needed,
+  and the choice shows on the igloo's timeline.
+- Admin → Cluster (§15.3): every Proxmox node with its state, load, storages and when it was
+  last seen; admins label nodes (such as `gpu` or `fast-disk`) and give their GPU count.
+- Igloo backups (§15.3): with `backup.storage` set, Iglu keeps Proxmox backup jobs in step
+  with each person's backup policy, spread over the backup window. Owners restore a backup
+  in place, or as a new igloo, from the Save points dialog.
 - AI assistant control (§12.11). Admin → AI providers keeps the catalogue of AI
   assistants the firm allows (domains, editor extensions, gateway or direct, data terms),
   with change approval, history and config export. Policies say who may use each; the

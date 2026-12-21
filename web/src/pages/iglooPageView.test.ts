@@ -50,6 +50,8 @@ describe('eventText', () => {
     expect(eventText({ at: '', kind: 'action.save_point.delete' })).toBe('Deleting a save point asked for')
     expect(eventText({ at: '', kind: 'action.done', action: 'finish' })).toBe('Finish work finished')
     expect(eventText({ at: '', kind: 'action.failed', action: 'start', error: 'no room' })).toBe('Start failed: no room')
+    expect(eventText({ at: '', kind: 'placement', what: 'pve2: 40% committed after placing it' })).toBe('Placed on pve2: 40% committed after placing it')
+    expect(eventText({ at: '', kind: 'moved', what: 'pve1 to pve2' })).toBe('Moved from pve1 to pve2')
     expect(eventText({ at: '', kind: 'settings.edited', by: 'Kim Khan', keys: ['igloos.cores'] })).toBe('Settings changed by Kim Khan: igloos.cores')
     expect(eventText({ at: '', kind: 'clone.failed', repo: 'acme/api' })).toBe('Couldn’t clone acme/api')
   })

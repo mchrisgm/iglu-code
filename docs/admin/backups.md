@@ -1,0 +1,61 @@
+# Igloo backups
+
+Iglu backs igloos up to the cluster's backup storage with Proxmox's own scheduled
+backups (vzdump), and lets their owners restore one (spec §15.3). Save points live on the
+igloo's own disk; a backup is a full copy on other storage, so it survives the loss of the
+disk or the node.
+
+## Turning it on
+
+1. In Proxmox, add a storage that holds backups (`content` includes `backup`), such as a
+   Proxmox Backup Server datastore, reachable from every node.
+2. Admin → Settings → **Cluster, backup & DR** → Igloo backups:
+
+   | Setting | Default | What it does |
+   |---|---|---|
+   | `backup.storage` | empty | The Proxmox storage backups go to. Empty turns igloo backups off and removes Iglu's backup jobs. |
+   | `backup.window` | `01:00-05:00` | The hours, in the Proxmox nodes' time, in which backups run. Igloos are spread over its hours so they do not all start at once. |
+
+3. Give people a schedule through a policy (Admin → Policies): `backup.schedule` is
+   `off`, `weekly` (Sunday) or `daily`, the most frequent of a person's groups winning, and
+   `backup.retention` says how many daily, weekly and monthly backups are kept, each the
+   largest of their groups.
+
+Every 10 minutes Iglu writes the backup jobs in Proxmox (Datacenter → Backup) that match:
+one job per schedule and hour of the window, named `iglu-daily-2`, `iglu-weekly-0` and so
+on, holding the igloos that belong there. It changes a job only when its contents change,
+and deletes `iglu-*` jobs it no longer needs; it never touches other jobs. A new igloo
+joins a job within 10 minutes. The API token needs the backup storage and `Sys.Modify`
+on `/` (not propagated) to manage the jobs; `scripts/create-pve-token.sh` grants both when
+given the backup storage ([Proxmox](proxmox.md#create-the-api-token)).
+
+Jobs back up in `snapshot` mode, keep the retention as Proxmox prune settings (the
+largest across the job's igloos; one backup when none is set), and leave out
+`/var/lib/iglu` and `/run/iglu`, which hold the agent's credentials. Bind mounts, such as
+network drives, are never in a backup. Quarantined igloos are not backed up.
+
+## Restoring
+
+An owner, or anyone who may start the igloo, opens **Save points** on the igloo and picks
+a backup under **Backups**:
+
+- **Restore** replaces the igloo's disk with the backup. The save points on the disk go,
+  and the dialog names them first. The igloo then starts and enrols again with a new
+  agent token, because the agent's old credentials were never in the backup. Refused
+  while the igloo has forensic save points or is on legal hold.
+- **Restore as a new igloo** makes a separate igloo from the backup, owned by the same
+  person, with the same template version, settings and languages. Only the owner may, and
+  it is checked as a new igloo: quotas, capacity and the template version (a blocked
+  version is refused).
+
+Both are recorded in the audit log: `igloo.restore_backup`, and `igloo.create` with
+`restored_from`.
+
+`shortcut:` backups do not yet count toward a person's storage in usage reporting (§14),
+until that row lands.
+
+## Mock mode
+
+`make demo` sets `backup.storage` to `pbs-mock` and gives the Dev-Standard policy daily
+backups and Analyst-Notebook weekly ones. The fake cluster makes one backup, dated the
+night before, for each igloo a job names.

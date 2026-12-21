@@ -66,7 +66,8 @@ var mockPolicies = []struct {
 			{"source": "slug:risk-azure-sql", "mode": "read", "auth_mode": "entra_token"},
 			{"source": "slug:research-bucket", "mode": "read", "auth_mode": "service"},
 			{"source": "slug:market-data-api", "mode": "read", "auth_mode": "service"}},
-		"workspace.apps": []string{"vscode", "terminal"}, "code_quality.mode": "enforce", "hygiene.secret_scanning": "block"}},
+		"workspace.apps": []string{"vscode", "terminal"}, "code_quality.mode": "enforce", "hygiene.secret_scanning": "block",
+		"backup.schedule": "daily", "backup.retention": map[string]int{"keep_daily": 7, "keep_weekly": 4}}},
 	{"AI-Pilot", "The AI assistant pilot.", policies.Grant, map[string]any{"ai.ai_providers": []string{"firm-gateway"}}},
 	{"Jobs-Scheduled", "Scheduled jobs.", policies.Grant, map[string]any{"jobs.jobs": "scheduled", "jobs.max_schedules": 5}},
 	{"Hosting-Firm", "Sites visible across the firm.", policies.Grant, map[string]any{"hosting.enabled": true, "hosting.max_exposure": "firm",
@@ -87,7 +88,8 @@ var mockPolicies = []struct {
 		"hosting.enabled": true, "hosting.max_exposure": "iglu_users", "hosting.site_types": []string{"live_port", "static_snapshot"},
 		"hosting.ports": []string{"1024-65535"}, "hosting.max_sites": 2, "hosting.max_days": map[string]int{"iglu_users": 30},
 		"workspace.apps": []string{"jupyterlab", "rstudio", "vscode"}, "workspace.default_app": "jupyterlab",
-		"code_quality.profile": "analysts", "code_quality.mode": "warn", "hygiene.secret_scanning": "warn"}},
+		"code_quality.profile": "analysts", "code_quality.mode": "warn", "hygiene.secret_scanning": "warn",
+		"backup.schedule": "weekly", "backup.retention": map[string]int{"keep_weekly": 4}}},
 	{"Contractor-Basic", "A small igloo for contractors.", policies.Grant, map[string]any{
 		"igloos.max_igloos": 1, "igloos.max_running_igloos": 1, "igloos.cores": 2, "igloos.memory_mb": 4096, "igloos.disk_gb": 20,
 		"igloos.allowed_templates": []string{"base"}, "features.terminal": true, "source.providers": []string{"github"}}},
@@ -166,7 +168,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			for _, e := range existing {
 				ids[e.Name] = e.ID
 			}
-			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids))
+			return errors.Join(seedMockBarrier(ctx, pool, g, ids), seedMockQuotas(ctx, pool, ids), seedMockBackups(ctx, pool))
 		}
 	}
 	// Analysts' lighter code-quality profile (spec §30): notebooks stripped and
@@ -268,7 +270,7 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			return fmt.Errorf("mock group %s link: %w", t.Name, err)
 		}
 	}
-	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs))
+	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockBackups(ctx, pool))
 }
 
 // seedMockQuotas is spec §30's pooled quotas: 40 cores for Technology and
@@ -342,6 +344,17 @@ func mockPerson(ctx context.Context, pool *pgxpool.Pool, code string) (string, e
 		return id, err
 	}
 	return "", fmt.Errorf("no mock person %s", code)
+}
+
+// seedMockBackups points igloo backups at the Fake's backup storage and labels its second node (spec
+// §15.3, §30), once: after that both are the admin's.
+func seedMockBackups(ctx context.Context, pool *pgxpool.Pool) error {
+	// The fake's second node carries labels and a GPU (spec §15.3); the
+	// capacity sampler fills in the rest a minute later.
+	_, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('backup.storage', '"pbs-mock"') ON CONFLICT (key) DO NOTHING;
+		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, labels, gpus)
+		VALUES ('pve-mock-2', true, 16, 65536, 2048, 100, now(), '{gpu,fast-disk}', 1) ON CONFLICT (node) DO NOTHING`)
+	return err
 }
 
 // mockResolve stands in for the gateway resolver in mock mode: every name
