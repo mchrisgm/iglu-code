@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
 )
 
 // captureLogs routes slog through the request-ID-aware handler into a buffer
@@ -254,5 +256,20 @@ func TestEdgeGivesARequestIDLogLineAndRateLimitWithoutTheAPIHeaders(t *testing.T
 	}
 	if n := len(logs()); n != 3 {
 		t.Errorf("want 3 access log lines, got %d", n)
+	}
+}
+
+func TestOnlyTheEditorSourceTagsAudit(t *testing.T) {
+	for header, want := range map[string]bool{"editor": true, "": false, "anything else": false} {
+		got := false
+		h := withSource(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			got = audit.SourceOf(r.Context()) == "editor"
+		}))
+		req := httptest.NewRequest(http.MethodPost, "/api/igloos/x/finish", nil)
+		req.Header.Set("Iglu-Source", header)
+		h.ServeHTTP(httptest.NewRecorder(), req)
+		if got != want {
+			t.Errorf("Iglu-Source %q tagged %v", header, got)
+		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"strings"
 	"sync"
 	"testing"
@@ -333,5 +334,26 @@ func TestWriteJoinsACallersTransaction(t *testing.T) {
 		if v := verify(t, l); v.Checked != want || v.BrokenAt != 0 {
 			t.Errorf("commit %v: verify = %+v, want %d checked, whole", commit, v, want)
 		}
+	}
+}
+
+func TestEventsFromAnEditorsDeepLinkAreTagged(t *testing.T) {
+	l, pool := newLog(t)
+	anna := person(t, pool, "Anna Ash")
+	ctx := WithSource(context.Background(), "editor")
+	if err := l.Write(ctx, Event{Actor: login(anna).Actor, Action: "igloo.finish", Outcome: Success, TargetType: "igloo", TargetID: "x",
+		Details: map[string]any{"reason": "end of day"}}); err != nil {
+		t.Fatal(err)
+	}
+	found, err := l.Find(context.Background(), Filter{Actor: anna}, 0, 10)
+	if err != nil || len(found) != 1 {
+		t.Fatalf("found %d, %v", len(found), err)
+	}
+	var details map[string]string
+	if err := json.Unmarshal(found[0].Details, &details); err != nil || details["source"] != "editor" || details["reason"] != "end of day" {
+		t.Fatalf("details %s, %v", found[0].Details, err)
+	}
+	if v := verify(t, l); v.BrokenAt != 0 {
+		t.Errorf("verify %+v", v)
 	}
 }

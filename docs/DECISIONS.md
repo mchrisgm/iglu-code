@@ -6454,3 +6454,126 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
 - **jupyter-collaboration** is installed next to JupyterLab for real-time collaboration
   (§12.19). It enables `jupyter_server_ydoc` when installed, so the agent's config needs
   nothing more.
+
+## D-437: The agent's editor socket (§12.20)
+
+- **Iglu sends, the agent serves.** The agent knows nothing of idle stops,
+  template updates or data sources, so Iglu sends an `EditorInfo` document
+  (`POST /editor`) and the socket serves it as it is. Iglu sends it on its
+  reconcile pass when `GET /status` reports a different `editor_hash`, which
+  also covers an agent that restarted with nothing.
+- **One read route and Keep working.** `GET /v1/igloo` returns everything; the
+  panels filter it. `POST /v1/keep-working` only records a time, which
+  `GET /status` reports as `kept_working_at`. The reconciler then moves
+  `last_active_at` (never past Iglu's clock), so the idle stop moves too. It
+  takes effect at the next pass, well inside the 10-minute warning.
+- **Deep links** use the existing igloo page, `/igloos/<id>`, with `action`
+  and `source=editor` query parameters.
+- **Socket rights**: created by root, then chowned to group `dev` and set to
+  0660. A stale socket from an earlier run is removed first. If there is no
+  `dev` group the agent logs it and serves Iglu without the socket.
+- Lists for data sources, ports, sites, jobs and tutorials are part of the
+  contract now and stay empty until rows 6, 24 and 29 fill them, so the
+  extensions do not change when they arrive.
+
+## D-438: Editor deep links and their audit tag (§12.20)
+
+- **Deep links go through the Dashboard.** `/igloos/<id>?action=…` sends the
+  browser to `/?igloo=<id>&action=…&source=editor`, and the igloo's card opens
+  the same dialog its button opens: Finish, Edit settings or Save points. The
+  dialog's own checks and confirmations stay. An action the igloo cannot take
+  now is explained on the card. The address is cleared at once, so a reload
+  does not open the dialog again.
+- **The tag is a header.** While the deep-linked dialog is open, the API
+  client sends `Iglu-Source: editor` on changes (never on reads). The API
+  accepts only that value and puts it in the request context, and the audit
+  log adds `source: editor` to every event the request records. A user could
+  send the header by hand, but it only labels their own actions.
+- **Report a problem** (§13.5) has no link until that feature exists.
+
+## D-439: The VS Code extension's build and shape (§12.20)
+
+- **Plain TypeScript, no bundler.** `tsc` compiles to `out/`, and `vsce package
+  --no-dependencies` makes the `.vsix`. The extension has no runtime dependencies,
+  only Node's `http` over the socket (`socketPath`), so nothing is bundled.
+- **The logic is testable without VS Code.** `src/view.ts` and `src/socket.ts` import no
+  `vscode`, and `node --test` covers them, including a real Unix-socket server. The
+  `vscode` glue in `src/extension.ts` is thin. `make test` runs the tests, and
+  `make audit` audits the extension's npm tree. `minimatch` is overridden to 11.0.19
+  because `@vscode/vsce` 4.1.1 pins a version with advisories GHSA-g3hv-75wg-m249
+  and GHSA-c859-jr93-m5j4. The override is a dev dependency of packaging only.
+- **Engine** `^1.100.0` with `@types/vscode` 1.100.0. code-server 4.151.0 in the
+  templates is far newer.
+- **Polling**: the extension asks the socket every 30 seconds. That is cheap (a local
+  socket), and the idle warning has ten minutes of room.
+- **Formatter defaults** use `configurationDefaults` per language. Users and
+  workspaces can still override them. The ruff and prettier extensions themselves
+  come with the code-quality row (§12.21).
+- Not yet run inside a real code-server: that comes with the template build (22f).
+
+## D-440: The JupyterLab extension's build and shape (§12.20)
+
+- **One Python package, prebuilt.** `hatchling` with `hatch-jupyter-builder` runs
+  `npm run build:prod` (`tsc`, then `jupyter-builder build .`) and ships the result
+  as shared data, so templates install one wheel and need no Node.js in the igloo.
+  JupyterLab 4.7's own `jupyter labextension build` (with `@jupyterlab/builder`)
+  fails to resolve `@jupyterlab/core-meta`; the separate `@jupyter/builder` 1.4.0
+  and the `jupyter-builder` Python command are the supported route and work.
+- **Server extension as the bridge.** The browser cannot open a Unix socket, so two
+  `APIHandler` routes under `<base_url>/iglu/` forward to the agent socket with
+  JupyterLab's own authentication (`tornado.web.authenticated`). Socket calls run in
+  `asyncio.to_thread` so they never block the server. Only the two read and
+  Keep working actions pass through; everything with side effects stays a deep link
+  into Iglu (D-438).
+- **`%iglu` via `load_ipython_extension`** in the same package, talking to the socket
+  directly from the kernel. Templates load it from the IPython profile (22f).
+- **The sidebar sets text only** (no `innerHTML`), so names from the igloo cannot
+  inject markup. It uses JupyterLab's theme variables only.
+- **Tests**: `python3 -m unittest` against a fake agent socket (`IGLU_AGENT_SOCKET`
+  points the client at it); no Jupyter packages needed, so `make test` runs it.
+  Checked by hand in a real JupyterLab 4.7.0 with Playwright: sidebar, idle warning,
+  Keep working and Insert snippet, no page errors.
+- **Audit**: `make audit` audits the npm tree. `glob` is overridden to 15.0.9 and
+  `katex` to 0.19.1 (GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g, GHSA-g3hv-75wg-m249,
+  GHSA-238p-pmpm-9mq7). Both are build-time only: JupyterLab packages are shared
+  singletons the extension never bundles. The wheel rebuilt and ran with them.
+
+## D-441: The RStudio addin (§12.20)
+
+- **A plain R package**, `igluaddin`, with `inst/rstudio/addins.dcf` binding
+  "Insert data snippet" and "Finish". It imports only `jsonlite` and `rstudioapi`,
+  both on CRAN, so the template installs them through the CRAN profile (§9).
+- **The socket through the `curl` command.** Base R cannot open a Unix socket, and
+  the R `curl` package would be one more compiled dependency; the template already
+  ships the `curl` command (`provision.sh`). The socket path is passed through
+  `shQuote`, and `IGLU_AGENT_SOCKET` overrides it for tests, as in JupyterLab.
+- **Finish is a deep link** opened with `utils::browseURL`, which RStudio Server
+  sends to the user's browser; nothing with side effects runs in the igloo (D-438).
+- **Several sources** are offered with `utils::select.list`, which RStudio shows as
+  a dialog; cancelling inserts nothing.
+- **Checks**: `check/run.R` runs the addins against the JupyterLab tests' fake agent
+  socket, with the RStudio calls injected. `R CMD check` on R 4.5.2 gives Status OK.
+  `make test` runs `check/run.R` only where `Rscript` exists, because CI has no R
+  (a `shortcut:` in the Makefile). Not yet run inside a real RStudio Server: that
+  comes with the template build (22f).
+- **Maintainer** in `DESCRIPTION` is a placeholder address, since R requires one and
+  the project has no contact address; a firm publishing the package to its own
+  CRAN-like repository sets its own.
+
+## D-442: How templates get the editor integrations (§12.20)
+
+- **Built once, pushed into the build.** `make clients` builds the `.vsix`, the wheel
+  and the addin tarball into `bin/clients`, and `build-template.sh` refuses to build
+  without them and pushes them like the agent binary. Templates then install pinned,
+  local files and fetch nothing of Iglu's from the internet. The firm's Open VSX
+  mirror and CRAN-like repository are not needed for Iglu's own clients.
+- **`%iglu` everywhere** through `<venv>/etc/ipython/ipython_config.py`, which IPython
+  reads from `sys.prefix` for every kernel of that Python. Checked with a fresh
+  `IPYTHONDIR`: `%iglu` printed the fake agent's igloo.
+- **The addin goes into each R version, by the agent.** R arrives from the runtime
+  store after the template is built (row 20), so the template keeps the tarball in
+  `/opt/iglu/clients/` and the agent installs it after applying runtimes, next to the
+  Jupyter kernels, through the same proxy and CRAN profile. A failure is logged
+  (`agent.addin_missing`), not reported: R works without it.
+- **Pushing new versions to running igloos** needs the staged agent rollout (§15.4),
+  which is P2. Until then new versions come with template rebuilds.

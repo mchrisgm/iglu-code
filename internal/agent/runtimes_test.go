@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -327,5 +328,33 @@ func TestRAndDotnetRunTheVersionTheRepositorySelected(t *testing.T) {
 	bad.Selected = []agentapi.Override{{Dir: "app", Lang: "python", Version: "4.4.1"}}
 	if _, err := rt.apply(context.Background(), bad); !errors.As(err, new(badRequest)) {
 		t.Errorf("a language mise switches: %v", err)
+	}
+}
+
+func TestEachRVersionGetsTheRStudioAddinWhenTheTemplateShipsIt(t *testing.T) {
+	root := t.TempDir()
+	addin := filepath.Join(root, "igluaddin.tar.gz")
+	if err := os.WriteFile(addin, []byte("tarball"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var ran [][]string
+	rt := Runtimes{Root: filepath.Join(root, "runtimes"), RAddin: addin,
+		Run: func(_ context.Context, _ string, argv []string, _ ...string) ([]byte, error) {
+			ran = append(ran, argv)
+			if strings.Contains(argv[len(argv)-1], "requireNamespace") {
+				return nil, errors.New("exit status 1") // not installed yet
+			}
+			return nil, nil
+		}}
+	rt.addin(context.Background(), []agentapi.Runtime{rtm("r", "4.6.2", ""), rtm("python", "3.12.8", "")})
+	if len(ran) != 2 || ran[1][0] != filepath.Join(rt.Root, "r", "4.6.2", "bin", "R") || !strings.Contains(ran[1][3], strconv.Quote(addin)) || !strings.Contains(ran[1][3], `"jsonlite", "rstudioapi"`) {
+		t.Errorf("ran %q", ran)
+	}
+
+	ran = nil
+	rt.RAddin = filepath.Join(root, "missing.tar.gz")
+	rt.addin(context.Background(), []agentapi.Runtime{rtm("r", "4.6.2", "")})
+	if len(ran) != 0 {
+		t.Errorf("a template without the addin ran %q", ran)
 	}
 }

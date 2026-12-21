@@ -1,0 +1,141 @@
+import * as vscode from 'vscode'
+import { socketPath, type EditorInfo } from './info'
+import { keepWorking, readIgloo } from './socket'
+import { dataRows, hostingRows, iglooRows, jobRows, learnRows, shouldWarn, snippetLanguages, statusText, type Row } from './view'
+
+/** How often the extension asks the agent again. */
+const every = 30_000
+
+const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
+
+/** A panel of the Iglu view, drawn from the latest information. */
+class Panel implements vscode.TreeDataProvider<Row> {
+  private readonly changed = new vscode.EventEmitter<void>()
+  readonly onDidChangeTreeData = this.changed.event
+  constructor(private readonly rows: () => Row[]) {}
+  refresh() {
+    this.changed.fire()
+  }
+  getTreeItem(row: Row): vscode.TreeItem {
+    const item = new vscode.TreeItem(row.label)
+    item.description = row.description
+    item.tooltip = row.tooltip
+    item.contextValue = row.context
+    if (row.icon) item.iconPath = new vscode.ThemeIcon(row.icon)
+    if (row.command) item.command = { command: row.command.id, title: row.label, arguments: row.command.args }
+    return item
+  }
+  getChildren(): Row[] {
+    return this.rows()
+  }
+}
+
+export function activate(context: vscode.ExtensionContext) {
+  let info: EditorInfo | undefined
+  let warnedFor: string | undefined
+  const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100)
+  status.command = 'iglu.openIgloo'
+  status.name = 'Iglu'
+
+  const none = (): Row[] => []
+  const panels = {
+    'iglu.igloo': new Panel(() => (info ? iglooRows(info) : none())),
+    'iglu.data': new Panel(() => (info ? dataRows(info) : none())),
+    'iglu.hosting': new Panel(() => (info ? hostingRows(info) : none())),
+    'iglu.jobs': new Panel(() => (info ? jobRows(info, (iso) => when(new Date(iso))) : none())),
+    'iglu.learn': new Panel(() => (info ? learnRows(info) : none())),
+    'iglu.help': new Panel(() => [
+      { label: 'Keyboard shortcuts', command: { id: 'iglu.shortcuts' }, icon: 'keyboard' },
+      ...(info ? [{ label: 'Open the igloo in Iglu', command: { id: 'iglu.openIgloo' }, icon: 'link-external' }] : []),
+    ]),
+  }
+  for (const [id, panel] of Object.entries(panels)) context.subscriptions.push(vscode.window.registerTreeDataProvider(id, panel))
+
+  const refresh = async () => {
+    try {
+      info = await readIgloo(socketPath)
+    } catch {
+      info = undefined
+    }
+    for (const panel of Object.values(panels)) panel.refresh()
+    if (!info) {
+      status.hide()
+      return
+    }
+    status.text = `$(home) ${statusText(info, Date.now())}`
+    status.tooltip = 'Your igloo. Click to open it in Iglu.'
+    status.show()
+    if (shouldWarn(info, Date.now(), warnedFor)) {
+      warnedFor = info.idle_stop_at
+      void vscode.window.showWarningMessage(`${info.name} stops soon because nobody has used it for a while. Iglu saves it first.`, 'Keep working').then((pick) => {
+        if (pick === 'Keep working') void vscode.commands.executeCommand('iglu.keepWorking')
+      })
+    }
+  }
+
+  /** Opens a deep link into Iglu: the action runs there, under the person's own session. */
+  const open = (link: (i: EditorInfo) => string) => () => (info ? vscode.env.openExternal(vscode.Uri.parse(link(info))) : notReady())
+  const notReady = () => vscode.window.showInformationMessage('Iglu can’t be reached from this editor yet.')
+  // A row's click passes its index; its context menu passes the row itself.
+  const which = <T extends { name: string }>(list: T[] | undefined, i: unknown): T | undefined =>
+    typeof i === 'number' ? list?.[i] : list?.find((x) => x.name === (i as Row | undefined)?.label)
+  const source = (i: unknown) => which(info?.sources, i)
+
+  const pickSource = async () => {
+    if (!info || info.sources.length === 0) return void vscode.window.showInformationMessage('No data sources are attached to this igloo.')
+    const picked = await vscode.window.showQuickPick(
+      info.sources.map((s, i) => ({ label: s.name, description: `${s.environment} · ${s.mode}`, i })),
+      { title: 'Insert a snippet for which data source?' },
+    )
+    return picked && info.sources[picked.i]
+  }
+  const pickSnippet = async (s: { snippets: Record<string, string> }) => {
+    const langs = snippetLanguages.filter((l) => s.snippets[l])
+    const lang = langs.length === 1 ? langs[0] : await vscode.window.showQuickPick(langs.map((l) => ({ label: l === 'sql' ? 'SQL' : l === 'r' ? 'R' : 'Python', l })), { title: 'Which language?' }).then((p) => p?.l)
+    return lang && s.snippets[lang]
+  }
+
+  context.subscriptions.push(
+    status,
+    vscode.commands.registerCommand('iglu.refresh', refresh),
+    vscode.commands.registerCommand('iglu.finish', open((i) => i.links.finish)),
+    vscode.commands.registerCommand('iglu.openIgloo', open((i) => i.links.igloo)),
+    vscode.commands.registerCommand('iglu.settings', open((i) => i.links.settings)),
+    vscode.commands.registerCommand('iglu.savePoints', open((i) => i.links.save_points)),
+    vscode.commands.registerCommand('iglu.keepWorking', async () => {
+      try {
+        await keepWorking(socketPath)
+        void vscode.window.setStatusBarMessage('Iglu: the igloo keeps running.', 5000)
+      } catch {
+        void vscode.window.showErrorMessage('Iglu could not be told. Open the igloo in Iglu to keep it running.')
+      }
+    }),
+    vscode.commands.registerCommand('iglu.insertSnippet', async () => {
+      const s = await pickSource()
+      const text = s && (await pickSnippet(s))
+      const editor = vscode.window.activeTextEditor
+      if (!text) return
+      if (!editor) return void vscode.env.clipboard.writeText(text).then(() => vscode.window.showInformationMessage('No file is open, so the snippet was copied.'))
+      await editor.insertSnippet(new vscode.SnippetString().appendText(text))
+    }),
+    vscode.commands.registerCommand('iglu.copySnippet', async (i?: unknown) => {
+      const s = source(i) ?? (await pickSource())
+      const text = s && (await pickSnippet(s))
+      if (text) await vscode.env.clipboard.writeText(text)
+    }),
+    vscode.commands.registerCommand('iglu.copyEnvVars', async (i?: unknown) => {
+      const s = source(i)
+      if (s) await vscode.env.clipboard.writeText(s.env_vars.join('\n'))
+    }),
+    vscode.commands.registerCommand('iglu.openSite', (i?: unknown) => {
+      const site = which(info?.sites, i)
+      if (site?.url.startsWith('https://')) void vscode.env.openExternal(vscode.Uri.parse(site.url))
+    }),
+    vscode.commands.registerCommand('iglu.shortcuts', () => vscode.commands.executeCommand('workbench.action.openGlobalKeybindings', 'iglu.')),
+  )
+  void refresh()
+  const timer = setInterval(() => void refresh(), every)
+  context.subscriptions.push({ dispose: () => clearInterval(timer) })
+}
+
+export function deactivate() {}
