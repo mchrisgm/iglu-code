@@ -89,8 +89,7 @@ fetch "https://github.com/jdx/mise/releases/download/v$MISE_VERSION/mise-v$MISE_
 chmod 0755 /usr/local/bin/mise
 # shortcut: mise is installed with no runtimes; the agent installs them from
 # the runtime store (POST /runtimes/apply). Baking the current defaults into
-# the monthly rebuild follows with STATUS.md P1 row 20e3. The credential
-# helper (row 5) joins this script with that row.
+# the monthly rebuild follows with STATUS.md P1 row 20e3.
 
 # uv, in every flavour: it installs the code-quality tools and, in the Python
 # flavours, the notebook environment.
@@ -180,6 +179,19 @@ WantedBy=multi-user.target
 UNIT
 systemctl enable iglu-agent.service code-server.service
 
+# git-credential-iglu (spec §10): git asks the agent, which asks Iglu's
+# credential broker with the igloo's token, for a short-lived credential for
+# the one repository; useHttpPath sends git's repository path along. The
+# helper is set system-wide for the two providers only.
+cat >/usr/local/bin/git-credential-iglu <<'HELPER'
+#!/bin/sh
+exec /usr/local/bin/iglu-agent git-credential "$@"
+HELPER
+chmod 0755 /usr/local/bin/git-credential-iglu
+for host in https://github.com https://dev.azure.com; do
+	git config --system "credential.$host.helper" iglu
+	git config --system "credential.$host.useHttpPath" true
+done
 # Iglu's editor integrations (spec §12.20), pinned to this build. The agent
 # installs the RStudio addin into each R version it applies (runtimes.go).
 install -d -m 0755 /opt/iglu/clients

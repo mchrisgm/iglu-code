@@ -4403,6 +4403,97 @@ with §18 (P2), which is what it serves.
   app font like inputs; the host, member and profile option boxes keep the
   monospaced style on purpose.
 
+## D-169: The git credential broker (§10)
+
+Slices: 5a the broker on the server (`POST /internal/git-credential`, its checks, the
+hourly limit, audit); 5b GitHub tokens for it; 5c the Azure DevOps write scope for
+pushing; 5d the igloo side (`git-credential-iglu`, git's configuration, the template).
+
+- **5a, who is asking**: the igloo's agent token (from enrolment, D-121) as a bearer
+  token, and the calling address (the TCP peer, never a header) must both match one
+  igloo. A token copied out of an igloo is useless from anywhere else. No match is a
+  bare 401.
+- **5a, the checks**, in §10's order: the igloo is `running` (a quarantined, stopped
+  or still configuring igloo gets nothing); its owner is active; git's protocol is
+  https and its host and path name a repository at github.com
+  (`<org>/<repo>[.git]`) or dev.azure.com (`<org>/<project>/_git/<repo>`), the clone
+  URLs Iglu hands out; and the repository is one the owner may clone, through the
+  same `source.Service.Repo` the clone dialog uses (entitled provider, org allowlist,
+  `repo_allow_patterns`, visible to the person at the provider). Write access needs
+  both `source.git_push` and the provider's own push permission.
+- **5a, read or write**: git's credential protocol does not say whether git will push.
+  So the token's own reach decides: without push, the token must be one that cannot
+  push. An Azure DevOps token with `vso.code` reads only. A GitHub user token can push
+  wherever the person can (see 5b). Until 5c, Azure DevOps pushes fail at Azure DevOps, which is the safe way
+  round.
+- **5a, 60 minutes**: providers' tokens last longer (GitHub user tokens 8 hours, Entra
+  tokens 60 to 90 minutes). Iglu cannot shorten them, so git is told the credential
+  expires at the provider's expiry or 60 minutes on, whichever is sooner
+  (`expires_at`, which the helper passes on as `password_expiry_utc`). git then asks
+  again rather than reusing it.
+- **5b, GitHub: the person's own token (Chris chose, 2026-12-20)**: offered against a
+  GitHub App installation token scoped to the one repository (1 hour, `contents:
+  read` unless push is allowed), Chris chose the person's own user-to-server token,
+  which Iglu already holds and refreshes. Consequence, recorded on purpose: spec §10's
+  "when `git_push=false`, request tokens with `contents: read` only" is not met for
+  GitHub. The token reaches every repository the person can reach and can push
+  wherever GitHub lets them, whatever `source.git_push` says; only the broker's
+  repository checks and GitHub's own permissions apply. The token lives up to 8 hours
+  at GitHub, though git is told it ends within 60 minutes. The `read_only` refusal
+  is gone. Azure DevOps still enforces read-only (5c).
+- **5a, Azure DevOps as basic authentication**: Microsoft's own Git Credential Manager
+  hands git the person's Entra access token as the password of basic authentication
+  (checked in its source, `AzureReposHostProvider.cs`: `new GitCredential(userName,
+  accessToken)`), and git 2.39 on the template's Debian 12 can only send basic
+  credentials through a helper (bearer needs git 2.46; bookworm-backports has no newer
+  git, checked in the archive's package list). So the answer is a user name (`iglu`,
+  which Azure DevOps ignores) and the token as password, for both providers.
+- **5c, a second app registration for pushing (Chris chose, 2026-12-20)**: Microsoft
+  puts every scope a person has consented to on a resource into each token for it
+  ("Resources and scopes", Microsoft Learn: "all the scopes you have previously
+  consented to for that resource will be returned, regardless of what scope was
+  requested"). Asking the sign-in app for `vso.code_write` would make every reader's
+  Azure DevOps token writable, and tenant-wide admin consent would do it for everyone.
+  So pushing uses a second app, the push app (`identity.entra_push_client_id`,
+  `IGLU_ENTRA_PUSH_CLIENT_SECRET`, redirect `/auth/ado-push/callback`), asking only
+  `openid offline_access vso.code_write`. Only people whose policies give them Azure
+  DevOps and `source.git_push` can start linking it, and it is checked again when
+  Microsoft sends them back.
+- **5c, whose account**: the push app's id token is verified like sign-in's (signature,
+  audience = the push app, nonce, tenant), and its `oid` must be the person's own
+  active Microsoft account in Iglu, so nobody can link a colleague's consent.
+- **5c, the link**: `ado_push_links` (migration 00047) keeps the push app's refresh
+  token sealed with the keyring (context `ado_push_links.refresh_token:<Microsoft oid>`,
+  resealed by `rotate-keys`). The context names the account, not the user, so merging
+  two people moves the link with the Microsoft account; the kept user's own link wins. Its access token is cached like sign-in's. Microsoft refusing the
+  refresh token (`invalid_grant`, consent withdrawn) deletes the link, so the person
+  links again. Unlinking is the person's own, on the Profile page.
+- **5c, which token the broker gives**: a write request for Azure DevOps (the owner may
+  push, per `source.git_push` and the repository) uses the push token when linked and
+  otherwise the read token, so fetching keeps working and a push fails at Azure DevOps.
+  No new refusal code.
+- **5c, mock**: the mock push app sends the browser to the Microsoft picker, which comes
+  back to the push app's callback; the person picked is the consenting account.
+- **5d, the helper asks the agent**: the agent token is root's (0600), and the
+  helper runs as `dev`, so the helper never sees it. `git-credential-iglu` (a two-line
+  script calling `iglu-agent git-credential`, so the template ships one binary) asks
+  the agent on the unix socket `/run/iglu/git.sock` (root:dev 0660); the agent reads
+  its token afresh each time (Iglu rotates it on resume) and asks the broker. Only
+  `get` does anything: git never stores or erases Iglu's credentials. A refusal is
+  printed and answered with `quit=1`, so git does not prompt for a password. Checked
+  end to end with git 2.43 `git credential fill` against the helper; git 2.39
+  ignores `password_expiry_utc`, so it simply asks again on the next operation.
+- **5d, scoped to the providers**: `credential.<url>.helper` and `useHttpPath` are set
+  for `https://github.com` and `https://dev.azure.com` only, so other hosts' prompts
+  are untouched.
+- **5a, 60 an hour**: counted in `git_credential_issues` (migration 00046), so every
+  instance sees the same count. The igloo's row is locked in its own statement first,
+  so the count that follows sees other instances' inserts. Rows older than an hour go
+  as the igloo asks again, and with the igloo.
+- **5a, audit**: `igloo.git_credential` for every issuance (provider, repository,
+  write) and every refusal (with its reason), by the owner and the igloo's address.
+  The token is never logged or stored.
+
 ## D-200: Migrations may land out of number order (§15.4, §27)
 
 P1 rows are now built side by side in separate threads. Each takes its migration
@@ -7939,6 +8030,142 @@ Slice 9g.
 - **Mock mode** sets no igloo storage, so the sampler reads the fake's
   snapshot-capable storage (`local-zfs`, 2 TiB) instead; the page then has every gauge.
 
+## D-245: Igloo backups through Proxmox backup jobs (§15.3)
+
+- **Proxmox schedules the backups.** Iglu writes cluster backup jobs
+  (`/cluster/backup`, verified in the pve-docs API viewer) rather than running vzdump
+  itself, so backups run when Iglu is down and use the backup storage's own pruning.
+  `backup.storage` (empty is off) and `backup.window` (`01:00-05:00`) are global
+  settings; the schedule and retention come from the owner's policies.
+- **One job per schedule and hour slot:** `iglu-<daily|weekly>-<n>`, an igloo's slot
+  being its container id modulo the window's hours, so a large estate does not start at
+  one minute. Weekly runs on Sunday. The spec says one job per schedule class, but a
+  Proxmox job has a single start time, so staggering across the window needs one job
+  per start time within each class. Retention is the largest of each field across the
+  job's igloos, or `keep-last=1` when none is set, since Proxmox prunes per job.
+- **Idempotent sync every 10 minutes:** the job's comment carries a digest of its
+  values, and a job is written only when the digest differs. Only `iglu-*` jobs are
+  touched; with no storage set they are all deleted.
+- **What a backup holds:** `snapshot` mode; `/var/lib/iglu` and `/run/iglu` are left
+  out so a restored disk carries no agent token or certificate and has to enrol again
+  (an old backup can never act as the igloo). Bind mounts are never in a vzdump backup.
+  Quarantined igloos are not backed up, so forensic state is not copied out.
+- **Restore in place** is an action like resume: anyone who may start the igloo, from
+  running, stopped or saved; the confirmation names the save points that go (§12.8 "never
+  silent"); refused with forensic save points or a legal hold. It stops the container,
+  restores with `force`, clears the agent's token and certificate, and starts it, which
+  re-enrols.
+- **Restore as a new igloo** is owner-only and goes through create, so quotas,
+  capacity, freezes and template blocks apply. It keeps the source's template version
+  (refused if blocked or gone), settings and languages, and the provisioner restores
+  the backup with `unique` instead of cloning; the first configure then skips the clone
+  and move steps (`restore_from`, migration `00116`).
+- **Permissions:** the token gets the backup storage and `Sys.Modify` on `/` without
+  propagation (what Proxmox checks for backup jobs), only when the setup script is given
+  a backup storage.
+- **Not yet:** backups do not count toward storage in usage reporting (§14).
+
+## D-246: Nodes in Admin → Cluster (§15.3)
+
+- **One table:** the spec's `nodes` are the `capacity_nodes` rows the sampler already
+  keeps (migration `00117` adds state, labels, GPUs, storages and `last_seen`), so
+  admission and placement lock and read the same rows.
+- **Offline is derived, not stored:** a node whose `last_seen` is over 2 minutes old
+  shows as `offline` whatever its stored state, so maintenance survives the reboot it
+  exists for, and a node that returns is back without anyone resetting it.
+- **Labels** are lowercase letters, digits and dashes (up to 32), at most 20 a node,
+  deduplicated. Setting them needs `cluster.manage`; reading the page needs
+  `ops.live.view`, as Capacity does. Labels are left out of change approval: they
+  steer placement and grant nothing.
+- **GPUs** are a count an admin enters until GPU pass-through exists: Proxmox exposes
+  devices through `/cluster/mapping/pci`, which nothing reads yet.
+- **Mock mode** adds a second fake node, `pve-mock-2`, labelled `gpu` and `fast-disk`
+  with one GPU.
+
+## D-247: Placement (§15.3)
+
+- **In admission, under the node locks.** Placement runs inside the host admission
+  check, after the cluster-wide limits, with the node rows locked and each node's
+  commitment read in the same transaction, so two requests cannot both take a node's
+  last room. Each node must fit the igloo within the overcommit ratios on its own.
+- **Offline** for placement is the same as Admin → Cluster: not seen online for 2
+  minutes. Draining and maintenance nodes take nothing.
+- **Scoring** is the spec's order: lowest committed share after placing (the larger of
+  the CPU and memory shares), fewest of the owner's igloos, then the node holding the
+  disk. **One deviation:** on local storage the node holding the disk wins whenever it
+  passes the filters. Moving a local disk copies it, so a start would take minutes to
+  hours to win a few points of balance; drain and recovery move igloos off a node when
+  it matters.
+- **New igloos clone on the template's node, then move.** Proxmox allows `clone
+  --target` only from a template on shared storage, and Iglu cannot see a template's
+  storage from the resource list, so it clones where the template is and migrates the
+  stopped clone (instant on shared storage). For scoring, a new igloo's disk is on the
+  template's node. Templates are found from the sampler's reading of `/cluster/resources`
+  (`template` flag), and storage sharing from its `shared` flag.
+- **Template labels** come from `iglu-admin template register --node-labels`, checked
+  like node labels.
+- **The decision is an igloo event** (`placement`, with the reasons, including skipped
+  nodes), and a move is another (`moved`); both show on the igloo's timeline.
+- **No node fits:** the request waits in the capacity queue with the reason, as any
+  capacity wait does, and is retried when the queue is.
+- **Not yet:** GPU models (GPU pass-through is not built; GPU count is), VM support
+  (no VM igloos yet), and "can mount this igloo's drives" (data sources, row 6).
+- **Mock mode** marks the fake's igloo storage shared, as Ceph would be.
+
+## D-248: Draining a node (§15.3)
+
+- **Stop, move, start rather than `pct migrate --restart`.** The spec names
+  `pct migrate --restart` for running containers. Proxmox would then start the
+  container itself, skipping Iglu's start steps: resizing, the agent's new control
+  secret, blocked-version switches and re-applying configuration. Iglu stops the igloo
+  as it does for any stop, migrates the stopped container (`POST
+  /nodes/{node}/lxc/{vmid}/migrate` with `target`, checked against the Proxmox API
+  viewer), and starts it on the new node. The owner sees the same short interruption,
+  announced 10 minutes ahead. `MigrateRequest` lost its unused restart fields.
+- **One move at a time per node**, from a 15-second worker. Placement for a move is not
+  held until the move ends (`shortcut:` in `placeAway`), so moving one at a time keeps
+  two moves from both taking one node's last room. Stopped and saved igloos go first.
+- **The node chosen** is placement's (D-247) over the other nodes, with the moving
+  igloo's own size and labels; a draining node is never chosen because only active
+  nodes pass.
+- **Nowhere to go** leaves the igloo where it is and writes why on the node
+  (`drain_note`); the worker tries again on its next round.
+- **Maintenance** comes when no running, stopped, saved or busy igloo is left. Igloos
+  in error or quarantine do not hold the drain: their containers are not running.
+- **A new status, `moving`**, counts as running for capacity, and every status list
+  (stuck-igloo recovery, backups, metrics, emergency stop) knows it. Rolling back the
+  migration turns any moving igloo into an error.
+- **Step-up and a reason** for Drain; step-up for Return to service. Both are outside
+  change approval: maintenance must start when the host needs it, and neither gives
+  anyone access.
+- **Notice:** `igloo.host_maintenance`, critical, so owners cannot mute the warning that
+  their running igloo will restart.
+- **`scripts/patch-node.sh`** refuses while any guest on the node runs, then follows
+  Proxmox's upgrade guidance (`apt-get update`, `apt-get dist-upgrade`) and reboots.
+
+## D-249: N+1 headroom (§15.3)
+
+- **What is reserved:** the cores and the memory (each separately, the largest per node)
+  that running igloos have committed on the busiest node, taken off the cluster-wide
+  CPU and memory limits in admission. Disk is not reserved: a failed node's igloos keep
+  their disks (shared storage) or cannot move at all (local).
+- **Off by default.** On a single node it reserves everything already running, which is
+  correct for N+1 but surprising, so admins switch it on knowingly.
+- **Shown in the wait reason** only; the capacity page's limits stay the configured
+  ones, so the gauges keep meaning what the settings say.
+
+## D-250: "Can mount this igloo's drives" in placement (§15.3)
+
+- **The test is whether the node has an iglu-hostd** (listed in `IGLU_HOSTD_NODES`).
+  Whether a share is reachable from a node is not known before trying, and a mount that
+  fails already leaves the igloo running with the attachment in error, so the
+  filter checks what Iglu can know.
+- **The mounts come first** because a start on the new node runs the usual drive
+  preparation (mount, health check, bind) before Proxmox starts the container.
+- **New igloos** have their data attached after placement; the filter reaches them
+  from their first start, and the `shortcut:` in `spotOf` names it.
+- With drives not configured at all, every node passes.
+
 ## D-453: The AI provider catalogue and the gateway settings (§12.11)
 
 - `ai_providers(id, name, description, egress_domains[], extension_ids[], via_gateway,
@@ -8148,3 +8375,62 @@ Slice 9g.
 - Mirror mode never revokes an invitation: revoking is a decision about a person.
 - A scoped export holds an invitation only when all its groups are in scope and it gives
   no roles, since roles belong to the whole organisation's export.
+## D-251: Recovering a failed node's igloos (§15.3)
+
+- **How a container leaves a dead node.** Proxmox has no API call for it: `pct migrate`
+  needs the source node up. Its documented manual recovery is moving the guest's
+  configuration file in `/etc/pve` from the failed node's folder to a live one
+  (pve-docs, pmxcfs "Recovery"), with a warning to make sure the failed node is really
+  powered off or fenced. iglu-hostd gains one fixed action, `adopt_guest {vmid, from}`,
+  run on the receiving node, that does exactly that.
+- **Guards in iglu-hostd:** it reads pmxcfs's `/etc/pve/.members` (format checked in
+  pve-cluster's `status.c`) and refuses unless this node's partition is quorate, the
+  source is a cluster member, and the cluster sees it offline. The vmid and node name are
+  validated; nothing else is taken from Iglu.
+- **The admin confirms the node is powered off**, on every recovery, because quorum and
+  "offline" do not stop a cut-off node's guests without fencing. The API refuses without
+  `powered_off: true` and a reason, and needs `cluster.manage` and a recent sign-in.
+- **Disk:** if the igloo storage is shared on the failed node (as Proxmox reported it),
+  the disk is used as it was. Otherwise the newest backup is restored over the adopted
+  configuration (`force`), and the igloo enrols again as after Restore in place; with no
+  backup the igloo is refused and left for its node.
+- **Recover all** sets `recover_at` on the node and a 15-second worker recovers one igloo
+  at a time (placement is not held between moves, as in D-248), skipping refused ones and
+  noting why on the node. It ends when none is left or the node is seen again.
+- **Automatic recovery** (`ha.auto_recover`) goes through Proxmox HA: see D-252.
+- **Mock mode:** the fake iglu-hostd's adoption moves the container in the Proxmox fake.
+
+## D-252: Automatic recovery through Proxmox HA (§15.3)
+
+- **Method (Chris chose, 2026-12-21):** with `ha.auto_recover` on, Iglu makes igloos
+  Proxmox HA resources and leaves the restart to Proxmox, because only its HA stack fences
+  a failed node (watchdog) before starting its guests elsewhere. Manual Recover (D-251)
+  stays for everything else.
+- **Shared storage only:** a resource is added only when the igloo storage is shared, as
+  the spec says; on a node's own storage another node cannot start the disk, so those
+  igloos still need manual Recover. Manual Recover refuses (`ha_recovers`) an igloo that
+  HA covers.
+- **Which resources:** a 30-second worker adds `ct:<vmid>` for each igloo with a container
+  in a settled status (running as `started`; stopped and saved as `stopped`), with comment
+  `iglu`, `max_restart` 1 and `max_relocate` 1. It never changes a resource's state
+  afterwards, and only removes resources with its own comment: when the setting is off,
+  or the igloo no longer has a container. An admin's own resources are left alone.
+  Deleting a container already passes `purge=1`, which drops its resource.
+- **HA tasks finish early.** For an HA guest Proxmox turns start, stop and migrate into
+  `hastart`, `hastop` and `hamigrate` tasks that only queue the request for ha-manager
+  (verified in pve-container `PVE/API2/LXC.pm`). The client's `Wait` then also waits until
+  the guest is running, stopped, or listed on another node, so drain, start and stop keep
+  working as before.
+- **Following Proxmox:** the same worker compares each settled igloo's node with
+  `/cluster/resources` and records a node Proxmox moved it to (event "moved"), only if
+  the igloo did not change meanwhile. Iglu's own start steps do not run for an igloo HA
+  restarted; its agent reconnects and its firewall file is cluster-wide (shortcut
+  comment in `followMoves`).
+- **`ha.recover_after_minutes` is not added.** Proxmox HA decides the timing: it fences a
+  node it lost after its watchdog expires (about two minutes) and restarts the guests at
+  once, with no delay setting in the HA resource or group API. A setting Iglu could not
+  honour would mislead, so the gap is flagged to Chris and listed in STATUS.
+- **Token:** listing HA resources needs `Sys.Audit` on `/`, changing them `Sys.Console` on
+  `/` (apidoc). `scripts/create-pve-token.sh` grants both, not propagated, only with
+  `IGLU_HA=1`, since it lets the token put any guest under HA. While the setting is off, a
+  token that cannot read HA resources is not an error.

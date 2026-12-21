@@ -19,6 +19,7 @@ import {
 } from '../api/client'
 import { Button, ButtonLink, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { Access } from './Access'
+import { AdoPush } from './AdoPush'
 import { DataCredentials } from './DataCredentials'
 import { MyCrossings } from './MyCrossings'
 import { MySecrets } from './MySecrets'
@@ -34,6 +35,7 @@ import {
   permissionCount,
   profileNotice,
   providerName,
+  pushNotice,
   roleActivated,
   type Activation,
 } from './profileCopy'
@@ -56,10 +58,15 @@ export function Profile() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   // Linking, unlinking, the groups check and activating a role load this page again with a result code in the address.
-  const [result] = useState(() => ({ notice: profileNotice(params), refreshed: groupsRefreshed(params), activated: roleActivated(params) }))
+  const [result] = useState(() => ({
+    notice: profileNotice(params),
+    push: pushNotice(params),
+    refreshed: groupsRefreshed(params),
+    activated: roleActivated(params),
+  }))
   useEffect(() => {
     // The result has been read; a reload or a shared link should not repeat it.
-    if (result.notice || result.refreshed || result.activated) navigate('/profile', { replace: true })
+    if (result.notice || result.push || result.refreshed || result.activated) navigate('/profile', { replace: true })
   }, [result, navigate])
   return (
     <main className="page">
@@ -87,6 +94,7 @@ export function Profile() {
       <DataCredentials />
       <MyCrossings />
       {me.auth_provider !== 'breakglass' && <Accounts me={me} notice={result.notice} />}
+      {me.auth_provider !== 'breakglass' && <AdoPush notice={result.push} />}
       <Sessions />
       <section aria-labelledby="export-heading" data-tour="profile-export">
         <h2 id="export-heading">Your configuration</h2>

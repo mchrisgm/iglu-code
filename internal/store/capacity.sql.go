@@ -131,7 +131,7 @@ func (q *Queries) CapacityHistory(ctx context.Context, arg CapacityHistoryParams
 }
 
 const capacityNodes = `-- name: CapacityNodes :many
-SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at FROM capacity_nodes ORDER BY node
+SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, shared_storage_ids, template_vmids, last_seen, drain_at, drain_note, recover_at FROM capacity_nodes ORDER BY node
 `
 
 func (q *Queries) CapacityNodes(ctx context.Context) ([]CapacityNode, error) {
@@ -151,6 +151,18 @@ func (q *Queries) CapacityNodes(ctx context.Context) ([]CapacityNode, error) {
 			&i.StorageGb,
 			&i.StorageUsedGb,
 			&i.SampledAt,
+			&i.State,
+			&i.StateReason,
+			&i.StateAt,
+			&i.Labels,
+			&i.Gpus,
+			&i.StorageIds,
+			&i.SharedStorageIds,
+			&i.TemplateVmids,
+			&i.LastSeen,
+			&i.DrainAt,
+			&i.DrainNote,
+			&i.RecoverAt,
 		); err != nil {
 			return nil, err
 		}
@@ -200,6 +212,85 @@ func (q *Queries) ClusterCommitment(ctx context.Context) (ClusterCommitmentRow, 
 	return i, err
 }
 
+const clusterNodes = `-- name: ClusterNodes :many
+SELECT n.node, n.cores, n.memory_mb, n.storage_gb, n.storage_used_gb, n.labels, n.gpus, n.storage_ids, n.last_seen,
+       n.state_reason, n.state_at, n.drain_at, n.drain_note, n.recover_at,
+       (count(i.id) FILTER (WHERE i.status IN ('running', 'stopped', 'saved', 'moving', 'starting', 'configuring', 'stopping', 'saving', 'restoring')))::int AS to_move,
+       (CASE WHEN n.last_seen IS NULL OR n.last_seen < $1 THEN 'offline' ELSE n.state END)::text AS state,
+       count(i.id)::int AS igloos,
+       count(i.id) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined'))::int AS running,
+       coalesce(sum((i.settings_json->>'igloos.cores')::int) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')), 0)::int AS cores_committed,
+       coalesce(sum((i.settings_json->>'igloos.memory_mb')::bigint) FILTER (WHERE i.status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined')), 0)::bigint AS memory_committed_mb
+FROM capacity_nodes n LEFT JOIN igloos i ON i.node = n.node AND i.status NOT IN ('archived', 'deleting')
+GROUP BY n.node ORDER BY n.node
+`
+
+type ClusterNodesRow struct {
+	Node              string
+	Cores             int32
+	MemoryMb          int64
+	StorageGb         int64
+	StorageUsedGb     int64
+	Labels            []string
+	Gpus              int32
+	StorageIds        []string
+	LastSeen          pgtype.Timestamptz
+	StateReason       string
+	StateAt           pgtype.Timestamptz
+	DrainAt           pgtype.Timestamptz
+	DrainNote         string
+	RecoverAt         pgtype.Timestamptz
+	ToMove            int32
+	State             string
+	Igloos            int32
+	Running           int32
+	CoresCommitted    int32
+	MemoryCommittedMb int64
+}
+
+// Admin → Cluster (spec §15.3): every node with what its igloos have
+// committed. Offline is a node not seen online since @offline_before.
+func (q *Queries) ClusterNodes(ctx context.Context, offlineBefore pgtype.Timestamptz) ([]ClusterNodesRow, error) {
+	rows, err := q.db.Query(ctx, clusterNodes, offlineBefore)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ClusterNodesRow
+	for rows.Next() {
+		var i ClusterNodesRow
+		if err := rows.Scan(
+			&i.Node,
+			&i.Cores,
+			&i.MemoryMb,
+			&i.StorageGb,
+			&i.StorageUsedGb,
+			&i.Labels,
+			&i.Gpus,
+			&i.StorageIds,
+			&i.LastSeen,
+			&i.StateReason,
+			&i.StateAt,
+			&i.DrainAt,
+			&i.DrainNote,
+			&i.RecoverAt,
+			&i.ToMove,
+			&i.State,
+			&i.Igloos,
+			&i.Running,
+			&i.CoresCommitted,
+			&i.MemoryCommittedMb,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteCapacityNodesBefore = `-- name: DeleteCapacityNodesBefore :exec
 DELETE FROM capacity_nodes WHERE sampled_at < $1
 `
@@ -216,6 +307,72 @@ DELETE FROM capacity_samples WHERE at < $1
 
 func (q *Queries) DeleteCapacitySamplesBefore(ctx context.Context, before pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, deleteCapacitySamplesBefore, before)
+	return err
+}
+
+const drainNode = `-- name: DrainNode :one
+UPDATE capacity_nodes
+SET state = 'draining', state_reason = $1, state_at = now(), drain_note = '',
+    drain_at = CASE WHEN state = 'draining' THEN least(drain_at, $2) ELSE $2 END
+WHERE node = $3 AND state IN ('active', 'draining')
+RETURNING node, drain_at
+`
+
+type DrainNodeParams struct {
+	Reason  string
+	DrainAt pgtype.Timestamptz
+	Node    string
+}
+
+type DrainNodeRow struct {
+	Node    string
+	DrainAt pgtype.Timestamptz
+}
+
+// Starts draining a node (spec §15.3): igloos move off it, running ones not
+// before drain_at. Draining again can only bring drain_at forward.
+func (q *Queries) DrainNode(ctx context.Context, arg DrainNodeParams) (DrainNodeRow, error) {
+	row := q.db.QueryRow(ctx, drainNode, arg.Reason, arg.DrainAt, arg.Node)
+	var i DrainNodeRow
+	err := row.Scan(&i.Node, &i.DrainAt)
+	return i, err
+}
+
+const drainingNodes = `-- name: DrainingNodes :many
+SELECT node, drain_at FROM capacity_nodes WHERE state = 'draining' ORDER BY node
+`
+
+type DrainingNodesRow struct {
+	Node    string
+	DrainAt pgtype.Timestamptz
+}
+
+func (q *Queries) DrainingNodes(ctx context.Context) ([]DrainingNodesRow, error) {
+	rows, err := q.db.Query(ctx, drainingNodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DrainingNodesRow
+	for rows.Next() {
+		var i DrainingNodesRow
+		if err := rows.Scan(&i.Node, &i.DrainAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const endRecovery = `-- name: EndRecovery :exec
+UPDATE capacity_nodes SET recover_at = NULL, drain_note = '' WHERE node = $1
+`
+
+func (q *Queries) EndRecovery(ctx context.Context, node string) error {
+	_, err := q.db.Exec(ctx, endRecovery, node)
 	return err
 }
 
@@ -245,6 +402,75 @@ ON CONFLICT (hourly, at) DO UPDATE SET cores = greatest(capacity_samples.cores, 
 func (q *Queries) FoldCapacitySamples(ctx context.Context, before pgtype.Timestamptz) error {
 	_, err := q.db.Exec(ctx, foldCapacitySamples, before)
 	return err
+}
+
+const followIglooNode = `-- name: FollowIglooNode :execrows
+UPDATE igloos SET node = $1
+WHERE id = $2 AND node = $3 AND status = $4
+`
+
+type FollowIglooNodeParams struct {
+	Node   string
+	ID     pgtype.UUID
+	Was    string
+	Status string
+}
+
+// Records a node Proxmox moved an igloo to on its own, such as an HA
+// recovery, unless Iglu changed the igloo meanwhile.
+func (q *Queries) FollowIglooNode(ctx context.Context, arg FollowIglooNodeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, followIglooNode,
+		arg.Node,
+		arg.ID,
+		arg.Was,
+		arg.Status,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const hAIgloos = `-- name: HAIgloos :many
+SELECT id, vmid::int AS vmid, node, status
+FROM igloos
+WHERE vmid IS NOT NULL AND node <> ''
+  AND status IN ('starting', 'configuring', 'cloning', 'running', 'stopping', 'stopped', 'saving', 'saved', 'restoring', 'moving')
+ORDER BY vmid
+`
+
+type HAIgloosRow struct {
+	ID     pgtype.UUID
+	Vmid   int32
+	Node   string
+	Status string
+}
+
+// Igloos with a container on the cluster, for Proxmox HA (spec §15.3,
+// D-252): the same set a backup job may name.
+func (q *Queries) HAIgloos(ctx context.Context) ([]HAIgloosRow, error) {
+	rows, err := q.db.Query(ctx, hAIgloos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []HAIgloosRow
+	for rows.Next() {
+		var i HAIgloosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Vmid,
+			&i.Node,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const idleRunningIgloos = `-- name: IdleRunningIgloos :many
@@ -287,6 +513,62 @@ func (q *Queries) IdleRunningIgloos(ctx context.Context, arg IdleRunningIgloosPa
 			&i.OwnerName,
 			&i.SettingsJson,
 			&i.ActiveAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const iglooHasDrives = `-- name: IglooHasDrives :one
+SELECT EXISTS (SELECT 1 FROM data_attachments a JOIN data_sources s ON s.id = a.source_id
+               WHERE a.igloo_id = $1 AND s.type IN ('smb', 'nfs'))::bool
+`
+
+// Whether an igloo has network drives attached, which only nodes with
+// iglu-hostd can mount (spec §15.3 placement).
+func (q *Queries) IglooHasDrives(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, iglooHasDrives, id)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const igloosOnNode = `-- name: IgloosOnNode :many
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.status FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.node = $1 AND i.status NOT IN ('archived', 'deleting')
+ORDER BY i.status = 'running', i.created_at, i.id
+`
+
+type IgloosOnNodeRow struct {
+	ID        pgtype.UUID
+	Name      string
+	OwnerID   pgtype.UUID
+	OwnerName string
+	Status    string
+}
+
+// The igloos a drain must move off @node: saved and stopped first, then the
+// running ones, oldest first.
+func (q *Queries) IgloosOnNode(ctx context.Context, node string) ([]IgloosOnNodeRow, error) {
+	rows, err := q.db.Query(ctx, igloosOnNode, node)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IgloosOnNodeRow
+	for rows.Next() {
+		var i IgloosOnNodeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.OwnerID,
+			&i.OwnerName,
+			&i.Status,
 		); err != nil {
 			return nil, err
 		}
@@ -362,7 +644,7 @@ func (q *Queries) LatestCapacitySample(ctx context.Context) (CapacitySample, err
 }
 
 const lockCapacityNodes = `-- name: LockCapacityNodes :many
-SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at FROM capacity_nodes WHERE online ORDER BY node FOR UPDATE
+SELECT node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, state, state_reason, state_at, labels, gpus, storage_ids, shared_storage_ids, template_vmids, last_seen, drain_at, drain_note, recover_at FROM capacity_nodes WHERE online ORDER BY node FOR UPDATE
 `
 
 // The online nodes, locked for an admission check (spec §12.9 "No races").
@@ -383,6 +665,18 @@ func (q *Queries) LockCapacityNodes(ctx context.Context) ([]CapacityNode, error)
 			&i.StorageGb,
 			&i.StorageUsedGb,
 			&i.SampledAt,
+			&i.State,
+			&i.StateReason,
+			&i.StateAt,
+			&i.Labels,
+			&i.Gpus,
+			&i.StorageIds,
+			&i.SharedStorageIds,
+			&i.TemplateVmids,
+			&i.LastSeen,
+			&i.DrainAt,
+			&i.DrainNote,
+			&i.RecoverAt,
 		); err != nil {
 			return nil, err
 		}
@@ -392,6 +686,185 @@ func (q *Queries) LockCapacityNodes(ctx context.Context) ([]CapacityNode, error)
 		return nil, err
 	}
 	return items, nil
+}
+
+const nodeCommitments = `-- name: NodeCommitments :many
+SELECT node,
+       coalesce(sum((settings_json->>'igloos.cores')::int) FILTER (WHERE running), 0)::int AS cores,
+       coalesce(sum((settings_json->>'igloos.memory_mb')::bigint) FILTER (WHERE running), 0)::bigint AS memory_mb,
+       coalesce(sum((gpu_json->>'count')::int) FILTER (WHERE running), 0)::int AS gpus,
+       (count(*) FILTER (WHERE owner_id = $1))::int AS mine
+FROM (SELECT node, settings_json, gpu_json, owner_id,
+             status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') AS running
+      FROM igloos WHERE node <> '' AND status NOT IN ('archived', 'deleting')) i
+GROUP BY node
+`
+
+type NodeCommitmentsRow struct {
+	Node     string
+	Cores    int32
+	MemoryMb int64
+	Gpus     int32
+	Mine     int32
+}
+
+// What running igloos have taken of each node, and how many of @owner's
+// igloos each holds, for placement (spec §15.3).
+func (q *Queries) NodeCommitments(ctx context.Context, owner pgtype.UUID) ([]NodeCommitmentsRow, error) {
+	rows, err := q.db.Query(ctx, nodeCommitments, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NodeCommitmentsRow
+	for rows.Next() {
+		var i NodeCommitmentsRow
+		if err := rows.Scan(
+			&i.Node,
+			&i.Cores,
+			&i.MemoryMb,
+			&i.Gpus,
+			&i.Mine,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recoverNode = `-- name: RecoverNode :one
+UPDATE capacity_nodes SET recover_at = coalesce(recover_at, now()), state_reason = $1, state_at = now()
+WHERE node = $2
+RETURNING node
+`
+
+type RecoverNodeParams struct {
+	Reason string
+	Node   string
+}
+
+// An admin confirmed a failed node is powered off (spec §15.3): its igloos
+// are recovered on other nodes, one by one.
+func (q *Queries) RecoverNode(ctx context.Context, arg RecoverNodeParams) (string, error) {
+	row := q.db.QueryRow(ctx, recoverNode, arg.Reason, arg.Node)
+	var node string
+	err := row.Scan(&node)
+	return node, err
+}
+
+const recoveringNodes = `-- name: RecoveringNodes :many
+SELECT node, last_seen FROM capacity_nodes WHERE recover_at IS NOT NULL ORDER BY node
+`
+
+type RecoveringNodesRow struct {
+	Node     string
+	LastSeen pgtype.Timestamptz
+}
+
+func (q *Queries) RecoveringNodes(ctx context.Context) ([]RecoveringNodesRow, error) {
+	rows, err := q.db.Query(ctx, recoveringNodes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RecoveringNodesRow
+	for rows.Next() {
+		var i RecoveringNodesRow
+		if err := rows.Scan(&i.Node, &i.LastSeen); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const returnNode = `-- name: ReturnNode :one
+UPDATE capacity_nodes SET state = 'active', state_reason = '', state_at = now(), drain_at = NULL, drain_note = ''
+WHERE node = $1 AND state IN ('draining', 'maintenance')
+RETURNING node
+`
+
+// Returns a draining or maintenance node to service (spec §15.3).
+func (q *Queries) ReturnNode(ctx context.Context, node string) (string, error) {
+	row := q.db.QueryRow(ctx, returnNode, node)
+	var node_2 string
+	err := row.Scan(&node_2)
+	return node_2, err
+}
+
+const setClusterNodeLabels = `-- name: SetClusterNodeLabels :one
+UPDATE capacity_nodes SET labels = $1::text[], gpus = $2 WHERE node = $3
+RETURNING node
+`
+
+type SetClusterNodeLabelsParams struct {
+	Labels []string
+	Gpus   int32
+	Node   string
+}
+
+// What an admin sets on a node (spec §15.3): its labels and GPU count.
+func (q *Queries) SetClusterNodeLabels(ctx context.Context, arg SetClusterNodeLabelsParams) (string, error) {
+	row := q.db.QueryRow(ctx, setClusterNodeLabels, arg.Labels, arg.Gpus, arg.Node)
+	var node string
+	err := row.Scan(&node)
+	return node, err
+}
+
+const setDrainNote = `-- name: SetDrainNote :exec
+UPDATE capacity_nodes SET drain_note = $1 WHERE node = $2 AND (state = 'draining' OR recover_at IS NOT NULL)
+`
+
+type SetDrainNoteParams struct {
+	Note string
+	Node string
+}
+
+// Why a drain or recovery cannot move its next igloo, for Admin → Cluster.
+func (q *Queries) SetDrainNote(ctx context.Context, arg SetDrainNoteParams) error {
+	_, err := q.db.Exec(ctx, setDrainNote, arg.Note, arg.Node)
+	return err
+}
+
+const setNodeMaintenance = `-- name: SetNodeMaintenance :exec
+UPDATE capacity_nodes SET state = 'maintenance', state_at = now(), drain_at = NULL, drain_note = ''
+WHERE node = $1 AND state = 'draining'
+`
+
+// A drained node (spec §15.3): nothing left to move, ready for its updates.
+func (q *Queries) SetNodeMaintenance(ctx context.Context, node string) error {
+	_, err := q.db.Exec(ctx, setNodeMaintenance, node)
+	return err
+}
+
+const templatePlacement = `-- name: TemplatePlacement :one
+SELECT node_labels, vmid FROM templates WHERE id = $1 AND version = $2
+`
+
+type TemplatePlacementParams struct {
+	ID      string
+	Version string
+}
+
+type TemplatePlacementRow struct {
+	NodeLabels []string
+	Vmid       int32
+}
+
+// The labels a node needs for igloos of this template version, and its
+// container, for placement (spec §15.3).
+func (q *Queries) TemplatePlacement(ctx context.Context, arg TemplatePlacementParams) (TemplatePlacementRow, error) {
+	row := q.db.QueryRow(ctx, templatePlacement, arg.ID, arg.Version)
+	var i TemplatePlacementRow
+	err := row.Scan(&i.NodeLabels, &i.Vmid)
+	return i, err
 }
 
 const topConsumersByGroup = `-- name: TopConsumersByGroup :many
@@ -485,23 +958,31 @@ func (q *Queries) TopConsumersByPerson(ctx context.Context, top int32) ([]TopCon
 }
 
 const upsertCapacityNode = `-- name: UpsertCapacityNode :exec
-INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, storage_ids,
+    shared_storage_ids, template_vmids, last_seen)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[],
+    $9::text[], $10::int[], CASE WHEN $2::boolean THEN $7::timestamptz END)
 ON CONFLICT (node) DO UPDATE SET online = excluded.online, cores = excluded.cores, memory_mb = excluded.memory_mb,
-    storage_gb = excluded.storage_gb, storage_used_gb = excluded.storage_used_gb, sampled_at = excluded.sampled_at
+    storage_gb = excluded.storage_gb, storage_used_gb = excluded.storage_used_gb, sampled_at = excluded.sampled_at,
+    storage_ids = excluded.storage_ids, shared_storage_ids = excluded.shared_storage_ids,
+    template_vmids = excluded.template_vmids, last_seen = coalesce(excluded.last_seen, capacity_nodes.last_seen)
 `
 
 type UpsertCapacityNodeParams struct {
-	Node          string
-	Online        bool
-	Cores         int32
-	MemoryMb      int64
-	StorageGb     int64
-	StorageUsedGb int64
-	SampledAt     pgtype.Timestamptz
+	Node             string
+	Online           bool
+	Cores            int32
+	MemoryMb         int64
+	StorageGb        int64
+	StorageUsedGb    int64
+	SampledAt        pgtype.Timestamptz
+	StorageIds       []string
+	SharedStorageIds []string
+	TemplateVmids    []int32
 }
 
-// A node's size as the capacity sampler read it (spec §12.9).
+// A node's size as the capacity sampler read it (spec §12.9), its storages
+// and, when online, that it was seen (spec §15.3).
 func (q *Queries) UpsertCapacityNode(ctx context.Context, arg UpsertCapacityNodeParams) error {
 	_, err := q.db.Exec(ctx, upsertCapacityNode,
 		arg.Node,
@@ -511,6 +992,9 @@ func (q *Queries) UpsertCapacityNode(ctx context.Context, arg UpsertCapacityNode
 		arg.StorageGb,
 		arg.StorageUsedGb,
 		arg.SampledAt,
+		arg.StorageIds,
+		arg.SharedStorageIds,
+		arg.TemplateVmids,
 	)
 	return err
 }

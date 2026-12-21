@@ -21,6 +21,7 @@ type Rename struct{ From, To string }
 // with it. A test checks the list against the database.
 var mergedColumns = map[string]string{
 	"identities.user_id":                      "moved",
+	"ado_push_links.user_id":                  "moved with the Microsoft account; the kept user's own link wins",
 	"sessions.user_id":                        "deleted: the merged user is signed out",
 	"workspace_sessions.user_id":              "deleted with the sessions",
 	"workspace_tickets.user_id":               "deleted with the sessions",
@@ -104,6 +105,8 @@ var mergeMoves = []string{
 	"DELETE FROM sessions WHERE user_id = $1",
 	"DELETE FROM idempotency_keys WHERE user_id = $1",
 	"UPDATE identities SET user_id = $2 WHERE user_id = $1",
+	"INSERT INTO ado_push_links (user_id, subject, refresh_token, linked_at) SELECT $2, subject, refresh_token, linked_at FROM ado_push_links WHERE user_id = $1 ON CONFLICT DO NOTHING",
+	"DELETE FROM ado_push_links WHERE user_id = $1",
 	"UPDATE igloos SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE sites SET owner_id = $2 WHERE owner_id = $1",
 	`UPDATE site_viewers v SET user_id = $2 WHERE user_id = $1

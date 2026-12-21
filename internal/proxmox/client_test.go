@@ -2,6 +2,7 @@ package proxmox
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -154,6 +155,33 @@ func TestWritesAreFormEncoded(t *testing.T) {
 	}
 	if task != "UPID:pve1:0000ABCD:00000001:65000000:vzclone:9000:iglu@pve!api:" {
 		t.Errorf("task = %q", task)
+	}
+}
+
+func TestMigrateMovesAContainer(t *testing.T) {
+	var form url.Values
+	var path string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		_ = r.ParseForm()
+		form = r.PostForm
+		_, _ = io.WriteString(w, `{"data":"UPID:pve1:0000ABCD:00000001:65000000:vzmigrate:20001:iglu@pve!api:"}`)
+	})
+	if _, err := c.Migrate(context.Background(), MigrateRequest{Node: "pve1", VMID: 20001, Target: "pve2"}); err != nil {
+		t.Fatal(err)
+	}
+	if path != "/api2/json/nodes/pve1/lxc/20001/migrate" || form.Get("target") != "pve2" || form.Has("restart") {
+		t.Errorf("%s %v", path, form)
+	}
+}
+
+func TestFlagsReadZeroOneAndBooleans(t *testing.T) {
+	var got []Resource
+	if err := json.Unmarshal([]byte(`[{"shared":1,"template":0},{"shared":true},{"shared":false,"template":1}]`), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got[0].Shared || got[0].Template || !got[1].Shared || got[2].Shared || !got[2].Template {
+		t.Errorf("%+v", got)
 	}
 }
 

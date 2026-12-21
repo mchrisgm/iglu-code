@@ -146,3 +146,50 @@ func TestAuthorizationClonesAsThePerson(t *testing.T) {
 		t.Errorf("Authorization signed out = %v", err)
 	}
 }
+
+func TestGitTokensActAsThePerson(t *testing.T) {
+	s := New(nil, func(_ context.Context, _, provider string) (string, error) {
+		if provider == "none" {
+			return "", ErrSignIn
+		}
+		return "tok", nil
+	}, nil)
+	ctx := context.Background()
+	ado := Repo{Provider: AzureDevOps, FullName: "firm/proj/models"}
+	gh := Repo{Provider: GitHub, FullName: "firm/app"}
+	if got, err := s.GitToken(ctx, "u", ado, false); err != nil || got != (GitToken{Username: "iglu", Password: "tok"}) {
+		t.Errorf("Azure DevOps = %+v, %v", got, err)
+	}
+	if got, err := s.GitToken(ctx, "u", gh, true); err != nil || got != (GitToken{Username: "x-access-token", Password: "tok"}) {
+		t.Errorf("GitHub write = %+v, %v", got, err)
+	}
+	// A GitHub user token cannot be limited to reading (D-169, 5b).
+	if got, err := s.GitToken(ctx, "u", gh, false); err != nil || got != (GitToken{Username: "x-access-token", Password: "tok"}) {
+		t.Errorf("GitHub read = %+v, %v", got, err)
+	}
+	// Azure DevOps pushes use the push app's token once it is linked; until
+	// then, the read token.
+	if got, _ := s.GitToken(ctx, "u", ado, true); got.Password != "tok" {
+		t.Errorf("Azure DevOps write with no push app = %+v", got)
+	}
+	linked := true
+	s.PushTokens = func(_ context.Context, _, _ string) (string, error) {
+		if !linked {
+			return "", ErrSignIn
+		}
+		return "push-tok", nil
+	}
+	if got, err := s.GitToken(ctx, "u", ado, true); err != nil || got.Password != "push-tok" {
+		t.Errorf("Azure DevOps write, push app linked = %+v, %v", got, err)
+	}
+	if got, _ := s.GitToken(ctx, "u", ado, false); got.Password != "tok" {
+		t.Errorf("Azure DevOps read, push app linked = %+v; want the read token", got)
+	}
+	linked = false
+	if got, err := s.GitToken(ctx, "u", ado, true); err != nil || got.Password != "tok" {
+		t.Errorf("Azure DevOps write, push app not linked = %+v, %v; want the read token", got, err)
+	}
+	if _, err := s.GitToken(ctx, "u", Repo{Provider: "none"}, true); !errors.Is(err, ErrSignIn) {
+		t.Errorf("signed out = %v", err)
+	}
+}

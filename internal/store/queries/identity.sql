@@ -213,3 +213,19 @@ SELECT user_id, provider, login, status, linked_at
 FROM identities
 WHERE user_id = ANY(@user_ids::uuid[])
 ORDER BY linked_at, provider;
+
+-- name: SetADOPushLink :exec
+INSERT INTO ado_push_links (user_id, subject, refresh_token) VALUES ($1, $2, $3)
+ON CONFLICT (user_id) DO UPDATE SET subject = EXCLUDED.subject, refresh_token = EXCLUDED.refresh_token, linked_at = now();
+
+-- name: GetADOPushLink :one
+SELECT user_id, subject, refresh_token, linked_at FROM ado_push_links WHERE user_id = $1;
+
+-- name: SetADOPushToken :exec
+UPDATE ado_push_links SET refresh_token = $2 WHERE user_id = $1;
+
+-- name: DeleteADOPushLink :execrows
+DELETE FROM ado_push_links WHERE user_id = $1;
+
+-- name: LockADOPushTokens :many
+SELECT user_id, subject, refresh_token FROM ado_push_links FOR UPDATE;

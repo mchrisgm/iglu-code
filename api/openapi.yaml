@@ -251,6 +251,41 @@ paths:
             Location:
               schema:
                 type: string
+  /auth/ado-push/callback:
+    get:
+      operationId: finishAdoPush
+      summary: Microsoft sends the browser back here after consenting to the Azure DevOps push app.
+      description: |
+        Always answers with a redirect to `/profile?push_linked=1` or
+        `/profile?push_error=<code>` (`failed`, `denied`, `other_account`,
+        `not_allowed`). It links only for the session that started at
+        `POST /api/me/azure-devops-push`, and only the person's own Microsoft
+        account (D-169, 5c).
+      tags: [auth]
+      security: []
+      parameters:
+        - name: code
+          in: query
+          schema:
+            type: string
+            maxLength: 4096
+        - name: state
+          in: query
+          schema:
+            type: string
+            maxLength: 256
+        - name: error
+          in: query
+          schema:
+            type: string
+            maxLength: 256
+      responses:
+        "302":
+          description: Back to the Profile page.
+          headers:
+            Location:
+              schema:
+                type: string
   /auth/logout:
     post:
       operationId: logout
@@ -1193,6 +1228,141 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/backups:
+    get:
+      operationId: listIglooBackups
+      summary: An igloo's backups, newest first.
+      description: |
+        The igloo's backups on the backup storage (spec §15.3), and how often
+        its owner's policy backs it up. Empty when no backup storage is set
+        (`backup.storage`) or the igloo has no container. Who may, as for save
+        points.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The backups.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [backups, schedule]
+                properties:
+                  backups:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IglooBackup"
+                  schedule:
+                    type: string
+                    enum: ["off", daily, weekly]
+                    description: The owner's backup.schedule; "off" too when no backup storage is set.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/backups/restore:
+    post:
+      operationId: restoreIglooBackup
+      summary: Replace an igloo's disk with one of its backups.
+      description: |
+        Restore in place (spec §15.3). The container is replaced, so every
+        change since the backup and every save point is lost: without
+        `confirm: true` the answer is 400 `confirmation_required` with
+        `details.discards` listing the save points. With it, 202 and the
+        igloo in `restoring`; a running igloo is stopped first, and the
+        restored igloo starts and enrols again (the backup holds no agent
+        credentials), ending `running` through `starting` and `configuring`.
+        Refused as start is (409 `running_limit`, `owner_suspended`,
+        `expired`, `template_blocked`), 409 `kept` if a save point is one Iglu
+        keeps, and 409 `no_backup` for a backup that is not this igloo's.
+        Who may, and `Idempotency-Key`, as for start.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [volid]
+              properties:
+                volid:
+                  type: string
+                  maxLength: 300
+                confirm:
+                  type: boolean
+      responses:
+        "202":
+          description: The igloo as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/backups/restore-as-new:
+    post:
+      operationId: restoreIglooBackupAsNew
+      summary: Make a new igloo from one of an igloo's backups.
+      description: |
+        Restore as new igloo (spec §15.3). Only the owner may: the new igloo
+        is theirs. It has the igloo's template version, settings and language
+        versions, checked again against the owner's entitlements and limits
+        as a create is (422, 409 `name_taken`, `igloo_limit`, `running_limit`,
+        `waiting`), and its disk is the backup's, so it clones nothing. 409
+        `template_blocked` when the backup's template version is blocked,
+        `no_backup` for a backup that is not this igloo's. 202 and the new
+        igloo, queued. `Idempotency-Key` as for create.
+      tags: [igloos]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [volid, name]
+              properties:
+                volid:
+                  type: string
+                  maxLength: 300
+                name:
+                  type: string
+                  maxLength: 64
+      responses:
+        "202":
+          description: The new igloo, queued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/reset:
     post:
       operationId: resetIgloo
@@ -1747,6 +1917,63 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "429":
+          $ref: "#/components/responses/Error"
+  /api/me/azure-devops-push:
+    get:
+      operationId: getAdoPush
+      summary: Whether the signed-in person has linked the Azure DevOps push app.
+      description: |
+        Azure DevOps pushes from igloos need a second Iglu app registration
+        that only people allowed to push consent to (spec §10, D-169 5c).
+        `available` says the app is configured; `allowed` that the person's
+        policies give them Azure DevOps and `source.git_push`.
+      tags: [me]
+      responses:
+        "200":
+          description: The link's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdoPushLink"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: startAdoPush
+      summary: Start linking the Azure DevOps push app.
+      description: |
+        Answers with Microsoft's consent address for the page to open. 403
+        `not_allowed` unless the person may push to Azure DevOps; 404 when
+        the push app is not configured. Shares the sign-in limit.
+      tags: [me]
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [location]
+                properties:
+                  location:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unlinkAdoPush
+      summary: Forget the Azure DevOps push app's token. Igloos can still read.
+      tags: [me]
+      responses:
+        "204":
+          description: Unlinked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/me/identities/{id}:
     delete:
@@ -2348,6 +2575,52 @@ paths:
                     type: string
                     description: 32 random bytes, base64url without padding. Iglu sends it as a bearer token on every call to the agent; the agent keeps only its hash.
         "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /internal/git-credential:
+    post:
+      operationId: gitCredential
+      summary: An igloo's git credential helper asks for a short-lived token.
+      description: |
+        Served only on the internal listener (spec §10, the credential
+        broker). The igloo's agent token comes as a bearer token, and the
+        calling address must be the igloo's. The igloo must be running, its
+        owner active, and the repository one the owner may clone; the token
+        can push only when `source.git_push` allows it and the provider
+        does. git is told it expires within 60 minutes. At most 60 an hour
+        per igloo. Every issuance and refusal is audited as
+        `igloo.git_credential`. 401 when no igloo has the token at that
+        address; 403 with `not_running`, `owner_suspended`, `not_provider`,
+        `no_repo` or `sign_in`; 429 `rate_limited`.
+      tags: [internal]
+      security: []
+      parameters:
+        - name: Authorization
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 512
+          description: "Bearer and the igloo's agent token."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitCredentialRequest"
+      responses:
+        "200":
+          description: The credential, for git to use and forget.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitCredentialAnswer"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
@@ -4302,6 +4575,253 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/cluster:
+    get:
+      operationId: listClusterNodes
+      summary: The cluster's nodes.
+      description: |
+        Every Proxmox node Iglu has seen, with its state, labels, size,
+        storages and what its igloos have committed (spec §15.3). A node not
+        seen online for 2 minutes is `offline`. Needs `ops.live.view`;
+        `can_manage` says whether the caller holds `cluster.manage`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The nodes, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nodes, can_manage]
+                properties:
+                  nodes:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ClusterNode"
+                  can_manage:
+                    type: boolean
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/cluster/nodes/{node}/drain:
+    post:
+      operationId: drainClusterNode
+      summary: Drain a node for maintenance.
+      description: |
+        Starts moving every igloo off the node (spec §15.3). Stopped and
+        saved igloos move at once; owners of running igloos are told now and
+        their igloos stop, move and start again 10 minutes later, or at once
+        when `urgent`. New igloos are not placed on it. Once nothing is left
+        to move the node is in `maintenance`. Draining a draining node again
+        can only bring the moves forward. Needs `cluster.manage`, a recent
+        sign-in and a reason. Recorded as `cluster.node.drain`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/NodeName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                urgent:
+                  type: boolean
+                  description: Move running igloos now, without the 10-minute notice.
+      responses:
+        "200":
+          description: The node as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterNode"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/cluster/nodes/{node}/igloos:
+    get:
+      operationId: listClusterNodeIgloos
+      summary: The igloos on one node.
+      description: |
+        What a failed node's recovery would bring back (spec §15.3): each
+        igloo on the node with its owner and last known status. Needs
+        `cluster.manage`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/NodeName"
+      responses:
+        "200":
+          description: The igloos, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [igloos]
+                properties:
+                  igloos:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NodeIgloo"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/cluster/nodes/{node}/recover:
+    post:
+      operationId: recoverClusterNode
+      summary: Recover a failed node's igloos on other nodes.
+      description: |
+        For a node offline for 2 minutes or more (spec §15.3). The admin
+        confirms it is powered off, since a node that is only cut off would
+        still run its igloos. Its igloos are then recovered one at a time:
+        another node's iglu-hostd adopts each container; on shared storage it
+        starts from its disk as it was, on local storage from its newest
+        backup. Anything since is lost. Needs `cluster.manage`, a recent
+        sign-in and a reason. Recorded as `cluster.node.recover`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/NodeName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecoverRequest"
+      responses:
+        "200":
+          description: The node as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterNode"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/igloos/{id}/recover:
+    post:
+      operationId: recoverIgloo
+      summary: Recover one igloo from a failed node.
+      description: |
+        As recovering a node, for one igloo (spec §15.3). Recorded as
+        `igloo.recover`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecoverRequest"
+      responses:
+        "202":
+          description: The igloo, now moving.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/cluster/nodes/{node}/return:
+    post:
+      operationId: returnClusterNode
+      summary: Return a node to service.
+      description: |
+        Makes a draining or maintenance node active again, so placement may
+        use it (spec §15.3). Igloos already moved stay where they are.
+        Needs `cluster.manage` and a recent sign-in. Recorded as
+        `cluster.node.return`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/NodeName"
+      responses:
+        "200":
+          description: The node as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterNode"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/cluster/nodes/{node}:
+    patch:
+      operationId: changeClusterNode
+      summary: Set a node's labels and GPU count.
+      description: |
+        Labels such as `gpu`, `windows` or `fast-disk` steer placement
+        (spec §15.3): lowercase letters, digits and dashes, up to 32
+        characters, at most 20. Needs `cluster.manage`. Recorded as
+        `cluster.node.change`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/NodeName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [labels, gpus]
+              properties:
+                labels:
+                  type: array
+                  maxItems: 20
+                  items:
+                    type: string
+                    pattern: "^[a-z0-9][a-z0-9-]{0,31}$"
+                gpus:
+                  type: integer
+                  minimum: 0
+                  maximum: 64
+      responses:
+        "200":
+          description: The node as it now is.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClusterNode"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/admin/capacity:
     get:
@@ -11379,6 +11899,14 @@ components:
       schema:
         type: string
         format: uuid
+    NodeName:
+      name: node
+      in: path
+      required: true
+      description: A Proxmox node's name.
+      schema:
+        type: string
+        pattern: "^[A-Za-z0-9][A-Za-z0-9.-]{0,62}$"
     SavePointName:
       name: name
       in: path
@@ -11650,7 +12178,7 @@ components:
           enum: [created, action.start, action.stop, action.restart, action.finish, action.park, action.autosave,
             action.snapshot, action.save_point.delete, action.restore, action.reset, action.clone, action.delete,
             action.done, action.failed, provision.failed, agent.enrolled, settings.edited, reconcile.fixed,
-            clone.done, clone.failed, recovery.error, action.runtime.upgrade]
+            clone.done, clone.failed, recovery.error, action.runtime.upgrade, placement, moved, action.move_off]
         by:
           type: string
           description: Who asked, for an action or a settings edit.
@@ -12868,6 +13396,15 @@ components:
           items:
             type: string
           description: The first 20 changed files, as git status names them.
+    IglooBackup:
+      type: object
+      required: [volid, taken_at, size_bytes]
+      properties:
+        volid:
+          type: string
+          description: The backup's volume id on the backup storage, which a restore names.
+        taken_at: {type: string, format: date-time}
+        size_bytes: {type: integer, format: int64}
     SavePoint:
       type: object
       required: [name, note, kind]
@@ -12923,6 +13460,12 @@ components:
       type: object
       required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions, apps]
       properties:
+        host_unavailable:
+          type: boolean
+          description: |
+            On the igloo lists and pages: its Proxmox node has not been seen
+            online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
+            the last one Iglu knew.
         crossing:
           description: |
             On one igloo read by someone other than its owner: the wall crossing
@@ -12959,7 +13502,7 @@ components:
           type: string
         status:
           type: string
-          enum: [waiting, queued, creating, starting, configuring, cloning, running, stopping, stopped, saving, saved, restoring, archived, quarantined, error, deleting]
+          enum: [waiting, queued, creating, starting, configuring, cloning, running, stopping, stopped, saving, saved, restoring, moving, archived, quarantined, error, deleting]
           description: "`waiting` is a new igloo waiting for capacity (see `waiting`)."
         waiting:
           $ref: "#/components/schemas/IglooWait"
@@ -15046,6 +15589,97 @@ components:
         cores: {type: integer}
         memory_mb: {type: integer}
         idle_minutes: {type: integer}
+    ClusterNode:
+      type: object
+      description: A Proxmox node as Admin → Cluster shows it (spec §15.3).
+      required: [name, state, state_reason, labels, cores, memory_mb, storage_gb, storage_used_gb, gpus, storage_ids, igloos, running, cores_committed, memory_committed_mb, to_move, drain_note]
+      properties:
+        name:
+          type: string
+        state:
+          type: string
+          enum: [active, draining, maintenance, offline]
+        state_reason:
+          type: string
+          description: Why an admin drained it, if they did.
+        state_at:
+          type: string
+          format: date-time
+        labels:
+          type: array
+          items:
+            type: string
+        cores:
+          type: integer
+        memory_mb:
+          type: integer
+          format: int64
+        storage_gb:
+          type: integer
+          format: int64
+          description: The igloo storage on this node.
+        storage_used_gb:
+          type: integer
+          format: int64
+        gpus:
+          type: integer
+        storage_ids:
+          type: array
+          items:
+            type: string
+        last_seen:
+          type: string
+          format: date-time
+          description: When the node was last seen online.
+        igloos:
+          type: integer
+          description: Igloos whose container is on this node.
+        running:
+          type: integer
+        cores_committed:
+          type: integer
+        memory_committed_mb:
+          type: integer
+          format: int64
+        to_move:
+          type: integer
+          description: Running, stopped, saved and busy igloos a drain still has to move off.
+        drain_at:
+          type: string
+          format: date-time
+          description: While draining, when running igloos start moving.
+        drain_note:
+          type: string
+          description: While draining or recovering, why the next igloo could not move.
+        recovering:
+          type: boolean
+          description: An admin started recovering this failed node's igloos.
+    NodeIgloo:
+      type: object
+      description: An igloo on a node, as recovery lists it (spec §15.3).
+      required: [id, name, owner_name, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner_name:
+          type: string
+        status:
+          type: string
+          description: The last status Iglu knew.
+    RecoverRequest:
+      type: object
+      required: [powered_off, reason]
+      properties:
+        powered_off:
+          type: boolean
+          description: The admin has checked the node is powered off. Must be true.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
     CapacityReport:
       type: object
       required: [cores, memory_mb, disk_gb, running, max_running, limits, range, history, queue, top_people, top_groups, idle, forecasts]
@@ -16361,6 +16995,48 @@ components:
         note:
           type: string
           description: What this person demonstrates.
+    GitCredentialRequest:
+      type: object
+      description: What git asks its credential helper for, as git's credential protocol names it.
+      required: [protocol, host, path]
+      additionalProperties: false
+      properties:
+        protocol:
+          type: string
+          maxLength: 16
+        host:
+          type: string
+          maxLength: 255
+        path:
+          type: string
+          maxLength: 1024
+          description: The repository's path; git sends it when credential.useHttpPath is set.
+    AdoPushLink:
+      type: object
+      required: [available, allowed, linked]
+      properties:
+        available:
+          type: boolean
+        allowed:
+          type: boolean
+        linked:
+          type: boolean
+        linked_at:
+          type: string
+          format: date-time
+    GitCredentialAnswer:
+      type: object
+      required: [username, password, expires_at]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          description: The token, sent by git as the password of basic authentication. Never logged or stored by Iglu.
+        expires_at:
+          type: string
+          format: date-time
+          description: When git must ask again, at most 60 minutes on.
     EnrolRequest:
       type: object
       required: [mac, enrol_key, template_build_id, cert_sha256]

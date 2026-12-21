@@ -493,11 +493,12 @@ those whose feature is not built yet keep an empty default.
 | `wait_save_point` | `text` | yes | The save point a waiting resume restores. |
 | `wait_group_id` | `uuid` | yes | The group whose pooled quota it waits for. References `groups`, set null on delete. |
 | `wait_reason` | `text` | no | The words its owner sees, such as "Waiting for team capacity: Quant Developers is using 62 of 64 cores." |
+| `restore_from` | `text` | yes | The backup it came from (migration `00116`, §15.3, D-245): a Proxmox backup volume id. Set when an igloo is made from a backup, or restored in place; its first configure then keeps the restored disk instead of cloning. |
 | `wait_since`, `wait_until` | `timestamptz` | yes | When it started waiting, and when it gives up (`capacity.queue_timeout_minutes`). Set exactly when `wait_action` is. |
 | `wait_priority` | `smallint` | no | Its band in the queue (migration `00115`, D-242): 2 promoted by an admin, 1 its owner is in a priority group, 0 otherwise. |
 | `vmid` | `integer` | yes | The Proxmox container id, unique, given from `cluster.pve_vmid_range` under an advisory lock. |
 | `ip`, `mac` | `inet`, `macaddr` | yes | Its static address (§7). |
-| `status` | `text` | no | `waiting` (a new igloo waiting for capacity, D-236), `queued`, `creating`, `starting`, `configuring`, `cloning`, `running`, `stopping`, `stopped`, `saving`, `saved`, `restoring`, `archived`, `quarantined`, `error` or `deleting`. |
+| `status` | `text` | no | `waiting` (a new igloo waiting for capacity, D-236), `queued`, `creating`, `starting`, `configuring`, `cloning`, `running`, `stopping`, `stopped`, `saving`, `saved`, `restoring`, `moving` (a drain moving it to another node, D-248), `archived`, `quarantined`, `error` or `deleting`. |
 | `status_at` | `timestamptz` | no | When `status` last changed; finds igloos stuck in a transitional state. |
 | `status_detail`, `error` | `text` | no | The step in progress; the readable reason for `error`. |
 | `settings_hash` | `text` | no | Hash of the agent configuration last applied (§12.4); the reconcile loop compares it (§12.5). |
@@ -569,6 +570,7 @@ policy name.
 | `min_role` | `text` | no | |
 | `enrol_key_hash` | `bytea` | yes | SHA-256 of the enrolment key, set by `iglu-admin template register` (§12.3). |
 | `blocked_at` | `timestamptz` | yes | When the version was blocked. Igloos on it run until `igloos.blocked_template_grace_days` after it (§12.7). Whatever blocks a version sets it. |
+| `node_labels` | `text[]` | no | Labels a node needs to run its igloos (migration `00117`, §15.3, D-247), from `template register --node-labels`. |
 
 ### `runtimes`
 
@@ -878,6 +880,17 @@ Each Proxmox node's size as the capacity sampler last read it (migration `00114`
 | `cores`, `memory_mb` | `integer`, `bigint` | no | The node's physical size. |
 | `storage_gb`, `storage_used_gb` | `bigint` | no | The igloo storage (`cluster.pve_storage`) on the node. |
 | `sampled_at` | `timestamptz` | no | Rows the cluster stops listing are deleted at the next sample. |
+| `state` | `text` | no | Admin → Cluster (migration `00117`, §15.3, D-246): `active`, `draining` or `maintenance`. Offline is not stored: a node not seen online for 2 minutes shows as `offline`. |
+| `state_reason`, `state_at` | `text`, `timestamptz` | no, yes | Why and when an admin last changed the state. |
+| `labels` | `text[]` | no | Labels such as `gpu`, `windows` or `fast-disk`, at most 20, which placement matches. |
+| `gpus` | `integer` | no | GPUs the node has, 0 to 64, as an admin entered it. |
+| `storage_ids` | `text[]` | no | The Proxmox storages on the node, from each sample. |
+| `shared_storage_ids` | `text[]` | no | Of those, the ones Proxmox marks shared: an igloo on one moves without copying its disk. |
+| `template_vmids` | `integer[]` | no | The templates on the node: where a new igloo is cloned before any move. |
+| `last_seen` | `timestamptz` | yes | The last sample that found the node online. |
+| `drain_at` | `timestamptz` | yes | While draining (migration `00118`, §15.3, D-248): when running igloos start moving, 10 minutes after their owners were told, or at once when urgent. |
+| `drain_note` | `text` | no | While draining or recovering: why the next igloo could not move, such as no node with room; at most 500 characters. |
+| `recover_at` | `timestamptz` | yes | When an admin confirmed this failed node powered off and started recovering its igloos (D-251); cleared once none is left or the node is back. |
 
 ### `capacity_samples`
 

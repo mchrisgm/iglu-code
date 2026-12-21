@@ -1,24 +1,32 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, deleteJSON, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
-import { Button, Dialog, ErrorState, Icon, Skeleton } from '../components'
-import { deletable, savePointKind, savePointRows, unsavedText, type Igloo } from './iglooView'
+import { Button, Dialog, ErrorState, Icon, Skeleton, TextField } from '../components'
+import { backupScheduleText, backupTitle, deletable, restoredName, savePointKind, savePointRows, unsavedText, type Igloo } from './iglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
+type IglooBackup = components['schemas']['IglooBackup']
+type Backups = { backups: IglooBackup[]; schedule: 'off' | 'daily' | 'weekly' }
 
 const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format
 
 /** What the person is about to do to one save point, once they have picked it. */
 type Pending = { point: SavePoint; verb: 'restore' | 'delete'; discards?: string[] }
 
+/** What the person is about to do with one backup: restore it in place, or as a new igloo (spec §15.3). */
+type BackupPending = { backup: IglooBackup; verb: 'restore'; discards: string[] } | { backup: IglooBackup; verb: 'new' }
+
 /**
  * An igloo's save points, newest first, to restore (resume, for a saved
  * igloo), reset to base, or delete (spec §12.6, §12.8). Restoring and
  * deleting are confirmed first, naming what is lost.
  */
-export function SavePoints({ igloo, onClose, onChanged }: { igloo: Igloo; onClose: () => void; onChanged: (i: Igloo) => void }) {
+export function SavePoints({ igloo, onClose, onChanged, onCreated }: { igloo: Igloo; onClose: () => void; onChanged: (i: Igloo) => void; onCreated: () => void }) {
   const [points, setPoints] = useState<SavePoint[]>()
+  const [backups, setBackups] = useState<Backups>()
+  const [backing, setBacking] = useState<BackupPending>()
+  const [newName, setNewName] = useState(restoredName(igloo.name))
   const [failed, setFailed] = useState(false)
   const [pending, setPending] = useState<Pending>()
   const [unsaved] = useUnsaved(igloo)
@@ -35,6 +43,34 @@ export function SavePoints({ igloo, onClose, onChanged }: { igloo: Igloo; onClos
     )
   }
   useEffect(load, [igloo.id])
+  useEffect(() => {
+    getJSON<Backups>(`/api/igloos/${igloo.id}/backups`).then(setBackups, () => setBackups({ backups: [], schedule: 'off' }))
+  }, [igloo.id])
+
+  // Ask the server what restoring in place would delete, then show it before anything happens.
+  const pickBackup = (backup: IglooBackup) => {
+    setProblem('')
+    sendJSON<Igloo>('POST', `/api/igloos/${igloo.id}/backups/restore`, { volid: backup.volid }).then(onChanged, (e: ApiError) => {
+      if (e.code === 'confirmation_required') {
+        setBacking({ backup, verb: 'restore', discards: Array.isArray(e.details.discards) ? (e.details.discards as string[]) : [] })
+      } else fail(e)
+    })
+  }
+  const confirmBackup = () => {
+    if (!backing) return
+    setSending(true)
+    setProblem('')
+    const headers = { 'Idempotency-Key': key.current }
+    const again = (e: ApiError) => {
+      key.current = crypto.randomUUID()
+      fail(e)
+    }
+    if (backing.verb === 'restore') {
+      sendJSON<Igloo>('POST', `/api/igloos/${igloo.id}/backups/restore`, { volid: backing.backup.volid, confirm: true }, headers).then(onChanged, again)
+    } else {
+      sendJSON<Igloo>('POST', `/api/igloos/${igloo.id}/backups/restore-as-new`, { volid: backing.backup.volid, name: newName.trim() }, headers).then(onCreated, again)
+    }
+  }
 
   const fail = (e: ApiError) => {
     setSending(false)
@@ -72,9 +108,34 @@ export function SavePoints({ igloo, onClose, onChanged }: { igloo: Igloo; onClos
     <Dialog
       open
       onClose={onClose}
-      title={pending ? (pending.verb === 'delete' ? 'Delete this save point?' : resuming ? 'Resume from this save point?' : 'Restore this save point?') : `Save points of ${igloo.name}`}
+      title={
+        backing
+          ? backing.verb === 'restore'
+            ? 'Restore this backup?'
+            : 'Restore as a new igloo?'
+          : pending
+            ? pending.verb === 'delete'
+              ? 'Delete this save point?'
+              : resuming
+                ? 'Resume from this save point?'
+                : 'Restore this save point?'
+            : `Save points of ${igloo.name}`
+      }
       footer={
-        pending ? (
+        backing ? (
+          <>
+            <Button onClick={() => (setBacking(undefined), setProblem(''))}>Back</Button>
+            {backing.verb === 'restore' ? (
+              <Button variant="danger" loading={sending} onClick={confirmBackup} data-tour="backup-confirm">
+                Restore backup
+              </Button>
+            ) : (
+              <Button variant="primary" loading={sending} onClick={confirmBackup} disabled={!newName.trim()} data-tour="backup-new-confirm">
+                Make the igloo
+              </Button>
+            )}
+          </>
+        ) : pending ? (
           <>
             <Button onClick={() => setPending(undefined)}>Back</Button>
             <Button variant="danger" loading={sending} onClick={confirm} data-tour="save-point-confirm">
@@ -86,7 +147,27 @@ export function SavePoints({ igloo, onClose, onChanged }: { igloo: Igloo; onClos
         )
       }
     >
-      {pending ? (
+      {backing ? (
+        <>
+          <p className="rows__meta">{backupTitle(new Date(backing.backup.taken_at))}</p>
+          {backing.verb === 'restore' ? (
+            <>
+              <p>The igloo’s disk is replaced with this backup, then the igloo starts. Every change since the backup is lost.</p>
+              {backing.discards.length > 0 && (
+                <p>
+                  Every save point goes too: <span className="finish__files">{backing.discards.join(', ')}</span>
+                </p>
+              )}
+              <Unsaved repos={unsaved} advice="Restoring loses it. Push it first if you want to keep it." />
+            </>
+          ) : (
+            <>
+              <p>A new igloo is made from this backup, with this igloo’s template and settings. This igloo stays as it is.</p>
+              <TextField label="Name of the new igloo" value={newName} maxLength={64} onChange={(e) => setNewName(e.target.value)} />
+            </>
+          )}
+        </>
+      ) : pending ? (
         <>
           <p className="rows__meta">
             {pending.point.note || savePointKind(pending.point.kind)} · {pending.point.name}
@@ -149,6 +230,36 @@ export function SavePoints({ igloo, onClose, onChanged }: { igloo: Igloo; onClos
                 </li>
               ))}
             </ul>
+          )}
+          <h3>Backups</h3>
+          {!backups ? (
+            <Skeleton label="Loading backups" />
+          ) : (
+            <>
+              <p className="page__hint">{backupScheduleText(backups.schedule)}</p>
+              {backups.backups.length > 0 && (
+                <ul className="rows" aria-label="Backups" data-tour="backup-list">
+                  {backups.backups.map((b) => (
+                    <li key={b.volid} className="rows__split">
+                      <div>
+                        <span className="rows__title">{backupTitle(new Date(b.taken_at))}</span>
+                        <span className="rows__meta">
+                          <span>{Number((b.size_bytes / 2 ** 30).toFixed(1))} GB</span>
+                        </span>
+                      </div>
+                      <div className="save-point__actions">
+                        <Button onClick={() => pickBackup(b)} aria-label={`Restore ${backupTitle(new Date(b.taken_at))} in place`} data-tour="backup-restore">
+                          Restore
+                        </Button>
+                        <Button variant="ghost" onClick={() => (setProblem(''), setBacking({ backup: b, verb: 'new' }))} aria-label={`Restore ${backupTitle(new Date(b.taken_at))} as a new igloo`} data-tour="backup-restore-new">
+                          Restore as new
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           )}
         </>
       )}

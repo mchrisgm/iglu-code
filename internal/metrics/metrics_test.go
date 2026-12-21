@@ -36,6 +36,7 @@ iglu_igloos{status="configuring"} 0
 iglu_igloos{status="creating"} 0
 iglu_igloos{status="deleting"} 0
 iglu_igloos{status="error"} 0
+iglu_igloos{status="moving"} 0
 iglu_igloos{status="quarantined"} 0
 iglu_igloos{status="queued"} 2
 iglu_igloos{status="restoring"} 0

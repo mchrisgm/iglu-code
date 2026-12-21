@@ -28,6 +28,7 @@ type Host interface {
 	Suspend(ctx context.Context, h Hold) error
 	Resume(ctx context.Context, h Hold) error
 	FlowCounts(ctx context.Context) (FlowCounts, error)
+	AdoptGuest(ctx context.Context, a Adopt) error
 }
 
 // ErrNoHelper says a node has no iglu-hostd configured.
@@ -118,6 +119,10 @@ type Fake struct {
 	// OnBind, if set, hears each container's binds as they change, as
 	// Proxmox would record them.
 	OnBind func(vmid int, binds []Bind)
+	// Adopted lists adoptions as "vmid:from>to"; OnAdopt, if set, carries
+	// each one out, as pmxcfs would.
+	Adopted []string
+	OnAdopt func(node string, a Adopt) error
 }
 
 // NewFake returns an empty Fake.
@@ -125,8 +130,8 @@ func NewFake() *Fake {
 	return &Fake{mounts: map[string]Mount{}, creds: map[string]string{}, binds: map[int][]Bind{}, held: map[int]map[string]bool{}}
 }
 
-// Hosts serves the same Fake for every node.
-func (f *Fake) Hosts() Hosts { return func(string) (Host, error) { return f, nil } }
+// Hosts serves the same Fake for every node, knowing which node it answers for.
+func (f *Fake) Hosts() Hosts { return func(node string) (Host, error) { return fakeOn{f, node}, nil } }
 
 // ListMounts implements Host.
 func (f *Fake) ListMounts(context.Context) ([]Mount, error) {
@@ -239,6 +244,39 @@ func (f *Fake) hold(h Hold, closed bool) error {
 	f.held[h.VMID][h.Name] = closed
 	return nil
 }
+
+// adopt records the adoption and hands it to OnAdopt, which in mock
+// mode moves the container in the Proxmox fake. node is the adopting node.
+func (f *Fake) adopt(node string, a Adopt) error {
+	if err := a.Check(); err != nil {
+		return err
+	}
+	if a.From == node {
+		return errors.New("a node cannot adopt its own container")
+	}
+	f.mu.Lock()
+	f.Adopted = append(f.Adopted, fmt.Sprintf("%d:%s>%s", a.VMID, a.From, node))
+	on := f.OnAdopt
+	f.mu.Unlock()
+	if on != nil {
+		return on(node, a)
+	}
+	return nil
+}
+
+// AdoptGuest on the Fake itself, outside Hosts, adopts onto FakeNode.
+func (f *Fake) AdoptGuest(_ context.Context, a Adopt) error { return f.adopt(FakeNode, a) }
+
+// FakeNode is the node a bare Fake answers for.
+const FakeNode = "pve-mock"
+
+// fakeOn is the Fake answering for one node.
+type fakeOn struct {
+	*Fake
+	node string
+}
+
+func (n fakeOn) AdoptGuest(_ context.Context, a Adopt) error { return n.adopt(n.node, a) }
 
 // FlowCounts implements Host: what SetFlows last set.
 func (f *Fake) FlowCounts(context.Context) (FlowCounts, error) {

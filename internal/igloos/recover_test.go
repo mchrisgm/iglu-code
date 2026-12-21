@@ -1,0 +1,104 @@
+package igloos
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"errors"
+	"net/netip"
+	"net/url"
+	"strconv"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
+)
+
+func TestAFailedNodesIglooIsAdoptedByAnotherAndStartsThere(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20300, 20399)
+	id := f.built(t, &dialled{})
+	f.fake.ShareStorage()
+	f.fake.AddNode("pve2", 32, 128)
+	f.Settings = settingsMap{"cluster.pve_storage": "local-zfs"}
+	allowed := func() []netip.Prefix { return nil }
+	keys, _ := keyring.Parse("k1:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32)))
+	broker := &datasources.Broker{Credentials: datasources.NewCredentials(f.pool, keys), Vault: secrets.Fake{},
+		Checker: &datasources.Checker{Catalog: datasources.NewCatalog(f.pool, allowed), Access: datasources.NewAccess(f.pool), Fields: driveRules{}, Decode: func(string, any) error { return nil }}}
+	helper := hostapi.NewFake()
+	helper.OnAdopt = func(node string, a hostapi.Adopt) error { return f.fake.Adopt(a.VMID, node) }
+	f.Drives = &datasources.Drives{Hosts: helper.Hosts(), Broker: broker}
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen, storage_ids, shared_storage_ids)
+		VALUES ('pve-mock', true, 32, 131072, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}'),
+		       ('pve2', true, 32, 131072, 1000, 0, now(), now(), '{local-zfs}', '{local-zfs}')`); err != nil {
+		t.Fatal(err)
+	}
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	var refused *Refusal
+	if _, err := f.RecoverIgloo(ctx, id.String(), by); !errors.As(err, &refused) || refused.Code != "node_online" {
+		t.Fatalf("recovering from a live node = %v", err)
+	}
+
+	// pve-mock stops answering; an admin confirms it is off and recovery runs.
+	if _, err := f.pool.Exec(ctx, `UPDATE capacity_nodes SET last_seen = now() - interval '5 minutes', recover_at = now() WHERE node = 'pve-mock'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.RecoverNodes(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	ig, _ := f.Get(ctx, id.String())
+	c, _ := f.fake.Container(f.vmidOf(t, id))
+	if ig.Status != "running" || ig.Node != "pve2" || c.Node != "pve2" || c.Status != "running" || len(helper.Adopted) != 1 {
+		t.Fatalf("after recovery: %s (%s) on %q, container %s on %q, adopted %v", ig.Status, ig.Error, ig.Node, c.Status, c.Node, helper.Adopted)
+	}
+	if err := f.RecoverNodes(ctx); err != nil { // nothing left: recovery ends
+		t.Fatal(err)
+	}
+	var left bool
+	if err := f.pool.QueryRow(ctx, `SELECT recover_at IS NOT NULL FROM capacity_nodes WHERE node = 'pve-mock'`).Scan(&left); err != nil || left {
+		t.Errorf("recovery still on = %v (%v)", left, err)
+	}
+}
+
+func TestALocalDiskWithoutABackupIsNotRecovered(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20400, 20499)
+	id := f.built(t, &dialled{})
+	f.fake.AddNode("pve2", 32, 128)
+	f.Settings = settingsMap{"cluster.pve_storage": "local-zfs", "backup.storage": "pbs"}
+	f.Drives = &datasources.Drives{Hosts: hostapi.NewFake().Hosts()}
+	if _, err := f.pool.Exec(ctx, `
+		INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen, storage_ids)
+		VALUES ('pve-mock', true, 32, 131072, 1000, 0, now(), now() - interval '5 minutes', '{local-zfs}'),
+		       ('pve2', true, 32, 131072, 1000, 0, now(), now(), '{local-zfs}')`); err != nil {
+		t.Fatal(err)
+	}
+	var refused *Refusal
+	if _, err := f.RecoverIgloo(ctx, id.String(), audit.Event{}); !errors.As(err, &refused) || refused.Code != "no_backup" {
+		t.Fatalf("a local disk with no backup = %v", err)
+	}
+
+	// With a backup, it is adopted and the backup restored there; it enrols again.
+	helper := hostapi.NewFake()
+	helper.OnAdopt = func(node string, a hostapi.Adopt) error { return f.fake.Adopt(a.VMID, node) }
+	f.Drives.Hosts = helper.Hosts()
+	vmid := f.vmidOf(t, id)
+	if err := f.fake.SetBackupJob(ctx, "iglu-test", url.Values{"storage": {"pbs"}, "vmid": {strconv.Itoa(vmid)}}, false); err != nil {
+		t.Fatal(err)
+	}
+	ig, err := f.RecoverIgloo(ctx, id.String(), audit.Event{})
+	if err != nil || ig.Status != "moving" {
+		t.Fatalf("recover = %s, %v", ig.Status, err)
+	}
+	f.actions.Wait()
+	ig, _ = f.Get(ctx, id.String())
+	c, _ := f.fake.Container(vmid)
+	if ig.Status != "starting" || ig.Node != "pve2" || c.Node != "pve2" || c.Status != "running" || !ig.RestoreFrom.Valid {
+		t.Errorf("after recovery from the backup: %s (%s) on %q, container %s on %q", ig.Status, ig.Error, ig.Node, c.Status, c.Node)
+	}
+}

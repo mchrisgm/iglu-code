@@ -6,7 +6,7 @@ import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skele
 import { NewIgloo } from './NewIgloo'
 import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, busy, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, underReview, waitText, type Igloo } from './iglooView'
+import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, busy, hostDown, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo } from './iglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
@@ -192,7 +192,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
           {igloo.name}
         </Link>
       }
-      aside={<StatusBadge tone={statusTone(igloo.status)}>{statusLabel(igloo.status)}</StatusBadge>}
+      aside={<StatusBadge tone={badgeOf(igloo).tone}>{badgeOf(igloo).label}</StatusBadge>}
       data-tour="igloo-card"
     >
       {igloo.description && <p className="igloo__description">{igloo.description}</p>}
@@ -233,6 +233,11 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
             Delete {movedFrom.name}
           </Button>
         </div>
+      )}
+      {igloo.host_unavailable && (
+        <p className="notice notice--error" data-tour="igloo-host-unavailable">
+          {hostDown}
+        </p>
       )}
       {igloo.status === 'quarantined' ? (
         <p className="notice notice--error" data-tour="igloo-under-review">
@@ -361,6 +366,10 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
           onChanged={(i) => {
             setPoints(false)
             onChanged(i)
+          }}
+          onCreated={() => {
+            setPoints(false)
+            onMoved() // the new igloo joins the list
           }}
         />
       )}

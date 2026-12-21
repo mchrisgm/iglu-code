@@ -591,6 +591,30 @@ func (e ChangeRequestStatus) Valid() bool {
 	}
 }
 
+// Defines values for ClusterNodeState.
+const (
+	ClusterNodeStateActive      ClusterNodeState = "active"
+	ClusterNodeStateDraining    ClusterNodeState = "draining"
+	ClusterNodeStateMaintenance ClusterNodeState = "maintenance"
+	ClusterNodeStateOffline     ClusterNodeState = "offline"
+)
+
+// Valid indicates whether the value is a known member of the ClusterNodeState enum.
+func (e ClusterNodeState) Valid() bool {
+	switch e {
+	case ClusterNodeStateActive:
+		return true
+	case ClusterNodeStateDraining:
+		return true
+	case ClusterNodeStateMaintenance:
+		return true
+	case ClusterNodeStateOffline:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DataAccessHolderMode.
 const (
 	DataAccessHolderModeRead      DataAccessHolderMode = "read"
@@ -1460,6 +1484,7 @@ const (
 	IglooStatusCreating    IglooStatus = "creating"
 	IglooStatusDeleting    IglooStatus = "deleting"
 	IglooStatusError       IglooStatus = "error"
+	IglooStatusMoving      IglooStatus = "moving"
 	IglooStatusQuarantined IglooStatus = "quarantined"
 	IglooStatusQueued      IglooStatus = "queued"
 	IglooStatusRestoring   IglooStatus = "restoring"
@@ -1486,6 +1511,8 @@ func (e IglooStatus) Valid() bool {
 	case IglooStatusDeleting:
 		return true
 	case IglooStatusError:
+		return true
+	case IglooStatusMoving:
 		return true
 	case IglooStatusQuarantined:
 		return true
@@ -2612,6 +2639,7 @@ const (
 	ActionDone            TimelineEventKind = "action.done"
 	ActionFailed          TimelineEventKind = "action.failed"
 	ActionFinish          TimelineEventKind = "action.finish"
+	ActionMoveOff         TimelineEventKind = "action.move_off"
 	ActionPark            TimelineEventKind = "action.park"
 	ActionReset           TimelineEventKind = "action.reset"
 	ActionRestart         TimelineEventKind = "action.restart"
@@ -2625,6 +2653,8 @@ const (
 	CloneDone             TimelineEventKind = "clone.done"
 	CloneFailed           TimelineEventKind = "clone.failed"
 	Created               TimelineEventKind = "created"
+	Moved                 TimelineEventKind = "moved"
+	Placement             TimelineEventKind = "placement"
 	ProvisionFailed       TimelineEventKind = "provision.failed"
 	ReconcileFixed        TimelineEventKind = "reconcile.fixed"
 	RecoveryError         TimelineEventKind = "recovery.error"
@@ -2645,6 +2675,8 @@ func (e TimelineEventKind) Valid() bool {
 	case ActionFailed:
 		return true
 	case ActionFinish:
+		return true
+	case ActionMoveOff:
 		return true
 	case ActionPark:
 		return true
@@ -2671,6 +2703,10 @@ func (e TimelineEventKind) Valid() bool {
 	case CloneFailed:
 		return true
 	case Created:
+		return true
+	case Moved:
+		return true
+	case Placement:
 		return true
 	case ProvisionFailed:
 		return true
@@ -3597,6 +3633,27 @@ func (e InvitePendingMemberJSONBodyPersona) Valid() bool {
 	}
 }
 
+// Defines values for ListIglooBackups200JSONResponseBodySchedule.
+const (
+	ListIglooBackups200JSONResponseBodyScheduleDaily  ListIglooBackups200JSONResponseBodySchedule = "daily"
+	ListIglooBackups200JSONResponseBodyScheduleOff    ListIglooBackups200JSONResponseBodySchedule = "off"
+	ListIglooBackups200JSONResponseBodyScheduleWeekly ListIglooBackups200JSONResponseBodySchedule = "weekly"
+)
+
+// Valid indicates whether the value is a known member of the ListIglooBackups200JSONResponseBodySchedule enum.
+func (e ListIglooBackups200JSONResponseBodySchedule) Valid() bool {
+	switch e {
+	case ListIglooBackups200JSONResponseBodyScheduleDaily:
+		return true
+	case ListIglooBackups200JSONResponseBodyScheduleOff:
+		return true
+	case ListIglooBackups200JSONResponseBodyScheduleWeekly:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportIglooSettingsParamsFormat.
 const (
 	ExportIglooSettingsParamsFormatJson ExportIglooSettingsParamsFormat = "json"
@@ -4068,6 +4125,14 @@ type AdminWarning struct {
 
 // AdminWarningCode defines model for AdminWarning.Code.
 type AdminWarningCode string
+
+// AdoPushLink defines model for AdoPushLink.
+type AdoPushLink struct {
+	Allowed   bool       `json:"allowed"`
+	Available bool       `json:"available"`
+	Linked    bool       `json:"linked"`
+	LinkedAt  *time.Time `json:"linked_at,omitempty"`
+}
 
 // AgentVersion defines model for AgentVersion.
 type AgentVersion struct {
@@ -4615,6 +4680,49 @@ type CloneRequest struct {
 	// Shallow Clone only the latest commit (`--depth 1`), for large repositories.
 	Shallow *bool `json:"shallow,omitempty"`
 }
+
+// ClusterNode A Proxmox node as Admin → Cluster shows it (spec §15.3).
+type ClusterNode struct {
+	Cores          int `json:"cores"`
+	CoresCommitted int `json:"cores_committed"`
+
+	// DrainAt While draining, when running igloos start moving.
+	DrainAt *time.Time `json:"drain_at,omitempty"`
+
+	// DrainNote While draining or recovering, why the next igloo could not move.
+	DrainNote string `json:"drain_note"`
+	Gpus      int    `json:"gpus"`
+
+	// Igloos Igloos whose container is on this node.
+	Igloos int      `json:"igloos"`
+	Labels []string `json:"labels"`
+
+	// LastSeen When the node was last seen online.
+	LastSeen          *time.Time `json:"last_seen,omitempty"`
+	MemoryCommittedMb int64      `json:"memory_committed_mb"`
+	MemoryMb          int64      `json:"memory_mb"`
+	Name              string     `json:"name"`
+
+	// Recovering An admin started recovering this failed node's igloos.
+	Recovering *bool            `json:"recovering,omitempty"`
+	Running    int              `json:"running"`
+	State      ClusterNodeState `json:"state"`
+	StateAt    *time.Time       `json:"state_at,omitempty"`
+
+	// StateReason Why an admin drained it, if they did.
+	StateReason string `json:"state_reason"`
+
+	// StorageGb The igloo storage on this node.
+	StorageGb     int64    `json:"storage_gb"`
+	StorageIds    []string `json:"storage_ids"`
+	StorageUsedGb int64    `json:"storage_used_gb"`
+
+	// ToMove Running, stopped, saved and busy igloos a drain still has to move off.
+	ToMove int `json:"to_move"`
+}
+
+// ClusterNodeState defines model for ClusterNode.State.
+type ClusterNodeState string
 
 // CodeQualityBlockCount defines model for CodeQualityBlockCount.
 type CodeQualityBlockCount struct {
@@ -5506,6 +5614,25 @@ type FreezeDraft struct {
 // FreezeDraftScope defines model for FreezeDraft.Scope.
 type FreezeDraftScope string
 
+// GitCredentialAnswer defines model for GitCredentialAnswer.
+type GitCredentialAnswer struct {
+	// ExpiresAt When git must ask again, at most 60 minutes on.
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Password The token, sent by git as the password of basic authentication. Never logged or stored by Iglu.
+	Password string `json:"password"`
+	Username string `json:"username"`
+}
+
+// GitCredentialRequest What git asks its credential helper for, as git's credential protocol names it.
+type GitCredentialRequest struct {
+	Host string `json:"host"`
+
+	// Path The repository's path; git sends it when credential.useHttpPath is set.
+	Path     string `json:"path"`
+	Protocol string `json:"protocol"`
+}
+
 // GraphPoint One sample, averaged over its period. Null where nothing was recorded.
 type GraphPoint struct {
 	Cores *float64 `json:"cores"`
@@ -5848,8 +5975,13 @@ type Igloo struct {
 	Description string           `json:"description"`
 
 	// Error Why the igloo is in error; empty otherwise.
-	Error string             `json:"error"`
-	Id    openapi_types.UUID `json:"id"`
+	Error string `json:"error"`
+
+	// HostUnavailable On the igloo lists and pages: its Proxmox node has not been seen
+	// online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
+	// the last one Iglu knew.
+	HostUnavailable *bool              `json:"host_unavailable,omitempty"`
+	Id              openapi_types.UUID `json:"id"`
 
 	// MovedFrom The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
 	MovedFrom *openapi_types.UUID `json:"moved_from,omitempty"`
@@ -5905,6 +6037,15 @@ type IglooAppApp string
 
 // IglooAppState defines model for IglooApp.State.
 type IglooAppState string
+
+// IglooBackup defines model for IglooBackup.
+type IglooBackup struct {
+	SizeBytes int64     `json:"size_bytes"`
+	TakenAt   time.Time `json:"taken_at"`
+
+	// Volid The backup's volume id on the backup storage, which a restore names.
+	Volid string `json:"volid"`
+}
 
 // IglooChoices defines model for IglooChoices.
 type IglooChoices struct {
@@ -6535,6 +6676,16 @@ type NewRoleAssignment struct {
 	Scope AssignmentScope `json:"scope"`
 }
 
+// NodeIgloo An igloo on a node, as recovery lists it (spec §15.3).
+type NodeIgloo struct {
+	Id        openapi_types.UUID `json:"id"`
+	Name      string             `json:"name"`
+	OwnerName string             `json:"owner_name"`
+
+	// Status The last status Iglu knew.
+	Status string `json:"status"`
+}
+
 // Notification defines model for Notification.
 type Notification struct {
 	Body      string             `json:"body"`
@@ -7040,6 +7191,13 @@ type ReadinessStatus string
 // ReasonBody defines model for ReasonBody.
 type ReasonBody struct {
 	Reason string `json:"reason"`
+}
+
+// RecoverRequest defines model for RecoverRequest.
+type RecoverRequest struct {
+	// PoweredOff The admin has checked the node is powered off. Must be true.
+	PoweredOff bool   `json:"powered_off"`
+	Reason     string `json:"reason"`
 }
 
 // RegistryTLS The registry's certificate, absent over plain http.
@@ -8021,6 +8179,9 @@ type IdempotencyKey = string
 // IglooId defines model for IglooId.
 type IglooId = openapi_types.UUID
 
+// NodeName defines model for NodeName.
+type NodeName = string
+
 // PendingID defines model for PendingID.
 type PendingID = openapi_types.UUID
 
@@ -8422,6 +8583,20 @@ type RejectChangeRequestJSONBody struct {
 // ReviewChangeRequestJSONBody defines body for ReviewChangeRequest for application/json ContentType.
 type ReviewChangeRequestJSONBody struct {
 	Comment *string `json:"comment,omitempty"`
+}
+
+// ChangeClusterNodeJSONBody defines body for ChangeClusterNode for application/json ContentType.
+type ChangeClusterNodeJSONBody struct {
+	Gpus   int      `json:"gpus"`
+	Labels []string `json:"labels"`
+}
+
+// DrainClusterNodeJSONBody defines body for DrainClusterNode for application/json ContentType.
+type DrainClusterNodeJSONBody struct {
+	Reason string `json:"reason"`
+
+	// Urgent Move running igloos now, without the 10-minute notice.
+	Urgent *bool `json:"urgent,omitempty"`
 }
 
 // CreateCodeQualityProfileJSONBody defines body for CreateCodeQualityProfile for application/json ContentType.
@@ -9997,6 +10172,37 @@ type EditIglooSettingsJSONBody struct {
 	Settings map[string]any `json:"settings"`
 }
 
+// ListIglooBackups200JSONResponseBodySchedule defines model for ListIglooBackups200JSONResponseBody.Schedule.
+type ListIglooBackups200JSONResponseBodySchedule string
+
+// RestoreIglooBackupJSONBody defines body for RestoreIglooBackup for application/json ContentType.
+type RestoreIglooBackupJSONBody struct {
+	Confirm *bool  `json:"confirm,omitempty"`
+	Volid   string `json:"volid"`
+}
+
+// RestoreIglooBackupParams defines parameters for RestoreIglooBackup.
+type RestoreIglooBackupParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// RestoreIglooBackupAsNewJSONBody defines body for RestoreIglooBackupAsNew for application/json ContentType.
+type RestoreIglooBackupAsNewJSONBody struct {
+	Name  string `json:"name"`
+	Volid string `json:"volid"`
+}
+
+// RestoreIglooBackupAsNewParams defines parameters for RestoreIglooBackupAsNew.
+type RestoreIglooBackupAsNewParams struct {
+	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
+	// the person means. For 24 hours, the same key from the same person
+	// returns the first answer instead of acting again (spec §12.1).
+	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
 // CancelIglooWaitParams defines parameters for CancelIglooWait.
 type CancelIglooWaitParams struct {
 	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
@@ -10275,6 +10481,13 @@ type CheckSiteNameParams struct {
 	Site *openapi_types.UUID `form:"site,omitempty" json:"site,omitempty"`
 }
 
+// FinishAdoPushParams defines parameters for FinishAdoPush.
+type FinishAdoPushParams struct {
+	Code  *string `form:"code,omitempty" json:"code,omitempty"`
+	State *string `form:"state,omitempty" json:"state,omitempty"`
+	Error *string `form:"error,omitempty" json:"error,omitempty"`
+}
+
 // FinishLoginParams defines parameters for FinishLogin.
 type FinishLoginParams struct {
 	Code  *string `form:"code,omitempty" json:"code,omitempty"`
@@ -10345,6 +10558,15 @@ type ReviewChangeRequestJSONRequestBody ReviewChangeRequestJSONBody
 // CheckAccessJSONRequestBody defines body for CheckAccess for application/json ContentType.
 type CheckAccessJSONRequestBody = AccessQuestion
 
+// ChangeClusterNodeJSONRequestBody defines body for ChangeClusterNode for application/json ContentType.
+type ChangeClusterNodeJSONRequestBody ChangeClusterNodeJSONBody
+
+// DrainClusterNodeJSONRequestBody defines body for DrainClusterNode for application/json ContentType.
+type DrainClusterNodeJSONRequestBody DrainClusterNodeJSONBody
+
+// RecoverClusterNodeJSONRequestBody defines body for RecoverClusterNode for application/json ContentType.
+type RecoverClusterNodeJSONRequestBody = RecoverRequest
+
 // CreateCodeQualityProfileJSONRequestBody defines body for CreateCodeQualityProfile for application/json ContentType.
 type CreateCodeQualityProfileJSONRequestBody CreateCodeQualityProfileJSONBody
 
@@ -10410,6 +10632,9 @@ type PutGroupQuotasJSONRequestBody PutGroupQuotasJSONBody
 
 // SendIglooMessageJSONRequestBody defines body for SendIglooMessage for application/json ContentType.
 type SendIglooMessageJSONRequestBody SendIglooMessageJSONBody
+
+// RecoverIglooJSONRequestBody defines body for RecoverIgloo for application/json ContentType.
+type RecoverIglooJSONRequestBody = RecoverRequest
 
 // StreamWorkspaceLogsJSONRequestBody defines body for StreamWorkspaceLogs for application/json ContentType.
 type StreamWorkspaceLogsJSONRequestBody StreamWorkspaceLogsJSONBody
@@ -10548,6 +10773,12 @@ type ValidateSettingsJSONRequestBody = SettingsCheck
 
 // EditIglooSettingsJSONRequestBody defines body for EditIglooSettings for application/json ContentType.
 type EditIglooSettingsJSONRequestBody EditIglooSettingsJSONBody
+
+// RestoreIglooBackupJSONRequestBody defines body for RestoreIglooBackup for application/json ContentType.
+type RestoreIglooBackupJSONRequestBody RestoreIglooBackupJSONBody
+
+// RestoreIglooBackupAsNewJSONRequestBody defines body for RestoreIglooBackupAsNew for application/json ContentType.
+type RestoreIglooBackupAsNewJSONRequestBody RestoreIglooBackupAsNewJSONBody
 
 // CloneIntoIglooJSONRequestBody defines body for CloneIntoIgloo for application/json ContentType.
 type CloneIntoIglooJSONRequestBody = CloneRequest
@@ -10749,6 +10980,24 @@ type ServerInterface interface {
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(w http.ResponseWriter, r *http.Request)
+	// ListClusterNodes The cluster's nodes.
+	// (GET /api/admin/cluster)
+	ListClusterNodes(w http.ResponseWriter, r *http.Request)
+	// ChangeClusterNode Set a node's labels and GPU count.
+	// (PATCH /api/admin/cluster/nodes/{node})
+	ChangeClusterNode(w http.ResponseWriter, r *http.Request, node NodeName)
+	// DrainClusterNode Drain a node for maintenance.
+	// (POST /api/admin/cluster/nodes/{node}/drain)
+	DrainClusterNode(w http.ResponseWriter, r *http.Request, node NodeName)
+	// ListClusterNodeIgloos The igloos on one node.
+	// (GET /api/admin/cluster/nodes/{node}/igloos)
+	ListClusterNodeIgloos(w http.ResponseWriter, r *http.Request, node NodeName)
+	// RecoverClusterNode Recover a failed node's igloos on other nodes.
+	// (POST /api/admin/cluster/nodes/{node}/recover)
+	RecoverClusterNode(w http.ResponseWriter, r *http.Request, node NodeName)
+	// ReturnClusterNode Return a node to service.
+	// (POST /api/admin/cluster/nodes/{node}/return)
+	ReturnClusterNode(w http.ResponseWriter, r *http.Request, node NodeName)
 	// ListCodeQualityProfiles List code-quality profiles.
 	// (GET /api/admin/code-quality-profiles)
 	ListCodeQualityProfiles(w http.ResponseWriter, r *http.Request)
@@ -10926,6 +11175,9 @@ type ServerInterface interface {
 	// GetIglooProcesses A running igloo's busiest processes and listening ports.
 	// (GET /api/admin/igloos/{id}/processes)
 	GetIglooProcesses(w http.ResponseWriter, r *http.Request, id IglooId)
+	// RecoverIgloo Recover one igloo from a failed node.
+	// (POST /api/admin/igloos/{id}/recover)
+	RecoverIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
 	// StreamIglooStats A running igloo's use every 5 seconds, from its agent.
 	// (GET /api/admin/igloos/{id}/stats)
 	StreamIglooStats(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -11334,6 +11586,15 @@ type ServerInterface interface {
 	// EditIglooSettings Edit a running, stopped or saved igloo's settings.
 	// (PATCH /api/igloos/{id})
 	EditIglooSettings(w http.ResponseWriter, r *http.Request, id IglooId)
+	// ListIglooBackups An igloo's backups, newest first.
+	// (GET /api/igloos/{id}/backups)
+	ListIglooBackups(w http.ResponseWriter, r *http.Request, id IglooId)
+	// RestoreIglooBackup Replace an igloo's disk with one of its backups.
+	// (POST /api/igloos/{id}/backups/restore)
+	RestoreIglooBackup(w http.ResponseWriter, r *http.Request, id IglooId, params RestoreIglooBackupParams)
+	// RestoreIglooBackupAsNew Make a new igloo from one of an igloo's backups.
+	// (POST /api/igloos/{id}/backups/restore-as-new)
+	RestoreIglooBackupAsNew(w http.ResponseWriter, r *http.Request, id IglooId, params RestoreIglooBackupAsNewParams)
 	// CancelIglooWait Stop waiting for capacity.
 	// (POST /api/igloos/{id}/cancel-wait)
 	CancelIglooWait(w http.ResponseWriter, r *http.Request, id IglooId, params CancelIglooWaitParams)
@@ -11442,6 +11703,15 @@ type ServerInterface interface {
 	// AcknowledgeAIPolicy Tick the firm's AI usage policy for a provider.
 	// (POST /api/me/ai-acknowledgements)
 	AcknowledgeAIPolicy(w http.ResponseWriter, r *http.Request)
+	// UnlinkAdoPush Forget the Azure DevOps push app's token. Igloos can still read.
+	// (DELETE /api/me/azure-devops-push)
+	UnlinkAdoPush(w http.ResponseWriter, r *http.Request)
+	// GetAdoPush Whether the signed-in person has linked the Azure DevOps push app.
+	// (GET /api/me/azure-devops-push)
+	GetAdoPush(w http.ResponseWriter, r *http.Request)
+	// StartAdoPush Start linking the Azure DevOps push app.
+	// (POST /api/me/azure-devops-push)
+	StartAdoPush(w http.ResponseWriter, r *http.Request)
 	// ListMyBarrierCrossings The crossings the signed-in person is part of.
 	// (GET /api/me/barrier-crossings)
 	ListMyBarrierCrossings(w http.ResponseWriter, r *http.Request)
@@ -11574,6 +11844,9 @@ type ServerInterface interface {
 	// RollbackSite Serve an earlier published version again.
 	// (POST /api/sites/{site}/versions/{number}/rollback)
 	RollbackSite(w http.ResponseWriter, r *http.Request, site SiteId, number int)
+	// FinishAdoPush Microsoft sends the browser back here after consenting to the Azure DevOps push app.
+	// (GET /auth/ado-push/callback)
+	FinishAdoPush(w http.ResponseWriter, r *http.Request, params FinishAdoPushParams)
 	// SignInBreakGlass Sign in with the break-glass account (spec §4).
 	// (POST /auth/break-glass)
 	SignInBreakGlass(w http.ResponseWriter, r *http.Request)
@@ -13261,6 +13534,150 @@ func (siw *ServerInterfaceWrapper) CheckAccess(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CheckAccess(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListClusterNodes operation middleware
+func (siw *ServerInterfaceWrapper) ListClusterNodes(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListClusterNodes(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeClusterNode operation middleware
+func (siw *ServerInterfaceWrapper) ChangeClusterNode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node" -------------
+	var node NodeName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &node, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeClusterNode(w, r, node)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DrainClusterNode operation middleware
+func (siw *ServerInterfaceWrapper) DrainClusterNode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node" -------------
+	var node NodeName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &node, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DrainClusterNode(w, r, node)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListClusterNodeIgloos operation middleware
+func (siw *ServerInterfaceWrapper) ListClusterNodeIgloos(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node" -------------
+	var node NodeName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &node, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListClusterNodeIgloos(w, r, node)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RecoverClusterNode operation middleware
+func (siw *ServerInterfaceWrapper) RecoverClusterNode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node" -------------
+	var node NodeName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &node, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RecoverClusterNode(w, r, node)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReturnClusterNode operation middleware
+func (siw *ServerInterfaceWrapper) ReturnClusterNode(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "node" -------------
+	var node NodeName
+
+	err = runtime.BindStyledParameterWithOptions("simple", "node", r.PathValue("node"), &node, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "node", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReturnClusterNode(w, r, node)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -15698,6 +16115,32 @@ func (siw *ServerInterfaceWrapper) GetIglooProcesses(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetIglooProcesses(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RecoverIgloo operation middleware
+func (siw *ServerInterfaceWrapper) RecoverIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RecoverIgloo(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -20388,6 +20831,132 @@ func (siw *ServerInterfaceWrapper) EditIglooSettings(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListIglooBackups operation middleware
+func (siw *ServerInterfaceWrapper) ListIglooBackups(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListIglooBackups(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestoreIglooBackup operation middleware
+func (siw *ServerInterfaceWrapper) RestoreIglooBackup(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RestoreIglooBackupParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreIglooBackup(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RestoreIglooBackupAsNew operation middleware
+func (siw *ServerInterfaceWrapper) RestoreIglooBackupAsNew(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RestoreIglooBackupAsNewParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RestoreIglooBackupAsNew(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CancelIglooWait operation middleware
 func (siw *ServerInterfaceWrapper) CancelIglooWait(w http.ResponseWriter, r *http.Request) {
 
@@ -21710,6 +22279,48 @@ func (siw *ServerInterfaceWrapper) AcknowledgeAIPolicy(w http.ResponseWriter, r 
 	handler.ServeHTTP(w, r)
 }
 
+// UnlinkAdoPush operation middleware
+func (siw *ServerInterfaceWrapper) UnlinkAdoPush(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UnlinkAdoPush(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAdoPush operation middleware
+func (siw *ServerInterfaceWrapper) GetAdoPush(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAdoPush(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartAdoPush operation middleware
+func (siw *ServerInterfaceWrapper) StartAdoPush(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartAdoPush(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMyBarrierCrossings operation middleware
 func (siw *ServerInterfaceWrapper) ListMyBarrierCrossings(w http.ResponseWriter, r *http.Request) {
 
@@ -22724,6 +23335,65 @@ func (siw *ServerInterfaceWrapper) RollbackSite(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// FinishAdoPush operation middleware
+func (siw *ServerInterfaceWrapper) FinishAdoPush(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FinishAdoPushParams
+
+	// ------------- Optional query parameter "code" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code", r.URL.Query(), &params.Code, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "error" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "error", r.URL.Query(), &params.Error, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "error"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "error", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishAdoPush(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SignInBreakGlass operation middleware
 func (siw *ServerInterfaceWrapper) SignInBreakGlass(w http.ResponseWriter, r *http.Request) {
 
@@ -23149,6 +23819,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/login/{provider}", wrapper.StartLogin)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/sites/open", wrapper.OpenSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/callback/{provider}", wrapper.FinishLogin)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/ado-push/callback", wrapper.FinishAdoPush)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/logout", wrapper.Logout)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/break-glass", wrapper.SignInBreakGlass)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me", wrapper.GetMe)
@@ -23177,6 +23848,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/export-settings", wrapper.ExportIglooSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/finish", wrapper.FinishIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/restore", wrapper.RestoreIgloo)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/backups", wrapper.ListIglooBackups)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/backups/restore", wrapper.RestoreIglooBackup)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/backups/restore-as-new", wrapper.RestoreIglooBackupAsNew)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/reset", wrapper.ResetIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/start", wrapper.StartIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/cancel-wait", wrapper.CancelIglooWait)
@@ -23192,6 +23866,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/first-day", wrapper.GetMyFirstDay)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/export", wrapper.ExportMyConfiguration)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/link/{provider}", wrapper.StartLink)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/azure-devops-push", wrapper.UnlinkAdoPush)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/azure-devops-push", wrapper.GetAdoPush)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/azure-devops-push", wrapper.StartAdoPush)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/identities/{id}", wrapper.UnlinkIdentity)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/groups/refresh", wrapper.RefreshMyGroups)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/permissions", wrapper.ListMyPermissions)
@@ -23263,6 +23940,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.DeleteGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.GetGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.ChangeGroup)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/cluster", wrapper.ListClusterNodes)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}/drain", wrapper.DrainClusterNode)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}/igloos", wrapper.ListClusterNodeIgloos)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}/recover", wrapper.RecoverClusterNode)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{id}/recover", wrapper.RecoverIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}/return", wrapper.ReturnClusterNode)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}", wrapper.ChangeClusterNode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/capacity", wrapper.GetCapacity)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/capacity/queue/{id}/cancel", wrapper.CancelQueuedIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/capacity/queue/{id}/promote", wrapper.PromoteQueuedIgloo)
@@ -26868,6 +27552,453 @@ func (response CheckAccess422JSONResponse) VisitCheckAccessResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClusterNodesRequestObject struct {
+}
+
+type ListClusterNodesResponseObject interface {
+	VisitListClusterNodesResponse(w http.ResponseWriter) error
+}
+
+type ListClusterNodes200JSONResponse struct {
+	CanManage bool          `json:"can_manage"`
+	Nodes     []ClusterNode `json:"nodes"`
+}
+
+func (response ListClusterNodes200JSONResponse) VisitListClusterNodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClusterNodes401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListClusterNodes401JSONResponse) VisitListClusterNodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClusterNodes403JSONResponse Error
+
+func (response ListClusterNodes403JSONResponse) VisitListClusterNodesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeClusterNodeRequestObject struct {
+	Node NodeName `json:"node"`
+	Body *ChangeClusterNodeJSONRequestBody
+}
+
+type ChangeClusterNodeResponseObject interface {
+	VisitChangeClusterNodeResponse(w http.ResponseWriter) error
+}
+
+type ChangeClusterNode200JSONResponse ClusterNode
+
+func (response ChangeClusterNode200JSONResponse) VisitChangeClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeClusterNode400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeClusterNode400JSONResponse) VisitChangeClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeClusterNode401JSONResponse Error
+
+func (response ChangeClusterNode401JSONResponse) VisitChangeClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeClusterNode403JSONResponse Error
+
+func (response ChangeClusterNode403JSONResponse) VisitChangeClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeClusterNode404JSONResponse Error
+
+func (response ChangeClusterNode404JSONResponse) VisitChangeClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DrainClusterNodeRequestObject struct {
+	Node NodeName `json:"node"`
+	Body *DrainClusterNodeJSONRequestBody
+}
+
+type DrainClusterNodeResponseObject interface {
+	VisitDrainClusterNodeResponse(w http.ResponseWriter) error
+}
+
+type DrainClusterNode200JSONResponse ClusterNode
+
+func (response DrainClusterNode200JSONResponse) VisitDrainClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DrainClusterNode400JSONResponse struct{ ErrorJSONResponse }
+
+func (response DrainClusterNode400JSONResponse) VisitDrainClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DrainClusterNode401JSONResponse Error
+
+func (response DrainClusterNode401JSONResponse) VisitDrainClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DrainClusterNode403JSONResponse Error
+
+func (response DrainClusterNode403JSONResponse) VisitDrainClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DrainClusterNode404JSONResponse Error
+
+func (response DrainClusterNode404JSONResponse) VisitDrainClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DrainClusterNode409JSONResponse Error
+
+func (response DrainClusterNode409JSONResponse) VisitDrainClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClusterNodeIgloosRequestObject struct {
+	Node NodeName `json:"node"`
+}
+
+type ListClusterNodeIgloosResponseObject interface {
+	VisitListClusterNodeIgloosResponse(w http.ResponseWriter) error
+}
+
+type ListClusterNodeIgloos200JSONResponse struct {
+	Igloos []NodeIgloo `json:"igloos"`
+}
+
+func (response ListClusterNodeIgloos200JSONResponse) VisitListClusterNodeIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClusterNodeIgloos401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListClusterNodeIgloos401JSONResponse) VisitListClusterNodeIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListClusterNodeIgloos403JSONResponse Error
+
+func (response ListClusterNodeIgloos403JSONResponse) VisitListClusterNodeIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecoverClusterNodeRequestObject struct {
+	Node NodeName `json:"node"`
+	Body *RecoverClusterNodeJSONRequestBody
+}
+
+type RecoverClusterNodeResponseObject interface {
+	VisitRecoverClusterNodeResponse(w http.ResponseWriter) error
+}
+
+type RecoverClusterNode200JSONResponse ClusterNode
+
+func (response RecoverClusterNode200JSONResponse) VisitRecoverClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecoverClusterNode400JSONResponse struct{ ErrorJSONResponse }
+
+func (response RecoverClusterNode400JSONResponse) VisitRecoverClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecoverClusterNode401JSONResponse Error
+
+func (response RecoverClusterNode401JSONResponse) VisitRecoverClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecoverClusterNode403JSONResponse Error
+
+func (response RecoverClusterNode403JSONResponse) VisitRecoverClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecoverClusterNode404JSONResponse Error
+
+func (response RecoverClusterNode404JSONResponse) VisitRecoverClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecoverClusterNode409JSONResponse Error
+
+func (response RecoverClusterNode409JSONResponse) VisitRecoverClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReturnClusterNodeRequestObject struct {
+	Node NodeName `json:"node"`
+}
+
+type ReturnClusterNodeResponseObject interface {
+	VisitReturnClusterNodeResponse(w http.ResponseWriter) error
+}
+
+type ReturnClusterNode200JSONResponse ClusterNode
+
+func (response ReturnClusterNode200JSONResponse) VisitReturnClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReturnClusterNode401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ReturnClusterNode401JSONResponse) VisitReturnClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReturnClusterNode403JSONResponse Error
+
+func (response ReturnClusterNode403JSONResponse) VisitReturnClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReturnClusterNode404JSONResponse Error
+
+func (response ReturnClusterNode404JSONResponse) VisitReturnClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReturnClusterNode409JSONResponse Error
+
+func (response ReturnClusterNode409JSONResponse) VisitReturnClusterNodeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -31585,6 +32716,99 @@ func (response GetIglooProcesses502JSONResponse) VisitGetIglooProcessesResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecoverIglooRequestObject struct {
+	Id   IglooId `json:"id"`
+	Body *RecoverIglooJSONRequestBody
+}
+
+type RecoverIglooResponseObject interface {
+	VisitRecoverIglooResponse(w http.ResponseWriter) error
+}
+
+type RecoverIgloo202JSONResponse Igloo
+
+func (response RecoverIgloo202JSONResponse) VisitRecoverIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecoverIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response RecoverIgloo400JSONResponse) VisitRecoverIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecoverIgloo401JSONResponse Error
+
+func (response RecoverIgloo401JSONResponse) VisitRecoverIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecoverIgloo403JSONResponse Error
+
+func (response RecoverIgloo403JSONResponse) VisitRecoverIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecoverIgloo404JSONResponse Error
+
+func (response RecoverIgloo404JSONResponse) VisitRecoverIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RecoverIgloo409JSONResponse Error
+
+func (response RecoverIgloo409JSONResponse) VisitRecoverIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -41834,6 +43058,277 @@ func (response EditIglooSettings422JSONResponse) VisitEditIglooSettingsResponse(
 	return err
 }
 
+type ListIglooBackupsRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type ListIglooBackupsResponseObject interface {
+	VisitListIglooBackupsResponse(w http.ResponseWriter) error
+}
+
+type ListIglooBackups200JSONResponse struct {
+	Backups []IglooBackup `json:"backups"`
+
+	// Schedule The owner's backup.schedule; "off" too when no backup storage is set.
+	Schedule ListIglooBackups200JSONResponseBodySchedule `json:"schedule"`
+}
+
+func (response ListIglooBackups200JSONResponse) VisitListIglooBackupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooBackups401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListIglooBackups401JSONResponse) VisitListIglooBackupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListIglooBackups404JSONResponse Error
+
+func (response ListIglooBackups404JSONResponse) VisitListIglooBackupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIglooBackupRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params RestoreIglooBackupParams
+	Body   *RestoreIglooBackupJSONRequestBody
+}
+
+type RestoreIglooBackupResponseObject interface {
+	VisitRestoreIglooBackupResponse(w http.ResponseWriter) error
+}
+
+type RestoreIglooBackup202JSONResponse Igloo
+
+func (response RestoreIglooBackup202JSONResponse) VisitRestoreIglooBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIglooBackup400JSONResponse struct{ ErrorJSONResponse }
+
+func (response RestoreIglooBackup400JSONResponse) VisitRestoreIglooBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIglooBackup401JSONResponse Error
+
+func (response RestoreIglooBackup401JSONResponse) VisitRestoreIglooBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIglooBackup403JSONResponse Error
+
+func (response RestoreIglooBackup403JSONResponse) VisitRestoreIglooBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIglooBackup404JSONResponse Error
+
+func (response RestoreIglooBackup404JSONResponse) VisitRestoreIglooBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIglooBackup409JSONResponse Error
+
+func (response RestoreIglooBackup409JSONResponse) VisitRestoreIglooBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIglooBackup422JSONResponse Error
+
+func (response RestoreIglooBackup422JSONResponse) VisitRestoreIglooBackupResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIglooBackupAsNewRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params RestoreIglooBackupAsNewParams
+	Body   *RestoreIglooBackupAsNewJSONRequestBody
+}
+
+type RestoreIglooBackupAsNewResponseObject interface {
+	VisitRestoreIglooBackupAsNewResponse(w http.ResponseWriter) error
+}
+
+type RestoreIglooBackupAsNew202JSONResponse Igloo
+
+func (response RestoreIglooBackupAsNew202JSONResponse) VisitRestoreIglooBackupAsNewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIglooBackupAsNew400JSONResponse struct{ ErrorJSONResponse }
+
+func (response RestoreIglooBackupAsNew400JSONResponse) VisitRestoreIglooBackupAsNewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIglooBackupAsNew401JSONResponse Error
+
+func (response RestoreIglooBackupAsNew401JSONResponse) VisitRestoreIglooBackupAsNewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIglooBackupAsNew403JSONResponse Error
+
+func (response RestoreIglooBackupAsNew403JSONResponse) VisitRestoreIglooBackupAsNewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIglooBackupAsNew404JSONResponse Error
+
+func (response RestoreIglooBackupAsNew404JSONResponse) VisitRestoreIglooBackupAsNewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIglooBackupAsNew409JSONResponse Error
+
+func (response RestoreIglooBackupAsNew409JSONResponse) VisitRestoreIglooBackupAsNewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RestoreIglooBackupAsNew422JSONResponse Error
+
+func (response RestoreIglooBackupAsNew422JSONResponse) VisitRestoreIglooBackupAsNewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CancelIglooWaitRequestObject struct {
 	Id     IglooId `json:"id"`
 	Params CancelIglooWaitParams
@@ -44648,6 +46143,163 @@ func (response AcknowledgeAIPolicy404JSONResponse) VisitAcknowledgeAIPolicyRespo
 	return err
 }
 
+type UnlinkAdoPushRequestObject struct {
+}
+
+type UnlinkAdoPushResponseObject interface {
+	VisitUnlinkAdoPushResponse(w http.ResponseWriter) error
+}
+
+type UnlinkAdoPush204Response struct {
+}
+
+func (response UnlinkAdoPush204Response) VisitUnlinkAdoPushResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type UnlinkAdoPush401JSONResponse struct{ ErrorJSONResponse }
+
+func (response UnlinkAdoPush401JSONResponse) VisitUnlinkAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UnlinkAdoPush404JSONResponse Error
+
+func (response UnlinkAdoPush404JSONResponse) VisitUnlinkAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdoPushRequestObject struct {
+}
+
+type GetAdoPushResponseObject interface {
+	VisitGetAdoPushResponse(w http.ResponseWriter) error
+}
+
+type GetAdoPush200JSONResponse AdoPushLink
+
+func (response GetAdoPush200JSONResponse) VisitGetAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAdoPush401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetAdoPush401JSONResponse) VisitGetAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdoPushRequestObject struct {
+}
+
+type StartAdoPushResponseObject interface {
+	VisitStartAdoPushResponse(w http.ResponseWriter) error
+}
+
+type StartAdoPush200JSONResponse struct {
+	Location string `json:"location"`
+}
+
+func (response StartAdoPush200JSONResponse) VisitStartAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdoPush401JSONResponse struct{ ErrorJSONResponse }
+
+func (response StartAdoPush401JSONResponse) VisitStartAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdoPush403JSONResponse Error
+
+func (response StartAdoPush403JSONResponse) VisitStartAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdoPush404JSONResponse Error
+
+func (response StartAdoPush404JSONResponse) VisitStartAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartAdoPush429JSONResponse Error
+
+func (response StartAdoPush429JSONResponse) VisitStartAdoPushResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMyBarrierCrossingsRequestObject struct {
 }
 
@@ -47161,6 +48813,36 @@ func (response RollbackSite409JSONResponse) VisitRollbackSiteResponse(w http.Res
 	return err
 }
 
+type FinishAdoPushRequestObject struct {
+	Params FinishAdoPushParams
+}
+
+type FinishAdoPushResponseObject interface {
+	VisitFinishAdoPushResponse(w http.ResponseWriter) error
+}
+
+type FinishAdoPush302ResponseHeaders struct {
+	Location *string
+}
+
+type FinishAdoPush302Response struct {
+	Headers FinishAdoPush302ResponseHeaders
+}
+
+func (response FinishAdoPush302Response) VisitFinishAdoPushResponse(w http.ResponseWriter) error {
+	if response.Headers.Location != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Location", *response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Location: %w", err)
+			}
+			w.Header().Set("Location", v)
+		}
+	}
+	w.WriteHeader(302)
+	return nil
+}
+
 type SignInBreakGlassRequestObject struct {
 	Body *SignInBreakGlassJSONRequestBody
 }
@@ -47748,6 +49430,24 @@ type StrictServerInterface interface {
 	// CheckAccess Can this person do this, and why?
 	// (POST /api/admin/check-access)
 	CheckAccess(ctx context.Context, request CheckAccessRequestObject) (CheckAccessResponseObject, error)
+	// ListClusterNodes The cluster's nodes.
+	// (GET /api/admin/cluster)
+	ListClusterNodes(ctx context.Context, request ListClusterNodesRequestObject) (ListClusterNodesResponseObject, error)
+	// ChangeClusterNode Set a node's labels and GPU count.
+	// (PATCH /api/admin/cluster/nodes/{node})
+	ChangeClusterNode(ctx context.Context, request ChangeClusterNodeRequestObject) (ChangeClusterNodeResponseObject, error)
+	// DrainClusterNode Drain a node for maintenance.
+	// (POST /api/admin/cluster/nodes/{node}/drain)
+	DrainClusterNode(ctx context.Context, request DrainClusterNodeRequestObject) (DrainClusterNodeResponseObject, error)
+	// ListClusterNodeIgloos The igloos on one node.
+	// (GET /api/admin/cluster/nodes/{node}/igloos)
+	ListClusterNodeIgloos(ctx context.Context, request ListClusterNodeIgloosRequestObject) (ListClusterNodeIgloosResponseObject, error)
+	// RecoverClusterNode Recover a failed node's igloos on other nodes.
+	// (POST /api/admin/cluster/nodes/{node}/recover)
+	RecoverClusterNode(ctx context.Context, request RecoverClusterNodeRequestObject) (RecoverClusterNodeResponseObject, error)
+	// ReturnClusterNode Return a node to service.
+	// (POST /api/admin/cluster/nodes/{node}/return)
+	ReturnClusterNode(ctx context.Context, request ReturnClusterNodeRequestObject) (ReturnClusterNodeResponseObject, error)
 	// ListCodeQualityProfiles List code-quality profiles.
 	// (GET /api/admin/code-quality-profiles)
 	ListCodeQualityProfiles(ctx context.Context, request ListCodeQualityProfilesRequestObject) (ListCodeQualityProfilesResponseObject, error)
@@ -47925,6 +49625,9 @@ type StrictServerInterface interface {
 	// GetIglooProcesses A running igloo's busiest processes and listening ports.
 	// (GET /api/admin/igloos/{id}/processes)
 	GetIglooProcesses(ctx context.Context, request GetIglooProcessesRequestObject) (GetIglooProcessesResponseObject, error)
+	// RecoverIgloo Recover one igloo from a failed node.
+	// (POST /api/admin/igloos/{id}/recover)
+	RecoverIgloo(ctx context.Context, request RecoverIglooRequestObject) (RecoverIglooResponseObject, error)
 	// StreamIglooStats A running igloo's use every 5 seconds, from its agent.
 	// (GET /api/admin/igloos/{id}/stats)
 	StreamIglooStats(ctx context.Context, request StreamIglooStatsRequestObject) (StreamIglooStatsResponseObject, error)
@@ -48333,6 +50036,15 @@ type StrictServerInterface interface {
 	// EditIglooSettings Edit a running, stopped or saved igloo's settings.
 	// (PATCH /api/igloos/{id})
 	EditIglooSettings(ctx context.Context, request EditIglooSettingsRequestObject) (EditIglooSettingsResponseObject, error)
+	// ListIglooBackups An igloo's backups, newest first.
+	// (GET /api/igloos/{id}/backups)
+	ListIglooBackups(ctx context.Context, request ListIglooBackupsRequestObject) (ListIglooBackupsResponseObject, error)
+	// RestoreIglooBackup Replace an igloo's disk with one of its backups.
+	// (POST /api/igloos/{id}/backups/restore)
+	RestoreIglooBackup(ctx context.Context, request RestoreIglooBackupRequestObject) (RestoreIglooBackupResponseObject, error)
+	// RestoreIglooBackupAsNew Make a new igloo from one of an igloo's backups.
+	// (POST /api/igloos/{id}/backups/restore-as-new)
+	RestoreIglooBackupAsNew(ctx context.Context, request RestoreIglooBackupAsNewRequestObject) (RestoreIglooBackupAsNewResponseObject, error)
 	// CancelIglooWait Stop waiting for capacity.
 	// (POST /api/igloos/{id}/cancel-wait)
 	CancelIglooWait(ctx context.Context, request CancelIglooWaitRequestObject) (CancelIglooWaitResponseObject, error)
@@ -48441,6 +50153,15 @@ type StrictServerInterface interface {
 	// AcknowledgeAIPolicy Tick the firm's AI usage policy for a provider.
 	// (POST /api/me/ai-acknowledgements)
 	AcknowledgeAIPolicy(ctx context.Context, request AcknowledgeAIPolicyRequestObject) (AcknowledgeAIPolicyResponseObject, error)
+	// UnlinkAdoPush Forget the Azure DevOps push app's token. Igloos can still read.
+	// (DELETE /api/me/azure-devops-push)
+	UnlinkAdoPush(ctx context.Context, request UnlinkAdoPushRequestObject) (UnlinkAdoPushResponseObject, error)
+	// GetAdoPush Whether the signed-in person has linked the Azure DevOps push app.
+	// (GET /api/me/azure-devops-push)
+	GetAdoPush(ctx context.Context, request GetAdoPushRequestObject) (GetAdoPushResponseObject, error)
+	// StartAdoPush Start linking the Azure DevOps push app.
+	// (POST /api/me/azure-devops-push)
+	StartAdoPush(ctx context.Context, request StartAdoPushRequestObject) (StartAdoPushResponseObject, error)
 	// ListMyBarrierCrossings The crossings the signed-in person is part of.
 	// (GET /api/me/barrier-crossings)
 	ListMyBarrierCrossings(ctx context.Context, request ListMyBarrierCrossingsRequestObject) (ListMyBarrierCrossingsResponseObject, error)
@@ -48573,6 +50294,9 @@ type StrictServerInterface interface {
 	// RollbackSite Serve an earlier published version again.
 	// (POST /api/sites/{site}/versions/{number}/rollback)
 	RollbackSite(ctx context.Context, request RollbackSiteRequestObject) (RollbackSiteResponseObject, error)
+	// FinishAdoPush Microsoft sends the browser back here after consenting to the Azure DevOps push app.
+	// (GET /auth/ado-push/callback)
+	FinishAdoPush(ctx context.Context, request FinishAdoPushRequestObject) (FinishAdoPushResponseObject, error)
 	// SignInBreakGlass Sign in with the break-glass account (spec §4).
 	// (POST /auth/break-glass)
 	SignInBreakGlass(ctx context.Context, request SignInBreakGlassRequestObject) (SignInBreakGlassResponseObject, error)
@@ -49882,6 +51606,181 @@ func (sh *strictHandler) CheckAccess(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CheckAccessResponseObject); ok {
 		if err := validResponse.VisitCheckAccessResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListClusterNodes operation middleware
+func (sh *strictHandler) ListClusterNodes(w http.ResponseWriter, r *http.Request) {
+	var request ListClusterNodesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListClusterNodes(ctx, request.(ListClusterNodesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListClusterNodes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListClusterNodesResponseObject); ok {
+		if err := validResponse.VisitListClusterNodesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeClusterNode operation middleware
+func (sh *strictHandler) ChangeClusterNode(w http.ResponseWriter, r *http.Request, node NodeName) {
+	var request ChangeClusterNodeRequestObject
+
+	request.Node = node
+
+	var body ChangeClusterNodeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeClusterNode(ctx, request.(ChangeClusterNodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeClusterNode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeClusterNodeResponseObject); ok {
+		if err := validResponse.VisitChangeClusterNodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DrainClusterNode operation middleware
+func (sh *strictHandler) DrainClusterNode(w http.ResponseWriter, r *http.Request, node NodeName) {
+	var request DrainClusterNodeRequestObject
+
+	request.Node = node
+
+	var body DrainClusterNodeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DrainClusterNode(ctx, request.(DrainClusterNodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DrainClusterNode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DrainClusterNodeResponseObject); ok {
+		if err := validResponse.VisitDrainClusterNodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListClusterNodeIgloos operation middleware
+func (sh *strictHandler) ListClusterNodeIgloos(w http.ResponseWriter, r *http.Request, node NodeName) {
+	var request ListClusterNodeIgloosRequestObject
+
+	request.Node = node
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListClusterNodeIgloos(ctx, request.(ListClusterNodeIgloosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListClusterNodeIgloos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListClusterNodeIgloosResponseObject); ok {
+		if err := validResponse.VisitListClusterNodeIgloosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RecoverClusterNode operation middleware
+func (sh *strictHandler) RecoverClusterNode(w http.ResponseWriter, r *http.Request, node NodeName) {
+	var request RecoverClusterNodeRequestObject
+
+	request.Node = node
+
+	var body RecoverClusterNodeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RecoverClusterNode(ctx, request.(RecoverClusterNodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RecoverClusterNode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RecoverClusterNodeResponseObject); ok {
+		if err := validResponse.VisitRecoverClusterNodeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReturnClusterNode operation middleware
+func (sh *strictHandler) ReturnClusterNode(w http.ResponseWriter, r *http.Request, node NodeName) {
+	var request ReturnClusterNodeRequestObject
+
+	request.Node = node
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReturnClusterNode(ctx, request.(ReturnClusterNodeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReturnClusterNode")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReturnClusterNodeResponseObject); ok {
+		if err := validResponse.VisitReturnClusterNodeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -51581,6 +53480,39 @@ func (sh *strictHandler) GetIglooProcesses(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetIglooProcessesResponseObject); ok {
 		if err := validResponse.VisitGetIglooProcessesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RecoverIgloo operation middleware
+func (sh *strictHandler) RecoverIgloo(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request RecoverIglooRequestObject
+
+	request.Id = id
+
+	var body RecoverIglooJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RecoverIgloo(ctx, request.(RecoverIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RecoverIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RecoverIglooResponseObject); ok {
+		if err := validResponse.VisitRecoverIglooResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -55403,6 +57335,100 @@ func (sh *strictHandler) EditIglooSettings(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// ListIglooBackups operation middleware
+func (sh *strictHandler) ListIglooBackups(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request ListIglooBackupsRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListIglooBackups(ctx, request.(ListIglooBackupsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListIglooBackups")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListIglooBackupsResponseObject); ok {
+		if err := validResponse.VisitListIglooBackupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestoreIglooBackup operation middleware
+func (sh *strictHandler) RestoreIglooBackup(w http.ResponseWriter, r *http.Request, id IglooId, params RestoreIglooBackupParams) {
+	var request RestoreIglooBackupRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body RestoreIglooBackupJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RestoreIglooBackup(ctx, request.(RestoreIglooBackupRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreIglooBackup")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreIglooBackupResponseObject); ok {
+		if err := validResponse.VisitRestoreIglooBackupResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RestoreIglooBackupAsNew operation middleware
+func (sh *strictHandler) RestoreIglooBackupAsNew(w http.ResponseWriter, r *http.Request, id IglooId, params RestoreIglooBackupAsNewParams) {
+	var request RestoreIglooBackupAsNewRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body RestoreIglooBackupAsNewJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RestoreIglooBackupAsNew(ctx, request.(RestoreIglooBackupAsNewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RestoreIglooBackupAsNew")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RestoreIglooBackupAsNewResponseObject); ok {
+		if err := validResponse.VisitRestoreIglooBackupAsNewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CancelIglooWait operation middleware
 func (sh *strictHandler) CancelIglooWait(w http.ResponseWriter, r *http.Request, id IglooId, params CancelIglooWaitParams) {
 	var request CancelIglooWaitRequestObject
@@ -56424,6 +58450,78 @@ func (sh *strictHandler) AcknowledgeAIPolicy(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AcknowledgeAIPolicyResponseObject); ok {
 		if err := validResponse.VisitAcknowledgeAIPolicyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UnlinkAdoPush operation middleware
+func (sh *strictHandler) UnlinkAdoPush(w http.ResponseWriter, r *http.Request) {
+	var request UnlinkAdoPushRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UnlinkAdoPush(ctx, request.(UnlinkAdoPushRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UnlinkAdoPush")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UnlinkAdoPushResponseObject); ok {
+		if err := validResponse.VisitUnlinkAdoPushResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAdoPush operation middleware
+func (sh *strictHandler) GetAdoPush(w http.ResponseWriter, r *http.Request) {
+	var request GetAdoPushRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAdoPush(ctx, request.(GetAdoPushRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAdoPush")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAdoPushResponseObject); ok {
+		if err := validResponse.VisitGetAdoPushResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartAdoPush operation middleware
+func (sh *strictHandler) StartAdoPush(w http.ResponseWriter, r *http.Request) {
+	var request StartAdoPushRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartAdoPush(ctx, request.(StartAdoPushRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartAdoPush")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartAdoPushResponseObject); ok {
+		if err := validResponse.VisitStartAdoPushResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -57604,6 +59702,32 @@ func (sh *strictHandler) RollbackSite(w http.ResponseWriter, r *http.Request, si
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RollbackSiteResponseObject); ok {
 		if err := validResponse.VisitRollbackSiteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FinishAdoPush operation middleware
+func (sh *strictHandler) FinishAdoPush(w http.ResponseWriter, r *http.Request, params FinishAdoPushParams) {
+	var request FinishAdoPushRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FinishAdoPush(ctx, request.(FinishAdoPushRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishAdoPush")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishAdoPushResponseObject); ok {
+		if err := validResponse.VisitFinishAdoPushResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
