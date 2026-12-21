@@ -3,7 +3,7 @@ import { Link, useNavigate, useOutletContext, useParams } from 'react-router'
 import { ApiError, getJSON, sendJSON, type Group, type Me, type PendingUser, type Role } from '../api/client'
 import { Button, Checkbox, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { ImportInvitations } from './PendingImport'
-import { dayText, directoryBadge, inviteBodyOf, inviteDraftOf, inviteMessage, statusText, type InviteDraft } from './pendingView'
+import { dayText, directoryBadge, flaggedText, inviteBodyOf, inviteDraftOf, inviteMessage, statusText, type InviteDraft } from './pendingView'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
@@ -80,6 +80,7 @@ export function PendingUsers() {
                   </div>
                   <div className="rows__meta">
                     {p.status === 'pending' && <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>}
+                    {p.flagged && <StatusBadge tone="danger">{flaggedText}</StatusBadge>}
                     <span>{p.groups.length === 0 ? 'No groups' : p.groups.map((g) => g.group_name).join(', ')}</span>
                     {p.roles.length > 0 && <span>Roles: {p.roles.map((r) => r.role_name).join(', ')}</span>}
                     {p.active_from && <span>Starts {dayText(p.active_from)}</span>}
@@ -276,6 +277,7 @@ function Invitation({ invite, choices, onSaved, notice, setNotice }: { invite?: 
             <p className="rows__meta">
               <StatusBadge tone={open ? 'running' : 'neutral'}>{statusText[invite.status]}</StatusBadge>
               {open && <StatusBadge tone={badge.tone}>{badge.text}</StatusBadge>}
+              {invite.flagged && <StatusBadge tone="danger">{flaggedText}</StatusBadge>}
             </p>
             <dl className="facts" data-tour="pending-facts">
               <dt>Groups</dt>

@@ -541,7 +541,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 19b | Claim at first sign-in in the same transaction: oid, member email in the firm's domains, GitHub login, verified GitHub email when allowed; access applied on the start date (D-460) | §4.2 | done |
 | 19c | Invitations pages, invite form with directory badge, Copy invite message, group owners' invites, "Not signed in yet", start-date notice (D-461) | §4.2 | done |
 | 19d | CSV import with a validation preview, all or nothing (D-462) | §4.2 | done |
-| 19e | Daily lookup retry, expiry after `identity.pending_expiry_days`, flag at 60 days, access reviews | §4.2, §13.3 | |
+| 19e | Daily lookup retry, expiry after `identity.pending_expiry_days`, flag at 60 days, access reviews | §4.2, §13.3 | done (D-463) |
 | 19f | Group persona, welcome message and onboarding tutorials; Preview first day | §4.2, §29 | |
 | 19g | Config export and import of pending users | §4.2, §13.4 | |
 | 20 | Languages and runtimes managed from the dashboard | §12.22 | done (#271, #278; D-412) |

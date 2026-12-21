@@ -76,3 +76,14 @@ signs in before their start date sees "Your Iglu access starts on …" with the 
 note, and gets their access on that day (`pending_user.start`).
 
 Invited people show in their groups' member lists as **Not signed in yet**.
+
+## Expiry and access reviews
+
+An invitation nobody signs in to is flagged **Not signed in after 60 days**, and expires
+after `identity.pending_expiry_days` (90 by default) as `pending_user.expire`. Access
+reviews of a group list its open invitations as "Invited but never signed in": removing
+one takes that group off the invitation.
+
+When an invitation's end date passes, its groups lapse with it. If nothing else gives
+the person access (no other group, linked group, role or temporary grant), Iglu
+suspends them once (`pending_user.lapse`). An admin can lift it like any suspension.

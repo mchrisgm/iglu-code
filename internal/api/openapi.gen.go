@@ -214,6 +214,7 @@ const (
 	AccessReviewItemSubjectTypeGrant           AccessReviewItemSubjectType = "grant"
 	AccessReviewItemSubjectTypeMembership      AccessReviewItemSubjectType = "membership"
 	AccessReviewItemSubjectTypeOverride        AccessReviewItemSubjectType = "override"
+	AccessReviewItemSubjectTypePendingMember   AccessReviewItemSubjectType = "pending_member"
 	AccessReviewItemSubjectTypeRoleAssignment  AccessReviewItemSubjectType = "role_assignment"
 )
 
@@ -229,6 +230,8 @@ func (e AccessReviewItemSubjectType) Valid() bool {
 	case AccessReviewItemSubjectTypeMembership:
 		return true
 	case AccessReviewItemSubjectTypeOverride:
+		return true
+	case AccessReviewItemSubjectTypePendingMember:
 		return true
 	case AccessReviewItemSubjectTypeRoleAssignment:
 		return true
@@ -3864,10 +3867,10 @@ type AccessReviewItem struct {
 	// ReviewerPool The permission an item with no reviewer of its own is left to.
 	ReviewerPool *string `json:"reviewer_pool,omitempty"`
 
-	// SubjectId The group of a membership, the person of an override, or the grant, role assignment or wall crossing.
+	// SubjectId The group of a membership, the person of an override, or the grant, role assignment or wall crossing. For `pending_member`, the invitation and the group, as `<invitation id>:<group id>`.
 	SubjectId string `json:"subject_id"`
 
-	// SubjectType How the person has the access. `external_member` is for information only.
+	// SubjectType How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
 	SubjectType AccessReviewItemSubjectType `json:"subject_type"`
 
 	// UserId Whose access it is; left out for a role given to a group.
@@ -3878,7 +3881,7 @@ type AccessReviewItem struct {
 // AccessReviewItemDecision defines model for AccessReviewItem.Decision.
 type AccessReviewItemDecision string
 
-// AccessReviewItemSubjectType How the person has the access. `external_member` is for information only.
+// AccessReviewItemSubjectType How the person has the access. `external_member` is for information only. `pending_member` is someone invited into the group who never signed in; `user_name` is then their email.
 type AccessReviewItemSubjectType string
 
 // Admin defines model for Admin.
@@ -6665,9 +6668,12 @@ type PendingUser struct {
 	Department    string              `json:"department"`
 
 	// DisplayName From the directory, once found.
-	DisplayName   string              `json:"display_name"`
-	Email         string              `json:"email"`
-	ExpiresAt     *time.Time          `json:"expires_at,omitempty"`
+	DisplayName string     `json:"display_name"`
+	Email       string     `json:"email"`
+	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
+
+	// Flagged Open for 60 days or more without a sign-in (spec §4.2). It expires after `identity.pending_expiry_days`.
+	Flagged       bool                `json:"flagged"`
 	GithubLogin   string              `json:"github_login"`
 	Groups        []PendingMembership `json:"groups"`
 	Id            openapi_types.UUID  `json:"id"`

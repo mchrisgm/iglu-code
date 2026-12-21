@@ -125,8 +125,8 @@ func NormaliseEmail(raw string) (string, bool) {
 	return e, true
 }
 
-// check validates d and returns it normalised.
-// Check is what Create checks before it touches the database.
+// Check is what Create checks before it touches the database: it
+// validates d and returns it normalised.
 func (s *Service) Check(d Draft) (Draft, error) { return s.check(d) }
 
 func (s *Service) check(d Draft) (Draft, error) {

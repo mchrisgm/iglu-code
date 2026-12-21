@@ -144,6 +144,43 @@ func (q *Queries) ClearPendingRoles(ctx context.Context, pendingUserID pgtype.UU
 	return err
 }
 
+const expirePending = `-- name: ExpirePending :many
+UPDATE pending_users SET status = 'expired', version = version + 1, updated_at = $1
+WHERE status = 'pending' AND created_at <= $2
+RETURNING id, email_normalised
+`
+
+type ExpirePendingParams struct {
+	Now    pgtype.Timestamptz
+	Before pgtype.Timestamptz
+}
+
+type ExpirePendingRow struct {
+	ID              pgtype.UUID
+	EmailNormalised string
+}
+
+// Open records nobody claimed in time.
+func (q *Queries) ExpirePending(ctx context.Context, arg ExpirePendingParams) ([]ExpirePendingRow, error) {
+	rows, err := q.db.Query(ctx, expirePending, arg.Now, arg.Before)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExpirePendingRow
+	for rows.Next() {
+		var i ExpirePendingRow
+		if err := rows.Scan(&i.ID, &i.EmailNormalised); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const identityUser = `-- name: IdentityUser :one
 SELECT (SELECT user_id FROM identities WHERE provider = $1 AND subject = $2)::uuid AS user_id
 `
@@ -205,6 +242,20 @@ type MarkPendingAppliedParams struct {
 
 func (q *Queries) MarkPendingApplied(ctx context.Context, arg MarkPendingAppliedParams) error {
 	_, err := q.db.Exec(ctx, markPendingApplied, arg.Now, arg.ID)
+	return err
+}
+
+const markPendingLapsed = `-- name: MarkPendingLapsed :exec
+UPDATE pending_users SET lapsed_at = $1, updated_at = $1 WHERE id = $2
+`
+
+type MarkPendingLapsedParams struct {
+	Now pgtype.Timestamptz
+	ID  pgtype.UUID
+}
+
+func (q *Queries) MarkPendingLapsed(ctx context.Context, arg MarkPendingLapsedParams) error {
+	_, err := q.db.Exec(ctx, markPendingLapsed, arg.Now, arg.ID)
 	return err
 }
 
@@ -295,6 +346,48 @@ func (q *Queries) PendingDueToApply(ctx context.Context, today pgtype.Date) ([]p
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pendingLapsed = `-- name: PendingLapsed :many
+SELECT p.id, p.claimed_user_id FROM pending_users p
+JOIN users u ON u.id = p.claimed_user_id AND u.status = 'active'
+WHERE p.status = 'claimed' AND p.expires_at <= $1 AND p.lapsed_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.user_id = u.id AND (m.expires_at IS NULL OR m.expires_at > $1))
+  AND NOT EXISTS (SELECT 1 FROM group_external_links l
+                  JOIN external_groups e ON e.provider = l.provider AND e.group_id = l.group_ref
+                  JOIN identities i ON i.provider = e.provider AND i.subject = e.subject
+                  WHERE i.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM role_assignments a WHERE a.principal_type = 'user' AND a.principal_id = u.id::text
+                  AND (a.expires_at IS NULL OR a.expires_at > $1))
+  AND NOT EXISTS (SELECT 1 FROM grants g WHERE g.user_id = u.id AND g.expires_at > $1)
+FOR UPDATE OF p SKIP LOCKED
+`
+
+type PendingLapsedRow struct {
+	ID            pgtype.UUID
+	ClaimedUserID pgtype.UUID
+}
+
+// Claimed people whose invitation's access has ended and whom nothing else
+// gives access now: no membership (direct or linked), role or grant.
+func (q *Queries) PendingLapsed(ctx context.Context, now pgtype.Timestamptz) ([]PendingLapsedRow, error) {
+	rows, err := q.db.Query(ctx, pendingLapsed, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PendingLapsedRow
+	for rows.Next() {
+		var i PendingLapsedRow
+		if err := rows.Scan(&i.ID, &i.ClaimedUserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -426,7 +519,7 @@ func (q *Queries) PendingRoles(ctx context.Context, ids []pgtype.UUID) ([]Pendin
 }
 
 const pendingToLookUp = `-- name: PendingToLookUp :many
-SELECT id, email_normalised FROM pending_users
+SELECT id, email_normalised, coalesce(invited_by::text, '')::text AS invited_by FROM pending_users
 WHERE status = 'pending' AND resolved_oid IS NULL AND (last_lookup_at IS NULL OR last_lookup_at < $1)
 ORDER BY last_lookup_at NULLS FIRST
 LIMIT $2
@@ -440,6 +533,7 @@ type PendingToLookUpParams struct {
 type PendingToLookUpRow struct {
 	ID              pgtype.UUID
 	EmailNormalised string
+	InvitedBy       string
 }
 
 // Open records the directory has not found yet, least recently looked up
@@ -453,7 +547,7 @@ func (q *Queries) PendingToLookUp(ctx context.Context, arg PendingToLookUpParams
 	var items []PendingToLookUpRow
 	for rows.Next() {
 		var i PendingToLookUpRow
-		if err := rows.Scan(&i.ID, &i.EmailNormalised); err != nil {
+		if err := rows.Scan(&i.ID, &i.EmailNormalised, &i.InvitedBy); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -465,7 +559,7 @@ func (q *Queries) PendingToLookUp(ctx context.Context, arg PendingToLookUpParams
 }
 
 const pendingUser = `-- name: PendingUser :one
-SELECT p.id, p.email_normalised, p.resolved_oid, p.github_login, p.display_name, p.department, p.persona, p.welcome_note, p.note, p.active_from, p.expires_at, p.invited_by, p.status, p.claimed_user_id, p.claimed_at, p.applied_at, p.match_method, p.lookup_result, p.last_lookup_at, p.version, p.created_at, p.updated_at, coalesce(u.display_name, '') AS invited_by_name
+SELECT p.id, p.email_normalised, p.resolved_oid, p.github_login, p.display_name, p.department, p.persona, p.welcome_note, p.note, p.active_from, p.expires_at, p.invited_by, p.status, p.claimed_user_id, p.claimed_at, p.applied_at, p.lapsed_at, p.match_method, p.lookup_result, p.last_lookup_at, p.version, p.created_at, p.updated_at, coalesce(u.display_name, '') AS invited_by_name
 FROM pending_users p LEFT JOIN users u ON u.id = p.invited_by
 WHERE p.id = $1
 `
@@ -495,6 +589,7 @@ func (q *Queries) PendingUser(ctx context.Context, id pgtype.UUID) (PendingUserR
 		&i.PendingUser.ClaimedUserID,
 		&i.PendingUser.ClaimedAt,
 		&i.PendingUser.AppliedAt,
+		&i.PendingUser.LapsedAt,
 		&i.PendingUser.MatchMethod,
 		&i.PendingUser.LookupResult,
 		&i.PendingUser.LastLookupAt,
@@ -507,7 +602,7 @@ func (q *Queries) PendingUser(ctx context.Context, id pgtype.UUID) (PendingUserR
 }
 
 const pendingUsers = `-- name: PendingUsers :many
-SELECT p.id, p.email_normalised, p.resolved_oid, p.github_login, p.display_name, p.department, p.persona, p.welcome_note, p.note, p.active_from, p.expires_at, p.invited_by, p.status, p.claimed_user_id, p.claimed_at, p.applied_at, p.match_method, p.lookup_result, p.last_lookup_at, p.version, p.created_at, p.updated_at, coalesce(u.display_name, '') AS invited_by_name
+SELECT p.id, p.email_normalised, p.resolved_oid, p.github_login, p.display_name, p.department, p.persona, p.welcome_note, p.note, p.active_from, p.expires_at, p.invited_by, p.status, p.claimed_user_id, p.claimed_at, p.applied_at, p.lapsed_at, p.match_method, p.lookup_result, p.last_lookup_at, p.version, p.created_at, p.updated_at, coalesce(u.display_name, '') AS invited_by_name
 FROM pending_users p LEFT JOIN users u ON u.id = p.invited_by
 ORDER BY p.status <> 'pending', p.created_at DESC
 LIMIT 1000
@@ -545,6 +640,7 @@ func (q *Queries) PendingUsers(ctx context.Context) ([]PendingUsersRow, error) {
 			&i.PendingUser.ClaimedUserID,
 			&i.PendingUser.ClaimedAt,
 			&i.PendingUser.AppliedAt,
+			&i.PendingUser.LapsedAt,
 			&i.PendingUser.MatchMethod,
 			&i.PendingUser.LookupResult,
 			&i.PendingUser.LastLookupAt,
@@ -590,6 +686,25 @@ func (q *Queries) RecordPendingLookup(ctx context.Context, arg RecordPendingLook
 		arg.ID,
 	)
 	return err
+}
+
+const removePendingMembership = `-- name: RemovePendingMembership :execrows
+DELETE FROM pending_memberships m USING pending_users p
+WHERE p.id = m.pending_user_id AND p.status = 'pending' AND m.pending_user_id = $1 AND m.group_id = $2
+`
+
+type RemovePendingMembershipParams struct {
+	PendingUserID pgtype.UUID
+	GroupID       pgtype.UUID
+}
+
+// An access review removed an invitation into a group.
+func (q *Queries) RemovePendingMembership(ctx context.Context, arg RemovePendingMembershipParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removePendingMembership, arg.PendingUserID, arg.GroupID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokePendingUser = `-- name: RevokePendingUser :one

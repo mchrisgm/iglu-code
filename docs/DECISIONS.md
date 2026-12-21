@@ -8105,3 +8105,20 @@ Slice 9g.
 - Rows are invited one by one after the check (`shortcut:` in the handler): a row that
   fails in between, because someone signed in meanwhile, is reported in its row while
   the rows before it stay invited; one transaction would hold the directory lookups.
+
+## D-463: Invitations are retried, flagged, expired and reviewed by the hourly workers (§4.2)
+
+- The lookup worker runs hourly but asks about each record at most once in 20 hours,
+  100 records a pass, as the inviter (or as Iglu with `identity.directory_app_lookup`).
+  An account that already signs in, or that another open record holds, is stored as
+  `failed` with the reason in the `pending_user.lookup` event.
+- The 60-day flag is fixed by the spec; the setting only moves the expiry. Expiry counts
+  from the invitation's creation, not from its last edit.
+- "After `expires_at` … suspended if nothing else grants them access": nothing else
+  means no group membership in force (direct or through a linked group), no role
+  assignment to the person and no temporary grant. The suspension uses reason `manual`
+  so an admin lifts it as any other, and `lapsed_at` makes it happen once.
+- Access reviews list one `pending_member` item per open invitation and group in scope,
+  reviewed like a membership; `subject_id` is `<invitation>:<group>`. Removing it drops
+  that group from the invitation; if the person signed in meanwhile the removal fails
+  with a note, and their real membership is reviewed next time.

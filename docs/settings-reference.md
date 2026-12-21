@@ -200,7 +200,7 @@ Match GitHub accounts by email. When on, a person set up before their first sign
 
 ### `identity.pending_expiry_days`
 
-Invitations expire after. Days after which a person set up in advance who never signed in is expired. They are flagged two thirds of the way there.
+Invitations expire after. Days after which a person set up in advance who never signed in is expired. They are flagged after 60 days.
 
 | | |
 |---|---|

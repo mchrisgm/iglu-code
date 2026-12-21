@@ -6,6 +6,9 @@ export function dayText(date: string): string {
 }
 
 /** What the directory said about an invitation, as a badge (spec §4.2). */
+/** The badge on an invitation open 60 days or more (spec §4.2). */
+export const flaggedText = 'Not signed in after 60 days'
+
 export function directoryBadge(p: Pick<PendingUser, 'lookup' | 'display_name' | 'department'>): { tone: 'info' | 'neutral' | 'danger'; text: string } {
   switch (p.lookup) {
     case 'found':

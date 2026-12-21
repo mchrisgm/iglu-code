@@ -739,6 +739,7 @@ type PendingUser struct {
 	ClaimedUserID   pgtype.UUID
 	ClaimedAt       pgtype.Timestamptz
 	AppliedAt       pgtype.Timestamptz
+	LapsedAt        pgtype.Timestamptz
 	MatchMethod     pgtype.Text
 	LookupResult    pgtype.Text
 	LastLookupAt    pgtype.Timestamptz

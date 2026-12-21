@@ -180,7 +180,7 @@ var globalSettings = []Definition{
 	{
 		Key:   "identity.pending_expiry_days",
 		Label: "Invitations expire after",
-		Help:  "Days after which a person set up in advance who never signed in is expired. They are flagged two thirds of the way there.",
+		Help:  "Days after which a person set up in advance who never signed in is expired. They are flagged after 60 days.",
 		Type:  TypeInt, Default: 90, Min: new(1.0), Max: new(3650.0), Unit: "days",
 		Category: "identity_sessions", Subcategory: "Pre-provisioning", Scopes: []Scope{ScopeGlobal},
 		Control: ControlHard, Restart: RestartNone, Since: "0.1.0",

@@ -295,6 +295,10 @@ func seedMockInvitations(ctx context.Context, pool *pgxpool.Pool, groupIDs map[s
 	if err := invites.Record(ctx, sam.ID, found, pending.LookupFound); err != nil {
 		return err
 	}
+	// Invited 64 days ago, so the demo shows the 60-day flag (spec §4.2).
+	if _, err := pool.Exec(ctx, `UPDATE pending_users SET created_at = now() - interval '64 days' WHERE id = $1`, sam.ID); err != nil {
+		return err
+	}
 	y, m, d := time.Now().UTC().AddDate(0, 0, 14).Date()
 	starts := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 	tess, err := invites.Create(ctx, jane, pending.Draft{Email: "tess@firm.example", ActiveFrom: &starts, Note: "Joins Research from the graduate programme."})

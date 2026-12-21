@@ -632,8 +632,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	invites.Settings = config
 	sessions.Claim = invites.ClaimHook(auditLog)
 	go monitor.Every(ctx, "invitation-starts", time.Hour, nil, func(ctx context.Context) error {
-		_, err := invites.ApplyDue(ctx, auditLog)
-		return err
+		if _, err := invites.ApplyDue(ctx, auditLog); err != nil {
+			return err
+		}
+		return invites.Expire(ctx, auditLog)
 	})
 	// Timed notices: roles and grants about to end, requests owners left (spec §22).
 	go monitor.Every(ctx, "reminders", 15*time.Minute, nil, reminders.New(pool, notices, access).Once)
@@ -942,6 +944,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	if iglooRecords != nil && iglooRecords.Data != nil {
 		iglooRecords.Data.Tokens = entraTokens{sessions, refreshers}
 	}
+	// Invitations not found in the directory yet are looked up again daily
+	// (spec §4.2).
+	directory := inviteDirectory(cfg.mock, microsoftDirectory, entraTokens{sessions, refreshers}, config)
+	go monitor.Every(ctx, "invitation-lookups", time.Hour, nil, func(ctx context.Context) error {
+		_, err := invites.RetryLookups(ctx, directory, auditLog)
+		return err
+	})
 	refreshCtx, stopRefresh := context.WithCancel(ctx)
 	refreshed := make(chan struct{})
 	go func() {
@@ -1093,7 +1102,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		CodeQuality:     codequality.NewProfiles(pool),
 		AIProviders:     aiproviders.New(pool),
 		Pending:         invites,
-		Directory:       inviteDirectory(cfg.mock, microsoftDirectory, entraTokens{sessions, refreshers}, config),
+		Directory:       directory,
 		Runtimes:        catalogue,
 		Overrides:       overrides.New(pool),
 		Changes:         changeRequests,

@@ -181,7 +181,7 @@ func pendingRow(p pending.Person) PendingUser {
 	out := PendingUser{Id: uuidOf(p.ID), Email: p.Email, GithubLogin: p.GitHubLogin, DisplayName: p.DisplayName, Department: p.Department,
 		Persona: p.Persona, WelcomeNote: p.WelcomeNote, Note: p.Note, ExpiresAt: p.ExpiresAt, InvitedByName: p.InvitedByName,
 		Status: PendingUserStatus(p.Status), ClaimedAt: p.ClaimedAt, MatchMethod: p.MatchMethod, Lookup: PendingUserLookup(p.LookupResult),
-		LastLookupAt: p.LastLookupAt, Version: p.Version, CreatedAt: p.CreatedAt, Groups: []PendingMembership{}, Roles: []PendingRole{}}
+		LastLookupAt: p.LastLookupAt, Flagged: p.Flagged(time.Now()), Version: p.Version, CreatedAt: p.CreatedAt, Groups: []PendingMembership{}, Roles: []PendingRole{}}
 	if p.ActiveFrom != nil {
 		out.ActiveFrom = &openapi_types.Date{Time: *p.ActiveFrom}
 	}

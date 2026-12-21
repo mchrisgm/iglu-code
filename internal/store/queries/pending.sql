@@ -64,7 +64,7 @@ WHERE id = @id AND status = 'pending';
 -- name: PendingToLookUp :many
 -- Open records the directory has not found yet, least recently looked up
 -- first.
-SELECT id, email_normalised FROM pending_users
+SELECT id, email_normalised, coalesce(invited_by::text, '')::text AS invited_by FROM pending_users
 WHERE status = 'pending' AND resolved_oid IS NULL AND (last_lookup_at IS NULL OR last_lookup_at < @before)
 ORDER BY last_lookup_at NULLS FIRST
 LIMIT @max;
@@ -153,3 +153,33 @@ WITH ins AS (
     ON CONFLICT (pending_user_id, group_id) DO UPDATE SET expires_at = excluded.expires_at
 )
 UPDATE pending_users SET version = version + 1, updated_at = now() WHERE id = @id AND status = 'pending';
+
+-- name: ExpirePending :many
+-- Open records nobody claimed in time.
+UPDATE pending_users SET status = 'expired', version = version + 1, updated_at = @now
+WHERE status = 'pending' AND created_at <= @before
+RETURNING id, email_normalised;
+
+-- name: PendingLapsed :many
+-- Claimed people whose invitation's access has ended and whom nothing else
+-- gives access now: no membership (direct or linked), role or grant.
+SELECT p.id, p.claimed_user_id FROM pending_users p
+JOIN users u ON u.id = p.claimed_user_id AND u.status = 'active'
+WHERE p.status = 'claimed' AND p.expires_at <= @now AND p.lapsed_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.user_id = u.id AND (m.expires_at IS NULL OR m.expires_at > @now))
+  AND NOT EXISTS (SELECT 1 FROM group_external_links l
+                  JOIN external_groups e ON e.provider = l.provider AND e.group_id = l.group_ref
+                  JOIN identities i ON i.provider = e.provider AND i.subject = e.subject
+                  WHERE i.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM role_assignments a WHERE a.principal_type = 'user' AND a.principal_id = u.id::text
+                  AND (a.expires_at IS NULL OR a.expires_at > @now))
+  AND NOT EXISTS (SELECT 1 FROM grants g WHERE g.user_id = u.id AND g.expires_at > @now)
+FOR UPDATE OF p SKIP LOCKED;
+
+-- name: MarkPendingLapsed :exec
+UPDATE pending_users SET lapsed_at = @now, updated_at = @now WHERE id = @id;
+
+-- name: RemovePendingMembership :execrows
+-- An access review removed an invitation into a group.
+DELETE FROM pending_memberships m USING pending_users p
+WHERE p.id = m.pending_user_id AND p.status = 'pending' AND m.pending_user_id = @pending_user_id AND m.group_id = @group_id;
