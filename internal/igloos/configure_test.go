@@ -51,6 +51,9 @@ type dialled struct {
 	patchErr      error
 	runtimesErr   error
 	onRuntimes    func() // runs while the agent installs languages
+	onClone       func() // runs while the agent clones
+	// aroundRestore runs before and after the agent reads a work folder.
+	aroundRestore func(after bool)
 	repoPins      agentapi.Pins
 	workSize      int64
 	workErr       error
@@ -62,9 +65,9 @@ type dialled struct {
 	// rotateLost makes the answer to /rotate go missing, after the agent
 	// took the new tokens ("after") or before it did ("before").
 	accepts, rotateLost string
-	apps          []agentapi.AppsRequest
-	appsDown      string // an app that will not start
-	sites         []agentapi.SitesRequest
+	apps                []agentapi.AppsRequest
+	appsDown            string // an app that will not start
+	sites               []agentapi.SitesRequest
 }
 
 func (d *dialled) ApplySites(ctx context.Context, req agentapi.SitesRequest) (agentapi.SitesApplied, error) {

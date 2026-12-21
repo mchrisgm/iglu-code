@@ -28,6 +28,10 @@ func (d *dialled) WorkArchive(ctx context.Context) (io.ReadCloser, int64, error)
 }
 
 func (d *dialled) RestoreWork(ctx context.Context, r io.Reader) (agentapi.Restored, error) {
+	if d.aroundRestore != nil {
+		d.aroundRestore(false)
+		defer d.aroundRestore(true)
+	}
 	got, err := agentapi.Fake{}.RestoreWork(ctx, r)
 	d.restored = append(d.restored, got)
 	return got, err
