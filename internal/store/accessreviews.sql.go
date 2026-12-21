@@ -373,9 +373,14 @@ func (q *Queries) ReviewCampaigns(ctx context.Context, id pgtype.UUID) ([]Review
 }
 
 const reviewCampaignsToClose = `-- name: ReviewCampaignsToClose :many
-SELECT id FROM access_review_campaigns WHERE status = 'open' AND due_at <= $1 ORDER BY due_at
+SELECT c.id FROM access_review_campaigns c
+WHERE (c.status = 'open' AND c.due_at <= $1)
+   OR (c.status = 'closed' AND EXISTS (SELECT 1 FROM access_review_items i
+       WHERE i.campaign_id = c.id AND i.decision = 'remove' AND i.applied_at IS NULL))
+ORDER BY c.due_at
 `
 
+// Those due, and closed ones with removals still to make.
 func (q *Queries) ReviewCampaignsToClose(ctx context.Context, now pgtype.Timestamptz) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, reviewCampaignsToClose, now)
 	if err != nil {

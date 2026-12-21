@@ -397,3 +397,34 @@ func TestARemovingReviewGivesAWeekToAnswer(t *testing.T) {
 		}
 	}
 }
+
+// A server that stops after closing a review leaves removals to apply: the
+// next pass of the sweeper makes them.
+func TestTheSweeperAppliesRemovalsACloseLeftBehind(t *testing.T) {
+	pool := newPool(t)
+	ctx := t.Context()
+	olga, mia := person(t, pool, "Olga"), person(t, pool, "Mia")
+	group := row(t, pool, `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`)
+	sqlDo(t, pool, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, group, mia)
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	c, err := s.Create(ctx, Draft{Name: "Desk", GroupIDs: []string{group}, ReviewerRule: "managers", Cadence: "one_off",
+		StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "remove"}, olga)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The close committed, then the server stopped before any removal.
+	sqlDo(t, pool, `UPDATE access_review_items SET decision = 'remove', decided_at = now() WHERE campaign_id = $1`, c.ID)
+	sqlDo(t, pool, `UPDATE access_review_campaigns SET status = 'closed', closed_at = now() WHERE id = $1`, c.ID)
+
+	w := Sweeper{Reviews: s, Notify: notify.New(pool), Holders: func(context.Context, string) ([]string, error) { return nil, nil }}
+	if err := w.Once(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM group_members WHERE group_id = $1`, group); n != 0 {
+		t.Fatalf("members left = %d", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM access_review_items WHERE campaign_id = $1 AND applied_at IS NOT NULL`, c.ID); n != 1 {
+		t.Fatalf("items applied = %d", n)
+	}
+}
