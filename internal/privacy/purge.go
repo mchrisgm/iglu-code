@@ -320,3 +320,27 @@ func (s *Service) auditEvents(ctx context.Context, r *Report) error {
 	r.Counts[AuditLog] = int64(n)
 	return nil
 }
+
+// Run is one night's purge as Admin → Privacy shows it.
+type Run struct {
+	Day        time.Time
+	StartedAt  time.Time
+	FinishedAt *time.Time
+	Report     json.RawMessage
+}
+
+// Runs lists the last 30 nights' purges, newest first.
+func (s *Service) Runs(ctx context.Context) ([]Run, error) {
+	rows, err := store.New(s.pool).LatestPurgeRuns(ctx, 30)
+	if err != nil {
+		return nil, fmt.Errorf("privacy: purge runs: %w", err)
+	}
+	out := make([]Run, len(rows))
+	for i, r := range rows {
+		out[i] = Run{Day: r.Day.Time, StartedAt: r.StartedAt.Time, Report: r.ReportJson}
+		if r.FinishedAt.Valid {
+			out[i].FinishedAt = &r.FinishedAt.Time
+		}
+	}
+	return out, nil
+}

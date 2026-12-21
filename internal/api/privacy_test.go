@@ -32,6 +32,12 @@ func TestAPrivacyOfficerExportsAPersonsData(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'privacy.export' AND target_id = $1`, daveID).Scan(&n); err != nil || n != 1 {
 		t.Errorf("privacy.export events = %d, %v", n, err)
 	}
+	if runs := decode[struct {
+		Runs      []PurgeRun
+		Retention []RetentionPeriod
+	}](t, call(s, http.MethodGet, "/api/admin/privacy/purges", carol)); len(runs.Retention) != 10 || runs.Runs == nil {
+		t.Errorf("purge runs = %+v", runs)
+	}
 	if rec := call(s, http.MethodGet, "/api/admin/users/00000000-0000-0000-0000-000000000009/personal-data", carol); rec.Code != http.StatusNotFound {
 		t.Errorf("unknown person = %d", rec.Code)
 	}
@@ -77,5 +83,25 @@ func TestAPrivacyOfficerErasesAPerson(t *testing.T) {
 	}
 	if rec := send(s, http.MethodPost, "/api/admin/users/"+userID(t, pool, "Carol Clark")+"/erasure", "", carol); rec.Code != http.StatusConflict {
 		t.Errorf("erasing yourself = %d", rec.Code)
+	}
+}
+
+func TestAPersonSeesAndDownloadsTheirOwnData(t *testing.T) {
+	s, pool := authServer(t)
+	dave := signIn(t, s, "microsoft", "dave")
+	mine := decode[MyData](t, call(s, http.MethodGet, "/api/me/data", dave))
+	if mine.Holds["profile"] != 1 || mine.Holds["identities"] != 1 || len(mine.Retention) == 0 {
+		t.Errorf("my data = %+v", mine)
+	}
+	rec := call(s, http.MethodGet, "/api/me/data/export", dave)
+	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/zip" {
+		t.Fatalf("my export = %d %s", rec.Code, rec.Body)
+	}
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'privacy.export' AND details_json->>'self' = 'true'`).Scan(&n); err != nil || n != 1 {
+		t.Errorf("own exports audited = %d, %v", n, err)
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/privacy/purges", dave); rec.Code != http.StatusForbidden {
+		t.Errorf("purge runs without privacy.manage = %d", rec.Code)
 	}
 }

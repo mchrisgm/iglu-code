@@ -76,7 +76,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `audit.checkpoint` | | Iglu archived and purged expired events (retention). Verification starts here. | `last_id`, `last_hash`, `count`, `archive`, `archive_sha256`, `signature` |
 | `privacy.erase.request` | user | A privacy officer asks for a person's erasure; their igloos are being deleted. | |
 | `privacy.erase` | user | *Iglu* erased a person: the certificate of erasure. | `user_id`, `requested_by`, `requested_at`, `erased_at`, `deleted`, `retained`, `data_key` |
-| `privacy.export` | user | A privacy officer downloads everything Iglu holds about a person (subject access). | `audit_events` (how many the bundle holds) |
+| `privacy.export` | user | A privacy officer downloads everything Iglu holds about a person (subject access), or a person downloads their own from My data. | `audit_events` (how many the bundle holds); `self` for a person's own |
 | `privacy.purge` | privacy | The nightly privacy purge job's report (target id is the UTC day). | `counts` per data type; `skipped` with the reason per type it left alone |
 | `audit.verify` | | The nightly check of the chain. `failure` means it found a break. | `checked`, or `broken_at` |
 | `config.export` | | Someone downloads a configuration bundle (spec §13.4). | `selection`, `format`, `counts`, `sha256` of the bundle, `key_id` that signed it |

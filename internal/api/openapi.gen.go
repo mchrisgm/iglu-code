@@ -5023,6 +5023,12 @@ type DataGrant struct {
 // DataGrantMode defines model for DataGrant.Mode.
 type DataGrantMode string
 
+// DataLocation defines model for DataLocation.
+type DataLocation struct {
+	Location string `json:"location"`
+	Store    string `json:"store"`
+}
+
 // DataOption One way a person may use a source, with every limit and guardrail applied.
 type DataOption struct {
 	// Applied Each limit or guardrail that changed the rule, in words.
@@ -6265,6 +6271,20 @@ type IglooLanguage struct {
 // IglooLanguageSource defines model for IglooLanguage.Source.
 type IglooLanguageSource string
 
+// IglooMonitoring defines model for IglooMonitoring.
+type IglooMonitoring struct {
+	// CommandAudit `off` or `commands`.
+	CommandAudit string             `json:"command_audit"`
+	IglooId      openapi_types.UUID `json:"igloo_id"`
+
+	// LogReads How many times an admin opened this igloo's workspace logs.
+	LogReads int    `json:"log_reads"`
+	Name     string `json:"name"`
+
+	// SessionRecording `off` or `on`.
+	SessionRecording string `json:"session_recording"`
+}
+
 // IglooOrphan defines model for IglooOrphan.
 type IglooOrphan struct {
 	FirstSeen time.Time `json:"first_seen"`
@@ -6650,6 +6670,18 @@ type MockPerson struct {
 
 	// Note What this person demonstrates.
 	Note string `json:"note"`
+}
+
+// MyData defines model for MyData.
+type MyData struct {
+	// Holds How many records of each kind Iglu holds about you.
+	Holds     map[string]int    `json:"holds"`
+	Igloos    []IglooMonitoring `json:"igloos"`
+	Locations []DataLocation    `json:"locations"`
+
+	// NoticeUrl The firm's privacy notice; empty when none is set.
+	NoticeUrl string            `json:"notice_url"`
+	Retention []RetentionPeriod `json:"retention"`
 }
 
 // MyDataSource defines model for MyDataSource.
@@ -7171,6 +7203,16 @@ type PolicyVersionRef struct {
 // ProviderID defines model for ProviderID.
 type ProviderID string
 
+// PurgeRun defines model for PurgeRun.
+type PurgeRun struct {
+	Day        openapi_types.Date `json:"day"`
+	FinishedAt *time.Time         `json:"finished_at,omitempty"`
+
+	// Report Counts per data type, and why a type was skipped.
+	Report    map[string]any `json:"report"`
+	StartedAt time.Time      `json:"started_at"`
+}
+
 // QuarantineRequest defines model for QuarantineRequest.
 type QuarantineRequest struct {
 	Reason string `json:"reason"`
@@ -7311,6 +7353,18 @@ type Repo struct {
 	Project  *string        `json:"project,omitempty"`
 	Provider SourceProvider `json:"provider"`
 	WebUrl   string         `json:"web_url"`
+}
+
+// RetentionPeriod defines model for RetentionPeriod.
+type RetentionPeriod struct {
+	// Key The setting that holds the period.
+	Key   string `json:"key"`
+	Label string `json:"label"`
+
+	// Type The data type, as the purge report names it.
+	Type  string `json:"type"`
+	Unit  string `json:"unit"`
+	Value int    `json:"value"`
 }
 
 // Role defines model for Role.
@@ -11400,6 +11454,9 @@ type ServerInterface interface {
 	// ListErasures The newest erasure requests and their certificates.
 	// (GET /api/admin/privacy/erasures)
 	ListErasures(w http.ResponseWriter, r *http.Request)
+	// ListPurgeRuns The nightly purge job's latest runs and reports.
+	// (GET /api/admin/privacy/purges)
+	ListPurgeRuns(w http.ResponseWriter, r *http.Request)
 	// ListQuarantined The quarantined igloos, newest first.
 	// (GET /api/admin/quarantine)
 	ListQuarantined(w http.ResponseWriter, r *http.Request)
@@ -11790,6 +11847,9 @@ type ServerInterface interface {
 	// RequestBarrierCrossing Ask to cross an information barrier to work with someone.
 	// (POST /api/me/barrier-crossings)
 	RequestBarrierCrossing(w http.ResponseWriter, r *http.Request)
+	// GetMyData What Iglu holds about the signed-in person.
+	// (GET /api/me/data)
+	GetMyData(w http.ResponseWriter, r *http.Request)
 	// ListMyDataCredentials The data sources that take personal credentials, with the person's own.
 	// (GET /api/me/data-credentials)
 	ListMyDataCredentials(w http.ResponseWriter, r *http.Request)
@@ -11802,6 +11862,9 @@ type ServerInterface interface {
 	// PutMyDataCredential Store the person's own credential for a source.
 	// (PUT /api/me/data-credentials/{source})
 	PutMyDataCredential(w http.ResponseWriter, r *http.Request, source string)
+	// ExportMyData Download everything Iglu holds about me.
+	// (GET /api/me/data/export)
+	ExportMyData(w http.ResponseWriter, r *http.Request)
 	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
 	// (GET /api/me/export)
 	ExportMyConfiguration(w http.ResponseWriter, r *http.Request, params ExportMyConfigurationParams)
@@ -18359,6 +18422,20 @@ func (siw *ServerInterfaceWrapper) ListErasures(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListPurgeRuns operation middleware
+func (siw *ServerInterfaceWrapper) ListPurgeRuns(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListPurgeRuns(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListQuarantined operation middleware
 func (siw *ServerInterfaceWrapper) ListQuarantined(w http.ResponseWriter, r *http.Request) {
 
@@ -22513,6 +22590,20 @@ func (siw *ServerInterfaceWrapper) RequestBarrierCrossing(w http.ResponseWriter,
 	handler.ServeHTTP(w, r)
 }
 
+// GetMyData operation middleware
+func (siw *ServerInterfaceWrapper) GetMyData(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMyData(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMyDataCredentials operation middleware
 func (siw *ServerInterfaceWrapper) ListMyDataCredentials(w http.ResponseWriter, r *http.Request) {
 
@@ -22596,6 +22687,20 @@ func (siw *ServerInterfaceWrapper) PutMyDataCredential(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PutMyDataCredential(w, r, source)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportMyData operation middleware
+func (siw *ServerInterfaceWrapper) ExportMyData(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportMyData(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24028,6 +24133,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/clone", wrapper.CloneIntoIgloo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/validate-settings", wrapper.ValidateSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/first-day", wrapper.GetMyFirstDay)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/data", wrapper.GetMyData)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/data/export", wrapper.ExportMyData)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/export", wrapper.ExportMyConfiguration)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/link/{provider}", wrapper.StartLink)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/azure-devops-push", wrapper.UnlinkAdoPush)
@@ -24098,6 +24205,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/pending-users/{pending}", wrapper.ChangePendingUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/pending-users/{pending}/lookup", wrapper.LookUpPendingUser)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/pending-users/{pending}/first-day", wrapper.PreviewPendingFirstDay)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/privacy/purges", wrapper.ListPurgeRuns)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/privacy/erasures", wrapper.ListErasures)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users", wrapper.ListUsers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups", wrapper.ListGroups)
@@ -37345,6 +37453,58 @@ func (response ListErasures403JSONResponse) VisitListErasuresResponse(w http.Res
 	return err
 }
 
+type ListPurgeRunsRequestObject struct {
+}
+
+type ListPurgeRunsResponseObject interface {
+	VisitListPurgeRunsResponse(w http.ResponseWriter) error
+}
+
+type ListPurgeRuns200JSONResponse struct {
+	Retention []RetentionPeriod `json:"retention"`
+	Runs      []PurgeRun        `json:"runs"`
+}
+
+func (response ListPurgeRuns200JSONResponse) VisitListPurgeRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPurgeRuns401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListPurgeRuns401JSONResponse) VisitListPurgeRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListPurgeRuns403JSONResponse Error
+
+func (response ListPurgeRuns403JSONResponse) VisitListPurgeRunsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListQuarantinedRequestObject struct {
 }
 
@@ -46846,6 +47006,41 @@ func (response RequestBarrierCrossing422JSONResponse) VisitRequestBarrierCrossin
 	return err
 }
 
+type GetMyDataRequestObject struct {
+}
+
+type GetMyDataResponseObject interface {
+	VisitGetMyDataResponse(w http.ResponseWriter) error
+}
+
+type GetMyData200JSONResponse MyData
+
+func (response GetMyData200JSONResponse) VisitGetMyDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMyData401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetMyData401JSONResponse) VisitGetMyDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMyDataCredentialsRequestObject struct {
 }
 
@@ -47066,6 +47261,61 @@ func (response PutMyDataCredential422JSONResponse) VisitPutMyDataCredentialRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportMyDataRequestObject struct {
+}
+
+type ExportMyDataResponseObject interface {
+	VisitExportMyDataResponse(w http.ResponseWriter) error
+}
+
+type ExportMyData200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type ExportMyData200ApplicationzipResponse struct {
+	Body          io.Reader
+	Headers       ExportMyData200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ExportMyData200ApplicationzipResponse) VisitExportMyDataResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/zip")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportMyData401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportMyData401JSONResponse) VisitExportMyDataResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -50235,6 +50485,9 @@ type StrictServerInterface interface {
 	// ListErasures The newest erasure requests and their certificates.
 	// (GET /api/admin/privacy/erasures)
 	ListErasures(ctx context.Context, request ListErasuresRequestObject) (ListErasuresResponseObject, error)
+	// ListPurgeRuns The nightly purge job's latest runs and reports.
+	// (GET /api/admin/privacy/purges)
+	ListPurgeRuns(ctx context.Context, request ListPurgeRunsRequestObject) (ListPurgeRunsResponseObject, error)
 	// ListQuarantined The quarantined igloos, newest first.
 	// (GET /api/admin/quarantine)
 	ListQuarantined(ctx context.Context, request ListQuarantinedRequestObject) (ListQuarantinedResponseObject, error)
@@ -50625,6 +50878,9 @@ type StrictServerInterface interface {
 	// RequestBarrierCrossing Ask to cross an information barrier to work with someone.
 	// (POST /api/me/barrier-crossings)
 	RequestBarrierCrossing(ctx context.Context, request RequestBarrierCrossingRequestObject) (RequestBarrierCrossingResponseObject, error)
+	// GetMyData What Iglu holds about the signed-in person.
+	// (GET /api/me/data)
+	GetMyData(ctx context.Context, request GetMyDataRequestObject) (GetMyDataResponseObject, error)
 	// ListMyDataCredentials The data sources that take personal credentials, with the person's own.
 	// (GET /api/me/data-credentials)
 	ListMyDataCredentials(ctx context.Context, request ListMyDataCredentialsRequestObject) (ListMyDataCredentialsResponseObject, error)
@@ -50637,6 +50893,9 @@ type StrictServerInterface interface {
 	// PutMyDataCredential Store the person's own credential for a source.
 	// (PUT /api/me/data-credentials/{source})
 	PutMyDataCredential(ctx context.Context, request PutMyDataCredentialRequestObject) (PutMyDataCredentialResponseObject, error)
+	// ExportMyData Download everything Iglu holds about me.
+	// (GET /api/me/data/export)
+	ExportMyData(ctx context.Context, request ExportMyDataRequestObject) (ExportMyDataResponseObject, error)
 	// ExportMyConfiguration Export my igloo configurations and presets as a signed bundle.
 	// (GET /api/me/export)
 	ExportMyConfiguration(ctx context.Context, request ExportMyConfigurationRequestObject) (ExportMyConfigurationResponseObject, error)
@@ -55500,6 +55759,30 @@ func (sh *strictHandler) ListErasures(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListPurgeRuns operation middleware
+func (sh *strictHandler) ListPurgeRuns(w http.ResponseWriter, r *http.Request) {
+	var request ListPurgeRunsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListPurgeRuns(ctx, request.(ListPurgeRunsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListPurgeRuns")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListPurgeRunsResponseObject); ok {
+		if err := validResponse.VisitListPurgeRunsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListQuarantined operation middleware
 func (sh *strictHandler) ListQuarantined(w http.ResponseWriter, r *http.Request) {
 	var request ListQuarantinedRequestObject
@@ -59143,6 +59426,30 @@ func (sh *strictHandler) RequestBarrierCrossing(w http.ResponseWriter, r *http.R
 	}
 }
 
+// GetMyData operation middleware
+func (sh *strictHandler) GetMyData(w http.ResponseWriter, r *http.Request) {
+	var request GetMyDataRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMyData(ctx, request.(GetMyDataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMyData")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMyDataResponseObject); ok {
+		if err := validResponse.VisitGetMyDataResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListMyDataCredentials operation middleware
 func (sh *strictHandler) ListMyDataCredentials(w http.ResponseWriter, r *http.Request) {
 	var request ListMyDataCredentialsRequestObject
@@ -59245,6 +59552,30 @@ func (sh *strictHandler) PutMyDataCredential(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PutMyDataCredentialResponseObject); ok {
 		if err := validResponse.VisitPutMyDataCredentialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportMyData operation middleware
+func (sh *strictHandler) ExportMyData(w http.ResponseWriter, r *http.Request) {
+	var request ExportMyDataRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportMyData(ctx, request.(ExportMyDataRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportMyData")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportMyDataResponseObject); ok {
+		if err := validResponse.VisitExportMyDataResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

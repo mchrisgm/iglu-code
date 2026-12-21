@@ -8501,3 +8501,17 @@ Slice 9g.
 - **Not governed by change approval:** erasure is outside §13.1's scope, and a person's
   legal request should not wait on a second approver; blockers and the audited
   certificate are the controls. Nobody can erase themselves.
+
+## D-469: My data reads the export, and admins' reach is stated, not inferred (§21.1)
+
+- `GET /api/me/data` counts the records of each kind from the same query as a subject
+  access export, so the page and the download can never disagree. `GET /api/me/data/export`
+  is that download with `self` (no command logs, ever), audited as `privacy.export` with
+  `self: true`.
+- **Monitoring per igloo** comes from the igloo's own settings snapshot
+  (`audit.command_audit`, `audit.session_recording`) and the count of
+  `workspace_logs.open` events on it. Live-console visibility is a fact for every igloo
+  (people with `ops.live.view` see its state and resource use), so the page states it
+  once rather than per igloo.
+- `GET /api/admin/privacy/purges` (`privacy.manage`) shows the last 30 purge reports
+  beside the retention periods now set.

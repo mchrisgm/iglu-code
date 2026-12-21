@@ -285,6 +285,51 @@ func (q *Queries) LatestPurgeRuns(ctx context.Context, maxRows int32) ([]Privacy
 	return items, nil
 }
 
+const myIglooMonitoring = `-- name: MyIglooMonitoring :many
+SELECT i.id, i.name,
+       coalesce(i.settings_json->>'audit.command_audit', 'off')::text AS command_audit,
+       coalesce(i.settings_json->>'audit.session_recording', 'off')::text AS session_recording,
+       (SELECT count(*) FROM audit_events a WHERE a.action = 'workspace_logs.open' AND a.target_type = 'igloo' AND a.target_id = i.id::text)::bigint AS log_reads
+FROM igloos i WHERE i.owner_id = $1 ORDER BY i.name
+`
+
+type MyIglooMonitoringRow struct {
+	ID               pgtype.UUID
+	Name             string
+	CommandAudit     string
+	SessionRecording string
+	LogReads         int64
+}
+
+// The monitoring that applies to each of a person's igloos (spec §21.1):
+// what its settings say about command audit and recording, and how many
+// times an admin opened its workspace logs.
+func (q *Queries) MyIglooMonitoring(ctx context.Context, userID pgtype.UUID) ([]MyIglooMonitoringRow, error) {
+	rows, err := q.db.Query(ctx, myIglooMonitoring, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MyIglooMonitoringRow
+	for rows.Next() {
+		var i MyIglooMonitoringRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.CommandAudit,
+			&i.SessionRecording,
+			&i.LogReads,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openErasures = `-- name: OpenErasures :many
 SELECT user_id, requested_by, requested_at, finished_at, certificate FROM privacy_erasures WHERE finished_at IS NULL ORDER BY requested_at
 `

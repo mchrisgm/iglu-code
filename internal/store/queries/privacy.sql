@@ -164,3 +164,13 @@ UPDATE privacy_erasures SET finished_at = @now, certificate = @certificate WHERE
 -- name: IgloosToErase :many
 -- A person's igloos and their state, for an erasure to delete.
 SELECT id, status, legal_hold FROM igloos WHERE owner_id = @user_id;
+
+-- name: MyIglooMonitoring :many
+-- The monitoring that applies to each of a person's igloos (spec §21.1):
+-- what its settings say about command audit and recording, and how many
+-- times an admin opened its workspace logs.
+SELECT i.id, i.name,
+       coalesce(i.settings_json->>'audit.command_audit', 'off')::text AS command_audit,
+       coalesce(i.settings_json->>'audit.session_recording', 'off')::text AS session_recording,
+       (SELECT count(*) FROM audit_events a WHERE a.action = 'workspace_logs.open' AND a.target_type = 'igloo' AND a.target_id = i.id::text)::bigint AS log_reads
+FROM igloos i WHERE i.owner_id = @user_id ORDER BY i.name;

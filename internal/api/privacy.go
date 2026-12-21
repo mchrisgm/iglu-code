@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"time"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/privacy"
 )
@@ -137,4 +139,72 @@ func (s *Server) ListErasures(ctx context.Context, _ ListErasuresRequestObject) 
 		out[i] = erasureOut(e)
 	}
 	return ListErasures200JSONResponse{Erasures: out}, nil
+}
+
+func periodsOut(in []privacy.Period) []RetentionPeriod {
+	out := make([]RetentionPeriod, len(in))
+	for i, p := range in {
+		out[i] = RetentionPeriod{Type: p.Type, Key: p.Key, Label: p.Label, Value: p.Value, Unit: p.Unit}
+	}
+	return out
+}
+
+// ListPurgeRuns shows the nightly purge job's latest reports.
+func (s *Server) ListPurgeRuns(ctx context.Context, _ ListPurgeRunsRequestObject) (ListPurgeRunsResponseObject, error) {
+	runs, err := s.privacy.Runs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	periods, err := s.privacy.Periods()
+	if err != nil {
+		return nil, err
+	}
+	out := ListPurgeRuns200JSONResponse{Runs: make([]PurgeRun, len(runs)), Retention: periodsOut(periods)}
+	for i, r := range runs {
+		report := map[string]any{}
+		_ = json.Unmarshal(r.Report, &report) // stored by the job as JSON
+		out.Runs[i] = PurgeRun{Day: openapi_types.Date{Time: r.Day}, StartedAt: r.StartedAt, FinishedAt: r.FinishedAt, Report: report}
+	}
+	return out, nil
+}
+
+// GetMyData is the signed-in person's My data page (spec §21.1).
+func (s *Server) GetMyData(ctx context.Context, _ GetMyDataRequestObject) (GetMyDataResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return GetMyData401JSONResponse{ErrorJSONResponse{Error: unauthenticated.Error, Message: unauthenticated.Message}}, nil
+	}
+	d, err := s.privacy.MyData(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	out := MyData{Holds: d.Holds, Igloos: make([]IglooMonitoring, len(d.Igloos)), Retention: periodsOut(d.Retention),
+		Locations: make([]DataLocation, len(d.Locations)), NoticeUrl: d.NoticeURL}
+	for i, m := range d.Igloos {
+		out.Igloos[i] = IglooMonitoring{IglooId: uuidOf(m.IglooID), Name: m.Name, CommandAudit: m.CommandAudit, SessionRecording: m.SessionRecording, LogReads: int(m.LogReads)}
+	}
+	for i, l := range d.Locations {
+		out.Locations[i] = DataLocation{Store: l.Store, Location: l.Location}
+	}
+	return GetMyData200JSONResponse(out), nil
+}
+
+// ExportMyData downloads the signed-in person's own bundle, without
+// command logs (spec §21.1).
+func (s *Server) ExportMyData(ctx context.Context, _ ExportMyDataRequestObject) (ExportMyDataResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return ExportMyData401JSONResponse{ErrorJSONResponse{Error: unauthenticated.Error, Message: unauthenticated.Message}}, nil
+	}
+	x, err := s.privacy.Collect(ctx, session.UserID, true)
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, audit.Event{Action: "privacy.export", TargetType: "user", TargetID: session.UserID, Outcome: audit.Success,
+		Details: map[string]any{"self": true, "audit_events": len(x.AuditEvents)}})
+	return zipDownload{name: "iglu-my-data-" + time.Now().UTC().Format("20060102") + ".zip", export: x}, nil
+}
+
+func (z zipDownload) VisitExportMyDataResponse(w http.ResponseWriter) error {
+	return z.VisitExportPersonalDataResponse(w)
 }
