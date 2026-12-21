@@ -90,6 +90,57 @@ func TestWorkArchiveOfNoFolderIsEmpty(t *testing.T) {
 	}
 }
 
+// onWrite runs f once, when the archive's bytes first hold marker: the walk
+// has listed that entry's folder and not yet reached what comes after it.
+type onWrite struct {
+	*httptest.ResponseRecorder
+	marker string
+	f      func()
+}
+
+func (o *onWrite) Write(b []byte) (int, error) {
+	if o.f != nil && bytes.Contains(b, []byte(o.marker)) {
+		o.f()
+		o.f = nil
+	}
+	return o.ResponseRecorder.Write(b)
+}
+
+// archiveWhile archives work, running f when marker's header is written, and
+// returns the entries' names and whether the stream was cut.
+func archiveWhile(work, marker string, f func()) (names []string, raw []byte, cut bool) {
+	w := &onWrite{httptest.NewRecorder(), marker, f}
+	func() {
+		defer func() { cut = recover() != nil }()
+		(&Server{Work: Work{Dir: work}}).archive(w, httptest.NewRequest("GET", "/work", nil))
+	}()
+	raw = w.Body.Bytes()
+	for tr := tar.NewReader(bytes.NewReader(raw)); ; {
+		h, err := tr.Next()
+		if err != nil {
+			return names, raw, cut
+		}
+		names = append(names, h.Name)
+	}
+}
+
+// The old igloo keeps running during a move: a file or folder that goes away
+// mid-copy must not take everything after it along (#334).
+func TestWorkArchiveSkipsWhatVanishesAndKeepsTheRest(t *testing.T) {
+	work := t.TempDir()
+	for _, name := range []string{"api/a", "api/index.lock", "api/tmp/x", "web/index.html"} {
+		putFile(t, filepath.Join(work, name), "x", 0o644)
+	}
+	names, _, cut := archiveWhile(work, "api/a", func() {
+		if err := errors.Join(os.Remove(filepath.Join(work, "api", "index.lock")), os.RemoveAll(filepath.Join(work, "api", "tmp"))); err != nil {
+			t.Error(err)
+		}
+	})
+	if cut || strings.Join(names, " ") != "api/ api/a web/ web/index.html" {
+		t.Errorf("cut %v, archived %v", cut, names)
+	}
+}
+
 type entry struct {
 	hdr  tar.Header
 	body string

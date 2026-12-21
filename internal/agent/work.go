@@ -50,20 +50,17 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 	var total int64
 	err := filepath.WalkDir(s.Work.Dir, func(_ string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return err
+			return vanished(err)
 		}
 		if d.Type().IsRegular() {
 			info, err := d.Info()
 			if err != nil {
-				return err
+				return vanished(err)
 			}
 			total += info.Size()
 		}
 		return nil
 	})
-	if errors.Is(err, fs.ErrNotExist) {
-		err = nil // no work folder: an empty archive
-	}
 	if err != nil {
 		http.Error(w, "the work folder cannot be read: "+err.Error(), http.StatusUnprocessableEntity)
 		return
@@ -73,14 +70,14 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 	tw := tar.NewWriter(w)
 	err = filepath.WalkDir(s.Work.Dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || path == s.Work.Dir {
-			return err
+			return vanished(err)
 		}
 		if err := r.Context().Err(); err != nil {
 			return err
 		}
-		return addToTar(tw, s.Work.Dir, path, d)
+		return vanished(addToTar(tw, s.Work.Dir, path, d))
 	})
-	if err == nil || errors.Is(err, fs.ErrNotExist) {
+	if err == nil {
 		err = tw.Close()
 	}
 	if err != nil {
@@ -90,6 +87,18 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// vanished drops the error for a file or folder that went away during a
+// walk: the igloo keeps running, so only that entry is left out (#334). A
+// work folder that does not exist is an empty archive the same way.
+func vanished(err error) error {
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return err
+}
+
+// addToTar adds one entry. It opens a file before writing its header, so a
+// vanished one leaves nothing in the stream.
 func addToTar(tw *tar.Writer, root, path string, d fs.DirEntry) error {
 	info, err := d.Info()
 	if err != nil {
@@ -118,17 +127,17 @@ func addToTar(tw *tar.Writer, root, path string, d fs.DirEntry) error {
 		hdr.Name += "/"
 	}
 	hdr.Uid, hdr.Gid, hdr.Uname, hdr.Gname = 0, 0, "", ""
-	if err := tw.WriteHeader(hdr); err != nil {
-		return err
-	}
 	if !d.Type().IsRegular() {
-		return nil
+		return tw.WriteHeader(hdr)
 	}
 	f, err := os.Open(path) //nolint:gosec // a path the walk found inside the work folder
 	if err != nil {
 		return err
 	}
 	defer func() { _ = f.Close() }()
+	if err := tw.WriteHeader(hdr); err != nil {
+		return err
+	}
 	_, err = io.CopyN(tw, f, hdr.Size)
 	return err
 }
