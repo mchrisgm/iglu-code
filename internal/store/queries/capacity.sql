@@ -1,0 +1,78 @@
+-- name: UpsertCapacityNode :exec
+-- A node's size as the capacity sampler read it (spec §12.9).
+INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at)
+VALUES (@node, @online, @cores, @memory_mb, @storage_gb, @storage_used_gb, @sampled_at)
+ON CONFLICT (node) DO UPDATE SET online = excluded.online, cores = excluded.cores, memory_mb = excluded.memory_mb,
+    storage_gb = excluded.storage_gb, storage_used_gb = excluded.storage_used_gb, sampled_at = excluded.sampled_at;
+
+-- name: DeleteCapacityNodesBefore :exec
+-- Nodes the cluster no longer lists.
+DELETE FROM capacity_nodes WHERE sampled_at < @before;
+
+-- name: CapacityNodes :many
+SELECT * FROM capacity_nodes ORDER BY node;
+
+-- name: LockCapacityNodes :many
+-- The online nodes, locked for an admission check (spec §12.9 "No races").
+SELECT * FROM capacity_nodes WHERE online ORDER BY node FOR UPDATE;
+
+-- name: ClusterCommitment :one
+-- What igloos have taken across the cluster: cores and memory of running
+-- igloos (or on their way to running), disk of every igloo that has one.
+-- shortcut: disk is the size given to each igloo, not rootfs plus its
+-- snapshots, as for team quotas (D-234).
+WITH counted AS (
+    SELECT status, status NOT IN ('waiting', 'stopped', 'saved', 'archived', 'error', 'deleting', 'quarantined') AS running,
+           coalesce((settings_json->>'igloos.cores')::int, 0) AS cores,
+           coalesce((settings_json->>'igloos.memory_mb')::int, 0) AS memory_mb,
+           coalesce((settings_json->>'igloos.disk_gb')::int, 0) AS disk_gb
+    FROM igloos
+)
+SELECT coalesce(sum(cores) FILTER (WHERE running), 0)::int AS cores,
+       coalesce(sum(memory_mb::bigint) FILTER (WHERE running), 0)::bigint AS memory_mb,
+       coalesce(sum(disk_gb::bigint) FILTER (WHERE status NOT IN ('waiting', 'archived', 'deleting')), 0)::bigint AS disk_gb,
+       (count(*) FILTER (WHERE running))::int AS running_igloos
+FROM counted;
+
+-- name: InsertCapacitySample :exec
+INSERT INTO capacity_samples (at, cores, cores_committed, cores_used, memory_mb, memory_committed_mb, memory_used_mb,
+    disk_gb, disk_committed_gb, disk_used_gb, running_igloos)
+VALUES (@at, @cores, @cores_committed, @cores_used, @memory_mb, @memory_committed_mb, @memory_used_mb,
+    @disk_gb, @disk_committed_gb, @disk_used_gb, @running_igloos)
+ON CONFLICT (hourly, at) DO NOTHING;
+
+-- name: FoldCapacitySamples :exec
+-- Minute samples older than @before become one sample per hour: the highest
+-- of each value in the hour (spec §12.9, hourly after 7 days).
+WITH folded AS (
+    DELETE FROM capacity_samples WHERE NOT capacity_samples.hourly AND capacity_samples.at < sqlc.arg(before)::timestamptz RETURNING *
+)
+INSERT INTO capacity_samples (at, hourly, cores, cores_committed, cores_used, memory_mb, memory_committed_mb, memory_used_mb,
+    disk_gb, disk_committed_gb, disk_used_gb, running_igloos)
+SELECT date_trunc('hour', f.at), true, max(f.cores), max(cores_committed), max(cores_used), max(memory_mb), max(memory_committed_mb),
+       max(memory_used_mb), max(disk_gb), max(disk_committed_gb), max(disk_used_gb), max(running_igloos)
+FROM folded f GROUP BY date_trunc('hour', f.at)
+ON CONFLICT (hourly, at) DO UPDATE SET cores = greatest(capacity_samples.cores, excluded.cores),
+    cores_committed = greatest(capacity_samples.cores_committed, excluded.cores_committed),
+    cores_used = greatest(capacity_samples.cores_used, excluded.cores_used),
+    memory_mb = greatest(capacity_samples.memory_mb, excluded.memory_mb),
+    memory_committed_mb = greatest(capacity_samples.memory_committed_mb, excluded.memory_committed_mb),
+    memory_used_mb = greatest(capacity_samples.memory_used_mb, excluded.memory_used_mb),
+    disk_gb = greatest(capacity_samples.disk_gb, excluded.disk_gb),
+    disk_committed_gb = greatest(capacity_samples.disk_committed_gb, excluded.disk_committed_gb),
+    disk_used_gb = greatest(capacity_samples.disk_used_gb, excluded.disk_used_gb),
+    running_igloos = greatest(capacity_samples.running_igloos, excluded.running_igloos);
+
+-- name: DeleteCapacitySamplesBefore :exec
+DELETE FROM capacity_samples WHERE at < @before;
+
+-- name: CapacityHistory :many
+-- The highest of each value in each @bucket_seconds from @since on, oldest
+-- first, for the capacity page's 24 h, 7 d and 30 d charts.
+SELECT date_bin(make_interval(secs => @bucket_seconds::int), at, timestamptz 'epoch')::timestamptz AS at,
+       max(cores)::int AS cores, max(cores_committed)::int AS cores_committed, max(cores_used)::real AS cores_used,
+       max(memory_mb)::bigint AS memory_mb, max(memory_committed_mb)::bigint AS memory_committed_mb, max(memory_used_mb)::bigint AS memory_used_mb,
+       max(disk_gb)::bigint AS disk_gb, max(disk_committed_gb)::bigint AS disk_committed_gb, max(disk_used_gb)::bigint AS disk_used_gb,
+       max(running_igloos)::int AS running_igloos
+FROM capacity_samples WHERE at >= @since
+GROUP BY 1 ORDER BY 1;

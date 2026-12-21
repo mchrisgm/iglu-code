@@ -1131,6 +1131,90 @@ Queue timeout. How long a create, start or resume may wait for capacity, includi
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `capacity.cpu_overcommit`
+
+CPU overcommit. How many igloo cores Iglu admits for each physical core on the cluster. Above this, a create, start or resume waits for capacity.
+
+| | |
+|---|---|
+| Type | number, min 1, max 20 |
+| Default | `3` |
+| Subcategory | Limits |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `CPU_OVERCOMMIT` environment variable |
+
+### `capacity.mem_overcommit`
+
+Memory overcommit. How much igloo memory Iglu admits for each byte of memory on the cluster. 1 admits no more than the cluster has.
+
+| | |
+|---|---|
+| Type | number, min 0.5, max 4 |
+| Default | `1` |
+| Subcategory | Limits |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `MEM_OVERCOMMIT` environment variable |
+
+### `capacity.disk_ceiling_pct`
+
+Disk ceiling. The share of the igloo storage that igloos' disks may take up. A new igloo that would go past it waits for capacity.
+
+| | |
+|---|---|
+| Type | int, min 10, max 100, in % |
+| Default | `85` |
+| Subcategory | Limits |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `DISK_CEILING_PCT` environment variable |
+
+### `capacity.max_running_igloos_global`
+
+Most running igloos. How many igloos may run at once across the whole cluster. 0 sets no cap beyond CPU, memory and disk.
+
+| | |
+|---|---|
+| Type | int, min 0, max 100000, in igloos |
+| Default | `0` |
+| Subcategory | Limits |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `MAX_RUNNING_IGLOOS_GLOBAL` environment variable |
+
+### `capacity.priority_groups`
+
+Priority groups. Groups, by name, whose members' requests go to the front of the capacity queue, for example production support. Members of groups below them count too.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Queue |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Saving & archive
 
 ### `features.duplicate`

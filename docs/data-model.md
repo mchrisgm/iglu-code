@@ -863,6 +863,34 @@ D-238), for the group page's 30-day history and the 90% rule. Kept 30 days.
 | `at` | `timestamptz` | no | The minute it was taken. |
 | `running_cores`, `running_memory_mb`, `running_igloos`, `total_disk_gb`, `gpus` | `integer` | no | Use counted over the group and every group below it. |
 
+## Capacity
+
+### `capacity_nodes`
+
+Each Proxmox node's size as the capacity sampler last read it (migration `00114`,
+§12.9, D-240). Admission locks these rows while it checks a commitment.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `node` | `text` | no | Primary key. |
+| `online` | `boolean` | no | Only online nodes count. |
+| `cores`, `memory_mb` | `integer`, `bigint` | no | The node's physical size. |
+| `storage_gb`, `storage_used_gb` | `bigint` | no | The igloo storage (`cluster.pve_storage`) on the node. |
+| `sampled_at` | `timestamptz` | no | Rows the cluster stops listing are deleted at the next sample. |
+
+### `capacity_samples`
+
+The cluster's size, committed and used capacity every minute (migration `00114`,
+§12.9, D-240). Kept 90 days; after 7 days minutes fold into hours.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `at`, `hourly` | `timestamptz`, `boolean` | no | Together the primary key. `hourly` rows hold the highest value in the hour. |
+| `cores`, `cores_committed`, `cores_used` | `integer`, `integer`, `real` | no | Physical cores, cores given to running igloos, cores busy. |
+| `memory_mb`, `memory_committed_mb`, `memory_used_mb` | `bigint` | no | |
+| `disk_gb`, `disk_committed_gb`, `disk_used_gb` | `bigint` | no | Igloo storage size, disks given to igloos, space used. |
+| `running_igloos` | `integer` | no | |
+
 ## Status page
 
 ### `status_overrides`

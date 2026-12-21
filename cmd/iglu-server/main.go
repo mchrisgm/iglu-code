@@ -31,6 +31,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
@@ -727,6 +728,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				recoverIgloos(ctx, iglooRecords)
 				// Requests waiting for capacity get in as it frees (spec §5.8, §12.9).
 				go monitor.Every(ctx, "admission", 15*time.Second, nil, iglooRecords.AdmitWaiting)
+				// The cluster's size and what igloos take of it, every minute (spec §12.9).
+				go monitor.Every(ctx, "capacity-samples", time.Minute, nil, func(ctx context.Context) error {
+					return capacity.New(pool).Sample(ctx, pve.Resources, storage, time.Now())
+				})
 				provisioner.Run(ctx)
 				monitor.Every(ctx, "reconciler", time.Minute, reconciler.Woken(), reconciler.Pass)
 			}()

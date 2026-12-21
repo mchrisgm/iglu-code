@@ -7033,3 +7033,25 @@ Slice 9g.
 - Short values (under 8 characters) and short lines of file secrets (under 20, and PEM
   armour lines) are skipped: matching them would block ordinary code. Marked as a
   shortcut in the code.
+
+## D-240: The capacity sampler and its tables (§12.9)
+
+- **One read of `/cluster/resources`** (types `node` and `storage`) every minute gives
+  each node's cores, memory and status and the igloo storage's size and use. It holds
+  the same values as `/nodes/{node}/status` and `/nodes/{node}/storage/{storage}/status`
+  in one call for the whole cluster, and the live console reads it already. Per-CT
+  `status/current` is not needed: what igloos have *committed* comes from their stored
+  sizes, which is what admission must compare.
+- **`capacity_nodes`** keeps each node's last-read size, one row per node; nodes the
+  cluster stops listing are removed. Admission locks these rows (D-241).
+- **`capacity_samples`** keeps one cluster-wide row a minute: size, committed and used
+  for CPU, memory and disk, and running igloos. Minutes older than 7 days fold into one
+  row per hour holding the highest of each value; rows older than 90 days are deleted.
+- **Committed** counts cores and memory of igloos that are running or on their way to
+  running, and the disk of every igloo that has one, like team quotas (D-234); waiting
+  requests count once admitted.
+- **Settings:** `capacity.cpu_overcommit` (3.0), `capacity.mem_overcommit` (1.0),
+  `capacity.disk_ceiling_pct` (85), `capacity.max_running_igloos_global` (0, no cap: the
+  spec gives no default) and `capacity.priority_groups` (group names, so the setting
+  reads well in Settings and exports cleanly between installations).
+

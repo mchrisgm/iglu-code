@@ -142,6 +142,31 @@ type CaBundle struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type CapacityNode struct {
+	Node          string
+	Online        bool
+	Cores         int32
+	MemoryMb      int64
+	StorageGb     int64
+	StorageUsedGb int64
+	SampledAt     pgtype.Timestamptz
+}
+
+type CapacitySample struct {
+	At                pgtype.Timestamptz
+	Hourly            bool
+	Cores             int32
+	CoresCommitted    int32
+	CoresUsed         float32
+	MemoryMb          int64
+	MemoryCommittedMb int64
+	MemoryUsedMb      int64
+	DiskGb            int64
+	DiskCommittedGb   int64
+	DiskUsedGb        int64
+	RunningIgloos     int32
+}
+
 type ChangeApprovalState struct {
 	One              bool
 	BootstrapEndedAt pgtype.Timestamptz

@@ -67,7 +67,7 @@ func NewFake(templates ...int) *Fake {
 	f := &Fake{
 		node: FakeNode,
 		storages: []Resource{
-			{ID: "storage/" + FakeNode + "/local-zfs", Type: "storage", Node: FakeNode, Storage: "local-zfs", PluginType: "zfspool"},
+			{ID: "storage/" + FakeNode + "/local-zfs", Type: "storage", Node: FakeNode, Storage: "local-zfs", PluginType: "zfspool", MaxDisk: 2 << 40, Disk: 300 << 30},
 			{ID: "storage/" + FakeNode + "/local", Type: "storage", Node: FakeNode, Storage: "local", PluginType: "dir"},
 		},
 		containers: map[int]*FakeContainer{},
