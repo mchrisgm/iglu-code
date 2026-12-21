@@ -417,3 +417,58 @@ func when(t pgtype.Timestamptz) *time.Time {
 	}
 	return &t.Time
 }
+
+// Invited is someone invited into a group who has not signed in yet.
+type Invited struct {
+	ID, Email, DisplayName string
+	ActiveFrom, ExpiresAt  *time.Time
+}
+
+// Invitees lists the open invitations into a group (spec §4.2: shown as
+// "Not signed in yet" among its members).
+func (s *Service) Invitees(ctx context.Context, group string) ([]Invited, error) {
+	var gid pgtype.UUID
+	if gid.Scan(group) != nil {
+		return nil, nil
+	}
+	rows, err := store.New(s.pool).PendingMembersOf(ctx, gid)
+	if err != nil {
+		return nil, fmt.Errorf("pending: invitees: %w", err)
+	}
+	out := make([]Invited, len(rows))
+	for i, r := range rows {
+		out[i] = Invited{ID: r.ID.String(), Email: r.EmailNormalised, DisplayName: r.DisplayName, ExpiresAt: when(r.ExpiresAt)}
+		if r.ActiveFrom.Valid {
+			out[i].ActiveFrom = &r.ActiveFrom.Time
+		}
+	}
+	return out, nil
+}
+
+// OpenFor is the open invitation for an email, if there is one.
+func (s *Service) OpenFor(ctx context.Context, email string) (Person, bool, error) {
+	id, err := store.New(s.pool).OpenPendingIDByEmail(ctx, email)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Person{}, false, nil
+	}
+	if err != nil {
+		return Person{}, false, fmt.Errorf("pending: open for: %w", err)
+	}
+	p, err := s.Get(ctx, id.String())
+	return p, err == nil, err
+}
+
+// AddGroup puts one more group on an open invitation.
+func (s *Service) AddGroup(ctx context.Context, id, group string, expires *time.Time) (Person, error) {
+	var rid, gid pgtype.UUID
+	if rid.Scan(id) != nil || gid.Scan(group) != nil {
+		return Person{}, ErrNotFound
+	}
+	if expires != nil && !expires.After(s.now()) {
+		return Person{}, &Problem{Code: "invalid", Message: "The membership would end in the past.", Field: "expires_at"}
+	}
+	if err := store.New(s.pool).AddPendingGroup(ctx, store.AddPendingGroupParams{ID: rid, GroupID: gid, ExpiresAt: stamp(expires)}); err != nil {
+		return Person{}, writeError(err, "add group")
+	}
+	return s.Get(ctx, id)
+}

@@ -398,3 +398,70 @@ func (s *Server) LookUpPendingUser(ctx context.Context, request LookUpPendingUse
 		Details: map[string]any{"result": result, "at": time.Now().UTC()}})
 	return LookUpPendingUser200JSONResponse(pendingRow(p)), nil
 }
+
+func (r refused) VisitInvitePendingMemberResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// InvitePendingMember invites someone into one group before their first
+// sign-in: the group owners' way in (spec §4.2). Someone already invited
+// gets the group added to their invitation.
+func (s *Server) InvitePendingMember(ctx context.Context, request InvitePendingMemberRequestObject) (InvitePendingMemberResponseObject, error) {
+	session, held, err := s.actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	b, group := request.Body, request.Group.String()
+	d := pending.Draft{Email: b.Email, GitHubLogin: deref(b.GithubLogin), WelcomeNote: deref(b.WelcomeNote),
+		Groups: []pending.Membership{{GroupID: group, ExpiresAt: b.ExpiresAt}}}
+	if b.Persona != nil {
+		d.Persona = string(*b.Persona)
+	}
+	if b.ActiveFrom != nil {
+		d.ActiveFrom = &b.ActiveFrom.Time
+	}
+	p, err := s.inviteInto(ctx, session.UserID, held, d)
+	if r, ok := pendingRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return InvitePendingMember201JSONResponse(pendingRow(p)), nil
+}
+
+func (s *Server) inviteInto(ctx context.Context, user string, held roles.Permissions, d pending.Draft) (pending.Person, error) {
+	email, _ := pending.NormaliseEmail(d.Email)
+	was, open, err := s.pending.OpenFor(ctx, email)
+	if err != nil || !open {
+		if err != nil {
+			return was, err
+		}
+		return s.invite(ctx, user, held, d)
+	}
+	// Already invited: this group joins the invitation, checked on its own
+	// and, for barriers, with the groups it already holds.
+	if refusal, err := s.checkInvite(ctx, user, held, pending.Draft{Email: email, Groups: d.Groups}); err != nil || refusal != nil {
+		if refusal != nil {
+			return was, refusal
+		}
+		return was, err
+	}
+	ids := []string{d.Groups[0].GroupID}
+	for _, m := range was.Groups {
+		ids = append(ids, m.GroupID)
+	}
+	if s.barriers != nil {
+		split, err := s.barriers.Splits(ctx, ids)
+		if err != nil {
+			return was, err
+		}
+		if len(split) > 0 {
+			return was, &pending.Problem{Code: "barrier", Message: "With the groups they are already invited into, this would put the person on both sides of the information barrier " + strings.Join(split, ", ") + ".", Field: "groups"}
+		}
+	}
+	p, err := s.pending.AddGroup(ctx, was.ID, d.Groups[0].GroupID, d.Groups[0].ExpiresAt)
+	if err != nil {
+		return p, err
+	}
+	s.record(ctx, pendingEvent("pending_user.change", p))
+	return p, nil
+}

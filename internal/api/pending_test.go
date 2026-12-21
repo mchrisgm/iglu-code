@@ -242,3 +242,58 @@ func TestTheFirstSignInClaimsTheInvitation(t *testing.T) {
 		t.Errorf("audited %q", actions)
 	}
 }
+
+// Spec §4.2: group owners invite people into their own group; pending
+// members show among the group's members; an information barrier is
+// checked over every group the invitation holds.
+func TestGroupOwnersInviteIntoTheirGroup(t *testing.T) {
+	s, pool := authServer(t)
+	quinn := signIn(t, s, "microsoft", "quinn") // compliance
+	carol := signIn(t, s, "microsoft", "carol")
+	dave := signIn(t, s, "microsoft", "dave") // no role
+	research, trading := twoGroups(t, pool)
+	if _, err := pool.Exec(t.Context(), `INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)`, research, userID(t, pool, "Dave Diaz")); err != nil {
+		t.Fatal(err)
+	}
+	into := func(group string) string { return "/api/groups/" + group + "/pending-members" }
+
+	rec := send(s, http.MethodPost, into(research), `{"email":"tess@firm.example","active_from":"2099-01-06"}`, dave)
+	if got := decode[PendingUser](t, rec); rec.Code != http.StatusCreated || len(got.Groups) != 1 || got.Groups[0].GroupId.String() != research {
+		t.Fatalf("Dave invites Tess = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, into(trading), `{"email":"x@firm.example"}`, dave); rec.Code != http.StatusForbidden {
+		t.Errorf("into a group Dave does not own = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, into(research), `{"email":"carol@firm.example"}`, dave); rec.Code != http.StatusConflict {
+		t.Errorf("someone already in Iglu = %d %s", rec.Code, rec.Body)
+	}
+	// Already invited elsewhere: the group joins the invitation.
+	if rec := send(s, http.MethodPost, into(trading), `{"email":"sam@firm.example"}`, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("Carol invites Sam = %d %s", rec.Code, rec.Body)
+	}
+	rec = send(s, http.MethodPost, into(research), `{"email":"Sam@firm.example","expires_at":"2099-06-30T00:00:00Z"}`, dave)
+	if got := decode[PendingUser](t, rec); rec.Code != http.StatusCreated || len(got.Groups) != 2 {
+		t.Fatalf("Dave adds Research to Sam's invitation = %d %s", rec.Code, rec.Body)
+	}
+	members := decode[ListGroupMembers200JSONResponse](t, call(s, http.MethodGet, "/api/admin/groups/"+research+"/members", dave))
+	if len(members.Pending) != 2 || members.Pending[0].Email != "sam@firm.example" || members.Pending[0].DisplayName != "Sam Singh" ||
+		members.Pending[0].ExpiresAt == nil || members.Pending[1].ActiveFrom == nil {
+		t.Errorf("pending members %+v", members.Pending)
+	}
+
+	// With a barrier between the two groups, a third invitation into both is refused.
+	barrier := `{"name":"Research and Trading","mode":"block","owner":"` + userID(t, pool, "Quinn Quist") + `","enabled":true,"side_a":["` + research + `"],"side_b":["` + trading + `"]}`
+	if rec := send(s, http.MethodPost, "/api/admin/barriers", barrier, quinn); rec.Code != http.StatusCreated {
+		t.Fatalf("barrier = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, into(trading), `{"email":"wes@firm.example"}`, carol); rec.Code != http.StatusCreated {
+		t.Fatalf("Carol invites Wes = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, into(research), `{"email":"wes@firm.example"}`, dave); rec.Code != http.StatusForbidden || decode[Error](t, rec).Error != "barrier" {
+		t.Errorf("across the barrier = %d %s", rec.Code, rec.Body)
+	}
+	both := `{"email":"pete@firm.example","groups":[{"group_id":"` + research + `"},{"group_id":"` + trading + `"}]}`
+	if rec := send(s, http.MethodPost, "/api/admin/pending-users", both, carol); rec.Code != http.StatusForbidden || decode[Error](t, rec).Error != "barrier" {
+		t.Errorf("both sides at once = %d %s", rec.Code, rec.Body)
+	}
+}

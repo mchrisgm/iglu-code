@@ -11,6 +11,7 @@ import { actions, appName, blockedText, editorAction, editorActionOpen, editorAc
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
 import './dashboard.css'
+import { dayText } from './pendingView'
 
 /** How often the cards refresh while an igloo is on its way somewhere. */
 const watchEvery = 3000
@@ -75,6 +76,13 @@ export function Dashboard() {
       <p className="visually-hidden" role="status">
         {said}
       </p>
+      {me.access_starts_on && (
+        <section className="notice" aria-labelledby="starts-heading" data-tour="access-starts">
+          <h2 id="starts-heading">Your Iglu access starts on {dayText(me.access_starts_on)}</h2>
+          {me.welcome_note && <p>{me.welcome_note}</p>}
+          <p>Until then you can read the Learn pages. Your groups and their access arrive on that day.</p>
+        </section>
+      )}
       {!igloos ? (
         failed ? (
           <ErrorState title="Can’t load your igloos" onRetry={load}>

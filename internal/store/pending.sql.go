@@ -11,6 +11,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addPendingGroup = `-- name: AddPendingGroup :exec
+WITH ins AS (
+    INSERT INTO pending_memberships (pending_user_id, group_id, expires_at) VALUES ($1, $2, $3)
+    ON CONFLICT (pending_user_id, group_id) DO UPDATE SET expires_at = excluded.expires_at
+)
+UPDATE pending_users SET version = version + 1, updated_at = now() WHERE id = $1 AND status = 'pending'
+`
+
+type AddPendingGroupParams struct {
+	ID        pgtype.UUID
+	GroupID   pgtype.UUID
+	ExpiresAt pgtype.Timestamptz
+}
+
+// A further group on an open invitation; the group's end is replaced.
+func (q *Queries) AddPendingGroup(ctx context.Context, arg AddPendingGroupParams) error {
+	_, err := q.db.Exec(ctx, addPendingGroup, arg.ID, arg.GroupID, arg.ExpiresAt)
+	return err
+}
+
 const addPendingMembership = `-- name: AddPendingMembership :exec
 INSERT INTO pending_memberships (pending_user_id, group_id, expires_at) VALUES ($1, $2, $3)
 `
@@ -226,6 +246,17 @@ func (q *Queries) OpenPendingByOID(ctx context.Context, oid pgtype.Text) (pgtype
 	return id, err
 }
 
+const openPendingIDByEmail = `-- name: OpenPendingIDByEmail :one
+SELECT id FROM pending_users WHERE status = 'pending' AND email_normalised = $1
+`
+
+func (q *Queries) OpenPendingIDByEmail(ctx context.Context, email string) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, openPendingIDByEmail, email)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const openPendingWithOID = `-- name: OpenPendingWithOID :one
 SELECT EXISTS (SELECT 1 FROM pending_users WHERE status = 'pending' AND resolved_oid = $1 AND id IS DISTINCT FROM $2::uuid) AS taken
 `
@@ -264,6 +295,48 @@ func (q *Queries) PendingDueToApply(ctx context.Context, today pgtype.Date) ([]p
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const pendingMembersOf = `-- name: PendingMembersOf :many
+SELECT p.id, p.email_normalised, p.display_name, p.active_from, m.expires_at
+FROM pending_memberships m JOIN pending_users p ON p.id = m.pending_user_id
+WHERE m.group_id = $1 AND p.status = 'pending'
+ORDER BY p.email_normalised
+`
+
+type PendingMembersOfRow struct {
+	ID              pgtype.UUID
+	EmailNormalised string
+	DisplayName     string
+	ActiveFrom      pgtype.Date
+	ExpiresAt       pgtype.Timestamptz
+}
+
+// The open invitations into a group, by email.
+func (q *Queries) PendingMembersOf(ctx context.Context, groupID pgtype.UUID) ([]PendingMembersOfRow, error) {
+	rows, err := q.db.Query(ctx, pendingMembersOf, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PendingMembersOfRow
+	for rows.Next() {
+		var i PendingMembersOfRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.EmailNormalised,
+			&i.DisplayName,
+			&i.ActiveFrom,
+			&i.ExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

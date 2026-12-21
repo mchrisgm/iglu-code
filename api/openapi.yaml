@@ -3756,6 +3756,73 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/groups/{group}/pending-members:
+    post:
+      operationId: invitePendingMember
+      summary: Invite someone into a group before their first sign-in.
+      description: |
+        For group owners (spec §4.2): owning the group, or `users.preprovision`
+        for its part of the organisation, and a sign-in from the last few
+        minutes. Someone already invited gets this group added to their
+        invitation. 409 `exists` for someone already in Iglu (add them as a
+        member instead), 403 `barrier` when the groups would put them on both
+        sides of an information barrier.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  maxLength: 254
+                github_login:
+                  type: string
+                  maxLength: 39
+                persona:
+                  type: string
+                  enum: [developer, analyst, other]
+                welcome_note:
+                  type: string
+                  maxLength: 1000
+                active_from:
+                  type: string
+                  format: date
+                expires_at:
+                  type: string
+                  format: date-time
+                  description: When the membership ends. Left out, it does not end.
+      responses:
+        "201":
+          description: Invited.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PendingUser"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/pending-users:
     get:
       operationId: listPendingUsers
@@ -4634,12 +4701,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [members]
+                required: [members, pending]
                 properties:
                   members:
                     type: array
                     items:
                       $ref: "#/components/schemas/GroupMember"
+                  pending:
+                    type: array
+                    description: |
+                      People invited into the group who have not signed in yet
+                      (spec §4.2), by email. They count as members but use nothing.
+                    items:
+                      $ref: "#/components/schemas/PendingMember"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -13223,6 +13297,25 @@ components:
           items:
             type: string
             format: uuid
+    PendingMember:
+      type: object
+      required: [id, email, display_name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        display_name:
+          type: string
+          description: From the directory; empty when not found yet.
+        active_from:
+          type: string
+          format: date
+        expires_at:
+          type: string
+          format: date-time
+          description: When the membership will end.
     PendingUserDraft:
       type: object
       description: Someone to set up before their first sign-in (spec §4.2).

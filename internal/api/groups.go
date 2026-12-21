@@ -3,11 +3,13 @@ package api
 import (
 	"context"
 	"errors"
-	"github.com/mchrisgm/iglu-code/internal/audit"
 	"net/http"
 	"slices"
 	"strings"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
@@ -116,6 +118,20 @@ func (s *Server) ListGroupMembers(ctx context.Context, request ListGroupMembersR
 			return nil, err
 		}
 		out.Members[i] = row
+	}
+	out.Pending = []PendingMember{}
+	if s.pending != nil {
+		invited, err := s.pending.Invitees(ctx, request.Group.String())
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range invited {
+			row := PendingMember{Id: uuidOf(p.ID), Email: p.Email, DisplayName: p.DisplayName, ExpiresAt: p.ExpiresAt}
+			if p.ActiveFrom != nil {
+				row.ActiveFrom = &openapi_types.Date{Time: *p.ActiveFrom}
+			}
+			out.Pending = append(out.Pending, row)
+		}
 	}
 	return out, nil
 }

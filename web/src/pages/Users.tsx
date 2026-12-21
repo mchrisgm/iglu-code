@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, getJSON, sendJSON, type AdminUser } from '../api/client'
+import { Link, useOutletContext } from 'react-router'
+import { ApiError, getJSON, sendJSON, type AdminUser, type Me } from '../api/client'
 import { Button, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { SignOut } from './Admins'
 import { providerName } from './profileCopy'
@@ -15,6 +16,7 @@ type Doing = { what: 'suspend' | 'sign-out' | 'merge' | 'step-up'; user: AdminUs
 
 /** Admin → Users: find a person, see their accounts and standing, suspend, reinstate or sign them out (spec §4). */
 export function Users() {
+  const me = useOutletContext<Me>()
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('')
   const [found, setFound] = useState<Found>()
@@ -70,6 +72,13 @@ export function Users() {
     <main className="page">
       <div className="page__section-header">
         <h1>Users</h1>
+        {me.permissions.includes('users.preprovision') && (
+          <div className="page__actions">
+            <Link to="/admin/users/pending" className="btn btn--secondary" data-tour="users-invitations">
+              Invitations
+            </Link>
+          </div>
+        )}
       </div>
       <p className="page__hint">Everyone who has signed in to Iglu, with their accounts and whether they can sign in.</p>
       <div className="filters" role="search">

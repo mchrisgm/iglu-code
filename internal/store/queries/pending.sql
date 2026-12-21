@@ -135,3 +135,21 @@ UPDATE pending_users SET applied_at = @now, updated_at = @now WHERE id = @id;
 SELECT active_from, welcome_note FROM pending_users
 WHERE claimed_user_id = @user_id AND status = 'claimed' AND applied_at IS NULL
 ORDER BY claimed_at DESC LIMIT 1;
+
+-- name: PendingMembersOf :many
+-- The open invitations into a group, by email.
+SELECT p.id, p.email_normalised, p.display_name, p.active_from, m.expires_at
+FROM pending_memberships m JOIN pending_users p ON p.id = m.pending_user_id
+WHERE m.group_id = @group_id AND p.status = 'pending'
+ORDER BY p.email_normalised;
+
+-- name: OpenPendingIDByEmail :one
+SELECT id FROM pending_users WHERE status = 'pending' AND email_normalised = @email;
+
+-- name: AddPendingGroup :exec
+-- A further group on an open invitation; the group's end is replaced.
+WITH ins AS (
+    INSERT INTO pending_memberships (pending_user_id, group_id, expires_at) VALUES (@id, @group_id, @expires_at)
+    ON CONFLICT (pending_user_id, group_id) DO UPDATE SET expires_at = excluded.expires_at
+)
+UPDATE pending_users SET version = version + 1, updated_at = now() WHERE id = @id AND status = 'pending';

@@ -8076,3 +8076,17 @@ Slice 9g.
   person has Everyone only, and `GET /api/me` gives `access_starts_on` and the welcome
   note for the "access starts on" page. An hourly worker applies due records and audits
   `pending_user.start`.
+
+## D-461: Group owners invite through `/api/groups/{id}/pending-members` (§4.2)
+
+- The spec names this path outside `/api/admin`, so the authorisation middleware now
+  checks `/api/groups/` routes exactly as admin ones: `users.preprovision` for the
+  group's part of the organisation, or owning the group, and a recent sign-in. The
+  route check test covers both prefixes.
+- Inviting someone who already has an open invitation adds the group to it (with its
+  own end date), checking barriers over all its groups; the owner then sees that
+  invitation. A person already in Iglu is refused: owners add members directly.
+- Group member lists carry `pending` (email, directory name, start date, end) beside
+  `members`; the screen shows them as "Not signed in yet".
+- The invite form gives roles only for the whole organisation; scoped roles go through
+  the API (`shortcut:` in `pendingView.ts`).

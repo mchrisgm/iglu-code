@@ -1,12 +1,13 @@
 import { Fragment, useState } from 'react'
-import { Link, useParams } from 'react-router'
-import { getJSON, type Group, type GroupDetail, type GroupMember, type NamedRef } from '../api/client'
+import { Link, useOutletContext, useParams } from 'react-router'
+import { getJSON, type Group, type GroupDetail, type GroupMember, type Me, type NamedRef, type PendingMember } from '../api/client'
 import { Button, EmptyState, ErrorState, Skeleton, StatusBadge, TextField } from '../components'
-import { AddPeople, RemoveMember } from './GroupMembers'
+import { AddPeople, InviteByEmail, RemoveMember } from './GroupMembers'
 import { GroupPolicies } from './GroupPolicies'
 import { groupMatches, linkName, memberSources } from './groupView'
 import './shell.css'
 import { useLoad } from './useLoad'
+import { dayText } from './pendingView'
 import { ObjectTabs } from './History'
 
 const back = (
@@ -108,11 +109,13 @@ export function GroupPage() {
 }
 
 function GroupView({ id }: { id: string }) {
+  const me = useOutletContext<Me>()
   const [adding, setAdding] = useState(false)
+  const [inviting, setInviting] = useState(false)
   const [removing, setRemoving] = useState<GroupMember>()
   const [done, setDone] = useState<string>()
   const loaded = useLoad(() =>
-    Promise.all([getJSON<GroupDetail>(`/api/admin/groups/${id}`), getJSON<{ members: GroupMember[] }>(`/api/admin/groups/${id}/members`)]),
+    Promise.all([getJSON<GroupDetail>(`/api/admin/groups/${id}`), getJSON<{ members: GroupMember[]; pending: PendingMember[] }>(`/api/admin/groups/${id}/members`)]),
   )
   if (loaded.status !== 'ready') {
     return (
@@ -132,7 +135,9 @@ function GroupView({ id }: { id: string }) {
       </main>
     )
   }
-  const [group, { members }] = loaded.data
+  const [group, { members, pending }] = loaded.data
+  // Owners and people who may set others up invite by email (spec §4.2); the server checks again.
+  const canInvite = !group.builtin && (group.can_manage_members || me.permissions.includes('users.preprovision'))
   const now = new Date()
   return (
     <main className="page">
@@ -163,11 +168,18 @@ function GroupView({ id }: { id: string }) {
       <section aria-labelledby="members-heading" data-tour="group-members">
         <div className="page__section-header">
           <h2 id="members-heading">Members</h2>
-          {group.can_manage_members && (
-            <Button onClick={() => setAdding(true)} data-tour="group-add">
-              Add people
-            </Button>
-          )}
+          <div className="page__actions">
+            {canInvite && (
+              <Button onClick={() => setInviting(true)} data-tour="group-invite">
+                Invite by email
+              </Button>
+            )}
+            {group.can_manage_members && (
+              <Button onClick={() => setAdding(true)} data-tour="group-add">
+                Add people
+              </Button>
+            )}
+          </div>
         </div>
         {done && (
           <p className="notice" role="status">
@@ -176,7 +188,7 @@ function GroupView({ id }: { id: string }) {
         )}
         {group.builtin ? (
           <p className="page__hint">Everyone who signs in to Iglu is a member. They are not listed.</p>
-        ) : members.length === 0 ? (
+        ) : members.length === 0 && pending.length === 0 ? (
           <EmptyState title="Nobody is in this group yet">People added here, or who hold a linked Entra group or GitHub team, appear here, and so do the members of the groups below.</EmptyState>
         ) : (
           <ul className="rows" aria-label="Members">
@@ -197,10 +209,33 @@ function GroupView({ id }: { id: string }) {
                 )}
               </li>
             ))}
+            {pending.map((p) => (
+              <li key={p.id} className="rows__split" data-tour="group-pending">
+                <div className="rows__grow">
+                  <span className="rows__wrap">{p.display_name || p.email}</span>
+                  <div className="rows__meta">
+                    <StatusBadge tone="running">Not signed in yet</StatusBadge>
+                    {p.display_name && <span className="rows__wrap">{p.email}</span>}
+                    {p.active_from && <span>Starts {dayText(p.active_from)}</span>}
+                  </div>
+                </div>
+              </li>
+            ))}
           </ul>
         )}
       </section>
       <GroupPolicies group={group} />
+      {inviting && (
+        <InviteByEmail
+          group={group}
+          onClose={() => setInviting(false)}
+          onInvited={(email) => {
+            setInviting(false)
+            setDone(`Invited ${email}. They join the group when they first sign in.`)
+            loaded.retry()
+          }}
+        />
+      )}
       {adding && (
         <AddPeople
           group={group}

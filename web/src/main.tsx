@@ -34,6 +34,7 @@ import { StatusAdmin } from './pages/StatusAdmin'
 import { Operations } from './pages/Operations'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
 import { AIProviderPage, AIProviders } from './pages/AIProviders'
+import { PendingUserPage, PendingUsers } from './pages/PendingUsers'
 import { AIUsage } from './pages/AIUsage'
 import { CodeQualityProfilePage, CodeQualityProfiles } from './pages/CodeQualityProfiles'
 import { RuntimeReport } from './pages/RuntimeReport'
@@ -82,6 +83,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/admins" element={<Admins />} />
           <Route path="admin/check-access" element={<CheckAccess />} />
           <Route path="admin/users" element={<Users />} />
+          <Route path="admin/users/pending" element={<PendingUsers />} />
+          <Route path="admin/users/pending/:id" element={<PendingUserPage />} />
           <Route path="admin/groups" element={<Groups />} />
           <Route path="admin/groups/:id" element={<GroupPage />} />
           <Route path="admin/groups/:id/history" element={<HistoryPage kind="group" />} />

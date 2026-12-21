@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/netip"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -20,6 +21,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/policies"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
@@ -268,7 +270,38 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 			return fmt.Errorf("mock group %s link: %w", t.Name, err)
 		}
 	}
-	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs))
+	return errors.Join(seedMockBarrier(ctx, pool, g, groupIDs), seedMockQuotas(ctx, pool, groupIDs), seedMockInvitations(ctx, pool, groupIDs))
+}
+
+// seedMockInvitations is spec §30's pending people: Sam, found in the
+// directory and invited into Analysts, and Tess, email only, who starts in
+// two weeks and is not in the directory yet.
+func seedMockInvitations(ctx context.Context, pool *pgxpool.Pool, groupIDs map[string]string) error {
+	jane, err := mockPerson(ctx, pool, "jane")
+	if err != nil {
+		return err
+	}
+	invites := pending.New(pool)
+	sam, err := invites.Create(ctx, jane, pending.Draft{Email: "sam@firm.example", Persona: "analyst",
+		WelcomeNote: "Welcome to Analysts, Sam. Your team works in JupyterLab against the trades UAT database.",
+		Groups:      []pending.Membership{{GroupID: groupIDs["Analysts"]}}})
+	if err != nil {
+		return fmt.Errorf("mock invitation for sam: %w", err)
+	}
+	found, ok, _ := mock.Directory{}.Find(ctx, jane, "sam@firm.example")
+	if !ok {
+		return errors.New("mock directory has no sam")
+	}
+	if err := invites.Record(ctx, sam.ID, found, pending.LookupFound); err != nil {
+		return err
+	}
+	y, m, d := time.Now().UTC().AddDate(0, 0, 14).Date()
+	starts := time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	tess, err := invites.Create(ctx, jane, pending.Draft{Email: "tess@firm.example", ActiveFrom: &starts, Note: "Joins Research from the graduate programme."})
+	if err != nil {
+		return fmt.Errorf("mock invitation for tess: %w", err)
+	}
+	return invites.Record(ctx, tess.ID, pending.Found{}, pending.LookupNotFound)
 }
 
 // seedMockQuotas is spec §30's pooled quotas: 40 cores for Technology and

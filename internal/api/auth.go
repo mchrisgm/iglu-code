@@ -106,7 +106,8 @@ func (s *Server) guard(next StrictHandlerFunc, operation string) StrictHandlerFu
 				return nil, nil
 			}
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/admin/") && !s.admit(ctx, w, r, operation) {
+		// /api/groups/ is the group owners' own way in (spec §4.2), checked the same way.
+		if (strings.HasPrefix(r.URL.Path, "/api/admin/") || strings.HasPrefix(r.URL.Path, "/api/groups/")) && !s.admit(ctx, w, r, operation) {
 			return nil, nil
 		}
 		if g, governed := governedOperations[operation]; governed && !replaying && s.changes != nil && s.govern(ctx, w, r, operation, g, request) {

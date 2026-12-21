@@ -3504,6 +3504,27 @@ func (e ListUsersParamsStatus) Valid() bool {
 	}
 }
 
+// Defines values for InvitePendingMemberJSONBodyPersona.
+const (
+	InvitePendingMemberJSONBodyPersonaAnalyst   InvitePendingMemberJSONBodyPersona = "analyst"
+	InvitePendingMemberJSONBodyPersonaDeveloper InvitePendingMemberJSONBodyPersona = "developer"
+	InvitePendingMemberJSONBodyPersonaOther     InvitePendingMemberJSONBodyPersona = "other"
+)
+
+// Valid indicates whether the value is a known member of the InvitePendingMemberJSONBodyPersona enum.
+func (e InvitePendingMemberJSONBodyPersona) Valid() bool {
+	switch e {
+	case InvitePendingMemberJSONBodyPersonaAnalyst:
+		return true
+	case InvitePendingMemberJSONBodyPersonaDeveloper:
+		return true
+	case InvitePendingMemberJSONBodyPersonaOther:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportIglooSettingsParamsFormat.
 const (
 	ExportIglooSettingsParamsFormatJson ExportIglooSettingsParamsFormat = "json"
@@ -6565,6 +6586,19 @@ type PendingAccessRequest struct {
 	User   string             `json:"user"`
 	UserId openapi_types.UUID `json:"user_id"`
 	Value  any                `json:"value"`
+}
+
+// PendingMember defines model for PendingMember.
+type PendingMember struct {
+	ActiveFrom *openapi_types.Date `json:"active_from,omitempty"`
+
+	// DisplayName From the directory; empty when not found yet.
+	DisplayName string `json:"display_name"`
+	Email       string `json:"email"`
+
+	// ExpiresAt When the membership will end.
+	ExpiresAt *time.Time         `json:"expires_at,omitempty"`
+	Id        openapi_types.UUID `json:"id"`
 }
 
 // PendingMembership defines model for PendingMembership.
@@ -9717,6 +9751,37 @@ type DecideDataAccessRequestJSONBody struct {
 	Note *string `json:"note,omitempty"`
 }
 
+// InvitePendingMemberJSONBody defines body for InvitePendingMember for application/json ContentType.
+type InvitePendingMemberJSONBody struct {
+	ActiveFrom *openapi_types.Date `json:"active_from,omitempty"`
+	Email      string              `json:"email"`
+
+	// ExpiresAt When the membership ends. Left out, it does not end.
+	ExpiresAt   *time.Time                          `json:"expires_at,omitempty"`
+	GithubLogin *string                             `json:"github_login,omitempty"`
+	Persona     *InvitePendingMemberJSONBodyPersona `json:"persona,omitempty"`
+	WelcomeNote *string                             `json:"welcome_note,omitempty"`
+}
+
+// InvitePendingMemberParams defines parameters for InvitePendingMember.
+type InvitePendingMemberParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// InvitePendingMemberJSONBodyPersona defines model for InvitePendingMemberJSONBody.Persona.
+type InvitePendingMemberJSONBodyPersona string
+
 // CreateIglooParams defines parameters for CreateIgloo.
 type CreateIglooParams struct {
 	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
@@ -10278,6 +10343,9 @@ type DecideDataAccessRequestJSONRequestBody DecideDataAccessRequestJSONBody
 
 // GrantDataAccessJSONRequestBody defines body for GrantDataAccess for application/json ContentType.
 type GrantDataAccessJSONRequestBody = DataOwnerGrantDraft
+
+// InvitePendingMemberJSONRequestBody defines body for InvitePendingMember for application/json ContentType.
+type InvitePendingMemberJSONRequestBody InvitePendingMemberJSONBody
 
 // CreateIglooJSONRequestBody defines body for CreateIgloo for application/json ContentType.
 type CreateIglooJSONRequestBody = NewIgloo
@@ -11037,6 +11105,9 @@ type ServerInterface interface {
 	// ListFreezes Freezes in force or scheduled, for the banner every signed-in page shows.
 	// (GET /api/freezes)
 	ListFreezes(w http.ResponseWriter, r *http.Request)
+	// InvitePendingMember Invite someone into a group before their first sign-in.
+	// (POST /api/groups/{group}/pending-members)
+	InvitePendingMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params InvitePendingMemberParams)
 	// ListIgloos List the signed-in person's igloos.
 	// (GET /api/igloos)
 	ListIgloos(w http.ResponseWriter, r *http.Request)
@@ -19719,6 +19790,75 @@ func (siw *ServerInterfaceWrapper) ListFreezes(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// InvitePendingMember operation middleware
+func (siw *ServerInterfaceWrapper) InvitePendingMember(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params InvitePendingMemberParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.InvitePendingMember(w, r, group, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListIgloos operation middleware
 func (siw *ServerInterfaceWrapper) ListIgloos(w http.ResponseWriter, r *http.Request) {
 
@@ -22776,6 +22916,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/templates/{slug}/export", wrapper.ExportTemplate)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/access-reviews/{slug}/export", wrapper.ExportAccessReview)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/audit/verify", wrapper.VerifyAuditChain)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/groups/{group}/pending-members", wrapper.InvitePendingMember)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/pending-users", wrapper.ListPendingUsers)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/pending-users", wrapper.CreatePendingUser)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/pending-users/{pending}", wrapper.RevokePendingUser)
@@ -29630,6 +29771,10 @@ type ListGroupMembersResponseObject interface {
 
 type ListGroupMembers200JSONResponse struct {
 	Members []GroupMember `json:"members"`
+
+	// Pending People invited into the group who have not signed in yet
+	// (spec §4.2), by email. They count as members but use nothing.
+	Pending []PendingMember `json:"pending"`
 }
 
 func (response ListGroupMembers200JSONResponse) VisitListGroupMembersResponse(w http.ResponseWriter) error {
@@ -40502,6 +40647,114 @@ func (response ListFreezes401JSONResponse) VisitListFreezesResponse(w http.Respo
 	return err
 }
 
+type InvitePendingMemberRequestObject struct {
+	Group  openapi_types.UUID `json:"group"`
+	Params InvitePendingMemberParams
+	Body   *InvitePendingMemberJSONRequestBody
+}
+
+type InvitePendingMemberResponseObject interface {
+	VisitInvitePendingMemberResponse(w http.ResponseWriter) error
+}
+
+type InvitePendingMember201JSONResponse PendingUser
+
+func (response InvitePendingMember201JSONResponse) VisitInvitePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InvitePendingMember202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response InvitePendingMember202JSONResponse) VisitInvitePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InvitePendingMember401JSONResponse struct{ ErrorJSONResponse }
+
+func (response InvitePendingMember401JSONResponse) VisitInvitePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InvitePendingMember403JSONResponse Error
+
+func (response InvitePendingMember403JSONResponse) VisitInvitePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InvitePendingMember404JSONResponse Error
+
+func (response InvitePendingMember404JSONResponse) VisitInvitePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InvitePendingMember409JSONResponse Error
+
+func (response InvitePendingMember409JSONResponse) VisitInvitePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type InvitePendingMember422JSONResponse Error
+
+func (response InvitePendingMember422JSONResponse) VisitInvitePendingMemberResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListIgloosRequestObject struct {
 }
 
@@ -47464,6 +47717,9 @@ type StrictServerInterface interface {
 	// ListFreezes Freezes in force or scheduled, for the banner every signed-in page shows.
 	// (GET /api/freezes)
 	ListFreezes(ctx context.Context, request ListFreezesRequestObject) (ListFreezesResponseObject, error)
+	// InvitePendingMember Invite someone into a group before their first sign-in.
+	// (POST /api/groups/{group}/pending-members)
+	InvitePendingMember(ctx context.Context, request InvitePendingMemberRequestObject) (InvitePendingMemberResponseObject, error)
 	// ListIgloos List the signed-in person's igloos.
 	// (GET /api/igloos)
 	ListIgloos(ctx context.Context, request ListIgloosRequestObject) (ListIgloosResponseObject, error)
@@ -54205,6 +54461,40 @@ func (sh *strictHandler) ListFreezes(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListFreezesResponseObject); ok {
 		if err := validResponse.VisitListFreezesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// InvitePendingMember operation middleware
+func (sh *strictHandler) InvitePendingMember(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params InvitePendingMemberParams) {
+	var request InvitePendingMemberRequestObject
+
+	request.Group = group
+	request.Params = params
+
+	var body InvitePendingMemberJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.InvitePendingMember(ctx, request.(InvitePendingMemberRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "InvitePendingMember")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(InvitePendingMemberResponseObject); ok {
+		if err := validResponse.VisitInvitePendingMemberResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
