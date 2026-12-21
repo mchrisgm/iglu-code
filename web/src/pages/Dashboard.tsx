@@ -324,8 +324,8 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
             {startLabel(igloo.status)}
           </Button>
         )}
-        {igloo.status === 'error' && (
-          <Button variant="primary" loading={doing === 'stop'} onClick={() => act('stop')}>
+        {can.retry && (
+          <Button variant="primary" loading={doing === 'stop'} onClick={() => act('stop')} data-tour="igloo-retry">
             Retry
           </Button>
         )}

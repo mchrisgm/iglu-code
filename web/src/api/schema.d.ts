@@ -1461,7 +1461,11 @@ export interface paths {
          *     background the agent flushes the disks, then the container shuts
          *     down, forced after 30 seconds, and the igloo is `stopped` (spec
          *     §12.6). Stopping an igloo that is stopping or stopped changes
-         *     nothing. Who may, and `Idempotency-Key`, as for start.
+         *     nothing. On an igloo in `error` this is the Retry of spec §12.2:
+         *     whatever still runs is shut down and the igloo is `stopped`, ready
+         *     to start again. That is refused with 409 for an igloo under review
+         *     or one that never finished building. Who may, and
+         *     `Idempotency-Key`, as for start.
          */
         post: operations["stopIgloo"];
         delete?: never;
