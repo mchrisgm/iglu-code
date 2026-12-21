@@ -37,6 +37,23 @@ the person's own token, so they see only the repositories Azure DevOps lets them
 People who signed in before you listed an organisation are asked to consent the next
 time they sign in. Until then their repository list says to sign in again.
 
+To let igloos **push** to Azure DevOps, register a second app, the push app. Do not add
+`vso.code_write` to the sign-in app: Microsoft puts every Azure DevOps scope a person
+has consented to into each of their Azure DevOps tokens, so readers' tokens would be
+able to write too.
+
+1. Register another app in the same tenant (single tenant). Add the redirect URI
+   `<IGLU_BASE_URL>/auth/ado-push/callback` (platform **Web**) and a client secret.
+2. Under **API permissions**, add the delegated **Azure DevOps** permission
+   **`vso.code_write`** (Code, read and write). Do not grant tenant-wide admin consent
+   unless every person in the tenant may push: each person consents on the Profile
+   page, and Iglu offers that only to people whose policies allow `source.git_push`.
+3. Put its Application (client) ID in the setting `identity.entra_push_client_id` and its
+   secret in `IGLU_ENTRA_PUSH_CLIENT_SECRET`, then restart Iglu.
+
+Iglu checks that the account consenting is the person's own Microsoft account. Igloos of
+people who have not linked it still clone and fetch; their pushes fail at Azure DevOps.
+
 Then add one optional claim. Under **Token configuration**, choose **Add optional
 claim**, token type **ID**, and tick **`auth_time`**. It tells Iglu when the person
 last entered their credentials. Iglu asks admins to sign in again before they change

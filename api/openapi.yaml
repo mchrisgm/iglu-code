@@ -251,6 +251,41 @@ paths:
             Location:
               schema:
                 type: string
+  /auth/ado-push/callback:
+    get:
+      operationId: finishAdoPush
+      summary: Microsoft sends the browser back here after consenting to the Azure DevOps push app.
+      description: |
+        Always answers with a redirect to `/profile?push_linked=1` or
+        `/profile?push_error=<code>` (`failed`, `denied`, `other_account`,
+        `not_allowed`). It links only for the session that started at
+        `POST /api/me/azure-devops-push`, and only the person's own Microsoft
+        account (D-169, 5c).
+      tags: [auth]
+      security: []
+      parameters:
+        - name: code
+          in: query
+          schema:
+            type: string
+            maxLength: 4096
+        - name: state
+          in: query
+          schema:
+            type: string
+            maxLength: 256
+        - name: error
+          in: query
+          schema:
+            type: string
+            maxLength: 256
+      responses:
+        "302":
+          description: Back to the Profile page.
+          headers:
+            Location:
+              schema:
+                type: string
   /auth/logout:
     post:
       operationId: logout
@@ -1730,6 +1765,63 @@ paths:
           $ref: "#/components/responses/Error"
         "429":
           $ref: "#/components/responses/Error"
+  /api/me/azure-devops-push:
+    get:
+      operationId: getAdoPush
+      summary: Whether the signed-in person has linked the Azure DevOps push app.
+      description: |
+        Azure DevOps pushes from igloos need a second Iglu app registration
+        that only people allowed to push consent to (spec §10, D-169 5c).
+        `available` says the app is configured; `allowed` that the person's
+        policies give them Azure DevOps and `source.git_push`.
+      tags: [me]
+      responses:
+        "200":
+          description: The link's state.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdoPushLink"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: startAdoPush
+      summary: Start linking the Azure DevOps push app.
+      description: |
+        Answers with Microsoft's consent address for the page to open. 403
+        `not_allowed` unless the person may push to Azure DevOps; 404 when
+        the push app is not configured. Shares the sign-in limit.
+      tags: [me]
+      responses:
+        "200":
+          description: Where to send the browser.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [location]
+                properties:
+                  location:
+                    type: string
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: unlinkAdoPush
+      summary: Forget the Azure DevOps push app's token. Igloos can still read.
+      tags: [me]
+      responses:
+        "204":
+          description: Unlinked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/me/identities/{id}:
     delete:
       operationId: unlinkIdentity
@@ -2330,6 +2422,52 @@ paths:
                     type: string
                     description: 32 random bytes, base64url without padding. Iglu sends it as a bearer token on every call to the agent; the agent keeps only its hash.
         "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
+  /internal/git-credential:
+    post:
+      operationId: gitCredential
+      summary: An igloo's git credential helper asks for a short-lived token.
+      description: |
+        Served only on the internal listener (spec §10, the credential
+        broker). The igloo's agent token comes as a bearer token, and the
+        calling address must be the igloo's. The igloo must be running, its
+        owner active, and the repository one the owner may clone; the token
+        can push only when `source.git_push` allows it and the provider
+        does. git is told it expires within 60 minutes. At most 60 an hour
+        per igloo. Every issuance and refusal is audited as
+        `igloo.git_credential`. 401 when no igloo has the token at that
+        address; 403 with `not_running`, `owner_suspended`, `not_provider`,
+        `no_repo` or `sign_in`; 429 `rate_limited`.
+      tags: [internal]
+      security: []
+      parameters:
+        - name: Authorization
+          in: header
+          required: true
+          schema:
+            type: string
+            maxLength: 512
+          description: "Bearer and the igloo's agent token."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GitCredentialRequest"
+      responses:
+        "200":
+          description: The credential, for git to use and forget.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GitCredentialAnswer"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
@@ -15711,6 +15849,48 @@ components:
         note:
           type: string
           description: What this person demonstrates.
+    GitCredentialRequest:
+      type: object
+      description: What git asks its credential helper for, as git's credential protocol names it.
+      required: [protocol, host, path]
+      additionalProperties: false
+      properties:
+        protocol:
+          type: string
+          maxLength: 16
+        host:
+          type: string
+          maxLength: 255
+        path:
+          type: string
+          maxLength: 1024
+          description: The repository's path; git sends it when credential.useHttpPath is set.
+    AdoPushLink:
+      type: object
+      required: [available, allowed, linked]
+      properties:
+        available:
+          type: boolean
+        allowed:
+          type: boolean
+        linked:
+          type: boolean
+        linked_at:
+          type: string
+          format: date-time
+    GitCredentialAnswer:
+      type: object
+      required: [username, password, expires_at]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          description: The token, sent by git as the password of basic authentication. Never logged or stored by Iglu.
+        expires_at:
+          type: string
+          format: date-time
+          description: When git must ask again, at most 60 minutes on.
     EnrolRequest:
       type: object
       required: [mac, enrol_key, template_build_id, cert_sha256]

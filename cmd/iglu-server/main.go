@@ -186,6 +186,8 @@ type config struct {
 	// entraClientSecret is the Microsoft app registration's secret (spec §5.7:
 	// a master secret, so it stays in the environment).
 	entraClientSecret string
+	// entraPushClientSecret is the Azure DevOps push app's secret (D-169, 5c).
+	entraPushClientSecret string
 	// githubClientSecret is the GitHub App's client secret, kept in the
 	// environment for the same reason.
 	githubClientSecret string
@@ -271,6 +273,7 @@ func loadConfig(getenv func(string) string) (config, []string) {
 	}
 	cfg.insecureDev = getenv("IGLU_ALLOW_INSECURE_DEV") == "1"
 	cfg.entraClientSecret = getenv("IGLU_ENTRA_CLIENT_SECRET")
+	cfg.entraPushClientSecret = getenv("IGLU_ENTRA_PUSH_CLIENT_SECRET")
 	cfg.githubClientSecret = getenv("IGLU_GITHUB_CLIENT_SECRET")
 	cfg.pveTokenSecret = getenv("IGLU_PVE_TOKEN_SECRET")
 	// Iglu's own AWS key, which assumes S3 sources' roles (spec §8.6).
@@ -877,17 +880,24 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	var entraReady api.Check // set when Microsoft sign-in is on
 	// Where people's repositories are listed from (spec §10).
 	repoSources := map[string]source.Provider{}
+	// The Azure DevOps push app (D-169, 5c); nil when it is off.
+	var pushApp interface {
+		api.PushApp
+		identity.PushApp
+	}
 	if cfg.mock {
+		pushApp = mock.PushApp{}
 		providers[identity.Microsoft] = mock.IdP(identity.Microsoft)
 		providers[identity.GitHub] = mock.IdP(identity.GitHub)
 		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix}
 		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix}
 	} else {
-		var tenant, client, githubClient string
+		var tenant, client, pushClient, githubClient string
 		var githubOrgs, adoOrgs []string
 		if err := errors.Join(
 			config.Decode("source.ado_orgs", &adoOrgs),
 			config.Decode("identity.entra_tenant_id", &tenant), config.Decode("identity.entra_client_id", &client),
+			config.Decode("identity.entra_push_client_id", &pushClient),
 			config.Decode("identity.github_client_id", &githubClient), config.Decode("identity.github_orgs", &githubOrgs),
 		); err != nil {
 			return err
@@ -902,6 +912,18 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 				repoSources[source.AzureDevOps] = source.NewAzureDevOps(source.AzureDevOpsConfig{Orgs: adoOrgs})
 			}
 			slog.Info("Microsoft sign-in is on", "event", "auth.microsoft_config", "tenant", tenant, "redirect_uri", entraCfg.RedirectURL, "azure_devops_orgs", strings.Join(adoOrgs, ", "))
+			switch {
+			case pushClient == "":
+				slog.Info("Azure DevOps push is off: identity.entra_push_client_id is not set", "event", "auth.ado_push_config")
+			case cfg.entraPushClientSecret == "" || !entraCfg.AzureDevOps:
+				slog.Warn("Azure DevOps push is off: it needs IGLU_ENTRA_PUSH_CLIENT_SECRET and source.ado_orgs", "event", "auth.ado_push_config")
+			default:
+				pushApp = entra.NewPushApp(entra.Config{
+					TenantID: tenant, ClientID: pushClient, ClientSecret: cfg.entraPushClientSecret,
+					RedirectURL: cfg.baseURL + "/auth/ado-push/callback",
+				})
+				slog.Info("Azure DevOps push is on", "event", "auth.ado_push_config", "redirect_uri", cfg.baseURL+"/auth/ado-push/callback")
+			}
 		case 3:
 			slog.Info("Microsoft sign-in is off: it is not configured", "event", "auth.microsoft_config")
 		default:
@@ -952,6 +974,15 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	}()
 
 	repos := source.New(repoSources, repoTokens(sessions, refreshers), ents)
+	if pushApp != nil {
+		repos.PushTokens = func(ctx context.Context, userID, _ string) (string, error) {
+			token, err := sessions.PushToken(ctx, pushApp, userID)
+			if errors.Is(err, identity.ErrNoToken) {
+				return "", fmt.Errorf("%w: %w", source.ErrSignIn, err)
+			}
+			return token, err
+		}
+	}
 	if iglooRecords != nil {
 		iglooRecords.Repos = repos
 	}
@@ -1089,6 +1120,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Audit:           auditLog,
 		Igloos:          iglooRecords,
 		Source:          repos,
+		PushApp:         pushApp,
 		Notify:          notices,
 		PlatformLogs:    platformLogs,
 		EgressLogs:      egressLogs,

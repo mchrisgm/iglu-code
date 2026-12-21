@@ -9,7 +9,6 @@ is `Iglu-build-prompt.md`; section numbers below refer to it.
 ## Open pull requests
 
 - [#270](https://github.com/mchrisgm/iglu-code/pull/270) Rows 7 and 8a–8d4: change approval, policy history, access reviews and config export (§13.1–13.4); replaces the 17 stacked PRs #193 to #267.
-- [#272](https://github.com/mchrisgm/iglu-code/pull/272) Row 4c–4f: secrets chosen by name, personal secrets, registry credentials on tmpfs, the catalogue pages (§9.1–9.3, §12.10); replaces #216 to #253.
 - [#273](https://github.com/mchrisgm/iglu-code/pull/273) Row 5: the git credential broker (§10); replaces #259, #265 and #266.
 
 ## Merged pull requests
@@ -389,7 +388,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 2c2 | Per-igloo connection limit (200) and bandwidth limit (`EGRESS_MBPS_PER_IGLOO`) (D-160) | §7.5 | done (#170) |
 | 2c3 | Open tunnels end when the igloo's settings, entitlements or state stop allowing them (D-161) | §7.5 | done (#171) |
 | 2d | The agent's proxy variables, README limits, host nftables and gateway config, `scripts/verify-network.sh` (D-162) | §7.2, §7.5, §7.7 | done (#172) |
-| 3 | Package registries and mirrors through the proxy | §9 | in progress (D-163) |
+| 3 | Package registries and mirrors through the proxy | §9 | done (D-163) |
 | 3a | The registry catalogue and its admin API | §9.1 | done (#173) |
 | 3b | Registry profiles, the policy and dialog choice, profile hosts in the egress allowlist (D-164) | §9.2, §9.4 | done (#174, #175) |
 | 3b1 | The profile catalogue, its options and its admin API | §9.2 | done (#174) |
@@ -406,27 +405,33 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 3e4 | Test connection | §9.1 | done (#194) |
 | 3e5 | The apt signing key | §9.2, §9.3 | done (#199) |
 | 3e6 | Locked settings: user-level overrides and their drift check | §9.3 | merged (#202) |
-| 4 | Key Vault secrets and personal secrets (D-168) | §12.10 | in progress |
+| 4 | Key Vault secrets and personal secrets (D-168) | §12.10 | merged (#272) |
 | 4a | The secrets catalogue and its admin API | §12.10 | done (#207) |
 | 4b | The Key Vault client, a fake vault, and delivery at configure and start | §12.10 | done (#212) |
-| 4c | The dialog's choice, Refresh secrets, and the reconcile loop removing secrets | §12.10 | in progress |
-| 4c1 | The choice by name, Refresh secrets, and reconcile | §12.10 | in review |
-| 4c2 | The new-igloo dialog's secret picker and a Refresh secrets button | §12.10 | in review |
-| 4d | Personal secrets | §12.10 | in progress |
-| 4d1 | Personal secrets: storage, API, delivery as variable or file, reconcile | §12.10 | in review |
-| 4d2 | Profile → My secrets page, mock seed for alice | §12.10 | in review |
-| 4d3 | Expiry reminders at 7 days and 1 day | §12.10 | in review |
-| 4e | Registry credentials on tmpfs | §9.1, §12.10 | in progress |
-| 4e1 | netrc (pip, uv, conda, go) and npmrc on tmpfs, only for secrets the owner is entitled to | §9.1, §9.3, §12.10 | in review |
-| 4e2 | A profile whose secret the user lacks is unavailable in the dialog, with the reason; secrets masked in the admin preview | §9.2, §12.10 | in review |
-| 4e3 | Maven, Gradle, NuGet, cargo and apt credential files | §9.3 | in review |
-| 4e3a | Gradle (init script reads a properties file) and cargo (token-from-stdout provider) credentials | §9.3 | in review |
-| 4e3a-fix | Gradle, cargo and NuGet files moved to where the tools read them (3c1 wrote them where none look) | §9.3 | in review |
-| 4e3b | Maven and NuGet credentials: their settings in /etc link to the copy on tmpfs | §9.3 | in review |
-| 4e3c | apt credentials: /etc/apt/auth.conf.d/iglu.conf links to the copy on tmpfs | §9.3 | in review |
-| 4f | The secrets catalogue pages | §12.10 | in review |
-| 5 | The credential broker | §10 | |
-| 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) (D-170) | §8 | in progress |
+| 4c | The dialog's choice, Refresh secrets, and the reconcile loop removing secrets | §12.10 | merged (#272) |
+| 4c1 | The choice by name, Refresh secrets, and reconcile | §12.10 | merged (#272) |
+| 4c2 | The new-igloo dialog's secret picker and a Refresh secrets button | §12.10 | merged (#272) |
+| 4d | Personal secrets | §12.10 | merged (#272) |
+| 4d1 | Personal secrets: storage, API, delivery as variable or file, reconcile | §12.10 | merged (#272) |
+| 4d2 | Profile → My secrets page, mock seed for alice | §12.10 | merged (#272) |
+| 4d3 | Expiry reminders at 7 days and 1 day | §12.10 | merged (#272) |
+| 4e | Registry credentials on tmpfs | §9.1, §12.10 | merged (#272) |
+| 4e1 | netrc (pip, uv, conda, go) and npmrc on tmpfs, only for secrets the owner is entitled to | §9.1, §9.3, §12.10 | merged (#272) |
+| 4e2 | A profile whose secret the user lacks is unavailable in the dialog, with the reason; secrets masked in the admin preview | §9.2, §12.10 | merged (#272) |
+| 4e3 | Maven, Gradle, NuGet, cargo and apt credential files | §9.3 | merged (#272) |
+| 4e3a | Gradle (init script reads a properties file) and cargo (token-from-stdout provider) credentials | §9.3 | merged (#272) |
+| 4e3a-fix | Gradle, cargo and NuGet files moved to where the tools read them (3c1 wrote them where none look) | §9.3 | merged (#272) |
+| 4e3b | Maven and NuGet credentials: their settings in /etc link to the copy on tmpfs | §9.3 | merged (#272) |
+| 4e3c | apt credentials: /etc/apt/auth.conf.d/iglu.conf links to the copy on tmpfs | §9.3 | merged (#272) |
+| 4f | The secrets catalogue pages | §12.10 | merged (#272) |
+| 5 | The credential broker (D-169) | §10 | in review (#273) |
+| 5a | The broker on the server: `POST /internal/git-credential`, its checks, 60 an hour, audit | §10 | in review |
+| 5b | GitHub tokens for the broker: the person's own token, not read-only (D-169) | §10 | in review |
+| 5c | The Azure DevOps write scope for pushing: the push app, a second app registration (D-169) | §10 | in progress |
+| 5c1 | The push app on the server: consent, the stored link, the broker's write token, `/api/me/azure-devops-push`, mock | §10 | in review |
+| 5c2 | Profile page: link and unlink the push app | §10 | in review |
+| 5d | `git-credential-iglu`, git's configuration and the template | §10 | in review |
+| 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) (D-170) | §8 | merged (#302) |
 | 6a | The catalogue: table, checks per type, network targets, `DATA_ALLOWED_CIDRS` | §8.1 | done |
 | 6b | The admin API for data sources, under change approval and versioned | §8.1, §13.1–13.2 | done |
 | 6c | The rules engine: selectors, restrict limits as ceilings, firm guardrails, unmet conditions, hours windows | §8.3 | done |

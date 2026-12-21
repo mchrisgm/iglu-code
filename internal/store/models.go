@@ -60,6 +60,13 @@ type AccessReviewItem struct {
 	ApplyError   string
 }
 
+type AdoPushLink struct {
+	UserID       pgtype.UUID
+	Subject      string
+	RefreshToken []byte
+	LinkedAt     pgtype.Timestamptz
+}
+
 type AiPolicyAck struct {
 	UserID         pgtype.UUID
 	ProviderID     string
@@ -405,6 +412,11 @@ type ExternalGroup struct {
 type FirstStartImport struct {
 	Name       string
 	ImportedAt pgtype.Timestamptz
+}
+
+type GitCredentialIssue struct {
+	IglooID  pgtype.UUID
+	IssuedAt pgtype.Timestamptz
 }
 
 type Grant struct {
