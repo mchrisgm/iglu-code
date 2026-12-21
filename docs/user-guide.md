@@ -24,6 +24,7 @@ tools, your repositories and the data you may use.
 
 Each igloo has its own page with tabs: its live use of CPU, memory and disk, its apps,
 settings, save points and backups, attached data, hosted sites and its events.
+Deleting an igloo deletes its save points and backups too.
 
 - **Save points** are named copies of the igloo you can go back to.
 - **Data** attaches the data sources you may use. Iglu connects for you, so no password goes

@@ -27,7 +27,7 @@ It creates the user `iglu@pve`, the role `IgluProvisioner` and the token
 
 `VM.Allocate VM.Clone VM.Audit VM.Config.CPU VM.Config.Memory VM.Config.Disk
 VM.Config.Network VM.Config.Options VM.PowerMgmt VM.Snapshot VM.Snapshot.Rollback
-Datastore.AllocateSpace Datastore.Audit SDN.Use`
+VM.Backup Datastore.AllocateSpace Datastore.Audit SDN.Use`
 
 and it is granted on three paths only: the pool (`/pool/iglu`), the igloo storage
 (`/storage/<storage>`) and the igloo bridge (`/sdn/zones/localnetwork/<bridge>`). If

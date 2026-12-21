@@ -29,6 +29,11 @@ joins a job within 10 minutes. The API token needs the backup storage and `Sys.M
 on `/` (not propagated) to manage the jobs; `scripts/create-pve-token.sh` grants both when
 given the backup storage ([Proxmox](proxmox.md#create-the-api-token)).
 
+Listing, restoring and removing backups need `VM.Backup` on the igloos and
+`Datastore.AllocateSpace` on the backup storage. Without `VM.Backup` Proxmox does not
+refuse: it lists no backups. A token made before the script granted it needs the script
+run again, with the same arguments.
+
 Jobs back up in `snapshot` mode, keep the retention as Proxmox prune settings (the
 largest across the job's igloos; one backup when none is set), and leave out
 `/var/lib/iglu` and `/run/iglu`, which hold the agent's credentials. Bind mounts, such as
@@ -55,6 +60,14 @@ Both are recorded in the audit log: `igloo.restore_backup`, and `igloo.create` w
 
 `shortcut:` backups do not yet count toward a person's storage in usage reporting (§14),
 until that row lands.
+
+## Deleting an igloo
+
+Deleting an igloo first removes every backup filed under its container id on
+`backup.storage`, because Proxmox would keep them and Iglu gives the id to a later igloo.
+If one cannot be removed (it is protected, or the storage is down), the delete fails and
+the container is kept: remove the protection or bring the storage back, then delete again.
+Backups on a storage that was `backup.storage` earlier are not removed.
 
 ## Mock mode
 

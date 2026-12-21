@@ -202,7 +202,7 @@ func (s *Server) DestroyIgloo(ctx context.Context, request DestroyIglooRequestOb
 	}
 	ig, err := s.igloos.Get(ctx, request.Igloo.String())
 	if err == nil && request.Body.Confirm != ig.Name {
-		return DestroyIgloo400JSONResponse{ErrorJSONResponse{Error: "confirmation_required", Message: "Type the igloo's name to destroy it. Its files and every save point go.", Details: &map[string]any{"field": "confirm"}}}, nil
+		return DestroyIgloo400JSONResponse{ErrorJSONResponse{Error: "confirmation_required", Message: "Type the igloo's name to destroy it. Its files, save points and backups go.", Details: &map[string]any{"field": "confirm"}}}, nil
 	}
 	if err == nil {
 		by := s.adminEvent(ctx)
