@@ -104,3 +104,9 @@ download, command audit, hours, how many igloos) must all be met. The Data secti
 shows each attachment as attached, blocked (with the reason), outside its hours,
 or expired. Hours windows are read in the **Display time zone** setting
 (`IGLU_DISPLAY_TZ`).
+
+In the dialog, each source shows its environment (PROD in red) and, once
+ticked, any condition the igloo's settings miss, with a button that changes
+the setting to meet it. A source that needs approval shows **Ask for access**
+instead: the request goes to its owners (and the person's manager when the
+rule says so). Asked from an igloo's page, it attaches there once approved.

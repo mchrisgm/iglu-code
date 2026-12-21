@@ -56,7 +56,7 @@ var mockPolicies = []struct {
 		"runtimes.defaults": map[string]string{"python": "3.12", "node": "22", "ruff": "0.8"}, "secrets.personal": true,
 		"data.data_access": []map[string]any{
 			{"source": "slug:team-share", "mode": "read_write", "auth_mode": "service"},
-			{"source": "slug:reference-db", "mode": "read", "auth_mode": "service"},
+			{"source": "slug:reference-db", "mode": "read", "auth_mode": "service", "conditions": map[string]any{"require_command_audit": true}},
 			{"source": "slug:risk-azure-sql", "mode": "read", "auth_mode": "entra_token"},
 			{"source": "slug:research-bucket", "mode": "read", "auth_mode": "service"},
 			{"source": "slug:market-data-api", "mode": "read", "auth_mode": "service"}},
@@ -116,7 +116,7 @@ var mockSources = []struct {
 		Config: datasources.Config{Host: "trades-prod.firm.example", Port: 1433, Database: "Trades", ReadOnlyIntent: true}, AuthModes: []string{"user_password"}, Tags: []string{"trades"}}},
 	{"risk-azure-sql", "carol", datasources.Draft{Name: "Risk (Azure SQL)", Description: "Risk figures, signed in with your Microsoft account.", Type: "mssql", Environment: "prod", Classification: "confidential",
 		Config: datasources.Config{Host: "risk.database.windows.net", Port: 1433, Database: "Risk", AzureSQL: true}, AuthModes: []string{"entra_token"}}},
-	{"reference-db", "carol", datasources.Draft{Name: "Reference data", Description: "Instruments, calendars and counterparties.", Type: "postgres", Environment: "prod", Classification: "internal",
+	{"reference-db", "carol", datasources.Draft{Name: "Reference data", Description: "Instruments, calendars and counterparties.", Type: "postgres", Environment: "uat", Classification: "internal",
 		Config: datasources.Config{Host: "refdata.firm.example", Port: 5432, Database: "reference"}, AuthModes: []string{"service"}, Secrets: datasources.SecretRefs{Read: "refdata-reader"}}},
 	{"research-bucket", "fiona", datasources.Draft{Name: "Research bucket", Description: "Curated research data sets.", Type: "s3", Environment: "prod", Classification: "confidential",
 		Config: datasources.Config{Endpoint: "https://minio.firm.example:9000", Bucket: "research", RoleARN: "arn:aws:iam::123456789012:role/research-read"}, AuthModes: []string{"service"}}},

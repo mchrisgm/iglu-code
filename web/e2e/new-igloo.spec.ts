@@ -156,3 +156,75 @@ test('the new-igloo dialog offers only what the person may choose and follows th
   await page.keyboard.press('Escape')
   await removeAll(page)
 })
+
+// Data in the dialog and on the igloo page (spec §8.6), for the same two people,
+// after the test above has removed their igloos: Alice (Developers) and Bob (Analysts).
+const data = {
+  desktop: { attach: ['Reference data', 'Team share'], ask: 'Market data API', attached: ['Reference data', 'Team share'] },
+  'phone-360': { attach: ['Trades UAT'], ask: 'Trades PROD', attached: ['Trades UAT'] },
+} as const
+
+test('data is chosen in the dialog, attached on the igloo page, and asked for when it needs approval', async ({ page }, testInfo) => {
+  const project = testInfo.project.name as keyof typeof data
+  const want = data[project]
+  await signInAs(page, 'Microsoft', people[project])
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await removeAll(page)
+  // A request left open by an earlier run would hide the ask button.
+  await page.evaluate(async () => {
+    const { mine } = (await (await fetch('/api/data-access-requests')).json()) as { mine: { id: string; status: string }[] }
+    for (const r of mine.filter((r) => r.status === 'pending')) await fetch(`/api/data-access-requests/${r.id}`, { method: 'DELETE' })
+  })
+  await page.reload()
+
+  await page.getByRole('button', { name: 'New igloo' }).click()
+  const dialog = page.getByRole('dialog', { name: 'New igloo' })
+  await dialog.getByRole('radio', { name: /Blank workspace/ }).check()
+  await dialog.getByRole('textbox', { name: 'Name' }).fill('data')
+  const section = dialog.locator('[data-tour="new-igloo-data"]')
+  // PROD sources need an owner's approval: the firm's PROD guardrail, or the rule itself.
+  await expect(section.getByRole('button', { name: `Ask for access to ${want.ask}` })).toBeVisible()
+  await expect(section.getByText('PROD').first()).toBeVisible()
+  for (const name of want.attach) await section.getByRole('checkbox', { name }).check()
+  if (project === 'desktop') {
+    // Reference data asks for command audit; one click sets it.
+    await expect(section.getByText('Needs command audit on.')).toBeVisible()
+    await section.getByRole('button', { name: 'Turn on command audit' }).click()
+    await expect(section.getByText('Needs command audit on.')).toBeHidden()
+  }
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  if (process.env.IGLU_SCREENSHOTS === '1') await section.screenshot({ path: `../docs/screenshots/new-igloo-data-${project}.png` })
+  await dialog.getByRole('button', { name: 'Create igloo' }).click()
+  await page.getByRole('dialog', { name: 'Making data' }).getByRole('button', { name: 'Close', exact: true }).last().click()
+
+  await page.getByRole('link', { name: 'data', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'data', level: 1 })).toBeVisible()
+  const card = page.locator('[data-tour="igloo-data"]')
+  const rows = card.getByRole('list', { name: 'Attached data' }).getByRole('listitem')
+  await expect(rows).toHaveCount(want.attached.length)
+  for (const name of want.attached) await expect(rows.filter({ hasText: name })).toContainText('Attached')
+
+  // Detached, it is offered again; asked for, it waits for approval here.
+  const first = want.attached[0]
+  await card.getByRole('button', { name: `Detach ${first}` }).click()
+  await expect(rows).toHaveCount(want.attached.length - 1)
+  await expect(card.getByRole('combobox', { name: 'Data source' }).getByRole('option', { name: first })).toHaveCount(1)
+  await card.getByRole('button', { name: `Ask for access to ${want.ask}` }).click()
+  const ask = page.getByRole('dialog', { name: `Ask for access to ${want.ask}` })
+  await ask.getByRole('button', { name: 'Send request' }).click()
+  await expect(ask.getByText('Say why you need it.')).toBeVisible()
+  await ask.getByRole('textbox', { name: 'Why you need it' }).fill('Month-end checks')
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  await ask.getByRole('button', { name: 'Send request' }).click()
+  await expect(ask).toBeHidden()
+  await expect(card.getByText(`Waiting for approval: ${want.ask}.`)).toBeVisible()
+  await expect(card.getByRole('button', { name: `Ask for access to ${want.ask}` })).toHaveCount(0)
+  await settled(page)
+  expect((await scan(page)).violations).toEqual([])
+  expect(await overflow(page)).toBe(0)
+  await shot(page, 'igloo-data', project)
+  await removeAll(page)
+})

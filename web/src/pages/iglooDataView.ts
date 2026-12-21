@@ -43,3 +43,64 @@ export const statusLabel: Record<Attachment['status'], string> = {
 }
 
 export const statusTone = (s: Attachment['status']) => (s === 'attached' ? 'running' : s === 'outside_hours' ? 'neutral' : 'danger')
+
+type Option = MySource['options'][number]
+type Conditions = Option['conditions'][number]
+
+/** The four headings the dialog groups sources under (spec §8.6). */
+export function kindOf(type: MySource['type']): 'Drives' | 'Databases' | 'Storage' | 'APIs' {
+  if (type === 'smb' || type === 'nfs') return 'Drives'
+  if (type === 'azure_blob' || type === 'adls' || type === 's3') return 'Storage'
+  if (type === 'http_api') return 'APIs'
+  return 'Databases'
+}
+
+/** The modes a person may ask for: approval needed, no grant in force and nothing asked yet. */
+export function askable(s: MySource): Mode[] {
+  if (s.grant || s.pending_request) return []
+  const modes = new Set(s.options.filter((o) => o.requires_approval !== 'none').map((o) => o.mode))
+  return (['read_write', 'read'] as Mode[]).filter((m) => modes.has(m))
+}
+
+/** The rule a choice stands on: the widest one for that mode needing no approval. */
+export const optionFor = (s: MySource, mode: Mode): Option | undefined => s.options.find((o) => o.mode === mode && o.requires_approval === 'none')
+
+/** One condition an igloo does not meet yet, and the setting that would meet it, if one does. */
+export type Unmet = { text: string; fix?: { key: string; value: unknown; label: string } }
+
+const downloads = ['off', 'approval', 'on']
+const networks = ['none', 'allowlist', 'open']
+
+/**
+ * What a new igloo's choices leave unmet of a rule's conditions (spec §8.3),
+ * worked out as the server does for the three settings the dialog sets;
+ * the rest are said in words. The server checks them all again on Create.
+ */
+export function unmetBy(conditions: Conditions[], template: string, settings: Record<string, unknown>): Unmet[] {
+  const out: Unmet[] = []
+  for (const c of conditions) {
+    if (c.templates?.length && !c.templates.includes(template)) out.push({ text: `Needs the ${c.templates.join(' or ')} template.` })
+    const net = String(settings['network.network_mode'] ?? 'none')
+    if (c.network_modes?.length && !c.network_modes.includes(net as never)) {
+      const to = networks.find((n) => c.network_modes?.includes(n as never)) ?? 'none'
+      out.push({ text: `Needs network access: ${c.network_modes.join(' or ')}.`, fix: { key: 'network.network_mode', value: to, label: `Use ${to}` } })
+    }
+    const dl = String(settings['features.file_download'] ?? 'off')
+    if (c.max_file_download && downloads.indexOf(dl) > downloads.indexOf(c.max_file_download)) {
+      out.push({ text: `File download must be ${c.max_file_download} or stricter.`, fix: { key: 'features.file_download', value: c.max_file_download, label: `Set download to ${c.max_file_download}` } })
+    }
+    if (c.require_command_audit && settings['audit.command_audit'] !== 'commands') {
+      out.push({ text: 'Needs command audit on.', fix: { key: 'audit.command_audit', value: 'commands', label: 'Turn on command audit' } })
+    }
+  }
+  return out
+}
+
+/** The conditions the dialog can't settle, said as facts to know before attaching. */
+export function notesOf(conditions: Conditions[]): string[] {
+  return conditions.flatMap((c) => [
+    ...(c.hours ? [`Usable only ${c.hours}.`] : []),
+    ...(c.max_attached_igloos ? [`On at most ${c.max_attached_igloos} of your igloos at once.`] : []),
+    ...(c.require_tutorials?.length ? [`Needs the ${c.require_tutorials.join(', ')} tutorial first.`] : []),
+  ])
+}

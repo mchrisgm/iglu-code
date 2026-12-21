@@ -5968,6 +5968,20 @@ reporting and activity; 6j the admin pages.
   share (read-write), reference data, risk Azure SQL (Entra), the research
   bucket and the market-data API. The research drive is PROD, so the PROD
   guardrail makes it need approval: the demo shows that guardrail at work.
+- **6e2, the dialog's Data section** groups the sources a person may attach
+  now under Drives, Databases, Storage and APIs, with the environment beside
+  each (PROD in red and in words), auto-attach ones ticked, the access mode
+  where a rule offers more than one, and each condition the dialog's own
+  settings miss (template, network access, file download, command audit)
+  with a one-click fix that sets that setting. Hours, igloo counts and
+  tutorials are said in words, since the dialog cannot settle them. Sources
+  that need approval offer **Ask for access** instead; from the dialog the
+  request names no igloo (the igloo does not exist yet), from the igloo page
+  it names that igloo, so approval attaches it there. Create checks it all
+  again (422 `data_not_allowed`, shown source by source).
+- **Command audit is the enum the registry defines** (`off`, `commands`):
+  a rule's `require_command_audit` is met by `commands`. 6e1 read it as a
+  boolean, so the condition could never be met; fixed with a test.
 
 ## D-408: Patch now (§12.7)
 

@@ -24,6 +24,7 @@ func TestDataIsAttachedToIgloosOnlyAsRulesAndGrantsAllow(t *testing.T) {
 		`INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000)`,
 		`WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Data', 'grant', '{"igloos.max_igloos": 3, "igloos.max_running_igloos": 3, "igloos.allowed_templates": ["base"],
 			"data.data_access": [{"source": "slug:trades-uat", "mode": "read"}, {"source": "slug:risk-uat", "mode": "read", "conditions": {"templates": ["gpu"]}},
+				{"source": "slug:audited-uat", "mode": "read", "conditions": {"require_command_audit": true}},
 				{"source": "slug:trades-prod", "mode": "read", "requires_approval": "owner"}]}') RETURNING id)
 		 INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`,
 	} {
@@ -37,7 +38,7 @@ func TestDataIsAttachedToIgloosOnlyAsRulesAndGrantsAllow(t *testing.T) {
 	const src = `{"slug":"%s","name":"%s","type":"postgres","environment":"%s","classification":"internal","owners":[%q],
 		"config":{"host":"db.firm.example","database":"x"},"auth_modes":["service"],"secrets":{"read":"ro"}}`
 	carol := userID(t, pool, "Carol Clark")
-	for _, x := range [][2]string{{"trades-uat", "uat"}, {"risk-uat", "uat"}, {"trades-prod", "prod"}} {
+	for _, x := range [][2]string{{"trades-uat", "uat"}, {"risk-uat", "uat"}, {"audited-uat", "uat"}, {"trades-prod", "prod"}} {
 		if rec := send(s, http.MethodPost, "/api/admin/data-sources", fmt.Sprintf(src, x[0], x[0], x[1], carol), frank); rec.Code != http.StatusCreated {
 			t.Fatalf("source %s = %d %s", x[0], rec.Code, rec.Body)
 		}
@@ -51,6 +52,9 @@ func TestDataIsAttachedToIgloosOnlyAsRulesAndGrantsAllow(t *testing.T) {
 	}
 
 	const igloo = `{"name":"%s","template_id":"base","settings":{},"data":[{"source":"%s","mode":"read"}]}`
+	// Command audit is the enum the registry defines: "commands" meets the condition.
+	expect("command audit on", http.MethodPost, "/api/igloos",
+		`{"name":"three","template_id":"base","settings":{"audit.command_audit":"commands"},"data":[{"source":"audited-uat","mode":"read"}]}`, dave, http.StatusAccepted, "")
 	expect("a source the template blocks", http.MethodPost, "/api/igloos", fmt.Sprintf(igloo, "two", "risk-uat"), dave, http.StatusUnprocessableEntity, "data_not_allowed")
 	rec := send(s, http.MethodPost, "/api/igloos", fmt.Sprintf(igloo, "one", "trades-uat"), dave)
 	made := decode[Igloo](t, rec)
@@ -90,7 +94,7 @@ func TestDataIsAttachedToIgloosOnlyAsRulesAndGrantsAllow(t *testing.T) {
 	if err := pool.QueryRow(t.Context(), `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE action LIKE 'data.%'`).Scan(&actions); err != nil {
 		t.Fatal(err)
 	}
-	if actions != "data.attach,data.attach,data.detach" {
+	if actions != "data.attach,data.attach,data.attach,data.detach" {
 		t.Errorf("audited %q", actions)
 	}
 }

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Card, EmptyState, ErrorState, Select, Skeleton, StatusBadge } from '../components'
-import { attachable, modeText, statusLabel, statusTone, viaText, type Attachment, type MySource } from './iglooDataView'
+import { AskForData } from './AskForData'
+import { askable, attachable, modeText, statusLabel, statusTone, viaText, type Attachment, type MySource } from './iglooDataView'
 import { useLoad } from './useLoad'
 
 type Request = components['schemas']['DataAccessRequest']
@@ -46,6 +47,8 @@ export function IglooData({ id, owner }: { id: string; owner: boolean }) {
 function DataBody({ id, data, reload }: { id: string; data: Loaded; reload: () => void }) {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [asking, setAsking] = useState<MySource>()
+  const [asked, setAsked] = useState('')
   const detach = (a: Attachment) => {
     setBusy(a.source)
     setError('')
@@ -56,7 +59,7 @@ function DataBody({ id, data, reload }: { id: string; data: Loaded; reload: () =
   }
   const choices = data.sources ? attachable(data.sources, data.attachments.map((a) => a.source)) : []
   return (
-    <>
+    <div className="data-body">
       {data.attachments.length === 0 ? (
         <EmptyState title="No data attached">{data.sources ? 'Attach a data source your policies allow below.' : 'Its owner attaches data sources here.'}</EmptyState>
       ) : (
@@ -88,7 +91,49 @@ function DataBody({ id, data, reload }: { id: string; data: Loaded; reload: () =
         </p>
       )}
       {data.sources && <AttachForm id={id} choices={choices} attached={reload} />}
-    </>
+      {data.sources && <AskList sources={data.sources.filter((s) => askable(s).length > 0)} onAsk={setAsking} />}
+      {asked && (
+        <p className="notice" role="status">
+          {asked}
+        </p>
+      )}
+      {asking && (
+        <AskForData
+          source={asking}
+          igloos={[id]}
+          onClose={() => setAsking(undefined)}
+          onDone={() => {
+            setAsked(`Request for ${asking.name} sent. It is attached here once approved.`)
+            setAsking(undefined)
+            reload()
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+/** Sources that need an approval, each with a way to ask for it (spec §8.4). */
+function AskList({ sources, onAsk }: { sources: MySource[]; onAsk: (s: MySource) => void }) {
+  if (sources.length === 0) return null
+  return (
+    <div className="data-ask" data-tour="igloo-data-ask">
+      <h3>Needs approval</h3>
+      <ul className="data-list">
+        {sources.map((s) => (
+          <li key={s.slug} className="data-list__item">
+            <div className="data-list__head">
+              <strong>{s.name}</strong>
+              <span className={s.environment === 'prod' ? 'env env--prod' : 'env'}>{s.environment.toUpperCase()}</span>
+            </div>
+            {s.description && <p className="igloo-page__muted">{s.description}</p>}
+            <Button variant="ghost" onClick={() => onAsk(s)} aria-label={`Ask for access to ${s.name}`}>
+              Ask for access
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 

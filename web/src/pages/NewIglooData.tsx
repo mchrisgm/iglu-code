@@ -1,0 +1,149 @@
+import { useEffect, useRef, useState } from 'react'
+import { getJSON } from '../api/client'
+import { Button, Checkbox, ErrorState, Select, Skeleton } from '../components'
+import { AskForData } from './AskForData'
+import { askable, attachable, kindOf, modeText, notesOf, optionFor, unmetBy, type MySource } from './iglooDataView'
+import { useLoad } from './useLoad'
+import './igloo-page.css'
+
+type Mode = 'read' | 'read_write'
+export type Picks = Record<string, Mode>
+
+type Props = {
+  template: string
+  settings: Record<string, unknown>
+  /** The settings this dialog draws: a fix may set only these. */
+  fixable: string[]
+  picks: Picks
+  onPicks: (p: Picks) => void
+  onFix: (key: string, value: unknown) => void
+  onAsked: (name: string) => void
+}
+
+const kinds = ['Drives', 'Databases', 'Storage', 'APIs'] as const
+
+/**
+ * The new-igloo dialog's Data section (spec §8.6): the sources a person may
+ * attach, grouped, with PROD marked, the access to choose, and what the
+ * igloo's settings still miss with a one-click fix; sources that need an
+ * approval offer a request instead. Auto-attach sources start ticked.
+ */
+export function NewIglooData({ template, settings, fixable, picks, onPicks, onFix, onAsked }: Props) {
+  const loaded = useLoad(() => getJSON<{ sources: MySource[] }>('/api/data-sources').then((r) => r.sources))
+  const [asking, setAsking] = useState<MySource>()
+  // Tick the auto-attach sources once, when the list first arrives.
+  const seeded = useRef(false)
+  useEffect(() => {
+    if (loaded.status !== 'ready' || seeded.current) return
+    seeded.current = true
+    const auto: Picks = {}
+    for (const s of loaded.data) {
+      const o = s.options.find((x) => x.auto_attach && x.requires_approval === 'none')
+      if (o) auto[s.slug] = o.mode
+    }
+    if (Object.keys(auto).length) onPicks({ ...auto, ...picks })
+  }, [loaded.status])
+  if (loaded.status === 'loading') return <Skeleton label="Loading data sources" lines={3} />
+  if (loaded.status === 'error')
+    return (
+      <ErrorState title="Can’t load data sources" onRetry={loaded.retry}>
+        Check your connection and try again. You can attach data from the igloo’s page later.
+      </ErrorState>
+    )
+  const sources = loaded.data
+  const now = new Map(attachable(sources, []).map((a) => [a.slug, a]))
+  const shown = sources.filter((s) => now.has(s.slug) || askable(s).length > 0 || s.pending_request)
+  if (shown.length === 0) return <p className="igloo-page__muted">No data sources are open to you. Your policies decide which you may use.</p>
+  return (
+    <>
+      {kinds.map((kind) => {
+        const here = shown.filter((s) => kindOf(s.type) === kind)
+        if (here.length === 0) return null
+        return (
+          <fieldset key={kind} className="new-igloo__group">
+            <legend>{kind}</legend>
+            <ul className="data-list">
+              {here.map((s) => {
+                const a = now.get(s.slug)
+                const mode = picks[s.slug]
+                const option = mode && optionFor(s, mode)
+                const unmet = option ? unmetBy(option.conditions, template, settings) : []
+                return (
+                  <li key={s.slug} className="data-list__item">
+                    <div className="data-list__head">
+                      {a ? (
+                        <Checkbox
+                          label={s.name}
+                          checked={mode !== undefined}
+                          onChange={(e) => {
+                            const next = { ...picks }
+                            if (e.target.checked) next[s.slug] = a.modes[a.modes.length - 1]
+                            else delete next[s.slug]
+                            onPicks(next)
+                          }}
+                        />
+                      ) : (
+                        <strong>{s.name}</strong>
+                      )}
+                      <span className={s.environment === 'prod' ? 'env env--prod' : 'env'}>{s.environment.toUpperCase()}</span>
+                    </div>
+                    {s.description && <p className="igloo-page__muted">{s.description}</p>}
+                    {a && mode && a.modes.length > 1 && (
+                      <Select label={`Access to ${s.name}`} value={mode} onChange={(e) => onPicks({ ...picks, [s.slug]: e.target.value as Mode })}>
+                        {a.modes.map((m) => (
+                          <option key={m} value={m}>
+                            {modeText(m)}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                    {a && mode && (
+                      <p className="igloo-page__muted">{[modeText(mode), option ? `From ${option.rule.policy}` : 'Your approved access'].join(' · ')}</p>
+                    )}
+                    {unmet.map((u) => (
+                      <p key={u.text} className="data-unmet">
+                        {u.text}{' '}
+                        {u.fix && fixable.includes(u.fix.key) && (
+                          <Button variant="ghost" onClick={() => onFix(u.fix!.key, u.fix!.value)}>
+                            {u.fix.label}
+                          </Button>
+                        )}
+                      </p>
+                    ))}
+                    {option &&
+                      notesOf(option.conditions).map((n) => (
+                        <p key={n} className="igloo-page__muted">
+                          {n}
+                        </p>
+                      ))}
+                    {s.pending_request ? (
+                      <p className="igloo-page__muted">You asked for access. It waits for approval.</p>
+                    ) : (
+                      !a &&
+                      askable(s).length > 0 && (
+                        <Button variant="ghost" onClick={() => setAsking(s)} aria-label={`Ask for access to ${s.name}`}>
+                          Ask for access
+                        </Button>
+                      )
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </fieldset>
+        )
+      })}
+      {asking && (
+        <AskForData
+          source={asking}
+          onClose={() => setAsking(undefined)}
+          onDone={() => {
+            onAsked(asking.name)
+            setAsking(undefined)
+            loaded.retry()
+          }}
+        />
+      )}
+    </>
+  )
+}

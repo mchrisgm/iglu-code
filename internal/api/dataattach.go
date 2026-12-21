@@ -44,7 +44,9 @@ func (s *Server) dataUseOf(ctx context.Context, owner, iglooID, template string,
 	ig := datasources.Igloo{Template: template, Now: time.Now().In(s.displayZone())}
 	_ = json.Unmarshal(settings["network.network_mode"], &ig.NetworkMode)
 	_ = json.Unmarshal(settings["features.file_download"], &ig.FileDownload)
-	_ = json.Unmarshal(settings["audit.command_audit"], &ig.CommandAudit)
+	var cmdAudit string
+	_ = json.Unmarshal(settings["audit.command_audit"], &cmdAudit)
+	ig.CommandAudit = cmdAudit == "commands"
 	// shortcut: no hosted sites (row 24) or tutorials (§29.3) yet, so their
 	// conditions see none; read them here when those rows land.
 	return dataUse{view: v, ig: ig, owner: owner, igloo: iglooID}, nil
