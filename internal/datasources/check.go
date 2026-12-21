@@ -107,8 +107,6 @@ func (c *Checker) For(ctx context.Context, owner, iglooID, template string, sett
 	var cmdAudit string
 	_ = json.Unmarshal(settings["audit.command_audit"], &cmdAudit)
 	ig.CommandAudit = cmdAudit == "commands"
-	// shortcut: no hosted sites (row 24) yet, so max_site_exposure sees
-	// none; read them here with that row.
 	if c.Passed != nil {
 		if ig.Tutorials, err = c.Passed(ctx, owner); err != nil {
 			return Check{}, err
@@ -116,12 +114,65 @@ func (c *Checker) For(ctx context.Context, owner, iglooID, template string, sett
 	}
 	practice := false
 	if iglooID != "" && c.Access != nil {
+		if ig.SiteExposure, err = c.Access.siteExposure(ctx, iglooID); err != nil {
+			return Check{}, err
+		}
 		if practice, err = c.Access.Practice(ctx, iglooID); err != nil {
 			return Check{}, err
 		}
 	}
 	practiceView(&v, practice, GuardrailsFrom(c.Decode))
 	return Check{View: v, Igloo: ig, Owner: owner, IglooID: iglooID}, nil
+}
+
+// SiteCap is the widest the igloo's sites may be shared under the
+// max_site_exposure of the sources attached to it, and the source that says
+// so (spec §8.3); "" is no cap.
+func (c *Checker) SiteCap(ctx context.Context, owner, iglooID, template string, settings map[string]json.RawMessage) (string, string, error) {
+	attached, err := c.Access.Attachments(ctx, iglooID)
+	if err != nil || len(attached) == 0 {
+		return "", "", err
+	}
+	ch, err := c.For(ctx, owner, iglooID, template, settings)
+	if err != nil {
+		return "", "", err
+	}
+	limit, by := "firm", ""
+	for _, at := range attached {
+		narrowest := "firm"
+		for _, o := range ch.Options[at.Source] {
+			for _, x := range o.All {
+				if x.MaxSiteExposure != "" && exposureRank[x.MaxSiteExposure] < exposureRank[narrowest] {
+					narrowest = x.MaxSiteExposure
+				}
+			}
+		}
+		if narrowest == "firm" {
+			continue
+		}
+		// The widest exposure at which the source may still be used. When it
+		// may not be for another reason (its hours, say), the igloo may still
+		// hold its data, so the narrowest cap of any rule stands.
+		widest := narrowest
+		for _, level := range []string{"firm", "iglu_users", "private"} {
+			ch.Igloo.SiteExposure = level
+			_, _, no, err := c.Choose(ctx, ch, at.Source, at.Mode)
+			if err != nil {
+				return "", "", err
+			}
+			if no == nil {
+				widest = level
+				break
+			}
+		}
+		if exposureRank[widest] < exposureRank[limit] {
+			limit, by = widest, at.Source
+		}
+	}
+	if by == "" {
+		return "", "", nil
+	}
+	return limit, by, nil
 }
 
 // DemoSource is the demo market-data database (spec §29.3).

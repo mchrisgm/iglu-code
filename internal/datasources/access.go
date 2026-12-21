@@ -78,6 +78,23 @@ func (a *Access) Practice(ctx context.Context, iglooID string) (bool, error) {
 	return practice, err
 }
 
+// siteExposure is the widest exposure of the igloo's sites that have not
+// ended, for max_site_exposure; "" when it has none.
+func (a *Access) siteExposure(ctx context.Context, iglooID string) (string, error) {
+	var id pgtype.UUID
+	if err := id.Scan(iglooID); err != nil {
+		return "", err
+	}
+	sites, err := store.New(a.pool).SitesOfIgloo(ctx, id)
+	widest := ""
+	for _, s := range sites {
+		if exposureRank[s.Exposure] > exposureRank[widest] {
+			widest = s.Exposure
+		}
+	}
+	return widest, err
+}
+
 var errNoRequest = &Problem{Code: "not_found", Message: "There is no such request."}
 
 // Request stores userID's request for src. opts are the ways the person's

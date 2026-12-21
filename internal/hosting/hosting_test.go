@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -250,5 +251,29 @@ func TestAViewerAcrossABarrierFromTheOwnerMayNotView(t *testing.T) {
 	}
 	if ok, err := f.svc.MayView(ctx, site, f.other); err != nil || ok {
 		t.Errorf("a viewer across a barrier: %v, %v", ok, err)
+	}
+}
+
+func TestADataRuleCapsWhoASiteMayBeShownTo(t *testing.T) {
+	f := newFixture(t)
+	ctx := t.Context()
+	wide := Draft{Name: "myapp", Type: "live_port", Port: 8501, Exposure: "iglu_users"}
+	capped := ""
+	f.svc.DataCap = func(context.Context, store.Igloo) (string, string, error) { return capped, "trades-prod", nil }
+	site, err := f.svc.Create(ctx, alice, f.igloo, Draft{Name: "myapp", Type: "live_port", Port: 8501})
+	if err != nil {
+		t.Fatal(err)
+	}
+	capped = "private"
+	if _, err := f.svc.Update(ctx, alice, site.ID.String(), Draft{Name: "myapp", Port: 8501, Exposure: "iglu_users"}); code(err) != "exposure" {
+		t.Errorf("widened past the data rule: %v", err)
+	}
+	wide.Name = "other"
+	if _, err := f.svc.Create(ctx, alice, f.igloo, wide); code(err) != "exposure" {
+		t.Errorf("created past the data rule: %v", err)
+	}
+	_, l, err := f.svc.Get(ctx, site.ID.String())
+	if err != nil || l.MaxExposure != "private" || !strings.Contains(l.ExposureWhy, "trades-prod") {
+		t.Errorf("limits %q %q (%v)", l.MaxExposure, l.ExposureWhy, err)
 	}
 }
