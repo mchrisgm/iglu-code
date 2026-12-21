@@ -184,6 +184,14 @@ igloos uses `vso.code_write` through a second app registration, the push app
 puts every scope a person consented to into each token for a resource, so asking the
 sign-in app for write would make everyone's tokens writable (D-132, D-169).
 
+**Matching GitHub sign-ins by email.** People can be set up before their first sign-in
+([invitations](docs/admin/invitations.md)); GitHub-only people are matched on the login an
+admin enters. `identity.match_github_by_email` is off by default. Turned on, a verified
+GitHub email in the firm's domains also claims an email-only invitation, so anyone in the
+firm's GitHub organisation who can add such an address to their account could take another
+person's invitation, with its groups and roles. Keep it off unless the firm manages those
+GitHub accounts.
+
 ## Hard and advisory controls
 
 A policy field marked **hard** is enforced where the user cannot reach it: by the
