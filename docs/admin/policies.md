@@ -115,6 +115,10 @@ then the person's user override sets its fields, then their temporary grants add
 theirs, then the global ceilings cap everything and cross-field rules apply (spec §5.3). Where policies only
 suggest a value, the nearest group's suggestion wins; Everyone is the farthest.
 
+Where a part of a setting reads 0 as no limit (the days of `hosting.max_days`), a part
+left out is no limit too, so a restriction or ceiling that names it sets it even when no
+grant did.
+
 Anyone signed in can see their own result at `GET /api/entitlements`: each field's
 value and the steps that led to it, naming the policy, its version and the group it
 came through.

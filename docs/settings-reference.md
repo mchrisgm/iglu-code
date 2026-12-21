@@ -2687,7 +2687,7 @@ Site ports. The ports a live site may use, as single ports or ranges such as 102
 
 ### `hosting.max_days`
 
-Longest share. How long a site may stay shared with each audience before it must be renewed. 0 means no end.
+Longest share. How long a site may stay shared with each audience before it must be renewed. 0, or an audience left out, means no end.
 
 | | |
 |---|---|
