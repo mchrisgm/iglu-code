@@ -1,0 +1,110 @@
+import type { components, paths } from '../api/schema'
+
+export type Project = components['schemas']['Project']
+export type ProjectDetail = components['schemas']['ProjectDetail']
+export type ProjectSetup = components['schemas']['ProjectSetup']
+export type SetupStep = components['schemas']['SetupStep']
+export type NamingRule = components['schemas']['NamingRule']
+export type RepoLocation = components['schemas']['RepoLocation']
+export type RepoTemplate = components['schemas']['RepoTemplate']
+export type RepoRef = components['schemas']['RepoRef']
+export type ProjectChoices = paths['/api/projects/choices']['get']['responses']['200']['content']['application/json']
+
+const steps: Record<SetupStep, string> = {
+  done: 'Done',
+  failed: 'Failed',
+  pending: 'Waiting for an igloo',
+  skipped: 'Not needed',
+}
+
+/** A setup step in words. */
+export const stepText = (s: SetupStep) => steps[s]
+
+/** What the project page says about its new repository's setup (spec §10.1: nothing is silently half-done). */
+export function setupSummary(st: ProjectSetup): {
+  tone: 'done' | 'waiting' | 'error'
+  text: string
+  retry: boolean
+} {
+  if (st.team_step === 'failed')
+    return {
+      tone: 'error',
+      text: st.problem || 'Repository created; the team was not added.',
+      retry: true,
+    }
+  if (st.commit_step === 'failed')
+    return {
+      tone: 'error',
+      text: st.problem || 'Repository created; initial commit failed.',
+      retry: true,
+    }
+  if (st.commit_step === 'pending')
+    return {
+      tone: 'waiting',
+      text: 'Repository created. The starter is committed when an igloo for this project first runs.',
+      retry: false,
+    }
+  return { tone: 'done', text: 'Repository created and set up.', retry: false }
+}
+
+export type ProjectDraft = {
+  name: string
+  description: string
+  from: 'new' | 'existing' | 'blank'
+  location: string
+  rule: string
+  name_edit: string
+  template: string
+  visibility: '' | 'private' | 'internal'
+  repos: RepoRef[]
+}
+
+/** The POST /api/projects body for a draft: only what the person chose. */
+export function newProjectBody(d: ProjectDraft) {
+  const body: Record<string, unknown> = { name: d.name.trim() }
+  if (d.description.trim()) body.description = d.description.trim()
+  if (d.from === 'existing' && d.repos.length > 0) body.repos = d.repos
+  if (d.from === 'new') {
+    const repo: Record<string, string> = { location: d.location }
+    if (d.rule) repo.naming_rule = d.rule
+    if (d.name_edit.trim()) repo.name = d.name_edit.trim()
+    if (d.template) repo.template = d.template
+    if (d.visibility) repo.visibility = d.visibility
+    body.new_repo = repo
+  }
+  return body
+}
+
+type Named = { id: string; name: string }
+
+/** The Dashboard's igloos grouped by project, by project name, with those of no (or no longer visible) project last. */
+export function byProject<T extends { project_id?: string }>(igloos: T[], projects: Named[]): { project?: Named; igloos: T[] }[] {
+  const known = new Map(projects.map((p) => [p.id, p]))
+  const groups = new Map<string, T[]>()
+  const rest: T[] = []
+  for (const i of igloos) {
+    if (i.project_id && known.has(i.project_id)) groups.set(i.project_id, [...(groups.get(i.project_id) ?? []), i])
+    else rest.push(i)
+  }
+  const out: { project?: Named; igloos: T[] }[] = [...groups].map(([id, list]) => ({ project: known.get(id)!, igloos: list }))
+  out.sort((a, b) => a.project!.name.localeCompare(b.project!.name))
+  if (rest.length > 0) out.push({ igloos: rest })
+  return out
+}
+
+const activities: Record<string, string> = {
+  'project.create': 'Made the project',
+  'project.repo_create': 'Created the repository',
+  'project.team_add': 'Added the team to the repository',
+  'project.initial_commit': 'Committed the starter',
+  'project.initial_commit_failed': 'Could not commit the starter',
+  'project.starter_download': 'Downloaded the starter',
+  'project.starter_refused': 'Was refused the starter',
+  'project.repo_add': 'Added a repository',
+  'project.repo_remove': 'Removed a repository',
+  'project.members_change': 'Changed the collaborators',
+  'project.archive': 'Archived the project',
+}
+
+/** What an audited action on a project reads as in its Activity list; an unknown one as itself. */
+export const activityText = (action: string) => activities[action] ?? action

@@ -141,3 +141,11 @@
 .igloo__app-down {
   color: var(--color-text-secondary);
 }
+
+.dashboard__group + .dashboard__group {
+  margin-top: var(--space-5);
+}
+
+.dashboard__group h2 {
+  margin: 0 0 var(--space-3);
+}

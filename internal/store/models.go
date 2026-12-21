@@ -569,6 +569,7 @@ type Igloo struct {
 	AgentControlSealed   []byte
 	ShortID              pgtype.Text
 	DeliveredSecrets     []string
+	ProjectID            pgtype.UUID
 	PolicyVersionsJson   []byte
 	WaitAction           pgtype.Text
 	WaitSavePoint        pgtype.Text
@@ -642,6 +643,25 @@ type IpAllocation struct {
 	IglooID     pgtype.UUID
 	AllocatedAt pgtype.Timestamptz
 	ReleasedAt  pgtype.Timestamptz
+}
+
+type NamingRule struct {
+	ID             string
+	Name           string
+	AppliesTo      string
+	Template       string
+	AllowedPattern string
+	MinLen         int32
+	MaxLen         int32
+	Case           string
+	Separator      string
+	ReservedWords  []string
+	Uniqueness     string
+	UserEditable   string
+	Description    string
+	Version        int32
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
 }
 
 type Notification struct {
@@ -809,6 +829,92 @@ type Policy struct {
 	Version     int32
 	CreatedAt   pgtype.Timestamptz
 	UpdatedAt   pgtype.Timestamptz
+}
+
+type Project struct {
+	ID          pgtype.UUID
+	Name        string
+	Slug        string
+	Description string
+	OwnerID     pgtype.UUID
+	GroupID     pgtype.UUID
+	CreatedAt   pgtype.Timestamptz
+	ArchivedAt  pgtype.Timestamptz
+}
+
+type ProjectMember struct {
+	ProjectID pgtype.UUID
+	UserID    pgtype.UUID
+	AddedBy   pgtype.UUID
+	AddedAt   pgtype.Timestamptz
+}
+
+type ProjectRepo struct {
+	ProjectID pgtype.UUID
+	Provider  string
+	FullName  string
+	WebUrl    string
+	CloneUrl  string
+	Created   bool
+	AddedBy   pgtype.UUID
+	AddedAt   pgtype.Timestamptz
+}
+
+type ProjectSetup struct {
+	ProjectID     pgtype.UUID
+	LocationID    string
+	NamingRuleID  string
+	TemplateID    string
+	Provider      string
+	FullName      string
+	Visibility    string
+	DefaultBranch string
+	RepoStep      string
+	TeamStep      string
+	CommitStep    string
+	Problem       string
+	UpdatedAt     pgtype.Timestamptz
+}
+
+type RepoLocation struct {
+	ID                        string
+	Name                      string
+	Provider                  string
+	Org                       string
+	AdoProject                string
+	GithubTeamSlug            string
+	DefaultVisibility         string
+	AllowedVisibilities       []string
+	DefaultBranch             string
+	BranchProtectionProfileID string
+	Description               string
+	Enabled                   bool
+	Version                   int32
+	CreatedAt                 pgtype.Timestamptz
+	UpdatedAt                 pgtype.Timestamptz
+}
+
+type RepoTemplate struct {
+	ID                     string
+	Name                   string
+	Description            string
+	Source                 string
+	Ref                    string
+	Placeholders           []string
+	SuggestedIglooTemplate string
+	Enabled                bool
+	Version                int32
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
+}
+
+type RepoTemplateArchive struct {
+	Sha256     string
+	Sealed     []byte
+	Bytes      int32
+	Files      int32
+	UploadedBy pgtype.UUID
+	CreatedAt  pgtype.Timestamptz
 }
 
 type Role struct {

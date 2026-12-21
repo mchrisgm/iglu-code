@@ -50,6 +50,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/mock"
+	"github.com/mchrisgm/iglu-code/internal/naming"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/ops"
@@ -58,6 +59,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/reminders"
@@ -903,6 +905,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	var microsoftDirectory *entra.Provider
 	// Where people's repositories are listed from (spec §10).
 	repoSources := map[string]source.Provider{}
+	made := &source.MockMade{}
 	// The Azure DevOps push app (D-169, 5c); nil when it is off.
 	var pushApp interface {
 		api.PushApp
@@ -912,8 +915,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		pushApp = mock.PushApp{}
 		providers[identity.Microsoft] = mock.IdP(identity.Microsoft)
 		providers[identity.GitHub] = mock.IdP(identity.GitHub)
-		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix}
-		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix}
+		repoSources[source.GitHub] = source.MockProvider{Name: source.GitHub, Prefix: mock.AccessPrefix, Made: made}
+		repoSources[source.AzureDevOps] = source.MockProvider{Name: source.AzureDevOps, Prefix: mock.AccessPrefix, Made: made}
 	} else {
 		var tenant, client, pushClient, githubClient string
 		var githubOrgs, adoOrgs []string
@@ -1014,8 +1017,15 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return token, err
 		}
 	}
+	// Uploaded starters, sealed with the platform keyring (spec §10.1).
+	starterArchives := projects.NewArchives(pool, cfg.keys)
+	repoTemplates := projects.NewTemplates(pool)
+	repoTemplates.Archives = starterArchives
 	if iglooRecords != nil {
 		iglooRecords.Repos = repos
+		starters := projects.New(pool)
+		starters.Archives = starterArchives
+		iglooRecords.Starters = starters
 	}
 	startIgloos()
 
@@ -1111,24 +1121,24 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		return pools.Sample(ctx, time.Now(), notices)
 	})
 	app := api.New(api.Config{
-		Status:          statusNow,
-		StatusStore:     statusStore,
-		Ops:             controls,
-		Checks:          checks,
-		Workers:         monitor,
-		Metrics:         metrics.New(metricsState(iglooRecords, pools, room, func() capacity.Limits { return capacity.LimitsFrom(config) }, monitor, checks)).Handler(),
-		MetricsAccess:   cfg.metrics,
-		TrustedProxies:  func() []netip.Prefix { return trustedProxies(config) },
-		UI:              webui.Files(),
-		Identity:        sessions,
-		Roles:           access,
-		Settings:        config,
-		Environment:     api.Environment(os.Getenv),
-		Groups:          groups.New(pool),
-		Quotas:          pools,
-		Capacity:        room,
-		Policies:        policies.New(pool),
-		EgressSets:      egress.NewSets(pool),
+		Status:         statusNow,
+		StatusStore:    statusStore,
+		Ops:            controls,
+		Checks:         checks,
+		Workers:        monitor,
+		Metrics:        metrics.New(metricsState(iglooRecords, pools, room, func() capacity.Limits { return capacity.LimitsFrom(config) }, monitor, checks)).Handler(),
+		MetricsAccess:  cfg.metrics,
+		TrustedProxies: func() []netip.Prefix { return trustedProxies(config) },
+		UI:             webui.Files(),
+		Identity:       sessions,
+		Roles:          access,
+		Settings:       config,
+		Environment:    api.Environment(os.Getenv),
+		Groups:         groups.New(pool),
+		Quotas:         pools,
+		Capacity:       room,
+		Policies:       policies.New(pool),
+		EgressSets:     egress.NewSets(pool), NamingRules: naming.NewRules(pool), RepoLocations: projects.NewLocations(pool), RepoTemplates: repoTemplates, Projects: projects.New(pool),
 		Barriers:        barriers.New(pool, groups.New(pool)),
 		Registries:      packages.NewRegistries(pool),
 		DataSources:     dataCatalog,

@@ -359,6 +359,405 @@ paths:
                 $ref: "#/components/schemas/Entitlements"
         "401":
           $ref: "#/components/responses/Error"
+  /api/projects:
+    get:
+      operationId: listProjects
+      summary: My projects and those shared with me.
+      description: |
+        The projects the signed-in person owns or collaborates on (spec
+        §10.1), open ones first. With `all`, holders of
+        `catalog.projects.manage` see every project.
+      tags: [projects]
+      parameters:
+        - name: all
+          in: query
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: The projects.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [projects]
+                properties:
+                  projects:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Project"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createProject
+      summary: Make a project.
+      description: |
+        Needs `projects.enabled`; refused with 409 `limit` at
+        `projects.max_projects` open projects. `repos` links existing
+        repositories the person can already clone ("New project from an
+        existing repository"); 422 `invalid` names the field.
+
+        `new_repo` also creates a repository at the provider as the person
+        ("New project + new repository"). It needs `projects.create_repos`,
+        a location in `projects.repo_locations`, a rule in
+        `projects.naming_rules` (the first when none is named) and a
+        template in `projects.repo_templates`. When the name is taken the
+        project is not made: 409 `name_taken` with `details.suggestion`.
+        When the provider refuses, 403 `provider_refused`; unreachable,
+        502. After the repository exists, later steps (adding the team, the
+        first commit) are recorded on the project's `setup` and can be
+        retried.
+      tags: [projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                description:
+                  type: string
+                  maxLength: 500
+                group:
+                  type: string
+                  format: uuid
+                  description: One of the person's groups, which the project is made for.
+                repos:
+                  type: array
+                  maxItems: 20
+                  items:
+                    $ref: "#/components/schemas/RepoRef"
+                new_repo:
+                  $ref: "#/components/schemas/NewProjectRepo"
+      responses:
+        "201":
+          description: The project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/projects/people:
+    get:
+      operationId: findProjectPeople
+      summary: Find people to add as project collaborators.
+      description: |
+        For people whose policies give `projects.collaborators`, or holders of
+        `catalog.projects.manage`, so a project's owner can pick its
+        collaborators (spec §10.1) without reading the admin user list. Active
+        people whose name or sign-in name contains `q`, at most 20, by name;
+        only the id and name of each, and never anyone across an information
+        barrier from the asker (spec §5.9).
+      tags: [projects]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+      responses:
+        "200":
+          description: The people found.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamedRef"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/projects/choices:
+    get:
+      operationId: getProjectChoices
+      summary: What the signed-in person may choose when making a project.
+      description: |
+        From their policies (spec §10.1): whether they may make projects and
+        repositories, the repository locations, repo naming rules (the first is
+        the default) and starters they are given, in policy order and only
+        those in use, and their groups. Starters need `source.git_push`, so
+        `git_push` says whether the dialog offers them.
+      tags: [projects]
+      responses:
+        "200":
+          description: The choices.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled, create_repos, collaborators, git_push, allowed_visibility, locations, naming_rules, templates, groups]
+                properties:
+                  enabled:
+                    type: boolean
+                  create_repos:
+                    type: boolean
+                  collaborators:
+                    type: boolean
+                  git_push:
+                    type: boolean
+                  allowed_visibility:
+                    type: string
+                    enum: [private, internal]
+                  locations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RepoLocation"
+                  naming_rules:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamingRule"
+                  templates:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RepoTemplate"
+                  groups:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamedRef"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}:
+    get:
+      operationId: getProject
+      summary: One project.
+      description: |
+        For its owner, its collaborators and holders of
+        `catalog.projects.manage`; 404 for anyone else.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The project with its repositories, igloos, sites, members and recent activity.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}/retry:
+    post:
+      operationId: retryProjectSetup
+      summary: Retry the failed steps of a project's new repository.
+      description: |
+        For its owner or a holder of `catalog.projects.manage`. Runs each
+        failed step again as the person (spec §10.1: Retry). 409
+        `nothing_to_retry` when no step failed.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The project, with its steps.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}/archive:
+    post:
+      operationId: archiveProject
+      summary: Archive a project.
+      description: |
+        For its owner or a holder of `catalog.projects.manage`. The project
+        keeps its links and history and can no longer be changed; repositories
+        are not touched. 409 `archived` when it already is.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The archived project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}/repos:
+    post:
+      operationId: addProjectRepo
+      summary: Link an existing repository.
+      description: |
+        For the owner or a holder of `catalog.projects.manage`. The
+        repository must be one the person can clone now (spec §10, held to
+        their providers and patterns); 422 `invalid` otherwise.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RepoRef"
+      responses:
+        "200":
+          description: The project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: removeProjectRepo
+      summary: Unlink a repository.
+      description: The repository itself stays at the provider.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: provider
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/SourceProvider"
+        - name: full_name
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The project.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectDetail"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/projects/{project}/members:
+    put:
+      operationId: setProjectMembers
+      summary: Set a project's collaborators.
+      description: |
+        For the owner with `projects.collaborators`, or a holder of
+        `catalog.projects.manage`. Collaborators see the project and may make
+        igloos from its repositories; the provider still decides access to
+        each, so `warnings` names a collaborator Iglu cannot see a repository
+        for.
+      tags: [projects]
+      parameters:
+        - name: project
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [members]
+              properties:
+                members:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        "200":
+          description: The project, and any access warnings.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ProjectDetail"
+                  - type: object
+                    required: [warnings]
+                    properties:
+                      warnings:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/ProjectAccessWarning"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/repos:
     get:
       operationId: listRepos
@@ -2872,6 +3271,32 @@ paths:
         "404":
           $ref: "#/components/responses/Error"
         "429":
+          $ref: "#/components/responses/Error"
+  /internal/starter:
+    get:
+      operationId: getStarter
+      summary: An igloo's agent downloads the starter its project's new repository waits for.
+      description: |
+        Served only on the internal listener (spec §10.1: "the agent action
+        POST /init-repo downloads the starter from Iglu's internal
+        endpoint"). The agent sends its token as a bearer token, from its
+        igloo's address; anything else is a bare 403. The answer is the
+        starter of the igloo's project, as a gzipped tar of its files with
+        their placeholders not yet filled, and only while the project's
+        initial commit is still owed. Every download is audited.
+      tags: [internal]
+      security: []
+      responses:
+        "200":
+          description: The starter, a gzipped tar.
+          content:
+            application/gzip:
+              schema:
+                type: string
+                format: binary
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
           $ref: "#/components/responses/Error"
   /api/admin/igloos/orphans:
     get:
@@ -7512,6 +7937,594 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/naming-rules:
+    get:
+      operationId: listNamingRules
+      summary: List naming rules.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can choose rules (spec §10.1). By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The rules.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rules]
+                properties:
+                  rules:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NamingRule"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createNamingRule
+      summary: Create a naming rule.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        422 `invalid` names the field in `details.field`; 409 `id_taken` or
+        `name_taken` when another rule has the id or the name.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/NamingRuleDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes; policies name the rule by it.
+      responses:
+        "201":
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamingRule"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/naming-rules/{rule}:
+    get:
+      operationId: getNamingRule
+      summary: One naming rule.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: rule
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamingRule"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeNamingRule
+      summary: Replace a naming rule.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        Names already made keep their name. 409 `stale` when the rule changed
+        since `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: rule
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/NamingRuleDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The rule's version when it was read.
+      responses:
+        "200":
+          description: The rule after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamingRule"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteNamingRule
+      summary: Delete a naming rule.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        409 `in_use` while a policy names the rule.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: rule
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/naming/preview:
+    post:
+      operationId: previewName
+      summary: Render and check a name.
+      description: |
+        Renders a naming rule for the signed-in person and says what is wrong
+        with the name and whether it is free (spec §10.1). Give `rule` by id;
+        a repository or project rule must be among the person's
+        `projects.naming_rules`, unless they hold `catalog.projects.manage`.
+        Holders of `catalog.projects.manage` may instead send a `draft` rule
+        and a `sample_user`, to show examples in the rule editor. With
+        `edited`, the person's own change to the name is checked as well.
+        Availability is checked against the person's igloo names for an igloo
+        rule and live site names for a site rule. A POST that changes nothing.
+      tags: [projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NamePreviewRequest"
+      responses:
+        "200":
+          description: The name.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamePreview"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-locations:
+    get:
+      operationId: listRepoLocations
+      summary: List repository locations.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can choose them (spec §10.1). By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The repository locations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [locations]
+                properties:
+                  locations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RepoLocation"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createRepoLocation
+      summary: Create a repository location.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        422 `invalid` names the field in `details.field`; 409
+        `id_taken` or `name_taken` when another has the id or the name.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/RepoLocationDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes; policies name it by it.
+      responses:
+        "201":
+          description: The repository location.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoLocation"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-locations/{location}:
+    get:
+      operationId: getRepoLocation
+      summary: One repository location.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: location
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The repository location.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoLocation"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeRepoLocation
+      summary: Replace a repository location.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        Repositories already made are not touched. 409 `stale` when it changed
+        since `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: location
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/RepoLocationDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read.
+      responses:
+        "200":
+          description: The repository location after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoLocation"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteRepoLocation
+      summary: Delete a repository location.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        409 `in_use` while a policy names it.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: location
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-templates:
+    get:
+      operationId: listRepoTemplates
+      summary: List repository templates.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can choose them (spec §10.1). By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The repository templates.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [templates]
+                properties:
+                  templates:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RepoTemplate"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createRepoTemplate
+      summary: Create a repository template.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        Only a template repository (`source: template_repo`) or an uploaded
+        starter (`source: upload`, `ref` from
+        `POST /api/admin/repo-templates/archives`) is added here.
+        422 `invalid` names the field in `details.field`; 409
+        `id_taken` or `name_taken` when another has the id or the name.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/RepoTemplateDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes; policies name it by it.
+      responses:
+        "201":
+          description: The repository template.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoTemplate"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-templates/archives:
+    post:
+      operationId: uploadRepoTemplateArchive
+      summary: Upload a starter's files, for an upload template.
+      description: |
+        Needs `catalog.projects.manage` (spec §10.1: "Uploads are tarballs ≤
+        20 MB, stored encrypted"). The body is a gzipped tar of at most 20 MB,
+        packed and unpacked, with at most 5,000 entries, holding only files
+        and folders whose names stay inside the repository and out of
+        `.git`; 422 `invalid` says what is wrong, 413 when it is too large.
+        It is stored sealed with the platform keyring under its SHA-256,
+        which the answer gives as `ref`. Uploading changes no template: an
+        upload template names the archive by `ref` when it is created or
+        changed, through four-eyes approval like any template change. The
+        upload is audited.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/gzip:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: The stored archive.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ref, bytes, files]
+                properties:
+                  ref:
+                    type: string
+                    description: The archive's SHA-256, the ref of an upload template.
+                  bytes:
+                    type: integer
+                  files:
+                    type: integer
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-templates/{template}:
+    get:
+      operationId: getRepoTemplate
+      summary: One repository template.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: template
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The repository template.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoTemplate"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeRepoTemplate
+      summary: Replace a repository template.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        Repositories already made are not touched. 409 `stale` when it changed
+        since `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: template
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/RepoTemplateDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read.
+      responses:
+        "200":
+          description: The repository template after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoTemplate"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteRepoTemplate
+      summary: Delete a repository template.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        409 `in_use` while a policy names it. 409 `builtin` for a built-in
+        starter, which is switched off instead.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: template
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/policies:
     get:
       operationId: listPolicies
@@ -11861,7 +12874,7 @@ components:
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, code_quality_profile, ai_provider, role, group, override, secret, data_source, setting]
+        enum: [policy, egress_set, naming_rule, repo_location, repo_template, package_registry, ca_bundle, package_profile, code_quality_profile, ai_provider, role, group, override, secret, data_source, setting]
     VersionedObject:
       name: object
       in: path
@@ -12630,6 +13643,13 @@ components:
         template_id:
           type: string
           maxLength: 63
+        project:
+          type: string
+          format: uuid
+          description: |
+            The project the igloo is for ("New igloo for this project", spec
+            §10.1): one the person owns or collaborates on, not archived; 422
+            `invalid` otherwise.
         repos:
           type: array
           maxItems: 10
@@ -13338,6 +14358,208 @@ components:
     SourceProvider:
       type: string
       enum: [github, azure_devops]
+    RepoRef:
+      type: object
+      required: [provider, full_name]
+      properties:
+        provider:
+          $ref: "#/components/schemas/SourceProvider"
+        full_name:
+          type: string
+          description: org/repo on GitHub, org/project/repo on Azure DevOps.
+    Project:
+      type: object
+      description: A light grouping of repositories, igloos and sites (spec §10.1).
+      required: [id, name, slug, description, owner, created_at, repo_count, igloo_count, mine]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+        owner:
+          $ref: "#/components/schemas/NamedRef"
+        group:
+          $ref: "#/components/schemas/NamedRef"
+        created_at:
+          type: string
+          format: date-time
+        archived_at:
+          type: string
+          format: date-time
+        repo_count:
+          type: integer
+        igloo_count:
+          type: integer
+        mine:
+          type: boolean
+          description: The signed-in person owns it.
+    NewProjectRepo:
+      type: object
+      required: [location]
+      properties:
+        location:
+          type: string
+          description: The repository location's id.
+        naming_rule:
+          type: string
+          description: A repo naming rule's id; empty takes the person's first.
+        name:
+          type: string
+          maxLength: 200
+          description: An edited name, where the rule lets the person edit it; empty takes the generated one.
+        template:
+          type: string
+          description: A repository template's id; empty for no starter.
+        visibility:
+          type: string
+          enum: [private, internal]
+          description: Empty takes the location's default.
+        default_branch:
+          type: string
+          maxLength: 100
+          description: Empty takes the location's default.
+    ProjectSetup:
+      type: object
+      description: How the project's new repository was set up, step by step.
+      required: [location, provider, full_name, visibility, default_branch, repo_step, team_step, commit_step, problem, updated_at]
+      properties:
+        location:
+          type: string
+        template:
+          type: string
+        provider:
+          $ref: "#/components/schemas/SourceProvider"
+        full_name:
+          type: string
+        visibility:
+          type: string
+          enum: [private, internal]
+        default_branch:
+          type: string
+        repo_step:
+          $ref: "#/components/schemas/SetupStep"
+        team_step:
+          $ref: "#/components/schemas/SetupStep"
+        commit_step:
+          $ref: "#/components/schemas/SetupStep"
+        problem:
+          type: string
+          description: What went wrong with the last failed step.
+        updated_at:
+          type: string
+          format: date-time
+    SetupStep:
+      type: string
+      enum: [done, failed, pending, skipped]
+      description: pending waits on the first igloo for the project.
+    ProjectDetail:
+      allOf:
+        - $ref: "#/components/schemas/Project"
+        - type: object
+          required: [repos, igloos, sites, members, activity, can_manage, can_share]
+          properties:
+            setup:
+              $ref: "#/components/schemas/ProjectSetup"
+            repos:
+              type: array
+              items:
+                type: object
+                required: [provider, full_name, web_url, clone_url, created, added_at]
+                properties:
+                  provider:
+                    $ref: "#/components/schemas/SourceProvider"
+                  full_name:
+                    type: string
+                  web_url:
+                    type: string
+                  clone_url:
+                    type: string
+                  created:
+                    type: boolean
+                    description: Iglu made the repository for this project.
+                  added_at:
+                    type: string
+                    format: date-time
+            igloos:
+              type: array
+              items:
+                type: object
+                required: [id, name, status, owner]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  status:
+                    type: string
+                  owner:
+                    $ref: "#/components/schemas/NamedRef"
+            sites:
+              type: array
+              items:
+                type: object
+                required: [id, name, igloo]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  igloo:
+                    type: string
+                    format: uuid
+            members:
+              type: array
+              items:
+                type: object
+                required: [id, name, added_at]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  email:
+                    type: string
+                  added_at:
+                    type: string
+                    format: date-time
+            activity:
+              type: array
+              description: The 20 latest audited changes to the project.
+              items:
+                type: object
+                required: [at, action, actor]
+                properties:
+                  at:
+                    type: string
+                    format: date-time
+                  action:
+                    type: string
+                  actor:
+                    type: string
+                    description: Who did it, by name.
+            can_manage:
+              type: boolean
+              description: The person may link repositories, archive and (with can_share) set collaborators.
+            can_share:
+              type: boolean
+    ProjectAccessWarning:
+      type: object
+      required: [member, repo, message]
+      properties:
+        member:
+          $ref: "#/components/schemas/NamedRef"
+        repo:
+          type: string
+        message:
+          type: string
     Repo:
       type: object
       required: [provider, org, name, full_name, clone_url, web_url, default_branch, private, can_push]
@@ -13460,6 +14682,10 @@ components:
       type: object
       required: [id, owner_id, name, description, status, status_detail, error, template_id, template_version, created_at, status_at, repos, settings, policy_versions, apps]
       properties:
+        project_id:
+          type: string
+          format: uuid
+          description: The project the igloo was made for, if any (spec §10.1).
         host_unavailable:
           type: boolean
           description: |
@@ -13800,7 +15026,7 @@ components:
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, ai_providers, templates, access_reviews, pending_users, igloos]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, naming_rules, repo_locations, repo_templates, ai_providers, templates, access_reviews, pending_users, igloos]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.
@@ -16859,6 +18085,227 @@ components:
           items:
             type: string
             format: uuid
+    NamingRule:
+      allOf:
+        - $ref: "#/components/schemas/NamingRuleDraft"
+        - type: object
+          required: [id, version, updated_at, prefix]
+          properties:
+            id:
+              type: string
+            version:
+              type: integer
+            updated_at:
+              type: string
+              format: date-time
+            prefix:
+              type: string
+              description: The template's literal leading text, which an edited name must keep.
+    NamingRuleDraft:
+      type: object
+      description: How names are made and checked (spec §10.1).
+      required: [name, applies_to, template]
+      properties:
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        description:
+          type: string
+          maxLength: 500
+        applies_to:
+          type: string
+          enum: [repo, project, igloo, site]
+        template:
+          type: string
+          description: |
+            Tokens `{project}`, `{name}`, `{user}`, `{group}`, `{costcentre}`,
+            `{yyyy}`, `{yy}`, `{mm}`, `{seq}` (`{seq:3}` zero-pads); filters
+            `|lower`, `|upper`, `|kebab`, `|snake`, `|trunc:N`, `|ascii`.
+        allowed_pattern:
+          type: string
+          description: A regular expression; empty means `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`.
+        min_len:
+          type: integer
+        max_len:
+          type: integer
+        case:
+          type: string
+          enum: [lower, any]
+        separator:
+          type: string
+          enum: ["-", "_", ".", ""]
+          description: Joins the next number to a name that collides when the template has no `{seq}`.
+        reserved_words:
+          type: array
+          items:
+            type: string
+        uniqueness:
+          type: string
+          enum: [provider_org, global]
+        user_editable:
+          type: string
+          enum: [locked, editable_within_rules]
+    NamePreviewRequest:
+      type: object
+      properties:
+        rule:
+          type: string
+          description: The rule's id.
+        draft:
+          $ref: "#/components/schemas/NamingRuleDraft"
+        sample_user:
+          type: string
+          format: uuid
+          description: With `draft`, the person whose name, group and cost centre fill the tokens.
+        project:
+          type: string
+          maxLength: 200
+        name:
+          type: string
+          maxLength: 200
+        group:
+          type: string
+          format: uuid
+          description: The group `{group}` names; one the person is in. Empty takes their first group.
+        provider:
+          type: string
+          enum: [github, azure_devops]
+          description: Also checks that provider's rules for repository names.
+        location:
+          type: string
+          description: |
+            A repository location the person is entitled to. Takes its
+            provider, and checks the name is free there with `GET` on the
+            repository, as the person.
+        edited:
+          type: string
+          maxLength: 200
+    NamePreview:
+      type: object
+      required: [name, violations, available, editable, prefix]
+      properties:
+        name:
+          type: string
+          description: The rendered name, or `edited` when it was given.
+        generated:
+          type: string
+          description: The name the rule renders, before any edit.
+        violations:
+          type: array
+          items:
+            $ref: "#/components/schemas/NameViolation"
+        available:
+          type: boolean
+          description: False when the name is taken.
+        suggestion:
+          type: string
+          description: The next name to try when this one is taken.
+        provider_checked:
+          type: boolean
+          description: |
+            With `location`: true when the provider was asked. False with
+            `provider_message` when it could not be (not signed in with it,
+            or unreachable).
+        provider_message:
+          type: string
+        editable:
+          type: boolean
+        prefix:
+          type: string
+    NameViolation:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [pattern, too_short, too_long, case, reserved, provider, prefix, locked]
+        message:
+          type: string
+    RepoLocation:
+      allOf:
+        - $ref: "#/components/schemas/RepoLocationDraft"
+        - type: object
+          required: [id, version, updated_at]
+          properties:
+            id:
+              type: string
+            version:
+              type: integer
+            updated_at:
+              type: string
+              format: date-time
+    RepoLocationDraft:
+      type: object
+      description: Where new repositories are made (spec §10.1).
+      required: [name, provider, org]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          maxLength: 500
+        provider:
+          type: string
+          enum: [azure_devops, github]
+        org:
+          type: string
+        ado_project:
+          type: string
+          description: Azure DevOps only, and needed there.
+        github_team_slug:
+          type: string
+          description: GitHub only; added to each new repository.
+        default_visibility:
+          type: string
+          enum: [private, internal]
+        allowed_visibilities:
+          type: array
+          items:
+            type: string
+            enum: [private, internal]
+        default_branch:
+          type: string
+        enabled:
+          type: boolean
+    RepoTemplate:
+      allOf:
+        - $ref: "#/components/schemas/RepoTemplateDraft"
+        - type: object
+          required: [id, source, version, updated_at]
+          properties:
+            id:
+              type: string
+            version:
+              type: integer
+            updated_at:
+              type: string
+              format: date-time
+    RepoTemplateDraft:
+      type: object
+      description: A starter new repositories may begin from (spec §10.1).
+      required: [name]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          maxLength: 500
+        source:
+          type: string
+          enum: [builtin, upload, template_repo]
+          description: Kept on change.
+        ref:
+          type: string
+          description: A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id; an uploaded starter's SHA-256, from POST /api/admin/repo-templates/archives.
+        placeholders:
+          type: array
+          items:
+            type: string
+          description: Names rendered from `{{name}}` in file contents and file names.
+        suggested_igloo_template:
+          type: string
+        enabled:
+          type: boolean
     EgressSet:
       type: object
       description: A named list of destinations policies give igloos in allowlist mode (spec §7.6).
