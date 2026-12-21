@@ -1,6 +1,7 @@
 package learning
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
@@ -27,6 +29,42 @@ func TestTheBuiltInLibraryLoads(t *testing.T) {
 		information-barrier export-person-data retention-purge handling-firm-data`) {
 		if _, ok := c[id]; !ok {
 			t.Errorf("missing %s", id)
+		}
+	}
+}
+
+// A requires rule that gives anything but true, such as a bare enum field,
+// would hide its tutorial from everyone.
+func TestEveryBuiltInTutorialCanBeOffered(t *testing.T) {
+	c, err := Builtins()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A person with everything switched on.
+	all := Facts{Entitlements: map[string]json.RawMessage{}, DataAccess: []DataSource{{Type: "smb"}}}
+	for _, d := range registry.All() {
+		var v any = 1
+		switch {
+		case d.Type == registry.TypeBool:
+			v = true
+		case d.Type == registry.TypeEnum:
+			v = d.Allowed[len(d.Allowed)-1]
+		case len(d.Allowed) > 0:
+			v = d.Allowed
+		case d.Key == "source.providers":
+			v = []string{"github"}
+		}
+		raw, _ := json.Marshal(v)
+		all.Entitlements[d.Key] = raw
+	}
+	for _, tu := range c {
+		for _, m := range regexp.MustCompile(`'([a-z_.]+)' in permissions`).FindAllStringSubmatch(tu.Requires, -1) {
+			all.Permissions = append(all.Permissions, m[1])
+		}
+	}
+	for _, id := range c.IDs() {
+		if !Holds(c[id].Requires, all) {
+			t.Errorf("%s is never offered: requires %q", id, c[id].Requires)
 		}
 	}
 }
