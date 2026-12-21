@@ -7938,3 +7938,83 @@ Slice 9g.
   failed estimate shows nothing either: create checks again and queues it anyway.
 - **Mock mode** sets no igloo storage, so the sampler reads the fake's
   snapshot-capable storage (`local-zfs`, 2 TiB) instead; the page then has every gauge.
+
+## D-453: The AI provider catalogue and the gateway settings (§12.11)
+
+- `ai_providers(id, name, description, egress_domains[], extension_ids[], via_gateway,
+  data_terms_url, enabled)` as the spec names it, with `version` for optimistic
+  changes, governed as kind `ai_provider` (create and change through change approval,
+  rollback from history). No delete: `enabled = false` closes a provider for every igloo
+  and keeps its history, as code-quality profiles do. Ids `new` and `usage` are reserved
+  for the admin pages.
+- Domains use the egress-set syntax (host or `*.` wildcard, optional port, 443 by
+  default). Extension ids are `publisher.name`, stored lower case (VS Code compares them
+  without case). The data terms link must be https.
+- §12.11 names `AI_GATEWAY_URL` as an environment value, while §5.7 keeps only what
+  Iglu needs before its database outside the dashboard and the settings table lists the
+  gateway URL under AI assistants. So it is the global setting `ai.gateway_url`, with
+  `AI_GATEWAY_URL` as its first-start seed. `ai.gateway_only` is four-eyes because it
+  opens or closes every provider at once. `ai.usage_ack_text` holds the tick-box text,
+  default "I've read the firm's AI usage policy".
+- Mock mode seeds the firm gateway (through the gateway, allowed by AI-Pilot) and GitHub
+  Copilot (direct, allowed by no policy).
+
+## D-454: Admin → AI providers and the catalogue in configuration bundles (§12.11, §13.4)
+
+- Admin → AI providers lists the catalogue (gateway or direct, domains, turned off) and
+  edits a provider with the domains and extensions as one entry per line. Same shape,
+  step-up and change-approval handling as the other catalogue pages; History and Export
+  as YAML through the shared object tabs.
+- Bundles carry AI providers in `ai-providers/`, imported after code-quality profiles
+  and before policies (which name them). Mirror mode never deletes them, as the
+  catalogue has no delete; an import can turn one off.
+
+## D-455: The egress proxy opens chosen AI providers and closes the rest of the catalogue (§12.11)
+
+- "Anything not selected stays blocked at the egress proxy, in every network mode": the
+  rules gain `AIOpen` (the reachable providers' domains, allowed in every mode, like a
+  registry profile's hosts) and `AIClosed` (every other catalogue provider's domains,
+  refused in every mode with reason `ai_provider_not_chosen`). They are checked right
+  after the firm blocklist, so a catalogue domain under an always-open host (such as
+  `copilot-proxy.githubusercontent.com` under `*.githubusercontent.com`) or in an egress
+  set is still closed unless chosen.
+- Reachable = chosen in the igloo's `ai.ai_providers`, enabled, in the owner's current
+  `ai.ai_providers` entitlement, and through the gateway when gateway-only mode is in
+  force. Gateway-only is in force only with both `ai.gateway_only` and
+  `ai.gateway_url` set, as §12.11 words it.
+- The rules are built per lookup, so a lowered policy or a provider turned off applies to
+  new connections at once and to open ones at the next 30-second recheck (§5.4: lowering
+  AI providers applies immediately).
+- The extension half (provider extension ids join the allowlist) has nothing to plug into
+  yet: no code-server allowlist is applied for `features.extensions` at all. VS Code 1.96+
+  reads `extensions.allowed`, and blocking an installed extension disables it, so applying
+  it needs the template's own extensions kept allowed. Tracked as #301;
+  `aiproviders.Extensions` gives the ids.
+
+## D-456: The AI usage policy is ticked once per person and provider (§12.11)
+
+- "A one-time 'I've read the firm's AI usage policy' acknowledgement per provider": table
+  `ai_policy_acks` (user, provider, the text ticked, when). `POST /api/me/ai-acknowledgements`
+  records it with the current `ai.usage_ack_text`; a second tick changes nothing and is
+  not audited again. A provider the person may not choose answers 404, like an unknown one.
+- The server, not just the dialog, enforces it: `checkSettings` (create and edit) refuses
+  a provider without the tick ("Tick the AI usage policy for X before choosing it."), and
+  one beyond the entitlement or the gateway-only mode as `not_entitled`.
+- `ai.ai_providers` is now `PickFromGlobs`, like `secrets.secret_names`: an igloo that
+  chooses nothing gets nothing, instead of every entitled provider. AI access is opt-in
+  per igloo, and a default of "all" would choose providers whose policy nobody ticked.
+- Account merge moves the ticks, keeping the kept account's own where both ticked.
+
+## D-457: AI usage is read from the egress counts (§12.11)
+
+- "Record per-provider aggregates (requests and bytes per igloo per day)": the egress
+  proxy already records every allowed connection per igloo, host and minute, with bytes
+  each way, for 395 days (`egress_usage`, §7.5). AI usage is that table summed per UTC
+  day for the hosts the catalogue's providers list, attributed to providers in Go with
+  the proxy's own wildcard rule. No second table to keep in step, and a provider's
+  domains changing later re-attributes old traffic by the current catalogue.
+- "Requests" are connections: the proxy tunnels TLS and sees no requests inside it, and
+  must never see prompts. A host two providers list counts for both.
+- `GET /api/admin/ai-providers/usage?days=1..395` needs `igloos.read_all` and covers the
+  owners that role reaches (as the runtime report). `usage` is a reserved provider id.
+- Metering (§14) and anomalies (§17) are P2 and read the same counts.

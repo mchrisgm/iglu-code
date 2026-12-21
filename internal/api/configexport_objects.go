@@ -133,6 +133,15 @@ func (a exportAnswer) VisitExportCodeQualityProfileResponse(w http.ResponseWrite
 	return a.answer.write(w)
 }
 
+// ExportAIProvider exports an AI provider as YAML.
+func (s *Server) ExportAIProvider(ctx context.Context, r ExportAIProviderRequestObject) (ExportAIProviderResponseObject, error) {
+	return s.exportObject(ctx, "ai_providers", r.Slug, configio.ObjectOptions{Format: formatOf(r.Params.Format)})
+}
+
+func (a exportAnswer) VisitExportAIProviderResponse(w http.ResponseWriter) error {
+	return a.answer.write(w)
+}
+
 // ExportCABundle exports a CA bundle as YAML.
 func (s *Server) ExportCABundle(ctx context.Context, r ExportCABundleRequestObject) (ExportCABundleResponseObject, error) {
 	return s.exportObject(ctx, "ca_bundles", r.Slug, configio.ObjectOptions{Format: formatOf(r.Params.Format)})

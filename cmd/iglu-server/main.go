@@ -28,6 +28,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/api"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
@@ -1077,6 +1078,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),
 		Profiles:        packages.NewProfiles(pool),
 		CodeQuality:     codequality.NewProfiles(pool),
+		AIProviders:     aiproviders.New(pool),
 		Runtimes:        catalogue,
 		Overrides:       overrides.New(pool),
 		Changes:         changeRequests,

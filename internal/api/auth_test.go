@@ -23,6 +23,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
@@ -100,6 +101,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		PersonalSecrets: secrets.NewPersonal(pool, keys),
 		Profiles:        packages.NewProfiles(pool),
 		CodeQuality:     codequality.NewProfiles(pool),
+		AIProviders:     aiproviders.New(pool),
 		Overrides:       overrides.New(pool),
 		AccessRequests:  accessrequests.New(pool),
 		AccessReviews:   accessreviews.New(pool),

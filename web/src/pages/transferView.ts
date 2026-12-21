@@ -13,6 +13,7 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'package_profiles', label: 'Package profiles' },
   { id: 'ca_bundles', label: 'CA bundles' },
   { id: 'code_quality_profiles', label: 'Code-quality profiles' },
+  { id: 'ai_providers', label: 'AI providers' },
   { id: 'secrets', label: 'Secrets catalogue' },
   { id: 'data_sources', label: 'Data sources' },
   { id: 'templates', label: 'Template metadata' },

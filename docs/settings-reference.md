@@ -1941,6 +1941,55 @@ Repository settings files. Whether a repository's .iglu.yml may shape its igloos
 
 ## AI assistants
 
+### `ai.gateway_url`
+
+Firm AI gateway address. The address of the firm's AI gateway, such as https://ai.firm.example. With it set and gateway-only mode on, igloos reach AI providers only through the gateway.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Gateway |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `AI_GATEWAY_URL` environment variable |
+
+### `ai.gateway_only`
+
+Only through the AI gateway. When on and the gateway address is set, every AI provider that does not go through the gateway is blocked at the egress proxy, whatever policies allow, and only gateway providers can be chosen.
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Gateway |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | yes |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `ai.usage_ack_text`
+
+AI usage acknowledgement. What people tick, once for each AI provider, before they first choose it for an igloo.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `"I've read the firm's AI usage policy"` |
+| Subcategory | Usage policy |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `ai.ai_providers`
 
 AI providers. The AI assistants an igloo may reach, by provider ID from the catalogue. Empty means none.
