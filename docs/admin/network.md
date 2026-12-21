@@ -68,6 +68,13 @@ the two sets do not allow, and leaves other traffic alone, so it is safe on a
 Proxmox node that hosts other guests. On a router VM that does nothing else, make the
 chain's policy `drop` as well.
 
+The file also keeps three counted sets, `data_up`, `data_down` and `data_new`: bytes
+each way and new connections between each igloo and each `iglu_services` address and
+port. When the gateway is a Proxmox node with iglu-hostd, Iglu reads them every
+minute (`flow_counts`) and records each igloo's traffic per data source and hour
+(§8.7). A flow idle for three hours drops out of the sets and is counted again from
+zero. A router VM gateway is not read yet, so only proxied sources are counted there.
+
 On Proxmox, keep the same two sets as cluster IPSets in
 `/etc/pve/firewall/cluster.fw` (or **Datacenter → Firewall → IPSet**), where the
 per-igloo rules for data sources will refer to them:

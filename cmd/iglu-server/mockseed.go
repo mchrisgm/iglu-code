@@ -2,15 +2,19 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/keyring"
@@ -55,6 +59,12 @@ var mockPolicies = []struct {
 		"source.providers":  []string{"github", "azure_devops"},
 		"runtimes.allowed":  map[string][]string{"python": {"3.12.*", "3.13.*"}, "node": {"22", "20"}, "ruff": {"0.8.*"}},
 		"runtimes.defaults": map[string]string{"python": "3.12", "node": "22", "ruff": "0.8"}, "secrets.personal": true,
+		"data.data_access": []map[string]any{
+			{"source": "slug:team-share", "mode": "read_write", "auth_mode": "service"},
+			{"source": "slug:reference-db", "mode": "read", "auth_mode": "service", "conditions": map[string]any{"require_command_audit": true}},
+			{"source": "slug:risk-azure-sql", "mode": "read", "auth_mode": "entra_token"},
+			{"source": "slug:research-bucket", "mode": "read", "auth_mode": "service"},
+			{"source": "slug:market-data-api", "mode": "read", "auth_mode": "service"}},
 		"workspace.apps": []string{"vscode", "terminal"}, "code_quality.mode": "enforce", "hygiene.secret_scanning": "block"}},
 	{"AI-Pilot", "The AI assistant pilot.", policies.Grant, map[string]any{"ai.ai_providers": []string{"firm-gateway"}}},
 	{"Jobs-Scheduled", "Scheduled jobs.", policies.Grant, map[string]any{"jobs.jobs": "scheduled", "jobs.max_schedules": 5}},
@@ -69,7 +79,11 @@ var mockPolicies = []struct {
 		"features.file_download": "approval", "saving.save_points_max": 3, "source.providers": []string{"azure_devops"},
 		"runtimes.allowed": map[string][]string{"python": {"3.11.*", "3.12.*"}}, "runtimes.defaults": map[string]string{"python": "3.12"},
 		"secrets.secret_names": []string{"market-*"},
-		"hosting.enabled":      true, "hosting.max_exposure": "iglu_users", "hosting.site_types": []string{"live_port", "static_snapshot"},
+		"data.data_access": []map[string]any{
+			{"source": "slug:research-drive", "mode": "read", "auth_mode": "service", "auto_attach": true},
+			{"source": "slug:trades-uat", "mode": "read", "auth_mode": "service"},
+			{"source": "slug:trades-prod", "mode": "read", "auth_mode": "user_password", "requires_approval": "owner", "max_grant_days": 30}},
+		"hosting.enabled": true, "hosting.max_exposure": "iglu_users", "hosting.site_types": []string{"live_port", "static_snapshot"},
 		"hosting.ports": []string{"1024-65535"}, "hosting.max_sites": 2, "hosting.max_days": map[string]int{"iglu_users": 30},
 		"workspace.apps": []string{"jupyterlab", "rstudio", "vscode"}, "workspace.default_app": "jupyterlab",
 		"code_quality.profile": "analysts", "code_quality.mode": "warn", "hygiene.secret_scanning": "warn"}},
@@ -82,7 +96,11 @@ var mockPolicies = []struct {
 
 // mockVault is mock mode's Key Vault (spec §30), holding the values of the
 // seed catalogue below. Not secrets: they are published here.
-var mockVault = secrets.Fake{"market-data-api-key": "mock-market-data-key", "market-news-api-key": "mock-market-news-key", "trades-uat-password": "mock-trades-uat"} //nolint:gosec // G101: mock mode's published fake values
+//
+//nolint:gosec // G101: mock mode's published fake values
+var mockVault = secrets.Fake{"market-data-api-key": "mock-market-data-key", "market-news-api-key": "mock-market-news-key", "trades-uat-password": "mock-trades-uat",
+	"research-drive-reader": `{"username":"svc_research","password":"mock-research-drive"}`, "trades-uat-reader": `{"username":"svc_trades_uat","password":"mock-trades-uat-reader"}`,
+	"refdata-reader": `{"username":"svc_refdata","password":"mock-refdata"}`}
 
 // mockCatalogue is the seed secrets catalogue.
 var mockCatalogue = []struct {
@@ -92,6 +110,30 @@ var mockCatalogue = []struct {
 	{"market-data", secrets.Draft{Name: "Market data API key", Description: "The vendor feed's key for prices and reference data.", VaultName: "market-data-api-key", EnvVar: "MARKET_DATA_KEY", Classification: "restricted"}},
 	{"market-news", secrets.Draft{Name: "Market news API key", Description: "Headlines and research notes.", VaultName: "market-news-api-key", EnvVar: "MARKET_NEWS_KEY", Classification: "confidential"}},
 	{"trades-uat", secrets.Draft{Name: "Trades UAT password", Description: "The test trade store, for integration tests.", VaultName: "trades-uat-password", EnvVar: "TRADES_UAT_PASSWORD", Classification: "internal"}},
+}
+
+// mockSources is the data source catalogue of spec §30, each with its
+// owner. The names resolve nowhere: mock mode delivers nothing to them.
+var mockSources = []struct {
+	slug, owner string
+	d           datasources.Draft
+}{
+	{"research-drive", "fiona", datasources.Draft{Name: "Research drive", Description: "Research notes and shared models.", Type: "smb", Environment: "prod", Classification: "confidential",
+		Config: datasources.Config{UNC: `\\files.firm.example\research`, Domain: "FIRM"}, AuthModes: []string{"service"}, Secrets: datasources.SecretRefs{Read: "research-drive-reader"}, Tags: []string{"research"}}},
+	{"team-share", "carol", datasources.Draft{Name: "Team share", Description: "Technology's working files.", Type: "nfs", Environment: "dev", Classification: "internal",
+		Config: datasources.Config{Server: "nfs.firm.example", Export: "/exports/technology"}, AuthModes: []string{"service"}}},
+	{"trades-uat", "fiona", datasources.Draft{Name: "Trades UAT", Description: "The test copy of the trade store.", Type: "mssql", Environment: "uat", Classification: "internal",
+		Config: datasources.Config{Host: "trades-uat.firm.example", Port: 1433, Database: "Trades", ReadOnlyIntent: true}, AuthModes: []string{"service"}, Secrets: datasources.SecretRefs{Read: "trades-uat-reader"}, Tags: []string{"trades"}}},
+	{"trades-prod", "fiona", datasources.Draft{Name: "Trades PROD", Description: "The live trade store. Owner approval, your own sign-in.", Type: "mssql", Environment: "prod", Classification: "restricted",
+		Config: datasources.Config{Host: "trades-prod.firm.example", Port: 1433, Database: "Trades", ReadOnlyIntent: true}, AuthModes: []string{"user_password"}, Tags: []string{"trades"}}},
+	{"risk-azure-sql", "carol", datasources.Draft{Name: "Risk (Azure SQL)", Description: "Risk figures, signed in with your Microsoft account.", Type: "mssql", Environment: "prod", Classification: "confidential",
+		Config: datasources.Config{Host: "risk.database.windows.net", Port: 1433, Database: "Risk", AzureSQL: true}, AuthModes: []string{"entra_token"}}},
+	{"reference-db", "carol", datasources.Draft{Name: "Reference data", Description: "Instruments, calendars and counterparties.", Type: "postgres", Environment: "uat", Classification: "internal",
+		Config: datasources.Config{Host: "refdata.firm.example", Port: 5432, Database: "reference"}, AuthModes: []string{"service"}, Secrets: datasources.SecretRefs{Read: "refdata-reader"}}},
+	{"research-bucket", "fiona", datasources.Draft{Name: "Research bucket", Description: "Curated research data sets.", Type: "s3", Environment: "prod", Classification: "confidential",
+		Config: datasources.Config{Endpoint: "https://minio.firm.example:9000", Bucket: "research", RoleARN: "arn:aws:iam::123456789012:role/research-read"}, AuthModes: []string{"service"}}},
+	{"market-data-api", "carol", datasources.Draft{Name: "Market data API", Description: "Prices and reference data from the vendor feed.", Type: "http_api", Environment: "prod", Classification: "confidential",
+		Config: datasources.Config{BaseURLs: []string{"https://api.marketdata.example"}}, AuthModes: []string{"service"}, Secrets: datasources.SecretRefs{Read: "market-data-api-key"}, Tags: []string{"market-data"}}},
 }
 
 // seedMockOrganisation writes the groups and policies of spec §30 the first
@@ -139,6 +181,18 @@ func seedMockOrganisation(ctx context.Context, pool *pgxpool.Pool, keys *keyring
 	for _, e := range mockCatalogue {
 		if _, err := catalog.Create(ctx, e.id, e.d); err != nil {
 			return fmt.Errorf("mock secret %s: %w", e.id, err)
+		}
+	}
+	sources := datasources.NewCatalog(pool, func() []netip.Prefix { return nil })
+	for _, ms := range mockSources {
+		owner, err := mockPerson(ctx, pool, ms.owner)
+		if err != nil {
+			return err
+		}
+		d := ms.d
+		d.Owners, d.Enabled = []string{owner}, true
+		if _, err := sources.Create(ctx, ms.slug, d); err != nil {
+			return fmt.Errorf("mock data source %s: %w", ms.slug, err)
 		}
 	}
 	// Alice's own key (spec §30): what Profile → My secrets looks like in use.
@@ -259,4 +313,15 @@ func mockPerson(ctx context.Context, pool *pgxpool.Pool, code string) (string, e
 		return id, err
 	}
 	return "", fmt.Errorf("no mock person %s", code)
+}
+
+// mockResolve stands in for the gateway resolver in mock mode: every name
+// under firm.example gets a fixed address in 10.20.0.0/16, the network the
+// demo allows data sources in (DATA_ALLOWED_CIDRS), and other names none.
+func mockResolve(_ context.Context, host string) ([]netip.Addr, error) {
+	if !strings.HasSuffix(strings.ToLower(host), ".firm.example") {
+		return nil, fmt.Errorf("mock mode resolves only names under firm.example, not %q", host)
+	}
+	sum := sha256.Sum256([]byte(strings.ToLower(host)))
+	return []netip.Addr{netip.AddrFrom4([4]byte{10, 20, sum[0], sum[1]%254 + 1})}, nil
 }

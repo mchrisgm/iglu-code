@@ -205,14 +205,19 @@ func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObje
 	}
 	sum := sha256.Sum256(raw)
 	return s.once(ctx, session.UserID, request.Params.IdempotencyKey, "create", "sha256:"+hex.EncodeToString(sum[:]), func() (int, []byte, error) {
-		a, err := s.createIgloo(ctx, n, b.Settings, asked)
+		var data []IglooDataChoice
+		if b.Data != nil {
+			data = *b.Data
+		}
+		a, err := s.createIgloo(ctx, n, b.Settings, asked, data)
 		return a.status, a.body, err
 	})
 }
 
-// createIgloo checks and queues n with the settings and language versions
-// asked for; nil runtimes means every default.
-func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[string]any, runtimesAsked map[string]string) (answer, error) {
+// createIgloo checks and queues n with the settings, language versions and
+// data sources asked for; nil runtimes means every default. A moved igloo
+// takes the old one's data that may still be attached and leaves the rest.
+func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[string]any, runtimesAsked map[string]string, data []IglooDataChoice) (answer, error) {
 	if s.igloos == nil {
 		return refusedAnswer(refused{status: http.StatusConflict, body: Error{Error: "no_cluster", Message: "Iglu has no cluster to make igloos on."}})
 	}
@@ -249,6 +254,10 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 		return *refusal, err
 	}
 	n.Settings = normalised
+	use, data, refusal, err := s.checkData(ctx, n, data)
+	if refusal != nil || err != nil {
+		return *refusal, err
+	}
 	n.MaxIgloos, n.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
 	n.BillingGroup = billingGroup(ents["igloos.cores"])
 	ig, err := s.igloos.Create(ctx, audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)}, n)
@@ -264,8 +273,50 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 	if err != nil {
 		return answer{}, err
 	}
+	use.IglooID = ig.ID.String()
+	for _, d := range data {
+		if _, err := s.attach(ctx, use, d.Source, string(d.Mode)); err != nil && !errors.As(err, new(refusedErr)) {
+			return answer{}, err
+		}
+	}
 	body, err := json.Marshal(igloo(ig))
 	return answer{http.StatusAccepted, body}, err
+}
+
+// checkData checks the data sources asked for a new igloo, once each, and
+// returns those to attach once it is made (spec §8.4).
+func (s *Server) checkData(ctx context.Context, n igloos.NewIgloo, data []IglooDataChoice) (dataUse, []IglooDataChoice, *answer, error) {
+	if len(data) == 0 {
+		return dataUse{}, nil, nil, nil
+	}
+	use, err := s.dataUseOf(ctx, n.Owner, "", n.Template, n.Settings)
+	if err != nil {
+		return use, nil, &answer{}, err
+	}
+	var keep []IglooDataChoice
+	var bad []map[string]any
+	for _, d := range data {
+		if slices.ContainsFunc(keep, func(k IglooDataChoice) bool { return k.Source == d.Source }) {
+			continue
+		}
+		_, _, no, err := s.choose(ctx, use, d.Source, string(d.Mode))
+		if err != nil {
+			return use, nil, &answer{}, err
+		}
+		switch {
+		case no == nil:
+			keep = append(keep, d)
+		case n.MovedFrom == "":
+			bad = append(bad, map[string]any{"source": d.Source, "code": no.Code, "unmet": no.Unmet})
+		}
+	}
+	if len(bad) > 0 {
+		a, err := refusedAnswer(refused{status: http.StatusUnprocessableEntity,
+			body:    Error{Error: "data_not_allowed", Message: "Some data sources cannot be attached to this igloo as set up."},
+			details: map[string]any{"sources": bad}})
+		return use, nil, &a, err
+	}
+	return use, keep, nil, nil
 }
 
 // billingGroup is the group whose policy granted the most cores (spec

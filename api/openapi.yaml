@@ -525,6 +525,89 @@ paths:
                 $ref: "#/components/schemas/IglooChoices"
         "401":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/data:
+    get:
+      operationId: listIglooData
+      summary: The data sources attached to an igloo, and those asked for it.
+      description: |
+        For the igloo's owner, and admins who may see it. Each attachment is
+        checked again as it is read: `attached`, `blocked` (a condition the
+        igloo does not meet, with the reason), `outside_hours`, or `expired`
+        (no rule or grant stands behind it any more). `pending` lists the
+        owner's open requests that name this igloo (spec §8.4).
+      tags: [data]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The igloo's data.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [attachments, pending]
+                properties:
+                  attachments:
+                    type: array
+                    items: {$ref: "#/components/schemas/IglooDataAttachment"}
+                  pending:
+                    type: array
+                    items: {$ref: "#/components/schemas/DataAccessRequest"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: attachIglooData
+      summary: Attach a data source to the owner's igloo.
+      description: |
+        Only the igloo's owner. Checked against their rules and grants now:
+        422 `not_entitled` when nothing lets them use the source at that
+        mode, 409 `blocked` with `details.unmet` when the igloo does not meet
+        a condition. Attaching again replaces the earlier attachment. Audited
+        as `data.attach`.
+      tags: [data]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/IglooDataChoice"}
+      responses:
+        "201":
+          description: Attached.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/IglooDataAttachment"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/data/{source}:
+    delete:
+      operationId: detachIglooData
+      summary: Detach a data source from an igloo.
+      description: By the owner, or an admin with `igloos.control` for the owner. Audited as `data.detach`.
+      tags: [data]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: source, in: path, required: true, schema: {type: string}}
+      responses:
+        "204":
+          description: Detached.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}:
     get:
       operationId: getIgloo
@@ -2419,6 +2502,50 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /internal/data-credential:
+    post:
+      operationId: issueDataCredential
+      summary: The data broker hands an igloo the credential of an attached source.
+      description: |
+        Served only on the internal listener (spec §8.6). The agent sends its
+        token as a bearer token, from its igloo's address, on behalf of the
+        `iglu-data` helpers; anything else is a bare 403. Iglu checks that the
+        igloo is running, its owner can sign in, the source is attached, the
+        rule or grant behind it still stands and every condition is met now.
+        403 `refused`, `not_attached`, `no_credential` (no personal sign-in
+        stored) or `not_available`; 429 `rate_limited` past 120 an hour per
+        igloo. Every issuance is audited as `data_credential.issue`, never
+        the value.
+      tags: [internal]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, purpose]
+              properties:
+                source:
+                  type: string
+                  description: The source's slug.
+                purpose:
+                  type: string
+                  pattern: "^[a-z][a-z0-9_-]{0,31}$"
+                  description: What the helper needs it for, such as connect, env or aws-credentials.
+      responses:
+        "200":
+          description: The credential. Only the fields its auth mode uses are set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataCredentialIssue"
+        "400":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/Error"
   /internal/runtimes/{sha256}:
     get:
       operationId: getRuntimeArtifact
@@ -3377,6 +3504,30 @@ paths:
         "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
         the file a bundle would hold, by itself and unsigned. Who may, and
         what is redacted, is on the `slug` parameter.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/data-sources/{slug}/export:
+    get:
+      operationId: exportDataSource
+      summary: Export a data source as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned. Owners by UPN,
+        the steward by group slug, the service account by Key Vault secret
+        name only. Who may is on the `slug` parameter.
       tags: [admin]
       parameters:
         - $ref: "#/components/parameters/ExportSlug"
@@ -5867,6 +6018,266 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/data-access-report:
+    get:
+      operationId: getDataAccessReport
+      summary: The data access report.
+      description: |
+        Who can reach which data source now, and how (spec §8.7): one row per
+        person and way, as on a source's Who has access, across every source
+        the filters keep, with the bytes each way of the last 30 days. Needs
+        `data.report.read` (403 `forbidden`). `format=csv` returns the same
+        rows as a file to save.
+      tags: [data]
+      parameters:
+        - {name: owner, in: query, required: false, schema: {type: string, format: uuid}, description: Only sources this person owns.}
+        - {name: classification, in: query, required: false, schema: {type: string}}
+        - {name: environment, in: query, required: false, schema: {type: string}}
+        - name: format
+          in: query
+          required: false
+          schema: {type: string, enum: [json, csv]}
+      responses:
+        "200":
+          description: The rows, by source then person.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows]
+                properties:
+                  rows:
+                    type: array
+                    items: {$ref: "#/components/schemas/DataAccessReportRow"}
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/data-sources:
+    get:
+      operationId: listDataSources
+      summary: List data sources.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can name sources in data access rules (spec §8.3); a source
+        holds addresses and Key Vault secret names, never a secret. By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The sources.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources]
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DataSource"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createDataSource
+      summary: Add a data source to the catalogue.
+      description: |
+        Needs `catalog.data.manage` and a sign-in from the last few minutes;
+        goes through change approval (spec §8.1, §13.1). 422 `invalid` names
+        the field in `details.field`, including a direct address outside
+        `data.allowed_cidrs`; 409 `slug_taken` or `name_taken`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/DataSourceDraft"
+                - type: object
+                  required: [slug]
+                  properties:
+                    slug:
+                      type: string
+                      description: 2 to 48 lower-case letters, digits and dashes; rules and igloos name the source by it.
+      responses:
+        "201":
+          description: The source.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataSource"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/data-sources/{source}/test:
+    post:
+      operationId: testDataSource
+      summary: Test a source's connection.
+      description: |
+        Needs `catalog.data.manage`; no recent sign-in, because it changes
+        nothing (spec §8.1). Iglu, on the igloos' gateway path, connects to
+        each network target and runs a cheap handshake for the type: Postgres
+        SSLRequest, MySQL greeting, TDS prelogin, SMB2 negotiate (3.0 and
+        3.0.2), a TLS handshake for HTTPS sources, and S3 HEAD bucket without
+        credentials; other types are tested for TCP reachability. A direct
+        target is tested only at an address inside the data networks, and one
+        through the egress proxy only at a public address, checked on the
+        address dialled. With `sign_in`, Iglu also signs in with the service
+        account (Postgres, S3 with a signed HEAD bucket, HTTP APIs; other
+        types are reported as skipped); the credential never leaves the
+        server. Audited as `data_source.test`.
+      tags: [admin]
+      parameters:
+        - {name: source, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sign_in: {type: boolean, description: Also sign in with the service account.}
+      responses:
+        "200":
+          description: What the test found; a failed test is still a 200.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items: {$ref: "#/components/schemas/DataSourceProbe"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/data-sources/{source}:
+    get:
+      operationId: getDataSource
+      summary: One data source.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: source
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The source.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataSource"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeDataSource
+      summary: Replace a data source.
+      description: |
+        Needs `catalog.data.manage` and a sign-in from the last few minutes;
+        goes through change approval and is versioned (spec §8.1, §13.2).
+        Disabling is `enabled: false`. The type cannot change (422 `invalid`,
+        field `type`); 409 `stale` when the source changed since `version`
+        was read.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: source
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/DataSourceDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The source's version when it was read.
+      responses:
+        "200":
+          description: The source after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataSource"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteDataSource
+      summary: Delete a data source.
+      description: |
+        Needs `catalog.data.manage` and a sign-in from the last few minutes;
+        goes through change approval.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: source
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/egress-sets:
     get:
       operationId: listEgressSets
@@ -6801,68 +7212,6 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
-  /api/me/barrier-crossings:
-    get:
-      operationId: listMyBarrierCrossings
-      summary: The crossings the signed-in person is part of.
-      description: Spec §5.9. Newest first, whoever asked for them.
-      tags: [me]
-      responses:
-        "200":
-          description: The crossings.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [crossings]
-                properties:
-                  crossings:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/BarrierCrossing"
-        "401":
-          $ref: "#/components/responses/Error"
-    post:
-      operationId: requestBarrierCrossing
-      summary: Ask to cross an information barrier to work with someone.
-      description: |
-        Spec §5.9. `counterpart` is the other person's email address, UPN or
-        sign-in name, since people across a barrier are hidden from pickers.
-        The crossing waits for a `barriers.cross_approve` holder. 409
-        `not_needed`, `not_crossable` or `duplicate` as for the admin route;
-        422 `invalid` names the field.
-      tags: [me]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [counterpart, reason, days]
-              properties:
-                counterpart:
-                  type: string
-                  maxLength: 320
-                reason:
-                  type: string
-                  maxLength: 1000
-                days:
-                  type: integer
-                  minimum: 1
-                  maximum: 30
-      responses:
-        "201":
-          description: The crossing, waiting.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/BarrierCrossing"
-        "401":
-          $ref: "#/components/responses/Error"
-        "409":
-          $ref: "#/components/responses/Error"
-        "422":
-          $ref: "#/components/responses/Error"
   /api/me/secrets:
     get:
       operationId: listPersonalSecrets
@@ -6978,6 +7327,422 @@ paths:
         "204":
           description: Deleted.
         "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/me/data-credentials:
+    get:
+      operationId: listMyDataCredentials
+      summary: The data sources that take personal credentials, with the person's own.
+      description: |
+        Spec §8.2, Profile → Data credentials. Every enabled source that
+        allows `user_password` and that the person can see (a rule of theirs
+        reaches it, they hold a grant, or it is discoverable), with the user
+        name they stored, if any. Passwords are never returned.
+      tags: [me]
+      responses:
+        "200":
+          description: The sources, by slug.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources]
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DataCredentialSource"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/me/data-credentials/{source}:
+    get:
+      operationId: getMyDataCredential
+      summary: The person's credential for one source, without its password.
+      description: 404 `not_found` when they have none, or the source is not one they can see.
+      tags: [me]
+      parameters:
+        - name: source
+          in: path
+          required: true
+          description: The source's slug.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The credential.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataCredential"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: putMyDataCredential
+      summary: Store the person's own credential for a source.
+      description: |
+        The password is sealed with Iglu's keyring and never shown again; it
+        leaves Iglu only through the data broker, into the igloo's tmpfs.
+        With `remember: false` nothing is stored: Iglu keeps it in memory
+        until this session ends. 403 `not_allowed` when the source does not
+        take personal credentials; 404 `not_found`; 422 `invalid` naming the
+        field.
+      tags: [me]
+      parameters:
+        - name: source
+          in: path
+          required: true
+          description: The source's slug.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DataCredentialDraft"
+      responses:
+        "200":
+          description: The credential, without its password.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataCredential"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteMyDataCredential
+      summary: Delete the person's credential for a source.
+      description: Helpers in igloos stop getting it at once; values already cached there last until the igloo stops or 8 hours pass. 404 `not_found`.
+      tags: [me]
+      parameters:
+        - name: source
+          in: path
+          required: true
+          description: The source's slug.
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/me/barrier-crossings:
+    get:
+      operationId: listMyBarrierCrossings
+      summary: The crossings the signed-in person is part of.
+      description: Spec §5.9. Newest first, whoever asked for them.
+      tags: [me]
+      responses:
+        "200":
+          description: The crossings.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [crossings]
+                properties:
+                  crossings:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BarrierCrossing"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: requestBarrierCrossing
+      summary: Ask to cross an information barrier to work with someone.
+      description: |
+        Spec §5.9. `counterpart` is the other person's email address, UPN or
+        sign-in name, since people across a barrier are hidden from pickers.
+        The crossing waits for a `barriers.cross_approve` holder. 409
+        `not_needed`, `not_crossable` or `duplicate` as for the admin route;
+        422 `invalid` names the field.
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [counterpart, reason, days]
+              properties:
+                counterpart:
+                  type: string
+                  maxLength: 320
+                reason:
+                  type: string
+                  maxLength: 1000
+                days:
+                  type: integer
+                  minimum: 1
+                  maximum: 30
+      responses:
+        "201":
+          description: The crossing, waiting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BarrierCrossing"
+        "401":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/data-sources:
+    get:
+      operationId: listMyDataSources
+      summary: The data sources the signed-in person may use or ask for.
+      description: |
+        Every enabled source a rule of theirs reaches, or that is
+        discoverable, or that they hold a grant for (spec §8.3, §8.4). Each
+        lists the ways their rules let them use it, most permissive first,
+        with the policy each rule came from, the limits and firm guardrails
+        applied, and the conditions an igloo must meet; their grant in force
+        and their open request, if any. A restricted source is reached only
+        by a rule naming its slug.
+      tags: [data]
+      responses:
+        "200":
+          description: The sources, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sources]
+                properties:
+                  sources:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MyDataSource"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/data-access-requests:
+    get:
+      operationId: listDataAccessRequests
+      summary: The signed-in person's data requests, and those waiting for them.
+      description: |
+        `mine` are their own, newest first; `to_decide` are open requests for
+        sources they own, or of people they manage where the rule needs the
+        manager too, oldest first. Never their own.
+      tags: [data]
+      responses:
+        "200":
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mine, to_decide]
+                properties:
+                  mine:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DataAccessRequest"
+                  to_decide:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DataAccessRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createDataAccessRequest
+      summary: Ask for access to a data source.
+      description: |
+        For a source a rule lets the person ask for (spec §8.4). The request
+        goes to the source's owners, and to the person's manager when the
+        rule needs both; days default to, and are at most, the rule's
+        `max_grant_days`. 409 `not_needed` when a rule already lets them use
+        the mode without approval, `pending` when they already asked; 422
+        `not_entitled`, `no_manager` or `invalid` with `details.field`.
+      tags: [data]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DataAccessRequestDraft"
+      responses:
+        "201":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataAccessRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/data-access-requests/{id}:
+    delete:
+      operationId: withdrawDataAccessRequest
+      summary: Withdraw one's own open request.
+      tags: [data]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Withdrawn.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/data-access-requests/{id}/decision:
+    post:
+      operationId: decideDataAccessRequest
+      summary: Approve or deny a data request as an owner or the manager.
+      description: |
+        Needs a recent sign-in (403 `step_up_required`). A denial by either
+        ends the request; once every approval it needs is in, it is approved
+        and a grant made that lasts the request's days. 403 `forbidden` for
+        anyone else, the requester included; 409 `decided` when it is no
+        longer open.
+      tags: [data]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [approve]
+              properties:
+                approve:
+                  type: boolean
+                note:
+                  type: string
+                  maxLength: 500
+                  description: Shown to the requester.
+      responses:
+        "200":
+          description: The request as decided.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DataAccessRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/data-sources/{source}/access:
+    get:
+      operationId: getDataSourceAccess
+      summary: Who has access to a source, and how.
+      description: |
+        For the source's owners, members of its steward group, and holders of
+        `catalog.data.manage` or `policies.read` (spec §8.1). Each person who
+        may use the source now, once for each way: a policy rule that needs no
+        approval (with every limit and guardrail applied), or a grant in force
+        from an approved request or from an owner, with the person's igloos it
+        is attached to, the last credential issued and the bytes of the last
+        30 days. 404 `not_found` for anyone else.
+      tags: [data]
+      parameters:
+        - {name: source, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: The people, by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [people]
+                properties:
+                  people:
+                    type: array
+                    items: {$ref: "#/components/schemas/DataAccessHolder"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/data-sources/{source}/grants:
+    post:
+      operationId: grantDataAccess
+      summary: An owner grants a person access directly.
+      description: |
+        Only when the source allows owners to grant directly
+        (`owner_can_grant`, 409 `not_allowed` otherwise), and only by one of
+        its owners (403 `forbidden`), never to themselves. Needs a recent
+        sign-in (403 `step_up_required`). The grant stands without a policy
+        rule and ends after `days`; read-write on production follows the firm
+        guardrail.
+      tags: [data]
+      parameters:
+        - {name: source, in: path, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/DataOwnerGrantDraft"}
+      responses:
+        "201":
+          description: The grant.
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/DataGrant"}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/data-sources/{source}/grants/{id}:
+    delete:
+      operationId: revokeDataGrant
+      summary: Revoke a grant in force.
+      description: |
+        By an owner of the source or a holder of `catalog.data.manage`, with a
+        recent sign-in. The person is told. 404 `not_found` when there is no
+        such grant in force.
+      tags: [data]
+      parameters:
+        - {name: source, in: path, required: true, schema: {type: string}}
+        - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          description: Revoked.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
@@ -9966,7 +10731,7 @@ components:
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, code_quality_profile, role, group, override, secret, setting]
+        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, code_quality_profile, role, group, override, secret, data_source, setting]
     VersionedObject:
       name: object
       in: path
@@ -10738,6 +11503,14 @@ components:
           description: Igloo setting key → chosen value, as for validate-settings.
           maxProperties: 200
           additionalProperties: true
+        data:
+          type: array
+          maxItems: 50
+          description: |
+            Data sources to attach once it is made, each checked as for
+            attaching to an igloo (spec §8.4); one that may not be attached
+            answers 422 `data_not_allowed` with `details.sources`.
+          items: {$ref: "#/components/schemas/IglooDataChoice"}
         runtimes:
           type: object
           description: |
@@ -11055,7 +11828,7 @@ components:
     IglooDefinition:
       type: object
       description: An igloo configuration in the "saved definition" state (spec §13.4).
-      required: [id, name, description, template_id, settings, created_at]
+      required: [id, name, description, template_id, settings, data, created_at]
       properties:
         id:
           type: string
@@ -11071,6 +11844,13 @@ components:
           type: object
           description: Igloo setting key → value, as imported.
           additionalProperties: true
+        data:
+          type: array
+          description: |
+            Data sources attached once it is provisioned, checked then as for
+            any new igloo (spec §8.4, §13.4).
+          items:
+            $ref: "#/components/schemas/IglooDataChoice"
         created_at:
           type: string
           format: date-time
@@ -11221,6 +12001,86 @@ components:
       enum: [env, file]
       x-enum-varnames: [PersonalSecretEnv, PersonalSecretFile]
       description: An environment variable, or a file at /run/iglu/personal/<name>.
+    DataCredential:
+      type: object
+      description: A person's own sign-in for a source (spec §8.2), never its password.
+      required: [source, username, remember, updated_at]
+      properties:
+        source:
+          type: string
+          description: The source's slug.
+        username:
+          type: string
+        remember:
+          type: boolean
+          description: False when it is kept for the current session only.
+        updated_at:
+          type: string
+          format: date-time
+    DataCredentialIssue:
+      type: object
+      description: What the data broker gives an igloo for one source (spec §8.6).
+      required: [source, type, mode, auth_mode, expires_at]
+      properties:
+        source:
+          type: string
+        type:
+          $ref: "#/components/schemas/DataSourceType"
+        mode:
+          type: string
+          enum: [read, read_write]
+        auth_mode:
+          $ref: "#/components/schemas/DataAuthMode"
+        username:
+          type: string
+        password:
+          type: string
+        token:
+          type: string
+          description: An access token (entra_token) or an API token.
+        access_key_id:
+          type: string
+        secret_access_key:
+          type: string
+        session_token:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+          description: When the helper must ask again; it keeps the value in tmpfs until then or until the igloo stops.
+    DataCredentialDraft:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 256
+        password:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          writeOnly: true
+        remember:
+          type: boolean
+          default: true
+          description: False keeps it in memory for this session only.
+    DataCredentialSource:
+      type: object
+      required: [slug, name, type, environment, classification]
+      properties:
+        slug:
+          type: string
+        name:
+          type: string
+        type:
+          $ref: "#/components/schemas/DataSourceType"
+        environment:
+          type: string
+        classification:
+          type: string
+        credential:
+          $ref: "#/components/schemas/DataCredential"
     PersonalSecretDraft:
       type: object
       required: [name, delivery]
@@ -11754,7 +12614,7 @@ components:
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, code_quality_profiles, templates, access_reviews, igloos]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, templates, access_reviews, igloos]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.
@@ -11810,6 +12670,11 @@ components:
           description: |
             How many items of open access reviews (spec §13.3) this person may
             decide, decided or not, which opens the Reviews page.
+        data_requests:
+          type: integer
+          description: |
+            How many open data requests (spec §8.4) wait for this person's
+            decision or are theirs, which opens the Requests page.
     Identity:
       type: object
       required: [provider, login, linked_at, active]
@@ -13562,6 +14427,320 @@ components:
         updated_at:
           type: string
           format: date-time
+    DataSourceType:
+      type: string
+      enum: [smb, nfs, mssql, postgres, mysql, oracle, odbc_generic, snowflake, databricks, azure_blob, adls, s3, http_api]
+    DataAuthMode:
+      type: string
+      description: How a source's connections authenticate (spec §8.2). Kerberos is not offered.
+      enum: [service, user_password, entra_token, anonymous]
+    DataSourceConfig:
+      type: object
+      description: |
+        The type's own settings (spec §8.1); only the type's fields are kept,
+        and defaults are filled in (SMB 3.1.1, NFS 4.2, `verify-full`,
+        `Strict`, `VERIFY_IDENTITY`, the usual ports).
+      properties:
+        unc: {type: string, description: "smb: \\\\server\\share"}
+        domain: {type: string}
+        min_dialect: {type: string, enum: ["3.0", "3.02", "3.1.1"]}
+        seal: {type: boolean}
+        dfs: {type: boolean}
+        subpaths_allowed: {type: array, items: {type: string}, description: smb and nfs}
+        server: {type: string, description: nfs}
+        export: {type: string}
+        nfs_version: {type: string, enum: ["4.1", "4.2"]}
+        options: {type: array, items: {type: string}}
+        host: {type: string, description: databases}
+        port: {type: integer}
+        database: {type: string}
+        encrypt: {type: string, enum: [Strict, Mandatory], description: mssql}
+        trust_server_certificate: {type: boolean}
+        read_only_intent: {type: boolean}
+        azure_sql: {type: boolean}
+        ca_bundle: {type: string, description: The id of a CA bundle (spec §9.1).}
+        sslmode: {type: string, description: postgres}
+        target_session_attrs: {type: string}
+        tls_mode: {type: string, description: mysql}
+        service_name: {type: string, description: oracle}
+        driver: {type: string, description: odbc_generic}
+        dsn: {type: object, additionalProperties: {type: string}}
+        account: {type: string}
+        warehouse: {type: string}
+        catalog: {type: string}
+        schema: {type: string}
+        http_path: {type: string}
+        container: {type: string}
+        prefix: {type: string}
+        endpoint: {type: string}
+        bucket: {type: string}
+        region: {type: string}
+        role_arn: {type: string}
+        base_urls: {type: array, items: {type: string}, description: http_api}
+        auth_style: {type: string, enum: [bearer, header, none]}
+        header: {type: string}
+        token_scope: {type: string, description: "snowflake and http_api with entra_token: the Entra scope to ask for"}
+    DataSourceTarget:
+      type: object
+      description: One place the source's connections go.
+      required: [host, port, proxied]
+      properties:
+        host: {type: string}
+        port: {type: integer}
+        proxied:
+          type: boolean
+          description: HTTPS through the egress proxy rather than a firewall rule.
+    DataSourceSecrets:
+      type: object
+      description: Key Vault secret names of the service account (spec §8.2), never the secrets.
+      properties:
+        read: {type: string}
+        read_write: {type: string}
+    DataSourceDraft:
+      type: object
+      required: [name, type, environment, classification, owners, config, auth_modes]
+      properties:
+        name: {type: string, description: "1 to 100 characters, unique whatever the case."}
+        description: {type: string, maxLength: 2000}
+        type: {$ref: "#/components/schemas/DataSourceType"}
+        environment: {type: string, enum: [dev, test, uat, prod]}
+        classification: {type: string, enum: [public, internal, confidential, restricted]}
+        owners:
+          type: array
+          minItems: 1
+          description: Active people's ids; they approve requests and review access.
+          items: {type: string, format: uuid}
+        steward: {type: string, format: uuid, description: A group's id.}
+        config: {$ref: "#/components/schemas/DataSourceConfig"}
+        auth_modes:
+          type: array
+          minItems: 1
+          items: {$ref: "#/components/schemas/DataAuthMode"}
+        secrets: {$ref: "#/components/schemas/DataSourceSecrets"}
+        discoverable:
+          type: boolean
+          description: Listed to everyone; defaults to false for restricted sources and true otherwise.
+        barrier_side: {type: string, maxLength: 100}
+        tags: {type: array, items: {type: string}}
+        docs_url: {type: string}
+        review_due: {type: string, format: date-time}
+        owner_can_grant:
+          type: boolean
+          description: Owners may grant access directly, without a policy change.
+        enabled: {type: boolean, default: true}
+    DataSource:
+      type: object
+      description: A catalogue entry (spec §8.1).
+      required: [id, slug, name, description, type, environment, classification, owners, config, targets, auth_modes, secrets, discoverable, barrier_side, tags, docs_url, owner_can_grant, enabled, version, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        slug: {type: string}
+        people:
+          type: object
+          description: The owners' and the steward's names by id, filled in when listing and reading.
+          additionalProperties: {type: string}
+        name: {type: string}
+        description: {type: string}
+        type: {$ref: "#/components/schemas/DataSourceType"}
+        environment: {type: string}
+        classification: {type: string}
+        owners: {type: array, items: {type: string, format: uuid}}
+        steward: {type: string, format: uuid}
+        config: {$ref: "#/components/schemas/DataSourceConfig"}
+        targets: {type: array, items: {$ref: "#/components/schemas/DataSourceTarget"}}
+        auth_modes: {type: array, items: {$ref: "#/components/schemas/DataAuthMode"}}
+        secrets: {$ref: "#/components/schemas/DataSourceSecrets"}
+        discoverable: {type: boolean}
+        barrier_side: {type: string}
+        tags: {type: array, items: {type: string}}
+        docs_url: {type: string}
+        review_due: {type: string, format: date-time}
+        owner_can_grant: {type: boolean}
+        enabled: {type: boolean}
+        version: {type: integer}
+        updated_at: {type: string, format: date-time}
+    DataConditions:
+      type: object
+      description: What an igloo must meet to use a rule (spec §8.3).
+      properties:
+        templates: {type: array, items: {type: string}}
+        network_modes: {type: array, items: {type: string, enum: [none, allowlist, open]}}
+        max_file_download: {type: string, enum: ["off", approval, "on"]}
+        require_command_audit: {type: boolean}
+        hours: {type: string, description: "Such as Mon-Fri 07:00-20:00, in IGLU_DISPLAY_TZ."}
+        max_attached_igloos: {type: integer}
+        max_site_exposure: {type: string, enum: [private, iglu_users, firm]}
+        require_tutorials: {type: array, items: {type: string}}
+    DataRuleOrigin:
+      type: object
+      description: The policy a rule came from.
+      required: [policy, version]
+      properties:
+        policy: {type: string}
+        policy_id: {type: string}
+        group: {type: string}
+        version: {type: integer}
+    DataOption:
+      type: object
+      description: One way a person may use a source, with every limit and guardrail applied.
+      required: [mode, auth_mode, requires_approval, max_grant_days, auto_attach, subpaths, rule, applied, conditions]
+      properties:
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        requires_approval: {type: string, enum: [none, owner, owner_and_manager]}
+        max_grant_days: {type: integer}
+        auto_attach: {type: boolean}
+        subpaths: {type: array, items: {type: string}}
+        rule: {$ref: "#/components/schemas/DataRuleOrigin"}
+        applied:
+          type: array
+          description: Each limit or guardrail that changed the rule, in words.
+          items: {type: string}
+        conditions:
+          type: array
+          description: The rule's, each limit's and each guardrail's conditions; all must hold.
+          items: {$ref: "#/components/schemas/DataConditions"}
+    DataGrant:
+      type: object
+      required: [id, source, mode, auth_mode, subpaths, approved_at, expires_at]
+      properties:
+        id: {type: string, format: uuid}
+        source: {type: string}
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        subpaths: {type: array, items: {type: string}}
+        approved_at: {type: string, format: date-time}
+        expires_at: {type: string, format: date-time}
+    IglooDataChoice:
+      type: object
+      required: [source, mode]
+      properties:
+        source: {type: string, description: The source's slug.}
+        mode: {type: string, enum: [read, read_write]}
+    IglooDataAttachment:
+      type: object
+      required: [source, name, type, environment, mode, auth_mode, via, status, reason, attached_at]
+      properties:
+        source: {type: string}
+        name: {type: string}
+        type: {$ref: "#/components/schemas/DataSourceType"}
+        environment: {type: string}
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        via: {type: string, enum: [rule, request, owner_grant]}
+        rule: {$ref: "#/components/schemas/DataRuleOrigin"}
+        expires_at: {type: string, format: date-time, description: When the grant it stands on ends.}
+        status: {type: string, enum: [attached, blocked, outside_hours, expired, error]}
+        reason: {type: string, description: Why it is not attached, in words.}
+        attached_at: {type: string, format: date-time}
+    DataSourceProbe:
+      type: object
+      required: [target, ok, check, detail, latency_ms]
+      properties:
+        target: {type: string, description: "host:port"}
+        ok: {type: boolean}
+        check: {type: string, description: "What was tried, such as Postgres SSLRequest."}
+        detail: {type: string}
+        latency_ms: {type: integer}
+        skipped: {type: boolean, description: A check Iglu does not run for this type.}
+    DataAccessHolder:
+      type: object
+      required: [person, via, mode, auth_mode, approved_by, igloos]
+      properties:
+        person: {$ref: "#/components/schemas/PersonRef"}
+        via: {type: string, enum: [rule, request, owner_grant], description: "A rule needing no approval, a grant from an approved request, or a direct owner grant."}
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        rule: {$ref: "#/components/schemas/DataRuleOrigin"}
+        grant_id: {type: string, format: uuid}
+        approved_by: {type: array, items: {$ref: "#/components/schemas/PersonRef"}}
+        expires_at: {type: string, format: date-time}
+        igloos: {type: array, items: {type: string, format: uuid}, description: Igloos it is attached to now.}
+        last_credential_at: {type: string, format: date-time, description: When a credential for it was last issued to the person.}
+        bytes_30d: {type: integer, format: int64, description: "Bytes to and from the source in the person's igloos over the last 30 days; drives are not counted per igloo."}
+    DataAccessReportRow:
+      type: object
+      required: [source, holder]
+      properties:
+        source:
+          type: object
+          required: [slug, name, type, environment, classification, owners]
+          properties:
+            slug: {type: string}
+            name: {type: string}
+            type: {$ref: "#/components/schemas/DataSourceType"}
+            environment: {type: string}
+            classification: {type: string}
+            owners: {type: array, items: {$ref: "#/components/schemas/PersonRef"}}
+        holder: {$ref: "#/components/schemas/DataAccessHolder"}
+    DataOwnerGrantDraft:
+      type: object
+      required: [user_id, mode, days, reason]
+      properties:
+        user_id: {type: string, format: uuid}
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        subpaths: {type: array, items: {type: string}, description: "Drives only: narrower paths."}
+        days: {type: integer, minimum: 1, maximum: 365}
+        reason: {type: string, maxLength: 500, description: Kept in the audit log.}
+    PersonRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+    MyDataSource:
+      type: object
+      required: [slug, name, description, type, environment, classification, owners, tags, docs_url, options]
+      properties:
+        slug: {type: string}
+        name: {type: string}
+        description: {type: string}
+        type: {$ref: "#/components/schemas/DataSourceType"}
+        environment: {type: string}
+        classification: {type: string}
+        owners: {type: array, items: {$ref: "#/components/schemas/PersonRef"}}
+        tags: {type: array, items: {type: string}}
+        docs_url: {type: string}
+        options:
+          type: array
+          description: Empty for a source the person may only see.
+          items: {$ref: "#/components/schemas/DataOption"}
+        grant: {$ref: "#/components/schemas/DataGrant"}
+        pending_request: {type: string, format: uuid}
+    DataAccessRequestDraft:
+      type: object
+      required: [source, mode, justification]
+      properties:
+        source: {type: string, description: The source's slug.}
+        mode: {type: string, enum: [read, read_write]}
+        subpaths: {type: array, items: {type: string}, description: "Drives only: narrower paths."}
+        justification: {type: string, maxLength: 1000}
+        days: {type: integer, minimum: 1, maximum: 365, description: "Defaults to the rule's max_grant_days."}
+        igloos: {type: array, items: {type: string, format: uuid}, description: Igloos to attach it to once approved.}
+    DataAccessRequest:
+      type: object
+      required: [id, requester, source, source_name, mode, auth_mode, subpaths, justification, days, igloos, approval, rule, status, note, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        requester: {$ref: "#/components/schemas/PersonRef"}
+        source: {type: string}
+        source_name: {type: string}
+        mode: {type: string, enum: [read, read_write]}
+        auth_mode: {$ref: "#/components/schemas/DataAuthMode"}
+        subpaths: {type: array, items: {type: string}}
+        justification: {type: string}
+        days: {type: integer}
+        igloos: {type: array, items: {type: string, format: uuid}}
+        approval: {type: string, enum: [owner, owner_and_manager]}
+        manager: {$ref: "#/components/schemas/PersonRef"}
+        rule: {$ref: "#/components/schemas/DataRuleOrigin"}
+        status: {type: string, enum: [pending, approved, denied, withdrawn]}
+        owner_decided_by: {$ref: "#/components/schemas/PersonRef"}
+        manager_decided_by: {$ref: "#/components/schemas/PersonRef"}
+        decided_at: {type: string, format: date-time}
+        note: {type: string}
+        created_at: {type: string, format: date-time}
     CodeQualityProfile:
       type: object
       description: The firm's ruff and prettier configs and the checks igloos run on commit (spec §12.21).

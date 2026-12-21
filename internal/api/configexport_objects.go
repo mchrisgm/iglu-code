@@ -97,6 +97,15 @@ func (a exportAnswer) VisitExportEgressSetResponse(w http.ResponseWriter) error 
 	return a.answer.write(w)
 }
 
+// ExportDataSource exports a data source as YAML.
+func (s *Server) ExportDataSource(ctx context.Context, r ExportDataSourceRequestObject) (ExportDataSourceResponseObject, error) {
+	return s.exportObject(ctx, "data_sources", r.Slug, configio.ObjectOptions{Format: formatOf(r.Params.Format)})
+}
+
+func (a exportAnswer) VisitExportDataSourceResponse(w http.ResponseWriter) error {
+	return a.answer.write(w)
+}
+
 // ExportPackageRegistry exports a package registry as YAML.
 func (s *Server) ExportPackageRegistry(ctx context.Context, r ExportPackageRegistryRequestObject) (ExportPackageRegistryResponseObject, error) {
 	return s.exportObject(ctx, "package_registries", r.Slug, configio.ObjectOptions{Format: formatOf(r.Params.Format)})

@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/mchrisgm/iglu-code/internal/api"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 )
 
@@ -131,4 +132,48 @@ func (s *Server) GetRuntimeArtifact(ctx context.Context, req GetRuntimeArtifactR
 	}
 	slog.InfoContext(ctx, "runtime downloaded", "event", "runtime.download", "igloo_id", igloo, "sha256", req.Sha256)
 	return GetRuntimeArtifact200ApplicationoctetStreamResponse{Body: f, ContentLength: info.Size()}, nil
+}
+
+// IssueDataCredential implements StrictServerInterface: the data broker
+// (spec §8.6), for the agent on behalf of the igloo's iglu-data helpers.
+func (s *Server) IssueDataCredential(ctx context.Context, req IssueDataCredentialRequestObject) (IssueDataCredentialResponseObject, error) {
+	token, _ := ctx.Value(bearerKey{}).(string)
+	refused := IssueDataCredential403JSONResponse{Error: "refused", Message: "Refused."}
+	if s.igloos == nil || req.Body == nil {
+		return refused, nil
+	}
+	igloo, err := s.igloos.AgentAt(ctx, api.ClientIP(ctx), token)
+	if err != nil {
+		return nil, err
+	}
+	if igloo == "" {
+		slog.WarnContext(ctx, "data credential refused to an unknown caller", "event", "data.credential_refused", "source", api.ClientIP(ctx).String())
+		return refused, nil
+	}
+	got, err := s.igloos.DataCredential(ctx, igloo, req.Body.Source, req.Body.Purpose)
+	var p *datasources.Problem
+	if errors.As(err, &p) {
+		switch p.Code {
+		case "rate_limited":
+			return IssueDataCredential429JSONResponse{Error: p.Code, Message: p.Message}, nil
+		case "invalid":
+			return IssueDataCredential400JSONResponse{ErrorJSONResponse{Error: p.Code, Message: p.Message}}, nil
+		}
+		return IssueDataCredential403JSONResponse{Error: p.Code, Message: p.Message}, nil
+	}
+	if errors.Is(err, igloos.ErrNotFound) {
+		return refused, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	opt := func(v string) *string {
+		if v == "" {
+			return nil
+		}
+		return &v
+	}
+	return IssueDataCredential200JSONResponse{Source: got.Source, Type: DataSourceType(got.Type), Mode: DataCredentialIssueMode(got.Mode),
+		AuthMode: DataAuthMode(got.AuthMode), Username: opt(got.Username), Password: opt(got.Password), Token: opt(got.Token),
+		AccessKeyId: opt(got.AccessKeyID), SecretAccessKey: opt(got.SecretKey), SessionToken: opt(got.SessionToken), ExpiresAt: got.Expires}, nil
 }

@@ -9,6 +9,7 @@
 #
 #   IGLU_URL    the internal listener, https://<network.iglu_internal_ip>:8788
 #   AGENT       the iglu-agent binary (make build puts it in bin/)
+#   DATA_HELPER the iglu-data binary (default: bin/iglu-data beside AGENT)
 #   CA          the internal CA certificate (iglu-admin internal-ca > iglu-internal-ca.pem)
 #   CLIENTS     the editor integrations, built by make clients (default: bin/clients)
 #
@@ -37,6 +38,10 @@ case $IGLU_URL in https://*:8788) ;; *) die "IGLU_URL must be https://<address>:
 grep -q "BEGIN CERTIFICATE" "$CA" || die "$CA is not a PEM certificate"
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 PROVISION=$HERE/deploy/template/provision.sh
+# The data helpers (spec §8.6): the iglu-data CLI and the iglu_data module.
+DATA_HELPER=${DATA_HELPER:-$(dirname "$AGENT")/iglu-data}
+DATA_MODULE=$HERE/clients/iglu_data/iglu_data.py
+[ -x "$DATA_HELPER" ] || die "$DATA_HELPER is not an executable iglu-data; run make build"
 [ -r "$PROVISION" ] || die "cannot read $PROVISION"
 # Every template ships Iglu's editor integrations (spec §12.20).
 CLIENTS=${CLIENTS:-$HERE/bin/clients}
@@ -92,7 +97,7 @@ done
 printf 'FLAVOUR=%s\nIGLU_URL=%s\nBUILD_ID=%s\n' "$FLAVOUR" "$IGLU_URL" "$BUILD_ID" >"$WORK/build.env"
 printf '%s\n' "$KEY" >"$WORK/enrol.key"
 pct exec "$VMID" -- install -d -m 0700 /root/iglu-build
-for f in "$WORK/build.env" "$WORK/enrol.key" "$PROVISION" "$AGENT" "$CA" "$VSIX" "$ADDIN" "$WHEEL" "$HOOKS"; do
+for f in "$WORK/build.env" "$WORK/enrol.key" "$PROVISION" "$AGENT" "$CA" "$VSIX" "$ADDIN" "$WHEEL" "$HOOKS" "$DATA_HELPER" "$DATA_MODULE"; do
 	name=$(basename "$f")
 	[ "$f" = "$CA" ] && name=iglu-internal-ca.pem
 	[ "$f" = "$AGENT" ] && name=iglu-agent

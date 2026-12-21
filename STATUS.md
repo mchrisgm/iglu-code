@@ -426,7 +426,34 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 4e3c | apt credentials: /etc/apt/auth.conf.d/iglu.conf links to the copy on tmpfs | §9.3 | in review |
 | 4f | The secrets catalogue pages | §12.10 | in review |
 | 5 | The credential broker | §10 | |
-| 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) | §8 | |
+| 6 | Data sources and data access policies, including restrict entries (D-093); hours windows with hostd `suspend_mount` and `resume_mount` (D-153) (D-170) | §8 | in progress |
+| 6a | The catalogue: table, checks per type, network targets, `DATA_ALLOWED_CIDRS` | §8.1 | done |
+| 6b | The admin API for data sources, under change approval and versioned | §8.1, §13.1–13.2 | done |
+| 6c | The rules engine: selectors, restrict limits as ceilings, firm guardrails, unmet conditions, hours windows | §8.3 | done |
+| 6d1 | Data access requests and grants: ask through an approval rule, owner and manager decisions, grants that last while still askable, notices | §8.3, §8.4 | done |
+| 6d2a | Who has access (every way a person may use a source), owner direct grants, revoke | §8.1, §8.3 | done |
+| 6d2b | Test connection: TCP and a handshake per type (Postgres SSLRequest, MySQL greeting, TDS prelogin, SMB2 negotiate, TLS, S3 HEAD bucket), only at allowed addresses. The authenticated test with the service credential comes with the broker (6g) | §8.1 | done |
+| 6e1 | Attaching data to igloos: checks against rules, grants and conditions, the Data tab API, data in a new igloo, attach on approval, re-attach on move, `system.display_tz` | §8.4 | done |
+| 6e2a | Mock data sources and rules (§30); the igloo page's Data section: attachments with status, waiting requests, attach and detach | §8.6, §30 | done |
+| 6e2b | The new-igloo dialog's Data section (grouped, PROD marked, auto-attach ticked, unmet conditions with one-click fixes); Ask for access from the dialog and the igloo page; command audit condition read as the registry's enum | §8.6, §8.4 | done |
+| 6e2c | Data requests on the Requests page: owners and managers decide, requesters follow and withdraw; `Me.data_requests` opens the page | §8.4 | done |
+| 6f1 | Delivery, network: the reconcile loop re-checks attachments and records their status, opens firewall rules to resolved targets inside `DATA_ALLOWED_CIDRS`, removes them when access ends and ends their flows (hostd in 6h) | §8.6 | done |
+| 6f2 | Delivery, HTTPS and gateway: attached HTTPS sources in the igloo's egress allowlist (internal answers only inside `DATA_ALLOWED_CIDRS`); Iglu keeps its entries of the `iglu_services` IPSet | §8.6, §7.2 | done |
+| 6f3 | Delivery, files: agent `POST /apply-data` writes ODBC DSNs (and missing driver entries), `pg_service.conf`, `tnsnames.ora`, MySQL and AWS profiles, JSON settings, `/etc/profile.d/iglu-data.sh` and `~/data/README.md`; the loop sends them when attachments change | §8.6 | done |
+| 6g1 | Profile → Data credentials: people store their own sign-in for `user_password` sources, sealed with the keyring or kept for the session only; never shown again | §8.2, §26 | done |
+| 6g2 | Data broker: `POST /internal/data-credential` re-checks status, owner, attachment and policy, issues service (Key Vault) or personal credentials, 120 an hour per igloo, records and audits each issuance; merged accounts drop sealed sign-ins | §8.6 | done |
+| 6g3 | Broker `entra_token` (refresh token redeemed per source scope, `token_scope` for Snowflake and APIs) and S3 STS `AssumeRole` sessions named after the owner | §8.2, §8.6 | done |
+| 6g4 | Helpers: agent socket relay `POST /v1/data-credential`, `iglu-data` CLI (`env`, `get`, `aws-credentials`, tmpfs cache), `iglu_data` Python module (pyodbc, psycopg, PyMySQL, SQLAlchemy, boto3, Snowflake, Databricks, pandas), shipped in templates | §8.6 | done |
+| 6g5 | Test connection signs in with the service credential (Postgres, S3, HTTP APIs; other types reported as skipped) | §8.1 | done |
+| 6h1 | Iglu's side of `iglu-hostd`: `IGLU_HOSTD_NODES` and the client certificate, an in-memory helper in mock mode, open flows ended when a data rule goes | §8.5, §8.6 | done |
+| 6h2 | Drives: mounted on the node before each start (shared for service accounts, per igloo for personal sign-ins, one per subpath), bound at `/mnt/drives/<slug>` by iglu-hostd `bind_drives`, the igloo's own unmounted at stop; drives open no igloo firewall rule | §8.5 | done |
+| 6h3 | Drive health: `list_mounts` marks stale mounts (5 s check), the igloo shows Drive unavailable, owners alerted after 10 minutes, host mounts unbound for 5 minutes unmounted. Follow-up for row 15 and site snapshots: refuse `/mnt/drives` unless `data.download_from_drives` | §8.5 | done |
+| 6i1 | Hours windows: a warning 15 minutes before the end, rules and cached credentials gone outside the window (6f, 6g), drives bound at every start and closed outside the window by iglu-hostd `suspend_mount` / `resume_mount` | §8.4 | done |
+| 6i2 | Activity: `data_usage` per igloo, source and hour, from the egress proxy for proxied sources and from the gateway's counted nft sets through iglu-hostd `flow_counts` for direct ones; kept 25 months. Follow-up for §17: the bulk data extraction rule reads `data_usage` | §8.7 | done |
+| 6i3 | Data access report (`GET /api/admin/data-access-report`, `data.report.read`, filters, CSV); Who has access gains igloos, last credential and 30-day bytes; issuances and usage purged after 25 months | §8.7, §8.6 | done |
+| 6j1 | Data sources in configuration export and import (`data-sources/<slug>.yaml`, Export as YAML at `GET /api/admin/data-sources/{slug}/export`); igloo files carry their data attachments, saved definitions keep them and attach them when provisioned | §13.4, §8.1 | done |
+| 6j2 | Admin → Data sources pages: list with search and environment filter, create, edit, delete, Test connection and Who has access (grant, revoke); owners and stewards get Who has access on 403; drive alerts link to the source | §8.1, §8.5 | done |
+| 6j3 | Access report page at `/admin/data-sources/report`: rows grouped by source, filters by owner, classification and environment, Download CSV with the same filters | §8.7 | done |
 | 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |
 | 7a | A change can run inside a caller's transaction, so it can be tried and rolled back, and applied in one piece | §13.1 | merged (#180) |
 | 7b | Change requests: saving proposes, another person approves or rejects, the author withdraws; expiry after 7 days; conflicting requests go stale (D-202) | §13.1 | done (#270) |
@@ -651,9 +678,6 @@ Admin UI for each feature lands in that feature's row.
 - Access requests: no igloo reconcile and no public holidays in the escalation, until
   igloos and a holiday calendar exist
   ([#108](https://github.com/mchrisgm/iglu-code/issues/108), D-104).
-- Data access restrict entries (§8.3) are collected in entitlements but applied to
-  the grant rules they match only once data sources exist (§8, P1), because a
-  selector can only be matched against real sources (D-093).
 
 - Gate that has nothing to check yet (`data-tour` check, with the first tutorial):
   [#1](https://github.com/mchrisgm/iglu-code/issues/1), decision D-004.

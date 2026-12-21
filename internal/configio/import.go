@@ -24,7 +24,7 @@ import (
 // folders maps a bundle's folders to the kind of object each file holds.
 var folders = map[string]string{"settings": "settings", "policies": "policies", "groups": "groups", "roles": "roles",
 	"role-assignments": "role_assignments", "egress-sets": "egress_sets", "package-registries": "package_registries",
-	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "code-quality-profiles": "code_quality_profiles", "templates": "templates",
+	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "templates": "templates",
 	"access-reviews": "access_reviews", "igloos": "igloos", "presets": "presets"}
 
 // kept are the kinds mirror mode never deletes: settings always have a
@@ -230,6 +230,12 @@ type CABundleFile = caBundleFile
 // SecretFile is a bundle's secretFile.
 type SecretFile = secretFile
 
+// DataSourceFile is a bundle's dataSourceFile.
+type DataSourceFile = dataSourceFile
+
+// IglooData is a bundle's iglooData.
+type IglooData = iglooData
+
 // TemplateFile is a bundle's templateFile.
 type TemplateFile = templateFile
 
@@ -286,6 +292,8 @@ func newObject(kind string) any {
 		return &codeQualityFile{}
 	case "secrets":
 		return &secretFile{}
+	case "data_sources":
+		return &dataSourceFile{}
 	case "templates":
 		return &templateFile{}
 	case "access_reviews":
@@ -396,6 +404,12 @@ func references(o object) []reference {
 		}
 	case *secretFile:
 		add("user", f.Owner)
+	case *dataSourceFile:
+		add("user", f.Owners...)
+		add("groups", f.Steward)
+		if b, _ := f.Config["ca_bundle"].(string); b != "" {
+			add("ca_bundles", b)
+		}
 	case *accessReviewFile:
 		add("groups", f.Groups...)
 		add("user", f.Reviewers...)
@@ -409,6 +423,9 @@ func references(o object) []reference {
 			add("package_profiles", f.Packages.Profiles...)
 		}
 		add("secrets", f.Secrets...)
+		for _, d := range f.Data {
+			add("data_sources", d.Source)
+		}
 	case *presetFile:
 		add("user", f.Owner)
 		add("templates", f.Template)

@@ -429,6 +429,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The data sources attached to an igloo, and those asked for it.
+         * @description For the igloo's owner, and admins who may see it. Each attachment is
+         *     checked again as it is read: `attached`, `blocked` (a condition the
+         *     igloo does not meet, with the reason), `outside_hours`, or `expired`
+         *     (no rule or grant stands behind it any more). `pending` lists the
+         *     owner's open requests that name this igloo (spec §8.4).
+         */
+        get: operations["listIglooData"];
+        put?: never;
+        /**
+         * Attach a data source to the owner's igloo.
+         * @description Only the igloo's owner. Checked against their rules and grants now:
+         *     422 `not_entitled` when nothing lets them use the source at that
+         *     mode, 409 `blocked` with `details.unmet` when the igloo does not meet
+         *     a condition. Attaching again replaces the earlier attachment. Audited
+         *     as `data.attach`.
+         */
+        post: operations["attachIglooData"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/data/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Detach a data source from an igloo.
+         * @description By the owner, or an admin with `igloos.control` for the owner. Audited as `data.detach`.
+         */
+        delete: operations["detachIglooData"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}": {
         parameters: {
             query?: never;
@@ -1617,6 +1669,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/internal/data-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The data broker hands an igloo the credential of an attached source.
+         * @description Served only on the internal listener (spec §8.6). The agent sends its
+         *     token as a bearer token, from its igloo's address, on behalf of the
+         *     `iglu-data` helpers; anything else is a bare 403. Iglu checks that the
+         *     igloo is running, its owner can sign in, the source is attached, the
+         *     rule or grant behind it still stands and every condition is met now.
+         *     403 `refused`, `not_attached`, `no_credential` (no personal sign-in
+         *     stored) or `not_available`; 429 `rate_limited` past 120 an hour per
+         *     igloo. Every issuance is audited as `data_credential.issue`, never
+         *     the value.
+         */
+        post: operations["issueDataCredential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/runtimes/{sha256}": {
         parameters: {
             query?: never;
@@ -2237,6 +2317,29 @@ export interface paths {
          *     what is redacted, is on the `slug` parameter.
          */
         get: operations["exportEgressSet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/data-sources/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a data source as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned. Owners by UPN,
+         *     the steward by group slug, the service account by Key Vault secret
+         *     name only. Who may is on the `slug` parameter.
+         */
+        get: operations["exportDataSource"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3487,6 +3590,123 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/data-access-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The data access report.
+         * @description Who can reach which data source now, and how (spec §8.7): one row per
+         *     person and way, as on a source's Who has access, across every source
+         *     the filters keep, with the bytes each way of the last 30 days. Needs
+         *     `data.report.read` (403 `forbidden`). `format=csv` returns the same
+         *     rows as a file to save.
+         */
+        get: operations["getDataAccessReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/data-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List data sources.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can name sources in data access rules (spec §8.3); a source
+         *     holds addresses and Key Vault secret names, never a secret. By name.
+         */
+        get: operations["listDataSources"];
+        put?: never;
+        /**
+         * Add a data source to the catalogue.
+         * @description Needs `catalog.data.manage` and a sign-in from the last few minutes;
+         *     goes through change approval (spec §8.1, §13.1). 422 `invalid` names
+         *     the field in `details.field`, including a direct address outside
+         *     `data.allowed_cidrs`; 409 `slug_taken` or `name_taken`.
+         */
+        post: operations["createDataSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/data-sources/{source}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test a source's connection.
+         * @description Needs `catalog.data.manage`; no recent sign-in, because it changes
+         *     nothing (spec §8.1). Iglu, on the igloos' gateway path, connects to
+         *     each network target and runs a cheap handshake for the type: Postgres
+         *     SSLRequest, MySQL greeting, TDS prelogin, SMB2 negotiate (3.0 and
+         *     3.0.2), a TLS handshake for HTTPS sources, and S3 HEAD bucket without
+         *     credentials; other types are tested for TCP reachability. A direct
+         *     target is tested only at an address inside the data networks, and one
+         *     through the egress proxy only at a public address, checked on the
+         *     address dialled. With `sign_in`, Iglu also signs in with the service
+         *     account (Postgres, S3 with a signed HEAD bucket, HTTP APIs; other
+         *     types are reported as skipped); the credential never leaves the
+         *     server. Audited as `data_source.test`.
+         */
+        post: operations["testDataSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/data-sources/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One data source.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getDataSource"];
+        /**
+         * Replace a data source.
+         * @description Needs `catalog.data.manage` and a sign-in from the last few minutes;
+         *     goes through change approval and is versioned (spec §8.1, §13.2).
+         *     Disabling is `enabled: false`. The type cannot change (422 `invalid`,
+         *     field `type`); 409 `stale` when the source changed since `version`
+         *     was read.
+         */
+        put: operations["changeDataSource"];
+        post?: never;
+        /**
+         * Delete a data source.
+         * @description Needs `catalog.data.manage` and a sign-in from the last few minutes;
+         *     goes through change approval.
+         */
+        delete: operations["deleteDataSource"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/egress-sets": {
         parameters: {
             query?: never;
@@ -4001,34 +4221,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/me/barrier-crossings": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * The crossings the signed-in person is part of.
-         * @description Spec §5.9. Newest first, whoever asked for them.
-         */
-        get: operations["listMyBarrierCrossings"];
-        put?: never;
-        /**
-         * Ask to cross an information barrier to work with someone.
-         * @description Spec §5.9. `counterpart` is the other person's email address, UPN or
-         *     sign-in name, since people across a barrier are hidden from pickers.
-         *     The crossing waits for a `barriers.cross_approve` holder. 409
-         *     `not_needed`, `not_crossable` or `duplicate` as for the admin route;
-         *     422 `invalid` names the field.
-         */
-        post: operations["requestBarrierCrossing"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/me/secrets": {
         parameters: {
             query?: never;
@@ -4079,6 +4271,261 @@ export interface paths {
          * @description Igloos lose it at their next reconcile pass. 404 `not_found`.
          */
         delete: operations["deletePersonalSecret"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/data-credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The data sources that take personal credentials, with the person's own.
+         * @description Spec §8.2, Profile → Data credentials. Every enabled source that
+         *     allows `user_password` and that the person can see (a rule of theirs
+         *     reaches it, they hold a grant, or it is discoverable), with the user
+         *     name they stored, if any. Passwords are never returned.
+         */
+        get: operations["listMyDataCredentials"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/data-credentials/{source}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The person's credential for one source, without its password.
+         * @description 404 `not_found` when they have none, or the source is not one they can see.
+         */
+        get: operations["getMyDataCredential"];
+        /**
+         * Store the person's own credential for a source.
+         * @description The password is sealed with Iglu's keyring and never shown again; it
+         *     leaves Iglu only through the data broker, into the igloo's tmpfs.
+         *     With `remember: false` nothing is stored: Iglu keeps it in memory
+         *     until this session ends. 403 `not_allowed` when the source does not
+         *     take personal credentials; 404 `not_found`; 422 `invalid` naming the
+         *     field.
+         */
+        put: operations["putMyDataCredential"];
+        post?: never;
+        /**
+         * Delete the person's credential for a source.
+         * @description Helpers in igloos stop getting it at once; values already cached there last until the igloo stops or 8 hours pass. 404 `not_found`.
+         */
+        delete: operations["deleteMyDataCredential"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/barrier-crossings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The crossings the signed-in person is part of.
+         * @description Spec §5.9. Newest first, whoever asked for them.
+         */
+        get: operations["listMyBarrierCrossings"];
+        put?: never;
+        /**
+         * Ask to cross an information barrier to work with someone.
+         * @description Spec §5.9. `counterpart` is the other person's email address, UPN or
+         *     sign-in name, since people across a barrier are hidden from pickers.
+         *     The crossing waits for a `barriers.cross_approve` holder. 409
+         *     `not_needed`, `not_crossable` or `duplicate` as for the admin route;
+         *     422 `invalid` names the field.
+         */
+        post: operations["requestBarrierCrossing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The data sources the signed-in person may use or ask for.
+         * @description Every enabled source a rule of theirs reaches, or that is
+         *     discoverable, or that they hold a grant for (spec §8.3, §8.4). Each
+         *     lists the ways their rules let them use it, most permissive first,
+         *     with the policy each rule came from, the limits and firm guardrails
+         *     applied, and the conditions an igloo must meet; their grant in force
+         *     and their open request, if any. A restricted source is reached only
+         *     by a rule naming its slug.
+         */
+        get: operations["listMyDataSources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-access-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The signed-in person's data requests, and those waiting for them.
+         * @description `mine` are their own, newest first; `to_decide` are open requests for
+         *     sources they own, or of people they manage where the rule needs the
+         *     manager too, oldest first. Never their own.
+         */
+        get: operations["listDataAccessRequests"];
+        put?: never;
+        /**
+         * Ask for access to a data source.
+         * @description For a source a rule lets the person ask for (spec §8.4). The request
+         *     goes to the source's owners, and to the person's manager when the
+         *     rule needs both; days default to, and are at most, the rule's
+         *     `max_grant_days`. 409 `not_needed` when a rule already lets them use
+         *     the mode without approval, `pending` when they already asked; 422
+         *     `not_entitled`, `no_manager` or `invalid` with `details.field`.
+         */
+        post: operations["createDataAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-access-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Withdraw one's own open request. */
+        delete: operations["withdrawDataAccessRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-access-requests/{id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve or deny a data request as an owner or the manager.
+         * @description Needs a recent sign-in (403 `step_up_required`). A denial by either
+         *     ends the request; once every approval it needs is in, it is approved
+         *     and a grant made that lasts the request's days. 403 `forbidden` for
+         *     anyone else, the requester included; 409 `decided` when it is no
+         *     longer open.
+         */
+        post: operations["decideDataAccessRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-sources/{source}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who has access to a source, and how.
+         * @description For the source's owners, members of its steward group, and holders of
+         *     `catalog.data.manage` or `policies.read` (spec §8.1). Each person who
+         *     may use the source now, once for each way: a policy rule that needs no
+         *     approval (with every limit and guardrail applied), or a grant in force
+         *     from an approved request or from an owner, with the person's igloos it
+         *     is attached to, the last credential issued and the bytes of the last
+         *     30 days. 404 `not_found` for anyone else.
+         */
+        get: operations["getDataSourceAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-sources/{source}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * An owner grants a person access directly.
+         * @description Only when the source allows owners to grant directly
+         *     (`owner_can_grant`, 409 `not_allowed` otherwise), and only by one of
+         *     its owners (403 `forbidden`), never to themselves. Needs a recent
+         *     sign-in (403 `step_up_required`). The grant stands without a policy
+         *     rule and ends after `days`; read-write on production follows the firm
+         *     guardrail.
+         */
+        post: operations["grantDataAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/data-sources/{source}/grants/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a grant in force.
+         * @description By an owner of the source or a holder of `catalog.data.manage`, with a
+         *     recent sign-in. The person is told. 404 `not_found` when there is no
+         *     such grant in force.
+         */
+        delete: operations["revokeDataGrant"];
         options?: never;
         head?: never;
         patch?: never;
@@ -6302,6 +6749,12 @@ export interface components {
                 [key: string]: unknown;
             };
             /**
+             * @description Data sources to attach once it is made, each checked as for
+             *     attaching to an igloo (spec §8.4); one that may not be attached
+             *     answers 422 `data_not_allowed` with `details.sources`.
+             */
+            data?: components["schemas"]["IglooDataChoice"][];
+            /**
              * @description Language → version, from the choices' `languages` (spec §12.22).
              *     Leave out for every language's default; an empty object installs
              *     none. A version not offered is a violation (422).
@@ -6530,6 +6983,11 @@ export interface components {
             settings: {
                 [key: string]: unknown;
             };
+            /**
+             * @description Data sources attached once it is provisioned, checked then as for
+             *     any new igloo (spec §8.4, §13.4).
+             */
+            data: components["schemas"]["IglooDataChoice"][];
             /** Format: date-time */
             created_at: string;
         };
@@ -6613,6 +7071,53 @@ export interface components {
          * @enum {string}
          */
         PersonalSecretDelivery: "env" | "file";
+        /** @description A person's own sign-in for a source (spec §8.2), never its password. */
+        DataCredential: {
+            /** @description The source's slug. */
+            source: string;
+            username: string;
+            /** @description False when it is kept for the current session only. */
+            remember: boolean;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description What the data broker gives an igloo for one source (spec §8.6). */
+        DataCredentialIssue: {
+            source: string;
+            type: components["schemas"]["DataSourceType"];
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            username?: string;
+            password?: string;
+            /** @description An access token (entra_token) or an API token. */
+            token?: string;
+            access_key_id?: string;
+            secret_access_key?: string;
+            session_token?: string;
+            /**
+             * Format: date-time
+             * @description When the helper must ask again; it keeps the value in tmpfs until then or until the igloo stops.
+             */
+            expires_at: string;
+        };
+        DataCredentialDraft: {
+            username: string;
+            password: string;
+            /**
+             * @description False keeps it in memory for this session only.
+             * @default true
+             */
+            remember: boolean;
+        };
+        DataCredentialSource: {
+            slug: string;
+            name: string;
+            type: components["schemas"]["DataSourceType"];
+            environment: string;
+            classification: string;
+            credential?: components["schemas"]["DataCredential"];
+        };
         PersonalSecretDraft: {
             /** @description Capital letters, digits and underscores, such as MY_API_KEY. Ignored when changing. */
             name: string;
@@ -6922,7 +7427,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "code_quality_profiles" | "templates" | "access_reviews" | "igloos")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "templates" | "access_reviews" | "igloos")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /**
@@ -6968,6 +7473,11 @@ export interface components {
              *     decide, decided or not, which opens the Reviews page.
              */
             review_items: number;
+            /**
+             * @description How many open data requests (spec §8.4) wait for this person's
+             *     decision or are theirs, which opens the Requests page.
+             */
+            data_requests?: number;
         };
         Identity: {
             provider: components["schemas"]["ProviderID"];
@@ -8065,6 +8575,358 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
         };
+        /** @enum {string} */
+        DataSourceType: "smb" | "nfs" | "mssql" | "postgres" | "mysql" | "oracle" | "odbc_generic" | "snowflake" | "databricks" | "azure_blob" | "adls" | "s3" | "http_api";
+        /**
+         * @description How a source's connections authenticate (spec §8.2). Kerberos is not offered.
+         * @enum {string}
+         */
+        DataAuthMode: "service" | "user_password" | "entra_token" | "anonymous";
+        /**
+         * @description The type's own settings (spec §8.1); only the type's fields are kept,
+         *     and defaults are filled in (SMB 3.1.1, NFS 4.2, `verify-full`,
+         *     `Strict`, `VERIFY_IDENTITY`, the usual ports).
+         */
+        DataSourceConfig: {
+            /** @description smb: \\server\share */
+            unc?: string;
+            domain?: string;
+            /** @enum {string} */
+            min_dialect?: "3.0" | "3.02" | "3.1.1";
+            seal?: boolean;
+            dfs?: boolean;
+            /** @description smb and nfs */
+            subpaths_allowed?: string[];
+            /** @description nfs */
+            server?: string;
+            export?: string;
+            /** @enum {string} */
+            nfs_version?: "4.1" | "4.2";
+            options?: string[];
+            /** @description databases */
+            host?: string;
+            port?: number;
+            database?: string;
+            /**
+             * @description mssql
+             * @enum {string}
+             */
+            encrypt?: "Strict" | "Mandatory";
+            trust_server_certificate?: boolean;
+            read_only_intent?: boolean;
+            azure_sql?: boolean;
+            /** @description The id of a CA bundle (spec §9.1). */
+            ca_bundle?: string;
+            /** @description postgres */
+            sslmode?: string;
+            target_session_attrs?: string;
+            /** @description mysql */
+            tls_mode?: string;
+            /** @description oracle */
+            service_name?: string;
+            /** @description odbc_generic */
+            driver?: string;
+            dsn?: {
+                [key: string]: string;
+            };
+            account?: string;
+            warehouse?: string;
+            catalog?: string;
+            schema?: string;
+            http_path?: string;
+            container?: string;
+            prefix?: string;
+            endpoint?: string;
+            bucket?: string;
+            region?: string;
+            role_arn?: string;
+            /** @description http_api */
+            base_urls?: string[];
+            /** @enum {string} */
+            auth_style?: "bearer" | "header" | "none";
+            header?: string;
+            /** @description snowflake and http_api with entra_token: the Entra scope to ask for */
+            token_scope?: string;
+        };
+        /** @description One place the source's connections go. */
+        DataSourceTarget: {
+            host: string;
+            port: number;
+            /** @description HTTPS through the egress proxy rather than a firewall rule. */
+            proxied: boolean;
+        };
+        /** @description Key Vault secret names of the service account (spec §8.2), never the secrets. */
+        DataSourceSecrets: {
+            read?: string;
+            read_write?: string;
+        };
+        DataSourceDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            type: components["schemas"]["DataSourceType"];
+            /** @enum {string} */
+            environment: "dev" | "test" | "uat" | "prod";
+            /** @enum {string} */
+            classification: "public" | "internal" | "confidential" | "restricted";
+            /** @description Active people's ids; they approve requests and review access. */
+            owners: string[];
+            /**
+             * Format: uuid
+             * @description A group's id.
+             */
+            steward?: string;
+            config: components["schemas"]["DataSourceConfig"];
+            auth_modes: components["schemas"]["DataAuthMode"][];
+            secrets?: components["schemas"]["DataSourceSecrets"];
+            /** @description Listed to everyone; defaults to false for restricted sources and true otherwise. */
+            discoverable?: boolean;
+            barrier_side?: string;
+            tags?: string[];
+            docs_url?: string;
+            /** Format: date-time */
+            review_due?: string;
+            /** @description Owners may grant access directly, without a policy change. */
+            owner_can_grant?: boolean;
+            /** @default true */
+            enabled: boolean;
+        };
+        /** @description A catalogue entry (spec §8.1). */
+        DataSource: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            /** @description The owners' and the steward's names by id, filled in when listing and reading. */
+            people?: {
+                [key: string]: string;
+            };
+            name: string;
+            description: string;
+            type: components["schemas"]["DataSourceType"];
+            environment: string;
+            classification: string;
+            owners: string[];
+            /** Format: uuid */
+            steward?: string;
+            config: components["schemas"]["DataSourceConfig"];
+            targets: components["schemas"]["DataSourceTarget"][];
+            auth_modes: components["schemas"]["DataAuthMode"][];
+            secrets: components["schemas"]["DataSourceSecrets"];
+            discoverable: boolean;
+            barrier_side: string;
+            tags: string[];
+            docs_url: string;
+            /** Format: date-time */
+            review_due?: string;
+            owner_can_grant: boolean;
+            enabled: boolean;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description What an igloo must meet to use a rule (spec §8.3). */
+        DataConditions: {
+            templates?: string[];
+            network_modes?: ("none" | "allowlist" | "open")[];
+            /** @enum {string} */
+            max_file_download?: "off" | "approval" | "on";
+            require_command_audit?: boolean;
+            /** @description Such as Mon-Fri 07:00-20:00, in IGLU_DISPLAY_TZ. */
+            hours?: string;
+            max_attached_igloos?: number;
+            /** @enum {string} */
+            max_site_exposure?: "private" | "iglu_users" | "firm";
+            require_tutorials?: string[];
+        };
+        /** @description The policy a rule came from. */
+        DataRuleOrigin: {
+            policy: string;
+            policy_id?: string;
+            group?: string;
+            version: number;
+        };
+        /** @description One way a person may use a source, with every limit and guardrail applied. */
+        DataOption: {
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            /** @enum {string} */
+            requires_approval: "none" | "owner" | "owner_and_manager";
+            max_grant_days: number;
+            auto_attach: boolean;
+            subpaths: string[];
+            rule: components["schemas"]["DataRuleOrigin"];
+            /** @description Each limit or guardrail that changed the rule, in words. */
+            applied: string[];
+            /** @description The rule's, each limit's and each guardrail's conditions; all must hold. */
+            conditions: components["schemas"]["DataConditions"][];
+        };
+        DataGrant: {
+            /** Format: uuid */
+            id: string;
+            source: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            subpaths: string[];
+            /** Format: date-time */
+            approved_at: string;
+            /** Format: date-time */
+            expires_at: string;
+        };
+        IglooDataChoice: {
+            /** @description The source's slug. */
+            source: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+        };
+        IglooDataAttachment: {
+            source: string;
+            name: string;
+            type: components["schemas"]["DataSourceType"];
+            environment: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            /** @enum {string} */
+            via: "rule" | "request" | "owner_grant";
+            rule?: components["schemas"]["DataRuleOrigin"];
+            /**
+             * Format: date-time
+             * @description When the grant it stands on ends.
+             */
+            expires_at?: string;
+            /** @enum {string} */
+            status: "attached" | "blocked" | "outside_hours" | "expired" | "error";
+            /** @description Why it is not attached */
+            reason: string;
+            /** Format: date-time */
+            attached_at: string;
+        };
+        DataSourceProbe: {
+            /** @description host:port */
+            target: string;
+            ok: boolean;
+            /** @description What was tried, such as Postgres SSLRequest. */
+            check: string;
+            detail: string;
+            latency_ms: number;
+            /** @description A check Iglu does not run for this type. */
+            skipped?: boolean;
+        };
+        DataAccessHolder: {
+            person: components["schemas"]["PersonRef"];
+            /**
+             * @description A rule needing no approval, a grant from an approved request, or a direct owner grant.
+             * @enum {string}
+             */
+            via: "rule" | "request" | "owner_grant";
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            rule?: components["schemas"]["DataRuleOrigin"];
+            /** Format: uuid */
+            grant_id?: string;
+            approved_by: components["schemas"]["PersonRef"][];
+            /** Format: date-time */
+            expires_at?: string;
+            /** @description Igloos it is attached to now. */
+            igloos: string[];
+            /**
+             * Format: date-time
+             * @description When a credential for it was last issued to the person.
+             */
+            last_credential_at?: string;
+            /**
+             * Format: int64
+             * @description Bytes to and from the source in the person's igloos over the last 30 days; drives are not counted per igloo.
+             */
+            bytes_30d?: number;
+        };
+        DataAccessReportRow: {
+            source: {
+                slug: string;
+                name: string;
+                type: components["schemas"]["DataSourceType"];
+                environment: string;
+                classification: string;
+                owners: components["schemas"]["PersonRef"][];
+            };
+            holder: components["schemas"]["DataAccessHolder"];
+        };
+        DataOwnerGrantDraft: {
+            /** Format: uuid */
+            user_id: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode?: components["schemas"]["DataAuthMode"];
+            /** @description Drives only: narrower paths. */
+            subpaths?: string[];
+            days: number;
+            /** @description Kept in the audit log. */
+            reason: string;
+        };
+        PersonRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        MyDataSource: {
+            slug: string;
+            name: string;
+            description: string;
+            type: components["schemas"]["DataSourceType"];
+            environment: string;
+            classification: string;
+            owners: components["schemas"]["PersonRef"][];
+            tags: string[];
+            docs_url: string;
+            /** @description Empty for a source the person may only see. */
+            options: components["schemas"]["DataOption"][];
+            grant?: components["schemas"]["DataGrant"];
+            /** Format: uuid */
+            pending_request?: string;
+        };
+        DataAccessRequestDraft: {
+            /** @description The source's slug. */
+            source: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            /** @description Drives only: narrower paths. */
+            subpaths?: string[];
+            justification: string;
+            /** @description Defaults to the rule's max_grant_days. */
+            days?: number;
+            /** @description Igloos to attach it to once approved. */
+            igloos?: string[];
+        };
+        DataAccessRequest: {
+            /** Format: uuid */
+            id: string;
+            requester: components["schemas"]["PersonRef"];
+            source: string;
+            source_name: string;
+            /** @enum {string} */
+            mode: "read" | "read_write";
+            auth_mode: components["schemas"]["DataAuthMode"];
+            subpaths: string[];
+            justification: string;
+            days: number;
+            igloos: string[];
+            /** @enum {string} */
+            approval: "owner" | "owner_and_manager";
+            manager?: components["schemas"]["PersonRef"];
+            rule: components["schemas"]["DataRuleOrigin"];
+            /** @enum {string} */
+            status: "pending" | "approved" | "denied" | "withdrawn";
+            owner_decided_by?: components["schemas"]["PersonRef"];
+            manager_decided_by?: components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            decided_at?: string;
+            note: string;
+            /** Format: date-time */
+            created_at: string;
+        };
         /** @description The firm's ruff and prettier configs and the checks igloos run on commit (spec §12.21). */
         CodeQualityProfile: {
             id: string;
@@ -8965,7 +9827,7 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
-        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "role" | "group" | "override" | "secret" | "setting";
+        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "role" | "group" | "override" | "secret" | "data_source" | "setting";
         /** @description The object's id (for an override, the person's; for a setting, its key). */
         VersionedObject: string;
         VersionNumber: number;
@@ -9482,6 +10344,88 @@ export interface operations {
                 };
             };
             401: components["responses"]["Error"];
+        };
+    };
+    listIglooData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo's data. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        attachments: components["schemas"]["IglooDataAttachment"][];
+                        pending: components["schemas"]["DataAccessRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    attachIglooData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IglooDataChoice"];
+            };
+        };
+        responses: {
+            /** @description Attached. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooDataAttachment"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    detachIglooData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Detached. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     getIgloo: {
@@ -11148,6 +12092,38 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
+    issueDataCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description The source's slug. */
+                    source: string;
+                    /** @description What the helper needs it for, such as connect, env or aws-credentials. */
+                    purpose: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The credential. Only the fields its auth mode uses are set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataCredentialIssue"];
+                };
+            };
+            400: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            429: components["responses"]["Error"];
+        };
+    };
     getRuntimeArtifact: {
         parameters: {
             query?: never;
@@ -11825,6 +12801,32 @@ export interface operations {
         };
     };
     exportEgressSet: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    exportDataSource: {
         parameters: {
             query?: {
                 format?: components["parameters"]["ExportFormat"];
@@ -14321,6 +15323,261 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    getDataAccessReport: {
+        parameters: {
+            query?: {
+                /** @description Only sources this person owns. */
+                owner?: string;
+                classification?: string;
+                environment?: string;
+                format?: "json" | "csv";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rows, by source then person. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rows: components["schemas"]["DataAccessReportRow"][];
+                    };
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listDataSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sources: components["schemas"]["DataSource"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createDataSource: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataSourceDraft"] & {
+                    /** @description 2 to 48 lower-case letters, digits and dashes; rules and igloos name the source by it. */
+                    slug: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The source. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSource"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    testDataSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description Also sign in with the service account. */
+                    sign_in?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description What the test found; a failed test is still a 200. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        results: components["schemas"]["DataSourceProbe"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    getDataSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The source. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSource"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeDataSource: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataSourceDraft"] & {
+                    /** @description The source's version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The source after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataSource"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteDataSource: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: components["responses"]["ChangeProposed"];
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
     listEgressSets: {
         parameters: {
             query?: never;
@@ -15234,60 +16491,6 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
-    listMyBarrierCrossings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description The crossings. */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        crossings: components["schemas"]["BarrierCrossing"][];
-                    };
-                };
-            };
-            401: components["responses"]["Error"];
-        };
-    };
-    requestBarrierCrossing: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    counterpart: string;
-                    reason: string;
-                    days: number;
-                };
-            };
-        };
-        responses: {
-            /** @description The crossing, waiting. */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["BarrierCrossing"];
-                };
-            };
-            401: components["responses"]["Error"];
-            409: components["responses"]["Error"];
-            422: components["responses"]["Error"];
-        };
-    };
     listPersonalSecrets: {
         parameters: {
             query?: never;
@@ -15393,6 +16596,377 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listMyDataCredentials: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources, by slug. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sources: components["schemas"]["DataCredentialSource"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getMyDataCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The source's slug. */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The credential. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataCredential"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    putMyDataCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The source's slug. */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataCredentialDraft"];
+            };
+        };
+        responses: {
+            /** @description The credential, without its password. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataCredential"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteMyDataCredential: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The source's slug. */
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    listMyBarrierCrossings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The crossings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        crossings: components["schemas"]["BarrierCrossing"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    requestBarrierCrossing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    counterpart: string;
+                    reason: string;
+                    days: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The crossing, waiting. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BarrierCrossing"];
+                };
+            };
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listMyDataSources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sources, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        sources: components["schemas"]["MyDataSource"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listDataAccessRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        mine: components["schemas"]["DataAccessRequest"][];
+                        to_decide: components["schemas"]["DataAccessRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    createDataAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataAccessRequestDraft"];
+            };
+        };
+        responses: {
+            /** @description The request. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataAccessRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    withdrawDataAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    decideDataAccessRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approve: boolean;
+                    /** @description Shown to the requester. */
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request as decided. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataAccessRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getDataSourceAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people, by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: components["schemas"]["DataAccessHolder"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    grantDataAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataOwnerGrantDraft"];
+            };
+        };
+        responses: {
+            /** @description The grant. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataGrant"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    revokeDataGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             404: components["responses"]["Error"];
         };
     };

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { getJSON, post, type AdminWarning, type Me } from '../api/client'
 import { Button, ErrorState, Icon, Logo, Skeleton } from '../components'
-import { decidesRequests } from './accessView'
+import { seesRequests } from './accessView'
 import { ChangeReasonPrompt } from './ChangeReasonPrompt'
 import { bellLabel, countText, unreadEvent } from './notificationView'
 import { returnPath } from './roleDraft'
@@ -48,9 +48,9 @@ export function Shell() {
           <Logo title="" />
           <span className="topbar__name">Iglu</span>
         </Link>
-        {me.status === 'ready' && (adminHome(me.data) || decidesRequests(me.data) || me.data.review_items > 0) && (
+        {me.status === 'ready' && (adminHome(me.data) || seesRequests(me.data) || me.data.review_items > 0) && (
           <nav aria-label="Main">
-            {decidesRequests(me.data) && (
+            {seesRequests(me.data) && (
               <Link to="/requests" className="topbar__link" aria-current={pathname === '/requests' ? 'page' : undefined} data-tour="requests-link">
                 Requests
               </Link>
@@ -274,6 +274,7 @@ const adminSections = [
   { name: 'Users', to: '/admin/users', needs: 'users.read', under: '/admin/users' },
   { name: 'Groups', to: '/admin/groups', needs: 'groups.read', under: '/admin/groups' },
   { name: 'Policies', to: '/admin/policies', needs: 'policies.read', under: '/admin/policies' },
+  { name: 'Data sources', to: '/admin/data-sources', needs: 'policies.read', under: '/admin/data-sources' },
   { name: 'Egress sets', to: '/admin/egress-sets', needs: 'policies.read', under: '/admin/egress-sets' },
   { name: 'Package registries', to: '/admin/package-registries', needs: 'policies.read', under: '/admin/package-registries' },
   { name: 'Registry profiles', to: '/admin/package-profiles', needs: 'policies.read', under: '/admin/package-profiles' },

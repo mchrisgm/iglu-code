@@ -15,6 +15,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
@@ -29,7 +30,7 @@ import (
 
 // Kinds are the object types a bundle can hold, besides settings.
 var Kinds = []string{"policies", "groups", "roles", "role_assignments", "egress_sets", "package_registries", "package_profiles",
-	"ca_bundles", "secrets", "code_quality_profiles", "templates", "access_reviews", "igloos"}
+	"ca_bundles", "secrets", "data_sources", "code_quality_profiles", "templates", "access_reviews", "igloos"}
 
 // Selection is what to export.
 type Selection struct {
@@ -82,7 +83,9 @@ type Exporter struct {
 	Profiles   *packages.Profiles
 	CABundles  *packages.CABundles
 	Secrets    *secrets.Catalog
-	Reviews    *accessreviews.Service
+	// DataSources is the data source catalogue (spec §8.1).
+	DataSources *datasources.Catalog
+	Reviews     *accessreviews.Service
 	// Entitlements fills in a single group's entitlements.
 	Entitlements *entitlements.Service
 	Version      string // Iglu's version, for the manifest

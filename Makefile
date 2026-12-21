@@ -53,7 +53,7 @@ lint: generate web-build ## golangci-lint (with gosec and gofmt); generated code
 
 demo: db-up build ## Iglu in mock mode on http://localhost:8787/, with nothing external but Postgres
 	@echo "Iglu demo (mock mode): open http://localhost:8787/"
-	IGLU_MOCK=1 IGLU_ALLOW_PATH_WORKSPACES=1 IGLU_DATABASE_URL='$(TEST_DB_DEFAULT)' ./bin/iglu-server
+	IGLU_MOCK=1 DATA_ALLOWED_CIDRS=10.20.0.0/16 IGLU_ALLOW_PATH_WORKSPACES=1 IGLU_DATABASE_URL='$(TEST_DB_DEFAULT)' ./bin/iglu-server
 
 db-up: ## Start the development Postgres and wait until it is healthy
 	$(COMPOSE) up -d --wait db
@@ -70,6 +70,7 @@ test: build clients-deps ## Go tests with the race detector (which needs cgo) ag
 	npm --prefix web run e2e
 	npm --prefix $(VSCODE_IGLU) test
 	python3 -m unittest discover -s $(JUPYTERLAB_IGLU)/tests
+	python3 -m unittest discover -s clients/iglu_data/tests
 	@# shortcut: CI has no R, so the RStudio addin's checks run only where Rscript is installed; add R to CI with the template build.
 	if command -v Rscript >/dev/null; then Rscript clients/igluaddin/check/run.R; else echo 'igluaddin checks skipped: no Rscript'; fi
 

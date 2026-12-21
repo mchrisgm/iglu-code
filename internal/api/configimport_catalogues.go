@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -19,6 +20,7 @@ import (
 type catalogueRoute struct {
 	folder, create, change string
 	version                func(im *importer, id string) (int, error)
+	key                    string // the body's id field, "id" when empty
 	// changeMethod is the change's HTTP method, PUT when empty.
 	changeMethod string
 }
@@ -27,27 +29,31 @@ var catalogueRoutes = map[string]catalogueRoute{
 	"ca_bundles": {"ca-bundles", "CreateCABundle", "ChangeCABundle", func(im *importer, id string) (int, error) {
 		b, err := im.s.caBundles.Get(im.ctx, id)
 		return b.Version, err
-	}, ""},
+	}, "", ""},
 	"package_registries": {"package-registries", "CreatePackageRegistry", "ChangePackageRegistry", func(im *importer, id string) (int, error) {
 		r, err := im.s.registries.Get(im.ctx, id)
 		return r.Version, err
-	}, ""},
+	}, "", ""},
 	"package_profiles": {"package-profiles", "CreatePackageProfile", "ChangePackageProfile", func(im *importer, id string) (int, error) {
 		p, err := im.s.profiles.Get(im.ctx, id)
 		return p.Version, err
-	}, ""},
+	}, "", ""},
 	"code_quality_profiles": {"code-quality-profiles", "CreateCodeQualityProfile", "ChangeCodeQualityProfile", func(im *importer, id string) (int, error) {
 		p, err := im.s.codeQuality.Get(im.ctx, id)
 		return p.Version, err
-	}, http.MethodPatch},
+	}, "", http.MethodPatch},
 	"egress_sets": {"egress-sets", "CreateEgressSet", "ChangeEgressSet", func(im *importer, id string) (int, error) {
 		e, err := im.s.egressSets.Get(im.ctx, id)
 		return e.Version, err
-	}, ""},
+	}, "", ""},
 	"secrets": {"secrets", "CreateCatalogSecret", "ChangeCatalogSecret", func(im *importer, id string) (int, error) {
 		c, err := im.s.secretsCatalog.Get(im.ctx, id)
 		return c.Version, err
-	}, ""},
+	}, "", ""},
+	"data_sources": {"data-sources", "CreateDataSource", "ChangeDataSource", func(im *importer, slug string) (int, error) {
+		d, err := im.s.dataSources.Get(im.ctx, slug)
+		return d.Version, err
+	}, "slug", ""},
 }
 
 // catalogueID follows an entry kept beside Iglu's under a new id.
@@ -97,6 +103,22 @@ func (im *importer) catalogueBody(o configio.Object) any {
 			b.ReviewDue = openapi_types.Date{Time: due}
 		}
 		return b
+	case *configio.DataSourceFile:
+		config := maps.Clone(f.Config)
+		if b, _ := config["ca_bundle"].(string); b != "" {
+			config["ca_bundle"] = im.catalogueID("ca_bundles", b)
+		}
+		b := map[string]any{"slug": f.Slug, "name": f.Name, "description": f.Description, "type": f.Type, "environment": f.Environment,
+			"classification": f.Classification, "owners": im.owners(f.Owners), "config": config, "auth_modes": f.AuthModes,
+			"secrets": map[string]string{"read": f.Secrets.Read, "read_write": f.Secrets.ReadWrite}, "discoverable": f.Discoverable,
+			"barrier_side": f.BarrierSide, "tags": f.Tags, "docs_url": f.DocsURL, "owner_can_grant": f.OwnerCanGrant, "enabled": f.Enabled}
+		if f.Steward != "" {
+			b["steward"] = im.id("groups", f.Steward)
+		}
+		if due, err := time.Parse(time.DateOnly, f.ReviewDue); err == nil {
+			b["review_due"] = due
+		}
+		return b
 	case *configio.SecretFile:
 		classification := SecretClassification(f.Classification)
 		b := CreateCatalogSecretJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, KeyvaultSecretName: f.VaultName,
@@ -128,14 +150,18 @@ func (im *importer) catalogues(kind string) func([]configio.Object) error {
 			if err := json.Unmarshal(raw, &body); err != nil {
 				return err
 			}
-			id, _ := body["id"].(string)
+			key := route.key
+			if key == "" {
+				key = "id"
+			}
+			id, _ := body[key].(string)
 			switch action {
 			case ImportResultAppliedActionUpdate:
 				v, err := route.version(im, id)
 				if err != nil {
 					return err
 				}
-				delete(body, "id")
+				delete(body, key)
 				body["version"] = v
 				method := route.changeMethod
 				if method == "" {
@@ -150,7 +176,7 @@ func (im *importer) catalogues(kind string) func([]configio.Object) error {
 						im.renamed[kind] = map[string]string{}
 					}
 					im.renamed[kind][id] = id + "-imported"
-					body["id"], body["name"] = id+"-imported", body["name"].(string)+" (imported)"
+					body[key], body["name"] = id+"-imported", body["name"].(string)+" (imported)"
 				}
 				if _, err := im.call(o.Path, route.create, http.MethodPost, "/api/admin/"+route.folder, body); err != nil {
 					return err
@@ -279,7 +305,8 @@ func (im *importer) igloos(objects []configio.Object) error {
 		if err != nil {
 			return err
 		}
-		d := igloos.Definition{Owner: owner, Name: f.Name, Description: f.Description, Template: f.Template, Settings: settings}
+		d := igloos.Definition{Owner: owner, Name: f.Name, Description: f.Description, Template: f.Template, Settings: settings,
+			Data: definitionData(f)}
 		if action == ImportResultAppliedActionKeepBoth {
 			d.Name = strings.TrimRight(trimmed(f.Name, 64-len("-imported")), "-") + "-imported"
 		}

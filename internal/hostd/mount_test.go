@@ -50,6 +50,11 @@ func TestMountSourceBuildsTheSpecsOptions(t *testing.T) {
 			"/igloo-" + anIgloo + "/team",
 			"vers=3.0,rw,credentials=CREDS/team-7f3a9c1e,uid=101000,gid=101000,file_mode=0660,dir_mode=0770,nosuid,nodev,noexec",
 		},
+		"smb subpath with a space, one argument": {
+			hostapi.MountRequest{Drive: hostapi.Drive{Source: "team", Igloo: anIgloo, Mode: "ro", Sub: "q4-close"}, Type: "smb", Remote: "//files.firm/team/Q4 Close", Credential: "team-q4", SMBVersion: "3.1.1"},
+			"/igloo-" + anIgloo + "/team+q4-close",
+			"vers=3.1.1,ro,credentials=CREDS/team-q4,uid=101000,gid=101000,file_mode=0640,dir_mode=0750,nosuid,nodev,noexec",
+		},
 		"nfs": {
 			hostapi.MountRequest{Drive: hostapi.Drive{Source: "scratch", Mode: "rw"}, Type: "nfs", Remote: "nas1.firm:/export/scratch"},
 			"/shared/scratch/rw",
@@ -69,7 +74,7 @@ func TestMountSourceBuildsTheSpecsOptions(t *testing.T) {
 		path := s.Root + c.path
 		fstype := map[string]string{"smb": "cifs", "nfs": "nfs"}[c.req.Type]
 		want := "mount -t " + fstype + " -o " + strings.ReplaceAll(c.opts, "CREDS", s.Creds) + " " + c.req.Remote + " " + path
-		if len(r.cmds) != 1 || strings.Join(r.cmds[0], " ") != want {
+		if len(r.cmds) != 1 || strings.Join(r.cmds[0], " ") != want || r.cmds[0][5] != c.req.Remote {
 			t.Errorf("%s:\n got %q\nwant %q", name, r.cmds, want)
 		}
 		if !strings.Contains(rec.Body.String(), `"path":"`+path+`"`) {
