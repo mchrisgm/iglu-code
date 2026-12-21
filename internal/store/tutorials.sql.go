@@ -70,6 +70,63 @@ func (q *Queries) LatestAuditID(ctx context.Context) (int64, error) {
 	return column_1, err
 }
 
+const learningReportMembers = `-- name: LearningReportMembers :many
+WITH RECURSIVE people AS (
+    SELECT id FROM users WHERE status = 'active' AND merged_into IS NULL
+), m (user_id, group_id, depth) AS (
+    SELECT p.id, mg.group_id, 0 FROM people p CROSS JOIN LATERAL member_groups_of(p.id) AS mg(group_id)
+    UNION
+    SELECT m.user_id, gp.parent_group_id, m.depth + 1
+    FROM m JOIN group_parents gp ON gp.group_id = m.group_id
+    WHERE m.depth < 10
+), member AS (
+    SELECT DISTINCT user_id, group_id FROM m
+    UNION
+    SELECT p.id, g.id FROM people p, groups g WHERE g.is_builtin AND g.name = 'Everyone'
+)
+SELECT g.id AS group_id, g.name AS group_name, u.id AS user_id
+FROM member
+JOIN groups g ON g.id = member.group_id
+JOIN users u ON u.id = member.user_id
+WHERE $1::bool OR g.id = ANY($2::uuid[]) OR u.cost_centre = ANY($3::text[])
+ORDER BY g.name, g.id, u.id
+`
+
+type LearningReportMembersParams struct {
+	Everywhere  bool
+	Groups      []pgtype.UUID
+	CostCentres []string
+}
+
+type LearningReportMembersRow struct {
+	GroupID   pgtype.UUID
+	GroupName string
+	UserID    pgtype.UUID
+}
+
+// The people a completion report covers, once for each group they are in:
+// directly, through a group nested under it, and Everyone (spec §29.3), for
+// the groups or people a learning.report scope or group ownership reaches.
+func (q *Queries) LearningReportMembers(ctx context.Context, arg LearningReportMembersParams) ([]LearningReportMembersRow, error) {
+	rows, err := q.db.Query(ctx, learningReportMembers, arg.Everywhere, arg.Groups, arg.CostCentres)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LearningReportMembersRow
+	for rows.Next() {
+		var i LearningReportMembersRow
+		if err := rows.Scan(&i.GroupID, &i.GroupName, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveTutorialProgress = `-- name: SaveTutorialProgress :one
 INSERT INTO tutorial_progress (user_id, tutorial_id, version, status, step, answers, score, passed_version, passed_at, completed_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
@@ -137,6 +194,43 @@ SELECT user_id, tutorial_id, version, status, step, answers, score, passed_versi
 
 func (q *Queries) TutorialProgressOf(ctx context.Context, userID pgtype.UUID) ([]TutorialProgress, error) {
 	rows, err := q.db.Query(ctx, tutorialProgressOf, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TutorialProgress
+	for rows.Next() {
+		var i TutorialProgress
+		if err := rows.Scan(
+			&i.UserID,
+			&i.TutorialID,
+			&i.Version,
+			&i.Status,
+			&i.Step,
+			&i.Answers,
+			&i.Score,
+			&i.PassedVersion,
+			&i.PassedAt,
+			&i.StartedAt,
+			&i.UpdatedAt,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tutorialProgressOfUsers = `-- name: TutorialProgressOfUsers :many
+SELECT user_id, tutorial_id, version, status, step, answers, score, passed_version, passed_at, started_at, updated_at, completed_at FROM tutorial_progress WHERE user_id = ANY($1::uuid[])
+`
+
+func (q *Queries) TutorialProgressOfUsers(ctx context.Context, users []pgtype.UUID) ([]TutorialProgress, error) {
+	rows, err := q.db.Query(ctx, tutorialProgressOfUsers, users)
 	if err != nil {
 		return nil, err
 	}

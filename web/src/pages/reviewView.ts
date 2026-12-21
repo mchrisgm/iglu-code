@@ -33,6 +33,14 @@ export function inactive(item: ReviewItem, now = Date.now()): boolean {
 }
 
 /** Items a reviewer can decide: members through a linked group are shown for information only. */
+/** The person's required training in words (spec §29.3), for beside them in a review; none when nothing is required. */
+export function trainingWords(item: ReviewItem): string | undefined {
+  const t = item.training
+  if (!t) return undefined
+  const passed = `Training ${t.passed} of ${t.required} passed`
+  return t.overdue > 0 ? `${passed}, ${t.overdue} overdue` : passed
+}
+
 export const decidable = (item: ReviewItem) => item.subject_type !== 'external_member'
 
 /** How far each open review has come, for the progress line. */

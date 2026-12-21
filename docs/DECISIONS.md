@@ -8921,3 +8921,24 @@ Checked against the REST references (stored copies of December 2026):
 - **What's new:** a release note may name a `tutorial`; it is sent only when
   that tutorial is offered to the person, and the card shows "Show me".
 
+## D-261: Tutorial completion report and training in access reviews (§29.3)
+
+- **Rows:** one per group and tutorial that someone in the group has
+  started or is required to take; a tutorial nobody touched has no row.
+  "Completed" counts passes that still count (current version, within
+  `learning.recert_days`), so a lapsed pass shows as not passed; "in
+  progress" counts started and not passed; "overdue" counts required and
+  overdue. The average is of members' last quiz scores, rounded.
+- **Groups:** a member of a nested group counts in every group above it
+  (as the Groups page says), and Everyone lists everyone, so the
+  organisation-wide figure is one row.
+- **Who sees what:** `learning.report` everywhere sees every group; a scope
+  to groups covers those groups and the ones under them, a scope to cost
+  centres the people in them. Owning a group opens the report for that
+  group (spec: "group owners see their own group") through the same admin
+  gate as Groups. Reading or downloading is audited as `learning.report`.
+- **Access reviews:** each item about a person carries `training` (required,
+  passed, overdue) when their policies require any; invitations never
+  signed in have none. Standing is worked out per person when the review
+  is read (a `shortcut:` notes the per-person entitlements).
+

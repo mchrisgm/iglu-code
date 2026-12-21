@@ -2403,6 +2403,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/learning/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tutorial completion by group.
+         * @description Admin → Learning → Completion (spec §29.3): by group and tutorial,
+         *     how many members have passed, are part way through or are overdue,
+         *     and their average quiz score. Rows cover the tutorials someone in the
+         *     group has started or must take. Needs `learning.report` (scopeable:
+         *     a scope to groups or cost centres covers their people), or owning a
+         *     group, which covers that group (403 `forbidden`). `format=csv` returns
+         *     the same rows as a file to save.
+         */
+        get: operations["getLearningReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/live": {
         parameters: {
             query?: never;
@@ -8006,6 +8032,34 @@ export interface components {
             applied_at?: string;
             /** @description Why a removal could not take effect. */
             apply_error?: string;
+            training?: components["schemas"]["TrainingSummary"];
+        };
+        /**
+         * @description The person's required training (spec §29.3), shown beside them in
+         *     access reviews (§13.3). Left out when their policies require none.
+         */
+        TrainingSummary: {
+            /** @description Tutorials their policies require. */
+            required: number;
+            /** @description Of those */
+            passed: number;
+            overdue: number;
+        };
+        LearningReportRow: {
+            /** Format: uuid */
+            group_id: string;
+            group_name: string;
+            /** @description The group's members the caller's reach covers, with those of nested groups. */
+            members: number;
+            tutorial_id: string;
+            tutorial_title: string;
+            /** @description Members with a pass that still counts (current version, within learning.recert_days). */
+            completed: number;
+            in_progress: number;
+            /** @description Members for whom the tutorial is required and overdue. */
+            overdue: number;
+            /** @description The average of members' last quiz scores, in percent; left out when nobody has one. */
+            average_score?: number;
         };
         IglooTimeline: {
             events: components["schemas"]["TimelineEvent"][];
@@ -15217,6 +15271,34 @@ export interface operations {
             403: components["responses"]["Error"];
             429: components["responses"]["Error"];
             503: components["responses"]["Error"];
+        };
+    };
+    getLearningReport: {
+        parameters: {
+            query?: {
+                format?: "json" | "csv";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rows, by group then tutorial. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rows: components["schemas"]["LearningReportRow"][];
+                    };
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     getLiveSocket: {

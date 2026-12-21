@@ -121,3 +121,15 @@ never started; it goes for good for that feature when they dismiss or start it. 
 policy can turn nudges off for a group; each person can turn them off under Profile →
 Learning. A release note in `releasenotes/notes.yaml` can name a `tutorial`, which What's
 new offers as "Show me" when that tutorial is offered to the person.
+
+## Completion report
+
+Admin → Learning shows, for each group and tutorial, how many members have a pass
+that still counts, how many are part way through, how many are overdue on required
+training, and the average of their last quiz scores. A group's count includes the
+members of the groups nested under it, and Everyone counts everyone. It needs
+`learning.report`; a scope to groups or cost centres covers their people. A group's
+owners see their own group without the permission. **Download CSV** saves the same
+rows. Access reviews show each person's required training beside them ("Training 1
+of 2 passed, 1 overdue"), so a reviewer can weigh it.
+

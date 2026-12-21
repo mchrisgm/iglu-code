@@ -171,3 +171,20 @@ test('a feature offers its tutorial once, and Profile switches the offers off', 
   await expect(chip).toHaveCount(0)
   await expect.poll(() => dismissed).toBe('groups')
 })
+
+test('Admin → Learning shows tutorial completion by group', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  await signInAs(page, 'Microsoft', admin[project])
+  await page.evaluate(async () => {
+    const put = (path: string, body: object) => fetch(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    await put('/api/me/onboarding', { welcome: 'done' })
+    await put('/api/tutorials/find-anything/progress', { step: 1 })
+  })
+  await page.goto('/admin/learning')
+  await expect(page.getByRole('heading', { name: 'Tutorial completion', level: 1 })).toBeVisible()
+  const everyone = page.getByRole('region', { name: /^Everyone/ })
+  await expect(everyone.getByRole('list', { name: 'Tutorials in Everyone' }).getByText('Find anything with Ctrl+K')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Download CSV' })).toHaveAttribute('href', '/api/admin/learning/report?format=csv')
+  await checked(page)
+  await shoot(page, 'learning-report', project)
+})

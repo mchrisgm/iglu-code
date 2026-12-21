@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { byGroup, decisionWords, draftFrom, draftProblems, dueWords, filtered, howWords, inactive, noFilter, progress, type ReviewItem } from './reviewView'
+import { byGroup, decisionWords, draftFrom, draftProblems, dueWords, filtered, howWords, inactive, noFilter, progress, trainingWords, type ReviewItem } from './reviewView'
 
 const now = Date.parse('2026-12-21T09:00:00Z')
 const day = 24 * 60 * 60 * 1000
@@ -18,6 +18,12 @@ const item = (over: Partial<ReviewItem>): ReviewItem => ({
 })
 
 describe('reviewView', () => {
+  it('says the person’s required training', () => {
+    expect(trainingWords(item({}))).toBeUndefined()
+    expect(trainingWords(item({ training: { required: 2, passed: 2, overdue: 0 } }))).toBe('Training 2 of 2 passed')
+    expect(trainingWords(item({ training: { required: 2, passed: 0, overdue: 1 } }))).toBe('Training 0 of 2 passed, 1 overdue')
+  })
+
   it('says how the access was given', () => {
     expect(howWords(item({}))).toBe('Added to Quants by hand')
     expect(howWords(item({ subject_type: 'external_member' }))).toContain('linked Entra group')

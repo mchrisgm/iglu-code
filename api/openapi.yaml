@@ -3654,6 +3654,48 @@ paths:
           $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
+  /api/admin/learning/report:
+    get:
+      operationId: getLearningReport
+      summary: Tutorial completion by group.
+      description: |
+        Admin → Learning → Completion (spec §29.3): by group and tutorial,
+        how many members have passed, are part way through or are overdue,
+        and their average quiz score. Rows cover the tutorials someone in the
+        group has started or must take. Needs `learning.report` (scopeable:
+        a scope to groups or cost centres covers their people), or owning a
+        group, which covers that group (403 `forbidden`). `format=csv` returns
+        the same rows as a file to save.
+      tags: [learning]
+      parameters:
+        - name: format
+          in: query
+          required: false
+          schema: {type: string, enum: [json, csv]}
+      responses:
+        "200":
+          description: The rows, by group then tutorial.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows]
+                properties:
+                  rows:
+                    type: array
+                    items: {$ref: "#/components/schemas/LearningReportRow"}
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/live:
     get:
       operationId: getLiveSocket
@@ -13854,6 +13896,39 @@ components:
         apply_error:
           type: string
           description: Why a removal could not take effect.
+        training:
+          $ref: "#/components/schemas/TrainingSummary"
+    TrainingSummary:
+      type: object
+      description: |
+        The person's required training (spec §29.3), shown beside them in
+        access reviews (§13.3). Left out when their policies require none.
+      required: [required, passed, overdue]
+      properties:
+        required: {type: integer, description: Tutorials their policies require.}
+        passed: {type: integer, description: Of those, passes that still count.}
+        overdue: {type: integer}
+    LearningReportRow:
+      type: object
+      required: [group_id, group_name, members, tutorial_id, tutorial_title, completed, in_progress, overdue]
+      properties:
+        group_id: {type: string, format: uuid}
+        group_name: {type: string}
+        members:
+          type: integer
+          description: The group's members the caller's reach covers, with those of nested groups.
+        tutorial_id: {type: string}
+        tutorial_title: {type: string}
+        completed:
+          type: integer
+          description: Members with a pass that still counts (current version, within learning.recert_days).
+        in_progress: {type: integer}
+        overdue:
+          type: integer
+          description: Members for whom the tutorial is required and overdue.
+        average_score:
+          type: integer
+          description: The average of members' last quiz scores, in percent; left out when nobody has one.
     IglooTimeline:
       type: object
       additionalProperties: false

@@ -4,12 +4,16 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
@@ -64,7 +68,11 @@ func (s *Server) GetAccessReview(ctx context.Context, request GetAccessReviewReq
 	if err != nil {
 		return nil, err
 	}
-	return GetAccessReview200JSONResponse{Review: accessReview(c), Items: reviewItems(items)}, nil
+	out := reviewItems(items)
+	if err := s.trainingInItems(ctx, out); err != nil {
+		return nil, err
+	}
+	return GetAccessReview200JSONResponse{Review: accessReview(c), Items: out}, nil
 }
 
 // reviewer is the session as an access reviewer: the pools of items left to
@@ -100,7 +108,62 @@ func (s *Server) ListMyReviews(ctx context.Context, _ ListMyReviewsRequestObject
 	if err != nil {
 		return nil, err
 	}
-	return ListMyReviews200JSONResponse{Items: reviewItems(items)}, nil
+	out := reviewItems(items)
+	if err := s.trainingInItems(ctx, out); err != nil {
+		return nil, err
+	}
+	return ListMyReviews200JSONResponse{Items: out}, nil
+}
+
+// trainingInItems puts each person's required training beside them (spec
+// §29.3, §13.3), for those whose policies require any.
+func (s *Server) trainingInItems(ctx context.Context, items []AccessReviewItem) error {
+	if s.learning == nil {
+		return nil
+	}
+	var users []pgtype.UUID
+	seen := map[pgtype.UUID]bool{}
+	for _, it := range items {
+		if it.UserId == nil || it.SubjectType == AccessReviewItemSubjectTypePendingMember {
+			continue
+		}
+		u := pgtype.UUID{Bytes: *it.UserId, Valid: true}
+		if !seen[u] {
+			seen[u] = true
+			users = append(users, u)
+		}
+	}
+	if len(users) == 0 {
+		return nil
+	}
+	cat, err := learning.Builtins()
+	if err != nil {
+		return err
+	}
+	standings, err := s.learning.StandingsOf(ctx, s.entitlements, cat, users, time.Now())
+	if err != nil {
+		return err
+	}
+	for i, it := range items {
+		if it.UserId == nil {
+			continue
+		}
+		ps, ok := standings[pgtype.UUID{Bytes: *it.UserId, Valid: true}]
+		if !ok || len(ps.Required) == 0 {
+			continue
+		}
+		sum := TrainingSummary{Required: len(ps.Required)}
+		for _, st := range ps.Required {
+			switch st.Status {
+			case learning.TrainingPassed:
+				sum.Passed++
+			case learning.TrainingOverdue:
+				sum.Overdue++
+			}
+		}
+		items[i].Training = &sum
+	}
+	return nil
 }
 
 // DecideReviewItem keeps, removes or delegates one item.

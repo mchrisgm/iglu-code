@@ -32,3 +32,30 @@ FROM audit_events
 WHERE actor_user_id = @actor AND id > @after AND outcome = 'success' AND action = ANY(@actions::text[])
 ORDER BY id
 LIMIT 50;
+
+-- name: LearningReportMembers :many
+-- The people a completion report covers, once for each group they are in:
+-- directly, through a group nested under it, and Everyone (spec §29.3), for
+-- the groups or people a learning.report scope or group ownership reaches.
+WITH RECURSIVE people AS (
+    SELECT id FROM users WHERE status = 'active' AND merged_into IS NULL
+), m (user_id, group_id, depth) AS (
+    SELECT p.id, mg.group_id, 0 FROM people p CROSS JOIN LATERAL member_groups_of(p.id) AS mg(group_id)
+    UNION
+    SELECT m.user_id, gp.parent_group_id, m.depth + 1
+    FROM m JOIN group_parents gp ON gp.group_id = m.group_id
+    WHERE m.depth < 10
+), member AS (
+    SELECT DISTINCT user_id, group_id FROM m
+    UNION
+    SELECT p.id, g.id FROM people p, groups g WHERE g.is_builtin AND g.name = 'Everyone'
+)
+SELECT g.id AS group_id, g.name AS group_name, u.id AS user_id
+FROM member
+JOIN groups g ON g.id = member.group_id
+JOIN users u ON u.id = member.user_id
+WHERE @everywhere::bool OR g.id = ANY(@groups::uuid[]) OR u.cost_centre = ANY(@cost_centres::text[])
+ORDER BY g.name, g.id, u.id;
+
+-- name: TutorialProgressOfUsers :many
+SELECT * FROM tutorial_progress WHERE user_id = ANY(@users::uuid[]);
