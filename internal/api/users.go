@@ -2,8 +2,13 @@ package api
 
 import (
 	"context"
-	"github.com/mchrisgm/iglu-code/internal/audit"
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
 
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
@@ -51,7 +56,44 @@ func (s *Server) MergeUser(ctx context.Context, request MergeUserRequestObject) 
 	if d := held.Authorize("users.merge", on); !d.Allowed {
 		return MergeUser403JSONResponse{Error: "forbidden", Message: d.Why}, nil
 	}
-	renamed, err := s.roles.Merge(ctx, me.UserID, request.User.String(), into)
+	// The person kept takes over every group of the person merged away, so
+	// the checks for joining a group apply: roles the actor could not give,
+	// and information barriers (which linked GitHub teams and Entra groups
+	// also form, and move with the account).
+	from := request.User.String()
+	var unknown *groups.Problem // Merge itself answers for a person who does not exist
+	theirs, err := s.groups.Of(ctx, from)
+	if err != nil && !errors.As(err, &unknown) {
+		return nil, err
+	}
+	mine, err := s.groups.Of(ctx, into)
+	if err != nil && !errors.As(err, &unknown) {
+		return nil, err
+	}
+	var gained, all []string
+	for _, g := range theirs {
+		if !slices.ContainsFunc(mine, func(m groups.Ref) bool { return m.ID == g.ID }) {
+			gained = append(gained, g.ID)
+		}
+		all = append(all, g.ID)
+	}
+	for _, g := range mine {
+		all = append(all, g.ID)
+	}
+	if r, no, err := s.mayJoin(ctx, gained, roles.Joining{Users: []string{into}}); err != nil || no {
+		return r, err
+	}
+	if s.barriers != nil && len(gained) > 0 {
+		split, err := s.barriers.Splits(ctx, all)
+		if err != nil {
+			return nil, err
+		}
+		if len(split) > 0 {
+			return refused{status: http.StatusConflict, body: Error{Error: "barrier_conflict",
+				Message: "This would put the person on both sides of the information barrier " + strings.Join(split, ", ") + "."}}, nil
+		}
+	}
+	renamed, err := s.roles.Merge(ctx, me.UserID, from, into)
 	if err != nil {
 		if r, ok := refusal(err); ok {
 			return r, nil
