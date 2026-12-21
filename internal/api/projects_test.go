@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/source"
@@ -86,5 +87,39 @@ func TestProjects(t *testing.T) {
 	}
 	if actions != "project.create,project.members_change,project.repo_add,project.repo_remove,project.archive" {
 		t.Errorf("audited %q", actions)
+	}
+}
+
+// A project's owner finds collaborators by name without the admin user list
+// (spec §10.1): id and name only, active people, for those who may share.
+func TestFindProjectPeople(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	signIn(t, s, "microsoft", "dave")
+	carol := signIn(t, s, "microsoft", "carol") // admin
+	find := func(who *http.Cookie, q string) (int, string) {
+		t.Helper()
+		rec := send(s, http.MethodGet, "/api/projects/people?q="+q, "", who)
+		return rec.Code, rec.Body.String()
+	}
+	if code, _ := find(alice, "dave"); code != http.StatusForbidden {
+		t.Errorf("without projects.collaborators = %d", code)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO policies (name, kind, fields) VALUES ('Share', 'grant', '{"projects.enabled": true, "projects.collaborators": true}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Share'`); err != nil {
+		t.Fatal(err)
+	}
+	code, body := find(alice, "dav")
+	if want := `{"people":[{"id":"` + userID(t, pool, "Dave Diaz") + `","name":"Dave Diaz"}]}`; code != http.StatusOK || strings.TrimSpace(body) != want {
+		t.Errorf("find dav = %d %s, want %s", code, body, want)
+	}
+	if code, _ := find(alice, "d"); code != http.StatusUnprocessableEntity {
+		t.Errorf("one letter = %d", code)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET status = 'suspended', suspended_reason = 'manual' WHERE display_name = 'Dave Diaz'`); err != nil {
+		t.Fatal(err)
+	}
+	if code, body := find(carol, "dav"); code != http.StatusOK || strings.TrimSpace(body) != `{"people":[]}` {
+		t.Errorf("a suspended person = %d %s", code, body)
 	}
 }

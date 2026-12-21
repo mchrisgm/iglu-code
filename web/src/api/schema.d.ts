@@ -360,6 +360,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find people to add as project collaborators.
+         * @description For people whose policies give `projects.collaborators`, or holders of
+         *     `catalog.projects.manage`, so a project's owner can pick its
+         *     collaborators (spec §10.1) without reading the admin user list. Active
+         *     people whose name or sign-in name contains `q`, at most 20, by name;
+         *     only the id and name of each, and never anyone across an information
+         *     barrier from the asker (spec §5.9).
+         */
+        get: operations["findProjectPeople"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/choices": {
         parameters: {
             query?: never;
@@ -11586,6 +11611,33 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    findProjectPeople: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The people found. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        people: components["schemas"]["NamedRef"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
             422: components["responses"]["Error"];
         };
     };

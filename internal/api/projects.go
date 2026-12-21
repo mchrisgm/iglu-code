@@ -5,7 +5,10 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
+	"unicode/utf8"
 
+	"github.com/google/uuid"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/naming"
@@ -459,3 +462,44 @@ func (r refused) VisitArchiveProjectResponse(w http.ResponseWriter) error    { r
 func (r refused) VisitAddProjectRepoResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitRemoveProjectRepoResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitSetProjectMembersResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitFindProjectPeopleResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// FindProjectPeople lets whoever may share a project find the people to share
+// it with (spec §10.1): id and name only, active, and never across a barrier.
+func (s *Server) FindProjectPeople(ctx context.Context, request FindProjectPeopleRequestObject) (FindProjectPeopleResponseObject, error) {
+	if _, ok := currentSession(ctx); !ok {
+		return FindProjectPeople401JSONResponse{unauthenticated}, nil
+	}
+	session, manager, err := s.projectActor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !manager && !s.entitledBool(ctx, session.UserID, "projects.collaborators") {
+		return projectRefused(http.StatusForbidden, "forbidden", "Your policies do not let you add collaborators."), nil
+	}
+	q := strings.TrimSpace(request.Params.Q)
+	if n := utf8.RuneCountInString(q); n < 2 || n > 100 {
+		return projectRefused(http.StatusUnprocessableEntity, "invalid", "Type at least 2 characters of a name."), nil
+	}
+	users, _, err := s.identity.Users(ctx, identity.UserFilter{Query: q, Status: "active", Everywhere: true})
+	if err != nil {
+		return nil, err
+	}
+	out := FindProjectPeople200JSONResponse{People: []NamedRef{}}
+	for _, u := range users {
+		if stop, err := s.barrierBetween(ctx, session, u.ID); err != nil {
+			return nil, err
+		} else if stop != nil {
+			continue
+		}
+		id, err := uuid.Parse(u.ID)
+		if err != nil {
+			return nil, err
+		}
+		out.People = append(out.People, NamedRef{Id: id, Name: u.Name})
+		if len(out.People) == 20 {
+			break
+		}
+	}
+	return out, nil
+}

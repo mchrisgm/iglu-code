@@ -4,6 +4,7 @@ import { ApiError, deleteJSON, getJSON, postJSON, sendJSON, tagSource, type Me }
 import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { NewIgloo } from './NewIgloo'
+import { byProject, type Project } from './projectView'
 import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
 import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, badgeOf, busy, hostDown, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, underReview, waitText, type Igloo } from './iglooView'
@@ -25,6 +26,7 @@ export function Dashboard() {
   const [said, setSaid] = useState('')
   const [making, setMaking] = useState(false)
   const known = useRef(new Map<string, Igloo['status']>())
+  const [projects, setProjects] = useState<Project[]>()
   // An editor's deep link (spec §12.20) opens one dialog once; the address is cleared so a reload does not.
   const [params, setParams] = useSearchParams()
   const [deep] = useState(() => editorAction(params))
@@ -54,6 +56,12 @@ export function Dashboard() {
     const timer = setInterval(load, watchEvery)
     return () => clearInterval(timer)
   }, [watching])
+
+  // Cards group by project (spec §10.1) once any igloo is in one; without the names they stay one list.
+  const inProjects = igloos?.some((i) => i.project_id) ?? false
+  useEffect(() => {
+    if (inProjects && !projects) getJSON<{ projects: Project[] }>('/api/projects').then((p) => setProjects(p.projects), () => setProjects([]))
+  }, [inProjects])
 
   const changed = (one: Igloo) => {
     known.current.set(one.id, one.status)
@@ -88,20 +96,35 @@ export function Dashboard() {
           You’re signed in as {me.display_name}. An igloo is your own workspace, with your repositories and tools in it.
         </EmptyState>
       ) : (
-        <ul className="igloos" aria-label="Your igloos" data-tour="igloo-cards">
-          {igloos.map((i) => (
-            <li key={i.id}>
-              <IglooCard
-                igloo={i}
-                movedFrom={igloos.find((o) => o.id === i.moved_from)}
-                taken={igloos.map((o) => o.name)}
-                onChanged={changed}
-                onMoved={() => load()}
-                deepLink={deep?.igloo === i.id ? deep.action : undefined}
-              />
-            </li>
+        <div data-tour="igloo-cards">
+          {byProject(igloos, projects ?? []).map((g) => (
+            <section key={g.project?.id ?? ''} aria-label={g.project ? `Project ${g.project.name}` : 'Your igloos'} className="dashboard__group">
+              {g.project ? (
+                <h2>
+                  <Link to={`/projects/${g.project.id}`} data-tour="dashboard-project">
+                    {g.project.name}
+                  </Link>
+                </h2>
+              ) : (
+                projects && projects.length > 0 && <h2>Other igloos</h2>
+              )}
+              <ul className="igloos" aria-label={g.project ? `Igloos in ${g.project.name}` : 'Your igloos'}>
+                {g.igloos.map((i) => (
+                  <li key={i.id}>
+                    <IglooCard
+                      igloo={i}
+                      movedFrom={igloos.find((o) => o.id === i.moved_from)}
+                      taken={igloos.map((o) => o.name)}
+                      onChanged={changed}
+                      onMoved={() => load()}
+                      deepLink={deep?.igloo === i.id ? deep.action : undefined}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))}
-        </ul>
+        </div>
       )}
       <SavedDefinitions onProvisioned={load} />
       {making && <NewIgloo taken={igloos?.map((i) => i.name) ?? []} onClose={() => setMaking(false)} onCreated={() => load()} />}

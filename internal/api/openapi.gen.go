@@ -11614,6 +11614,11 @@ type CreateProjectJSONBody struct {
 // GetProjectChoices200JSONResponseBodyAllowedVisibility defines model for GetProjectChoices200JSONResponseBody.AllowedVisibility.
 type GetProjectChoices200JSONResponseBodyAllowedVisibility string
 
+// FindProjectPeopleParams defines parameters for FindProjectPeople.
+type FindProjectPeopleParams struct {
+	Q string `form:"q" json:"q"`
+}
+
 // SetProjectMembersJSONBody defines body for SetProjectMembers for application/json ContentType.
 type SetProjectMembersJSONBody struct {
 	Members []openapi_types.UUID `json:"members"`
@@ -13024,6 +13029,9 @@ type ServerInterface interface {
 	// GetProjectChoices What the signed-in person may choose when making a project.
 	// (GET /api/projects/choices)
 	GetProjectChoices(w http.ResponseWriter, r *http.Request)
+	// FindProjectPeople Find people to add as project collaborators.
+	// (GET /api/projects/people)
+	FindProjectPeople(w http.ResponseWriter, r *http.Request, params FindProjectPeopleParams)
 	// GetProject One project.
 	// (GET /api/projects/{project})
 	GetProject(w http.ResponseWriter, r *http.Request, project openapi_types.UUID)
@@ -24581,6 +24589,39 @@ func (siw *ServerInterfaceWrapper) GetProjectChoices(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// FindProjectPeople operation middleware
+func (siw *ServerInterfaceWrapper) FindProjectPeople(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FindProjectPeopleParams
+
+	// ------------- Required query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FindProjectPeople(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetProject operation middleware
 func (siw *ServerInterfaceWrapper) GetProject(w http.ResponseWriter, r *http.Request) {
 
@@ -25635,6 +25676,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/entitlements", wrapper.GetEntitlements)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects", wrapper.ListProjects)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects", wrapper.CreateProject)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/people", wrapper.FindProjectPeople)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/choices", wrapper.GetProjectChoices)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/projects/{project}", wrapper.GetProject)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/projects/{project}/retry", wrapper.RetryProjectSetup)
@@ -50548,6 +50590,72 @@ func (response GetProjectChoices401JSONResponse) VisitGetProjectChoicesResponse(
 	return err
 }
 
+type FindProjectPeopleRequestObject struct {
+	Params FindProjectPeopleParams
+}
+
+type FindProjectPeopleResponseObject interface {
+	VisitFindProjectPeopleResponse(w http.ResponseWriter) error
+}
+
+type FindProjectPeople200JSONResponse struct {
+	People []NamedRef `json:"people"`
+}
+
+func (response FindProjectPeople200JSONResponse) VisitFindProjectPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FindProjectPeople401JSONResponse struct{ ErrorJSONResponse }
+
+func (response FindProjectPeople401JSONResponse) VisitFindProjectPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FindProjectPeople403JSONResponse Error
+
+func (response FindProjectPeople403JSONResponse) VisitFindProjectPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FindProjectPeople422JSONResponse Error
+
+func (response FindProjectPeople422JSONResponse) VisitFindProjectPeopleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetProjectRequestObject struct {
 	Project openapi_types.UUID `json:"project"`
 }
@@ -53363,6 +53471,9 @@ type StrictServerInterface interface {
 	// GetProjectChoices What the signed-in person may choose when making a project.
 	// (GET /api/projects/choices)
 	GetProjectChoices(ctx context.Context, request GetProjectChoicesRequestObject) (GetProjectChoicesResponseObject, error)
+	// FindProjectPeople Find people to add as project collaborators.
+	// (GET /api/projects/people)
+	FindProjectPeople(ctx context.Context, request FindProjectPeopleRequestObject) (FindProjectPeopleResponseObject, error)
 	// GetProject One project.
 	// (GET /api/projects/{project})
 	GetProject(ctx context.Context, request GetProjectRequestObject) (GetProjectResponseObject, error)
@@ -62734,6 +62845,32 @@ func (sh *strictHandler) GetProjectChoices(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetProjectChoicesResponseObject); ok {
 		if err := validResponse.VisitGetProjectChoicesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FindProjectPeople operation middleware
+func (sh *strictHandler) FindProjectPeople(w http.ResponseWriter, r *http.Request, params FindProjectPeopleParams) {
+	var request FindProjectPeopleRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FindProjectPeople(ctx, request.(FindProjectPeopleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FindProjectPeople")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FindProjectPeopleResponseObject); ok {
+		if err := validResponse.VisitFindProjectPeopleResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
