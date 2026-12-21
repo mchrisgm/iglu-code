@@ -43,8 +43,20 @@ func (s *Server) projectFor(ctx context.Context, id string) (projects.Project, i
 	if err != nil {
 		return p, session, acc, manager, err
 	}
+	missing := &projects.Problem{Code: "not_found", Message: "There is no such project."}
 	if !acc.See && !manager {
-		return p, session, acc, manager, &projects.Problem{Code: "not_found", Message: "There is no such project."}
+		return p, session, acc, manager, missing
+	}
+	// Across an information barrier from the owner a collaborator, or an
+	// admin looking in, has no such project (spec §5.9).
+	if !acc.Owner {
+		stop, err := s.barrierStop(ctx, session, p.OwnerID, barriers.Inspect)
+		if err != nil {
+			return p, session, projects.Access{}, manager, err
+		}
+		if stop != nil {
+			return p, session, projects.Access{}, manager, missing
+		}
 	}
 	return p, session, acc, manager, nil
 }
@@ -144,9 +156,15 @@ func (s *Server) ListProjects(ctx context.Context, request ListProjectsRequestOb
 	if err != nil {
 		return nil, err
 	}
-	rows := make([]any, len(list))
-	for i, p := range list {
-		rows[i] = projectRow(p, session.UserID)
+	barred, err := s.barred(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]any, 0, len(list))
+	for _, p := range list {
+		if !barred[p.OwnerID] {
+			rows = append(rows, projectRow(p, session.UserID))
+		}
 	}
 	out, err := reread[ListProjects200JSONResponse](map[string]any{"projects": rows})
 	return out, err

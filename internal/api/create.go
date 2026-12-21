@@ -13,6 +13,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/projects"
@@ -217,6 +218,16 @@ func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObje
 		acc := projects.Access{}
 		if err == nil {
 			acc, err = s.projects.AccessOf(ctx, p, session.UserID)
+		}
+		if err == nil && acc.Member {
+			// A collaborator across a barrier from the owner has no access (spec §5.9).
+			stop, berr := s.barrierStop(ctx, session, p.OwnerID, barriers.Membership)
+			if berr != nil {
+				return nil, berr
+			}
+			if stop != nil {
+				acc = projects.Access{}
+			}
 		}
 		if _, ok := projectsRefusal(err); !ok && err != nil {
 			return nil, err

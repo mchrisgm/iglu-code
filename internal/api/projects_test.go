@@ -160,4 +160,20 @@ func TestProjectMembersAcrossABarrierAreRefused(t *testing.T) {
 	if rec := send(s, http.MethodPut, path, `{"members":["`+erinID+`"]}`, alice); rec.Code != http.StatusOK {
 		t.Errorf("someone on no side: %d %s", rec.Code, rec.Body)
 	}
+	// A collaborator already in when a barrier comes to stand between them
+	// and the owner keeps no access.
+	erin := signIn(t, s, "microsoft", "erin")
+	project := "/api/projects/" + p.Id.String()
+	if rec := send(s, http.MethodGet, project, "", erin); rec.Code != http.StatusOK {
+		t.Fatalf("a collaborator: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, trading, erinID); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodGet, project, "", erin); rec.Code != http.StatusNotFound {
+		t.Errorf("a collaborator across the barrier: %d %s", rec.Code, rec.Body)
+	}
+	if list := decode[ListProjects200JSONResponse](t, send(s, http.MethodGet, "/api/projects", "", erin)); len(list.Projects) != 0 {
+		t.Errorf("still listed: %+v", list.Projects)
+	}
 }

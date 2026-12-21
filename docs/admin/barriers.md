@@ -52,6 +52,8 @@ Iglu checks a barrier wherever one person reaches another or their igloo:
 - The admin people list and the person search for roles hide people across a
   barrier, and the Live console, the capacity page's queue, top people and idle
   igloos, and Admin → Hosting leave out what they own.
+- A collaborator on a project may not stand across a barrier from its owner: adding
+  one is refused, and one who comes to stand across it loses the project.
 - Access requests never go to a group owner or helpdesk member across a barrier.
 - Adding someone to a group that puts them on both sides of a barrier is refused,
   naming the barrier. Someone with `barriers.manage` who may also manage the group's
