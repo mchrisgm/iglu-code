@@ -81,6 +81,15 @@ func (s *Server) checkInvite(ctx context.Context, user string, held roles.Permis
 		}
 		ids = append(ids, m.GroupID)
 	}
+	// A group that holds a role gives it at first sign-in, so the same rule
+	// as for adding a member by hand applies (spec §4.1).
+	if err := s.roles.MayJoin(ctx, user, held, ids, roles.Joining{}); err != nil {
+		var p *roles.Problem
+		if errors.As(err, &p) {
+			return &pending.Problem{Code: "forbidden", Message: p.Message, Field: "groups"}, nil
+		}
+		return nil, err
+	}
 	if len(d.Roles) > 0 {
 		if !reach.everywhere {
 			return &pending.Problem{Code: "forbidden", Message: "Giving roles in an invitation needs users.preprovision for the whole organisation.", Field: "roles"}, nil
