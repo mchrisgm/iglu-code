@@ -1,0 +1,88 @@
+# Information barriers
+
+Information barriers (spec §5.9) keep two sets of teams apart, such as research
+and trading. People with `barriers.manage` (the built-in `compliance` role) define
+them; everyone else, admins and auditors included, cannot see them.
+
+## A barrier
+
+A barrier has a name, a description, an owner, two sides of groups and a mode:
+
+- **block**: people on opposite sides never meet in Iglu.
+- **crossing required**: they meet only through an approved, time-boxed crossing.
+
+A person's side comes from every group they count as a member of: groups they
+were added to, groups linked to their Entra groups or GitHub teams, and every
+group above those. A group can be on only one side of a barrier, and a group a
+barrier names cannot be deleted until it is taken out of the barrier.
+
+Barriers are listed and made with `GET/POST /api/admin/barriers`, read and
+changed with `GET/PATCH /api/admin/barriers/{id}`. Creating or changing one is a
+governed change (see [change approval](change-approval.md)) and keeps a version
+for roll back. To stop a barrier applying, switch it off (`enabled: false`).
+There is no delete, so its history stays.
+
+## The page
+
+**Admin → Barriers & crossings** (shown to `barriers.manage` or
+`barriers.cross_approve` holders) lists every barrier, the crossings register with
+approve, reject and revoke, a CSV download of the register, and the attempts barriers
+stopped in the last 30 days. Each barrier's page shows its mode, owner, the people on
+each side (and anyone on both), its crossings and its stopped attempts, with a History
+tab for its versions and roll back. People ask for a crossing from **Profile →
+Information barriers**. An igloo reached through a crossing carries a "Wall crossing
+until …" badge on its page.
+
+In mock mode Iglu seeds the barrier "Research and Trading" owned by quinn, with an
+approved two-week crossing between bob and pete.
+
+## Where barriers apply
+
+Iglu checks a barrier wherever one person reaches another or their igloo:
+
+- An admin on one side who opens, controls or reads the logs of an igloo owned by
+  someone on the other side finds no such igloo, unless a crossing between them is
+  in force. The attempt is recorded and audited as `barrier.blocked`.
+- The admin people list and the person search for roles hide people across a
+  barrier.
+- Access requests never go to a group owner or helpdesk member across a barrier.
+- Adding someone to a group that puts them on both sides of a barrier is refused,
+  naming the barrier. Someone with `barriers.manage` who may also manage the group's
+  members can add them anyway by giving a reason (`barrier_override_reason`); the
+  override is audited, and the person can then share with neither side.
+
+People with `barriers.exempt`, such as the compliance team, are never stopped.
+
+## Watching a barrier
+
+- `GET /api/admin/barrier-events` lists the attempts barriers stopped in the last 30
+  days, newest first, and `?barrier=<id>` narrows it to one barrier.
+- When someone is stopped more than three times in a day, everyone with
+  `barriers.manage` gets an `alert.barrier_attempts` notice.
+- `GET /api/admin/barriers/{id}/members` lists who is on each side and who is on
+  both. When a barrier is created, changed or switched on while people are on both
+  sides, compliance and the barrier's owner get a `barrier.report` notice naming
+  them, and `barrier.report` is audited. Those people can share with neither side
+  until their groups change.
+
+## Wall crossings
+
+In a crossing-required barrier, two people on opposite sides can work together
+through a time-boxed crossing:
+
+1. Someone asks for one with `POST /api/me/barrier-crossings`, naming the other
+   person by email address or sign-in name, a reason and 1 to 30 days. Someone with
+   `barriers.manage` can ask on another person's behalf with
+   `POST /api/admin/barrier-crossings`.
+2. People with `barriers.cross_approve` are told, and approve or reject it
+   (`POST /api/admin/barrier-crossings/{id}/approve` or `/reject`). Neither person in
+   the crossing may decide it.
+3. An approved crossing lets the two meet for its days, then ends by itself. It can
+   be ended early with `/revoke`.
+
+Access reviews over everything list each crossing in force for compliance to keep or
+revoke (see [change approval](change-approval.md#access-reviews)).
+
+The crossings register (`GET /api/admin/barrier-crossings`) lists every crossing,
+and `GET /api/admin/barrier-crossings/export` downloads it as CSV. A barrier in
+block mode cannot be crossed.

@@ -256,6 +256,7 @@ const adminSections = [
   { name: 'Overrides', to: '/admin/overrides', needs: 'policies.read', under: '/admin/overrides' },
   { name: 'Change requests', to: '/admin/changes', needs: 'policies.read', under: '/admin/changes' },
   { name: 'Access reviews', to: '/admin/access-reviews', needs: 'reviews.manage', under: '/admin/access-reviews' },
+  { name: 'Barriers & crossings', to: '/admin/barriers', needs: 'barriers.manage', under: '/admin/barriers' },
   { name: 'Settings', to: '/admin/settings', needs: 'system.read', under: '/admin/settings' },
   { name: 'Live', to: '/admin/live', needs: 'ops.live.view', under: '/admin/live' },
   { name: 'System status', to: '/admin/system', needs: 'system.read', under: '/admin/system' },
@@ -267,8 +268,9 @@ const adminSections = [
 const adminSection = (pathname: string) =>
   adminSections.filter((section) => pathname.startsWith(section.under)).sort((a, b) => b.under.length - a.under.length)[0]
 
-/** Whether this person can read a part of the admin area: its permission, or for Groups owning a group (spec §5.1). */
-const opens = (me: Me, section: (typeof adminSections)[number]) => me.permissions.includes(section.needs) || (section.needs === 'groups.read' && me.owns_groups)
+/** Whether this person can read a part of the admin area: its permission, for Groups owning a group (spec §5.1), for barriers approving crossings (§5.9). */
+const opens = (me: Me, section: (typeof adminSections)[number]) =>
+  me.permissions.includes(section.needs) || (section.needs === 'groups.read' && me.owns_groups) || (section.needs === 'barriers.manage' && me.permissions.includes('barriers.cross_approve'))
 
 /** Where the Admin link leads: the first part of the admin area this person can read, if any. */
 const adminHome = (me: Me): string | undefined => adminSections.find((section) => opens(me, section))?.to

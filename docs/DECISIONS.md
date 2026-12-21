@@ -4421,6 +4421,108 @@ from 00300. Decision ids follow the same split (D-200 to D-299 here).
   written; within a range the numbers still give the order. Expand/contract (§15.4)
   already keeps migrations additive, which is what makes any order safe.
 
+## D-227: barrier definitions (§5.9)
+
+Slice 9a of row 9.
+
+- **Sides are rows, not arrays.** The spec writes `side_a_group_ids[]`; a
+  `barrier_sides` table holds the same thing with a restricting foreign key, so a
+  group a barrier names cannot be deleted from under it (409 `in_barrier`). The API
+  still shows and takes `side_a` and `side_b`.
+- **Routes as §28 names them:** `GET/POST /api/admin/barriers`, `GET/PATCH
+  /api/admin/barriers/{id}`. There is no delete; a barrier is switched off with
+  `enabled: false`, so its history and events keep their barrier. PATCH carries the
+  whole barrier with the version read, like the other catalogue changes.
+- **`barriers.manage` reads them too.** Who is on which side of a barrier is itself
+  sensitive, so neither admins nor auditors see barriers without the permission;
+  the built-in `compliance` role holds it.
+- **Governed like the other catalogues.** Barriers are in §13.1's scope, so creating
+  and changing one is a change request under the usual mode, kept in history with
+  roll back.
+- All three tables arrive in one migration: crossings and stopped attempts are used
+  by slices 9b to 9e.
+
+## D-228: barrier_check and where it applies (§5.9)
+
+Slice 9b.
+
+- **One check, two forms.** `barriers.Check(actor, other)` returns the barrier that
+  keeps them apart: always in block mode, and in crossing-required mode unless an
+  approved, unexpired crossing between the two is in force, whoever asked for it.
+  Sides come from `groups.Of`, so nested and linked membership count, and someone on
+  both sides is across from everyone on either. The API's `barrierStop` records the
+  attempt (a `barrier_events` row and a `barrier.blocked` audit event);
+  `barrierBetween` only answers, for hiding people from lists, since not finding
+  someone is no attempt and would set off the anomaly rule.
+- **`barriers.exempt` covers every check.** The spec names it for support and admin
+  inspection; its description is "work across information barriers without a
+  crossing", and compliance needs to see everyone to run barriers, so it applies to
+  lists and routing too.
+- **Where it applies today:**
+  - admin inspection of someone's igloo: every route that goes through `iglooFor`
+    (view, graphs, timeline, disk use, logs, messages, actions); the igloo answers
+    404, as hosted sites do across a barrier;
+  - the admin people list and the role-assignment person search hide people across
+    a barrier;
+  - access requests are never routed to an owner or helpdesk member across a barrier,
+    and deciding one is refused with the barrier named.
+- **Added with their features:** read-only shares and live collaboration (§12.14,
+  §12.19), hosted-site audiences (§24), project collaborators and transfers (§10.1,
+  §25.2), team templates (§12.16), data sources with `barrier_side` (§8.1) and
+  global search (§29.2) call the same check when those rows land. Group membership
+  conflicts are slice 9c.
+- **Not cached yet.** Sides are read on each check; the LISTEN/NOTIFY cache of §18
+  comes when profiles ask for it (`shortcut:` in `check.go`).
+
+## D-229: group conflicts and the compliance override (§5.9)
+
+Slice 9c.
+
+- **Checked where people are added by hand:** adding members and applying a member
+  import. A person counts as joining the group and every group above it; it is a
+  conflict when that gives them a side of a barrier they did not have and so puts
+  them on both. Refused with 409 `barrier_conflict`, naming the barrier and listing
+  each person in `details.conflicts`; each refusal is a stopped attempt.
+- **The override is a field, not a route:** `barrier_override_reason` (10 to 500
+  characters) on the same request, honoured only for `barriers.manage` holders, who
+  still need the right to manage the group's members. It is audited as
+  `barrier.override` with the conflicts and reason. The person is then on both sides
+  and, by D-228, across from everyone on either.
+- **Not checked here:** putting a group under another, linking it to an Entra group or
+  GitHub team, and memberships that arrive from those providers can also put people
+  on both sides. Those are changes to groups, not to one person, and they are found
+  by the barrier reconcile of slice 9e, which reports them to compliance.
+
+## D-230: wall crossings (§5.9)
+
+Slice 9d.
+
+- **Between two people, for now.** A crossing names the person asking and the person
+  on the other side (`counterpart_json` `{"type":"user"}`); the barrier is the one
+  that stands between them, found when it is asked for. Crossings to a resource
+  (`{"type":"resource"}`) arrive with the shared resources of §8, §12.14 and §24,
+  whose checks map to a person today (an igloo to its owner).
+- **Routes.** §28's `GET/POST /api/admin/barrier-crossings` and
+  `POST .../{id}/approve|reject|revoke` (one route with the decision as a path
+  segment), plus `GET .../export` for the register as CSV, `GET /api/me/barrier-crossings`
+  and `POST /api/me/barrier-crossings` for people asking themselves. The admin POST
+  asks on someone's behalf and needs `barriers.manage`; the register and decisions
+  need `barriers.cross_approve`.
+- **The other person is named by email, UPN or sign-in name,** since people across a
+  barrier are hidden from pickers (D-228). Asking says whether a barrier stands
+  between them, which the person asking already believes.
+- **Separation of duties.** Neither person in a crossing may decide it. A
+  crossing waiting does not open the barrier; an approved one runs for its 1 to 30
+  days from the approval and then ends by itself (`expired` is worked out, not
+  stored). `block` barriers cannot be crossed. One crossing between two people may
+  be waiting or in force at a time.
+- **Its own approval, not a change request.** A crossing is decided by a
+  `barriers.cross_approve` holder, which is the approval the spec gives it, so the
+  routes are named in `ungoverned`.
+- **Left for later slices:** the badge on objects a crossing touches (the page,
+  9f) and active crossings as access review items reviewed by compliance (§13.3,
+  slice 9g).
+
 ## D-300: metrics endpoint and how row 25 is sliced (§19.2–19.4)
 
 - **Row 25 in five slices**: 25a `/metrics`, its protection and the gauges read from
@@ -6246,6 +6348,69 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   another version of that language changes.
 - `ImportRuntime` and `CheckRuntimeUpdates` stay outside it: an import adds an
   unpublished version that no igloo can install, and a check changes nothing.
+
+## D-231: barrier anomalies and reconcile report (§5.9)
+
+Slice 9e.
+
+- **The anomaly rule is §17's "more than 3 blocked a day"**: the fourth attempt
+  by the same person in 24 hours (rolling, counted in `barrier_events`) sends one
+  `alert.barrier_attempts` warning to `barriers.manage` holders other than that
+  person. Later attempts that day do not alert again, so a loop cannot flood
+  compliance.
+- **Reconcile means people on both sides.** Objects shared across a barrier (shares,
+  sites, projects) do not exist yet; when they land they use the same check
+  (D-228). Today the existing objects that can break a new barrier are group
+  memberships, so creating or changing an enabled barrier lists who is on both
+  sides, audits `barrier.report` and tells compliance and the owner. Nothing is
+  removed: membership comes from the directory or group owners, and taking someone
+  out of a group is their call.
+- **Routes.** `GET /api/admin/barrier-events` (last 30 days, at most 500, optional
+  `barrier`) and `GET /api/admin/barriers/{id}/members`, both `barriers.manage`.
+  A deleted person or barrier keeps its name in the list with a nil id.
+- Group changes after a barrier exists are refused at the join (D-229); nesting
+  and link changes that create overlap show up in the members list.
+
+## D-232: the barriers page, crossing requests and the badge (§5.9)
+
+Slice 9f.
+
+- **One admin page, "Barriers & crossings",** as §28 names it, shown to holders of
+  `barriers.manage` or `barriers.cross_approve`; each part shows only to the
+  permission its API needs (barriers and stopped attempts: manage; register and
+  decisions: cross_approve). A barrier's own page lists members per side, its
+  crossings and its stopped attempts, with the History tab of D-208.
+- **Sides are chosen from Iglu's groups as checkboxes,** the way access reviews pick
+  groups; the owner defaults to whoever creates the barrier and changes through the
+  person search. Barriers are switched off, never deleted (no delete route in §28).
+- **The badge.** `GET /api/igloos/{id}` read by someone other than the owner carries
+  `crossing`, the crossing in force between the two, and the igloo page shows "Wall
+  crossing until …". The objects of later rows (shares, sites, collaborations) show
+  the same badge from the same lookup (`barriers.Service.Between`).
+- **Profile → Information barriers** lists the crossings you are in and asks for one
+  by the other person's email or sign-in name (D-230).
+- **Mock seed (§30).** "Research and Trading" between the Research and Trading
+  groups, owned by quinn, crossing required, with an approved 14-day crossing between
+  bob and pete written directly (neither has memberships before first sign-in). A
+  database seeded before barriers existed gets it at the next start.
+
+## D-233: active wall crossings in access reviews (§5.9, §13.3)
+
+Slice 9g.
+
+- **A campaign over everything lists each crossing in force** (approved, not yet
+  expired) as an item `barrier_crossing` whose subject is the crossing, under the
+  person who asked for it. Like role assignments, a campaign over some groups does not
+  list them: crossings belong to no group. Migration 00110 widens the item's type
+  check.
+- **Compliance reviews them:** the item is left to the pool `barriers.cross_approve`
+  ("Compliance" in reports). Neither person in the crossing reviews it: the asker is
+  the item's own person, and the counterpart is left out of their list and refused
+  (`own_access`) on deciding.
+- **Removing it revokes the crossing** when the removal applies (at once or at close,
+  as for every item), with the note "Removed in an access review."
+- Items carry `crossing_detail` ("Pete Park, across Research and Trading") so the
+  reviewer sees with whom and across which barrier.
 
 ## D-427: Opt-in minor and major upgrades per igloo (§12.22)
 

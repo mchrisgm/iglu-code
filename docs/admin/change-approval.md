@@ -152,12 +152,14 @@ them with `POST /api/admin/access-reviews`:
 - **Scope:** some groups, or everything. A review of groups lists their direct
   members; members through a linked Entra group or GitHub team are listed for
   information, since only Entra or GitHub can remove them. A review of
-  everything also lists user overrides, temporary grants and role assignments.
+  everything also lists user overrides, temporary grants, role assignments and
+  wall crossings in force (§5.9).
 - **Reviewers:** the group's owners (who take turns), each person's manager, or
   named people. Nobody reviews their own access: such an item goes to another
   owner, or to the helpdesk (everyone holding `access_requests.decide`) when
   there is none. Role assignments go to admins (`roles.assign`) other than the
-  assignee.
+  assignee, and wall crossings to compliance (`barriers.cross_approve`) other than
+  the two people in them; removing a crossing revokes it.
 - **Cadence:** once, quarterly, every six months or yearly. A recurring review
   schedules its next run when it starts.
 
