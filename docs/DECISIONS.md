@@ -8074,3 +8074,16 @@ Checked against the REST references (stored copies of December 2026):
 - **Mock mode.** The mock provider remembers what it creates (so it lists and
   collides), treats names starting `taken-` as taken, and fails a team named
   `missing`, so the demo shows a collision and a retry.
+
+## D-175: Exporting and importing the projects catalogues (§10.1, §13.4)
+
+- Naming rules, repository locations and repository templates are three more bundle
+  kinds (`naming_rules`, `repo_locations`, `repo_templates`), one file per entry named by
+  its id. Their fields are named as the admin API's create bodies, so an import sends
+  them as they are, through the same routes and four-eyes rules as a person.
+- They are imported before settings and policies, since policies name them by id; in
+  mirror mode a rule or location the bundle lacks is deleted after policies, so a
+  policy that still names it refuses the delete.
+- Repository templates are never deleted by mirror mode: they hold the built-in
+  starters, which cannot be removed. An uploaded starter's tarball is not in a bundle;
+  its definition is (uploads arrive with slice 18g).

@@ -42,6 +42,18 @@ var catalogueRoutes = map[string]catalogueRoute{
 		p, err := im.s.codeQuality.Get(im.ctx, id)
 		return p.Version, err
 	}, "", http.MethodPatch},
+	"naming_rules": {"naming-rules", "CreateNamingRule", "ChangeNamingRule", func(im *importer, id string) (int, error) {
+		r, err := im.s.namingRules.Get(im.ctx, id)
+		return r.Version, err
+	}, "", ""},
+	"repo_locations": {"repo-locations", "CreateRepoLocation", "ChangeRepoLocation", func(im *importer, id string) (int, error) {
+		l, err := im.s.repoLocations.Get(im.ctx, id)
+		return l.Version, err
+	}, "", ""},
+	"repo_templates": {"repo-templates", "CreateRepoTemplate", "ChangeRepoTemplate", func(im *importer, id string) (int, error) {
+		t, err := im.s.repoTemplates.Get(im.ctx, id)
+		return t.Version, err
+	}, "", ""},
 	"egress_sets": {"egress-sets", "CreateEgressSet", "ChangeEgressSet", func(im *importer, id string) (int, error) {
 		e, err := im.s.egressSets.Get(im.ctx, id)
 		return e.Version, err
@@ -119,6 +131,9 @@ func (im *importer) catalogueBody(o configio.Object) any {
 			b["review_due"] = due
 		}
 		return b
+	case *configio.NamingRuleFile, *configio.RepoLocationFile, *configio.RepoTemplateFile:
+		// Named as the create bodies; see configio.
+		return f
 	case *configio.SecretFile:
 		classification := SecretClassification(f.Classification)
 		b := CreateCatalogSecretJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, KeyvaultSecretName: f.VaultName,

@@ -1245,9 +1245,12 @@ const (
 	ExportSelectionKindsEgressSets          ExportSelectionKinds = "egress_sets"
 	ExportSelectionKindsGroups              ExportSelectionKinds = "groups"
 	ExportSelectionKindsIgloos              ExportSelectionKinds = "igloos"
+	ExportSelectionKindsNamingRules         ExportSelectionKinds = "naming_rules"
 	ExportSelectionKindsPackageProfiles     ExportSelectionKinds = "package_profiles"
 	ExportSelectionKindsPackageRegistries   ExportSelectionKinds = "package_registries"
 	ExportSelectionKindsPolicies            ExportSelectionKinds = "policies"
+	ExportSelectionKindsRepoLocations       ExportSelectionKinds = "repo_locations"
+	ExportSelectionKindsRepoTemplates       ExportSelectionKinds = "repo_templates"
 	ExportSelectionKindsRoleAssignments     ExportSelectionKinds = "role_assignments"
 	ExportSelectionKindsRoles               ExportSelectionKinds = "roles"
 	ExportSelectionKindsSecrets             ExportSelectionKinds = "secrets"
@@ -1271,11 +1274,17 @@ func (e ExportSelectionKinds) Valid() bool {
 		return true
 	case ExportSelectionKindsIgloos:
 		return true
+	case ExportSelectionKindsNamingRules:
+		return true
 	case ExportSelectionKindsPackageProfiles:
 		return true
 	case ExportSelectionKindsPackageRegistries:
 		return true
 	case ExportSelectionKindsPolicies:
+		return true
+	case ExportSelectionKindsRepoLocations:
+		return true
+	case ExportSelectionKindsRepoTemplates:
 		return true
 	case ExportSelectionKindsRoleAssignments:
 		return true
