@@ -297,6 +297,37 @@ func (q *Queries) PendingStopItems(ctx context.Context, stopID pgtype.UUID) ([]p
 	return items, nil
 }
 
+const stalledStops = `-- name: StalledStops :many
+SELECT s.id FROM ops_stops s
+WHERE s.finished_at IS NULL
+  AND s.created_at < now() - make_interval(secs => $1::float8)
+  AND NOT EXISTS (SELECT 1 FROM ops_stop_items i
+                  WHERE i.stop_id = s.id AND i.finished_at >= now() - make_interval(secs => $1::float8))
+ORDER BY s.created_at
+`
+
+// Unfinished stops on which no igloo has ended for a while: their server is
+// gone (spec §15.1).
+func (q *Queries) StalledStops(ctx context.Context, idleSeconds float64) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, stalledStops, idleSeconds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const stopCandidates = `-- name: StopCandidates :many
 SELECT id, name, owner_id, template_id, vmid, status FROM igloos
 WHERE vmid IS NOT NULL AND status NOT IN ('queued', 'creating', 'deleting', 'archived')

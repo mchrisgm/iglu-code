@@ -166,6 +166,25 @@ func TestAStopReachesItsScopeTenAtATimeAndLeavesAFreeze(t *testing.T) {
 		t.Errorf("unknown stop = %v", err)
 	}
 
+	// A stop whose server died is picked up once nothing has moved on it for a
+	// while, not before.
+	lost, err := s.Begin(ctx, d, audit.Event{Actor: audit.Actor{UserID: admin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	halted = nil
+	s.ResumeStalled(ctx, StalledAfter)
+	if len(halted) != 0 {
+		t.Errorf("a fresh stop was taken over: %d halted", len(halted))
+	}
+	if _, err := pool.Exec(ctx, "UPDATE ops_stops SET created_at = now() - interval '1 hour' WHERE id = $1", lost.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.ResumeStalled(ctx, StalledAfter)
+	if got, err := s.StopByID(ctx, lost.ID); err != nil || got.FinishedAt == nil || got.Remaining != 0 || len(halted) != 12 {
+		t.Errorf("a stalled stop was not resumed: %+v %v", got, err)
+	}
+
 	// A stop by tag reaches the containers carrying it, and freezes their owners.
 	s.Tagged = func(context.Context, string) ([]int32, error) { return []int32{22000}, nil }
 	halted = nil

@@ -41,7 +41,9 @@ An emergency stop reaches every igloo with a container in its scope. It needs
 
 The stop works on ten igloos at a time. The page shows done, failed and remaining as it
 goes, and lists any igloo that failed with the error. An igloo busy with another action
-is waited for. If Iglu restarts during a stop, it carries on afterwards.
+is waited for. If Iglu restarts during a stop, it carries on afterwards, and if
+the server working on it is gone, another one takes the stop over after 15 minutes without
+progress.
 
 An igloo still being built when a freeze or stop begins is not started: it ends in error
 with the freeze's message.
