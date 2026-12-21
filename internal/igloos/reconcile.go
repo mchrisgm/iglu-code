@@ -2,6 +2,8 @@ package igloos
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -66,6 +68,9 @@ type Reconciler struct {
 	Flush func(ctx context.Context, node string, f hostapi.Flows) error
 	// services is the data addresses igloos reach this pass.
 	services services
+	// dataSent is, by igloo, the hash of the data files its agent last took.
+	// shortcut: in memory, so a restarted server sends each igloo its files once more.
+	dataSent sync.Map
 }
 
 // ServicesIPSet is the cluster IPSet of data source addresses the igloo
@@ -304,7 +309,11 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 			return err
 		}
 	}
-	if err := r.firewall(ctx, t, settings); err != nil {
+	files, err := r.firewall(ctx, t, settings)
+	if err != nil {
+		return err
+	}
+	if err := r.dataFiles(ctx, t, agent, files); err != nil {
 		return err
 	}
 	return r.restartNeeded(ctx, t, settings)
@@ -312,36 +321,60 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 
 // firewall keeps the igloo's rules to the baseline plus what its attached
 // data sources may reach, records data attachments whose status changed,
-// and ends the flows of rules it removed.
-func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) error {
+// and ends the flows of rules it removed. It returns the attached sources
+// for the igloo's connection files, nil when data sources are off.
+func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, settings []byte) ([]agentapi.DataSource, error) {
 	want := network.Baseline(r.network, t.ID)
+	var files []agentapi.DataSource
 	if r.Data != nil {
 		var stored map[string]json.RawMessage
 		if err := json.Unmarshal(settings, &stored); err != nil {
-			return err
+			return nil, err
 		}
 		reach, changed, err := r.Data.Deliver(ctx, t.ID.String(), t.OwnerID.String(), t.TemplateID, stored)
 		if err != nil {
-			return fmt.Errorf("data: %w", err)
+			return nil, fmt.Errorf("data: %w", err)
 		}
+		files = []agentapi.DataSource{}
 		for _, x := range reach {
 			want = append(want, network.Data(t.ID, x.Slug, x.To)...)
 			r.services.add(x.To)
+			files = append(files, x.File)
 		}
 		for _, c := range changed {
 			if err := r.dataChanged(ctx, t, c); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
 	done, err := network.Apply(ctx, r.svc.pve, t.Node, int(t.Vmid.Int32), want)
 	r.flush(ctx, t, done.Dropped)
 	if err != nil {
-		return fmt.Errorf("firewall: %w", err)
+		return nil, fmt.Errorf("firewall: %w", err)
 	}
 	if slices.ContainsFunc(slices.Concat(done.Added, done.Dropped), func(x proxmox.Rule) bool { return !network.IsData(x) }) {
-		return r.fixed(ctx, t, "firewall", map[string]any{"rules": "the baseline firewall was restored"})
+		return files, r.fixed(ctx, t, "firewall", map[string]any{"rules": "the baseline firewall was restored"})
 	}
+	return files, nil
+}
+
+// dataFiles sends the agent the attached sources when they changed since it
+// last took them, so the igloo's connection files and ~/data/README.md
+// follow attach and detach within a pass (spec §8.6).
+func (r *Reconciler) dataFiles(ctx context.Context, t store.ReconcileTargetsRow, agent Agent, files []agentapi.DataSource) error {
+	if files == nil {
+		return nil
+	}
+	raw, _ := json.Marshal(files) // strings and ints always marshal
+	sum := sha256.Sum256(raw)
+	hash := hex.EncodeToString(sum[:])
+	if last, ok := r.dataSent.Load(t.ID.String()); ok && last == hash {
+		return nil
+	}
+	if err := agent.ApplyData(ctx, agentapi.Data{Sources: files}); err != nil {
+		return fmt.Errorf("agent: data files: %w", err)
+	}
+	r.dataSent.Store(t.ID.String(), hash)
 	return nil
 }
 

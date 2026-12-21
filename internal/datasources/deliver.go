@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -27,6 +28,8 @@ type Reach struct {
 	Slug    string
 	To      []netip.AddrPort
 	Proxied []Target
+	// File is the source as the igloo's connection files describe it.
+	File agentapi.DataSource
 }
 
 // Changed is an attachment whose status the reconcile loop changed.
@@ -72,7 +75,7 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 	var reach []Reach
 	var changed []Changed
 	for _, at := range attached {
-		src, _, no, err := d.Checker.Choose(ctx, ch, at.Source, at.Mode)
+		src, use, no, err := d.Checker.Choose(ctx, ch, at.Source, at.Mode)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -81,6 +84,8 @@ func (d *Delivery) Deliver(ctx context.Context, iglooID, owner, template string,
 		if status == "attached" {
 			if r, err = d.reach(ctx, src, allowed); err != nil {
 				status, reason = "error", err.Error()
+			} else if r.File = fileOf(src, use); r.File.Problem() != "" {
+				status, reason = "error", "Its settings cannot be written to the igloo: "+r.File.Problem()
 			}
 		}
 		if status == "attached" {
@@ -155,6 +160,53 @@ func (d *Delivery) lookup(ctx context.Context, host string) ([]netip.Addr, error
 	d.names[host] = resolved{addrs: addrs, err: err, at: now}
 	d.mu.Unlock()
 	return addrs, err
+}
+
+// fileOf is what the igloo's files say about src used as use: connection
+// settings only, never a secret.
+func fileOf(src Source, use Use) agentapi.DataSource {
+	c := src.Config
+	f := agentapi.DataSource{Slug: src.Slug, Name: src.Name, Type: src.Type, Environment: src.Environment, Classification: src.Classification,
+		Mode: use.Mode, AuthMode: use.AuthMode, Host: c.Host, Port: c.Port, Database: c.Database, URLs: c.BaseURLs}
+	set := map[string]string{}
+	put := func(k, v string) {
+		if v != "" {
+			set[k] = v
+		}
+	}
+	flag := func(k string, v bool) {
+		if v {
+			set[k] = "true"
+		}
+	}
+	switch src.Type {
+	case "mssql":
+		put("encrypt", c.Encrypt)
+		flag("trust_server_certificate", c.TrustServerCert)
+		flag("read_only_intent", c.ReadOnlyIntent)
+		flag("azure_sql", c.AzureSQL)
+	case "postgres":
+		put("sslmode", c.SSLMode)
+		put("target_session_attrs", c.TargetSessionAttrs)
+	case "mysql":
+		put("tls_mode", c.TLSMode)
+	case "oracle":
+		f.Database = c.ServiceName
+	case "odbc_generic":
+		for k, v := range c.DSN {
+			put(k, v)
+		}
+		put("driver", c.Driver)
+	} // smb and nfs are drives the host mounts (§8.5): the files only name them
+	for k, v := range map[string]string{"account": c.Account, "warehouse": c.Warehouse, "catalog": c.Catalog, "schema": c.Schema,
+		"http_path": c.HTTPPath, "container": c.Container, "prefix": c.Prefix, "endpoint": c.Endpoint, "bucket": c.Bucket,
+		"region": c.Region, "header": c.Header} {
+		put(k, v)
+	}
+	if len(set) > 0 {
+		f.Settings = set
+	}
+	return f
 }
 
 func (a *Access) setStatus(ctx context.Context, iglooID, sourceID, status, reason string) error {

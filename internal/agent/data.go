@@ -1,0 +1,375 @@
+package agent
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+)
+
+// The files apply-data owns (spec §8.6). Each is written whole from what
+// Iglu sent, and removed when nothing needs it.
+const (
+	odbcINI      = "/etc/odbc.ini"
+	pgService    = "/etc/iglu/data/pg_service.conf"
+	tnsNames     = "/etc/iglu/data/oracle/tnsnames.ora"
+	awsConfig    = "/etc/iglu/data/aws-config"
+	dataProfile  = "/etc/profile.d/iglu-data.sh"
+	mysqlConfDir = "/etc/mysql/conf.d"
+	dataJSONDir  = "/home/dev/.iglu/data"
+	dataReadme   = "/home/dev/data/README.md"
+	// dataHelper is the template's iglu-data CLI, which fetches credentials
+	// from the data broker (6g).
+	dataHelper = "/usr/local/bin/iglu-data"
+)
+
+// odbcDrivers are the ODBC drivers the template ships (msodbcsql18,
+// odbc-postgresql, odbc-mariadb), by source type.
+var odbcDrivers = map[string]string{"mssql": "ODBC Driver 18 for SQL Server", "postgres": "PostgreSQL Unicode", "mysql": "MariaDB Unicode"}
+
+// driverLibs is where each driver's library is installed, as a glob.
+var driverLibs = map[string]string{
+	"ODBC Driver 18 for SQL Server": "/opt/microsoft/msodbcsql18/lib64/libmsodbcsql-18.*.so*",
+	"PostgreSQL Unicode":            "/usr/lib/*/odbc/psqlodbcw.so",
+	"MariaDB Unicode":               "/usr/lib/*/odbc/libmaodbc.so",
+}
+
+const odbcinstINI = "/etc/odbcinst.ini"
+
+func (s *Server) applyData(w http.ResponseWriter, r *http.Request) {
+	var d agentapi.Data
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&d); err != nil {
+		http.Error(w, "the data sources cannot be read", http.StatusBadRequest)
+		return
+	}
+	for _, src := range d.Sources {
+		if p := src.Problem(); p != "" {
+			http.Error(w, p, http.StatusBadRequest)
+			return
+		}
+	}
+	if err := writeData(s.Files.Root, d.Sources); err != nil {
+		slog.Error("the data sources were not applied", "error", err.Error())
+		http.Error(w, "the data sources were not applied", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// writeData makes the data files under root what sources need.
+func writeData(root string, sources []agentapi.DataSource) error {
+	want := dataFiles(sources)
+	owned := []string{odbcINI, pgService, tnsNames, awsConfig, dataProfile, dataReadme}
+	for _, dir := range []string{mysqlConfDir, dataJSONDir} {
+		names, err := filepath.Glob(filepath.Join(root, dir, "*"))
+		if err != nil {
+			return err
+		}
+		for _, n := range names {
+			base := filepath.Base(n)
+			if dir == mysqlConfDir && (!strings.HasPrefix(base, "iglu-") || !strings.HasSuffix(base, ".cnf")) {
+				continue // the template's own MySQL settings
+			}
+			owned = append(owned, filepath.Join(dir, base))
+		}
+	}
+	for p := range want {
+		owned = append(owned, p)
+	}
+	if err := ensureDrivers(root, sources); err != nil {
+		return err
+	}
+	if len(want) > 0 {
+		if err := devDirs(root, "data", ".iglu", ".iglu/data"); err != nil {
+			return err
+		}
+	}
+	slices.Sort(owned)
+	for _, p := range slices.Compact(owned) {
+		name := filepath.Join(root, p)
+		content, ok := want[p]
+		if !ok {
+			if _, err := remove(name); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := replace(name, []byte(content), 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// devDirs makes the folders under dev's home that the files go in as dev's,
+// so ~/data stays dev's own folder while the files Iglu writes are root's.
+func devDirs(root string, dirs ...string) error {
+	home := filepath.Join(root, "/home/dev")
+	info, err := os.Stat(home)
+	if err != nil {
+		return err
+	}
+	owner := info.Sys().(*syscall.Stat_t)
+	for _, d := range dirs {
+		dir := filepath.Join(home, d)
+		if err := os.Mkdir(dir, 0o755); err == nil { //nolint:gosec // dev's own folders, readable like the home
+			if err := os.Chown(dir, int(owner.Uid), int(owner.Gid)); err != nil {
+				return err
+			}
+		} else if !errors.Is(err, os.ErrExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+// ensureDrivers adds the driver entry of each ODBC driver the sources use to
+// /etc/odbcinst.ini when the driver's package did not. It only adds: other
+// entries, such as a generic source's driver, are the template's.
+func ensureDrivers(root string, sources []agentapi.DataSource) error {
+	name := filepath.Join(root, odbcinstINI)
+	old, err := os.ReadFile(name) //nolint:gosec // a fixed system path under the agent's root
+	if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	text := string(old)
+	for _, s := range sources {
+		driver := odbcDrivers[s.Type]
+		if driver == "" || strings.Contains(text, "["+driver+"]") {
+			continue
+		}
+		libs, err := filepath.Glob(filepath.Join(root, driverLibs[driver]))
+		if err != nil || len(libs) == 0 {
+			continue // not installed in this template: the DSN says which driver it needs
+		}
+		slices.Sort(libs)
+		rel, err := filepath.Rel(root, libs[len(libs)-1]) // the newest version
+		if err != nil {
+			return err
+		}
+		lib := "/" + rel
+		if text != "" && !strings.HasSuffix(text, "\n") {
+			text += "\n"
+		}
+		text += fmt.Sprintf("[%s]\nDescription = %s, added by iglu-agent\nDriver = %s\nUsageCount = 1\n", driver, driver, lib)
+	}
+	if text == string(old) {
+		return nil
+	}
+	_, err = replace(name, []byte(text), 0o644)
+	return err
+}
+
+// envName is a slug as it appears in variable and DSN names.
+func envName(slug string) string { return strings.ToUpper(strings.ReplaceAll(slug, "-", "_")) }
+
+func yesNo(v string) string {
+	if v == "true" || v == "yes" {
+		return "yes"
+	}
+	return "no"
+}
+
+// dataFiles is every data file's content by path.
+func dataFiles(sources []agentapi.DataSource) map[string]string {
+	const head = "# Written by iglu-agent from the igloo's attached data sources (spec §8.6). Changes here are replaced.\n"
+	files := map[string]string{}
+	var odbc, pg, tns, aws, env strings.Builder
+	for _, s := range sources {
+		name, set := envName(s.Slug), s.Settings
+		dsn := ""
+		vars := [][2]string{{"MODE", s.Mode}, {"AUTH", s.AuthMode}}
+		if s.Host != "" {
+			vars = append(vars, [2]string{"HOST", s.Host})
+		}
+		if s.Port != 0 {
+			vars = append(vars, [2]string{"PORT", strconv.Itoa(s.Port)})
+		}
+		if s.Database != "" {
+			vars = append(vars, [2]string{"DATABASE", s.Database})
+		}
+		switch s.Type {
+		case "mssql":
+			dsn = "IGLU_" + name
+			intent := "ReadWrite"
+			if s.Mode == "read" || set["read_only_intent"] == "true" {
+				intent = "ReadOnly"
+			}
+			encrypt := "yes"
+			if set["encrypt"] == "Strict" {
+				encrypt = "strict"
+			}
+			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nServer = tcp:%s,%d\nDatabase = %s\nEncrypt = %s\nTrustServerCertificate = %s\nApplicationIntent = %s\n\n",
+				dsn, s.Name, odbcDrivers["mssql"], s.Host, s.Port, s.Database, encrypt, yesNo(set["trust_server_certificate"]), intent)
+		case "postgres":
+			dsn = "IGLU_" + name
+			sslmode := cmpOr(set["sslmode"], "verify-full")
+			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nServername = %s\nPort = %d\nDatabase = %s\nSSLmode = %s\n\n",
+				dsn, s.Name, odbcDrivers["postgres"], s.Host, s.Port, s.Database, sslmode)
+			fmt.Fprintf(&pg, "[%s]\nhost=%s\nport=%d\ndbname=%s\nsslmode=%s\n", s.Slug, s.Host, s.Port, s.Database, sslmode)
+			if strings.HasPrefix(sslmode, "verify-") {
+				pg.WriteString("sslrootcert=system\n") // the system trust store, with Iglu's CA bundles (§9.1)
+			}
+			if v := set["target_session_attrs"]; v != "" {
+				fmt.Fprintf(&pg, "target_session_attrs=%s\n", v)
+			}
+			pg.WriteString("\n")
+		case "mysql":
+			dsn = "IGLU_" + name
+			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nSERVER = %s\nPORT = %d\nDATABASE = %s\n\n", dsn, s.Name, odbcDrivers["mysql"], s.Host, s.Port, s.Database)
+			cnf := fmt.Sprintf("%s# Use it with: mysql --defaults-group-suffix=-iglu-%s\n[client-iglu-%s]\nhost=%s\nport=%d\ndatabase=%s\n", head, s.Slug, s.Slug, s.Host, s.Port, s.Database)
+			if v := set["tls_mode"]; v != "" {
+				cnf += "ssl-mode=" + strings.ToUpper(v) + "\n"
+			}
+			files[filepath.Join(mysqlConfDir, "iglu-"+s.Slug+".cnf")] = cnf
+		case "oracle":
+			fmt.Fprintf(&tns, "IGLU_%s =\n  (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = %s)(PORT = %d))\n    (CONNECT_DATA = (SERVICE_NAME = %s)))\n\n", name, s.Host, s.Port, s.Database)
+		case "odbc_generic":
+			dsn = "IGLU_" + name
+			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\n", dsn, s.Name, set["driver"])
+			for _, k := range sortedKeys(set) {
+				if k != "driver" {
+					fmt.Fprintf(&odbc, "%s = %s\n", k, set[k])
+				}
+			}
+			odbc.WriteString("\n")
+		case "s3":
+			fmt.Fprintf(&aws, "[profile iglu-%s]\ncredential_process = %s aws-credentials %s\n", s.Slug, dataHelper, s.Slug)
+			for _, k := range []string{"region", "endpoint_url"} {
+				if v := set[strings.TrimSuffix(k, "_url")]; v != "" {
+					fmt.Fprintf(&aws, "%s = %s\n", k, v)
+				}
+			}
+			aws.WriteString("\n")
+			vars = append(vars, [2]string{"BUCKET", set["bucket"]}, [2]string{"PREFIX", set["prefix"]}, [2]string{"PROFILE", "iglu-" + s.Slug})
+		case "snowflake", "databricks", "azure_blob", "adls":
+			doc := map[string]string{"source": s.Slug, "name": s.Name, "type": s.Type, "mode": s.Mode, "auth_mode": s.AuthMode}
+			for k, v := range set {
+				doc[k] = v
+			}
+			if s.Host != "" {
+				doc["host"] = s.Host
+			}
+			if s.Database != "" {
+				doc["database"] = s.Database
+			}
+			b, _ := json.MarshalIndent(doc, "", "  ")
+			files[filepath.Join(dataJSONDir, s.Slug+".json")] = string(b) + "\n"
+			vars = append(vars, [2]string{"CONFIG", filepath.Join(dataJSONDir, s.Slug+".json")})
+		case "http_api":
+			if len(s.URLs) > 0 {
+				vars = append(vars, [2]string{"URL", s.URLs[0]})
+			}
+		}
+		if dsn != "" {
+			vars = append(vars, [2]string{"DSN", dsn})
+		}
+		for _, v := range vars {
+			if v[1] != "" {
+				fmt.Fprintf(&env, "export IGLU_DATA_%s_%s='%s'\n", name, v[0], v[1])
+			}
+		}
+	}
+	if odbc.Len() > 0 {
+		files[odbcINI] = head + odbc.String()
+	}
+	if pg.Len() > 0 {
+		files[pgService] = head + pg.String()
+		env.WriteString("export PGSERVICEFILE=" + pgService + "\n")
+	}
+	if tns.Len() > 0 {
+		files[tnsNames] = head + tns.String()
+		env.WriteString("export TNS_ADMIN=" + filepath.Dir(tnsNames) + "\n")
+	}
+	if aws.Len() > 0 {
+		files[awsConfig] = head + aws.String()
+		// shortcut: it replaces ~/.aws/config for shells that do not set AWS_CONFIG_FILE themselves; profiles there need copying in.
+		env.WriteString(`: "${AWS_CONFIG_FILE:=` + awsConfig + `}"` + "\nexport AWS_CONFIG_FILE\n")
+	}
+	if len(sources) > 0 {
+		files[dataProfile] = head + env.String()
+		files[dataReadme] = readme(sources)
+	}
+	return files
+}
+
+func sortedKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+func cmpOr(v, def string) string {
+	if v != "" {
+		return v
+	}
+	return def
+}
+
+// readme is ~/data/README.md: what is attached and how to connect.
+func readme(sources []agentapi.DataSource) string {
+	var b strings.Builder
+	b.WriteString("# Data in this igloo\n\nIglu writes this file whenever the attached data sources change; edits here are replaced.\n")
+	b.WriteString("Credentials are never stored in files: the `iglu-data` helper and the `iglu_data` Python module fetch them when you connect.\n")
+	for _, s := range sources {
+		name := envName(s.Slug)
+		fmt.Fprintf(&b, "\n## %s (`%s`)\n\n", s.Name, s.Slug)
+		banner := strings.ToUpper(s.Environment) + " · " + s.Classification
+		if s.Environment == "prod" || s.Classification == "confidential" || s.Classification == "restricted" {
+			banner = "**" + banner + "**: handle this data as your firm's rules require."
+		}
+		fmt.Fprintf(&b, "%s\n\n- Type: %s\n- Access: %s, %s\n", banner, s.Type, strings.ReplaceAll(s.Mode, "_", "-"), authWords(s.AuthMode))
+		if s.AuthMode == "service" {
+			b.WriteString("- The source sees Iglu's service account, not you; Iglu's log records who connected.\n")
+		}
+		switch s.Type {
+		case "mssql", "postgres", "mysql", "odbc_generic":
+			fmt.Fprintf(&b, "- ODBC data source: `IGLU_%s`\n\n```python\nimport iglu_data\nconn = iglu_data.connect(%q)\n```\n", name, s.Slug)
+			switch s.Type {
+			case "mssql":
+				fmt.Fprintf(&b, "\n```sh\niglu-data env %s -- sqlcmd -S \"$IGLU_DATA_%s_HOST,$IGLU_DATA_%s_PORT\" -d \"$IGLU_DATA_%s_DATABASE\"\n```\n", s.Slug, name, name, name)
+			case "postgres":
+				fmt.Fprintf(&b, "\n```sh\niglu-data env %s -- psql service=%s\n```\n", s.Slug, s.Slug)
+			case "mysql":
+				fmt.Fprintf(&b, "\n```sh\niglu-data env %s -- mysql --defaults-group-suffix=-iglu-%s\n```\n", s.Slug, s.Slug)
+			}
+		case "oracle":
+			fmt.Fprintf(&b, "- TNS name: `IGLU_%s` (Instant Client, template flavour data-plus)\n", name)
+		case "s3":
+			fmt.Fprintf(&b, "- AWS profile: `iglu-%s`\n\n```python\nimport boto3\ns3 = boto3.Session(profile_name=\"iglu-%s\").client(\"s3\")\n```\n", s.Slug, s.Slug)
+		case "snowflake", "databricks", "azure_blob", "adls":
+			fmt.Fprintf(&b, "- Settings: `~/.iglu/data/%s.json`\n\n```python\nimport iglu_data\nconn = iglu_data.connect(%q)\n```\n", s.Slug, s.Slug)
+		case "http_api":
+			fmt.Fprintf(&b, "- Base URL: `$IGLU_DATA_%s_URL`\n\n```sh\niglu-data env %s -- curl \"$IGLU_DATA_%s_URL\"\n```\n", name, s.Slug, name)
+		case "smb", "nfs":
+			fmt.Fprintf(&b, "- Drive: `/mnt/drives/%s`, also `~/drives/%s`, after the igloo's next restart\n", s.Slug, s.Slug)
+		}
+	}
+	return b.String()
+}
+
+func authWords(mode string) string {
+	switch mode {
+	case "service":
+		return "through a service account"
+	case "user_password":
+		return "with your own sign-in for this source (Profile → Data credentials)"
+	case "entra_token":
+		return "as you, with your Microsoft sign-in"
+	}
+	return "without credentials"
+}

@@ -409,7 +409,7 @@ func (d dataRules) For(context.Context, string) (map[string]entitlements.Field, 
 func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t, 20000, 20099)
-	id, _, r := f.running(t, generous)
+	id, agent, r := f.running(t, generous)
 	vmid := f.vmidOf(t, id)
 	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
 	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
@@ -458,6 +458,20 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	if got := f.fixes(t, id); slices.Contains(got, "firewall") || slices.Contains(got, "data") {
 		t.Errorf("opening attached data is not drift: %v", got)
 	}
+	// The agent writes the connection files, once while nothing changes.
+	if len(agent.data) != 1 || len(agent.data[0].Sources) != 2 {
+		t.Fatalf("data sent %+v", agent.data)
+	}
+	ws := agent.data[0].Sources
+	if w := ws[slices.IndexFunc(ws, func(x agentapi.DataSource) bool { return x.Slug == "warehouse" })]; w.Host != "10.20.1.5" || w.Port != 5432 || w.Mode != "read" || w.AuthMode != "user_password" || w.Settings["sslmode"] != "verify-full" {
+		t.Errorf("warehouse file %+v", w)
+	}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(agent.data) != 1 {
+		t.Errorf("unchanged data sent again: %d", len(agent.data))
+	}
 	// The gateway forwards to the address; an entry added by hand stays.
 	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 1 || set[0] != (proxmox.IPSetEntry{CIDR: "10.20.1.5", Comment: "iglu:data"}) {
 		t.Errorf("iglu_services %+v", set)
@@ -478,6 +492,9 @@ func TestReconcileOpensTheFirewallToAttachedDataAndClosesItWhenAccessEnds(t *tes
 	}
 	if set, _ := f.fake.IPSet(ctx, ServicesIPSet); len(set) != 1 || set[0].CIDR != "10.30.0.0/24" {
 		t.Errorf("iglu_services after %+v", set)
+	}
+	if n := len(agent.data); n != 2 || len(agent.data[1].Sources) != 0 {
+		t.Errorf("the files were not removed: %+v", agent.data)
 	}
 	if len(flushed) != 1 || flushed[0].Target != "10.20.1.5" || flushed[0].Port != 5432 || flushed[0].Protocol != "tcp" {
 		t.Errorf("flows ended %+v", flushed)

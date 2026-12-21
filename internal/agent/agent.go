@@ -77,6 +77,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("POST /apply-config", s.applyConfig)
 	mux.HandleFunc("POST /apply-secrets", s.applySecrets)
+	mux.HandleFunc("POST /apply-data", s.applyData)
 	mux.HandleFunc("POST /clone", s.clone)
 	mux.HandleFunc("GET /pins", s.pins)
 	mux.HandleFunc("GET /disk-usage", s.diskUsage)
@@ -165,7 +166,7 @@ func writeFile(name string, data []byte) error { return writeMode(name, data, 0o
 // sees half of it.
 func writeMode(name string, data []byte, mode os.FileMode) error {
 	tmp := name + ".tmp"
-	if err := os.WriteFile(tmp, data, mode); err != nil {
+	if err := os.WriteFile(tmp, data, mode); err != nil { //nolint:gosec // G703: names are fixed paths, or a fixed folder and a slug agentapi checked
 		return err
 	}
 	if err := os.Chmod(tmp, mode); err != nil { // WriteFile's mode passes through the umask

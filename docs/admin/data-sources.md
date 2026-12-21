@@ -131,3 +131,19 @@ every network mode, and lets them answer with an internal address only inside
 the data networks. Iglu also keeps its own entries of the cluster IPSet
 `iglu_services`, which the igloo gateway forwards to: create the IPSet once
 (see the network guide) and leave entries marked `iglu:data` to Iglu.
+
+Within a minute of an attach or detach the igloo's agent also rewrites its
+connection files, which never hold a password or token:
+
+| Type | In the igloo |
+|---|---|
+| SQL Server, PostgreSQL, MySQL, generic ODBC | ODBC data source `IGLU_<SLUG>` in `/etc/odbc.ini` |
+| PostgreSQL | `[<slug>]` in `/etc/iglu/data/pg_service.conf` (`PGSERVICEFILE`) |
+| MySQL | `/etc/mysql/conf.d/iglu-<slug>.cnf` |
+| Oracle | `IGLU_<SLUG>` in `/etc/iglu/data/oracle/tnsnames.ora` (`TNS_ADMIN`) |
+| S3 | AWS profile `iglu-<slug>` in `/etc/iglu/data/aws-config`, credentials through `iglu-data` |
+| Snowflake, Databricks, Azure storage | `~/.iglu/data/<slug>.json` |
+| Every type | `IGLU_DATA_<SLUG>_*` variables in `/etc/profile.d/iglu-data.sh`, and a section in `~/data/README.md` |
+
+The README marks PROD, confidential and restricted sources and shows how to
+connect. Shared drives are listed there and mounted at the next restart.

@@ -6024,6 +6024,28 @@ reporting and activity; 6j the admin pages.
   attached data reaches, and leaves other entries alone. After a pass in which
   an igloo failed or was autosaving it only adds, so a failure never cuts
   another igloo off. The IPSet itself is still created by hand (D-162).
+- **6f3, connection files.** The reconcile loop sends `POST /apply-data` the
+  attached sources whenever that list changes (a hash kept in memory, so a
+  restarted server sends each igloo its files once more). The agent writes
+  each file whole and removes the ones nothing needs: `/etc/odbc.ini`,
+  `pg_service.conf`, `tnsnames.ora`, the AWS config, `iglu-<slug>.cnf`,
+  `~/.iglu/data/<slug>.json`, `/etc/profile.d/iglu-data.sh` and
+  `~/data/README.md`. System-wide files live under `/etc/iglu/data/` and the
+  profile script points `PGSERVICEFILE`, `TNS_ADMIN` and `AWS_CONFIG_FILE`
+  at them; a shell that already sets `AWS_CONFIG_FILE` keeps its own.
+- **6f3, `/etc/odbcinst.ini` is only added to.** The driver packages
+  register themselves there, and a generic source names a driver the
+  template installed, so the agent adds an entry only for a shipped driver
+  (SQL Server 18, PostgreSQL Unicode, MariaDB Unicode) whose library is
+  installed and whose entry is missing, and never removes one.
+- **6f3, what reaches the files.** Only connection settings, never a secret
+  or a secret's reference. The agent refuses a value with a quote, backtick,
+  backslash, control character, `;` or bracket, since values go into ini
+  files and single-quoted shell lines; a source whose settings would be
+  refused shows as an error instead of breaking the other sources' files.
+  Drives (smb, nfs) appear in the README only; the host mounts them (6h).
+  HTTPS sources need no `no_proxy` entry: their traffic goes through the
+  proxy (6f2), and database drivers do not read the proxy variables.
 
 ## D-408: Patch now (§12.7)
 

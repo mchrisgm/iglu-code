@@ -38,6 +38,7 @@ type dialled struct {
 	repos         []agentapi.RepoStatus
 	drift         []string
 	secrets       []agentapi.Secrets
+	data          []agentapi.Data
 	patched       int
 	patch         agentapi.Patched
 	patchErr      error
@@ -88,6 +89,11 @@ func (d *dialled) ApplyConfig(_ context.Context, cfg agentapi.Config) (agentapi.
 
 func (d *dialled) ApplySecrets(_ context.Context, s agentapi.Secrets) error {
 	d.secrets = append(d.secrets, s)
+	return nil
+}
+
+func (d *dialled) ApplyData(_ context.Context, x agentapi.Data) error {
+	d.data = append(d.data, x)
 	return nil
 }
 
