@@ -460,7 +460,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 8g2 | Saved definitions on the Dashboard (provision, delete) and "Import an igloo file" on Profile (D-224) | §13.4 | in review (#277) |
 | 8h | Nightly signed backup bundle to `configio.backup_path`, pruned after `configio.backup_retention_days` (D-226) | §13.4 | in review (#277) |
 | 9 | Information barriers | §5.9 | |
-| 10 | Pooled team quotas | §5.8 | |
+| 10 | Pooled team quotas | §5.8 | in progress (approval thread, D-234) |
 | 11 | Capacity and admission control | §12.9 | |
 | 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | |
 | 13 | Template versioning, patching and vulnerability scanning | §12.7 | done (#271, D-400; 13h is P2) |
