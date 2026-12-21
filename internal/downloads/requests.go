@@ -114,11 +114,13 @@ type Service struct {
 	// TTL is how long a request waits for a decision (DOWNLOAD_REQUEST_TTL_HOURS).
 	TTL time.Duration
 	Now func() time.Time
+	// Patterns is the DLP library a scan reads.
+	Patterns *Patterns
 }
 
 // New returns a Service staging files in dir.
 func New(pool *pgxpool.Pool, dir string, ttl time.Duration) *Service {
-	return &Service{pool: store.Route(pool), Dir: dir, TTL: ttl, Now: time.Now}
+	return &Service{pool: store.Route(pool), Dir: dir, TTL: ttl, Now: time.Now, Patterns: NewPatterns(pool)}
 }
 
 // Submit stages the files and stores the request (spec §16.2 steps 2 and 3).
@@ -144,13 +146,24 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 		_ = os.RemoveAll(dir)
 		return Request{}, err
 	}
+	blocked, findings, err := s.check(ctx, dir, files, rules)
+	if err == nil && len(blocked) > 0 {
+		err = &Problem{Code: "blocked", Message: "Some files cannot be downloaded: " + blocked[0].File + ". " + blocked[0].Reason, Field: "paths", Blocked: blocked}
+	}
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		return Request{}, err
+	}
 	var total int64
 	for _, f := range files {
 		total += f.Size
 	}
 	filesJSON, _ := json.Marshal(files)
 	rulesJSON, _ := json.Marshal(rules)
-	checksJSON, _ := json.Marshal(Checks{Findings: []Finding{}})
+	if findings == nil {
+		findings = []Finding{}
+	}
+	checksJSON, _ := json.Marshal(Checks{Findings: findings})
 	_, err = store.New(s.pool).InsertDownloadRequest(ctx, store.InsertDownloadRequestParams{
 		ID: pgtype.UUID{Bytes: id, Valid: true}, IglooID: pgUUID(ask.IglooID), IglooName: ask.IglooName, RequesterID: pgUUID(ask.RequesterID),
 		Justification: ask.Justification, Files: filesJSON, TotalBytes: total, Checks: checksJSON, Rules: rulesJSON, GroupIds: []pgtype.UUID{},

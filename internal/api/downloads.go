@@ -97,6 +97,10 @@ func (s *Server) CreateDownloadRequest(ctx context.Context, request CreateDownlo
 		return r, nil
 	}
 	if r, ok := downloadRefusal(err); ok {
+		if r.body.Error == "blocked" { // a refused attempt to take files out is worth an audit line
+			s.record(ctx, audit.Event{Action: "download.blocked", TargetType: "igloo", TargetID: ask.IglooID, Outcome: audit.Denied,
+				Details: map[string]any{"paths": ask.Paths, "blocked": r.details["blocked"]}})
+		}
 		return r, nil
 	}
 	if err != nil {
@@ -176,6 +180,9 @@ func downloadRefusal(err error) (refused, bool) {
 	}
 	if p.Field != "" {
 		r.details = map[string]any{"field": p.Field}
+	}
+	if len(p.Blocked) > 0 {
+		r.details["blocked"] = p.Blocked
 	}
 	return r, true
 }

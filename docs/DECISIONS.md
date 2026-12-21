@@ -7423,3 +7423,25 @@ Slice 9g.
 - Request rows hold metadata only (paths, sizes, hashes, types, findings, decisions) and
   have no foreign key to the igloo, so they outlive it beside the audit log (§16.2
   step 8). `download.request` is audited with the same metadata.
+
+## D-502: Download checks block by type, size and archive contents; DLP findings are stored (§16.2 step 4)
+
+- A file is blocked, and the whole request refused with 422 `blocked` and
+  `details.blocked` (file and reason), when its name ends in a blocked extension
+  (`.env` catches `prod.env`), when an allow list is set and its extension is not on it,
+  when it is over `max_file_mb`, or when it is a zip, tar or gzipped tar (by content)
+  holding a blocked type, or an archive that cannot be read. Nothing is stored for a
+  refused request; the staged files are deleted and `download.blocked` is audited as
+  denied.
+- These hold in `on` mode too (§16.1). DLP findings never block: in `approval` mode they
+  go to the approvers and stop self-approval, in `on` mode they are a warning.
+- DLP uses the gitleaks Go library (v8.30.1, its default rules, the same rule set the
+  commit hooks extend), on text content only (valid UTF-8, no NUL). With
+  `secrets_and_patterns`, the named library patterns run too, as `pattern:<id>`, at most
+  100 matches each. A detector is made per file, since gitleaks does not say one is safe
+  to share. Matches are stored masked: the first and last character, at most 24
+  characters in all.
+- An id in `dlp_patterns` that is not in the library is skipped, as an unknown
+  code-quality profile is; patterns are never deleted, so this only happens with a typo.
+- Shortcuts, marked in the code: archives are opened one level deep, and text inside
+  office files and archives is not scanned.

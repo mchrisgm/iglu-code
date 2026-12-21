@@ -90,11 +90,26 @@ func TestTheOwnerBrowsesTheWorkFolderAndAsksForFiles(t *testing.T) {
 	if info, err := os.Stat(filepath.Join(staging, got.Id.String(), "0")); err != nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("staged mode %v %v", info, err)
 	}
-	if mine := decode[ListMyDownloads200JSONResponse](t, call(s, http.MethodGet, "/api/downloads", bob)); len(mine.Requests) != 1 {
+	rec = send(s, http.MethodPost, base, `{"paths":["config/.env","notes.md"],"justification":"x"}`, bob)
+	if e := decode[Error](t, rec); rec.Code != http.StatusUnprocessableEntity || e.Error != "blocked" || e.Details == nil || (*e.Details)["blocked"] == nil {
+		t.Errorf("a blocked type = %d %s", rec.Code, rec.Body)
+	}
+	if entries, _ := os.ReadDir(staging); len(entries) != 1 {
+		t.Errorf("a blocked request left %d folders staged", len(entries))
+	}
+	secret := decode[DownloadRequest](t, send(s, http.MethodPost, base, `{"paths":["results/curve.py"],"justification":"x"}`, bob))
+	if len(secret.Findings) != 1 || secret.Findings[0].Rule != "github-pat" || secret.Findings[0].Line != 4 || strings.Contains(secret.Findings[0].Masked, "8kQ2") {
+		t.Errorf("findings %+v", secret.Findings)
+	}
+	if mine := decode[ListMyDownloads200JSONResponse](t, call(s, http.MethodGet, "/api/downloads", bob)); len(mine.Requests) != 2 {
 		t.Errorf("mine %+v", mine)
 	}
 	if rec := call(s, http.MethodGet, "/api/downloads/"+got.Id.String(), dave); rec.Code != http.StatusNotFound {
 		t.Errorf("someone else's request = %d", rec.Code)
+	}
+	var blockedEvents int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'download.blocked' AND outcome = 'denied'`).Scan(&blockedEvents); err != nil || blockedEvents != 1 {
+		t.Errorf("blocked audited %d %v", blockedEvents, err)
 	}
 	var audited int
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'download.request' AND details_json->'files'->0->>'path' = 'notes.md'`).Scan(&audited); err != nil || audited != 1 {

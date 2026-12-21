@@ -28,7 +28,11 @@ type Pattern struct {
 type PatternDraft struct{ Name, Description, Regex string }
 
 // Problem is a refusal the caller can act on.
-type Problem struct{ Code, Message, Field string }
+type Problem struct {
+	Code, Message, Field string
+	// Blocked are the files a check refused (code blocked).
+	Blocked []Blocked
+}
 
 func (p *Problem) Error() string { return "downloads: " + p.Code + ": " + p.Message }
 

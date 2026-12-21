@@ -501,7 +501,9 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 14f | Signed forensic bundle written to `IGLU_FORENSIC_EXPORT_PATH` (D-328) | §15.2 | in review |
 | 14g | Read-only, audited file viewer for security (D-329) | §15.2 | in review |
 | 15 | Download approval | §16 | in progress (this thread, `feat/p1-16-download-approval`; 00400-00499, D-500 onward) |
-| 15a | DLP pattern library: governed catalogue, export and import (D-500) | §16.1, §5.7 | in progress |
+| 15a | DLP pattern library: governed catalogue, export and import (D-500) | §16.1, §5.7 | done |
+| 15b | Downloads panel API: owner browses the work folder (agent `GET /files?root=work`), agent stages 1 to 20 files, staging store with hash, size and sniffed type (D-501) | §16.2 | done |
+| 15c | Checks: blocked and allowed types, size, archive contents, gitleaks and library patterns with masked matches (D-502) | §16.2 | done |
 | 16 | AI assistant control | §12.11 | |
 | 17 | Secret scanning | §12.12 | in review (templates thread, D-449..D-452) |
 | 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |
