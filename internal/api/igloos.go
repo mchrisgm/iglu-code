@@ -633,7 +633,7 @@ func igloo(ig igloos.Igloo) Igloo {
 		TemplateId: ig.TemplateID, TemplateVersion: ig.TemplateVersion,
 		CreatedAt: ig.CreatedAt.Time, StatusAt: ig.StatusAt.Time, Apps: iglooApps(ig),
 	}
-	if ig.WaitAction.Valid {
+	if ig.WaitAction.Valid && ig.Status != "deleting" { // a cancelled create is gone
 		out.Waiting = &IglooWait{Action: IglooWaitAction(ig.WaitAction.String), Reason: ig.WaitReason, Since: ig.WaitSince.Time, Until: ig.WaitUntil.Time}
 	}
 	// Until its first configure is over the copy has not happened.

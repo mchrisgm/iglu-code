@@ -63,6 +63,15 @@ Changes go through change approval like any other admin change and keep a
 version you can roll back to. Reading them needs `groups.read`, or owning the
 group. `GET /api/admin/quotas` lists every group with quotas and its use now.
 
+Open a group and choose the **Quotas** tab to see a bar for each limit, the
+highest use in each hour over the last 30 days, and the running igloos.
+**Change quotas** edits them, and **Changes to these quotas** shows their
+versions. **Settings → Igloos & resources** lists every group with quotas. The
+new-igloo dialog shows "Team: 48 of 64 cores in use" for the pool with the least
+room, and a waiting igloo's card says what it waits for, with **Cancel** (a new
+igloo) or **Stop waiting** (a start or resume). The Live console's **Group**
+filter narrows it to one group's igloos.
+
 ## Adding and removing members
 
 If you hold `groups.members.manage` for the group, or own it, its page has

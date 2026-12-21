@@ -201,3 +201,39 @@ func (s *Service) Running(ctx context.Context, group string) ([]TeamIgloo, error
 	}
 	return out, nil
 }
+
+// Team is the cores pool that leaves the least room up a billing group's
+// chain, for the new-igloo dialog's "Team: 48 of 64 cores in use" line.
+type Team struct {
+	Group, GroupName string
+	CoresUsed, Limit int
+}
+
+// TightestCores returns the pool with the least room for cores from the group
+// up, or nil when no group on the way caps cores.
+func (s *Service) TightestCores(ctx context.Context, group string) (*Team, error) {
+	k, ok := key(group)
+	if !ok {
+		return nil, errNoGroup
+	}
+	q := store.New(s.db)
+	chain, err := q.QuotaChain(ctx, k) // its row lock lasts this one statement outside a transaction
+	if err != nil {
+		return nil, fmt.Errorf("quotas: chain: %w", err)
+	}
+	var best *Team
+	for _, c := range chain {
+		if !c.GroupQuota.RunningCores.Valid {
+			continue
+		}
+		u, err := q.GroupQuotaUsage(ctx, c.GroupQuota.GroupID)
+		if err != nil {
+			return nil, fmt.Errorf("quotas: usage: %w", err)
+		}
+		t := Team{Group: c.GroupQuota.GroupID.String(), GroupName: c.GroupName, CoresUsed: int(u.RunningCores), Limit: int(c.GroupQuota.RunningCores.Int32)}
+		if best == nil || t.Limit-t.CoresUsed < best.Limit-best.CoresUsed {
+			best = &t
+		}
+	}
+	return best, nil
+}

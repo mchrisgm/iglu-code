@@ -41,11 +41,15 @@ func (s *Server) ListGroupIgloos(ctx context.Context, request ListGroupIgloosReq
 		return nil, err
 	}
 	allowed, after := s.teamStop()
-	out := TeamIgloos{Igloos: make([]TeamIgloo, 0, len(running)), CanStopIdle: allowed, StopAfterMinutes: after}
+	may, err := s.managesQuotas(ctx, g)
+	if err != nil {
+		return nil, err
+	}
+	out := TeamIgloos{Igloos: make([]TeamIgloo, 0, len(running)), CanStopIdle: allowed, StopAfterMinutes: after, CanManage: may}
 	for _, t := range running {
 		idle := idleMinutes(t)
 		out.Igloos = append(out.Igloos, TeamIgloo{Id: mustUUID(t.ID), Name: t.Name, Owner: NamedRef{Id: mustUUID(t.Owner), Name: t.OwnerName},
-			Cores: t.Cores, MemoryMb: t.MemoryMB, ActiveAt: t.ActiveAt, IdleMinutes: idle, CanSaveStop: allowed && idle >= after})
+			Cores: t.Cores, MemoryMb: t.MemoryMB, ActiveAt: t.ActiveAt, IdleMinutes: idle, CanSaveStop: may && allowed && idle >= after})
 	}
 	return ListGroupIgloos200JSONResponse(out), nil
 }

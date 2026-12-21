@@ -143,6 +143,12 @@ func TestPooledQuotasAdmitCreatingAndStartingUpTheChain(t *testing.T) {
 		t.Fatalf("past the team's cores = %d %s", rec.Code, rec.Body)
 	}
 
+	// The dialog shows the pool with the least room up the chain.
+	choices := decode[IglooChoices](t, send(s, http.MethodGet, "/api/igloos/choices", "", dave))
+	if choices.Team == nil || choices.Team.Group.Name != "Technology" || choices.Team.CoresUsed != 4 || choices.Team.CoresLimit != 6 {
+		t.Errorf("choices team = %+v, want Technology at 4 of 6 cores", choices.Team)
+	}
+
 	// Starting a stopped igloo takes from the same pool; disk is not asked again.
 	var stopped string
 	if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status, billing_group_id, template_id, template_version, settings_json)

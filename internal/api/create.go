@@ -121,6 +121,19 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 	}
 	out.Counts.Igloos, out.Counts.Running = int(count.Total), int(count.Running)
 	out.Counts.MaxIgloos, out.Counts.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
+	if group := billingGroup(ents["igloos.cores"]); group != "" && s.quotas != nil {
+		team, err := s.quotas.TightestCores(ctx, group)
+		if err != nil {
+			return nil, err
+		}
+		if team != nil {
+			out.Team = &struct {
+				CoresLimit int      `json:"cores_limit"`
+				CoresUsed  int      `json:"cores_used"`
+				Group      NamedRef `json:"group"`
+			}{CoresLimit: team.Limit, CoresUsed: team.CoresUsed, Group: NamedRef{Id: mustUUID(team.Group), Name: team.GroupName}}
+		}
+	}
 	return out, nil
 }
 

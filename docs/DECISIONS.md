@@ -6949,3 +6949,19 @@ Slice 9g.
   operators.
 - **Mock mode** seeds 40 cores on Technology and 16 on Developers (§30), once, and
   only while no group has quotas.
+
+## D-239: Where quotas show in the dashboard (§5.8)
+
+- **A Quotas tab on the group page**, beside Details and History, rather than more
+  sections on an already long page. Its version history lives at
+  `/admin/groups/{id}/quotas/changes`, apart from the 30-day usage history on the tab.
+- **Settings → Igloos & resources → Team quotas** is a list of the groups with quotas
+  that links to each tab; quotas are edited in one place, the tab.
+- **The dialog's team line** names the cores pool with the least room up the billing
+  group's chain (`IglooChoices.team`), since that is the one that makes a new igloo
+  wait. It says so when that pool is full.
+- **A waiting start or resume keeps its status** (stopped or saved), so the card hides
+  Start and shows the reason and **Stop waiting**; a waiting create shows **Cancel**.
+  The dashboard keeps polling while anything waits.
+- **The Live console's existing Group filter** covers "filter by group"; nothing new
+  was needed there.

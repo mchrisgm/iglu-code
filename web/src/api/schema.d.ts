@@ -5614,6 +5614,16 @@ export interface components {
                 running: number;
                 max_running: number;
             };
+            /**
+             * @description The pooled cores quota with the least room up the group your
+             *     igloos are billed to (spec §5.8), shown beside the sliders as
+             *     "Team: 48 of 64 cores in use". Absent when no group caps cores.
+             */
+            team?: {
+                group: components["schemas"]["NamedRef"];
+                cores_used: number;
+                cores_limit: number;
+            };
         };
         EgressSetChoice: {
             id: string;
@@ -6815,8 +6825,12 @@ export interface components {
              */
             change_request?: string;
             usage: components["schemas"]["QuotaUsage"];
+            /** @description Whether you may change them (groups.manage, or owning the group or one above it). Only on a single group's quotas. */
+            can_manage?: boolean;
         };
         TeamIgloos: {
+            /** @description Whether you may ask owners to finish and save & stop (groups.manage, or owning the group or one above it). */
+            can_manage: boolean;
             igloos: components["schemas"]["TeamIgloo"][];
             /** @description quotas.group_owner_can_stop_idle. */
             can_stop_idle: boolean;

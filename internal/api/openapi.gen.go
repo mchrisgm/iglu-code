@@ -3601,6 +3601,9 @@ type GroupMember struct {
 
 // GroupQuota defines model for GroupQuota.
 type GroupQuota struct {
+	// CanManage Whether you may change them (groups.manage, or owning the group or one above it). Only on a single group's quotas.
+	CanManage *bool `json:"can_manage,omitempty"`
+
 	// ChangeRequest The change request that last set them.
 	ChangeRequest *openapi_types.UUID `json:"change_request,omitempty"`
 	Gpus          *int                `json:"gpus"`
@@ -3780,7 +3783,18 @@ type IglooChoices struct {
 
 	// Secrets The catalogue secrets the person may give an igloo, by name: the
 	// entries their `secrets.secret_names` patterns match (spec §12.10).
-	Secrets   []SecretChoice   `json:"secrets"`
+	Secrets []SecretChoice `json:"secrets"`
+
+	// Team The pooled cores quota with the least room up the group your
+	// igloos are billed to (spec §5.8), shown beside the sliders as
+	// "Team: 48 of 64 cores in use". Absent when no group caps cores.
+	Team *struct {
+		CoresLimit int `json:"cores_limit"`
+		CoresUsed  int `json:"cores_used"`
+
+		// Group A group or a person, by id and name.
+		Group NamedRef `json:"group"`
+	} `json:"team,omitempty"`
 	Templates []TemplateChoice `json:"templates"`
 }
 
@@ -5251,6 +5265,9 @@ type TeamIgloo struct {
 
 // TeamIgloos defines model for TeamIgloos.
 type TeamIgloos struct {
+	// CanManage Whether you may ask owners to finish and save & stop (groups.manage, or owning the group or one above it).
+	CanManage bool `json:"can_manage"`
+
 	// CanStopIdle quotas.group_owner_can_stop_idle.
 	CanStopIdle bool        `json:"can_stop_idle"`
 	Igloos      []TeamIgloo `json:"igloos"`

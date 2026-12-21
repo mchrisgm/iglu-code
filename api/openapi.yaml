@@ -9618,6 +9618,20 @@ components:
               description: Running, or on the way to running.
             max_running:
               type: integer
+        team:
+          description: |
+            The pooled cores quota with the least room up the group your
+            igloos are billed to (spec §5.8), shown beside the sliders as
+            "Team: 48 of 64 cores in use". Absent when no group caps cores.
+          type: object
+          required: [group, cores_used, cores_limit]
+          properties:
+            group:
+              $ref: "#/components/schemas/NamedRef"
+            cores_used:
+              type: integer
+            cores_limit:
+              type: integer
     EgressSetChoice:
       type: object
       required: [id, name, description]
@@ -11591,10 +11605,16 @@ components:
               description: The change request that last set them.
             usage:
               $ref: "#/components/schemas/QuotaUsage"
+            can_manage:
+              type: boolean
+              description: Whether you may change them (groups.manage, or owning the group or one above it). Only on a single group's quotas.
     TeamIgloos:
       type: object
-      required: [igloos, can_stop_idle, stop_after_minutes]
+      required: [igloos, can_stop_idle, stop_after_minutes, can_manage]
       properties:
+        can_manage:
+          type: boolean
+          description: Whether you may ask owners to finish and save & stop (groups.manage, or owning the group or one above it).
         igloos:
           type: array
           items:

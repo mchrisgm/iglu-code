@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 )
 
@@ -45,7 +46,28 @@ func (s *Server) GetGroupQuotas(ctx context.Context, request GetGroupQuotasReque
 	if err != nil {
 		return nil, err
 	}
-	return GetGroupQuotas200JSONResponse(groupQuota(q, g.Name, u)), nil
+	out := groupQuota(q, g.Name, u)
+	may, err := s.managesQuotas(ctx, g)
+	out.CanManage = &may
+	return GetGroupQuotas200JSONResponse(out), err
+}
+
+// managesQuotas says whether the signed-in person may set the group's
+// quotas and act on its igloos: groups.manage for it, or owning it or a
+// group above it.
+func (s *Server) managesQuotas(ctx context.Context, g groups.Group) (bool, error) {
+	session, held, err := s.actor(ctx)
+	if err != nil {
+		return false, err
+	}
+	on, err := s.roles.GroupResource(ctx, g.ID, g.CostCentre)
+	if err != nil {
+		return false, err
+	}
+	if held.Authorize("groups.manage", on).Allowed {
+		return true, nil
+	}
+	return s.owns(ctx, session, "PutGroupQuotas", g.ID)
 }
 
 // GetGroupQuotaHistory is a group's hourly use over the last 30 days.
@@ -125,14 +147,15 @@ func groupQuota(q quotas.Quota, name string, u quotas.Usage) GroupQuota {
 	return out
 }
 
-// withoutUsage is a quota view without its live usage: what a version and a
-// change request's before and after keep.
+// withoutUsage is a quota view without its live usage or what the reader
+// may do: what a version and a change request's before and after keep.
 func withoutUsage(view []byte, _ string) json.RawMessage {
 	var one map[string]json.RawMessage
 	if json.Unmarshal(view, &one) != nil {
 		return nil
 	}
 	delete(one, "usage")
+	delete(one, "can_manage")
 	raw, _ := json.Marshal(one) // was JSON
 	return raw
 }
