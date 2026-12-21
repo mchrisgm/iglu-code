@@ -8052,3 +8052,14 @@ Slice 9g.
 - **`scripts/patch-node.sh`** refuses while any guest on the node runs, then follows
   Proxmox's upgrade guidance (`apt-get update`, `apt-get dist-upgrade`) and reboots.
 
+## D-249: N+1 headroom (§15.3)
+
+- **What is reserved:** the cores and the memory (each separately, the largest per node)
+  that running igloos have committed on the busiest node, taken off the cluster-wide
+  CPU and memory limits in admission. Disk is not reserved: a failed node's igloos keep
+  their disks (shared storage) or cannot move at all (local).
+- **Off by default.** On a single node it reserves everything already running, which is
+  correct for N+1 but surprising, so admins switch it on knowingly.
+- **Shown in the wait reason** only; the capacity page's limits stay the configured
+  ones, so the gauges keep meaning what the settings say.
+

@@ -17,6 +17,7 @@ Admin → Settings → **Capacity & queue**:
 | `capacity.mem_overcommit` | 1 | Memory igloos may be given, as a multiple of the cluster's memory. |
 | `capacity.disk_ceiling_pct` | 85 | Share of the igloo storage that igloo disks may take. |
 | `capacity.max_running_igloos_global` | 0 | Running igloos across the whole cluster; 0 is no cap. |
+| `capacity.n_plus_one` | off | Keep uncommitted the cores and memory the busiest node's running igloos have, so they could restart elsewhere if that node failed. A wait it causes says "keeping room for the busiest node's igloos". On a one-node cluster it admits nothing beyond what runs. |
 | `capacity.priority_groups` | none | Groups whose members' requests go ahead of everyone else's. |
 
 "Committed" means what running igloos have been given (cores and memory) and what every

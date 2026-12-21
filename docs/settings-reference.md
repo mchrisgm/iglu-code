@@ -1182,6 +1182,22 @@ Disk ceiling. The share of the igloo storage that igloos' disks may take up. A n
 | Since | 0.1.0 |
 | First-start value from | the `DISK_CEILING_PCT` environment variable |
 
+### `capacity.n_plus_one`
+
+Keep room for a node failure. Admission keeps uncommitted the cores and memory that the busiest node's running igloos have, so they could restart on the other nodes if it failed (N+1).
+
+| | |
+|---|---|
+| Type | bool |
+| Default | `false` |
+| Subcategory | Limits |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `capacity.max_running_igloos_global`
 
 Most running igloos. How many igloos may run at once across the whole cluster. 0 sets no cap beyond CPU, memory and disk.

@@ -324,21 +324,38 @@ func (s *Service) admitHost(ctx context.Context, q *store.Queries, self, owner p
 	for _, nd := range nodes {
 		cores, memMB, diskGB = cores+int64(nd.Cores), memMB+nd.MemoryMb, diskGB+nd.StorageGb
 	}
-	for _, r := range []struct {
-		used, adds, limit int64
-		unit              string
-	}{
-		{int64(used.Cores), int64(n.cores), int64(float64(cores) * cpu), "cores"},
-		{(used.MemoryMb + 1023) / 1024, (int64(n.memoryMB) + 1023) / 1024, int64(float64(memMB)*mem) / 1024, "GB of memory"},
-		{used.DiskGb, int64(n.diskGB), diskGB * int64(disk) / 100, "GB of disk"},
-	} {
-		if r.adds > 0 && r.used+r.adds > r.limit {
-			return &wait{reason: fmt.Sprintf("Waiting for capacity: the cluster has %d of %d %s committed.", r.used, r.limit, r.unit)}, placement{}, nil
-		}
-	}
 	committed, err := q.NodeCommitments(ctx, owner)
 	if err != nil {
 		return nil, placement{}, err
+	}
+	// N+1 (spec §15.3): keep free what the busiest node's running igloos
+	// have committed, so they fit elsewhere if that node fails.
+	var spareCores, spareMemMB int64
+	nPlusOne, kept := false, ""
+	if s.Settings != nil {
+		_ = s.Settings.Decode("capacity.n_plus_one", &nPlusOne)
+	}
+	if nPlusOne {
+		for _, c := range committed {
+			spareCores, spareMemMB = max(spareCores, int64(c.Cores)), max(spareMemMB, c.MemoryMb)
+		}
+		kept = ", keeping room for the busiest node's igloos"
+	}
+	for _, r := range []struct {
+		used, adds, limit, spare int64
+		unit                     string
+	}{
+		{int64(used.Cores), int64(n.cores), int64(float64(cores) * cpu), spareCores, "cores"},
+		{(used.MemoryMb + 1023) / 1024, (int64(n.memoryMB) + 1023) / 1024, int64(float64(memMB)*mem) / 1024, (spareMemMB + 1023) / 1024, "GB of memory"},
+		{used.DiskGb, int64(n.diskGB), diskGB * int64(disk) / 100, 0, "GB of disk"},
+	} {
+		if r.adds > 0 && r.used+r.adds > r.limit-r.spare {
+			why := ""
+			if r.spare > 0 {
+				why = kept
+			}
+			return &wait{reason: fmt.Sprintf("Waiting for capacity: the cluster has %d of %d %s committed%s.", r.used, r.limit, r.unit, why)}, placement{}, nil
+		}
 	}
 	storage, _, _ := s.placing()
 	p, why := place(loadsOf(nodes, committed), n, storage, cpu, mem, s.Now())

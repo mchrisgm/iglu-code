@@ -158,3 +158,38 @@ func (f *fixture) nodeOf(t *testing.T, id pgtype.UUID) string {
 	}
 	return node
 }
+
+func TestNPlusOneKeepsRoomForTheBusiestNode(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20200, 20299)
+	id := f.built(t, &dialled{})
+	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET settings_json = settings_json || '{"igloos.cores": 4, "igloos.memory_mb": 1024}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(ctx, `INSERT INTO capacity_nodes (node, online, cores, memory_mb, storage_gb, storage_used_gb, sampled_at, last_seen)
+		VALUES ('pve-mock', true, 4, 65536, 1000, 0, now(), now()), ('pve2', true, 8, 65536, 1000, 0, now(), now())`); err != nil {
+		t.Fatal(err)
+	}
+	ig, _ := f.Get(ctx, id.String())
+	create := func(name string) Igloo {
+		t.Helper()
+		fresh, err := f.Create(ctx, audit.Event{Actor: audit.Actor{UserID: f.owner}}, NewIgloo{Owner: f.owner, Name: name, Template: ig.TemplateID, MaxIgloos: 5, MaxRunning: 5,
+			Settings: map[string]json.RawMessage{"igloos.cores": json.RawMessage("6"), "igloos.memory_mb": json.RawMessage("1024"), "igloos.disk_gb": json.RawMessage("8")}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fresh
+	}
+	f.Settings = settingsMap{"capacity.cpu_overcommit": 1.0, "capacity.n_plus_one": true}
+	got := create("kept")
+	if got.Status != "waiting" || !strings.Contains(got.WaitReason, "keeping room for the busiest node") {
+		t.Errorf("with N+1: %s %q", got.Status, got.WaitReason)
+	}
+	if _, err := f.CancelWait(ctx, got.ID.String(), audit.Event{Actor: audit.Actor{UserID: f.owner}}); err != nil {
+		t.Fatal(err)
+	}
+	f.Settings = settingsMap{"capacity.cpu_overcommit": 1.0}
+	if got := create("fits"); got.Status == "waiting" {
+		t.Errorf("without N+1 10 of 12 cores fit: %q", got.WaitReason)
+	}
+}

@@ -11,6 +11,8 @@ Iglu has no release yet. Progress towards the first one is tracked in
 
 ### Added
 
+- N+1 headroom (§15.3): with `capacity.n_plus_one` on, admission keeps enough cores and
+  memory free for the busiest node's running igloos to restart elsewhere.
 - Draining a node (§15.3): admins drain a Proxmox node with a reason; its igloos move to
   other nodes one at a time, running ones after a 10-minute notice to their owners, and the
   node goes into maintenance for `scripts/patch-node.sh`, then back into service.
