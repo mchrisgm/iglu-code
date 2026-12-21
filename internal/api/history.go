@@ -37,16 +37,17 @@ type versionedKind struct {
 
 // versionedKinds lists the kinds with a history (D-207).
 var versionedKinds = map[string]versionedKind{
-	"policy":           {path: under("/api/admin/policies/"), method: http.MethodPut, body: rollbackAs[ChangePolicyJSONRequestBody]()},
-	"egress_set":       {path: under("/api/admin/egress-sets/"), method: http.MethodPut, body: rollbackAs[ChangeEgressSetJSONRequestBody]("owner")},
-	"barrier":          {path: under("/api/admin/barriers/"), method: http.MethodPatch, body: rollbackAs[ChangeBarrierJSONRequestBody]("owner", "side_a", "side_b")},
-	"package_registry": {path: under("/api/admin/package-registries/"), method: http.MethodPut, body: rollbackAs[ChangePackageRegistryJSONRequestBody]()},
-	"ca_bundle":        {path: under("/api/admin/ca-bundles/"), method: http.MethodPut, body: rollbackAs[ChangeCABundleJSONRequestBody]()},
-	"package_profile":  {path: under("/api/admin/package-profiles/"), method: http.MethodPut, body: rollbackAs[ChangePackageProfileJSONRequestBody]()},
-	"role":             {path: under("/api/admin/roles/"), method: http.MethodPatch, body: rollbackAs[ChangeRoleJSONRequestBody]("parents")},
-	"group":            {path: under("/api/admin/groups/"), method: http.MethodPatch, body: rollbackAs[ChangeGroupJSONRequestBody]("parents", "owners")},
-	"override":         {path: under("/api/admin/overrides/"), method: http.MethodPut, body: rollbackAs[PutOverrideJSONRequestBody]()},
-	"secret":           {path: under("/api/admin/secrets/"), method: http.MethodPut, body: rollbackAs[ChangeCatalogSecretJSONRequestBody]()},
+	"policy":               {path: under("/api/admin/policies/"), method: http.MethodPut, body: rollbackAs[ChangePolicyJSONRequestBody]()},
+	"egress_set":           {path: under("/api/admin/egress-sets/"), method: http.MethodPut, body: rollbackAs[ChangeEgressSetJSONRequestBody]("owner")},
+	"barrier":              {path: under("/api/admin/barriers/"), method: http.MethodPatch, body: rollbackAs[ChangeBarrierJSONRequestBody]("owner", "side_a", "side_b")},
+	"package_registry":     {path: under("/api/admin/package-registries/"), method: http.MethodPut, body: rollbackAs[ChangePackageRegistryJSONRequestBody]()},
+	"ca_bundle":            {path: under("/api/admin/ca-bundles/"), method: http.MethodPut, body: rollbackAs[ChangeCABundleJSONRequestBody]()},
+	"package_profile":      {path: under("/api/admin/package-profiles/"), method: http.MethodPut, body: rollbackAs[ChangePackageProfileJSONRequestBody]()},
+	"code_quality_profile": {path: under("/api/admin/code-quality-profiles/"), method: http.MethodPatch, body: rollbackAs[ChangeCodeQualityProfileJSONRequestBody]()},
+	"role":                 {path: under("/api/admin/roles/"), method: http.MethodPatch, body: rollbackAs[ChangeRoleJSONRequestBody]("parents")},
+	"group":                {path: under("/api/admin/groups/"), method: http.MethodPatch, body: rollbackAs[ChangeGroupJSONRequestBody]("parents", "owners")},
+	"override":             {path: under("/api/admin/overrides/"), method: http.MethodPut, body: rollbackAs[PutOverrideJSONRequestBody]()},
+	"secret":               {path: under("/api/admin/secrets/"), method: http.MethodPut, body: rollbackAs[ChangeCatalogSecretJSONRequestBody]()},
 	"group_quota": {path: func(id string) string { return "/api/admin/groups/" + url.PathEscape(id) + "/quotas" }, method: http.MethodPut,
 		body: rollbackAs[PutGroupQuotasJSONRequestBody](), pick: withoutUsage},
 	// A setting's history is its value and ceiling (spec §5.7), kept per key

@@ -12,6 +12,7 @@ export const exportKinds: { id: Kind; label: string }[] = [
   { id: 'package_registries', label: 'Package registries' },
   { id: 'package_profiles', label: 'Package profiles' },
   { id: 'ca_bundles', label: 'CA bundles' },
+  { id: 'code_quality_profiles', label: 'Code-quality profiles' },
   { id: 'secrets', label: 'Secrets catalogue' },
   { id: 'templates', label: 'Template metadata' },
   { id: 'access_reviews', label: 'Access review definitions' },

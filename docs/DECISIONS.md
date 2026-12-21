@@ -6743,6 +6743,120 @@ Slice 9g.
 - **Pushing new versions to running igloos** needs the staged agent rollout (§15.4),
   which is P2. Until then new versions come with template rebuilds.
 
+## D-443: Code-quality profiles name checks, not hook YAML (§12.21)
+
+- **A profile names checks from Iglu's catalogue** (`internal/codequality`), and Iglu
+  writes the `.pre-commit-config.yaml`. The spec's `code_quality_profiles` row has a
+  `hooks_yaml` column; free YAML would let a profile name a remote hook repository or
+  another language, which the spec rules out ("every hook is `repo: local` with
+  `language: system`"). Generating the YAML enforces that by construction. The table
+  keeps `hooks` (check ids) and `max_file_kb` instead, and the API shows the generated
+  YAML as `pre_commit_config`.
+- **The catalogue** is the spec's list: ruff check and ruff format, prettier,
+  nbstripout, gitleaks, the end-of-file and trailing-whitespace fixers, YAML, JSON and
+  TOML syntax, merge-conflict markers and the large-file guard. The fixers and syntax
+  checks are the `pre-commit-hooks` package's console scripts (checked:
+  `end-of-file-fixer`, `trailing-whitespace-fixer`, `check-yaml`, `check-json`,
+  `check-toml`, `check-merge-conflict`, `check-added-large-files --maxkb`). Checks run
+  read-only where the tool allows it (`ruff format --check`, `prettier --check`), so
+  warn mode reports without rewriting code. The fixers and nbstripout change files
+  by nature.
+- **Verified** with pre-commit 4.7.0, ruff 0.17.8, nbstripout 0.9.2 and gitleaks
+  8.30.1 (`gitleaks git --pre-commit --staged --redact --no-banner`): the generated
+  config ran from a path outside the repository (`pre-commit run --config`), and each
+  check failed on a bad file and passed on a clean one.
+- **The firm default** (`firm`) is seeded by the migration and is what an empty
+  `code_quality.profile` means. Profiles have no delete: the spec's API lists
+  GET, POST and PATCH only.
+- **Governed** (`code_quality_profile`, §13.1) with `settings.manage`; lists and reads
+  need `policies.read`, like registry profiles. `ruff.toml` is checked for size and text
+  only, since the module has no TOML parser and ruff reports a broken file in the
+  igloo (a `shortcut:` in `check`).
+- **The admin page** sits in the Admin nav as **Code quality**, next to Runtimes. The
+  spec files it under Settings → Languages, tools & code quality, which Iglu's admin
+  area doesn't have as its own page yet; the nav entry is where admins look for the
+  other catalogues. Profiles get a History tab (`code_quality_profile` is versioned,
+  §13.2).
+
+## D-444: The commit hook dispatcher and how checks reach igloos (§12.21, §12.12)
+
+- The reconciler reads `code_quality.profile` and `code_quality.mode` from the owner's
+  entitlements (they are policy fields, not igloo settings) and sends the agent
+  `POST /hooks/apply` when the hash of mode, generated config, ruff.toml, prettier config
+  and fix hints differs from the agent's `hooks_hash`. Same push pattern as the editor info.
+- The agent writes the files root-owned 0644 under `/etc/iglu/code-quality`; the request is
+  capped at 256 KB and unknown fields are refused.
+- One root-owned dispatcher (`deploy/template/iglu-hooks/pre-commit`) is installed as the
+  system `core.hooksPath`. It runs the firm profile, then the repository's own
+  `.pre-commit-config.yaml`, so repository hooks keep working. Row 17 (secret scanning)
+  adds its own mode to the same dispatcher.
+- Enforce-mode blocks append a UTC timestamp to `/var/spool/iglu-hooks/blocks`
+  (dev-writable). The agent reads that file for the weekly per-group count, so the server
+  only ever sees counts, never file names or contents.
+- A missing named profile falls back to the firm default rather than to no checks.
+- The dispatcher reads `IGLU_CODE_QUALITY` and `IGLU_HOOKS_SPOOL` only so its test can run
+  outside an igloo; in an igloo they are unset and the fixed paths apply.
+
+## D-445: How the template installs the code-quality tools (§12.21)
+
+- uv now installs in every flavour, because the base flavour needs it for the tools too.
+  Each PyPI tool goes into its own `uv tool` environment under `/opt/iglu/tools`, with its
+  commands in `/usr/local/bin`, so the firm's `language: system` hooks find them and they
+  stay apart from the notebook venv and the user's projects. Verified: the pinned
+  pre-commit-hooks 6.0.0 install gives every entry the catalogue names.
+- prettier has no dependencies, so its npm tarball is fetched and checked by SHA-256 (it
+  matches the registry's sha512 integrity) and run with Debian's `nodejs`, instead of
+  adding npm. Verified locally: prettier 3.10.3 `--check --config` flags a badly formatted
+  file.
+- Editors: verified in each extension's `package.json` that `ruff.configuration` takes a
+  path to a `ruff.toml` and `prettier.configPath` takes a path; the Iglu extension sets
+  both as configuration defaults. Open VSX versions checked: charliermarsh.ruff 2026.102.0,
+  esbenp.prettier-vscode 12.4.0.
+- JupyterLab: `jupyterlab-code-formatter` 3.1.0 has `ruff` (fix) and `ruffformat`
+  formatters whose `args` are appended after `-`; verified that ruff 0.17.8 honours
+  `--config` placed after `-`. Set through the venv's `share/jupyter/lab/settings/overrides.json`.
+- The tool versions are pinned per template build. Upgrades through the tool catalogue
+  (§12.22) use the runtime store's tool entries (`runtimes.Tools`), installed by the agent.
+- Not run on a real Proxmox build from this container (no Proxmox here); shellcheck is clean.
+
+## D-446: CI templates run the commit hook's checks on the pull request's changes (§12.21)
+
+- The firm's files live in the repository under `.iglu/code-quality/`; CI has no Iglu
+  credentials, and the starters (row 18) will write them. The generated config names
+  `/etc/iglu/code-quality/...`, so CI copies the files there (hosted Ubuntu agents on both
+  GitHub and Azure DevOps have passwordless sudo) rather than Iglu keeping a second,
+  path-relative copy of every hook entry.
+- CI runs `git reset --soft <merge-base>` and then plain `pre-commit run`: the whole pull
+  request is staged as one commit, so `gitleaks --staged` and `check-added-large-files`
+  (which only looks at added, staged files) judge exactly what an igloo's commit hook would.
+  `--from-ref/--to-ref` would have skipped both. Verified locally with the generated firm
+  config: a pull request adding an unused import fails ruff check and ruff format; a clean
+  one passes.
+- Tools are installed at the template's pinned versions with the runners' own Python and
+  Node, so only `actions/checkout` (pinned by commit, as in Iglu's own CI) is used.
+
+## D-447: Code-quality profiles in configuration export and import (§12.21, §13.4)
+
+- Folder `code-quality-profiles/`, one file per profile with its checks, large-file limit,
+  `ruff.toml` and prettier config, named by id. They import before policies (with the
+  other catalogues), through the governed create and change routes, so an import of a
+  profile is approved like any other change. The change route is PATCH, so catalogue routes
+  now carry their change method.
+- Mirror mode never deletes them (`kept`): profiles have no delete (D-443), and a policy
+  may still name one.
+- "Export as YAML" on the profile page: `GET /api/admin/code-quality-profiles/{slug}/export`.
+
+## D-448: Blocked-commit counts and the weekly report (§12.21)
+
+- The agent reports `hook_blocks` in its status: per UTC day, the last 8 days, counted from
+  the last 64 KB of the spool (the dev user can write that file, so it is bounded and
+  non-timestamp lines are skipped). The server keeps them in `code_quality_blocks` per igloo
+  and day, dropping days outside the window by its own clock, clamping a day to 10,000 and
+  never lowering a stored count (a restored disk has a shorter file).
+- Rows carry the owner, not a foreign key to the igloo, so a deleted igloo's blocks stay in
+  the report. The report groups by the owner's groups at the time it is read (like the
+  runtime report) and is limited to the owners the caller's `igloos.read_all` reaches.
+- Profile ids `new` and `report` are refused: they are the admin pages' own addresses.
 ## D-234: Pooled team quotas (§5.8)
 
 - **One row per group** in `group_quotas`, with a `version` like policies, so a

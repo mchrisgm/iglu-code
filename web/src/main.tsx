@@ -29,7 +29,9 @@ import { CABundlePage, CABundles } from './pages/CABundles'
 import { SecretPage, Secrets } from './pages/Secrets'
 import { StatusAdmin } from './pages/StatusAdmin'
 import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
+import { CodeQualityProfilePage, CodeQualityProfiles } from './pages/CodeQualityProfiles'
 import { RuntimeReport } from './pages/RuntimeReport'
+import { CodeQualityReport } from './pages/CodeQualityReport'
 import { Runtimes } from './pages/Runtimes'
 import { Templates } from './pages/Templates'
 import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistries'
@@ -98,6 +100,10 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/package-profiles/:id/history" element={<HistoryPage kind="package_profile" />} />
           <Route path="admin/templates" element={<Templates />} />
           <Route path="admin/runtimes" element={<Runtimes />} />
+          <Route path="admin/code-quality" element={<CodeQualityProfiles />} />
+          <Route path="admin/code-quality/report" element={<CodeQualityReport />} />
+          <Route path="admin/code-quality/:id" element={<CodeQualityProfilePage />} />
+          <Route path="admin/code-quality/:id/history" element={<HistoryPage kind="code_quality_profile" />} />
           <Route path="admin/runtimes/report" element={<RuntimeReport />} />
           <Route path="admin/overrides" element={<Overrides />} />
           <Route path="admin/overrides/:user" element={<OverridePage />} />

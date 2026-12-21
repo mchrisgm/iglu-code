@@ -115,6 +115,15 @@ func (a exportAnswer) VisitExportPackageProfileResponse(w http.ResponseWriter) e
 	return a.answer.write(w)
 }
 
+// ExportCodeQualityProfile exports a code-quality profile as YAML.
+func (s *Server) ExportCodeQualityProfile(ctx context.Context, r ExportCodeQualityProfileRequestObject) (ExportCodeQualityProfileResponseObject, error) {
+	return s.exportObject(ctx, "code_quality_profiles", r.Slug, configio.ObjectOptions{Format: formatOf(r.Params.Format)})
+}
+
+func (a exportAnswer) VisitExportCodeQualityProfileResponse(w http.ResponseWriter) error {
+	return a.answer.write(w)
+}
+
 // ExportCABundle exports a CA bundle as YAML.
 func (s *Server) ExportCABundle(ctx context.Context, r ExportCABundleRequestObject) (ExportCABundleResponseObject, error) {
 	return s.exportObject(ctx, "ca_bundles", r.Slug, configio.ObjectOptions{Format: formatOf(r.Params.Format)})
