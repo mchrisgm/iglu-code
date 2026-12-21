@@ -25,6 +25,16 @@ There is no delete: turn a provider off instead, so its history stays.
 A policy lists the providers its members may use (`ai.ai_providers`); policies merge as a
 union. In an igloo's settings the owner picks any of those.
 
+## What the egress proxy does
+
+An igloo reaches a provider only when its owner chose it, it is enabled, a policy still
+allows it and, in gateway-only mode, it goes through the gateway. Its domains are then
+open in every network mode. Every other catalogue provider's domains are refused in every
+mode, even in open mode or when an egress set lists them; the denial is logged and audited
+as `egress.deny` with reason `ai_provider_not_chosen`. A firm-wide blocklist entry still
+wins. When a policy stops allowing a provider, or an admin turns it off, open connections
+to it end within 30 seconds.
+
 ## The firm's AI gateway
 
 Admin → Settings → AI assistants:

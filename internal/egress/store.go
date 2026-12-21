@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -45,7 +46,7 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx conte
 		if err := json.Unmarshal(row.SettingsJson, &stored); err != nil {
 			return Igloo{}, fmt.Errorf("egress: settings of %s: %w", ig.ID, err)
 		}
-		var sets, profiles []string
+		var sets, profiles, chosenAI, entitledAI []string
 		fields, err := ents.For(ctx, ig.Owner)
 		if err != nil {
 			return Igloo{}, err
@@ -59,6 +60,8 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx conte
 			{stored["network.egress_sets"], &sets},
 			{stored["packages.package_profiles"], &profiles},
 			{fields["packages.allow_public_registries"].Value, &ig.Rules.PublicRegistries},
+			{stored["ai.ai_providers"], &chosenAI},
+			{fields["ai.ai_providers"].Value, &entitledAI},
 		} {
 			if len(f.raw) > 0 {
 				if err := json.Unmarshal(f.raw, f.into); err != nil {
@@ -85,6 +88,9 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx conte
 				}
 			}
 		}
+		if err := aiRules(ctx, q, global, &ig.Rules, chosenAI, entitledAI); err != nil {
+			return Igloo{}, fmt.Errorf("egress: AI providers of %s: %w", ig.ID, err)
+		}
 		if err := global.Decode("network.egress_blocklist", &ig.Rules.Blocklist); err != nil {
 			return Igloo{}, err
 		}
@@ -93,6 +99,40 @@ func Lookup(q *store.Queries, global Settings, ents Entitlements) func(ctx conte
 		}
 		return ig, nil
 	}
+}
+
+// aiRules opens the AI providers the igloo reaches and closes the rest of
+// the catalogue (spec §12.11).
+// shortcut: the catalogue is read on every lookup; it is a handful of rows, cache it if lookups show in profiles.
+func aiRules(ctx context.Context, q *store.Queries, global Settings, r *Rules, chosen, entitled []string) error {
+	rows, err := q.AIProviders(ctx)
+	if err != nil || len(rows) == 0 {
+		return err
+	}
+	all := make([]aiproviders.Provider, len(rows))
+	for i, row := range rows {
+		all[i] = aiproviders.Of(row)
+	}
+	only, err := GatewayOnly(global)
+	if err != nil {
+		return err
+	}
+	r.AIOpen, r.AIClosed = aiproviders.Domains(all, aiproviders.Reachable(all, chosen, entitled, only))
+	return nil
+}
+
+// GatewayOnly is whether only gateway providers may be reached: the global
+// setting is on and the gateway's address is set (spec §12.11).
+func GatewayOnly(global Settings) (bool, error) {
+	var only bool
+	var url string
+	if err := global.Decode("ai.gateway_only", &only); err != nil {
+		return false, err
+	}
+	if err := global.Decode("ai.gateway_url", &url); err != nil {
+		return false, err
+	}
+	return only && url != "", nil
 }
 
 // entryOf turns an address into an allowlist entry: its host, with the port

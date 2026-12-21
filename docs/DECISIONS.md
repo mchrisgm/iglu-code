@@ -7516,3 +7516,25 @@ Slice 9g.
 - Bundles carry AI providers in `ai-providers/`, imported after code-quality profiles
   and before policies (which name them). Mirror mode never deletes them, as the
   catalogue has no delete; an import can turn one off.
+
+## D-455: The egress proxy opens chosen AI providers and closes the rest of the catalogue (§12.11)
+
+- "Anything not selected stays blocked at the egress proxy, in every network mode": the
+  rules gain `AIOpen` (the reachable providers' domains, allowed in every mode, like a
+  registry profile's hosts) and `AIClosed` (every other catalogue provider's domains,
+  refused in every mode with reason `ai_provider_not_chosen`). They are checked right
+  after the firm blocklist, so a catalogue domain under an always-open host (such as
+  `copilot-proxy.githubusercontent.com` under `*.githubusercontent.com`) or in an egress
+  set is still closed unless chosen.
+- Reachable = chosen in the igloo's `ai.ai_providers`, enabled, in the owner's current
+  `ai.ai_providers` entitlement, and through the gateway when gateway-only mode is in
+  force. Gateway-only is in force only with both `ai.gateway_only` and
+  `ai.gateway_url` set, as §12.11 words it.
+- The rules are built per lookup, so a lowered policy or a provider turned off applies to
+  new connections at once and to open ones at the next 30-second recheck (§5.4: lowering
+  AI providers applies immediately).
+- The extension half (provider extension ids join the allowlist) has nothing to plug into
+  yet: no code-server allowlist is applied for `features.extensions` at all. VS Code 1.96+
+  reads `extensions.allowed`, and blocking an installed extension disables it, so applying
+  it needs the template's own extensions kept allowed. Tracked as #301;
+  `aiproviders.Extensions` gives the ids.

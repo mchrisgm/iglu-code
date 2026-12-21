@@ -75,7 +75,7 @@ func (p *Providers) List(ctx context.Context) ([]Provider, error) {
 	}
 	out := make([]Provider, len(rows))
 	for i, r := range rows {
-		out[i] = providerOf(r)
+		out[i] = Of(r)
 	}
 	return out, nil
 }
@@ -89,7 +89,7 @@ func (p *Providers) Get(ctx context.Context, id string) (Provider, error) {
 	if err != nil {
 		return Provider{}, fmt.Errorf("aiproviders: get: %w", err)
 	}
-	return providerOf(row), nil
+	return Of(row), nil
 }
 
 // Create stores a new provider under id.
@@ -199,7 +199,8 @@ func writeError(err error, id, name string) error {
 	return fmt.Errorf("aiproviders: write: %w", err)
 }
 
-func providerOf(r store.AiProvider) Provider {
+// Of is a stored provider row as a Provider.
+func Of(r store.AiProvider) Provider {
 	return Provider{ID: r.ID, Name: r.Name, Description: r.Description, EgressDomains: r.EgressDomains, ExtensionIDs: r.ExtensionIds,
 		ViaGateway: r.ViaGateway, DataTermsURL: r.DataTermsUrl, Enabled: r.Enabled, Version: int(r.Version), UpdatedAt: r.UpdatedAt.Time}
 }
