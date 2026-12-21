@@ -55,6 +55,78 @@ func (q *Queries) DeletePersonRoleAssignments(ctx context.Context, userID string
 	return err
 }
 
+const erasureBlockers = `-- name: ErasureBlockers :many
+SELECT 'legal_hold'::text AS code, i.name FROM igloos i WHERE i.owner_id = $1 AND i.legal_hold
+UNION ALL
+SELECT 'investigation', i.name FROM igloos i WHERE i.owner_id = $1 AND i.quarantine_json <> '{}'::jsonb
+UNION ALL
+SELECT 'active_igloo', i.name FROM igloos i WHERE i.owner_id = $1 AND i.status NOT IN ('stopped', 'saved', 'error', 'deleting')
+  AND NOT i.legal_hold AND i.quarantine_json = '{}'::jsonb
+UNION ALL
+SELECT 'break_glass', '' FROM break_glass b WHERE b.user_id = $1
+UNION ALL
+SELECT 'group_owner', g.name FROM group_owners o JOIN groups g ON g.id = o.group_id WHERE o.user_id = $1
+ORDER BY 1, 2
+`
+
+type ErasureBlockersRow struct {
+	Code string
+	Name string
+}
+
+// What stops a person's erasure (spec §21.1): an igloo on legal hold, one
+// under investigation (quarantined), one in use (running, queued, busy or
+// archived: its owner saves, transfers or stops it first), a break-glass account, groups they own.
+func (q *Queries) ErasureBlockers(ctx context.Context, userID pgtype.UUID) ([]ErasureBlockersRow, error) {
+	rows, err := q.db.Query(ctx, erasureBlockers, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ErasureBlockersRow
+	for rows.Next() {
+		var i ErasureBlockersRow
+		if err := rows.Scan(&i.Code, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const erasures = `-- name: Erasures :many
+SELECT user_id, requested_by, requested_at, finished_at, certificate FROM privacy_erasures ORDER BY requested_at DESC LIMIT $1
+`
+
+func (q *Queries) Erasures(ctx context.Context, maxRows int32) ([]PrivacyErasure, error) {
+	rows, err := q.db.Query(ctx, erasures, maxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PrivacyErasure
+	for rows.Next() {
+		var i PrivacyErasure
+		if err := rows.Scan(
+			&i.UserID,
+			&i.RequestedBy,
+			&i.RequestedAt,
+			&i.FinishedAt,
+			&i.Certificate,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const expiredPeople = `-- name: ExpiredPeople :many
 SELECT u.id, (u.status = 'suspended')::bool AS suspended FROM users u
 WHERE NOT EXISTS (SELECT 1 FROM igloos i WHERE i.owner_id = u.id)
@@ -106,6 +178,21 @@ func (q *Queries) ExpiredPeople(ctx context.Context, arg ExpiredPeopleParams) ([
 	return items, nil
 }
 
+const finishErasure = `-- name: FinishErasure :exec
+UPDATE privacy_erasures SET finished_at = $1, certificate = $2 WHERE user_id = $3
+`
+
+type FinishErasureParams struct {
+	Now         pgtype.Timestamptz
+	Certificate []byte
+	UserID      pgtype.UUID
+}
+
+func (q *Queries) FinishErasure(ctx context.Context, arg FinishErasureParams) error {
+	_, err := q.db.Exec(ctx, finishErasure, arg.Now, arg.Certificate, arg.UserID)
+	return err
+}
+
 const finishPurgeRun = `-- name: FinishPurgeRun :exec
 UPDATE privacy_purge_runs SET finished_at = $1, report_json = $2 WHERE day = $3
 `
@@ -119,6 +206,54 @@ type FinishPurgeRunParams struct {
 func (q *Queries) FinishPurgeRun(ctx context.Context, arg FinishPurgeRunParams) error {
 	_, err := q.db.Exec(ctx, finishPurgeRun, arg.Now, arg.ReportJson, arg.Day)
 	return err
+}
+
+const getErasure = `-- name: GetErasure :one
+SELECT user_id, requested_by, requested_at, finished_at, certificate FROM privacy_erasures WHERE user_id = $1
+`
+
+func (q *Queries) GetErasure(ctx context.Context, userID pgtype.UUID) (PrivacyErasure, error) {
+	row := q.db.QueryRow(ctx, getErasure, userID)
+	var i PrivacyErasure
+	err := row.Scan(
+		&i.UserID,
+		&i.RequestedBy,
+		&i.RequestedAt,
+		&i.FinishedAt,
+		&i.Certificate,
+	)
+	return i, err
+}
+
+const igloosToErase = `-- name: IgloosToErase :many
+SELECT id, status, legal_hold FROM igloos WHERE owner_id = $1
+`
+
+type IgloosToEraseRow struct {
+	ID        pgtype.UUID
+	Status    string
+	LegalHold bool
+}
+
+// A person's igloos and their state, for an erasure to delete.
+func (q *Queries) IgloosToErase(ctx context.Context, userID pgtype.UUID) ([]IgloosToEraseRow, error) {
+	rows, err := q.db.Query(ctx, igloosToErase, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []IgloosToEraseRow
+	for rows.Next() {
+		var i IgloosToEraseRow
+		if err := rows.Scan(&i.ID, &i.Status, &i.LegalHold); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const latestPurgeRuns = `-- name: LatestPurgeRuns :many
@@ -139,6 +274,36 @@ func (q *Queries) LatestPurgeRuns(ctx context.Context, maxRows int32) ([]Privacy
 			&i.StartedAt,
 			&i.FinishedAt,
 			&i.ReportJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const openErasures = `-- name: OpenErasures :many
+SELECT user_id, requested_by, requested_at, finished_at, certificate FROM privacy_erasures WHERE finished_at IS NULL ORDER BY requested_at
+`
+
+func (q *Queries) OpenErasures(ctx context.Context) ([]PrivacyErasure, error) {
+	rows, err := q.db.Query(ctx, openErasures)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PrivacyErasure
+	for rows.Next() {
+		var i PrivacyErasure
+		if err := rows.Scan(
+			&i.UserID,
+			&i.RequestedBy,
+			&i.RequestedAt,
+			&i.FinishedAt,
+			&i.Certificate,
 		); err != nil {
 			return nil, err
 		}
@@ -341,6 +506,25 @@ type PurgeSiteViewersParams struct {
 
 func (q *Queries) PurgeSiteViewers(ctx context.Context, arg PurgeSiteViewersParams) (int64, error) {
 	result, err := q.db.Exec(ctx, purgeSiteViewers, arg.Before, arg.MaxRows)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const startErasure = `-- name: StartErasure :execrows
+INSERT INTO privacy_erasures (user_id, requested_by, requested_at) VALUES ($1, $2, $3)
+ON CONFLICT (user_id) DO NOTHING
+`
+
+type StartErasureParams struct {
+	UserID      pgtype.UUID
+	RequestedBy pgtype.UUID
+	Now         pgtype.Timestamptz
+}
+
+func (q *Queries) StartErasure(ctx context.Context, arg StartErasureParams) (int64, error) {
+	result, err := q.db.Exec(ctx, startErasure, arg.UserID, arg.RequestedBy, arg.Now)
 	if err != nil {
 		return 0, err
 	}

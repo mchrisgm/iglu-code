@@ -59,6 +59,8 @@ type Service struct {
 	// AuditArchive is the folder purged audit events are archived to; with
 	// none, audit events are kept.
 	AuditArchive string
+	// DeleteIgloo starts deleting an igloo, for an erasure; nil deletes none.
+	DeleteIgloo func(ctx context.Context, id string, by audit.Event) error
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }

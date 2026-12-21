@@ -2891,6 +2891,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/privacy/erasures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The newest erasure requests and their certificates.
+         * @description Needs `privacy.manage` (spec §21.1). Up to 200, newest first.
+         */
+        get: operations["listErasures"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/users": {
         parameters: {
             query?: never;
@@ -4501,6 +4521,40 @@ export interface paths {
         get: operations["exportPersonalData"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/users/{user}/erasure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What stops a person's erasure, and how far one has got.
+         * @description Needs `privacy.manage` (spec §21.1). Lists the blockers (an igloo on
+         *     legal hold, one under investigation, one in use, the break-glass
+         *     account, groups they own) and the erasure already asked for, if any.
+         */
+        get: operations["checkErasure"];
+        put?: never;
+        /**
+         * Erase a person's data.
+         * @description Needs `privacy.manage` (spec §21.1). Refused with 409 `blocked`
+         *     (`details.blockers`) while anything stops it, and 409 `conflict` for
+         *     yourself. Otherwise suspends the person, starts deleting their
+         *     igloos and records the request (`privacy.erase.request`). When no
+         *     igloo is left, their account and personal records are deleted, their
+         *     data key destroyed (their audit entries then show a former user) and
+         *     a certificate of erasure written to the audit log (`privacy.erase`).
+         *     200 with `finished_at` when done; 202 while igloos are being
+         *     deleted, which Iglu finishes on its own within minutes.
+         */
+        post: operations["erasePerson"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10301,6 +10355,35 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** @description Something that stops an erasure until someone deals with it. */
+        ErasureBlocker: {
+            /** @enum {string} */
+            code: "legal_hold" | "investigation" | "active_igloo" | "break_glass" | "group_owner";
+            /** @description The igloo or group it concerns. */
+            name?: string;
+            message: string;
+        };
+        ErasureCheck: {
+            blockers: components["schemas"]["ErasureBlocker"][];
+            erasure?: components["schemas"]["Erasure"];
+        };
+        /** @description An erasure request (spec §21.1) and, once done, its certificate. */
+        Erasure: {
+            /** Format: uuid */
+            user_id: string;
+            /** Format: uuid */
+            requested_by?: string;
+            /** Format: date-time */
+            requested_at: string;
+            /** Format: date-time */
+            finished_at?: string;
+            /** @description How many of their igloos are still being deleted. */
+            igloos_left: number;
+            /** @description The certificate of erasure, as the audit log holds it. */
+            certificate?: {
+                [key: string]: unknown;
+            };
+        };
         Health: {
             /** @enum {string} */
             status: "ok";
@@ -14684,6 +14767,30 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    listErasures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The erasures. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        erasures: components["schemas"]["Erasure"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
     listUsers: {
         parameters: {
             query?: {
@@ -18037,6 +18144,65 @@ export interface operations {
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    checkErasure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The blockers and the erasure. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErasureCheck"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    erasePerson: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Erased; the certificate is in the answer. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Erasure"];
+                };
+            };
+            /** @description Started; igloos are still being deleted. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Erasure"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     suspendUser: {

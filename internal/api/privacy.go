@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
@@ -39,4 +40,101 @@ func (z zipDownload) VisitExportPersonalDataResponse(w http.ResponseWriter) erro
 	w.Header().Set("Content-Type", "application/zip")
 	w.WriteHeader(http.StatusOK)
 	return privacy.WriteZip(w, z.export)
+}
+
+func erasureOut(e privacy.Erasure) Erasure {
+	out := Erasure{UserId: uuidOf(e.UserID), RequestedBy: optionalUUID(e.RequestedBy), RequestedAt: e.RequestedAt, FinishedAt: e.FinishedAt, IgloosLeft: e.IgloosLeft}
+	if len(e.Certificate) > 0 {
+		var cert map[string]any
+		if json.Unmarshal(e.Certificate, &cert) == nil {
+			out.Certificate = &cert
+		}
+	}
+	return out
+}
+
+// CheckErasure lists what stops a person's erasure, and the erasure already
+// asked for.
+func (s *Server) CheckErasure(ctx context.Context, request CheckErasureRequestObject) (CheckErasureResponseObject, error) {
+	id := request.User.String()
+	blockers, err := s.privacy.Blockers(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := ErasureCheck{Blockers: blockersOut(blockers)}
+	if e, found, err := s.privacy.Erasure(ctx, id); err != nil {
+		return nil, err
+	} else if found {
+		v := erasureOut(e)
+		out.Erasure = &v
+	}
+	return CheckErasure200JSONResponse(out), nil
+}
+
+func blockersOut(in []privacy.Blocker) []ErasureBlocker {
+	out := make([]ErasureBlocker, len(in))
+	for i, b := range in {
+		out[i] = ErasureBlocker{Code: ErasureBlockerCode(b.Code), Message: b.Message}
+		if b.Name != "" {
+			out[i].Name = &b.Name
+		}
+	}
+	return out
+}
+
+// ErasePerson erases a person's data on request (spec §21.1): it suspends
+// them, then the privacy service deletes their igloos, their account and
+// personal records, and writes the certificate.
+func (s *Server) ErasePerson(ctx context.Context, request ErasePersonRequestObject) (ErasePersonResponseObject, error) {
+	by, _ := currentSession(ctx)
+	id := request.User.String()
+	if e, found, err := s.privacy.Erasure(ctx, id); err != nil {
+		return nil, err
+	} else if found && e.FinishedAt != nil {
+		return ErasePerson200JSONResponse(erasureOut(e)), nil
+	}
+	if by.UserID == id {
+		return ErasePerson409JSONResponse{Error: "conflict", Message: "You cannot erase yourself. Ask another privacy officer."}, nil
+	}
+	blockers, err := s.privacy.Blockers(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(blockers) > 0 {
+		return refused{status: http.StatusConflict, body: Error{Error: "blocked", Message: "Something stops this erasure. Deal with each blocker, then erase again."},
+			details: map[string]any{"blockers": blockersOut(blockers)}}, nil
+	}
+	if err := s.roles.Suspend(ctx, by.UserID, id); err != nil {
+		if r, ok := refusal(err); ok {
+			return r, nil
+		}
+		return nil, err
+	}
+	s.record(ctx, audit.Event{Action: "user.suspend", TargetType: "user", TargetID: id, Outcome: audit.Success, Details: map[string]any{"reason": "erasure"}})
+	e, err := s.privacy.Erase(ctx, by.UserID, id)
+	var blocked *privacy.Blocked
+	if errors.As(err, &blocked) { // something appeared since the check
+		return refused{status: http.StatusConflict, body: Error{Error: "blocked", Message: "Something stops this erasure. Deal with each blocker, then erase again."},
+			details: map[string]any{"blockers": blockersOut(blocked.Blockers)}}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if e.FinishedAt == nil {
+		return ErasePerson202JSONResponse(erasureOut(e)), nil
+	}
+	return ErasePerson200JSONResponse(erasureOut(e)), nil
+}
+
+// ListErasures lists the newest erasure requests.
+func (s *Server) ListErasures(ctx context.Context, _ ListErasuresRequestObject) (ListErasuresResponseObject, error) {
+	list, err := s.privacy.Erasures(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Erasure, len(list))
+	for i, e := range list {
+		out[i] = erasureOut(e)
+	}
+	return ListErasures200JSONResponse{Erasures: out}, nil
 }

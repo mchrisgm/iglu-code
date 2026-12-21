@@ -1,0 +1,85 @@
+package privacy
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
+)
+
+func TestAnErasureWaitsForBlockersDeletesIgloosAndWritesACertificate(t *testing.T) {
+	pool, log := privacyDB(t)
+	ctx := context.Background()
+	ana := row(t, pool, `INSERT INTO users (display_name, status, suspended_reason, suspended_at) VALUES ('Ana', 'suspended', 'manual', now()) RETURNING id::text`)
+	officer := row(t, pool, `INSERT INTO users (display_name) VALUES ('Olga') RETURNING id::text`)
+	igloo := row(t, pool, `INSERT INTO igloos (owner_id, name, status) VALUES ($1, 'work', 'running') RETURNING id::text`, ana)
+	if err := log.Write(ctx, audit.Event{Actor: audit.Actor{UserID: ana, Display: "Ana"}, Action: "igloo.create", Outcome: audit.Success}); err != nil {
+		t.Fatal(err)
+	}
+	svc := New(pool, log, defaults{})
+	var deleted []string
+	svc.DeleteIgloo = func(ctx context.Context, id string, _ audit.Event) error {
+		deleted = append(deleted, id)
+		_, err := pool.Exec(ctx, `DELETE FROM igloos WHERE id = $1`, id)
+		return err
+	}
+
+	var blocked *Blocked
+	if _, err := svc.Erase(ctx, officer, ana); !errors.As(err, &blocked) || len(blocked.Blockers) != 1 || blocked.Blockers[0].Code != "active_igloo" {
+		t.Fatalf("a running igloo: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE igloos SET status = 'stopped'`); err != nil {
+		t.Fatal(err)
+	}
+	e, err := svc.Erase(ctx, officer, ana)
+	if err != nil || e.FinishedAt != nil || e.IgloosLeft != 1 || len(deleted) != 1 || deleted[0] != igloo {
+		t.Fatalf("first pass = %+v, %v, deleted %v", e, err, deleted)
+	}
+	if err := svc.FinishErasures(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM users WHERE id = $1`, ana); n != 0 {
+		t.Error("the person is still there")
+	}
+	done, err := svc.Erase(ctx, officer, ana)
+	if err != nil || done.FinishedAt == nil || !strings.Contains(string(done.Certificate), `"destroyed"`) {
+		t.Fatalf("after finishing = %+v, %v", done, err)
+	}
+	certs, err := log.Find(ctx, audit.Filter{ActionPrefix: "privacy.erase", TargetID: ana}, 0, 10)
+	if err != nil || len(certs) != 2 || certs[0].Action != "privacy.erase" || certs[1].Action != "privacy.erase.request" {
+		t.Fatalf("events = %+v, %v", certs, err)
+	}
+	old, err := log.Find(ctx, audit.Filter{Actor: ana}, 0, 10)
+	if err != nil || len(old) != 1 || !strings.HasPrefix(old[0].ActorName, "Former user #") {
+		t.Errorf("Ana's own event after erasure = %+v, %v", old, err)
+	}
+	if v, err := log.Verify(ctx); err != nil || v.BrokenAt != 0 {
+		t.Errorf("chain after erasure: %+v %v", v, err)
+	}
+}
+
+func TestAnErasureListsEveryBlocker(t *testing.T) {
+	pool, log := privacyDB(t)
+	ctx := context.Background()
+	ana := row(t, pool, `INSERT INTO users (display_name) VALUES ('Ana') RETURNING id::text`)
+	row(t, pool, `INSERT INTO igloos (owner_id, name, status, legal_hold) VALUES ($1, 'held', 'stopped', true) RETURNING id::text`, ana)
+	row(t, pool, `INSERT INTO igloos (owner_id, name, status, quarantine_json) VALUES ($1, 'probe', 'quarantined', '{"by":"x"}') RETURNING id::text`, ana)
+	g := row(t, pool, `INSERT INTO groups (name) VALUES ('Quants') RETURNING id::text`)
+	row(t, pool, `INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2) RETURNING group_id::text`, g, ana)
+	got, err := New(pool, log, defaults{}).Blockers(ctx, ana)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var codes []string
+	for _, b := range got {
+		if b.Message == "" {
+			t.Errorf("%s has no message", b.Code)
+		}
+		codes = append(codes, b.Code+":"+b.Name)
+	}
+	if strings.Join(codes, ",") != "group_owner:Quants,investigation:probe,legal_hold:held" {
+		t.Errorf("blockers = %v", codes)
+	}
+}

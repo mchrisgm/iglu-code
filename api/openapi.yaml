@@ -4367,6 +4367,29 @@ paths:
           $ref: "#/components/responses/Error"
         "404":
           $ref: "#/components/responses/Error"
+  /api/admin/privacy/erasures:
+    get:
+      operationId: listErasures
+      summary: The newest erasure requests and their certificates.
+      description: Needs `privacy.manage` (spec §21.1). Up to 200, newest first.
+      tags: [admin]
+      responses:
+        "200":
+          description: The erasures.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [erasures]
+                properties:
+                  erasures:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Erasure"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/users:
     get:
       operationId: listUsers
@@ -7765,6 +7788,75 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/erasure:
+    get:
+      operationId: checkErasure
+      summary: What stops a person's erasure, and how far one has got.
+      description: |
+        Needs `privacy.manage` (spec §21.1). Lists the blockers (an igloo on
+        legal hold, one under investigation, one in use, the break-glass
+        account, groups they own) and the erasure already asked for, if any.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The blockers and the erasure.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErasureCheck"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: erasePerson
+      summary: Erase a person's data.
+      description: |
+        Needs `privacy.manage` (spec §21.1). Refused with 409 `blocked`
+        (`details.blockers`) while anything stops it, and 409 `conflict` for
+        yourself. Otherwise suspends the person, starts deleting their
+        igloos and records the request (`privacy.erase.request`). When no
+        igloo is left, their account and personal records are deleted, their
+        data key destroyed (their audit entries then show a former user) and
+        a certificate of erasure written to the audit log (`privacy.erase`).
+        200 with `finished_at` when done; 202 while igloos are being
+        deleted, which Iglu finishes on its own within minutes.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Erased; the certificate is in the answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erasure"
+        "202":
+          description: Started; igloos are still being deleted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Erasure"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
           $ref: "#/components/responses/Error"
   /api/admin/users/{user}/suspend:
     post:
@@ -17108,6 +17200,53 @@ components:
         details:
           type: object
           description: Extra, code-specific information.
+          additionalProperties: true
+    ErasureBlocker:
+      type: object
+      description: Something that stops an erasure until someone deals with it.
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [legal_hold, investigation, active_igloo, break_glass, group_owner]
+        name:
+          type: string
+          description: The igloo or group it concerns.
+        message:
+          type: string
+    ErasureCheck:
+      type: object
+      required: [blockers]
+      properties:
+        blockers:
+          type: array
+          items:
+            $ref: "#/components/schemas/ErasureBlocker"
+        erasure:
+          $ref: "#/components/schemas/Erasure"
+    Erasure:
+      type: object
+      description: An erasure request (spec §21.1) and, once done, its certificate.
+      required: [user_id, requested_at, igloos_left]
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        requested_by:
+          type: string
+          format: uuid
+        requested_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+        igloos_left:
+          type: integer
+          description: How many of their igloos are still being deleted.
+        certificate:
+          type: object
+          description: The certificate of erasure, as the audit log holds it.
           additionalProperties: true
     Health:
       type: object

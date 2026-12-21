@@ -51,3 +51,21 @@ requests they made or decided (access, change and data access), data access gran
 daily usage, notifications, hosted sites and sites visited, and every audit event where
 they acted or were the target. Command events and session recordings are not stored yet;
 the bundle lists what it leaves out and why. Each export is audited as `privacy.export`.
+
+## Erasure requests
+
+Admin → Privacy → **Erase** first lists anything that stops the erasure:
+
+- an igloo on legal hold (a second admin must remove the hold);
+- an igloo quarantined for an investigation;
+- an igloo in use (its owner or an admin saves, transfers or stops it first);
+- the break-glass account;
+- groups the person owns (give them another owner).
+
+With nothing in the way, Iglu suspends the person and deletes their igloos. Within a
+few minutes of the last igloo going, it deletes their account and personal records,
+destroys their data key so their audit entries show `Former user #<short id>`, and
+writes a certificate of erasure to the audit log (`privacy.erase`). The certificate
+lists what was deleted and what is kept under a retention obligation: the
+pseudonymised audit log, and usage counts that carry only the bare user id. You cannot
+erase yourself.

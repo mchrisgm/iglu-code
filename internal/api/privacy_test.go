@@ -39,3 +39,43 @@ func TestAPrivacyOfficerExportsAPersonsData(t *testing.T) {
 		t.Errorf("without privacy.manage = %d", rec.Code)
 	}
 }
+
+func TestAPrivacyOfficerErasesAPerson(t *testing.T) {
+	s, pool := authServer(t)
+	signIn(t, s, "microsoft", "dave")
+	signIn(t, s, "microsoft", "carol")
+	daveID := userID(t, pool, "Dave Diaz")
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO role_assignments (role_id, principal_type, principal_id)
+		SELECT r.id, 'user', u.id::text FROM roles r, users u WHERE r.name = 'privacy_officer' AND u.display_name = 'Carol Clark'`); err != nil {
+		t.Fatal(err)
+	}
+	carol := signIn(t, s, "microsoft", "carol")
+	if _, err := pool.Exec(t.Context(), `INSERT INTO igloos (owner_id, name, status, legal_hold) VALUES ($1, 'held', 'stopped', true)`, daveID); err != nil {
+		t.Fatal(err)
+	}
+	check := decode[ErasureCheck](t, call(s, http.MethodGet, "/api/admin/users/"+daveID+"/erasure", carol))
+	if len(check.Blockers) != 1 || check.Blockers[0].Code != "legal_hold" || check.Erasure != nil {
+		t.Fatalf("check = %+v", check)
+	}
+	rec := send(s, http.MethodPost, "/api/admin/users/"+daveID+"/erasure", "", carol)
+	if got := decode[Error](t, rec); rec.Code != http.StatusConflict || got.Error != "blocked" || got.Details == nil {
+		t.Fatalf("blocked erase = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(t.Context(), `DELETE FROM igloos WHERE owner_id = $1`, daveID); err != nil {
+		t.Fatal(err)
+	}
+	rec = send(s, http.MethodPost, "/api/admin/users/"+daveID+"/erasure", "", carol)
+	if e := decode[Erasure](t, rec); rec.Code != http.StatusOK || e.FinishedAt == nil || e.Certificate == nil {
+		t.Fatalf("erase = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/users/"+daveID+"/erasure", "", carol); rec.Code != http.StatusOK {
+		t.Errorf("erasing again = %d, want the finished erasure", rec.Code)
+	}
+	if list := decode[struct{ Erasures []Erasure }](t, call(s, http.MethodGet, "/api/admin/privacy/erasures", carol)); len(list.Erasures) != 1 {
+		t.Errorf("erasures = %+v", list)
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/users/"+userID(t, pool, "Carol Clark")+"/erasure", "", carol); rec.Code != http.StatusConflict {
+		t.Errorf("erasing yourself = %d", rec.Code)
+	}
+}

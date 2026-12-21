@@ -722,6 +722,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		iglooRecords.Settings = config
 		iglooRecords.Frozen = controls.Frozen
+		privacySvc.DeleteIgloo = func(ctx context.Context, id string, by audit.Event) error {
+			_, err := iglooRecords.Delete(ctx, id, by)
+			return err
+		}
 		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
 		iglooRecords.BaseURL = cfg.baseURL
 		liveConsole = liveSampler(pool, pve, monitor)
@@ -974,6 +978,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// Invitations not found in the directory yet are looked up again daily
 	// (spec §4.2).
 	directory := inviteDirectory(cfg.mock, microsoftDirectory, entraTokens{sessions, refreshers}, config)
+	// Started once privacySvc.DeleteIgloo is set, which it reads.
+	go monitor.Every(ctx, "privacy-erasures", 5*time.Minute, nil, privacySvc.FinishErasures)
 	go monitor.Every(ctx, "invitation-lookups", time.Hour, nil, func(ctx context.Context) error {
 		_, err := invites.RetryLookups(ctx, directory, auditLog)
 		return err

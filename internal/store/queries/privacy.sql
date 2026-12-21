@@ -128,3 +128,39 @@ SELECT json_build_object(
   'sites_visited', (SELECT coalesce(json_agg(json_build_object('site', s.name, 'first_seen', v.first_seen, 'last_seen', v.last_seen, 'requests', v.requests) ORDER BY v.last_seen), '[]')
       FROM site_viewers v JOIN sites s ON s.id = v.site_id WHERE v.user_id = @user_id)
 )::jsonb AS data;
+
+-- name: ErasureBlockers :many
+-- What stops a person's erasure (spec §21.1): an igloo on legal hold, one
+-- under investigation (quarantined), one in use (running, queued, busy or
+-- archived: its owner saves, transfers or stops it first), a break-glass account, groups they own.
+SELECT 'legal_hold'::text AS code, i.name FROM igloos i WHERE i.owner_id = @user_id AND i.legal_hold
+UNION ALL
+SELECT 'investigation', i.name FROM igloos i WHERE i.owner_id = @user_id AND i.quarantine_json <> '{}'::jsonb
+UNION ALL
+SELECT 'active_igloo', i.name FROM igloos i WHERE i.owner_id = @user_id AND i.status NOT IN ('stopped', 'saved', 'error', 'deleting')
+  AND NOT i.legal_hold AND i.quarantine_json = '{}'::jsonb
+UNION ALL
+SELECT 'break_glass', '' FROM break_glass b WHERE b.user_id = @user_id
+UNION ALL
+SELECT 'group_owner', g.name FROM group_owners o JOIN groups g ON g.id = o.group_id WHERE o.user_id = @user_id
+ORDER BY 1, 2;
+
+-- name: StartErasure :execrows
+INSERT INTO privacy_erasures (user_id, requested_by, requested_at) VALUES (@user_id, @requested_by, @now)
+ON CONFLICT (user_id) DO NOTHING;
+
+-- name: OpenErasures :many
+SELECT * FROM privacy_erasures WHERE finished_at IS NULL ORDER BY requested_at;
+
+-- name: GetErasure :one
+SELECT * FROM privacy_erasures WHERE user_id = @user_id;
+
+-- name: Erasures :many
+SELECT * FROM privacy_erasures ORDER BY requested_at DESC LIMIT @max_rows;
+
+-- name: FinishErasure :exec
+UPDATE privacy_erasures SET finished_at = @now, certificate = @certificate WHERE user_id = @user_id;
+
+-- name: IgloosToErase :many
+-- A person's igloos and their state, for an erasure to delete.
+SELECT id, status, legal_hold FROM igloos WHERE owner_id = @user_id;

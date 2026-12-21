@@ -811,6 +811,14 @@ type Policy struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
+type PrivacyErasure struct {
+	UserID      pgtype.UUID
+	RequestedBy pgtype.UUID
+	RequestedAt pgtype.Timestamptz
+	FinishedAt  pgtype.Timestamptz
+	Certificate []byte
+}
+
 type PrivacyPurgeRun struct {
 	Day        pgtype.Date
 	StartedAt  pgtype.Timestamptz

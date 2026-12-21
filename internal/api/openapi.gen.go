@@ -1245,6 +1245,33 @@ func (e EntitlementStepLayer) Valid() bool {
 	}
 }
 
+// Defines values for ErasureBlockerCode.
+const (
+	ActiveIgloo   ErasureBlockerCode = "active_igloo"
+	BreakGlass    ErasureBlockerCode = "break_glass"
+	GroupOwner    ErasureBlockerCode = "group_owner"
+	Investigation ErasureBlockerCode = "investigation"
+	LegalHold     ErasureBlockerCode = "legal_hold"
+)
+
+// Valid indicates whether the value is a known member of the ErasureBlockerCode enum.
+func (e ErasureBlockerCode) Valid() bool {
+	switch e {
+	case ActiveIgloo:
+		return true
+	case BreakGlass:
+		return true
+	case GroupOwner:
+		return true
+	case Investigation:
+		return true
+	case LegalHold:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportSelectionFormat.
 const (
 	ExportSelectionFormatJson ExportSelectionFormat = "json"
@@ -5462,6 +5489,39 @@ type EnvironmentSetting struct {
 
 	// Set Whether the server was started with a value for it.
 	Set bool `json:"set"`
+}
+
+// Erasure An erasure request (spec §21.1) and, once done, its certificate.
+type Erasure struct {
+	// Certificate The certificate of erasure, as the audit log holds it.
+	Certificate *map[string]any `json:"certificate,omitempty"`
+	FinishedAt  *time.Time      `json:"finished_at,omitempty"`
+
+	// IgloosLeft How many of their igloos are still being deleted.
+	IgloosLeft  int                 `json:"igloos_left"`
+	RequestedAt time.Time           `json:"requested_at"`
+	RequestedBy *openapi_types.UUID `json:"requested_by,omitempty"`
+	UserId      openapi_types.UUID  `json:"user_id"`
+}
+
+// ErasureBlocker Something that stops an erasure until someone deals with it.
+type ErasureBlocker struct {
+	Code    ErasureBlockerCode `json:"code"`
+	Message string             `json:"message"`
+
+	// Name The igloo or group it concerns.
+	Name *string `json:"name,omitempty"`
+}
+
+// ErasureBlockerCode defines model for ErasureBlocker.Code.
+type ErasureBlockerCode string
+
+// ErasureCheck defines model for ErasureCheck.
+type ErasureCheck struct {
+	Blockers []ErasureBlocker `json:"blockers"`
+
+	// Erasure An erasure request (spec §21.1) and, once done, its certificate.
+	Erasure *Erasure `json:"erasure,omitempty"`
 }
 
 // Error The shape of every API error.
@@ -11337,6 +11397,9 @@ type ServerInterface interface {
 	// ExportPolicy Export a policy as YAML.
 	// (GET /api/admin/policies/{slug}/export)
 	ExportPolicy(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportPolicyParams)
+	// ListErasures The newest erasure requests and their certificates.
+	// (GET /api/admin/privacy/erasures)
+	ListErasures(w http.ResponseWriter, r *http.Request)
 	// ListQuarantined The quarantined igloos, newest first.
 	// (GET /api/admin/quarantine)
 	ListQuarantined(w http.ResponseWriter, r *http.Request)
@@ -11505,6 +11568,12 @@ type ServerInterface interface {
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
+	// CheckErasure What stops a person's erasure, and how far one has got.
+	// (GET /api/admin/users/{user}/erasure)
+	CheckErasure(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
+	// ErasePerson Erase a person's data.
+	// (POST /api/admin/users/{user}/erasure)
+	ErasePerson(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
 	// PreviewUserFirstDay Preview what a person's first day shows them.
 	// (GET /api/admin/users/{user}/first-day)
 	PreviewUserFirstDay(w http.ResponseWriter, r *http.Request, user openapi_types.UUID)
@@ -18276,6 +18345,20 @@ func (siw *ServerInterfaceWrapper) ExportPolicy(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListErasures operation middleware
+func (siw *ServerInterfaceWrapper) ListErasures(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListErasures(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListQuarantined operation middleware
 func (siw *ServerInterfaceWrapper) ListQuarantined(w http.ResponseWriter, r *http.Request) {
 
@@ -20106,6 +20189,58 @@ func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListUsers(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CheckErasure operation middleware
+func (siw *ServerInterfaceWrapper) CheckErasure(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CheckErasure(w, r, user)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ErasePerson operation middleware
+func (siw *ServerInterfaceWrapper) ErasePerson(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "user" -------------
+	var user openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "user", r.PathValue("user"), &user, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "user", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ErasePerson(w, r, user)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -23963,6 +24098,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/pending-users/{pending}", wrapper.ChangePendingUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/pending-users/{pending}/lookup", wrapper.LookUpPendingUser)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/pending-users/{pending}/first-day", wrapper.PreviewPendingFirstDay)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/privacy/erasures", wrapper.ListErasures)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users", wrapper.ListUsers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups", wrapper.ListGroups)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups", wrapper.CreateGroup)
@@ -24059,6 +24195,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/policies/{policy}", wrapper.ChangePolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/first-day", wrapper.PreviewUserFirstDay)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/personal-data", wrapper.ExportPersonalData)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/users/{user}/erasure", wrapper.CheckErasure)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/erasure", wrapper.ErasePerson)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/suspend", wrapper.SuspendUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/reinstate", wrapper.ReinstateUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/users/{user}/merge", wrapper.MergeUser)
@@ -37156,6 +37294,57 @@ func (response ExportPolicy422JSONResponse) VisitExportPolicyResponse(w http.Res
 	return err
 }
 
+type ListErasuresRequestObject struct {
+}
+
+type ListErasuresResponseObject interface {
+	VisitListErasuresResponse(w http.ResponseWriter) error
+}
+
+type ListErasures200JSONResponse struct {
+	Erasures []Erasure `json:"erasures"`
+}
+
+func (response ListErasures200JSONResponse) VisitListErasuresResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListErasures401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListErasures401JSONResponse) VisitListErasuresResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListErasures403JSONResponse Error
+
+func (response ListErasures403JSONResponse) VisitListErasuresResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListQuarantinedRequestObject struct {
 }
 
@@ -41344,6 +41533,148 @@ func (response ListUsers422JSONResponse) VisitListUsersResponse(w http.ResponseW
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckErasureRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+}
+
+type CheckErasureResponseObject interface {
+	VisitCheckErasureResponse(w http.ResponseWriter) error
+}
+
+type CheckErasure200JSONResponse ErasureCheck
+
+func (response CheckErasure200JSONResponse) VisitCheckErasureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckErasure401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CheckErasure401JSONResponse) VisitCheckErasureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CheckErasure403JSONResponse Error
+
+func (response CheckErasure403JSONResponse) VisitCheckErasureResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ErasePersonRequestObject struct {
+	User openapi_types.UUID `json:"user"`
+}
+
+type ErasePersonResponseObject interface {
+	VisitErasePersonResponse(w http.ResponseWriter) error
+}
+
+type ErasePerson200JSONResponse Erasure
+
+func (response ErasePerson200JSONResponse) VisitErasePersonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ErasePerson202JSONResponse Erasure
+
+func (response ErasePerson202JSONResponse) VisitErasePersonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ErasePerson401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ErasePerson401JSONResponse) VisitErasePersonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ErasePerson403JSONResponse Error
+
+func (response ErasePerson403JSONResponse) VisitErasePersonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ErasePerson404JSONResponse Error
+
+func (response ErasePerson404JSONResponse) VisitErasePersonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ErasePerson409JSONResponse Error
+
+func (response ErasePerson409JSONResponse) VisitErasePersonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -49901,6 +50232,9 @@ type StrictServerInterface interface {
 	// ExportPolicy Export a policy as YAML.
 	// (GET /api/admin/policies/{slug}/export)
 	ExportPolicy(ctx context.Context, request ExportPolicyRequestObject) (ExportPolicyResponseObject, error)
+	// ListErasures The newest erasure requests and their certificates.
+	// (GET /api/admin/privacy/erasures)
+	ListErasures(ctx context.Context, request ListErasuresRequestObject) (ListErasuresResponseObject, error)
 	// ListQuarantined The quarantined igloos, newest first.
 	// (GET /api/admin/quarantine)
 	ListQuarantined(ctx context.Context, request ListQuarantinedRequestObject) (ListQuarantinedResponseObject, error)
@@ -50069,6 +50403,12 @@ type StrictServerInterface interface {
 	// ListUsers List people.
 	// (GET /api/admin/users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
+	// CheckErasure What stops a person's erasure, and how far one has got.
+	// (GET /api/admin/users/{user}/erasure)
+	CheckErasure(ctx context.Context, request CheckErasureRequestObject) (CheckErasureResponseObject, error)
+	// ErasePerson Erase a person's data.
+	// (POST /api/admin/users/{user}/erasure)
+	ErasePerson(ctx context.Context, request ErasePersonRequestObject) (ErasePersonResponseObject, error)
 	// PreviewUserFirstDay Preview what a person's first day shows them.
 	// (GET /api/admin/users/{user}/first-day)
 	PreviewUserFirstDay(ctx context.Context, request PreviewUserFirstDayRequestObject) (PreviewUserFirstDayResponseObject, error)
@@ -55136,6 +55476,30 @@ func (sh *strictHandler) ExportPolicy(w http.ResponseWriter, r *http.Request, sl
 	}
 }
 
+// ListErasures operation middleware
+func (sh *strictHandler) ListErasures(w http.ResponseWriter, r *http.Request) {
+	var request ListErasuresRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListErasures(ctx, request.(ListErasuresRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListErasures")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListErasuresResponseObject); ok {
+		if err := validResponse.VisitListErasuresResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListQuarantined operation middleware
 func (sh *strictHandler) ListQuarantined(w http.ResponseWriter, r *http.Request) {
 	var request ListQuarantinedRequestObject
@@ -56695,6 +57059,58 @@ func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request, param
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListUsersResponseObject); ok {
 		if err := validResponse.VisitListUsersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CheckErasure operation middleware
+func (sh *strictHandler) CheckErasure(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+	var request CheckErasureRequestObject
+
+	request.User = user
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CheckErasure(ctx, request.(CheckErasureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CheckErasure")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CheckErasureResponseObject); ok {
+		if err := validResponse.VisitCheckErasureResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ErasePerson operation middleware
+func (sh *strictHandler) ErasePerson(w http.ResponseWriter, r *http.Request, user openapi_types.UUID) {
+	var request ErasePersonRequestObject
+
+	request.User = user
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ErasePerson(ctx, request.(ErasePersonRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ErasePerson")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ErasePersonResponseObject); ok {
+		if err := validResponse.VisitErasePersonResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

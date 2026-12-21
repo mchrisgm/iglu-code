@@ -8481,3 +8481,23 @@ Slice 9g.
   [#314](https://github.com/mchrisgm/iglu-code/issues/314).
 - **Admins are not privacy officers.** `privacy.manage` stays with `privacy_officer`, as
   the built-in roles already had it.
+
+## D-468: Erasure is blocked, then finished in the background (§21.1)
+
+- **Blockers** are an igloo on legal hold, one under investigation (quarantined; Iglu has
+  no other investigation record), one in use (any state but stopped, saved, error or
+  deleting: the owner or an admin saves, transfers or stops it first, which is the spec's
+  "save and transfer options"), the break-glass account and groups the person owns (the
+  database refuses to delete either). Erase answers 409 `blocked` with the list.
+- **Then** it suspends the person (the same minimum-admin rules as a hand suspension),
+  records the request (`privacy_erasures`, `privacy.erase.request`) and starts deleting
+  their igloos. Igloo deletion is asynchronous, so a worker every five minutes finishes
+  erasures whose igloos are gone: in one transaction it deletes the account (cascading to
+  identities, sessions, memberships, notifications, personal secrets, data requests and
+  grants, sites, site visits and the data key), deletes user role assignments, and writes
+  the certificate as `privacy.erase`. The certificate lists what was deleted and what was
+  kept under a retention obligation (the pseudonymised audit log; usage counts that keep
+  only the bare user id). It is also kept in `privacy_erasures` for Admin → Privacy.
+- **Not governed by change approval:** erasure is outside §13.1's scope, and a person's
+  legal request should not wait on a second approver; blockers and the audited
+  certificate are the controls. Nobody can erase themselves.
