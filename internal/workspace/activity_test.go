@@ -328,3 +328,58 @@ func TestJupyterDownloadsAreBlockedAtTheProxyUnlessAllowed(t *testing.T) {
 		}
 	}
 }
+
+func TestQuarantineOrANetworkCutClosesTheWorkspace(t *testing.T) {
+	for _, halt := range []string{`status = 'quarantined'`, `network_cut_at = now()`} {
+		t.Run(halt, func(t *testing.T) {
+			f := newFixture(t, Config{Domain: "ws.example", BaseURL: "https://iglu.example"})
+			f.liveRecheck = 50 * time.Millisecond
+			ada, id, short := f.person(t, "Ada")
+			cookie := f.enter(t, ada, id)
+			backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				c, brw, err := http.NewResponseController(w).Hijack()
+				if err != nil {
+					return
+				}
+				defer func() { _ = c.Close() }()
+				_, _ = brw.WriteString("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+				_ = brw.Flush()
+				_, _ = io.Copy(io.Discard, brw)
+			}))
+			defer backend.Close()
+			target, _ := url.Parse(backend.URL)
+			f.Upstream = func(ig store.Igloo, _ string) http.Handler { return proxyTo(target, ig) }
+			front := httptest.NewServer(f.Service)
+			defer front.Close()
+
+			conn, err := net.Dial("tcp", strings.TrimPrefix(front.URL, "http://"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = conn.Close() }()
+			host := short + ".ws.example"
+			_, _ = fmt.Fprintf(conn, "GET / HTTP/1.1\r\nHost: %s\r\nOrigin: https://%s\r\nUser-Agent: %s\r\nCookie: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n", host, host, browser, cookie.String())
+			rd := bufio.NewReader(conn)
+			res, err := http.ReadResponse(rd, nil)
+			if err != nil || res.StatusCode != http.StatusSwitchingProtocols {
+				t.Fatalf("upgrade: %v %v", res, err)
+			}
+			_ = res.Body.Close()
+			_ = conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+			if _, err := rd.ReadByte(); !errors.Is(err, os.ErrDeadlineExceeded) {
+				t.Fatalf("while running the connection ended: %v", err)
+			}
+
+			if _, err := f.pool.Exec(context.Background(), `UPDATE igloos SET `+halt+` WHERE id = $1`, id); err != nil {
+				t.Fatal(err)
+			}
+			_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+			if _, err := rd.ReadByte(); !errors.Is(err, io.EOF) {
+				t.Errorf("after %s: %v, want the connection closed", halt, err)
+			}
+			if rec := f.do("GET", "https://"+host+"/", http.Header{"Cookie": {cookie.String()}}); rec.Code != http.StatusServiceUnavailable {
+				t.Errorf("a request after %s = %d", halt, rec.Code)
+			}
+		})
+	}
+}

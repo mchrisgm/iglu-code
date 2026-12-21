@@ -35,8 +35,10 @@ const (
 	sessionLife = 8 * time.Hour
 	// recheck is how often a workspace cookie is checked again against the
 	// session store and the igloo.
-	recheck  = 5 * time.Minute
-	authPath = "/__iglu/auth"
+	recheck = 5 * time.Minute
+	// socketRecheck is shorter: an open shell must not outlive a quarantine.
+	socketRecheck = 30 * time.Second
+	authPath      = "/__iglu/auth"
 )
 
 // ErrNotFound covers an igloo that does not exist, is not the caller's, or
@@ -81,8 +83,8 @@ type Service struct {
 	mu      sync.Mutex
 	known   map[string]*visit // by cookie hash
 	swept   time.Time         // when known was last swept
-	// liveRecheck is how often an open WebSocket's cookie is checked again,
-	// so signing out also closes the socket within that time.
+	// liveRecheck is how often an open WebSocket is checked again, so signing
+	// out or halting the igloo closes the socket within that time.
 	liveRecheck time.Duration
 	active      map[pgtype.UUID]time.Time // when each igloo's activity was last written
 	sockets     map[*watched]OpenSession  // open WebSockets, for the live console
@@ -178,7 +180,7 @@ func AppsOf(ig store.Igloo) []string {
 
 // New returns a Service proxying to each igloo's apps.
 func New(pool *pgxpool.Pool, sessions Sessions, cfg Config) *Service {
-	s := &Service{pool: pool, sessions: sessions, cfg: cfg, Now: time.Now, known: map[string]*visit{}, liveRecheck: recheck, active: map[pgtype.UUID]time.Time{}, sockets: map[*watched]OpenSession{}}
+	s := &Service{pool: pool, sessions: sessions, cfg: cfg, Now: time.Now, known: map[string]*visit{}, liveRecheck: socketRecheck, active: map[pgtype.UUID]time.Time{}, sockets: map[*watched]OpenSession{}}
 	s.Upstream = Proxy
 	return s
 }

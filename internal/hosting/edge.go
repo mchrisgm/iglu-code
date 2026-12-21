@@ -224,8 +224,8 @@ func (e *Edge) serve(w http.ResponseWriter, r *http.Request, site store.Site, v 
 		render(w, http.StatusBadGateway, pageDown, data)
 		return
 	}
-	if ig.Status != "running" || ig.Ip == nil {
-		if site.WakeOnRequest && e.Wake != nil && (ig.Status == "stopped" || ig.Status == "saved" || ig.Status == "starting") {
+	if ig.Status != "running" || ig.Ip == nil || ig.NetworkCutAt.Valid {
+		if site.WakeOnRequest && e.Wake != nil && !ig.NetworkCutAt.Valid && (ig.Status == "stopped" || ig.Status == "saved" || ig.Status == "starting") {
 			if ig.Status != "starting" {
 				if err := e.Wake(ctx, site); err != nil {
 					slog.WarnContext(ctx, "a site's igloo could not be woken", "event", "hosting.wake_failed", "site_id", site.ID.String(), "error", err.Error())

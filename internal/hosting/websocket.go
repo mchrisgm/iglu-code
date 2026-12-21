@@ -10,6 +10,8 @@ import (
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // watched is an open WebSocket through the edge, closed as soon as its
@@ -65,7 +67,8 @@ func (c *closing) Close() error {
 }
 
 // recheckConns closes every open WebSocket whose cookie no longer lets its
-// holder open the site, checking each cookie again now.
+// holder open the site, or whose site no longer serves, checking each again
+// now.
 func (e *Edge) recheckConns(ctx context.Context) {
 	e.mu.Lock()
 	open := make([]*watched, 0, len(e.conns))
@@ -79,16 +82,28 @@ func (e *Edge) recheckConns(ctx context.Context) {
 	e.mu.Unlock()
 	for _, w := range open {
 		v, err := e.check(ctx, []byte(w.key), gen)
-		if err == nil && v.allowed && v.site == w.site {
+		if err == nil && v.allowed && v.site == w.site && e.serving(ctx, w.site) {
 			continue
 		}
-		slog.InfoContext(ctx, "a site's WebSocket closed: its viewer no longer qualifies", "event", "hosting.socket_closed", "site_id", w.site.String())
+		slog.InfoContext(ctx, "a site's WebSocket closed: its viewer or site no longer qualifies", "event", "hosting.socket_closed", "site_id", w.site.String())
 		_ = w.conn.Close() // the proxy's copy loop ends and removes it
 		e.mu.Lock()
 		delete(e.conns, w)
 		delete(e.known, w.key)
 		e.mu.Unlock()
 	}
+}
+
+// serving says whether a site's open sockets may stay: it is not stopped and
+// its igloo runs with its network (spec §15.2). Unknown is no.
+func (e *Edge) serving(ctx context.Context, id pgtype.UUID) bool {
+	q := store.New(e.Sites.pool)
+	site, err := q.SiteByID(ctx, id)
+	if err != nil || site.EndedAt.Valid || site.State == "paused" || site.State == "suspended" {
+		return false
+	}
+	ig, err := q.IglooByID(ctx, site.IglooID)
+	return err == nil && ig.Status == "running" && !ig.NetworkCutAt.Valid
 }
 
 func jsonList(raw []byte, into *[]string) error { return json.Unmarshal(raw, into) }
