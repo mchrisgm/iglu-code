@@ -12,7 +12,7 @@ test('a policy admin reads template scans and blocks an old version', async ({ p
   const project = testInfo.project.name
   await signInAs(page, 'Microsoft', 'Frank Foster')
   await page.getByRole('link', { name: 'Admin', exact: true }).click()
-  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Templates' }).click()
+  await page.getByRole('navigation', { name: 'Admin' }).getByRole('link', { name: 'Templates', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Templates', level: 1 })).toBeVisible()
 
   const current = versionRow(page, '2026.12.1')
