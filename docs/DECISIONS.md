@@ -7193,6 +7193,8 @@ Slice 9g.
   control hash, then swaps its in-memory hash under a lock: a crash before the swap
   leaves the old pair on both sides. If the commit itself fails after the agent took
   the new pair, Iglu cannot reach it again and says so: rebuild the igloo.
+  *Amended by D-192: when the answer to `/rotate` is lost, Iglu asks with the new control
+  token before it gives up the new pair.*
 - **Revoked on quarantine** by replacing the agent token's hash with the hash of a token
   nobody holds. The control token stays, because a quarantined igloo keeps agent access
   (§15.2 step 1) for the secrets wipe and the forensic work; the next start after a
@@ -7481,7 +7483,8 @@ Slice 9g.
   redirect back.
 - **Naming rules (§10.1) wait for row 18.** `hosting.naming_rule` is stored but not yet
   applied: the rule engine does not exist yet. Free choice within the checks above is
-  what the built-in `site-default` rule would allow.
+  what the built-in `site-default` rule would allow. *Amended by D-191: the rules are
+  applied.*
 - **`.local` is refused** by the registry with RFC 6762's reason. The check is keyed on the
   setting, because RE2 has no negative look-ahead for the pattern.
 - **Always the relay.** A live port is always reached through the agent's loopback relay
@@ -7521,6 +7524,8 @@ Slice 9g.
   site generation changes (every create, change, pause, end or admin action bumps it);
   other Iglu instances are caught by rebuilding the route table every 15 s. WebSockets
   are re-checked each minute and on every change, and closed when no longer allowed.
+  *Amended by D-191: the rebuilt route table did not make a cached cookie stale; a newer
+  site in it now does, and answers still streaming are re-checked like sockets.*
 - **Inspect as admin** (`hosting.inspect`) mints the same ticket marked with its reason.
   An inspect session skips the audience check, not the session check. The owner is told
   unless `security_investigation` is set. Information-barrier crossings for inspection
@@ -9519,7 +9524,8 @@ real. D-180 to D-186 record what the fixes decided.
   own connections.
 - Not done: a long HTTP response already in flight is not cut, the SSH relay and
   collaboration channels were not checked (#354), and flushing the node's connection
-  table on a cut is still the spec gap in #359.
+  table on a cut is still the spec gap in #359. *Amended by D-191: responses in flight
+  are cut; the SSH relay and collaboration channels are not built yet.*
 
 ## D-182: Failed actions, stuck igloos and idle time (§12.1, §12.2, §12.5)
 
@@ -9635,7 +9641,8 @@ real. D-180 to D-186 record what the fixes decided.
   that began while the server was down loses what it sent before that read.
 - Not done: the hash of sent data files is still per instance, so with several servers
   a file can be sent once more than needed; a slow language rollout can still delay one
-  pass's firewall step, though it no longer skips it (#355).
+  pass's firewall step, though it no longer skips it (#355). *Amended by D-192: the hash
+  is on the igloo's row, and the patch is the pass's last step for an igloo.*
 
 ## D-187: Scoped roles on igloos and sites, the break-glass account, and whose name a person carries (§4, §4.1, §4.2, §13)
 
@@ -9743,4 +9750,112 @@ real. D-180 to D-186 record what the fixes decided.
   - An image over 2 MB once drawn again is refused (422).
   - An imported bundle's images are kept as carried. Steps name an image by the hash of
     its bytes, and a bundle's images were drawn again where they were uploaded.
+
+## D-190: Reviews that remove access, signed bundles, several barriers, and imports (§5.9, §13.1, §13.3, §13.4)
+
+- A review whose automatic action is **remove** needs seven days between its start (or
+  now, if later) and its due date, so reviewers get the two reminders §13.3 promises
+  before access goes. An import skips a bundled review that does not leave them. A
+  recurring review's later runs are scheduled without the check; month lengths can
+  move a window by a day or two.
+- A bundle signed with the Key Vault key named in `configio.signing_key_ref` is this
+  instance's own, not foreign. If the vault cannot be read the bundle shows as foreign
+  with a warning. Not done: after the vault key is rotated, a bundle signed by the
+  earlier key shows as foreign (#351).
+- Closing a review applies its removals under the review's row lock, and the sweeper
+  also picks up a closed review with removals not yet applied. A server that stopped
+  between the two left people with access the review had removed. **On upgrade, the
+  removals of old closed reviews that never ran are applied at the first sweep.** Not
+  done: an item that failed with `apply_error` is not tried again (D-211), and with two
+  servers a close can be written to the audit log twice.
+- A person kept apart by several barriers asks to cross each: a request takes the first
+  barrier no crossing opens, a blocking one first, and answers `duplicate` when all are
+  crossed. Not done: the second request can only be made once the first is approved.
+- The emergency header is refused for a configuration import. §13.4 and §31 say an
+  import is always four-eyes; the bootstrap exception of D-222 stays. Not done: the
+  reason prompt in the web app still offers Emergency on an import, and the server
+  refuses it (#351).
+- A stored policy field, override or ceiling that the registry no longer knows, or
+  that a ceiling cuts, is logged (`entitlements.field_ignored`,
+  `settings.ceiling_ignored`). It was dropped without a trace.
+- A dry run nobody proposed is deleted after 30 days, with the nightly configuration
+  backup. If the clean-up fails it is logged and the backup still runs.
+
+## D-191: The edge's header rules, viewers on other servers, site names, and answers in flight (§15.2, §20, §24.2 to §24.6)
+
+- A site's answer never carries `Server`, `X-Powered-By`, a cookie for a wider scope or
+  one that poses as Iglu's: that now holds for an early answer (1xx) and a switched one
+  (101) too. An early answer carries no cookie at all. The reverse proxy clears every
+  header after an early answer, which also took the edge's own (framing, `nosniff`,
+  HSTS); they are put back on the real answer. The workspace proxy had the same fault
+  and has the same fix.
+- A cached site cookie is checked again when the route table shows a newer site than
+  the one it was checked against (`updated_at`), so a change made through another
+  server applies within 15 seconds, not 5 minutes (amends D-331). Not done: a change to
+  a group, a policy or a barrier does not move the site's `updated_at`, so on another
+  server it can still take the 5 minutes (#354).
+- A site's redirect or cooldown never replaces an admin's reservation of the name.
+  Renaming a site away from a reserved name therefore leaves no redirect behind.
+- Health checks are claimed in the database (`site_health_checks`, migration 00078),
+  so a site is asked once per interval however many servers run, and three failures
+  mean three intervals. Each server still waits its own interval before it asks. The
+  table has no foreign key to `sites`, which a new database creates later (00205); the
+  row goes when the site ends, and the row of a site erased with its owner stays (an
+  id and a time).
+- A published file a browser already has is answered 304 from the manifest, without
+  reading it. Requests for one file share one copy in memory, and files of 8 MB or more
+  are loaded two at a time. `hosting.snapshot_max_mb` stops at 1000: one file is one
+  Postgres value, which holds under 1 GB. A higher value already stored still applies.
+  Not done: many different large files asked for at once are not bounded (#354).
+- **Site names follow the owner's site naming rules** (`hosting.naming_rule`; amends
+  D-330). A name must follow one of them: §24.5 allows a list with the first as the
+  default, and §10.1 lets a person choose among listed rules. Under a locked rule the
+  whole template must match, with `{name}`, `{project}` and `{seq}` free and every other
+  token the person's own value as a slug (any of their groups for `{group}`). Under an
+  editable rule the name must start with the template's fixed text. With no rule any
+  free name will do. Practice sites and names that exist keep theirs.
+- The daily access summary locks the counts it reads, so two servers do not both write
+  them to the audit log.
+- What a server keeps in memory for a site (its last requests, its file list) is
+  dropped once the site has ended, on every server. The site page and the live console
+  now say that last requests and open browsers come from the server that answered.
+- **An answer still being sent is checked like a socket** (amends D-181): the edge each
+  minute and on every change, the workspace proxy every 30 seconds. A removed viewer, a
+  quarantine or a network cut ends a download, an event stream or an upload, and the cut
+  request is in the access log. Not done: a published file already being sent from
+  Iglu's own storage finishes (#354).
+- Detaching a source still lifts its cap on sites (D-181 stands). The SSH relay and
+  collaboration channels are not built; they need the same re-check when they are.
+
+## D-192: Builds in a burst, a lost answer to rotation, stored settings above today's rights, and drives during a start (§5.4, §8.5, §8.6, §12.2, §12.3, §12.5)
+
+- A provision worker finishes an igloo that has checked in before it builds the next
+  queued one. The queue stays first in, first out. In a burst every igloo used to wait
+  until the whole queue was built.
+- When `/rotate` fails, the agent may already hold the new tokens. Iglu asks for its
+  status with the new control token, up to three times within a minute, and keeps the
+  new pair if the agent answers (amends D-327). Every agent route is behind the token
+  check, so an answer proves the agent took them. Not done: if the igloo cannot be
+  reached through all three tries, the old pair stays on record, and an agent that did
+  take the new one needs a rebuild (#355).
+- Move and Edit cut the settings Iglu stored back to what the owner may have now, as
+  the reconcile loop does for a running igloo. `settings.tamper` is recorded only for a
+  field the request itself held; a move sends only a name. An owner whose limits had
+  shrunk was refused and logged as tampering. A move to a template or language version
+  no longer allowed is still refused (422), without the tamper event.
+- Before an unused drive is unmounted, the pass asks the database whether an igloo on
+  that node attaches the source and is being built, started, configured, cloned,
+  stopped, saved or restored, or runs but was not read this pass. The grace timer and
+  the "prepared" stamp were per server, so another server could unmount a drive in the
+  middle of a start. If the database cannot be asked, the drive stays.
+- The hash of the data files an igloo's agent last took is on the igloo's row
+  (`igloos.data_files_hash`, migration 00082), so every server's pass sees it (amends
+  D-186).
+- A language patch is the last step of an igloo's reconcile pass: the firewall is put
+  right first. A long install still makes the next pass late.
+- The timeline's last page ends at the "created" entry and offers nothing older.
+- Not done, each in #355: a failed build cannot be retried in place (delete and create
+  again, as D-182 says); nothing warns when the Proxmox token lacks `VM.Backup`; a
+  backup that finishes between the listing and a delete; a failed Destroy is finished
+  with Delete; a node's first traffic read after an upgrade.
 
