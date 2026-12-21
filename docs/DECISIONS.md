@@ -9082,3 +9082,21 @@ Checked against the REST references (stored copies of December 2026):
   policies grant (`workspace.apps`), or one with steps already done, with
   its steps ticked and where to open it.
 - **Windows desktops** ("Start here" shortcut, §12.18) are P2: issue #321.
+
+## D-267: The data-tour check (§29.3, §33)
+
+- Two Go tests, both in `go test ./...` and so in `make test` and CI:
+  `internal/learning` reads `web/src` for literal `data-tour="…"` ids (fast,
+  runs without a build), and `internal/webui` reads the embedded, built
+  bundle, which is what the spec asks for: "every built-in tutorial's
+  targets exist as data-tour ids in the built frontend".
+- Targets must be literal ids. Templated ids (`learn-start-${id}`) stay
+  usable on pages but a built-in tutorial cannot point at them, so the
+  check never guesses what a template expands to.
+- The bundle test skips when the app is not built, except under `CI`,
+  where a missing build fails it. It also fails if it finds fewer than 100
+  ids, so a change in how the bundler writes the attribute cannot make it
+  pass by finding nothing.
+- Custom tutorials pick their targets from the live page (D-263), so they
+  cannot name a missing id when written; a later UI change can still
+  orphan one, which the player shows as "Take me back to this step".

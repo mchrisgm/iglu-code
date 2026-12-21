@@ -665,6 +665,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 29g3 | Tutorial images (upload ≤ 2 MB, raster only, content-addressed, served sandboxed; alt text required; in editor, preview and player) and custom tutorials with their images in configuration export and import (D-264, mig 00125) | §29.3, §13.4 | done |
 | 29h | Admin first-run setup wizard: eight steps, resumable, skippable but flagged, Iglu-checked where it can see (sign-ins, web zone DNS/TLS test, configuration, admins and approvers, template) and confirmed otherwise; "Setup: 6 of 8 done" card on admin pages; starter set as a signed import; demo data registration (D-265, mig 00126) | §29.3 | done |
 | 29i | In-workspace tutorials: VS Code walkthrough (terminal, git, iglu-data, sites, help) ticked by real actions; read-only `~/tutorials` notebooks and R Markdown written by the agent on each start; steps reported through the agent socket to `POST /internal/tutorial-events` (audited) and shown on Learn under "In your igloo" (D-266). Gap: Windows "Start here" shortcut is §12.18, P2 (#321) | §29.3 | done |
+| 29j | The `data-tour` check: every built-in tutorial's targets must be `data-tour` ids in the built web app (`internal/webui`, read from the embedded bundle; fails in CI when the app is not built) as well as in the source (`internal/learning`); closes the last gate of #1 (D-267) | §29.3, §33 | done |
 | 30 | The installable PWA | §29.4 | |
 | 31 | P1 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | |
 
@@ -718,9 +719,6 @@ Admin UI for each feature lands in that feature's row.
 - Access requests: no igloo reconcile and no public holidays in the escalation, until
   igloos and a holiday calendar exist
   ([#108](https://github.com/mchrisgm/iglu-code/issues/108), D-104).
-
-- Gate that has nothing to check yet (`data-tour` check, with the first tutorial):
-  [#1](https://github.com/mchrisgm/iglu-code/issues/1), decision D-004.
 
 - Paging (§3): the long lists page by keyset with `before` and `limit` rather than an
   opaque `cursor` (D-110); shorter lists are capped or searched instead, each with a
