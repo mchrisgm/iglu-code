@@ -3860,6 +3860,28 @@ export interface paths {
         patch: operations["changeGroup"];
         trace?: never;
     };
+    "/api/admin/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which igloos have a recent backup, and what backups take.
+         * @description Every igloo a backup job may name, with its newest backup on the backup
+         *     storage; `missing` marks one with none in the last 48 hours (spec §15.3).
+         *     Needs `backups.manage`.
+         */
+        get: operations["getBackupCoverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/cluster": {
         parameters: {
             query?: never;
@@ -9876,6 +9898,26 @@ export interface components {
             size_bytes: number;
             /**
              * @description What a Proxmox Backup Server verify job last found; absent when none has looked.
+             * @enum {string}
+             */
+            verification?: "ok" | "failed";
+        };
+        BackupCoverageIgloo: {
+            /** Format: uuid */
+            igloo_id: string;
+            name: string;
+            owner_name: string;
+            /** @description The owner's backup.schedule (off */
+            schedule: string;
+            backups: number;
+            /** Format: int64 */
+            size_bytes: number;
+            /** Format: date-time */
+            newest_at?: string;
+            /** @description No backup in the last 48 hours. */
+            missing: boolean;
+            /**
+             * @description What a verify job last found of the newest backup.
              * @enum {string}
              */
             verification?: "ok" | "failed";
@@ -18448,6 +18490,34 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getBackupCoverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The coverage. An empty `storage` means backups are off. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        storage: string;
+                        igloos: components["schemas"]["BackupCoverageIgloo"][];
+                        /** Format: int64 */
+                        total_bytes: number;
+                        unreachable_nodes: string[];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     listClusterNodes: {

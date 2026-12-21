@@ -78,7 +78,11 @@ func (c *Client) Backups(ctx context.Context, node, storage string, vmid int) ([
 		} `json:"verification"`
 	}
 	path := "/nodes/" + url.PathEscape(node) + "/storage/" + url.PathEscape(storage) + "/content"
-	if err := c.call(ctx, http.MethodGet, path, url.Values{"content": {"backup"}, "vmid": {strconv.Itoa(vmid)}}, &listed); err != nil {
+	query := url.Values{"content": {"backup"}}
+	if vmid != 0 { // 0 asks for every guest's
+		query.Set("vmid", strconv.Itoa(vmid))
+	}
+	if err := c.call(ctx, http.MethodGet, path, query, &listed); err != nil {
 		return nil, err
 	}
 	out := make([]Backup, 0, len(listed))

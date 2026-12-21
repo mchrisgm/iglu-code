@@ -5924,6 +5924,37 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/backups:
+    get:
+      operationId: getBackupCoverage
+      summary: Which igloos have a recent backup, and what backups take.
+      description: |
+        Every igloo a backup job may name, with its newest backup on the backup
+        storage; `missing` marks one with none in the last 48 hours (spec §15.3).
+        Needs `backups.manage`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The coverage. An empty `storage` means backups are off.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [storage, igloos, total_bytes, unreachable_nodes]
+                properties:
+                  storage: {type: string}
+                  igloos:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/BackupCoverageIgloo"
+                  total_bytes: {type: integer, format: int64}
+                  unreachable_nodes:
+                    type: array
+                    items: {type: string}
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/cluster:
     get:
       operationId: listClusterNodes
@@ -16834,6 +16865,24 @@ components:
         verification:
           type: string
           description: What a Proxmox Backup Server verify job last found; absent when none has looked.
+          enum: [ok, failed]
+    BackupCoverageIgloo:
+      type: object
+      required: [igloo_id, name, owner_name, schedule, backups, size_bytes, missing]
+      properties:
+        igloo_id: {type: string, format: uuid}
+        name: {type: string}
+        owner_name: {type: string}
+        schedule: {type: string, description: The owner's backup.schedule (off, weekly or daily).}
+        backups: {type: integer}
+        size_bytes: {type: integer, format: int64}
+        newest_at: {type: string, format: date-time}
+        missing:
+          type: boolean
+          description: No backup in the last 48 hours.
+        verification:
+          type: string
+          description: What a verify job last found of the newest backup.
           enum: [ok, failed]
     SavePoint:
       type: object

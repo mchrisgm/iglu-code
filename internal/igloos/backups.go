@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"slices"
 	"strconv"
@@ -219,6 +220,98 @@ func (s *Service) Backups(ctx context.Context, ig Igloo) ([]Backup, error) {
 	// the backup storage earlier: those made before this igloo are not its own.
 	out = slices.DeleteFunc(out, func(b Backup) bool { return b.Time.Before(ig.CreatedAt.Time) })
 	slices.SortFunc(out, func(a, b Backup) int { return b.Time.Compare(a.Time) })
+	return out, nil
+}
+
+// covered is how recent an igloo's newest backup must be (spec §15.3).
+const covered = 48 * time.Hour
+
+// Covered is one igloo's backups, for Admin → Backups.
+type Covered struct {
+	ID                pgtype.UUID
+	Name, Owner, Node string
+	Schedule          string // the owner's backup.schedule
+	Count             int
+	Size              int64
+	Newest            time.Time // zero when there is none
+	Verification      string    // of the newest
+	Missing           bool      // none in the last 48 hours
+}
+
+// Coverage is Admin → Backups: with no Storage, backups are off.
+type Coverage struct {
+	Storage string
+	Igloos  []Covered
+	Size    int64
+	// Unreachable are nodes whose backups could not be listed.
+	Unreachable []string
+}
+
+// BackupCoverage says which igloos have no backup in the last 48 hours and
+// what the backups take, reading the backup storage once through each node.
+func (s *Service) BackupCoverage(ctx context.Context) (Coverage, error) {
+	out := Coverage{Igloos: []Covered{}, Unreachable: []string{}}
+	if s.Settings != nil {
+		if err := s.Settings.Decode("backup.storage", &out.Storage); err != nil {
+			return out, err
+		}
+	}
+	if out.Storage == "" {
+		return out, nil
+	}
+	rows, err := store.New(s.pool).BackupCoverage(ctx)
+	if err != nil {
+		return out, err
+	}
+	found, asked := map[string]Backup{}, map[string]bool{}
+	for _, r := range rows {
+		if asked[r.Node] {
+			continue
+		}
+		asked[r.Node] = true
+		list, err := s.pve.Backups(ctx, r.Node, out.Storage, 0)
+		if err != nil {
+			slog.WarnContext(ctx, "a node's backups could not be listed", "event", "backup.list_failed", "node", r.Node, "error", err.Error())
+			out.Unreachable = append(out.Unreachable, r.Node)
+			continue
+		}
+		for _, b := range list {
+			found[b.Volid] = b
+		}
+	}
+	byVMID := map[int][]Backup{}
+	for _, b := range found {
+		byVMID[b.VMID] = append(byVMID[b.VMID], b)
+	}
+	schedules := map[pgtype.UUID]string{}
+	for _, r := range rows {
+		schedule, seen := schedules[r.OwnerID]
+		if !seen {
+			schedule = "off"
+			if s.Entitlements != nil {
+				ents, err := s.Entitlements.For(ctx, r.OwnerID.String())
+				if err != nil {
+					return out, err
+				}
+				_ = json.Unmarshal(ents["backup.schedule"].Value, &schedule) // missing is off
+			}
+			schedules[r.OwnerID] = schedule
+		}
+		c := Covered{ID: r.ID, Name: r.Name, Owner: r.OwnerName, Node: r.Node, Schedule: schedule}
+		for _, b := range byVMID[int(r.Vmid)] {
+			if b.Time.Before(r.CreatedAt.Time) { // an earlier igloo's, as in Backups
+				continue
+			}
+			c.Count++
+			c.Size += b.Size
+			if b.Time.After(c.Newest) {
+				c.Newest, c.Verification = b.Time, b.Verification
+			}
+		}
+		c.Missing = c.Newest.IsZero() || s.Now().Sub(c.Newest) > covered
+		out.Size += c.Size
+		out.Igloos = append(out.Igloos, c)
+	}
 	return out, nil
 }
 

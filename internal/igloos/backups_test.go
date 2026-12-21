@@ -394,3 +394,28 @@ func TestAnIglooIsKeptWhileAnotherWaitsToBeRestoredFromItsBackup(t *testing.T) {
 		t.Error("the igloo is still there")
 	}
 }
+
+func TestBackupCoverageFlagsIgloosWithNoRecentBackup(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Settings = settingsMap{"backup.storage": "pbs"}
+	f.Entitlements = ents{"backup.schedule": `"daily"`}
+	for name, vmid := range map[string]int{"fresh": 20000, "stale": 20001, "never": 20002} {
+		f.container(t, vmid, "")
+		f.exec(t, `INSERT INTO igloos (owner_id, name, status, vmid, node, created_at) VALUES ($1, $2, 'stopped', $3, 'pve-mock', now() - interval '30 days')`, f.owner, name, vmid)
+	}
+	f.fake.BackUp(20000, "pbs", f.Now().Add(-time.Hour))
+	f.fake.BackUp(20001, "pbs", f.Now().Add(-72*time.Hour))
+
+	got, err := f.BackupCoverage(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing := map[string]bool{}
+	for _, c := range got.Igloos {
+		missing[c.Name] = c.Missing
+	}
+	if len(got.Igloos) != 3 || missing["fresh"] || !missing["stale"] || !missing["never"] || got.Size != 4<<30 || len(got.Unreachable) != 0 {
+		t.Errorf("coverage = %+v", got)
+	}
+}

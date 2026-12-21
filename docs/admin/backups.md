@@ -86,3 +86,11 @@ schedule (spec §15.3). Iglu does not create it: its API token reaches Proxmox V
 backup server. What the job finds comes back with the backup list: each backup on an
 igloo's **Save points** tab says **Verified** or **Verification failed**, and says
 nothing until a job has looked. Other kinds of storage cannot verify.
+
+## The Backups page
+
+**Admin → Backups** (`backups.manage`, the `admin` role) lists every igloo a backup job
+may name, those with no backup in the last 48 hours first: the newest backup, how many are
+kept, what they take (before deduplication), the owner's schedule and what a verify job
+found. An igloo backed up weekly, or with backups off in its owner's policy, shows as
+having no recent backup. Restore drills and recovery targets are not built.

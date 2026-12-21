@@ -76,6 +76,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListClusterNodeIgloos": "cluster.manage",
 	"RecoverClusterNode":    "cluster.manage",
 	"RecoverIgloo":          "cluster.manage",
+	"GetBackupCoverage":     "backups.manage",
 	// Signing someone out everywhere is part of what users.suspend allows.
 	"RevokeAdminSessions": "users.suspend",
 	"ListUsers":           "users.read",

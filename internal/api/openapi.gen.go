@@ -366,6 +366,24 @@ func (e AuditEventOutcome) Valid() bool {
 	}
 }
 
+// Defines values for BackupCoverageIglooVerification.
+const (
+	BackupCoverageIglooVerificationFailed BackupCoverageIglooVerification = "failed"
+	BackupCoverageIglooVerificationOk     BackupCoverageIglooVerification = "ok"
+)
+
+// Valid indicates whether the value is a known member of the BackupCoverageIglooVerification enum.
+func (e BackupCoverageIglooVerification) Valid() bool {
+	switch e {
+	case BackupCoverageIglooVerificationFailed:
+		return true
+	case BackupCoverageIglooVerificationOk:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BarrierMode.
 const (
 	BarrierModeBlock            BarrierMode = "block"
@@ -5764,6 +5782,28 @@ type AvailableRuntime struct {
 	Url          string  `json:"url"`
 	Version      string  `json:"version"`
 }
+
+// BackupCoverageIgloo defines model for BackupCoverageIgloo.
+type BackupCoverageIgloo struct {
+	Backups int                `json:"backups"`
+	IglooId openapi_types.UUID `json:"igloo_id"`
+
+	// Missing No backup in the last 48 hours.
+	Missing   bool       `json:"missing"`
+	Name      string     `json:"name"`
+	NewestAt  *time.Time `json:"newest_at,omitempty"`
+	OwnerName string     `json:"owner_name"`
+
+	// Schedule The owner's backup.schedule (off
+	Schedule  string `json:"schedule"`
+	SizeBytes int64  `json:"size_bytes"`
+
+	// Verification What a verify job last found of the newest backup.
+	Verification *BackupCoverageIglooVerification `json:"verification,omitempty"`
+}
+
+// BackupCoverageIglooVerification What a verify job last found of the newest backup.
+type BackupCoverageIglooVerification string
 
 // Barrier An information barrier (spec §5.9) keeping two sides of groups apart.
 type Barrier struct {
@@ -14331,6 +14371,9 @@ type ServerInterface interface {
 	// VerifyAuditChain Check the audit chain.
 	// (GET /api/admin/audit/verify)
 	VerifyAuditChain(w http.ResponseWriter, r *http.Request)
+	// GetBackupCoverage Which igloos have a recent backup, and what backups take.
+	// (GET /api/admin/backups)
+	GetBackupCoverage(w http.ResponseWriter, r *http.Request)
 	// ListBarrierCrossings The crossings register.
 	// (GET /api/admin/barrier-crossings)
 	ListBarrierCrossings(w http.ResponseWriter, r *http.Request)
@@ -16322,6 +16365,20 @@ func (siw *ServerInterfaceWrapper) VerifyAuditChain(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.VerifyAuditChain(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBackupCoverage operation middleware
+func (siw *ServerInterfaceWrapper) GetBackupCoverage(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBackupCoverage(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -29942,6 +29999,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.DeleteGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.GetGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.ChangeGroup)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/backups", wrapper.GetBackupCoverage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/cluster", wrapper.ListClusterNodes)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}/drain", wrapper.DrainClusterNode)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/cluster/nodes/{node}/igloos", wrapper.ListClusterNodeIgloos)
@@ -31576,6 +31634,60 @@ func (response VerifyAuditChain401JSONResponse) VisitVerifyAuditChainResponse(w 
 type VerifyAuditChain403JSONResponse Error
 
 func (response VerifyAuditChain403JSONResponse) VisitVerifyAuditChainResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackupCoverageRequestObject struct {
+}
+
+type GetBackupCoverageResponseObject interface {
+	VisitGetBackupCoverageResponse(w http.ResponseWriter) error
+}
+
+type GetBackupCoverage200JSONResponse struct {
+	Igloos           []BackupCoverageIgloo `json:"igloos"`
+	Storage          string                `json:"storage"`
+	TotalBytes       int64                 `json:"total_bytes"`
+	UnreachableNodes []string              `json:"unreachable_nodes"`
+}
+
+func (response GetBackupCoverage200JSONResponse) VisitGetBackupCoverageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackupCoverage401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetBackupCoverage401JSONResponse) VisitGetBackupCoverageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetBackupCoverage403JSONResponse Error
+
+func (response GetBackupCoverage403JSONResponse) VisitGetBackupCoverageResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -60605,6 +60717,9 @@ type StrictServerInterface interface {
 	// VerifyAuditChain Check the audit chain.
 	// (GET /api/admin/audit/verify)
 	VerifyAuditChain(ctx context.Context, request VerifyAuditChainRequestObject) (VerifyAuditChainResponseObject, error)
+	// GetBackupCoverage Which igloos have a recent backup, and what backups take.
+	// (GET /api/admin/backups)
+	GetBackupCoverage(ctx context.Context, request GetBackupCoverageRequestObject) (GetBackupCoverageResponseObject, error)
 	// ListBarrierCrossings The crossings register.
 	// (GET /api/admin/barrier-crossings)
 	ListBarrierCrossings(ctx context.Context, request ListBarrierCrossingsRequestObject) (ListBarrierCrossingsResponseObject, error)
@@ -62330,6 +62445,30 @@ func (sh *strictHandler) VerifyAuditChain(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(VerifyAuditChainResponseObject); ok {
 		if err := validResponse.VisitVerifyAuditChainResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetBackupCoverage operation middleware
+func (sh *strictHandler) GetBackupCoverage(w http.ResponseWriter, r *http.Request) {
+	var request GetBackupCoverageRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetBackupCoverage(ctx, request.(GetBackupCoverageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetBackupCoverage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetBackupCoverageResponseObject); ok {
+		if err := validResponse.VisitGetBackupCoverageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

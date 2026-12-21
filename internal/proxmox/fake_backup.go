@@ -139,7 +139,7 @@ func (f *Fake) Backups(_ context.Context, node, storage string, vmid int) ([]Bac
 	}
 	var out []Backup
 	for _, b := range f.backups {
-		if b.VMID == vmid && b.storage == storage {
+		if (vmid == 0 || b.VMID == vmid) && b.storage == storage {
 			out = append(out, b.Backup)
 		}
 	}

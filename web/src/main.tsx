@@ -85,6 +85,7 @@ const Audit = page(() => import('./pages/Audit'), 'Audit')
 const Live = page(() => import('./pages/Live'), 'Live')
 const Capacity = page(() => import('./pages/Capacity'), 'Capacity')
 const Cluster = page(() => import('./pages/Cluster'), 'Cluster')
+const AdminBackups = page(() => import('./pages/AdminBackups'), 'AdminBackups')
 const SystemStatus = page(() => import('./pages/SystemStatus'), 'SystemStatus')
 const Settings = page(() => import('./pages/Settings'), 'Settings')
 const IglooPage = page(() => import('./pages/IglooPage'), 'IglooPage')
@@ -211,6 +212,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/live" element={<Live />} />
           <Route path="admin/capacity" element={<Capacity />} />
           <Route path="admin/cluster" element={<Cluster />} />
+          <Route path="admin/backups" element={<AdminBackups />} />
           <Route path="admin/hosting" element={<AdminHosting />} />
           <Route path="admin/setup" element={<SetupWizard />} />
           <Route path="admin/settings" element={<Settings />} />
