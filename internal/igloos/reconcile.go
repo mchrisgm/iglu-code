@@ -549,7 +549,7 @@ func (r *Reconciler) rules(ctx context.Context, t store.ReconcileTargetsRow) (bo
 	if err != nil {
 		return false, err
 	}
-	idle, idleMinutes, err := idleEnd(t.SettingsJson, t.LastActiveAt.Time, t.StatusAt.Time)
+	idle, idleMinutes, err := idleEnd(t.SettingsJson, t.LastActiveAt.Time)
 	if err != nil {
 		return false, err
 	}

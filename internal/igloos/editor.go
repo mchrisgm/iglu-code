@@ -45,7 +45,7 @@ func (r *Reconciler) editorInfo(t store.ReconcileTargetsRow, settings []byte) (a
 	if r.notes != nil {
 		info.TemplateUpdate = r.notes(t.TemplateID, t.TemplateVersion).Update
 	}
-	idle, minutes, err := idleEnd(settings, t.LastActiveAt.Time, t.StatusAt.Time)
+	idle, minutes, err := idleEnd(settings, t.LastActiveAt.Time)
 	if err != nil {
 		return agentapi.EditorInfo{}, err
 	}

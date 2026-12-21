@@ -1273,7 +1273,8 @@ func (q *Queries) MarkIglooError(ctx context.Context, arg MarkIglooErrorParams) 
 }
 
 const moveIglooStatus = `-- name: MoveIglooStatus :execrows
-UPDATE igloos SET status = $1, status_detail = $2, status_at = now()
+UPDATE igloos SET status = $1, status_detail = $2, status_at = now(),
+    last_active_at = CASE WHEN $1 = 'running' AND status <> 'saving' THEN greatest(last_active_at, now()) ELSE last_active_at END
 WHERE id = $3 AND status = $4
 `
 
@@ -1284,7 +1285,9 @@ type MoveIglooStatusParams struct {
 	ExpectedStatus string
 }
 
-// Moves an igloo on to its next status, unless something else moved it.
+// Moves an igloo on to its next status, unless something else moved it. An igloo
+// that starts running starts its idle time afresh; one coming back from a save
+// (an autosave, a save point) does not, or autosaves would keep it awake.
 func (q *Queries) MoveIglooStatus(ctx context.Context, arg MoveIglooStatusParams) (int64, error) {
 	result, err := q.db.Exec(ctx, moveIglooStatus,
 		arg.Status,

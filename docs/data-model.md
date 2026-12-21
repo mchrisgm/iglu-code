@@ -509,7 +509,7 @@ those whose feature is not built yet keep an empty default.
 | `legal_hold` | `boolean` | no | Blocks deletion (§12.8). |
 | `saved_at` | `timestamptz` | yes | Last Finish. |
 | `archive_ref` | `text` | no | Where its cold archive is. |
-| `created_at`, `last_active_at` | `timestamptz` | no | `last_active_at` is the last use of the workspace (requests other than health polls, WebSocket messages larger than a heartbeat), written at most once a minute per igloo; idle stop counts from the later of it and `status_at`. |
+| `created_at`, `last_active_at` | `timestamptz` | no | `last_active_at` is the last use of the workspace (requests other than health polls, WebSocket messages larger than a heartbeat), written at most once a minute per igloo; a start also sets it, and idle stop counts from it. |
 | `expires_at` | `timestamptz` | yes | End of its lifetime. |
 | `policy_versions_json` | `jsonb` | no | The policies and versions that shaped the owner's entitlements at the last reconcile, `[{id, name, version}]` (migration `00103`, D-209). |
 

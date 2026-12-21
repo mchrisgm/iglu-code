@@ -85,8 +85,11 @@ UPDATE igloos SET node = @node WHERE id = @id;
 UPDATE igloos SET status_detail = @detail, status_at = now() WHERE id = @id AND status = @status;
 
 -- name: MoveIglooStatus :execrows
--- Moves an igloo on to its next status, unless something else moved it.
-UPDATE igloos SET status = @status, status_detail = @detail, status_at = now()
+-- Moves an igloo on to its next status, unless something else moved it. An igloo
+-- that starts running starts its idle time afresh; one coming back from a save
+-- (an autosave, a save point) does not, or autosaves would keep it awake.
+UPDATE igloos SET status = @status, status_detail = @detail, status_at = now(),
+    last_active_at = CASE WHEN @status = 'running' AND status <> 'saving' THEN greatest(last_active_at, now()) ELSE last_active_at END
 WHERE id = @id AND status = @expected_status;
 
 -- name: UpsertTemplate :exec
