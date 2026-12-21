@@ -258,8 +258,8 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 	waited := false
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		if a.done == "running" { // starting or resuming takes from the team's pools
-			wt, err := admitTeam(ctx, q, ig.BillingGroupID, needOf(ig.SettingsJson, ig.GpuJson, false))
+		if a.done == "running" { // starting or resuming takes from the team's pools and the cluster
+			wt, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, needOf(ig.SettingsJson, ig.GpuJson, false))
 			if err != nil {
 				return err
 			}

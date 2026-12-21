@@ -61,13 +61,16 @@ var configID = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_-]+$`)
 // FakeNode is the Fake's one node.
 const FakeNode = "pve-mock"
 
+// FakeStorage is the fake's snapshot-capable storage, where mock igloo disks go.
+const FakeStorage = "local-zfs"
+
 // NewFake returns a Fake with storage "local-zfs" (zfspool) and "local"
 // (dir), and the given template container ids.
 func NewFake(templates ...int) *Fake {
 	f := &Fake{
 		node: FakeNode,
 		storages: []Resource{
-			{ID: "storage/" + FakeNode + "/local-zfs", Type: "storage", Node: FakeNode, Storage: "local-zfs", PluginType: "zfspool"},
+			{ID: "storage/" + FakeNode + "/" + FakeStorage, Type: "storage", Node: FakeNode, Storage: FakeStorage, PluginType: "zfspool", MaxDisk: 2 << 40, Disk: 300 << 30},
 			{ID: "storage/" + FakeNode + "/local", Type: "storage", Node: FakeNode, Storage: "local", PluginType: "dir"},
 		},
 		containers: map[int]*FakeContainer{},

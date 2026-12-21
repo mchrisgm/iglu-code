@@ -7384,3 +7384,105 @@ Slice 9g.
 - Short values (under 8 characters) and short lines of file secrets (under 20, and PEM
   armour lines) are skipped: matching them would block ordinary code. Marked as a
   shortcut in the code.
+
+## D-240: The capacity sampler and its tables (§12.9)
+
+- **One read of `/cluster/resources`** (types `node` and `storage`) every minute gives
+  each node's cores, memory and status and the igloo storage's size and use. It holds
+  the same values as `/nodes/{node}/status` and `/nodes/{node}/storage/{storage}/status`
+  in one call for the whole cluster, and the live console reads it already. Per-CT
+  `status/current` is not needed: what igloos have *committed* comes from their stored
+  sizes, which is what admission must compare.
+- **`capacity_nodes`** keeps each node's last-read size, one row per node; nodes the
+  cluster stops listing are removed. Admission locks these rows (D-241).
+- **`capacity_samples`** keeps one cluster-wide row a minute: size, committed and used
+  for CPU, memory and disk, and running igloos. Minutes older than 7 days fold into one
+  row per hour holding the highest of each value; rows older than 90 days are deleted.
+- **Committed** counts cores and memory of igloos that are running or on their way to
+  running, and the disk of every igloo that has one, like team quotas (D-234); waiting
+  requests count once admitted.
+- **Settings:** `capacity.cpu_overcommit` (3.0), `capacity.mem_overcommit` (1.0),
+  `capacity.disk_ceiling_pct` (85), `capacity.max_running_igloos_global` (0, no cap: the
+  spec gives no default) and `capacity.priority_groups` (group names, so the setting
+  reads well in Settings and exports cleanly between installations).
+
+## D-241: Host admission and the queue position (§12.9)
+
+- **One check, one transaction.** Creating, starting and resuming run the team check
+  (D-235) and then the host check in the same transaction. The host check locks the
+  online `capacity_nodes` rows after the quota rows, always in that order, so two
+  requests cannot both take the last slot and cannot deadlock.
+- **What it compares:** committed cores against cores × `capacity.cpu_overcommit`,
+  committed memory against memory × `capacity.mem_overcommit`, committed disk against
+  the igloo storage × `capacity.disk_ceiling_pct`, and running igloos against
+  `capacity.max_running_igloos_global` when that is above 0. Until the sampler has
+  seen a node, only the running cap applies, so a fresh install is not blocked.
+- **Whole cluster for now.** Placement (§15.3, row 12) picks a node; until then the
+  template's node takes every igloo and the cluster is checked as one pool. Row 12
+  narrows the check to the chosen node's row.
+- **First in, first out.** A new request that fits still waits while earlier requests
+  wait for the cluster ("Waiting for capacity: requests made earlier go first."), so a
+  small request cannot overtake a large one for ever. Team waits hold back only their
+  own group (D-236).
+- **Position** is the igloo's place in the whole queue, counted from 1, worked out when
+  the owner's igloos are read. The card says "Position 2 in the queue" under the
+  reason, rather than folding a changing number into the stored reason.
+- **A wait's reason is kept current:** a request that moves from a team wait to a
+  cluster wait keeps its place and timeout and gets the new reason.
+
+## D-242: Priority groups, promote and cancel (§12.9)
+
+- **Three bands in one queue.** `igloos.wait_priority` is 2 for a request an admin
+  promoted, 1 when its owner is in a priority group (or a group below one), and 0
+  otherwise. The queue runs by band, then oldest first. Promoting twice keeps the
+  earlier-promoted request ahead; there is no "demote".
+- **Priority is decided when a request starts waiting**, from
+  `capacity.priority_groups` and the owner's memberships then (direct, nested and
+  external-linked, as everywhere else). A request already waiting keeps its band if
+  the setting changes, so the queue never reshuffles under people.
+- **A priority request still waits for room.** It goes ahead of the queue, not past
+  the limits.
+- **Admins manage the queue with `ops.queue.manage`**, which already existed for this,
+  scoped to the igloo's owner like other igloo actions, behind a recent sign-in and
+  any information barrier. It counts for an admin's own igloos too, so promoting
+  needs the permission even for one's own request. Cancel works like the owner's and
+  tells the owner who did it. Neither goes through change approval: both are
+  operations on one request, not configuration.
+
+## D-243: The capacity API, the estimate and the metrics (§12.9, §19.2)
+
+- **`GET /api/admin/capacity`** needs `ops.live.view`, the permission that already
+  shows the live state of igloos. A role scoped to part of the organisation sees the
+  cluster's totals and history (they name nobody) and, in the queue, top consumers
+  and idle igloos, only the people it reaches. Top groups need an unscoped role,
+  since a group's total mixes people from anywhere. `can_manage` on a queue row says
+  whether `ops.queue.manage` reaches its owner.
+- **History buckets:** 24 h in 15-minute points, 7 d in 2-hour points, 30 d in 6-hour
+  points, each the highest value in its stretch, so a short peak is not averaged away.
+- **Idle-but-running** means no use for over an hour, the 20 longest idle. Top
+  consumers are the 10 with the most running cores.
+- **Forecast:** a least-squares line through the last 7 days of each resource's
+  committed share of its limit; a warning when the line reaches the limit within
+  14 days, with at least 6 points so a new install does not warn on noise.
+- **`GET /api/capacity/estimate`** runs the real admission check (team quotas and the
+  cluster) inside a transaction that is rolled back, so it answers exactly what a
+  create would do now and changes nothing. It is open to any signed-in person for
+  themselves and says only their own wait reason and how many requests wait.
+- **Metrics:** `iglu_capacity_committed_ratio{resource}` (cpu, memory, disk, and
+  igloos when a global cap is set) and `iglu_host_usage_ratio{resource}` are read at
+  scrape from the sampled nodes and the live commitment, so the shipped Grafana panels
+  and `IgluDiskCeiling` now have data.
+
+
+## D-244: The capacity page and the dialog's estimate (§12.9)
+
+- **Admin → Capacity** sits beside Live under the same permission, `ops.live.view`,
+  since both show the cluster as it runs. Queue actions show only on rows whose
+  `can_manage` is true.
+- **Range** is a select (24 h, 7 d, 30 d) that reloads the report; the charts draw
+  committed and in-use on one scale whose top is the admission limit.
+- **The dialog's estimate** is asked 300 ms after the last change to cores, memory or
+  disk, as the settings check is. It shows nothing when the igloo would start, and a
+  failed estimate shows nothing either: create checks again and queues it anyway.
+- **Mock mode** sets no igloo storage, so the sampler reads the fake's
+  snapshot-capable storage (`local-zfs`, 2 TiB) instead; the page then has every gauge.

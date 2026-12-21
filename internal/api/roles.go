@@ -57,6 +57,9 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"SendIglooMessage":    "igloos.control",
 	"StreamWorkspaceLogs": "ops.logs.read_workspace",
 	"StreamIglooStats":    "ops.live.view",
+	"GetCapacity":         "ops.live.view",
+	"CancelQueuedIgloo":   "ops.queue.manage",
+	"PromoteQueuedIgloo":  "ops.queue.manage",
 	"GetIglooProcesses":   "ops.logs.read_workspace",
 	"ListPlatformLogs":    "ops.logs.read",
 	"ListEgressLogs":      "ops.logs.read",
@@ -265,6 +268,8 @@ var reachLists = map[string]bool{"ListUsers": true, "ListPolicyFields": true, "G
 	"ListChangeRequests": true, "GetChangeRequest": true, "WithdrawChangeRequest": true,
 	"ListObjectVersions": true, "GetObjectVersion": true, "RollBackObjectVersion": true,
 	"GetLiveSnapshot": true, "GetLiveSocket": true, "GetLiveStream": true, "StreamIglooStats": true,
+	// Capacity lists only the people the role reaches; queue actions check the igloo's owner.
+	"GetCapacity": true, "CancelQueuedIgloo": true, "PromoteQueuedIgloo": true,
 	"ExportConfig":           true,
 	"ExportSettingsCategory": true, "ExportPolicy": true, "ExportGroup": true, "ExportRole": true, "ExportRoleAssignments": true, "ExportEgressSet": true, "ExportPackageRegistry": true, "ExportPackageProfile": true, "ExportCABundle": true, "ExportCodeQualityProfile": true, "ExportCatalogSecret": true, "ExportTemplate": true, "ExportAccessReview": true}
 

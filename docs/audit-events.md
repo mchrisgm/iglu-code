@@ -92,7 +92,8 @@ changes nothing and records nothing, except a refused sign-in.
 | `igloo.create` | igloo | Someone makes an igloo from the new-igloo dialog, or by moving an igloo to a newer template version; it is queued, or waits for capacity. | `name`, `template`, `version`, `repos` (how many), `moved_from` (the old igloo, for a move), `waiting` (the reason, when it waits) |
 | `igloo.wait` | igloo | A start or resume does not fit a pooled quota and waits (§5.8). | `owner`, `action`, `reason` |
 | `igloo.admit` | igloo | A waiting new igloo fits now and joins the provision queue. No actor. A waiting start or resume that gets in is recorded as `igloo.start` or `igloo.restore` with `admitted_after_wait`. | `owner`, `action` |
-| `igloo.wait_cancel` | igloo | Someone stops an igloo waiting; a waiting new igloo is deleted. | `owner` |
+| `igloo.wait_cancel` | igloo | Someone stops an igloo waiting; a waiting new igloo is deleted. An admin with `ops.queue.manage` may do it for the owner. | `owner`, `by_admin` when an admin did it |
+| `igloo.wait_promote` | igloo | An admin with `ops.queue.manage` moves a waiting request to the front of the capacity queue. | `owner`, `by_admin` |
 | `igloo.wait_fail` | igloo | A wait passes `capacity.queue_timeout_minutes`, or the action is refused when its turn comes (`failure`). No actor. | `owner`, `reason` |
 | `settings.tamper` | user | A request to make an igloo asks for settings or a template beyond the person's entitlement, which the dialog never offers (`denied`, answered 422). The one refusal recorded, as the spec asks. | `fields` (the refused setting keys; `template_id` for the template) |
 | `igloo.settings` | igloo | The owner edits a running, stopped or saved igloo's settings (spec §5.4). Not recorded when nothing changed. | `owner`, `status`, `changes` (each key with `before` and `after`) |

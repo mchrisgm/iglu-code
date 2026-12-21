@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type React
 import { ApiError, getJSON, sendJSON, type Entitlement, type SettingCategory, type SettingDefinition } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Checkbox, Dialog, ErrorState, Icon, Select, Skeleton, StatusBadge, TextField } from '../components'
+import { estimateText, type CapacityEstimate } from './capacityView'
 import { teamLine } from './quotaView'
 import { RequestAccess } from './Access'
 import { Languages } from './Languages'
@@ -208,6 +209,20 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
     }, checkAfter)
     return () => clearTimeout(timer)
   }, [settings])
+
+  // Whether an igloo this size would start now or wait for capacity (spec §12.9), checked as the settings are.
+  const [estimate, setEstimate] = useState('')
+  const [cores, memory, disk] = ['igloos.cores', 'igloos.memory_mb', 'igloos.disk_gb'].map((k) => Number(settings[k]) || 0)
+  useEffect(() => {
+    if (editing) return
+    const timer = setTimeout(() => {
+      getJSON<CapacityEstimate>(`/api/capacity/estimate?cores=${cores}&memory_mb=${memory}&disk_gb=${disk}`).then(
+        (e) => setEstimate(estimateText(e)),
+        () => setEstimate(''), // create admits or queues it either way
+      )
+    }, checkAfter)
+    return () => clearTimeout(timer)
+  }, [editing, cores, memory, disk])
 
   const cloning = from === 'clone'
   const picked = rows.filter((r) => r.repo)
@@ -438,6 +453,11 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
           <p className="new-igloo__counts" data-tour="new-igloo-team">
             {teamLine(choices.team)}
             {choices.team.cores_used >= choices.team.cores_limit && '. A new igloo waits until the team has room.'}
+          </p>
+        )}
+        {!editing && estimate && (
+          <p className="new-igloo__counts" role="status" data-tour="new-igloo-capacity">
+            {estimate}
           </p>
         )}
         <Lines title="This igloo will be able to…" lines={s.will} />

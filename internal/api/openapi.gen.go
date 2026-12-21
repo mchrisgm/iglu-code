@@ -450,6 +450,90 @@ func (e BarrierEventPurpose) Valid() bool {
 	}
 }
 
+// Defines values for CapacityQueueItemAction.
+const (
+	CapacityQueueItemActionCreate CapacityQueueItemAction = "create"
+	CapacityQueueItemActionResume CapacityQueueItemAction = "resume"
+	CapacityQueueItemActionStart  CapacityQueueItemAction = "start"
+)
+
+// Valid indicates whether the value is a known member of the CapacityQueueItemAction enum.
+func (e CapacityQueueItemAction) Valid() bool {
+	switch e {
+	case CapacityQueueItemActionCreate:
+		return true
+	case CapacityQueueItemActionResume:
+		return true
+	case CapacityQueueItemActionStart:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CapacityQueueItemPriority.
+const (
+	Normal        CapacityQueueItemPriority = "normal"
+	PriorityGroup CapacityQueueItemPriority = "priority_group"
+	Promoted      CapacityQueueItemPriority = "promoted"
+)
+
+// Valid indicates whether the value is a known member of the CapacityQueueItemPriority enum.
+func (e CapacityQueueItemPriority) Valid() bool {
+	switch e {
+	case Normal:
+		return true
+	case PriorityGroup:
+		return true
+	case Promoted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CapacityReportForecastsResource.
+const (
+	Cpu    CapacityReportForecastsResource = "cpu"
+	Disk   CapacityReportForecastsResource = "disk"
+	Memory CapacityReportForecastsResource = "memory"
+)
+
+// Valid indicates whether the value is a known member of the CapacityReportForecastsResource enum.
+func (e CapacityReportForecastsResource) Valid() bool {
+	switch e {
+	case Cpu:
+		return true
+	case Disk:
+		return true
+	case Memory:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CapacityReportRange.
+const (
+	CapacityReportRangeN24h CapacityReportRange = "24h"
+	CapacityReportRangeN30d CapacityReportRange = "30d"
+	CapacityReportRangeN7d  CapacityReportRange = "7d"
+)
+
+// Valid indicates whether the value is a known member of the CapacityReportRange enum.
+func (e CapacityReportRange) Valid() bool {
+	switch e {
+	case CapacityReportRangeN24h:
+		return true
+	case CapacityReportRangeN30d:
+		return true
+	case CapacityReportRangeN7d:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChangeRequestMode.
 const (
 	ChangeRequestModeBootstrap ChangeRequestMode = "bootstrap"
@@ -2112,6 +2196,27 @@ func (e ExportCABundleParamsFormat) Valid() bool {
 	}
 }
 
+// Defines values for GetCapacityParamsRange.
+const (
+	GetCapacityParamsRangeN24h GetCapacityParamsRange = "24h"
+	GetCapacityParamsRangeN30d GetCapacityParamsRange = "30d"
+	GetCapacityParamsRangeN7d  GetCapacityParamsRange = "7d"
+)
+
+// Valid indicates whether the value is a known member of the GetCapacityParamsRange enum.
+func (e GetCapacityParamsRange) Valid() bool {
+	switch e {
+	case GetCapacityParamsRangeN24h:
+		return true
+	case GetCapacityParamsRangeN30d:
+		return true
+	case GetCapacityParamsRangeN7d:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListChangeRequestsParamsQueue.
 const (
 	ListChangeRequestsParamsQueueAll      ListChangeRequestsParamsQueue = "all"
@@ -3220,6 +3325,141 @@ type CACertificate struct {
 	NotBefore   time.Time `json:"not_before"`
 	Subject     string    `json:"subject"`
 }
+
+// CapacityConsumer defines model for CapacityConsumer.
+type CapacityConsumer struct {
+	Cores    int                `json:"cores"`
+	Id       openapi_types.UUID `json:"id"`
+	Igloos   int                `json:"igloos"`
+	MemoryMb int64              `json:"memory_mb"`
+	Name     string             `json:"name"`
+}
+
+// CapacityEstimate defines model for CapacityEstimate.
+type CapacityEstimate struct {
+	// Admits Whether a new igloo of this size would start now.
+	Admits bool `json:"admits"`
+
+	// Reason Why it would wait, as its owner would read it. Absent when it admits.
+	Reason *string `json:"reason,omitempty"`
+
+	// Waiting How many requests wait for capacity now.
+	Waiting int `json:"waiting"`
+}
+
+// CapacityGauge defines model for CapacityGauge.
+type CapacityGauge struct {
+	// Committed What igloos have been given.
+	Committed int64 `json:"committed"`
+
+	// Limit What admission allows (the size times the overcommit ratio, or the disk ceiling).
+	Limit int64 `json:"limit"`
+
+	// Size The cluster's own size; 0 until the sampler has read it.
+	Size int64 `json:"size"`
+
+	// Used What is in use, as last sampled.
+	Used float64 `json:"used"`
+}
+
+// CapacityIdleIgloo defines model for CapacityIdleIgloo.
+type CapacityIdleIgloo struct {
+	Cores       int `json:"cores"`
+	IdleMinutes int `json:"idle_minutes"`
+
+	// Igloo A group or a person, by id and name.
+	Igloo    NamedRef `json:"igloo"`
+	MemoryMb int      `json:"memory_mb"`
+
+	// Owner A group or a person, by id and name.
+	Owner NamedRef `json:"owner"`
+}
+
+// CapacityPoint defines model for CapacityPoint.
+type CapacityPoint struct {
+	At                time.Time `json:"at"`
+	Cores             int       `json:"cores"`
+	CoresCommitted    int       `json:"cores_committed"`
+	CoresUsed         float32   `json:"cores_used"`
+	DiskCommittedGb   int64     `json:"disk_committed_gb"`
+	DiskGb            int64     `json:"disk_gb"`
+	DiskUsedGb        int64     `json:"disk_used_gb"`
+	MemoryCommittedMb int64     `json:"memory_committed_mb"`
+	MemoryMb          int64     `json:"memory_mb"`
+	MemoryUsedMb      int64     `json:"memory_used_mb"`
+	RunningIgloos     int       `json:"running_igloos"`
+}
+
+// CapacityQueueItem defines model for CapacityQueueItem.
+type CapacityQueueItem struct {
+	Action CapacityQueueItemAction `json:"action"`
+
+	// CanManage Whether you may cancel or promote it (ops.queue.manage for its owner).
+	CanManage bool `json:"can_manage"`
+	Cores     int  `json:"cores"`
+
+	// Group The group whose pooled quota it waits for; absent when it waits for the cluster.
+	Group *string `json:"group,omitempty"`
+
+	// Igloo A group or a person, by id and name.
+	Igloo    NamedRef `json:"igloo"`
+	MemoryMb int      `json:"memory_mb"`
+
+	// Owner A group or a person, by id and name.
+	Owner    NamedRef                  `json:"owner"`
+	Position int                       `json:"position"`
+	Priority CapacityQueueItemPriority `json:"priority"`
+	Reason   string                    `json:"reason"`
+	Since    time.Time                 `json:"since"`
+	Until    time.Time                 `json:"until"`
+}
+
+// CapacityQueueItemAction defines model for CapacityQueueItem.Action.
+type CapacityQueueItemAction string
+
+// CapacityQueueItemPriority defines model for CapacityQueueItem.Priority.
+type CapacityQueueItemPriority string
+
+// CapacityReport defines model for CapacityReport.
+type CapacityReport struct {
+	Cores  CapacityGauge `json:"cores"`
+	DiskGb CapacityGauge `json:"disk_gb"`
+
+	// Forecasts Resources whose committed share, on its 7-day trend, reaches the limit within 14 days.
+	Forecasts []struct {
+		Days     int                             `json:"days"`
+		Resource CapacityReportForecastsResource `json:"resource"`
+	} `json:"forecasts"`
+
+	// History The highest of each value in each stretch of the range, oldest first.
+	History []CapacityPoint `json:"history"`
+
+	// Idle Running igloos nobody has used for over an hour, longest idle first.
+	Idle   []CapacityIdleIgloo `json:"idle"`
+	Limits struct {
+		CpuOvercommit  float64 `json:"cpu_overcommit"`
+		DiskCeilingPct int     `json:"disk_ceiling_pct"`
+		MemOvercommit  float64 `json:"mem_overcommit"`
+	} `json:"limits"`
+
+	// MaxRunning capacity.max_running_igloos_global; 0 is no cap.
+	MaxRunning int                 `json:"max_running"`
+	MemoryMb   CapacityGauge       `json:"memory_mb"`
+	Queue      []CapacityQueueItem `json:"queue"`
+	Range      CapacityReportRange `json:"range"`
+	Running    int                 `json:"running"`
+
+	// SampledAt When the sampler last read the cluster; absent if it never has.
+	SampledAt *time.Time         `json:"sampled_at,omitempty"`
+	TopGroups []CapacityConsumer `json:"top_groups"`
+	TopPeople []CapacityConsumer `json:"top_people"`
+}
+
+// CapacityReportForecastsResource defines model for CapacityReport.Forecasts.Resource.
+type CapacityReportForecastsResource string
+
+// CapacityReportRange defines model for CapacityReport.Range.
+type CapacityReportRange string
 
 // CatalogSecret A Key Vault secret Iglu may hand to igloos, by name only (spec §12.10).
 type CatalogSecret struct {
@@ -4343,7 +4583,10 @@ type IglooTimeline struct {
 type IglooWait struct {
 	Action IglooWaitAction `json:"action"`
 
-	// Reason What it waits for, as its owner reads it ("Waiting for team capacity: Quant Developers is using 62 of 64 cores.").
+	// Position Its place in the admission queue, counted from 1 ("Waiting for capacity (position N)", spec §12.9). 0 where it is not worked out, as in an action's answer.
+	Position int `json:"position"`
+
+	// Reason What it waits for, as its owner reads it ("Waiting for team capacity: Quant Developers is using 62 of 64 cores." or "Waiting for capacity: the cluster has 94 of 96 cores committed.").
 	Reason string    `json:"reason"`
 	Since  time.Time `json:"since"`
 
@@ -6355,6 +6598,14 @@ type ExportCABundleParams struct {
 // ExportCABundleParamsFormat defines parameters for ExportCABundle.
 type ExportCABundleParamsFormat string
 
+// GetCapacityParams defines parameters for GetCapacity.
+type GetCapacityParams struct {
+	Range *GetCapacityParamsRange `form:"range,omitempty" json:"range,omitempty"`
+}
+
+// GetCapacityParamsRange defines parameters for GetCapacity.
+type GetCapacityParamsRange string
+
 // ListChangeRequestsParams defines parameters for ListChangeRequests.
 type ListChangeRequestsParams struct {
 	Queue *ListChangeRequestsParamsQueue `form:"queue,omitempty" json:"queue,omitempty"`
@@ -7642,6 +7893,13 @@ type ListUsersParams struct {
 // ListUsersParamsStatus defines parameters for ListUsers.
 type ListUsersParamsStatus string
 
+// GetCapacityEstimateParams defines parameters for GetCapacityEstimate.
+type GetCapacityEstimateParams struct {
+	Cores    int `form:"cores" json:"cores"`
+	MemoryMb int `form:"memory_mb" json:"memory_mb"`
+	DiskGb   int `form:"disk_gb" json:"disk_gb"`
+}
+
 // CreateIglooParams defines parameters for CreateIgloo.
 type CreateIglooParams struct {
 	// IdempotencyKey Any value up to 255 printable ASCII characters, new for each action
@@ -8321,6 +8579,15 @@ type ServerInterface interface {
 	// ExportCABundle Export a CA bundle as YAML.
 	// (GET /api/admin/ca-bundles/{slug}/export)
 	ExportCABundle(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportCABundleParams)
+	// GetCapacity The capacity page's data.
+	// (GET /api/admin/capacity)
+	GetCapacity(w http.ResponseWriter, r *http.Request, params GetCapacityParams)
+	// CancelQueuedIgloo Take a request out of the capacity queue.
+	// (POST /api/admin/capacity/queue/{id}/cancel)
+	CancelQueuedIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
+	// PromoteQueuedIgloo Move a request to the front of the capacity queue.
+	// (POST /api/admin/capacity/queue/{id}/promote)
+	PromoteQueuedIgloo(w http.ResponseWriter, r *http.Request, id IglooId)
 	// ListChangeRequests Change requests, newest first (spec §13.1).
 	// (GET /api/admin/change-requests)
 	ListChangeRequests(w http.ResponseWriter, r *http.Request, params ListChangeRequestsParams)
@@ -8816,6 +9083,9 @@ type ServerInterface interface {
 	// ListAdminWarnings What the admin area should warn about.
 	// (GET /api/admin/warnings)
 	ListAdminWarnings(w http.ResponseWriter, r *http.Request)
+	// GetCapacityEstimate Whether a new igloo of this size would start now.
+	// (GET /api/capacity/estimate)
+	GetCapacityEstimate(w http.ResponseWriter, r *http.Request, params GetCapacityEstimateParams)
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(w http.ResponseWriter, r *http.Request)
@@ -10227,6 +10497,91 @@ func (siw *ServerInterfaceWrapper) ExportCABundle(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ExportCABundle(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCapacity operation middleware
+func (siw *ServerInterfaceWrapper) GetCapacity(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCapacityParams
+
+	// ------------- Optional query parameter "range" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "range", r.URL.Query(), &params.Range, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "range"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "range", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCapacity(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelQueuedIgloo operation middleware
+func (siw *ServerInterfaceWrapper) CancelQueuedIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelQueuedIgloo(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PromoteQueuedIgloo operation middleware
+func (siw *ServerInterfaceWrapper) PromoteQueuedIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PromoteQueuedIgloo(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16284,6 +16639,65 @@ func (siw *ServerInterfaceWrapper) ListAdminWarnings(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// GetCapacityEstimate operation middleware
+func (siw *ServerInterfaceWrapper) GetCapacityEstimate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCapacityEstimateParams
+
+	// ------------- Required query parameter "cores" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "cores", r.URL.Query(), &params.Cores, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cores"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cores", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "memory_mb" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "memory_mb", r.URL.Query(), &params.MemoryMb, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "memory_mb"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "memory_mb", Err: err})
+		}
+		return
+	}
+
+	// ------------- Required query parameter "disk_gb" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "disk_gb", r.URL.Query(), &params.DiskGb, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "disk_gb"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "disk_gb", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCapacityEstimate(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetEntitlements operation middleware
 func (siw *ServerInterfaceWrapper) GetEntitlements(w http.ResponseWriter, r *http.Request) {
 
@@ -19086,6 +19500,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/repos/branches", wrapper.ListRepoBranches)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos", wrapper.ListIgloos)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos", wrapper.CreateIgloo)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/capacity/estimate", wrapper.GetCapacityEstimate)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/choices", wrapper.GetIglooChoices)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/igloos/{id}", wrapper.DeleteIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}", wrapper.GetIgloo)
@@ -19176,6 +19591,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.DeleteGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.GetGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.ChangeGroup)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/capacity", wrapper.GetCapacity)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/capacity/queue/{id}/cancel", wrapper.CancelQueuedIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/capacity/queue/{id}/promote", wrapper.PromoteQueuedIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/quotas", wrapper.ListGroupQuotas)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/igloos", wrapper.ListGroupIgloos)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/igloos/{id}/ask-to-finish", wrapper.AskToFinishGroupIgloo)
@@ -21496,6 +21914,212 @@ func (response ExportCABundle422JSONResponse) VisitExportCABundleResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCapacityRequestObject struct {
+	Params GetCapacityParams
+}
+
+type GetCapacityResponseObject interface {
+	VisitGetCapacityResponse(w http.ResponseWriter) error
+}
+
+type GetCapacity200JSONResponse CapacityReport
+
+func (response GetCapacity200JSONResponse) VisitGetCapacityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCapacity401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetCapacity401JSONResponse) VisitGetCapacityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCapacity403JSONResponse Error
+
+func (response GetCapacity403JSONResponse) VisitGetCapacityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelQueuedIglooRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type CancelQueuedIglooResponseObject interface {
+	VisitCancelQueuedIglooResponse(w http.ResponseWriter) error
+}
+
+type CancelQueuedIgloo202JSONResponse Igloo
+
+func (response CancelQueuedIgloo202JSONResponse) VisitCancelQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelQueuedIgloo401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CancelQueuedIgloo401JSONResponse) VisitCancelQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelQueuedIgloo403JSONResponse Error
+
+func (response CancelQueuedIgloo403JSONResponse) VisitCancelQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelQueuedIgloo404JSONResponse Error
+
+func (response CancelQueuedIgloo404JSONResponse) VisitCancelQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelQueuedIgloo409JSONResponse Error
+
+func (response CancelQueuedIgloo409JSONResponse) VisitCancelQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteQueuedIglooRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type PromoteQueuedIglooResponseObject interface {
+	VisitPromoteQueuedIglooResponse(w http.ResponseWriter) error
+}
+
+type PromoteQueuedIgloo200JSONResponse Igloo
+
+func (response PromoteQueuedIgloo200JSONResponse) VisitPromoteQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteQueuedIgloo401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PromoteQueuedIgloo401JSONResponse) VisitPromoteQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteQueuedIgloo403JSONResponse Error
+
+func (response PromoteQueuedIgloo403JSONResponse) VisitPromoteQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteQueuedIgloo404JSONResponse Error
+
+func (response PromoteQueuedIgloo404JSONResponse) VisitPromoteQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PromoteQueuedIgloo409JSONResponse Error
+
+func (response PromoteQueuedIgloo409JSONResponse) VisitPromoteQueuedIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -34391,6 +35015,42 @@ func (response ListAdminWarnings403JSONResponse) VisitListAdminWarningsResponse(
 	return err
 }
 
+type GetCapacityEstimateRequestObject struct {
+	Params GetCapacityEstimateParams
+}
+
+type GetCapacityEstimateResponseObject interface {
+	VisitGetCapacityEstimateResponse(w http.ResponseWriter) error
+}
+
+type GetCapacityEstimate200JSONResponse CapacityEstimate
+
+func (response GetCapacityEstimate200JSONResponse) VisitGetCapacityEstimateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCapacityEstimate401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetCapacityEstimate401JSONResponse) VisitGetCapacityEstimateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetEntitlementsRequestObject struct {
 }
 
@@ -40355,6 +41015,15 @@ type StrictServerInterface interface {
 	// ExportCABundle Export a CA bundle as YAML.
 	// (GET /api/admin/ca-bundles/{slug}/export)
 	ExportCABundle(ctx context.Context, request ExportCABundleRequestObject) (ExportCABundleResponseObject, error)
+	// GetCapacity The capacity page's data.
+	// (GET /api/admin/capacity)
+	GetCapacity(ctx context.Context, request GetCapacityRequestObject) (GetCapacityResponseObject, error)
+	// CancelQueuedIgloo Take a request out of the capacity queue.
+	// (POST /api/admin/capacity/queue/{id}/cancel)
+	CancelQueuedIgloo(ctx context.Context, request CancelQueuedIglooRequestObject) (CancelQueuedIglooResponseObject, error)
+	// PromoteQueuedIgloo Move a request to the front of the capacity queue.
+	// (POST /api/admin/capacity/queue/{id}/promote)
+	PromoteQueuedIgloo(ctx context.Context, request PromoteQueuedIglooRequestObject) (PromoteQueuedIglooResponseObject, error)
 	// ListChangeRequests Change requests, newest first (spec §13.1).
 	// (GET /api/admin/change-requests)
 	ListChangeRequests(ctx context.Context, request ListChangeRequestsRequestObject) (ListChangeRequestsResponseObject, error)
@@ -40850,6 +41519,9 @@ type StrictServerInterface interface {
 	// ListAdminWarnings What the admin area should warn about.
 	// (GET /api/admin/warnings)
 	ListAdminWarnings(ctx context.Context, request ListAdminWarningsRequestObject) (ListAdminWarningsResponseObject, error)
+	// GetCapacityEstimate Whether a new igloo of this size would start now.
+	// (GET /api/capacity/estimate)
+	GetCapacityEstimate(ctx context.Context, request GetCapacityEstimateRequestObject) (GetCapacityEstimateResponseObject, error)
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(ctx context.Context, request GetEntitlementsRequestObject) (GetEntitlementsResponseObject, error)
@@ -41940,6 +42612,84 @@ func (sh *strictHandler) ExportCABundle(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ExportCABundleResponseObject); ok {
 		if err := validResponse.VisitExportCABundleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCapacity operation middleware
+func (sh *strictHandler) GetCapacity(w http.ResponseWriter, r *http.Request, params GetCapacityParams) {
+	var request GetCapacityRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCapacity(ctx, request.(GetCapacityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCapacity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCapacityResponseObject); ok {
+		if err := validResponse.VisitGetCapacityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelQueuedIgloo operation middleware
+func (sh *strictHandler) CancelQueuedIgloo(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request CancelQueuedIglooRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CancelQueuedIgloo(ctx, request.(CancelQueuedIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelQueuedIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelQueuedIglooResponseObject); ok {
+		if err := validResponse.VisitCancelQueuedIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PromoteQueuedIgloo operation middleware
+func (sh *strictHandler) PromoteQueuedIgloo(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request PromoteQueuedIglooRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PromoteQueuedIgloo(ctx, request.(PromoteQueuedIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PromoteQueuedIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PromoteQueuedIglooResponseObject); ok {
+		if err := validResponse.VisitPromoteQueuedIglooResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -46625,6 +47375,32 @@ func (sh *strictHandler) ListAdminWarnings(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListAdminWarningsResponseObject); ok {
 		if err := validResponse.VisitListAdminWarningsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCapacityEstimate operation middleware
+func (sh *strictHandler) GetCapacityEstimate(w http.ResponseWriter, r *http.Request, params GetCapacityEstimateParams) {
+	var request GetCapacityEstimateRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCapacityEstimate(ctx, request.(GetCapacityEstimateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCapacityEstimate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCapacityEstimateResponseObject); ok {
+		if err := validResponse.VisitGetCapacityEstimateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

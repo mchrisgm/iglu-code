@@ -494,6 +494,7 @@ those whose feature is not built yet keep an empty default.
 | `wait_group_id` | `uuid` | yes | The group whose pooled quota it waits for. References `groups`, set null on delete. |
 | `wait_reason` | `text` | no | The words its owner sees, such as "Waiting for team capacity: Quant Developers is using 62 of 64 cores." |
 | `wait_since`, `wait_until` | `timestamptz` | yes | When it started waiting, and when it gives up (`capacity.queue_timeout_minutes`). Set exactly when `wait_action` is. |
+| `wait_priority` | `smallint` | no | Its band in the queue (migration `00115`, D-242): 2 promoted by an admin, 1 its owner is in a priority group, 0 otherwise. |
 | `vmid` | `integer` | yes | The Proxmox container id, unique, given from `cluster.pve_vmid_range` under an advisory lock. |
 | `ip`, `mac` | `inet`, `macaddr` | yes | Its static address (§7). |
 | `status` | `text` | no | `waiting` (a new igloo waiting for capacity, D-236), `queued`, `creating`, `starting`, `configuring`, `cloning`, `running`, `stopping`, `stopped`, `saving`, `saved`, `restoring`, `archived`, `quarantined`, `error` or `deleting`. |
@@ -862,6 +863,34 @@ D-238), for the group page's 30-day history and the 90% rule. Kept 30 days.
 | `group_id` | `uuid` | no | References `groups`, deleted with it. With `at`, the primary key. |
 | `at` | `timestamptz` | no | The minute it was taken. |
 | `running_cores`, `running_memory_mb`, `running_igloos`, `total_disk_gb`, `gpus` | `integer` | no | Use counted over the group and every group below it. |
+
+## Capacity
+
+### `capacity_nodes`
+
+Each Proxmox node's size as the capacity sampler last read it (migration `00114`,
+§12.9, D-240). Admission locks these rows while it checks a commitment.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `node` | `text` | no | Primary key. |
+| `online` | `boolean` | no | Only online nodes count. |
+| `cores`, `memory_mb` | `integer`, `bigint` | no | The node's physical size. |
+| `storage_gb`, `storage_used_gb` | `bigint` | no | The igloo storage (`cluster.pve_storage`) on the node. |
+| `sampled_at` | `timestamptz` | no | Rows the cluster stops listing are deleted at the next sample. |
+
+### `capacity_samples`
+
+The cluster's size, committed and used capacity every minute (migration `00114`,
+§12.9, D-240). Kept 90 days; after 7 days minutes fold into hours.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `at`, `hourly` | `timestamptz`, `boolean` | no | Together the primary key. `hourly` rows hold the highest value in the hour. |
+| `cores`, `cores_committed`, `cores_used` | `integer`, `integer`, `real` | no | Physical cores, cores given to running igloos, cores busy. |
+| `memory_mb`, `memory_committed_mb`, `memory_used_mb` | `bigint` | no | |
+| `disk_gb`, `disk_committed_gb`, `disk_used_gb` | `bigint` | no | Igloo storage size, disks given to igloos, space used. |
+| `running_igloos` | `integer` | no | |
 
 ## Status page
 

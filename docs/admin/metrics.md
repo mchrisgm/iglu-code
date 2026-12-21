@@ -62,9 +62,11 @@ Iglu ships both, ready to load:
 | `IgluWorkerStale` | A background worker has not finished a pass in over an hour. |
 | `IgluDiskCeiling` | Cluster storage for igloos is over 85% full for 15 minutes. |
 
-The capacity panels and `IgluDiskCeiling` read `iglu_capacity_committed_ratio` and
-`iglu_host_usage_ratio`, which Iglu publishes once capacity and admission control is
-installed; until then they show no data and the alert stays quiet.
+The capacity panels and `IgluDiskCeiling` read `iglu_capacity_committed_ratio` (how
+much of each admission limit igloos have committed: `cpu`, `memory`, `disk`, and
+`igloos` when a global running cap is set) and `iglu_host_usage_ratio` (how much of
+the cluster's CPU, memory and igloo storage is in use, from the last minute's sample).
+Until the capacity sampler has read Proxmox once they have no series.
 
 To check the rules after changing them:
 
@@ -85,6 +87,8 @@ per person are in Iglu itself.
 | `iglu_agent_versions{version}` | gauge | Igloos running each agent version. |
 | `iglu_queue_length` | gauge | Igloos waiting to be provisioned. |
 | `iglu_group_quota_used_ratio{group,resource}` | gauge | How much of each pooled limit a group uses (spec §5.8), from 0, and above 1 when over. Only groups with quotas get a series; `resource` is `running_cores`, `running_memory_gb`, `running_igloos`, `total_disk_gb` or `gpus`. |
+| `iglu_capacity_committed_ratio{resource}` | gauge | How much of each admission limit igloos have committed (spec §12.9): `cpu` and `memory` against size times the overcommit ratio, `disk` against the disk ceiling, `igloos` against the global running cap when set. |
+| `iglu_host_usage_ratio{resource}` | gauge | How much of the cluster's `cpu`, `memory` and igloo storage (`disk`) is in use, from the capacity sampler's last minute. |
 | `iglu_worker_last_run_timestamp{worker}` | gauge | When each background worker last finished a pass without error, in Unix seconds; 0 if it never has. `time() - iglu_worker_last_run_timestamp` is how stale it is. |
 | `iglu_ready{check}` | gauge | Each check of `/readyz` (`database`, `migrations`, `proxmox`, `entra`, `workers`, as configured): 1 passing, 0 failing. The cause is in the server log. |
 | `iglu_queue_wait_seconds` | histogram | How long igloos waited in the provisioning queue before a worker took them. |

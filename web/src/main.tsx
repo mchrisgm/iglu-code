@@ -40,6 +40,7 @@ import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistrie
 import { OverridePage, Overrides } from './pages/Overrides'
 import { Audit } from './pages/Audit'
 import { Live } from './pages/Live'
+import { Capacity } from './pages/Capacity'
 import { SystemStatus } from './pages/SystemStatus'
 import { Settings } from './pages/Settings'
 import { Dashboard } from './pages/Dashboard'
@@ -121,6 +122,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/audit" element={<Audit />} />
           <Route path="admin/system" element={<SystemStatus />} />
           <Route path="admin/live" element={<Live />} />
+          <Route path="admin/capacity" element={<Capacity />} />
           <Route path="admin/hosting" element={<AdminHosting />} />
           <Route path="admin/settings" element={<Settings />} />
           <Route path="admin/settings/:category" element={<Settings />} />

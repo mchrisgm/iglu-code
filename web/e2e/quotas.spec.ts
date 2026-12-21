@@ -34,6 +34,7 @@ test('an admin sees a team’s pooled quotas, their use and its running igloos',
   await dialog.getByRole('textbox', { name: 'GPUs (GPUs)' }).fill('two')
   await expect(dialog.getByText('A whole number from 0 to 1,000,000, or empty')).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+  // The dialog fades in; scanning mid-fade reads blended colours as low contrast.
   await settled(page)
   expect((await scan(page)).violations).toEqual([])
   await shot(page, 'group-quotas-edit', project)
