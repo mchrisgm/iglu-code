@@ -1,9 +1,12 @@
 package agent
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -30,6 +33,9 @@ const (
 	// dataHelper is the template's iglu-data CLI, which fetches credentials
 	// from the data broker (6g).
 	dataHelper = "/usr/local/bin/iglu-data"
+	// dataCache is where the helpers keep credentials until they expire:
+	// /run is tmpfs, so they go when the igloo stops.
+	dataCache = "/run/iglu/data"
 )
 
 // odbcDrivers are the ODBC drivers the template ships (msodbcsql18,
@@ -90,6 +96,9 @@ func writeData(root string, sources []agentapi.DataSource) error {
 	if err := ensureDrivers(root, sources); err != nil {
 		return err
 	}
+	if err := cache(root, sources); err != nil {
+		return err
+	}
 	if len(want) > 0 {
 		if err := devDirs(root, "data", ".iglu", ".iglu/data"); err != nil {
 			return err
@@ -110,6 +119,44 @@ func writeData(root string, sources []agentapi.DataSource) error {
 		}
 	}
 	return nil
+}
+
+// cache keeps the iglu-data helpers' credential cache (spec §8.6: tmpfs,
+// 0600 dev): the folder is dev's, mode 0700, while sources are attached, and
+// a detached source's cached credential is deleted at once.
+func cache(root string, sources []agentapi.DataSource) error {
+	dir := filepath.Join(root, dataCache)
+	names, err := filepath.Glob(filepath.Join(dir, "*.env"))
+	if err != nil {
+		return err
+	}
+	for _, n := range names {
+		slug := strings.TrimSuffix(filepath.Base(n), ".env")
+		if !slices.ContainsFunc(sources, func(s agentapi.DataSource) bool { return s.Slug == slug }) {
+			if err := os.Remove(n); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+		}
+	}
+	if len(sources) == 0 {
+		return nil
+	}
+	info, err := os.Stat(filepath.Join(root, "/home/dev"))
+	if err != nil {
+		return err
+	}
+	owner := info.Sys().(*syscall.Stat_t)
+	// /run/iglu also holds the socket, which dev reaches: it stays 0755.
+	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil { //nolint:gosec // listed by everyone; the socket and cache guard themselves
+		return err
+	}
+	if err := os.Mkdir(dir, 0o700); err != nil && !os.IsExist(err) {
+		return err
+	}
+	if err := os.Chmod(dir, 0o700); err != nil { //nolint:gosec // G302: a folder needs x for its owner; only dev can open it
+		return err
+	}
+	return os.Chown(dir, int(owner.Uid), int(owner.Gid))
 }
 
 // devDirs makes the folders under dev's home that the files go in as dev's,
@@ -189,7 +236,7 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 	for _, s := range sources {
 		name, set := envName(s.Slug), s.Settings
 		dsn := ""
-		vars := [][2]string{{"MODE", s.Mode}, {"AUTH", s.AuthMode}}
+		vars := [][2]string{{"TYPE", s.Type}, {"MODE", s.Mode}, {"AUTH", s.AuthMode}}
 		if s.Host != "" {
 			vars = append(vars, [2]string{"HOST", s.Host})
 		}
@@ -372,4 +419,61 @@ func authWords(mode string) string {
 		return "as you, with your Microsoft sign-in"
 	}
 	return "without credentials"
+}
+
+// dataCredential relays an iglu-data helper's request to Iglu's data broker
+// with the agent's token, which dev cannot read. Iglu checks everything; the
+// agent only refuses malformed requests and passes Iglu's answer on.
+func (s *Server) dataCredential(w http.ResponseWriter, r *http.Request) {
+	answer := func(code int, body string) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(code)
+		_, _ = w.Write([]byte(body + "\n"))
+	}
+	var req agentapi.DataCredentialRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil || !req.Valid() {
+		answer(http.StatusBadRequest, `{"error":"invalid","message":"Name a data source by its slug and the purpose in one lower-case word."}`)
+		return
+	}
+	if s.Broker == nil {
+		answer(http.StatusServiceUnavailable, `{"error":"not_ready","message":"This igloo cannot reach Iglu's data broker."}`)
+		return
+	}
+	code, body, err := s.Broker(r.Context(), req)
+	if err != nil {
+		answer(http.StatusBadGateway, `{"error":"unreachable","message":"Iglu cannot be reached. Try again in a minute."}`)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(code)
+	_, _ = w.Write(body)
+}
+
+// DefaultBroker relays to POST /internal/data-credential at iglu with the
+// token from the agent's state folder.
+func DefaultBroker(iglu, state string, hc *http.Client) func(context.Context, agentapi.DataCredentialRequest) (int, []byte, error) {
+	return func(ctx context.Context, r agentapi.DataCredentialRequest) (int, []byte, error) {
+		token, err := os.ReadFile(filepath.Join(state, "token")) //nolint:gosec // the agent's own state folder
+		if err != nil {
+			return 0, nil, err
+		}
+		raw, err := json.Marshal(r)
+		if err != nil {
+			return 0, nil, err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, iglu+"/internal/data-credential", bytes.NewReader(raw))
+		if err != nil {
+			return 0, nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(token)))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := hc.Do(req)
+		if err != nil {
+			return 0, nil, err
+		}
+		defer func() { _ = resp.Body.Close() }()
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		return resp.StatusCode, body, err
+	}
 }

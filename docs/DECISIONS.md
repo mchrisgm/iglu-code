@@ -6110,6 +6110,33 @@ reporting and activity; 6j the admin pages.
 - **6g3, mock mode.** The mock directory redeems Microsoft tokens for any
   scope, and a mock STS hands out fake temporary keys, so the spec's Azure
   SQL and MinIO sources work end to end.
+- **6g4, helpers reach the broker through the agent's socket.**
+  `POST /v1/data-credential` on `/run/iglu/agent.sock` (group `dev`): the
+  agent checks only the request's shape and relays it with its own token,
+  which stays root-only, so a process in the igloo cannot use the token for
+  the agent's other internal calls. Iglu still decides everything. This is
+  the socket's first call with an effect (an audited issuance); its other
+  calls stay read-only.
+- **6g4, `iglu-data` is a Go binary** (`cmd/iglu-data`, stdlib) with `env`,
+  `get` and `aws-credentials` (the AWS `credential_process` version 1
+  format the 6f3 profiles name). `env` replaces itself with the command
+  (no shell) and sets `IGLU_DATA_<NAME>_USER/PASSWORD/TOKEN/EXPIRES`, the
+  `AWS_*` trio, and the variables the type's own client reads (`PGUSER`
+  and `PGPASSWORD`, `MYSQL_PWD`, `SQLCMDUSER` and `SQLCMDPASSWORD`). The
+  cache is `/run/iglu/data/<slug>.env` as the spec names it, one Go-quoted
+  `KEY="value"` per line, written whole with mode 0600; the agent makes the
+  folder (0700, `dev`) and deletes a detached source's file.
+- **6g4, `iglu_data` is one stdlib file** that calls `iglu-data get`
+  instead of speaking to the socket itself, so caching lives in one place.
+  It reads non-secret settings from `/etc/profile.d/iglu-data.sh` (which now
+  also exports `IGLU_DATA_<NAME>_TYPE`), so Jupyter kernels that skip login
+  shells still find them. Adapters: pyodbc (Entra tokens through
+  `SQL_COPT_SS_ACCESS_TOKEN`, 1256, UTF-16-LE with a length prefix),
+  psycopg or psycopg2 through `pg_service.conf`, PyMySQL, SQLAlchemy URLs
+  and engines, boto3 through the `iglu-<slug>` profile, Snowflake and
+  Databricks connectors, and `read()` for pandas, which the editor snippets
+  use. Templates install it in `/usr/local/lib/iglu/python`, on PYTHONPATH,
+  so every mise Python finds it.
 
 ## D-408: Patch now (§12.7)
 

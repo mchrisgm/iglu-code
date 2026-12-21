@@ -1,0 +1,120 @@
+import json
+import os
+import stat
+import struct
+import sys
+import tempfile
+import types
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import iglu_data  # noqa: E402
+
+PROFILE = """# Written by Iglu
+export IGLU_DATA_TRADES_UAT_TYPE='mssql'
+export IGLU_DATA_TRADES_UAT_MODE='read'
+export IGLU_DATA_TRADES_UAT_AUTH='service'
+export IGLU_DATA_TRADES_UAT_HOST='trades-uat.firm.example'
+export IGLU_DATA_TRADES_UAT_PORT='1433'
+export IGLU_DATA_TRADES_UAT_DATABASE='Trades'
+export IGLU_DATA_TRADES_UAT_DSN='IGLU_TRADES_UAT'
+export IGLU_DATA_RISK_TYPE='mssql'
+export IGLU_DATA_RISK_AUTH='entra_token'
+export IGLU_DATA_RISK_DSN='IGLU_RISK'
+export IGLU_DATA_REFDATA_TYPE='postgres'
+export IGLU_DATA_REFDATA_HOST='refdata.firm.example'
+export IGLU_DATA_REFDATA_PORT='5432'
+export IGLU_DATA_REFDATA_DATABASE='reference'
+export IGLU_DATA_LAKE_TYPE='s3'
+export IGLU_DATA_LAKE_BUCKET='research'
+export IGLU_DATA_LAKE_PROFILE='iglu-lake'
+"""
+
+CREDENTIALS = {
+    "trades-uat": {"IGLU_DATA_TRADES_UAT_USER": "svc@x", "IGLU_DATA_TRADES_UAT_PASSWORD": "p}w:/"},
+    "risk": {"IGLU_DATA_RISK_TOKEN": "eyJ0"},
+    "refdata": {"IGLU_DATA_REFDATA_USER": "svc_refdata", "IGLU_DATA_REFDATA_PASSWORD": "pw"},
+    "lake": {"AWS_ACCESS_KEY_ID": "ASIA1"},
+}
+
+
+class IgluDataTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        iglu_data.PROFILE = os.path.join(self.dir, "iglu-data.sh")
+        with open(iglu_data.PROFILE, "w") as f:
+            f.write(PROFILE)
+        # A stand-in for the iglu-data helper: answers from CREDENTIALS.
+        iglu_data.HELPER = os.path.join(self.dir, "iglu-data")
+        with open(iglu_data.HELPER, "w") as f:
+            f.write("#!%s\nimport json, sys\nc = %r\nif sys.argv[2] not in c:\n"
+                    "    print('iglu-data: That data source is not attached to this igloo.', file=sys.stderr); sys.exit(1)\n"
+                    "print(json.dumps(c[sys.argv[2]]))\n" % (sys.executable, CREDENTIALS))
+        os.chmod(iglu_data.HELPER, stat.S_IRWXU)
+        self.addCleanup(lambda: [sys.modules.pop(m, None) for m in ("pyodbc", "psycopg", "boto3")])
+
+    def fake(self, name, **attrs):
+        m = types.ModuleType(name)
+        for k, v in attrs.items():
+            setattr(m, k, v)
+        sys.modules[name] = m
+        return m
+
+    def test_settings_come_from_the_profile_and_credentials_from_the_helper(self):
+        s = iglu_data.settings("trades-uat")
+        self.assertEqual(s["host"], "trades-uat.firm.example")
+        self.assertEqual(s["dsn"], "IGLU_TRADES_UAT")
+        self.assertEqual(iglu_data.credential("refdata")["IGLU_DATA_REFDATA_USER"], "svc_refdata")
+
+    def test_refusals_carry_iglus_message(self):
+        with self.assertRaisesRegex(iglu_data.Error, "^That data source is not attached"):
+            iglu_data.credential("warehouse")
+        with self.assertRaisesRegex(iglu_data.Error, "not attached"):
+            iglu_data.settings("warehouse")
+        with self.assertRaisesRegex(iglu_data.Error, "not a data source"):
+            iglu_data.credential("../etc")
+
+    def test_url_escapes_the_credential(self):
+        self.assertEqual(iglu_data.url("trades-uat"),
+                         "mssql+pyodbc://svc%40x:p%7Dw%3A%2F@trades-uat.firm.example:1433/Trades?driver=ODBC%20Driver%2018%20for%20SQL%20Server")
+        self.assertEqual(iglu_data.url("refdata"), "postgresql+psycopg://svc_refdata:pw@refdata.firm.example:5432/reference")
+        with self.assertRaisesRegex(iglu_data.Error, "token"):
+            iglu_data.url("risk")
+
+    def test_connect_uses_the_dsn_and_passes_entra_tokens_before_connecting(self):
+        calls = []
+        self.fake("pyodbc", connect=lambda conn, **kw: calls.append((conn, kw)) or "conn")
+        self.assertEqual(iglu_data.connect("trades-uat"), "conn")
+        self.assertEqual(calls[0], ("DSN=IGLU_TRADES_UAT;UID=svc@x;PWD={p}}w:/};", {}))
+        iglu_data.connect("risk")
+        conn, kw = calls[1]
+        self.assertEqual(conn, "DSN=IGLU_RISK;")
+        token = kw["attrs_before"][1256]
+        self.assertEqual(struct.unpack("<I", token[:4])[0], len("eyJ0") * 2)
+        self.assertEqual(token[4:].decode("utf-16-le"), "eyJ0")
+
+    def test_connect_postgres_and_s3(self):
+        got = {}
+        self.fake("psycopg", connect=lambda **kw: got.update(kw) or "pg")
+        self.assertEqual(iglu_data.connect("refdata"), "pg")
+        self.assertEqual(got, {"service": "refdata", "user": "svc_refdata", "password": "pw"})
+
+        class Session:
+            def __init__(self, profile_name):
+                got["profile"] = profile_name
+
+            def client(self, name):
+                return name
+
+        self.fake("boto3", Session=Session)
+        self.assertEqual(iglu_data.connect("lake"), "s3")
+        self.assertEqual(got["profile"], "iglu-lake")
+
+    def test_a_missing_adapter_says_what_to_install(self):
+        sys.modules["pyodbc"] = None
+        with self.assertRaisesRegex(iglu_data.Error, "Install pyodbc"):
+            iglu_data.connect("trades-uat")
+
+
+if __name__ == "__main__":
+    unittest.main()

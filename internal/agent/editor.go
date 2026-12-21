@@ -73,6 +73,7 @@ func (s *Server) Socket() http.Handler {
 		}
 		_ = json.NewEncoder(w).Encode(info)
 	})
+	mux.HandleFunc("POST /v1/data-credential", s.dataCredential)
 	mux.HandleFunc("POST /v1/keep-working", func(w http.ResponseWriter, _ *http.Request) {
 		s.editor.Lock()
 		s.editor.kept = s.Now()

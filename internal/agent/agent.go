@@ -4,6 +4,7 @@
 package agent
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -54,6 +55,9 @@ type Server struct {
 	Runtimes Runtimes
 	// Apps runs the workspace apps.
 	Apps Apps
+	// Broker relays a data credential request to Iglu with the agent's
+	// token, returning Iglu's status and body (spec §8.6).
+	Broker func(ctx context.Context, r agentapi.DataCredentialRequest) (status int, body []byte, err error)
 	// ProcRoot and CgroupRoot are where /proc and the container's cgroup
 	// are mounted ("/proc" and "/sys/fs/cgroup" when empty; tests set them).
 	ProcRoot, CgroupRoot string

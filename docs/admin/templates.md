@@ -33,7 +33,7 @@ IGLU_URL=https://<network.iglu_internal_ip>:8788 AGENT=bin/iglu-agent CA=iglu-in
 `CA` comes from `iglu-admin internal-ca` on the Iglu host. Optional variables: `VMID`
 (default: the next free id), `STORAGE` (`local-lvm`), `BRIDGE` (`vmbr0`; the build
 downloads packages through it, with DHCP), `OSTEMPLATE`, `TEMPLATE_ID` (default: the
-flavour), `OUT` (`/root/iglu-templates`) and `CLIENTS` (`bin/clients`). The version defaults to the year, month and
+flavour), `OUT` (`/root/iglu-templates`), `CLIENTS` (`bin/clients`) and `DATA_HELPER` (the `iglu-data` binary, default beside `AGENT`; `make build` puts both in `bin/`). The version defaults to the year, month and
 build number, such as `2026.12.1`; give a second argument to choose it.
 
 The script creates an unprivileged container, runs `deploy/template/provision.sh` in

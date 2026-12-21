@@ -443,6 +443,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 6g1 | Profile → Data credentials: people store their own sign-in for `user_password` sources, sealed with the keyring or kept for the session only; never shown again | §8.2, §26 | done |
 | 6g2 | Data broker: `POST /internal/data-credential` re-checks status, owner, attachment and policy, issues service (Key Vault) or personal credentials, 120 an hour per igloo, records and audits each issuance; merged accounts drop sealed sign-ins | §8.6 | done |
 | 6g3 | Broker `entra_token` (refresh token redeemed per source scope, `token_scope` for Snowflake and APIs) and S3 STS `AssumeRole` sessions named after the owner | §8.2, §8.6 | done |
+| 6g4 | Helpers: agent socket relay `POST /v1/data-credential`, `iglu-data` CLI (`env`, `get`, `aws-credentials`, tmpfs cache), `iglu_data` Python module (pyodbc, psycopg, PyMySQL, SQLAlchemy, boto3, Snowflake, Databricks, pandas), shipped in templates | §8.6 | done |
 | 7 | Change approval, policy history and access reviews; four-eyes warning (D-147), settings through change requests (D-067) | §13.1–13.3 | in progress (D-201) |
 | 7a | A change can run inside a caller's transaction, so it can be tried and rolled back, and applied in one piece | §13.1 | merged (#180) |
 | 7b | Change requests: saving proposes, another person approves or rejects, the author withdraws; expiry after 7 days; conflicting requests go stale (D-202) | §13.1 | done (#270) |

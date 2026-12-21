@@ -79,8 +79,8 @@ chmod 0755 /usr/local/bin/mise
 # shortcut: mise is installed with no runtimes; the agent installs them from
 # the runtime store (POST /runtimes/apply). Baking the current defaults into
 # the monthly rebuild follows with STATUS.md P1 row 20e3. The editor integrations (row 22),
-# code-quality tools (row 23), credential helper (row 5) and iglu-data
-# helpers (row 6) join this script with those rows.
+# code-quality tools (row 23) and credential helper (row 5) join this script
+# with those rows.
 
 # The non-root user, without sudo; the agent adds a sudoers entry only when
 # the igloo's features.sudo is on.
@@ -91,6 +91,14 @@ install -d -o dev -g dev -m 0755 /home/dev/work
 install -m 0644 "$BUILD/iglu-internal-ca.pem" /usr/local/share/ca-certificates/iglu-internal-ca.crt
 update-ca-certificates
 install -m 0755 "$BUILD/iglu-agent" /usr/local/bin/iglu-agent
+# The data helpers (spec §8.6): they reach Iglu only through the agent's socket.
+install -m 0755 "$BUILD/iglu-data" /usr/local/bin/iglu-data
+# iglu_data is stdlib-only, so one copy serves the system Python and every
+# version mise installs, through PYTHONPATH.
+install -d -m 0755 /usr/local/lib/iglu/python
+install -m 0644 "$BUILD/iglu_data.py" /usr/local/lib/iglu/python/iglu_data.py
+ln -sf /usr/local/lib/iglu/python/iglu_data.py /usr/lib/python3/dist-packages/iglu_data.py
+echo 'export PYTHONPATH="/usr/local/lib/iglu/python${PYTHONPATH:+:$PYTHONPATH}"' >/etc/profile.d/iglu-python.sh
 install -d -m 0755 /etc/iglu
 install -m 0600 "$BUILD/enrol.key" /etc/iglu/enrol.key
 install -d -m 0700 /var/lib/iglu

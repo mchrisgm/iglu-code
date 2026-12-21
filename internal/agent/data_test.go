@@ -81,7 +81,7 @@ func TestApplyDataWritesConnectionFilesAndRemovesThemWhenDetached(t *testing.T) 
 		t.Errorf("aws-config:\n%s", aws)
 	}
 	env := read(dataProfile)
-	for _, want := range []string{"export IGLU_DATA_SALES_DW_DSN='IGLU_SALES_DW'", "export IGLU_DATA_RISK_MODE='read_write'",
+	for _, want := range []string{"export IGLU_DATA_SALES_DW_DSN='IGLU_SALES_DW'", "export IGLU_DATA_RISK_MODE='read_write'", "export IGLU_DATA_RISK_TYPE='postgres'",
 		"export IGLU_DATA_LAKE_BUCKET='lake'", "export IGLU_DATA_PRICES_URL='https://prices.firm.example/v1'", "export PGSERVICEFILE="} {
 		if !strings.Contains(env, want) {
 			t.Errorf("iglu-data.sh lacks %q:\n%s", want, env)
@@ -98,9 +98,26 @@ func TestApplyDataWritesConnectionFilesAndRemovesThemWhenDetached(t *testing.T) 
 		t.Error("a data file carries a credential")
 	}
 
-	// Detaching the MySQL source removes its file; detaching all removes the rest.
+	// The helpers' credential cache is dev's alone.
+	if fi, err := os.Stat(filepath.Join(root, dataCache)); err != nil || fi.Mode().Perm() != 0o700 || !fi.IsDir() {
+		t.Fatalf("credential cache %v, %v", fi, err)
+	}
+	for _, slug := range []string{"crm", "risk"} {
+		if err := os.WriteFile(filepath.Join(root, dataCache, slug+".env"), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Detaching the MySQL source removes its file and cached credential;
+	// detaching all removes the rest.
 	if err := writeData(root, sources[:2]); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(root, dataCache, "crm.env")); !os.IsNotExist(err) {
+		t.Error("the detached source's cached credential stayed")
+	}
+	if _, err := os.Stat(filepath.Join(root, dataCache, "risk.env")); err != nil {
+		t.Error("an attached source's cached credential was removed")
 	}
 	if _, err := os.Stat(filepath.Join(root, mysqlConfDir, "iglu-crm.cnf")); !os.IsNotExist(err) {
 		t.Error("the detached source's MySQL file stayed")
@@ -108,7 +125,7 @@ func TestApplyDataWritesConnectionFilesAndRemovesThemWhenDetached(t *testing.T) 
 	if err := writeData(root, nil); err != nil {
 		t.Fatal(err)
 	}
-	for _, p := range []string{odbcINI, pgService, awsConfig, dataProfile, dataReadme} {
+	for _, p := range []string{odbcINI, pgService, awsConfig, dataProfile, dataReadme, dataCache + "/risk.env"} {
 		if _, err := os.Stat(filepath.Join(root, p)); !os.IsNotExist(err) {
 			t.Errorf("%s stayed with nothing attached", p)
 		}

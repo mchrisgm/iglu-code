@@ -87,3 +87,19 @@ func (s DataSource) Problem() string {
 func (c *Client) ApplyData(ctx context.Context, d Data) error {
 	return c.do(ctx, http.MethodPost, "/apply-data", d, nil)
 }
+
+// DataCredentialRequest is POST /v1/data-credential on the agent's socket,
+// which the iglu-data helpers call: the agent adds its token and relays it
+// to Iglu's data broker (spec §8.6), so the token stays root's.
+type DataCredentialRequest struct {
+	Source  string `json:"source"`
+	Purpose string `json:"purpose"`
+}
+
+// Valid reports whether r names a source and a purpose in the shapes Iglu
+// accepts, so a malformed request never leaves the igloo.
+func (r DataCredentialRequest) Valid() bool {
+	return dataSlug.MatchString(r.Source) && dataPurpose.MatchString(r.Purpose)
+}
+
+var dataPurpose = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)

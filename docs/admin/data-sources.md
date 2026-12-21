@@ -138,6 +138,25 @@ the source, mode, auth mode and purpose, never the value.
 | `entra_token` | A Microsoft access token for the source's resource that acts as the person, valid up to an hour. Azure SQL, Azure storage and Databricks use their standard scopes; Snowflake and APIs use `token_scope`. Iglu's app registration needs delegated permission (and consent) for each resource. |
 | `anonymous` | Nothing. |
 
+Inside the igloo, people use the helpers the templates ship:
+
+```sh
+iglu-data env trades-uat -- sqlcmd -S "$IGLU_DATA_TRADES_UAT_HOST" -d "$IGLU_DATA_TRADES_UAT_DATABASE"
+aws --profile iglu-research-bucket s3 ls s3://research   # credential_process calls iglu-data
+```
+
+```python
+import iglu_data
+conn = iglu_data.connect("trades-uat")   # pyodbc, psycopg, PyMySQL, boto3, Snowflake, Databricks
+df = iglu_data.read("refdata", "select * from currencies")
+```
+
+`iglu-data` asks the broker through the agent's local socket (group `dev`),
+and the agent adds the igloo's token, which only root can read. It keeps the
+answer in `/run/iglu/data/<source>.env` (tmpfs, 0600, the `dev` user) until
+five minutes before it expires, so tokens are fetched again before they run
+out; detaching a source deletes its cached credential at once.
+
 ## How attached data reaches an igloo
 
 Every minute the reconcile loop checks each attachment again and opens the
