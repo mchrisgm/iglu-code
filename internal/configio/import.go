@@ -440,7 +440,7 @@ func references(o object) []reference {
 		add("user", f.Owner)
 	case *dataSourceFile:
 		add("user", f.Owners...)
-		add("groups", f.Steward)
+		add("groups", f.Steward, f.BarrierSide)
 		if b, _ := f.Config["ca_bundle"].(string); b != "" {
 			add("ca_bundles", b)
 		}

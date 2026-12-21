@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/configio"
 )
 
 func TestABarrierKeepsTheOtherSideFromASidedDataSource(t *testing.T) {
@@ -149,5 +151,14 @@ func TestABarrierKeepsTheOtherSideFromASidedDataSource(t *testing.T) {
 	exec(`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, trading, erinID)
 	if got := listed("/api/data-sources", erin); len(got) != 0 {
 		t.Errorf("on both sides: lists %v", got)
+	}
+}
+
+// A side the import cannot map to a group must reach the catalogue's check,
+// which refuses it, not arrive as no side.
+func TestAnImportKeepsABarrierSideItCannotMap(t *testing.T) {
+	body := (&importer{}).catalogueBody(configio.Object{Value: &configio.DataSourceFile{BarrierSide: "gone"}})
+	if got := body.(map[string]any)["barrier_side"]; got != "gone" {
+		t.Errorf("barrier_side = %q, want the slug as written", got)
 	}
 }

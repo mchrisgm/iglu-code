@@ -137,6 +137,11 @@ func (im *importer) catalogueBody(o configio.Object) any {
 			"classification": f.Classification, "owners": im.owners(f.Owners), "config": config, "auth_modes": f.AuthModes,
 			"secrets": map[string]string{"read": f.Secrets.Read, "read_write": f.Secrets.ReadWrite}, "discoverable": f.Discoverable,
 			"barrier_side": f.BarrierSide, "tags": f.Tags, "docs_url": f.DocsURL, "owner_can_grant": f.OwnerCanGrant, "enabled": f.Enabled}
+		if f.BarrierSide != "" {
+			// One with no group here stays as written, so the catalogue refuses
+			// it rather than bringing the source in with no side.
+			b["barrier_side"] = cmpOr(im.id("groups", f.BarrierSide), f.BarrierSide)
+		}
 		if f.Steward != "" {
 			b["steward"] = im.id("groups", f.Steward)
 		}

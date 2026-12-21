@@ -460,8 +460,12 @@ func TestAnImportPutsBackDataSourcesAndWhatIgloosAttach(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := func(description string) string {
+		side := "" // only the first description sits behind a barrier side
+		if description == "Trade history" {
+			side = `"barrier_side":"` + everyone + `",`
+		}
 		return `{"name":"Trades UAT","description":"` + description + `","type":"postgres","environment":"uat","classification":"confidential",
-			"owners":["` + carolID + `"],"steward":"` + everyone + `","config":{"host":"trades-uat.db.firm.example","database":"trades"},
+			"owners":["` + carolID + `"],"steward":"` + everyone + `",` + side + `"config":{"host":"trades-uat.db.firm.example","database":"trades"},
 			"auth_modes":["service"],"secrets":{"read":"trades-uat-ro"},"tags":["trades"],"review_due":"2027-06-01T00:00:00Z"`
 	}
 	if rec := send(s, http.MethodPost, "/api/admin/data-sources", source("Trade history")+`,"slug":"trades-uat"}`, carol); rec.Code != http.StatusCreated {
@@ -474,7 +478,7 @@ func TestAnImportPutsBackDataSourcesAndWhatIgloosAttach(t *testing.T) {
 	}
 
 	one := send(s, http.MethodGet, "/api/admin/data-sources/trades-uat/export", "", carol)
-	for _, want := range []string{"slug: trades-uat", "- carol@", "steward: everyone", "host: trades-uat.db.firm.example", "read: trades-uat-ro", "review_due: \"2027-06-01\""} {
+	for _, want := range []string{"slug: trades-uat", "- carol@", "steward: everyone", "barrier_side: everyone", "host: trades-uat.db.firm.example", "read: trades-uat-ro", "review_due: \"2027-06-01\""} {
 		if one.Code != http.StatusOK || !strings.Contains(one.Body.String(), want) {
 			t.Fatalf("Export as YAML = %d, lacks %q:\n%s", one.Code, want, one.Body)
 		}
@@ -506,7 +510,7 @@ func TestAnImportPutsBackDataSourcesAndWhatIgloosAttach(t *testing.T) {
 	if rec := send(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite"}`, carol); rec.Code != http.StatusOK {
 		t.Fatalf("import = %d %s", rec.Code, rec.Body)
 	}
-	if src, err = s.dataSources.Get(ctx, "trades-uat"); err != nil || src.Description != "Trade history" || src.Steward != everyone || src.Config.Host != "trades-uat.db.firm.example" {
+	if src, err = s.dataSources.Get(ctx, "trades-uat"); err != nil || src.Description != "Trade history" || src.Steward != everyone || src.BarrierSide != everyone || src.Config.Host != "trades-uat.db.firm.example" {
 		t.Fatalf("the source = %+v %v", src, err)
 	}
 	list := decode[ListIglooDefinitions200JSONResponse](t, call(s, http.MethodGet, "/api/me/igloo-definitions", dave))
