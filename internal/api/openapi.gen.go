@@ -1970,8 +1970,10 @@ func (e ExportFormat) Valid() bool {
 
 // Defines values for VersionedKind.
 const (
+	VersionedKindBarrier            VersionedKind = "barrier"
 	VersionedKindCaBundle           VersionedKind = "ca_bundle"
 	VersionedKindCodeQualityProfile VersionedKind = "code_quality_profile"
+	VersionedKindDlpPattern         VersionedKind = "dlp_pattern"
 	VersionedKindEgressSet          VersionedKind = "egress_set"
 	VersionedKindGroup              VersionedKind = "group"
 	VersionedKindOverride           VersionedKind = "override"
@@ -1986,9 +1988,13 @@ const (
 // Valid indicates whether the value is a known member of the VersionedKind enum.
 func (e VersionedKind) Valid() bool {
 	switch e {
+	case VersionedKindBarrier:
+		return true
 	case VersionedKindCaBundle:
 		return true
 	case VersionedKindCodeQualityProfile:
+		return true
+	case VersionedKindDlpPattern:
 		return true
 	case VersionedKindEgressSet:
 		return true
@@ -2282,8 +2288,10 @@ func (e ExportGroupParamsFormat) Valid() bool {
 
 // Defines values for ListObjectVersionsParamsKind.
 const (
+	ListObjectVersionsParamsKindBarrier            ListObjectVersionsParamsKind = "barrier"
 	ListObjectVersionsParamsKindCaBundle           ListObjectVersionsParamsKind = "ca_bundle"
 	ListObjectVersionsParamsKindCodeQualityProfile ListObjectVersionsParamsKind = "code_quality_profile"
+	ListObjectVersionsParamsKindDlpPattern         ListObjectVersionsParamsKind = "dlp_pattern"
 	ListObjectVersionsParamsKindEgressSet          ListObjectVersionsParamsKind = "egress_set"
 	ListObjectVersionsParamsKindGroup              ListObjectVersionsParamsKind = "group"
 	ListObjectVersionsParamsKindOverride           ListObjectVersionsParamsKind = "override"
@@ -2298,9 +2306,13 @@ const (
 // Valid indicates whether the value is a known member of the ListObjectVersionsParamsKind enum.
 func (e ListObjectVersionsParamsKind) Valid() bool {
 	switch e {
+	case ListObjectVersionsParamsKindBarrier:
+		return true
 	case ListObjectVersionsParamsKindCaBundle:
 		return true
 	case ListObjectVersionsParamsKindCodeQualityProfile:
+		return true
+	case ListObjectVersionsParamsKindDlpPattern:
 		return true
 	case ListObjectVersionsParamsKindEgressSet:
 		return true
@@ -2327,8 +2339,10 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 
 // Defines values for GetObjectVersionParamsKind.
 const (
+	GetObjectVersionParamsKindBarrier            GetObjectVersionParamsKind = "barrier"
 	GetObjectVersionParamsKindCaBundle           GetObjectVersionParamsKind = "ca_bundle"
 	GetObjectVersionParamsKindCodeQualityProfile GetObjectVersionParamsKind = "code_quality_profile"
+	GetObjectVersionParamsKindDlpPattern         GetObjectVersionParamsKind = "dlp_pattern"
 	GetObjectVersionParamsKindEgressSet          GetObjectVersionParamsKind = "egress_set"
 	GetObjectVersionParamsKindGroup              GetObjectVersionParamsKind = "group"
 	GetObjectVersionParamsKindOverride           GetObjectVersionParamsKind = "override"
@@ -2343,9 +2357,13 @@ const (
 // Valid indicates whether the value is a known member of the GetObjectVersionParamsKind enum.
 func (e GetObjectVersionParamsKind) Valid() bool {
 	switch e {
+	case GetObjectVersionParamsKindBarrier:
+		return true
 	case GetObjectVersionParamsKindCaBundle:
 		return true
 	case GetObjectVersionParamsKindCodeQualityProfile:
+		return true
+	case GetObjectVersionParamsKindDlpPattern:
 		return true
 	case GetObjectVersionParamsKindEgressSet:
 		return true
@@ -2372,8 +2390,10 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 
 // Defines values for RollBackObjectVersionParamsKind.
 const (
+	RollBackObjectVersionParamsKindBarrier            RollBackObjectVersionParamsKind = "barrier"
 	RollBackObjectVersionParamsKindCaBundle           RollBackObjectVersionParamsKind = "ca_bundle"
 	RollBackObjectVersionParamsKindCodeQualityProfile RollBackObjectVersionParamsKind = "code_quality_profile"
+	RollBackObjectVersionParamsKindDlpPattern         RollBackObjectVersionParamsKind = "dlp_pattern"
 	RollBackObjectVersionParamsKindEgressSet          RollBackObjectVersionParamsKind = "egress_set"
 	RollBackObjectVersionParamsKindGroup              RollBackObjectVersionParamsKind = "group"
 	RollBackObjectVersionParamsKindOverride           RollBackObjectVersionParamsKind = "override"
@@ -2388,9 +2408,13 @@ const (
 // Valid indicates whether the value is a known member of the RollBackObjectVersionParamsKind enum.
 func (e RollBackObjectVersionParamsKind) Valid() bool {
 	switch e {
+	case RollBackObjectVersionParamsKindBarrier:
+		return true
 	case RollBackObjectVersionParamsKindCaBundle:
 		return true
 	case RollBackObjectVersionParamsKindCodeQualityProfile:
+		return true
+	case RollBackObjectVersionParamsKindDlpPattern:
 		return true
 	case RollBackObjectVersionParamsKindEgressSet:
 		return true
@@ -4780,7 +4804,11 @@ type Me struct {
 	// AuthProvider How the session signed in. `breakglass` is the break-glass account (spec §4).
 	AuthProvider SessionProvider `json:"auth_provider"`
 	DisplayName  string          `json:"display_name"`
-	Email        *string         `json:"email,omitempty"`
+
+	// DownloadApprovals How many waiting download requests (spec §16.2) this person may
+	// still decide, which shows the Approvals link.
+	DownloadApprovals int     `json:"download_approvals"`
+	Email             *string `json:"email,omitempty"`
 
 	// EmergencyChanges Whether this session may make an emergency change (spec §13.1):
 	// the built-in `admin` role for the whole organisation. For showing

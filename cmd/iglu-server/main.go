@@ -905,7 +905,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		}
 	}
 	downloadRequests := downloads.New(pool, stagingDir(cfg.mock, os.Getenv), requestTTL(os.Getenv))
-	downloadRequests.Granting, downloadRequests.Notify = downloads.GrantingFrom(ents.For), notices
+	downloadRequests.Policy, downloadRequests.Notify = downloads.PolicyFrom(ents.For), notices
 	go monitor.Every(ctx, "download-sweep", 5*time.Minute, nil, downloadRequests.Sweep)
 	exporter := &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
 		Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,

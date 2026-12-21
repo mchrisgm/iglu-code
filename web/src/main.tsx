@@ -34,6 +34,8 @@ import { PackageProfilePage, PackageProfiles } from './pages/PackageProfiles'
 import { CodeQualityProfilePage, CodeQualityProfiles } from './pages/CodeQualityProfiles'
 import { RuntimeReport } from './pages/RuntimeReport'
 import { CodeQualityReport } from './pages/CodeQualityReport'
+import { AdminDownloads, DLPPatternPage } from './pages/AdminDownloads'
+import { DownloadApprovalPage, DownloadApprovals, MyDownloads } from './pages/Downloads'
 import { Runtimes } from './pages/Runtimes'
 import { Templates } from './pages/Templates'
 import { PackageRegistries, PackageRegistryPage } from './pages/PackageRegistries'
@@ -67,6 +69,9 @@ createRoot(document.getElementById('root')!).render(
           <Route path="profile" element={<Profile />} />
           <Route path="requests" element={<Decide />} />
           <Route path="reviews" element={<Reviews />} />
+          <Route path="downloads" element={<MyDownloads />} />
+          <Route path="approvals/downloads" element={<DownloadApprovals />} />
+          <Route path="approvals/downloads/:id" element={<DownloadApprovalPage />} />
           <Route path="notifications" element={<Notifications />} />
           <Route path="admin/roles" element={<Roles />} />
           <Route path="admin/roles/new" element={<RoleEditorPage />} />
@@ -114,6 +119,9 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/code-quality/report" element={<CodeQualityReport />} />
           <Route path="admin/code-quality/:id" element={<CodeQualityProfilePage />} />
           <Route path="admin/code-quality/:id/history" element={<HistoryPage kind="code_quality_profile" />} />
+          <Route path="admin/downloads" element={<AdminDownloads />} />
+          <Route path="admin/downloads/patterns/:id" element={<DLPPatternPage />} />
+          <Route path="admin/downloads/patterns/:id/history" element={<HistoryPage kind="dlp_pattern" />} />
           <Route path="admin/runtimes/report" element={<RuntimeReport />} />
           <Route path="admin/overrides" element={<Overrides />} />
           <Route path="admin/overrides/:user" element={<OverridePage />} />

@@ -10302,7 +10302,7 @@ components:
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, code_quality_profile, role, group, override, secret, setting]
+        enum: [policy, egress_set, package_registry, ca_bundle, package_profile, code_quality_profile, role, group, override, secret, setting, barrier, dlp_pattern]
     VersionedObject:
       name: object
       in: path
@@ -12108,7 +12108,7 @@ components:
           default: yaml
     Me:
       type: object
-      required: [id, display_name, auth_provider, identities, permissions, owns_groups, emergency_changes, review_items]
+      required: [id, display_name, auth_provider, identities, permissions, owns_groups, emergency_changes, review_items, download_approvals]
       properties:
         id:
           type: string
@@ -12150,6 +12150,11 @@ components:
           description: |
             How many items of open access reviews (spec §13.3) this person may
             decide, decided or not, which opens the Reviews page.
+        download_approvals:
+          type: integer
+          description: |
+            How many waiting download requests (spec §16.2) this person may
+            still decide, which shows the Approvals link.
     Identity:
       type: object
       required: [provider, login, linked_at, active]

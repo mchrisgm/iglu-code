@@ -2,12 +2,14 @@ package downloads
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/store"
 	"github.com/mchrisgm/iglu-code/internal/store/storetest"
 )
@@ -82,5 +84,21 @@ func TestApproverRulesResolveToPeopleButNeverTheRequester(t *testing.T) {
 	must(err)
 	if want := []string{"ownown"}; !slices.Equal(names(got), want) {
 		t.Errorf("fallback approvers %v", names(got))
+	}
+}
+
+func TestPolicyReadsTheRulesAndTheGroupsThatSetApproval(t *testing.T) {
+	held := map[string]entitlements.Field{
+		"features.file_download": {Steps: []entitlements.Step{
+			{Layer: "default", Value: json.RawMessage(`"off"`)},
+			{Layer: "grant", GroupID: "g1", Value: json.RawMessage(`"approval"`)},
+			{Layer: "grant", GroupID: "g2", Value: json.RawMessage(`"on"`)},
+			{Layer: "grant", GroupID: "g1", Value: json.RawMessage(`"approval"`)},
+		}},
+		"features.download_approval": {Value: json.RawMessage(`{"approvers":["group_owners"],"min_approvals":2}`)},
+	}
+	rules, groups, err := PolicyFrom(func(context.Context, string) (map[string]entitlements.Field, error) { return held, nil })(context.Background(), "u")
+	if err != nil || !slices.Equal(groups, []string{"g1"}) || rules.MinApprovals != 2 || !slices.Equal(rules.Approvers, []string{"group_owners"}) {
+		t.Errorf("policy = %+v %v %v", rules, groups, err)
 	}
 }

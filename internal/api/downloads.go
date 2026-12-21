@@ -41,7 +41,7 @@ func (s *Server) downloadIgloo(ctx context.Context, id string) (igloos.Igloo, *r
 	if err != nil {
 		return ig, nil, err
 	}
-	if level, _ := downloads.Settings(ig.SettingsJson); level == "off" {
+	if downloads.LevelOf(ig.SettingsJson) == "off" {
 		return ig, &refused{status: http.StatusConflict, body: Error{Error: "download_off", Message: "This igloo does not allow downloads."}}, nil
 	}
 	return ig, nil, nil

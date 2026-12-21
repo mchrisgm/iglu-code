@@ -1,0 +1,119 @@
+/* The Downloads tab, My downloads and the download approval pages (spec §16.2). */
+
+.downloads {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.downloads__section {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.downloads__section h2 {
+  margin: 0;
+}
+
+.downloads__section > .btn {
+  justify-self: start;
+}
+
+.downloads__crumbs > * + *::before {
+  content: '/';
+  margin-inline-end: var(--space-1);
+  color: var(--color-text-secondary);
+}
+
+.downloads__crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.downloads__crumbs [aria-current='location'] {
+  font-weight: var(--weight-medium);
+}
+
+.downloads__files {
+  max-height: 24rem;
+  overflow-y: auto;
+}
+
+.downloads__chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.downloads__why {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.downloads__warn {
+  color: var(--color-danger-text);
+}
+
+.downloads__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.downloads__table th {
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-medium);
+  text-align: left;
+}
+
+.downloads__table th,
+.downloads__table td {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+  vertical-align: top;
+}
+
+.downloads__table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.downloads__table--sheet td {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+
+.downloads__hash code {
+  font-family: var(--font-mono);
+}
+
+.downloads__preview {
+  margin: 0;
+}
+
+.downloads__thumb {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.field--mono .field__input {
+  font-family: var(--font-mono);
+}
+
+/* Keeps visually hidden headers inside the scroll box, so they don't widen a phone's page. */
+.downloads .table-scroll {
+  position: relative;
+}

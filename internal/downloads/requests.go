@@ -49,17 +49,17 @@ type Rules struct {
 // Level is how an igloo's files may leave it: off, approval or on.
 type Level string
 
-// Settings reads an igloo's download level and rules from its settings.
-func Settings(raw []byte) (Level, Rules) {
+// LevelOf reads an igloo's download level from its settings. The rules are
+// not among them: they come from the requester's policies when they ask.
+func LevelOf(raw []byte) Level {
 	var s struct {
 		Level Level `json:"features.file_download"`
-		Rules Rules `json:"features.download_approval"`
 	}
 	_ = json.Unmarshal(raw, &s) // checked when stored; a missing level is off
 	if s.Level != "approval" && s.Level != "on" {
 		s.Level = "off"
 	}
-	return s.Level, s.Rules
+	return s.Level
 }
 
 // File is one staged file: its path in the work folder, size, SHA-256 and
@@ -120,8 +120,8 @@ type Service struct {
 	Now func() time.Time
 	// Patterns is the DLP library a scan reads.
 	Patterns *Patterns
-	// Granting finds the groups that set a person's downloads to approval.
-	Granting Granting
+	// Policy reads a person's download rules and the groups that set approval.
+	Policy Policy
 	// Notify tells approvers and requesters.
 	Notify *notify.Service
 }
@@ -133,7 +133,14 @@ func New(pool *pgxpool.Pool, dir string, ttl time.Duration) *Service {
 
 // Submit stages the files and stores the request (spec §16.2 steps 2 and 3).
 func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, error) {
-	level, rules := Settings(ask.Settings)
+	level := LevelOf(ask.Settings)
+	if s.Policy == nil {
+		return Request{}, &Problem{Code: "unavailable", Message: "Iglu cannot read download rules yet."}
+	}
+	rules, granting, err := s.Policy(ctx, ask.RequesterID)
+	if err != nil {
+		return Request{}, fmt.Errorf("downloads: rules: %w", err)
+	}
 	ask.Justification = strings.TrimSpace(ask.Justification)
 	switch {
 	case s.Dir == "":
@@ -178,10 +185,11 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 		findings = []Finding{}
 	}
 	checksJSON, _ := json.Marshal(Checks{Findings: findings})
-	groups, err := s.grantingGroups(ctx, ask.RequesterID)
-	if err != nil {
-		_ = os.RemoveAll(dir)
-		return Request{}, err
+	groups := []pgtype.UUID{}
+	for _, g := range granting {
+		if id := pgUUID(g); id.Valid {
+			groups = append(groups, id)
+		}
 	}
 	// In on mode a request is approved at once and DLP only warns (spec §16.1);
 	// under approval, small clean requests approve themselves (step 5).
@@ -231,25 +239,6 @@ func (s *Service) Submit(ctx context.Context, ask Ask, stage Stage) (Request, er
 		}
 	}
 	return req, err
-}
-
-// grantingGroups are the groups whose policies set the person's downloads
-// to approval.
-func (s *Service) grantingGroups(ctx context.Context, userID string) ([]pgtype.UUID, error) {
-	out := []pgtype.UUID{}
-	if s.Granting == nil {
-		return out, nil
-	}
-	ids, err := s.Granting(ctx, userID)
-	if err != nil {
-		return nil, fmt.Errorf("downloads: granting groups: %w", err)
-	}
-	for _, id := range ids {
-		if g := pgUUID(id); g.Valid {
-			out = append(out, g)
-		}
-	}
-	return out, nil
 }
 
 // inTx runs fn in one transaction.

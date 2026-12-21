@@ -48,7 +48,7 @@ export function Shell() {
           <Logo title="" />
           <span className="topbar__name">Iglu</span>
         </Link>
-        {me.status === 'ready' && (adminHome(me.data) || decidesRequests(me.data) || me.data.review_items > 0) && (
+        {me.status === 'ready' && (adminHome(me.data) || decidesRequests(me.data) || me.data.review_items > 0 || me.data.download_approvals > 0) && (
           <nav aria-label="Main">
             {decidesRequests(me.data) && (
               <Link to="/requests" className="topbar__link" aria-current={pathname === '/requests' ? 'page' : undefined} data-tour="requests-link">
@@ -58,6 +58,11 @@ export function Shell() {
             {me.data.review_items > 0 && (
               <Link to="/reviews" className="topbar__link" aria-current={pathname === '/reviews' ? 'page' : undefined} data-tour="reviews-link">
                 Reviews
+              </Link>
+            )}
+            {me.data.download_approvals > 0 && (
+              <Link to="/approvals/downloads" className="topbar__link" aria-current={pathname.startsWith('/approvals/') ? 'page' : undefined} data-tour="approvals-link">
+                Approvals
               </Link>
             )}
             {adminHome(me.data) && (
@@ -282,6 +287,7 @@ const adminSections = [
   { name: 'Templates', to: '/admin/templates', needs: 'policies.read', under: '/admin/templates' },
   { name: 'Runtimes', to: '/admin/runtimes', needs: 'policies.read', under: '/admin/runtimes' },
   { name: 'Code quality', to: '/admin/code-quality', needs: 'policies.read', under: '/admin/code-quality' },
+  { name: 'Downloads', to: '/admin/downloads', needs: 'policies.read', under: '/admin/downloads' },
   { name: 'Overrides', to: '/admin/overrides', needs: 'policies.read', under: '/admin/overrides' },
   { name: 'Change requests', to: '/admin/changes', needs: 'policies.read', under: '/admin/changes' },
   { name: 'Access reviews', to: '/admin/access-reviews', needs: 'reviews.manage', under: '/admin/access-reviews' },

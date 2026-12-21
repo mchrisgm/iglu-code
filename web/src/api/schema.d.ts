@@ -7152,6 +7152,11 @@ export interface components {
              *     decide, decided or not, which opens the Reviews page.
              */
             review_items: number;
+            /**
+             * @description How many waiting download requests (spec §16.2) this person may
+             *     still decide, which shows the Approvals link.
+             */
+            download_approvals: number;
         };
         Identity: {
             provider: components["schemas"]["ProviderID"];
@@ -9135,7 +9140,7 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
-        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "role" | "group" | "override" | "secret" | "setting";
+        VersionedKind: "policy" | "egress_set" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "role" | "group" | "override" | "secret" | "setting" | "barrier" | "dlp_pattern";
         /** @description The object's id (for an override, the person's; for a setting, its key). */
         VersionedObject: string;
         VersionNumber: number;

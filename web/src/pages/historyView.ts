@@ -1,7 +1,7 @@
 import type { components } from '../api/schema'
 
 export type ObjectVersion = components['schemas']['ObjectVersion']
-export type VersionedKind = 'policy' | 'egress_set' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'role' | 'group' | 'group_quota' | 'override' | 'setting' | 'barrier'
+export type VersionedKind = 'policy' | 'egress_set' | 'package_registry' | 'ca_bundle' | 'package_profile' | 'code_quality_profile' | 'role' | 'group' | 'group_quota' | 'override' | 'setting' | 'barrier' | 'dlp_pattern'
 
 type KindInfo = { noun: string; page: (id: string) => string; edit: string; history?: (id: string) => string; exports?: ExportKind }
 
@@ -17,6 +17,7 @@ export const kinds: Record<VersionedKind, KindInfo> = {
   group: { noun: 'group', page: (id) => `/admin/groups/${id}`, edit: 'groups.manage', exports: 'groups' },
   group_quota: { noun: 'group’s quotas', page: (id) => `/admin/groups/${id}/quotas`, edit: 'groups.manage', history: (id) => `/admin/groups/${id}/quotas/changes` },
   override: { noun: 'override', page: (id) => `/admin/overrides/${id}`, edit: 'policies.propose' },
+  dlp_pattern: { noun: 'DLP pattern', page: (id) => `/admin/downloads/patterns/${id}`, edit: 'catalog.dlp.manage', exports: 'dlp-patterns' },
   barrier: { noun: 'barrier', page: (id) => `/admin/barriers/${id}`, edit: 'barriers.manage' },
   setting: { noun: 'setting', page: () => '/admin/settings', edit: 'settings.manage', history: (key) => `/admin/settings/history/${key}` },
 }
@@ -33,6 +34,7 @@ export type ExportKind =
   | 'package-profiles'
   | 'ca-bundles'
   | 'code-quality-profiles'
+  | 'dlp-patterns'
   | 'secrets-catalog'
   | 'templates'
   | 'access-reviews'

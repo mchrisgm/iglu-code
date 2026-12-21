@@ -376,6 +376,11 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 			}
 		}
 	}
+	if s.downloads != nil {
+		if me.DownloadApprovals, err = s.downloads.ToDecide(ctx, session.UserID); err != nil {
+			return nil, err
+		}
+	}
 	return GetMe200JSONResponse(me), nil
 }
 

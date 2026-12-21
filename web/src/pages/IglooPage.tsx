@@ -9,6 +9,7 @@ import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } 
 import { useLoad } from './useLoad'
 import { useOwnLive } from './useOwnLive'
 import { HostingTab } from './Hosting'
+import { DownloadsTab } from './Downloads'
 import './igloo-page.css'
 
 type Graphs = components['schemas']['IglooGraphs']
@@ -95,15 +96,20 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
         </p>
       )}
       <nav className="tabs" aria-label="Views of this igloo" data-tour="igloo-tabs">
-        <Link to={`/igloos/${igloo.id}`} aria-current={tab === 'hosting' ? undefined : 'page'}>
+        <Link to={`/igloos/${igloo.id}`} aria-current={tab === 'hosting' || tab === 'downloads' ? undefined : 'page'}>
           Overview
         </Link>
         <Link to={`/igloos/${igloo.id}?tab=hosting`} aria-current={tab === 'hosting' ? 'page' : undefined} data-tour="igloo-hosting-tab">
           Hosting
         </Link>
+        <Link to={`/igloos/${igloo.id}?tab=downloads`} aria-current={tab === 'downloads' ? 'page' : undefined} data-tour="igloo-downloads-tab">
+          Downloads
+        </Link>
       </nav>
       {tab === 'hosting' ? (
         <HostingTab iglooId={igloo.id} running={status === 'running'} />
+      ) : tab === 'downloads' ? (
+        <DownloadsTab iglooId={igloo.id} running={status === 'running'} level={String(igloo.settings['features.file_download'] ?? 'approval')} />
       ) : (
         <>
           {status === 'running' && <Now igloo={live.igloo} off={live.off} />}

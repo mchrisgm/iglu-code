@@ -54,6 +54,20 @@ func (q *Queries) CountDownloadApprovals(ctx context.Context, requestID pgtype.U
 	return count, err
 }
 
+const countDownloadsToDecide = `-- name: CountDownloadsToDecide :one
+SELECT count(*) FROM download_requests r
+JOIN download_approvers a ON a.request_id = r.id AND a.user_id = $1
+WHERE r.status = 'pending' AND r.expires_at > now()
+  AND NOT EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = $1)
+`
+
+func (q *Queries) CountDownloadsToDecide(ctx context.Context, userID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countDownloadsToDecide, userID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const dLPPattern = `-- name: DLPPattern :one
 SELECT id, name, description, regex, version, created_at, updated_at FROM dlp_patterns WHERE id = $1
 `
@@ -125,30 +139,6 @@ func (q *Queries) DecideDownload(ctx context.Context, arg DecideDownloadParams) 
 		arg.ID,
 	)
 	return err
-}
-
-const directGroupsOf = `-- name: DirectGroupsOf :many
-SELECT group_id FROM group_members WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > now())
-`
-
-func (q *Queries) DirectGroupsOf(ctx context.Context, userID pgtype.UUID) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, directGroupsOf, userID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []pgtype.UUID
-	for rows.Next() {
-		var group_id pgtype.UUID
-		if err := rows.Scan(&group_id); err != nil {
-			return nil, err
-		}
-		items = append(items, group_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
 }
 
 const downloadApprovals = `-- name: DownloadApprovals :many

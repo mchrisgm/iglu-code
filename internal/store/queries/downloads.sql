@@ -46,9 +46,6 @@ WHERE u.status = 'active' AND u.id <> @requester_id AND (
     OR u.id IN (SELECT i.user_id FROM identities i
                 WHERE i.provider = 'microsoft' AND i.status = 'active' AND lower(i.login) = ANY(@logins::text[])));
 
--- name: DirectGroupsOf :many
-SELECT group_id FROM group_members WHERE user_id = @user_id AND (expires_at IS NULL OR expires_at > now());
-
 -- name: RoleIDsByName :many
 SELECT id FROM roles WHERE name = ANY(@names::text[]);
 
@@ -136,3 +133,9 @@ LEFT JOIN groups gr ON gr.id = g.id
 WHERE r.created_at >= @since
 GROUP BY g.id, gr.name
 ORDER BY count(*) DESC, gr.name;
+
+-- name: CountDownloadsToDecide :one
+SELECT count(*) FROM download_requests r
+JOIN download_approvers a ON a.request_id = r.id AND a.user_id = @user_id
+WHERE r.status = 'pending' AND r.expires_at > now()
+  AND NOT EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = @user_id);

@@ -2,6 +2,7 @@ package downloads
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -13,9 +14,9 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// Granting returns the groups whose policies set a person's file download
-// to approval (from the entitlement steps).
-type Granting func(ctx context.Context, userID string) ([]string, error)
+// Policy returns a person's download approval rules and the groups whose
+// policies set their file download to approval (from the entitlement steps).
+type Policy func(ctx context.Context, userID string) (Rules, []string, error)
 
 // approvers resolves a request's approver rules to people (spec §16.2 step
 // 5): the line manager, owners of the groups that set approval (or, when the
@@ -34,7 +35,7 @@ func (s *Service) approvers(ctx context.Context, requester string, rules Rules, 
 		case "group_owners":
 			owners := groups
 			if len(owners) == 0 {
-				own, err := q.DirectGroupsOf(ctx, in.RequesterID)
+				own, err := q.GroupsHeldBy(ctx, in.RequesterID)
 				if err != nil {
 					return nil, fmt.Errorf("downloads: the requester's groups: %w", err)
 				}
@@ -84,13 +85,17 @@ func (s *Service) approvers(ctx context.Context, requester string, rules Rules, 
 	return out, nil
 }
 
-// GrantingFrom finds the granting groups in a person's entitlements: each
-// policy step that offered approval for features.file_download.
-func GrantingFrom(forUser func(context.Context, string) (map[string]entitlements.Field, error)) Granting {
-	return func(ctx context.Context, userID string) ([]string, error) {
+// PolicyFrom reads a person's entitlements: the merged download_approval
+// rules, and each policy step that offered approval for features.file_download.
+func PolicyFrom(forUser func(context.Context, string) (map[string]entitlements.Field, error)) Policy {
+	return func(ctx context.Context, userID string) (Rules, []string, error) {
+		var rules Rules
 		held, err := forUser(ctx, userID)
 		if err != nil {
-			return nil, err
+			return rules, nil, err
+		}
+		if err := json.Unmarshal(held["features.download_approval"].Value, &rules); err != nil {
+			return rules, nil, fmt.Errorf("download_approval: %w", err)
 		}
 		var out []string
 		for _, step := range held["features.file_download"].Steps {
@@ -98,7 +103,7 @@ func GrantingFrom(forUser func(context.Context, string) (map[string]entitlements
 				out = append(out, step.GroupID)
 			}
 		}
-		return out, nil
+		return rules, out, nil
 	}
 }
 
@@ -152,4 +157,13 @@ func (s *Service) Report(ctx context.Context, since time.Time) ([]GroupStats, er
 		}
 	}
 	return out, nil
+}
+
+// ToDecide counts the pending requests a person may still decide.
+func (s *Service) ToDecide(ctx context.Context, userID string) (int, error) {
+	n, err := store.New(s.pool).CountDownloadsToDecide(ctx, pgUUID(userID))
+	if err != nil {
+		return 0, fmt.Errorf("downloads: to decide: %w", err)
+	}
+	return int(n), nil
 }

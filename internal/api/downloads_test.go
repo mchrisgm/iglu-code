@@ -3,7 +3,9 @@ package api
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/netip"
 	"os"
@@ -22,13 +24,13 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
-// approvalRules is a download_approval object as an igloo holds it.
+// approvalRules is a download_approval object as Bob's policies give it.
 const approvalRules = `{"approvers":["line_manager"],"min_approvals":1,"self_approve_below_kb":0,"max_file_mb":50,
 	"allowed_extensions":[".csv",".md",".py"],"blocked_extensions":[".env",".pem"],"dlp_scan":"secrets","dlp_patterns":[],
 	"justification_required":true,"link_expiry_hours":24,"link_max_uses":1,"notify_owner_on_download":false}`
 
 // downloadIgloo is Bob's running igloo on the mock agent, with downloads at
-// level and rules, and a staging store in a temporary folder.
+// level and Bob's rules, and a staging store in a temporary folder.
 func downloadIgloo(t *testing.T, s *Server, pool *pgxpool.Pool, level, rules string) (id, staging string) {
 	t.Helper()
 	ctx := t.Context()
@@ -41,9 +43,14 @@ func downloadIgloo(t *testing.T, s *Server, pool *pgxpool.Pool, level, rules str
 	staging = t.TempDir()
 	s.downloads = downloads.New(pool, staging, 72*time.Hour)
 	s.downloads.Notify = notify.New(pool)
+	var r downloads.Rules
+	if err := json.Unmarshal([]byte(rules), &r); err != nil {
+		t.Fatal(err)
+	}
+	s.downloads.Policy = func(context.Context, string) (downloads.Rules, []string, error) { return r, nil, nil }
 	if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status, ip, settings_json)
-		SELECT id, 'bobs-' || $1, 'running', '10.77.0.9', jsonb_build_object('features.file_download', $1::text, 'features.download_approval', $2::jsonb)
-		FROM users WHERE display_name = 'Bob Brown' RETURNING id::text`, level, rules).Scan(&id); err != nil {
+		SELECT id, 'bobs-' || $1, 'running', '10.77.0.9', jsonb_build_object('features.file_download', $1::text)
+		FROM users WHERE display_name = 'Bob Brown' RETURNING id::text`, level).Scan(&id); err != nil {
 		t.Fatal(err)
 	}
 	sealed, err := keys.Seal([]byte("control"), []byte("igloos.agent_control_sealed:"+id))
@@ -115,6 +122,9 @@ func TestTheOwnerBrowsesTheWorkFolderAndAsksForFiles(t *testing.T) {
 		t.Errorf("someone else's request = %d", rec.Code)
 	}
 	// Dave is Bob's line manager: the request waits in his approvals, with a notice.
+	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", dave)); me.DownloadApprovals != 2 {
+		t.Errorf("Dave has %d to decide", me.DownloadApprovals)
+	}
 	if rec := call(s, http.MethodGet, "/api/downloads/"+got.Id.String(), dave); rec.Code != http.StatusOK {
 		t.Errorf("the approver reads = %d", rec.Code)
 	}
