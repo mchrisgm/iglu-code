@@ -304,7 +304,9 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 	waited := false
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
-		if a.done == "running" { // starting or resuming takes from the team's pools and the cluster
+		// Starting or resuming takes from the team's pools and the cluster, and
+		// so does a restore that starts an igloo that was not running.
+		if a.done == "running" || a.done == "starting" && was != "running" {
 			size := needOf(ig.SettingsJson, ig.GpuJson, false)
 			size.practice = ig.Practice
 			if size.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
@@ -315,6 +317,9 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 				return err
 			}
 			if wt != nil {
+				if a.done == "starting" { // a restore is refused: the queue only starts and resumes
+					return &Refusal{Code: "no_capacity", Message: wt.reason}
+				}
 				savePoint, _ := a.details["save_point"].(string)
 				action := map[bool]string{true: "start", false: "resume"}[a.name == "start"]
 				var fresh bool
@@ -329,6 +334,9 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 			}
 			if err := q.ClearIglooWait(ctx, ig.ID); err != nil {
 				return err
+			}
+			if a.name == "recover" { // its check chose the node, away from the failed one
+				at = placement{}
 			}
 			if err := placed(ctx, q, ig.ID, at, false); err != nil {
 				return err

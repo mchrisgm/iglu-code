@@ -91,6 +91,14 @@ func TestALocalDiskWithoutABackupIsNotRecovered(t *testing.T) {
 	if err := f.fake.SetBackupJob(ctx, "iglu-test", url.Values{"storage": {"pbs"}, "vmid": {strconv.Itoa(vmid)}}, false); err != nil {
 		t.Fatal(err)
 	}
+	// Recovering from a backup starts a stopped igloo, so it needs room.
+	f.exec(t, `UPDATE igloos SET status = 'stopped' WHERE id = $1`, id)
+	other := f.igloo(t, "other", "running", 0, 0)
+	f.Settings = settingsMap{"cluster.pve_storage": "local-zfs", "backup.storage": "pbs", "capacity.max_running_igloos_global": 1}
+	if _, err := f.RecoverIgloo(ctx, id.String(), audit.Event{}); !errors.As(err, &refused) || refused.Code != "no_capacity" {
+		t.Fatalf("recovering a stopped igloo into a full cluster = %v", err)
+	}
+	f.exec(t, `DELETE FROM igloos WHERE id = $1`, other)
 	ig, err := f.RecoverIgloo(ctx, id.String(), audit.Event{})
 	if err != nil || ig.Status != "moving" {
 		t.Fatalf("recover = %s, %v", ig.Status, err)

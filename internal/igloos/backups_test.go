@@ -125,6 +125,41 @@ func TestBackupJobsFollowThePolicyAndABackupRestoresInPlaceOrAsNew(t *testing.T)
 	}
 }
 
+// A restore in place starts the igloo, so it takes from the team's pool and
+// the cluster as a start does, and is refused, not queued, when it is full.
+func TestARestoreInPlaceIsRefusedWhenTheTeamPoolIsFull(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Entitlements = ents{"backup.schedule": `"daily"`}
+	f.Settings = settingsMap{"backup.window": "01:00-03:00", "backup.storage": "pbs"}
+	id := f.built(t, &dialled{})
+	if err := f.SyncBackupJobs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+	if _, err := f.Stop(ctx, id.String(), by); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	ig, _ := f.Get(ctx, id.String())
+	backups, err := f.Backups(ctx, ig)
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("backups %+v, %v", backups, err)
+	}
+	f.exec(t, `WITH g AS (INSERT INTO groups (name) VALUES ('Technology') RETURNING id),
+		q AS (INSERT INTO group_quotas (group_id, running_cores) SELECT id, 1 FROM g)
+		UPDATE igloos SET billing_group_id = g.id, settings_json = settings_json || '{"igloos.cores": 2}' FROM g WHERE igloos.id = $1`, id)
+
+	var refused *Refusal
+	if _, err := f.RestoreBackup(ctx, id.String(), backups[0].Volid, by); !errors.As(err, &refused) || refused.Code != "no_capacity" {
+		t.Fatalf("restore on a full team pool = %v", err)
+	}
+	f.actions.Wait()
+	if ig, _ = f.Get(ctx, id.String()); ig.Status != "stopped" || ig.WaitAction.Valid || ig.RestoreFrom.Valid {
+		t.Errorf("after the refusal: %s, waiting %v, restored %v", ig.Status, ig.WaitAction.Valid, ig.RestoreFrom.Valid)
+	}
+}
+
 func TestTheBackupWindowSpreadsJobsAcrossItsHours(t *testing.T) {
 	for w, want := range map[string][2]int{"01:00-05:00": {60, 4}, "23:30-01:30": {23*60 + 30, 2}, "02:00-02:20": {120, 1}} {
 		start, hours, err := window(w)

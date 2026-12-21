@@ -42,7 +42,9 @@ a backup under **Backups**:
 - **Restore** replaces the igloo's disk with the backup. The save points on the disk go,
   and the dialog names them first. The igloo then starts and enrols again with a new
   agent token, because the agent's old credentials were never in the backup. Refused
-  while the igloo has forensic save points or is on legal hold.
+  while the igloo has forensic save points or is on legal hold. Restoring an igloo that
+  is not running starts it, so it is refused, not queued, while there is no capacity for
+  it in the team's quota or the cluster.
 - **Restore as a new igloo** makes a separate igloo from the backup, owned by the same
   person, with the same template version, settings and languages. Only the owner may, and
   it is checked as a new igloo: quotas, capacity and the template version (a blocked

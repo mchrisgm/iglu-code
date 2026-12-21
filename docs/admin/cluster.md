@@ -77,6 +77,10 @@ container over by moving its configuration in `/etc/pve`, Proxmox's documented r
 for a failed node. iglu-hostd refuses unless its own part of the cluster has quorum and
 the cluster sees the failed node offline.
 
+An igloo recovered from a backup is started. One that was not running (stopped, saved or
+in error) is recovered that way only while there is capacity for it; until then it is
+refused, and **Recover all** tries it again.
+
 - **Shared storage:** the disk is as it was when the node failed. A running igloo starts
   again; a stopped or saved one stays so.
 - **The node's own storage:** the disk went with the node, so the igloo's newest backup is
