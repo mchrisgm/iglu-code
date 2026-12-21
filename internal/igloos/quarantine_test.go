@@ -31,6 +31,7 @@ func TestQuarantineCutsClearsSnapshotsHoldsAndReleasesToSaved(t *testing.T) {
 	before := tokenHash()
 	node := hostapi.NewFake()
 	f.Drives = &datasources.Drives{Hosts: node.Hosts()}
+	d.data = nil
 
 	ig, err := f.Quarantine(ctx, id.String(), "Beaconing to a known C2 host", true, by)
 	if err != nil {
@@ -48,6 +49,9 @@ func TestQuarantineCutsClearsSnapshotsHoldsAndReleasesToSaved(t *testing.T) {
 	}
 	if fl := node.Flushed(); len(fl) != 1 || fl[0].Igloo == "" || fl[0] != (hostapi.Flows{Igloo: fl[0].Igloo}) {
 		t.Errorf("the open connections were not all ended: %+v", fl)
+	}
+	if len(d.data) != 1 || len(d.data[0].Sources) != 0 {
+		t.Errorf("the agent was not told to drop its data credentials: %+v", d.data)
 	}
 	if len(q.Snapshots) != 2 || !strings.HasPrefix(q.Snapshots[0], "forensic-") || !strings.HasSuffix(q.Snapshots[1], "-stopped") {
 		t.Errorf("snapshots %v", q.Snapshots)

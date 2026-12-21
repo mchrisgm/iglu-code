@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -53,7 +54,7 @@ func QuarantineOf(ig Igloo) *Quarantine {
 // Quarantine takes an igloo out of its owner's hands for investigation
 // (spec §15.2), in the spec's order: the firewall cut but for Iglu's agent
 // access (the egress proxy and anything checking the cut deny it from then
-// on), its secrets deleted from tmpfs, a live forensic-<time> snapshot, and,
+// on), its secrets and data credentials deleted from tmpfs, a live forensic-<time> snapshot, and,
 // when stop is set, a graceful stop and a second snapshot of the still disk;
 // then legal hold and the status quarantined. A step that fails is recorded
 // and the rest go on: an igloo under review must not stay open because one
@@ -145,8 +146,9 @@ func (s *Service) Quarantine(ctx context.Context, id, reason string, stop bool, 
 	return ig, nil
 }
 
-// wipeSecrets has the agent delete an igloo's secrets from tmpfs. It reports
-// true once the agent has, whatever recording that then does.
+// wipeSecrets has the agent delete an igloo's secrets and its cached data
+// credentials from tmpfs. It reports true once the agent has, whatever
+// recording that then does.
 func (s *Service) wipeSecrets(ctx context.Context, ig Igloo) (bool, error) {
 	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
 	if err != nil {
@@ -154,6 +156,11 @@ func (s *Service) wipeSecrets(ctx context.Context, ig Igloo) (bool, error) {
 	}
 	if err := agent.ApplySecrets(ctx, agentapi.Secrets{Secrets: []agentapi.Secret{}}); err != nil {
 		return false, err
+	}
+	// No sources drops the iglu-data helpers' cache and the connection files;
+	// the reconciler sends them again after a release.
+	if err := agent.ApplyData(ctx, agentapi.Data{Sources: []agentapi.DataSource{}}); err != nil {
+		return false, fmt.Errorf("data credentials: %w", err)
 	}
 	return true, store.New(s.pool).SetDeliveredSecrets(ctx, store.SetDeliveredSecretsParams{ID: ig.ID, Ids: []string{}})
 }

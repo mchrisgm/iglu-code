@@ -92,7 +92,7 @@ Quarantine a person's igloos**. A reason is required. In order, Iglu:
 
 1. cuts its network to everything but Iglu's agent, refuses its egress and ends the
    connections it already has open (needs [iglu-hostd](iglu-hostd.md) on its node);
-2. empties its secrets from tmpfs;
+2. empties its secrets and cached data credentials from tmpfs;
 3. takes a `forensic-<time>` save point while it runs, and, if you ticked the box,
    stops it and takes a second one;
 4. puts it on legal hold and marks it **Quarantined**.
