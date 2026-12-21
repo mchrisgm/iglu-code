@@ -36,6 +36,7 @@ var mergedColumns = map[string]string{
 	"igloo_presets.user_id":                   "moved, except names the user kept already has",
 	"personal_secrets.user_id":                "moved, except names the user kept already has",
 	"data_credentials.user_id":                "deleted: the password is sealed to its person; they set it again",
+	"data_session_credentials.user_id":        "deleted with the sessions",
 	"data_credential_issues.user_id":          "moved",
 	"role_activations.user_id":                "moved",
 	"group_members.user_id":                   "moved; a group both are in keeps the later end",

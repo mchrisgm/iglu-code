@@ -59,13 +59,19 @@ func TestPersonalCredentialsAreSealedOrKeptForTheSessionOnly(t *testing.T) {
 		t.Error("another person read rita's credential")
 	}
 
-	// For this session only: stored bound to the session, and it ends with it.
+	// For this session only: nothing is stored where a backup or a replica
+	// would get it (an unlogged table never reaches the WAL), and it ends
+	// with the session.
 	if got, err := c.Put(ctx, rita, session, legacy, "rita.k", "today", false); err != nil || got.Remember {
 		t.Fatalf("session put %+v %v", got, err)
 	}
 	var n int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM data_credentials WHERE session_hash IS NULL`).Scan(&n); err != nil || n != 0 {
-		t.Errorf("a session-only credential outlasts the session: %d %v", n, err)
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM data_credentials`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("a session-only credential was stored: %d %v", n, err)
+	}
+	var kind string
+	if err := pool.QueryRow(ctx, `SELECT relpersistence::text FROM pg_class WHERE relname = 'data_session_credentials'`).Scan(&kind); err != nil || kind != "u" {
+		t.Errorf("data_session_credentials is %q (%v), want unlogged", kind, err)
 	}
 	if list, err := c.List(ctx, rita); err != nil || len(list) != 1 || list[0].Source != "legacy" || list[0].Remember {
 		t.Errorf("list %+v %v", list, err)

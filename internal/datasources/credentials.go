@@ -36,7 +36,8 @@ const (
 var errNoCredential = &Problem{Code: "not_found", Message: "You have no credentials stored for this source."}
 
 // Credentials keeps people's own credentials for user_password sources,
-// sealed with the keyring; one kept for a session only goes with the session.
+// sealed with the keyring. One kept for a session only goes with the session
+// and is in a table that never reaches the WAL or a backup (migration 00065).
 type Credentials struct {
 	db   *store.DB
 	keys *keyring.Keyring
@@ -76,11 +77,13 @@ func (c *Credentials) Put(ctx context.Context, user string, sessionKey []byte, s
 	if err != nil {
 		return Credential{}, err
 	}
-	var bound []byte
-	if !remember {
-		bound = sessionKey
+	q := store.New(c.db)
+	var at pgtype.Timestamptz
+	if remember {
+		at, err = q.PutDataCredential(ctx, store.PutDataCredentialParams{UserID: params.UserID, SourceID: params.SourceID, Username: username, SecretEnc: sealed})
+	} else {
+		at, err = q.PutDataSessionCredential(ctx, store.PutDataSessionCredentialParams{UserID: params.UserID, SourceID: params.SourceID, SessionHash: sessionKey, Username: username, SecretEnc: sealed})
 	}
-	at, err := store.New(c.db).PutDataCredential(ctx, store.PutDataCredentialParams{UserID: params.UserID, SourceID: params.SourceID, Username: username, SecretEnc: sealed, SessionHash: bound})
 	if err != nil {
 		return Credential{}, fmt.Errorf("datasources: credentials: %w", err)
 	}
@@ -141,7 +144,7 @@ func (c *Credentials) secret(ctx context.Context, user, sourceID string, open bo
 		}
 		password = string(plain)
 	}
-	return row.Username, password, row.SessionHash == nil, row.UpdatedAt.Time, nil
+	return row.Username, password, row.Remember, row.UpdatedAt.Time, nil
 }
 
 // Delete removes user's credentials for src, stored or session-only.

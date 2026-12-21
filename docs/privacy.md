@@ -34,6 +34,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `data_credential_issues` | user id, igloo id | Data credentials issued | Iglu | `privacy.retention_usage_months` |
 | `data_credentials` | user id, user name, secret (encrypted) | A person's own data source sign-in | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `data_flow_reads` | linked to an igloo's address, so its owner | Counting data traffic once: the gateway counters as last read | The igloo gateway | Replaced at each read of the node's gateway; dropped once the node has no igloo |
+| `data_session_credentials` | user id, user name, secret (encrypted) | A data source sign-in kept for one session only | The person | Until the session ends; never in the WAL, a backup or a replica |
 | `data_sources` | owner user ids | The data source catalogue | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `data_usage` | user id, igloo id, hourly counts | Data source usage | The egress proxy | `privacy.retention_usage_months` |
 | `download_approvers` | user ids | Who may decide a download request | Iglu, from the requester's policies | `privacy.retention_downloads_days` |

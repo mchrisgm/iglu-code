@@ -163,10 +163,15 @@ own requests and can withdraw one still open.
 A source that allows `user_password` uses each person's own account. People
 set it in **Profile → Data credentials**: Iglu seals the password with its
 keyring and never shows it again, to them or to admins. Unticking **Keep it
-for later sessions** stores it, sealed the same way, for that browser session
-only: it is deleted when the session ends (sign-out, revocation or the session
-clean-up) and is not issued after the session expires. The audit log records
-that a sign-in was stored or deleted, never the user name or password.
+for later sessions** keeps it for that browser session only: it is deleted
+when the session ends (sign-out, revocation or the session clean-up) and is not
+issued after the session expires. So that every Iglu server can issue it, it is
+held sealed in a Postgres table of its own that is unlogged: it is never
+written to the WAL, so it is in no WAL archive, base backup or replica, and it
+is emptied after a database crash or failover (people then enter it again). A
+`pg_dump` does include unlogged tables: pass `--no-unlogged-table-data` if you
+take one. The audit log records that a sign-in was stored or deleted, never the
+user name or password.
 
 ## Credentials for igloos
 

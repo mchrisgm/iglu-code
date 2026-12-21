@@ -348,12 +348,11 @@ type DataAttachment struct {
 }
 
 type DataCredential struct {
-	UserID      pgtype.UUID
-	SourceID    pgtype.UUID
-	Username    string
-	SecretEnc   []byte
-	UpdatedAt   pgtype.Timestamptz
-	SessionHash []byte
+	UserID    pgtype.UUID
+	SourceID  pgtype.UUID
+	Username  string
+	SecretEnc []byte
+	UpdatedAt pgtype.Timestamptz
 }
 
 type DataCredentialIssue struct {
@@ -374,6 +373,15 @@ type DataFlowRead struct {
 	Connections int64
 	BytesUp     int64
 	BytesDown   int64
+}
+
+type DataSessionCredential struct {
+	UserID      pgtype.UUID
+	SourceID    pgtype.UUID
+	SessionHash []byte
+	Username    string
+	SecretEnc   []byte
+	UpdatedAt   pgtype.Timestamptz
 }
 
 type DataSource struct {
