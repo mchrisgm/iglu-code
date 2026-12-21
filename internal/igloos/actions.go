@@ -275,7 +275,7 @@ func (s *Service) stopWork(ctx context.Context, ig Igloo) error {
 // task starts a Proxmox task and waits for it to end.
 func (s *Service) task(ctx context.Context, start func() (string, error)) error {
 	upid, err := start()
-	if err != nil {
+	if err != nil || upid == "" { // no task: Proxmox had it done already
 		return err
 	}
 	return s.pve.Wait(ctx, upid)

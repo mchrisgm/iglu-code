@@ -5,9 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
 // settingsMap is global settings for a test, by key.
@@ -209,5 +213,113 @@ func TestANewIglooOnAReusedNumberHasNoneOfTheOldBackups(t *testing.T) {
 	var refused *Refusal
 	if _, err := f.BackupLosses(ctx, ig, left[0].Volid); !errors.As(err, &refused) || refused.Code != "no_backup" {
 		t.Errorf("the last owner's backup on the new igloo = %v", err)
+	}
+}
+
+// Proxmox keeps a container's backups when it is deleted, under a number the
+// next igloo gets: delete removes them all first, whatever their age.
+func TestDeletingAnIglooLeavesNoBackupUnderItsNumber(t *testing.T) {
+	for name, gone := range map[string]bool{"with its container": false, "its container already gone": true} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			f := newFixture(t, 20000, 20099)
+			f.Settings = settingsMap{"backup.storage": "pbs"}
+			id := f.built(t, &dialled{})
+			vmid := f.vmidOf(t, id)
+			ig, _ := f.Get(ctx, id.String())
+			f.fake.BackUp(vmid, "pbs", time.Now().Add(-24*time.Hour)) // before this igloo
+			f.fake.BackUp(vmid, "pbs", time.Now())
+			if gone {
+				if _, err := f.Stop(ctx, id.String(), audit.Event{}); err != nil {
+					t.Fatal(err)
+				}
+				f.actions.Wait()
+				if _, err := f.fake.Delete(ctx, ig.Node, vmid); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := f.Delete(ctx, id.String(), audit.Event{}); err != nil {
+				t.Fatal(err)
+			}
+			f.actions.Wait()
+			if left, err := f.fake.Backups(ctx, ig.Node, "pbs", vmid); err != nil || len(left) != 0 {
+				t.Errorf("left under %d: %+v, %v", vmid, left, err)
+			}
+			if _, err := f.Get(ctx, id.String()); err == nil {
+				t.Error("the igloo is still there")
+			}
+		})
+	}
+}
+
+func TestABackupThatCannotBeRemovedKeepsTheIglooUntilDeletedAgain(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Settings = settingsMap{"backup.storage": "pbs"}
+	id := f.built(t, &dialled{})
+	vmid := f.vmidOf(t, id)
+	ig, _ := f.Get(ctx, id.String())
+	f.fake.BackUp(vmid, "pbs", time.Now())
+	kept, err := f.fake.Backups(ctx, ig.Node, "pbs", vmid)
+	if err != nil || len(kept) != 1 {
+		t.Fatalf("backups %+v, %v", kept, err)
+	}
+	f.fake.Protect(kept[0].Volid, true)
+
+	if _, err := f.Delete(ctx, id.String(), audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if status, reason := f.statusOf(t, id); status != "error" || !strings.HasPrefix(reason, "a backup could not be removed, so the igloo was not deleted: ") {
+		t.Errorf("after a protected backup: %s (%s)", status, reason)
+	}
+	if _, ok := f.fake.Container(vmid); !ok {
+		t.Error("the container was deleted")
+	}
+
+	f.fake.Protect(kept[0].Volid, false)
+	if _, err := f.Delete(ctx, id.String(), audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if _, ok := f.fake.Container(vmid); ok {
+		t.Error("the container is still there")
+	}
+	if left, err := f.fake.Backups(ctx, ig.Node, "pbs", vmid); err != nil || len(left) != 0 {
+		t.Errorf("left %+v, %v", left, err)
+	}
+	if _, err := f.Get(ctx, id.String()); err == nil {
+		t.Error("the igloo is still there")
+	}
+}
+
+// backupCalls counts what is asked of the backup storage.
+type backupCalls struct {
+	proxmox.API
+	n atomic.Int32
+}
+
+func (b *backupCalls) Backups(ctx context.Context, node, storage string, vmid int) ([]proxmox.Backup, error) {
+	b.n.Add(1)
+	return b.API.Backups(ctx, node, storage, vmid)
+}
+
+func (b *backupCalls) DeleteBackup(ctx context.Context, node, storage, volid string) (string, error) {
+	b.n.Add(1)
+	return b.API.DeleteBackup(ctx, node, storage, volid)
+}
+
+func TestDeletingWithBackupsOffAsksNothingOfTheBackupStorage(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	id := f.built(t, &dialled{})
+	counted := &backupCalls{API: f.pve}
+	f.pve = counted
+	if _, err := f.Delete(ctx, id.String(), audit.Event{}); err != nil {
+		t.Fatal(err)
+	}
+	f.actions.Wait()
+	if _, err := f.Get(ctx, id.String()); err == nil || counted.n.Load() != 0 {
+		t.Errorf("deleted: %t, %d backup calls", err != nil, counted.n.Load())
 	}
 }
