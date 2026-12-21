@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/registry"
@@ -203,4 +204,32 @@ func writeError(err error, id, name string) error {
 func Of(r store.AiProvider) Provider {
 	return Provider{ID: r.ID, Name: r.Name, Description: r.Description, EgressDomains: r.EgressDomains, ExtensionIDs: r.ExtensionIds,
 		ViaGateway: r.ViaGateway, DataTermsURL: r.DataTermsUrl, Enabled: r.Enabled, Version: int(r.Version), UpdatedAt: r.UpdatedAt.Time}
+}
+
+// Acknowledged are the providers a person has ticked the AI usage policy
+// for (spec §12.11).
+func (p *Providers) Acknowledged(ctx context.Context, user string) ([]string, error) {
+	var id pgtype.UUID
+	if err := id.Scan(user); err != nil {
+		return nil, fmt.Errorf("aiproviders: user %q: %w", user, err)
+	}
+	ids, err := store.New(p.pool).AIPolicyAcks(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("aiproviders: acknowledgements: %w", err)
+	}
+	return ids, nil
+}
+
+// Acknowledge records that a person ticked text for a provider; it reports
+// whether this was the first time.
+func (p *Providers) Acknowledge(ctx context.Context, user, provider, text string) (bool, error) {
+	var id pgtype.UUID
+	if err := id.Scan(user); err != nil {
+		return false, fmt.Errorf("aiproviders: user %q: %w", user, err)
+	}
+	first, err := store.New(p.pool).AcknowledgeAIPolicy(ctx, store.AcknowledgeAIPolicyParams{UserID: id, ProviderID: provider, Text: text})
+	if err != nil {
+		return false, fmt.Errorf("aiproviders: acknowledge: %w", err)
+	}
+	return first, nil
 }

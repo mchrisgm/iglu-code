@@ -158,7 +158,7 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
   // The policy grants secret patterns; the dialog offers the catalogue entries they match (spec §12.10).
   // Apps are those the policy allows that the template ships (spec §12.15).
   const pickable = useMemo(
-    () => ({ ...withShippedApps(entValues, shipped), 'secrets.secret_names': choices.secrets.map((s) => s.id) }),
+    () => ({ ...withShippedApps(entValues, shipped), 'secrets.secret_names': choices.secrets.map((s) => s.id), 'ai.ai_providers': choices.ai_providers.map((p) => p.id) }),
     [choices, entValues, shipped],
   )
   const drawn = useMemo(() => sections(choices.categories, choices.fields, pickable), [choices, pickable])
@@ -423,7 +423,17 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
             {section.groups.map((g) => (
               <fieldset key={g.name} className="new-igloo__group">
                 <legend>{g.name}</legend>
-                {g.fields.map((f) => (
+                {g.fields.map((f) =>
+                  f.def.key === 'ai.ai_providers' && !f.control.locked ? (
+                    <AIProviders
+                      key={f.def.key}
+                      providers={choices.ai_providers}
+                      ackText={choices.ai_ack_text}
+                      value={settings[f.def.key]}
+                      error={violationOf(f.def.key)?.message}
+                      onChange={(v) => changed(setSettings)({ ...settings, [f.def.key]: v })}
+                    />
+                  ) : (
                   <Field
                     key={f.def.key}
                     field={f}
@@ -434,7 +444,8 @@ function SetUp({ loaded, taken, editing, onDirty, onCancel, onCreated, onSaved }
                     onAsk={() => setAsking(f.def)}
                     onChange={(v) => changed(setSettings)({ ...settings, [f.def.key]: v })}
                   />
-                ))}
+                  ),
+                )}
               </fieldset>
             ))}
           </Part>
@@ -852,6 +863,62 @@ function Field({ field: { def, control }, value, violation, requestable, named, 
       )
     }
   }
+}
+
+type AIChoice = components['schemas']['AIProviderChoice']
+
+/** The AI assistants step (spec §12.11): each provider with the domains it opens and whether it goes through the firm's gateway; the usage policy is ticked once per provider before it can be chosen. */
+function AIProviders({ providers, ackText, value, error, onChange }: { providers: AIChoice[]; ackText: string; value: unknown; error?: string; onChange: (v: string[]) => void }) {
+  const list = Array.isArray(value) ? value.map(String) : []
+  const [acked, setAcked] = useState(() => new Set(providers.filter((p) => p.acknowledged).map((p) => p.id)))
+  const [saving, setSaving] = useState('')
+  const [failed, setFailed] = useState('')
+  const tick = (id: string) => {
+    setSaving(id)
+    setFailed('')
+    sendJSON<void>('POST', '/api/me/ai-acknowledgements', { provider: id }).then(
+      () => {
+        setSaving('')
+        setAcked(new Set([...acked, id]))
+      },
+      () => {
+        setSaving('')
+        setFailed(id)
+      },
+    )
+  }
+  return (
+    <fieldset className="new-igloo__field new-igloo__pick" data-tour="new-igloo-ai">
+      <legend>AI providers</legend>
+      <p className="field__help">The AI assistants this igloo may reach. Every other AI service stays blocked.</p>
+      {providers.map((p) => (
+        <div key={p.id} className="new-igloo__ai">
+          <Checkbox
+            label={p.name}
+            note={`${p.description ? `${p.description} ` : ''}Opens ${p.egress_domains.join(', ')}. ${p.via_gateway ? 'Goes through the firm’s AI gateway.' : 'Direct, not through the firm’s AI gateway.'}`}
+            checked={list.includes(p.id)}
+            disabled={!acked.has(p.id) && !list.includes(p.id)}
+            onChange={(e) => onChange(providers.map((x) => x.id).filter((x) => (x === p.id ? e.target.checked : list.includes(x))))}
+          />
+          {p.data_terms_url && (
+            <a className="new-igloo__terms" href={p.data_terms_url} target="_blank" rel="noreferrer noopener">
+              {p.name} data terms
+            </a>
+          )}
+          {!acked.has(p.id) && (
+            <Checkbox
+              label={ackText}
+              note={saving === p.id ? 'Saving…' : failed === p.id ? 'Unable to save. Check your connection and tick it again.' : `Needed once before you choose ${p.name}.`}
+              checked={saving === p.id}
+              disabled={saving === p.id}
+              onChange={(e) => e.target.checked && tick(p.id)}
+            />
+          )}
+        </div>
+      ))}
+      {error && <p className="notice notice--error">{error}</p>}
+    </fieldset>
+  )
 }
 
 type RepoList = { status: 'loading' } | { status: 'error' } | { status: 'ready'; repos: Repo[]; problems: { provider: string; message: string }[] }

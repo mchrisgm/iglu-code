@@ -7,7 +7,33 @@ package store
 
 import (
 	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const aIPolicyAcks = `-- name: AIPolicyAcks :many
+SELECT provider_id FROM ai_policy_acks WHERE user_id = $1
+`
+
+func (q *Queries) AIPolicyAcks(ctx context.Context, userID pgtype.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, aIPolicyAcks, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var provider_id string
+		if err := rows.Scan(&provider_id); err != nil {
+			return nil, err
+		}
+		items = append(items, provider_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const aIProvider = `-- name: AIProvider :one
 SELECT id, name, description, egress_domains, extension_ids, via_gateway, data_terms_url, enabled, version, created_at, updated_at FROM ai_providers WHERE id = $1
@@ -66,6 +92,28 @@ func (q *Queries) AIProviders(ctx context.Context) ([]AiProvider, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const acknowledgeAIPolicy = `-- name: AcknowledgeAIPolicy :one
+WITH added AS (
+    INSERT INTO ai_policy_acks (user_id, provider_id, text) VALUES ($1, $2, $3)
+    ON CONFLICT DO NOTHING RETURNING 1
+)
+SELECT EXISTS (SELECT 1 FROM added) AS new
+`
+
+type AcknowledgeAIPolicyParams struct {
+	UserID     pgtype.UUID
+	ProviderID string
+	Text       string
+}
+
+// Records the first tick only; ticking again changes nothing.
+func (q *Queries) AcknowledgeAIPolicy(ctx context.Context, arg AcknowledgeAIPolicyParams) (bool, error) {
+	row := q.db.QueryRow(ctx, acknowledgeAIPolicy, arg.UserID, arg.ProviderID, arg.Text)
+	var new bool
+	err := row.Scan(&new)
+	return new, err
 }
 
 const insertAIProvider = `-- name: InsertAIProvider :one

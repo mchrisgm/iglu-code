@@ -7025,6 +7025,33 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/me/ai-acknowledgements:
+    post:
+      operationId: acknowledgeAIPolicy
+      summary: Tick the firm's AI usage policy for a provider.
+      description: |
+        Once per person and provider (spec §12.11), before the provider can
+        be chosen for an igloo; recorded with the words ticked and audited
+        as `ai_policy.acknowledge`. Ticking again changes nothing. 404
+        `not_found` when the provider is not one the person may choose.
+      tags: [me]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider]
+              properties:
+                provider:
+                  type: string
+      responses:
+        "204":
+          description: Recorded.
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/me/secrets:
     get:
       operationId: listPersonalSecrets
@@ -11273,8 +11300,19 @@ components:
           additionalProperties: true
     IglooChoices:
       type: object
-      required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, counts]
+      required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, ai_providers, ai_ack_text, counts]
       properties:
+        ai_providers:
+          type: array
+          description: |
+            The AI providers the person may give an igloo (spec §12.11):
+            enabled, allowed by their policies and, in gateway-only mode,
+            through the gateway. By name.
+          items:
+            $ref: "#/components/schemas/AIProviderChoice"
+        ai_ack_text:
+          type: string
+          description: What the person ticks, once per provider, before choosing it.
         languages:
           type: array
           description: The languages and versions the person may give an igloo (spec §12.22), in catalogue order.
@@ -11337,6 +11375,28 @@ components:
               type: integer
             cores_limit:
               type: integer
+    AIProviderChoice:
+      type: object
+      required: [id, name, description, egress_domains, via_gateway, data_terms_url, acknowledged]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        egress_domains:
+          type: array
+          description: The domains choosing it opens.
+          items:
+            type: string
+        via_gateway:
+          type: boolean
+        data_terms_url:
+          type: string
+        acknowledged:
+          type: boolean
+          description: The person has already ticked the AI usage policy for it.
     EgressSetChoice:
       type: object
       required: [id, name, description]

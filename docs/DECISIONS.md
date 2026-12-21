@@ -7538,3 +7538,17 @@ Slice 9g.
   reads `extensions.allowed`, and blocking an installed extension disables it, so applying
   it needs the template's own extensions kept allowed. Tracked as #301;
   `aiproviders.Extensions` gives the ids.
+
+## D-456: The AI usage policy is ticked once per person and provider (§12.11)
+
+- "A one-time 'I've read the firm's AI usage policy' acknowledgement per provider": table
+  `ai_policy_acks` (user, provider, the text ticked, when). `POST /api/me/ai-acknowledgements`
+  records it with the current `ai.usage_ack_text`; a second tick changes nothing and is
+  not audited again. A provider the person may not choose answers 404, like an unknown one.
+- The server, not just the dialog, enforces it: `checkSettings` (create and edit) refuses
+  a provider without the tick ("Tick the AI usage policy for X before choosing it."), and
+  one beyond the entitlement or the gateway-only mode as `not_entitled`.
+- `ai.ai_providers` is now `PickFromGlobs`, like `secrets.secret_names`: an igloo that
+  chooses nothing gets nothing, instead of every entitled provider. AI access is opt-in
+  per igloo, and a default of "all" would choose providers whose policy nobody ticked.
+- Account merge moves the ticks, keeping the kept account's own where both ticked.

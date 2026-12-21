@@ -60,6 +60,13 @@ type AccessReviewItem struct {
 	ApplyError   string
 }
 
+type AiPolicyAck struct {
+	UserID         pgtype.UUID
+	ProviderID     string
+	Text           string
+	AcknowledgedAt pgtype.Timestamptz
+}
+
 type AiProvider struct {
 	ID            string
 	Name          string

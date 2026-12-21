@@ -16,3 +16,14 @@ UPDATE ai_providers SET name = @name, description = @description, egress_domains
     enabled = @enabled, version = version + 1, updated_at = now()
 WHERE id = @id AND version = @version
 RETURNING id;
+
+-- name: AIPolicyAcks :many
+SELECT provider_id FROM ai_policy_acks WHERE user_id = @user_id;
+
+-- name: AcknowledgeAIPolicy :one
+-- Records the first tick only; ticking again changes nothing.
+WITH added AS (
+    INSERT INTO ai_policy_acks (user_id, provider_id, text) VALUES (@user_id, @provider_id, @text)
+    ON CONFLICT DO NOTHING RETURNING 1
+)
+SELECT EXISTS (SELECT 1 FROM added) AS new;

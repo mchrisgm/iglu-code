@@ -562,7 +562,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 16a | AI provider catalogue (`/api/admin/ai-providers`, governed `ai_provider`), settings `ai.gateway_url` (seed `AI_GATEWAY_URL`), `ai.gateway_only`, `ai.usage_ack_text`; mock providers | §12.11, §30 | done (D-453) |
 | 16b | Admin → AI providers page; config export of the catalogue | §12.11, §13.4 | done (D-454) |
 | 16c | Egress: catalogue domains blocked unless the igloo chose the provider, in every mode; gateway-only | §12.11 | done (D-455). Gap: the extension allowlist is not applied in code-server yet ([#301](https://github.com/mchrisgm/iglu-code/issues/301)); `aiproviders.Extensions` gives the providers' ids for it |
-| 16d | New-igloo dialog AI step: domains, gateway badge, data terms, the once-per-provider acknowledgement (`ai_policy_acks`, audited) | §12.11 | |
+| 16d | New-igloo dialog AI step: domains, gateway badge, data terms, the once-per-provider acknowledgement (`ai_policy_acks`, audited) (D-456) | §12.11 | done |
 | 16e | Per-provider usage aggregates (requests and bytes per igloo per day) from the egress counts | §12.11, §14 | |
 | 24 | LAN hosting with web names (not the CLI) | §24 | built on `feat/p1-24-lan-hosting` (D-330–D-335) |
 | 24a | Sites, web names, cooldowns, reserved names, hosting settings and the sites API | §24.3–24.5 | built on the row branch (D-330) |

@@ -2834,6 +2834,20 @@ type AIProvider struct {
 	ViaGateway bool `json:"via_gateway"`
 }
 
+// AIProviderChoice defines model for AIProviderChoice.
+type AIProviderChoice struct {
+	// Acknowledged The person has already ticked the AI usage policy for it.
+	Acknowledged bool   `json:"acknowledged"`
+	DataTermsUrl string `json:"data_terms_url"`
+	Description  string `json:"description"`
+
+	// EgressDomains The domains choosing it opens.
+	EgressDomains []string `json:"egress_domains"`
+	Id            string   `json:"id"`
+	Name          string   `json:"name"`
+	ViaGateway    bool     `json:"via_gateway"`
+}
+
 // AIProviderDraft defines model for AIProviderDraft.
 type AIProviderDraft struct {
 	// DataTermsUrl An https address, or empty.
@@ -4474,8 +4488,15 @@ type IglooAppState string
 
 // IglooChoices defines model for IglooChoices.
 type IglooChoices struct {
-	Categories []SettingCategory `json:"categories"`
-	Counts     struct {
+	// AiAckText What the person ticks, once per provider, before choosing it.
+	AiAckText string `json:"ai_ack_text"`
+
+	// AiProviders The AI providers the person may give an igloo (spec §12.11):
+	// enabled, allowed by their policies and, in gateway-only mode,
+	// through the gateway. By name.
+	AiProviders []AIProviderChoice `json:"ai_providers"`
+	Categories  []SettingCategory  `json:"categories"`
+	Counts      struct {
 		Igloos     int `json:"igloos"`
 		MaxIgloos  int `json:"max_igloos"`
 		MaxRunning int `json:"max_running"`
@@ -8265,6 +8286,11 @@ type CreateAccessRequestJSONBody struct {
 	Value any `json:"value"`
 }
 
+// AcknowledgeAIPolicyJSONBody defines body for AcknowledgeAIPolicy for application/json ContentType.
+type AcknowledgeAIPolicyJSONBody struct {
+	Provider string `json:"provider"`
+}
+
 // RequestBarrierCrossingJSONBody defines body for RequestBarrierCrossing for application/json ContentType.
 type RequestBarrierCrossingJSONBody struct {
 	Counterpart string `json:"counterpart"`
@@ -8612,6 +8638,9 @@ type SnapshotIglooJSONRequestBody SnapshotIglooJSONBody
 
 // CreateAccessRequestJSONRequestBody defines body for CreateAccessRequest for application/json ContentType.
 type CreateAccessRequestJSONRequestBody CreateAccessRequestJSONBody
+
+// AcknowledgeAIPolicyJSONRequestBody defines body for AcknowledgeAIPolicy for application/json ContentType.
+type AcknowledgeAIPolicyJSONRequestBody AcknowledgeAIPolicyJSONBody
 
 // RequestBarrierCrossingJSONRequestBody defines body for RequestBarrierCrossing for application/json ContentType.
 type RequestBarrierCrossingJSONRequestBody RequestBarrierCrossingJSONBody
@@ -9377,6 +9406,9 @@ type ServerInterface interface {
 	// WithdrawAccessRequest Withdraw one's own open request.
 	// (POST /api/me/access-requests/{id}/withdraw)
 	WithdrawAccessRequest(w http.ResponseWriter, r *http.Request, id AccessRequestId)
+	// AcknowledgeAIPolicy Tick the firm's AI usage policy for a provider.
+	// (POST /api/me/ai-acknowledgements)
+	AcknowledgeAIPolicy(w http.ResponseWriter, r *http.Request)
 	// ListMyBarrierCrossings The crossings the signed-in person is part of.
 	// (GET /api/me/barrier-crossings)
 	ListMyBarrierCrossings(w http.ResponseWriter, r *http.Request)
@@ -18535,6 +18567,20 @@ func (siw *ServerInterfaceWrapper) WithdrawAccessRequest(w http.ResponseWriter, 
 	handler.ServeHTTP(w, r)
 }
 
+// AcknowledgeAIPolicy operation middleware
+func (siw *ServerInterfaceWrapper) AcknowledgeAIPolicy(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AcknowledgeAIPolicy(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListMyBarrierCrossings operation middleware
 func (siw *ServerInterfaceWrapper) ListMyBarrierCrossings(w http.ResponseWriter, r *http.Request) {
 
@@ -20062,6 +20108,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/igloo-presets/{id}", wrapper.DeleteIglooPreset)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/barrier-crossings", wrapper.ListMyBarrierCrossings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/barrier-crossings", wrapper.RequestBarrierCrossing)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/ai-acknowledgements", wrapper.AcknowledgeAIPolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/me/secrets", wrapper.ListPersonalSecrets)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/me/secrets", wrapper.CreatePersonalSecret)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/me/secrets/{id}", wrapper.DeletePersonalSecret)
@@ -39035,6 +39082,50 @@ func (response WithdrawAccessRequest404JSONResponse) VisitWithdrawAccessRequestR
 	return err
 }
 
+type AcknowledgeAIPolicyRequestObject struct {
+	Body *AcknowledgeAIPolicyJSONRequestBody
+}
+
+type AcknowledgeAIPolicyResponseObject interface {
+	VisitAcknowledgeAIPolicyResponse(w http.ResponseWriter) error
+}
+
+type AcknowledgeAIPolicy204Response struct {
+}
+
+func (response AcknowledgeAIPolicy204Response) VisitAcknowledgeAIPolicyResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AcknowledgeAIPolicy401JSONResponse struct{ ErrorJSONResponse }
+
+func (response AcknowledgeAIPolicy401JSONResponse) VisitAcknowledgeAIPolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AcknowledgeAIPolicy404JSONResponse Error
+
+func (response AcknowledgeAIPolicy404JSONResponse) VisitAcknowledgeAIPolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListMyBarrierCrossingsRequestObject struct {
 }
 
@@ -42476,6 +42567,9 @@ type StrictServerInterface interface {
 	// WithdrawAccessRequest Withdraw one's own open request.
 	// (POST /api/me/access-requests/{id}/withdraw)
 	WithdrawAccessRequest(ctx context.Context, request WithdrawAccessRequestRequestObject) (WithdrawAccessRequestResponseObject, error)
+	// AcknowledgeAIPolicy Tick the firm's AI usage policy for a provider.
+	// (POST /api/me/ai-acknowledgements)
+	AcknowledgeAIPolicy(ctx context.Context, request AcknowledgeAIPolicyRequestObject) (AcknowledgeAIPolicyResponseObject, error)
 	// ListMyBarrierCrossings The crossings the signed-in person is part of.
 	// (GET /api/me/barrier-crossings)
 	ListMyBarrierCrossings(ctx context.Context, request ListMyBarrierCrossingsRequestObject) (ListMyBarrierCrossingsResponseObject, error)
@@ -49556,6 +49650,37 @@ func (sh *strictHandler) WithdrawAccessRequest(w http.ResponseWriter, r *http.Re
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(WithdrawAccessRequestResponseObject); ok {
 		if err := validResponse.VisitWithdrawAccessRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AcknowledgeAIPolicy operation middleware
+func (sh *strictHandler) AcknowledgeAIPolicy(w http.ResponseWriter, r *http.Request) {
+	var request AcknowledgeAIPolicyRequestObject
+
+	var body AcknowledgeAIPolicyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AcknowledgeAIPolicy(ctx, request.(AcknowledgeAIPolicyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AcknowledgeAIPolicy")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AcknowledgeAIPolicyResponseObject); ok {
+		if err := validResponse.VisitAcknowledgeAIPolicyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

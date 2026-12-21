@@ -86,6 +86,18 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 			}
 		}
 	}
+	ai, acked, err := s.aiChoosable(ctx, session.UserID, ents)
+	if err != nil {
+		return nil, err
+	}
+	out.AiProviders = make([]AIProviderChoice, len(ai))
+	for i, p := range ai {
+		out.AiProviders[i] = AIProviderChoice{Id: p.ID, Name: p.Name, Description: p.Description, EgressDomains: p.EgressDomains,
+			ViaGateway: p.ViaGateway, DataTermsUrl: p.DataTermsURL, Acknowledged: slices.Contains(acked, p.ID)}
+	}
+	if err := s.settings.Decode("ai.usage_ack_text", &out.AiAckText); err != nil {
+		return nil, err
+	}
 	if s.secretsCatalog != nil {
 		all, err := s.secretsCatalog.List(ctx)
 		if err != nil {
@@ -304,6 +316,15 @@ func (s *Server) checkSettings(ctx context.Context, owner string, ents map[strin
 		return nil, &answer{}, err
 	}
 	violations = append(violations, wrong...)
+	if len(violations) == 0 {
+		var chosen []string
+		_ = json.Unmarshal(normalised["ai.ai_providers"], &chosen)
+		ai, err := s.aiViolations(ctx, owner, ents, chosen)
+		if err != nil {
+			return nil, &answer{}, err
+		}
+		violations = append(violations, ai...)
+	}
 	if s.igloos != nil && len(violations) == 0 {
 		// A profile is entitled but may still need a registry secret the
 		// owner may not use (spec §12.10); the dialog shows it locked.

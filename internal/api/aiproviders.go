@@ -3,10 +3,14 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/egress"
+	"github.com/mchrisgm/iglu-code/internal/entitlements"
 )
 
 // ListAIProviders lists the AI provider catalogue (spec §12.11).
@@ -106,3 +110,79 @@ func aiProviderRefusal(err error) (refused, bool) {
 func (r refused) VisitGetAIProviderResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitCreateAIProviderResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitChangeAIProviderResponse(w http.ResponseWriter) error { return r.write(w) }
+
+// aiChoosable are the providers a person may choose for an igloo, with
+// the ids they have acknowledged the usage policy for (spec §12.11).
+func (s *Server) aiChoosable(ctx context.Context, user string, ents map[string]entitlements.Field) ([]aiproviders.Provider, []string, error) {
+	if s.aiProviders == nil {
+		return nil, nil, nil
+	}
+	all, err := s.aiProviders.List(ctx)
+	if err != nil || len(all) == 0 {
+		return nil, nil, err
+	}
+	only, err := egress.GatewayOnly(s.settings)
+	if err != nil {
+		return nil, nil, err
+	}
+	acked, err := s.aiProviders.Acknowledged(ctx, user)
+	if err != nil {
+		return nil, nil, err
+	}
+	return aiproviders.Choosable(all, entitled[[]string](ents, "ai.ai_providers"), only), acked, nil
+}
+
+// aiViolations are the chosen providers a person may not choose now: turned
+// off, around the gateway in gateway-only mode, or never acknowledged.
+func (s *Server) aiViolations(ctx context.Context, user string, ents map[string]entitlements.Field, chosen []string) ([]entitlements.Violation, error) {
+	if len(chosen) == 0 {
+		return nil, nil
+	}
+	choosable, acked, err := s.aiChoosable(ctx, user, ents)
+	if err != nil {
+		return nil, err
+	}
+	var out []entitlements.Violation
+	for _, id := range chosen {
+		switch {
+		case !slices.ContainsFunc(choosable, func(p aiproviders.Provider) bool { return p.ID == id }):
+			out = append(out, entitlements.Violation{Field: "ai.ai_providers", Code: "not_entitled", Message: fmt.Sprintf("You may not choose the AI provider %s.", id)})
+		case !slices.Contains(acked, id):
+			out = append(out, entitlements.Violation{Field: "ai.ai_providers", Code: "invalid", Message: fmt.Sprintf("Tick the AI usage policy for %s before choosing it.", id)})
+		}
+	}
+	return out, nil
+}
+
+// AcknowledgeAIPolicy records that the person ticked the AI usage policy
+// for a provider they may choose (spec §12.11).
+func (s *Server) AcknowledgeAIPolicy(ctx context.Context, request AcknowledgeAIPolicyRequestObject) (AcknowledgeAIPolicyResponseObject, error) {
+	session, ok := currentSession(ctx)
+	if !ok {
+		return AcknowledgeAIPolicy401JSONResponse{unauthenticated}, nil
+	}
+	ents, err := s.entitlements.For(ctx, session.UserID)
+	if err != nil {
+		return nil, err
+	}
+	choosable, _, err := s.aiChoosable(ctx, session.UserID, ents)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(choosable, func(p aiproviders.Provider) bool { return p.ID == request.Body.Provider }) {
+		return AcknowledgeAIPolicy404JSONResponse{Error: "not_found", Message: "That is not an AI provider you may choose."}, nil
+	}
+	var text string
+	if err := s.settings.Decode("ai.usage_ack_text", &text); err != nil {
+		return nil, err
+	}
+	first, err := s.aiProviders.Acknowledge(ctx, session.UserID, request.Body.Provider, text)
+	if err != nil {
+		return nil, err
+	}
+	if first {
+		s.record(ctx, audit.Event{Action: "ai_policy.acknowledge", TargetType: "ai_provider", TargetID: request.Body.Provider, Outcome: audit.Success,
+			Details: map[string]any{"text": text}})
+	}
+	return AcknowledgeAIPolicy204Response{}, nil
+}

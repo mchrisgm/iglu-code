@@ -25,6 +25,18 @@ There is no delete: turn a provider off instead, so its history stays.
 A policy lists the providers its members may use (`ai.ai_providers`); policies merge as a
 union. In an igloo's settings the owner picks any of those.
 
+## Choosing providers for an igloo
+
+The new-igloo dialog and the igloo's settings show an **AI providers** step with each
+provider the owner's policies allow (in gateway-only mode, only gateway providers): what
+it is, the domains it opens, whether it goes through the firm's gateway, and a link to its
+data terms. An igloo starts with none; the owner ticks the ones they want.
+
+Before a person first chooses a provider they tick the firm's AI usage policy
+(`ai.usage_ack_text`) for it. The tick is kept per person and provider, with the wording
+they ticked, and audited once as `ai_policy.acknowledge`. Iglu refuses to create or save an
+igloo that chooses a provider its owner has not ticked the policy for.
+
 ## What the egress proxy does
 
 An igloo reaches a provider only when its owner chose it, it is enabled, a policy still

@@ -4104,6 +4104,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/ai-acknowledgements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tick the firm's AI usage policy for a provider.
+         * @description Once per person and provider (spec §12.11), before the provider can
+         *     be chosen for an igloo; recorded with the words ticked and audited
+         *     as `ai_policy.acknowledge`. Ticking again changes nothing. 404
+         *     `not_found` when the provider is not one the person may choose.
+         */
+        post: operations["acknowledgeAIPolicy"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/secrets": {
         parameters: {
             query?: never;
@@ -6629,6 +6652,14 @@ export interface components {
             };
         };
         IglooChoices: {
+            /**
+             * @description The AI providers the person may give an igloo (spec §12.11):
+             *     enabled, allowed by their policies and, in gateway-only mode,
+             *     through the gateway. By name.
+             */
+            ai_providers: components["schemas"]["AIProviderChoice"][];
+            /** @description What the person ticks, once per provider, before choosing it. */
+            ai_ack_text: string;
             /** @description The languages and versions the person may give an igloo (spec §12.22), in catalogue order. */
             languages: components["schemas"]["LanguageChoice"][];
             /**
@@ -6661,6 +6692,17 @@ export interface components {
                 cores_used: number;
                 cores_limit: number;
             };
+        };
+        AIProviderChoice: {
+            id: string;
+            name: string;
+            description: string;
+            /** @description The domains choosing it opens. */
+            egress_domains: string[];
+            via_gateway: boolean;
+            data_terms_url: string;
+            /** @description The person has already ticked the AI usage policy for it. */
+            acknowledged: boolean;
         };
         EgressSetChoice: {
             id: string;
@@ -15565,6 +15607,32 @@ export interface operations {
             401: components["responses"]["Error"];
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    acknowledgeAIPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    provider: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listPersonalSecrets: {

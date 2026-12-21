@@ -1,9 +1,13 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
 )
 
 func TestAIProvidersAreManagedBySettingsAdmins(t *testing.T) {
@@ -47,5 +51,73 @@ func TestAIProvidersAreManagedBySettingsAdmins(t *testing.T) {
 	}
 	if actions != "ai_provider.create,ai_provider.change" {
 		t.Errorf("audited %q", actions)
+	}
+}
+
+// Spec §12.11: the dialog offers the providers a person may choose, each
+// needs the usage policy ticked once, and gateway-only mode leaves only
+// gateway providers.
+func TestAIProvidersAreChosenOnlyAfterTheUsagePolicyIsTicked(t *testing.T) {
+	s, pool := authServer(t)
+	dave := signIn(t, s, "microsoft", "dave")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000);
+		INSERT INTO ai_providers (id, name, egress_domains, via_gateway, enabled, data_terms_url) VALUES
+			('gw', 'Gateway', '{ai.firm.example}', true, true, 'https://terms.example'),
+			('copilot', 'Copilot', '{*.githubcopilot.com}', false, true, ''),
+			('off', 'Off', '{off.example}', true, false, ''),
+			('other', 'Other', '{other.example}', true, true, '');
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('AI', 'grant',
+			'{"igloos.max_igloos": 3, "igloos.max_running_igloos": 3, "igloos.allowed_templates": ["base"], "ai.ai_providers": ["gw", "copilot", "off"]}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone'`); err != nil {
+		t.Fatal(err)
+	}
+	offered := func() []AIProviderChoice {
+		t.Helper()
+		c := decode[IglooChoices](t, send(s, http.MethodGet, "/api/igloos/choices", "", dave))
+		if c.AiAckText != "I've read the firm's AI usage policy" {
+			t.Errorf("ack text %q", c.AiAckText)
+		}
+		return c.AiProviders
+	}
+	if got := offered(); len(got) != 2 || got[0].Id != "copilot" || got[1].Id != "gw" || got[1].Acknowledged || got[1].DataTermsUrl != "https://terms.example" {
+		t.Fatalf("offered %+v", got)
+	}
+	body := `{"name":"with-ai","template_id":"base","settings":{"ai.ai_providers":["gw"]}}`
+	if rec := sendJSONKeyed(s, "/api/igloos", "", body, dave); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Tick the AI usage policy for gw") {
+		t.Fatalf("unticked = %d %s", rec.Code, rec.Body)
+	}
+	for _, c := range []struct {
+		provider string
+		want     int
+	}{{"gw", http.StatusNoContent}, {"gw", http.StatusNoContent}, {"off", http.StatusNotFound}, {"other", http.StatusNotFound}} {
+		if rec := send(s, http.MethodPost, "/api/me/ai-acknowledgements", `{"provider":"`+c.provider+`"}`, dave); rec.Code != c.want {
+			t.Errorf("tick %s = %d %s", c.provider, rec.Code, rec.Body)
+		}
+	}
+	if got := offered(); !got[1].Acknowledged {
+		t.Errorf("ticked gw not shown: %+v", got)
+	}
+	if rec := sendJSONKeyed(s, "/api/igloos", "", body, dave); rec.Code != http.StatusAccepted {
+		t.Fatalf("ticked = %d %s", rec.Code, rec.Body)
+	}
+	var acks int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'ai_policy.acknowledge' AND target_id = 'gw'`).Scan(&acks); err != nil || acks != 1 {
+		t.Errorf("%d acknowledgements audited, %v", acks, err)
+	}
+
+	// Gateway-only (address and switch): Copilot is no longer offered or accepted.
+	for k, v := range map[string]string{"ai.gateway_only": `true`, "ai.gateway_url": `"https://ai.firm.example"`} {
+		if err := s.settings.Set(t.Context(), k, json.RawMessage(v)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := offered(); len(got) != 1 || got[0].Id != "gw" {
+		t.Errorf("gateway-only offered %+v", got)
+	}
+	rec := sendJSONKeyed(s, "/api/igloos", "", `{"name":"direct","template_id":"base","settings":{"ai.ai_providers":["copilot"]}}`, dave)
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "You may not choose the AI provider copilot") {
+		t.Errorf("direct in gateway-only = %d %s", rec.Code, rec.Body)
 	}
 }
