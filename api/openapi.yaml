@@ -472,6 +472,38 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/capacity/estimate:
+    get:
+      operationId: getCapacityEstimate
+      summary: Whether a new igloo of this size would start now.
+      description: |
+        The setup dialog asks this as the sliders move (spec §12.9): it runs
+        the admission check (your team's pooled quotas and the cluster's
+        capacity) without making anything, and says why a new igloo would
+        wait. Any signed-in person may ask, for themselves.
+      tags: [igloos]
+      parameters:
+        - name: cores
+          in: query
+          required: true
+          schema: {type: integer, minimum: 0, maximum: 1024}
+        - name: memory_mb
+          in: query
+          required: true
+          schema: {type: integer, minimum: 0, maximum: 4194304}
+        - name: disk_gb
+          in: query
+          required: true
+          schema: {type: integer, minimum: 0, maximum: 65536}
+      responses:
+        "200":
+          description: The estimate.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CapacityEstimate"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/igloos/choices:
     get:
       operationId: getIglooChoices
@@ -3774,6 +3806,90 @@ paths:
           description: Deleted.
         "202":
           $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/capacity:
+    get:
+      operationId: getCapacity
+      summary: The capacity page's data.
+      description: |
+        Gauges for CPU, memory, disk and running igloos, their history over
+        `range`, the admission queue, top consumers per person and per group,
+        running igloos idle for over an hour, and forecast warnings (spec
+        §12.9). Needs `ops.live.view`. A role scoped to part of the
+        organisation sees the cluster's totals, and only the people it
+        reaches in the lists; groups are listed only with an unscoped role.
+      tags: [admin]
+      parameters:
+        - name: range
+          in: query
+          schema:
+            type: string
+            enum: ["24h", "7d", "30d"]
+            default: "24h"
+      responses:
+        "200":
+          description: The capacity data.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CapacityReport"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/capacity/queue/{id}/cancel:
+    post:
+      operationId: cancelQueuedIgloo
+      summary: Take a request out of the capacity queue.
+      description: |
+        As the owner's own cancel does (spec §12.9): a waiting create is
+        deleted, a start or resume is dropped, and the owner is told. Needs
+        `ops.queue.manage` for the igloo's owner and a recent sign-in. 409
+        `not_waiting` when it does not wait.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "202":
+          description: The igloo, out of the queue.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/capacity/queue/{id}/promote:
+    post:
+      operationId: promoteQueuedIgloo
+      summary: Move a request to the front of the capacity queue.
+      description: |
+        Puts a waiting request ahead of every other, priority groups' included
+        (spec §12.9). Requests promoted earlier stay ahead of it. Needs
+        `ops.queue.manage` for the igloo's owner and a recent sign-in. 409
+        `not_waiting` when it does not wait.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "200":
+          description: The igloo, still waiting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
         "401":
           $ref: "#/components/responses/Error"
         "403":
@@ -11740,14 +11856,17 @@ components:
     IglooWait:
       type: object
       description: A create, start or resume waiting for capacity (spec §5.8, §12.9); absent when it does not wait.
-      required: [action, reason, since, until]
+      required: [action, reason, since, until, position]
       properties:
+        position:
+          type: integer
+          description: Its place in the admission queue, counted from 1 ("Waiting for capacity (position N)", spec §12.9). 0 where it is not worked out, as in an action's answer.
         action:
           type: string
           enum: [create, start, resume]
         reason:
           type: string
-          description: "What it waits for, as its owner reads it (\"Waiting for team capacity: Quant Developers is using 62 of 64 cores.\")."
+          description: "What it waits for, as its owner reads it (\"Waiting for team capacity: Quant Developers is using 62 of 64 cores.\" or \"Waiting for capacity: the cluster has 94 of 96 cores committed.\")."
         since:
           type: string
           format: date-time
@@ -13550,6 +13669,153 @@ components:
           description: The start of the hour.
         usage:
           $ref: "#/components/schemas/QuotaUsage"
+    CapacityEstimate:
+      type: object
+      required: [admits, waiting]
+      properties:
+        admits:
+          type: boolean
+          description: Whether a new igloo of this size would start now.
+        reason:
+          type: string
+          description: Why it would wait, as its owner would read it. Absent when it admits.
+        waiting:
+          type: integer
+          description: How many requests wait for capacity now.
+    CapacityGauge:
+      type: object
+      required: [size, limit, committed, used]
+      properties:
+        size:
+          type: integer
+          format: int64
+          description: The cluster's own size; 0 until the sampler has read it.
+        limit:
+          type: integer
+          format: int64
+          description: What admission allows (the size times the overcommit ratio, or the disk ceiling).
+        committed:
+          type: integer
+          format: int64
+          description: What igloos have been given.
+        used:
+          type: number
+          format: double
+          description: What is in use, as last sampled.
+    CapacityPoint:
+      type: object
+      required: [at, cores, cores_committed, cores_used, memory_mb, memory_committed_mb, memory_used_mb, disk_gb, disk_committed_gb, disk_used_gb, running_igloos]
+      properties:
+        at: {type: string, format: date-time}
+        cores: {type: integer}
+        cores_committed: {type: integer}
+        cores_used: {type: number}
+        memory_mb: {type: integer, format: int64}
+        memory_committed_mb: {type: integer, format: int64}
+        memory_used_mb: {type: integer, format: int64}
+        disk_gb: {type: integer, format: int64}
+        disk_committed_gb: {type: integer, format: int64}
+        disk_used_gb: {type: integer, format: int64}
+        running_igloos: {type: integer}
+    CapacityQueueItem:
+      type: object
+      required: [igloo, owner, action, reason, since, until, position, priority, cores, memory_mb, can_manage]
+      properties:
+        igloo:
+          $ref: "#/components/schemas/NamedRef"
+        owner:
+          $ref: "#/components/schemas/NamedRef"
+        action:
+          type: string
+          enum: [create, start, resume]
+        reason: {type: string}
+        since: {type: string, format: date-time}
+        until: {type: string, format: date-time}
+        position: {type: integer}
+        priority:
+          type: string
+          enum: [normal, priority_group, promoted]
+        group:
+          type: string
+          description: The group whose pooled quota it waits for; absent when it waits for the cluster.
+        cores: {type: integer}
+        memory_mb: {type: integer}
+        can_manage:
+          type: boolean
+          description: Whether you may cancel or promote it (ops.queue.manage for its owner).
+    CapacityConsumer:
+      type: object
+      required: [id, name, cores, memory_mb, igloos]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        cores: {type: integer}
+        memory_mb: {type: integer, format: int64}
+        igloos: {type: integer}
+    CapacityIdleIgloo:
+      type: object
+      required: [igloo, owner, cores, memory_mb, idle_minutes]
+      properties:
+        igloo:
+          $ref: "#/components/schemas/NamedRef"
+        owner:
+          $ref: "#/components/schemas/NamedRef"
+        cores: {type: integer}
+        memory_mb: {type: integer}
+        idle_minutes: {type: integer}
+    CapacityReport:
+      type: object
+      required: [cores, memory_mb, disk_gb, running, max_running, limits, range, history, queue, top_people, top_groups, idle, forecasts]
+      properties:
+        sampled_at:
+          type: string
+          format: date-time
+          description: When the sampler last read the cluster; absent if it never has.
+        cores: {$ref: "#/components/schemas/CapacityGauge"}
+        memory_mb: {$ref: "#/components/schemas/CapacityGauge"}
+        disk_gb: {$ref: "#/components/schemas/CapacityGauge"}
+        running: {type: integer}
+        max_running:
+          type: integer
+          description: capacity.max_running_igloos_global; 0 is no cap.
+        limits:
+          type: object
+          required: [cpu_overcommit, mem_overcommit, disk_ceiling_pct]
+          properties:
+            cpu_overcommit: {type: number, format: double}
+            mem_overcommit: {type: number, format: double}
+            disk_ceiling_pct: {type: integer}
+        range:
+          type: string
+          enum: ["24h", "7d", "30d"]
+        history:
+          type: array
+          description: The highest of each value in each stretch of the range, oldest first.
+          items: {$ref: "#/components/schemas/CapacityPoint"}
+        queue:
+          type: array
+          items: {$ref: "#/components/schemas/CapacityQueueItem"}
+        top_people:
+          type: array
+          items: {$ref: "#/components/schemas/CapacityConsumer"}
+        top_groups:
+          type: array
+          items: {$ref: "#/components/schemas/CapacityConsumer"}
+        idle:
+          type: array
+          description: Running igloos nobody has used for over an hour, longest idle first.
+          items: {$ref: "#/components/schemas/CapacityIdleIgloo"}
+        forecasts:
+          type: array
+          description: Resources whose committed share, on its 7-day trend, reaches the limit within 14 days.
+          items:
+            type: object
+            required: [resource, days]
+            properties:
+              resource:
+                type: string
+                enum: [cpu, memory, disk]
+              days: {type: integer}
     NamedRef:
       type: object
       description: A group or a person, by id and name.

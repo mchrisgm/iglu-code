@@ -17,6 +17,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/changes"
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
@@ -89,6 +90,8 @@ type Config struct {
 	Groups *groups.Service
 	// Quotas keeps pooled team quotas (spec §5.8).
 	Quotas *quotas.Service
+	// Capacity reads the cluster's sampled capacity (spec §12.9).
+	Capacity *capacity.Service
 	// Policies reads and changes policies and what groups carry them (spec §5.1).
 	Policies *policies.Service
 	// EgressSets reads and changes the egress set catalogue (spec §7.6).
@@ -188,6 +191,7 @@ type Server struct {
 	environment    map[string]bool
 	groups         *groups.Service
 	quotas         *quotas.Service
+	capacity       *capacity.Service
 	policies       *policies.Service
 	egressSets     *egress.Sets
 	barriers       *barriers.Service
@@ -254,6 +258,7 @@ func New(cfg Config) *Server {
 		settings:       cfg.Settings,
 		groups:         cfg.Groups,
 		quotas:         cfg.Quotas,
+		capacity:       cfg.Capacity,
 		policies:       cfg.Policies,
 		egressSets:     cfg.EgressSets,
 		barriers:       cfg.Barriers,

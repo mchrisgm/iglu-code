@@ -14,12 +14,14 @@ import (
 func TestStateGauges(t *testing.T) {
 	m := New(func(context.Context) (State, error) {
 		return State{
-			Igloos:      map[string]int{"running": 3, "queued": 2},
-			Templates:   []TemplateCount{{Template: "python-data", Version: "4", Igloos: 5}},
-			Agents:      map[string]int{"1.2.0": 4},
-			Workers:     map[string]time.Time{"reconcile": time.Unix(1700000000, 0), "never": {}},
-			Ready:       map[string]bool{"database": true, "proxmox": false},
-			GroupQuotas: map[string]map[string]float64{"Technology": {"running_cores": 0.5}},
+			Igloos:            map[string]int{"running": 3, "queued": 2},
+			Templates:         []TemplateCount{{Template: "python-data", Version: "4", Igloos: 5}},
+			Agents:            map[string]int{"1.2.0": 4},
+			Workers:           map[string]time.Time{"reconcile": time.Unix(1700000000, 0), "never": {}},
+			Ready:             map[string]bool{"database": true, "proxmox": false},
+			GroupQuotas:       map[string]map[string]float64{"Technology": {"running_cores": 0.5}},
+			CapacityCommitted: map[string]float64{"cpu": 0.75},
+			HostUsage:         map[string]float64{"disk": 0.25},
 		}, nil
 	})
 	want := `
@@ -44,6 +46,12 @@ iglu_igloos{status="starting"} 0
 iglu_igloos{status="stopped"} 0
 iglu_igloos{status="stopping"} 0
 iglu_igloos{status="waiting"} 0
+# HELP iglu_capacity_committed_ratio How much of each admission limit igloos have committed: cpu, memory, disk and igloos (spec §12.9).
+# TYPE iglu_capacity_committed_ratio gauge
+iglu_capacity_committed_ratio{resource="cpu"} 0.75
+# HELP iglu_host_usage_ratio How much of the cluster's cpu, memory and igloo storage is in use, as last sampled (spec §12.9).
+# TYPE iglu_host_usage_ratio gauge
+iglu_host_usage_ratio{resource="disk"} 0.25
 # HELP iglu_group_quota_used_ratio How much of each pooled limit a group with quotas uses, 0 to 1 and more when over (spec §5.8).
 # TYPE iglu_group_quota_used_ratio gauge
 iglu_group_quota_used_ratio{group="Technology",resource="running_cores"} 0.5
@@ -63,7 +71,7 @@ iglu_worker_last_run_timestamp{worker="never"} 0
 iglu_worker_last_run_timestamp{worker="reconcile"} 1.7e+09
 `
 	if err := testutil.GatherAndCompare(m.Registry, strings.NewReader(want),
-		"iglu_agent_versions", "iglu_igloos", "iglu_group_quota_used_ratio", "iglu_igloos_by_template", "iglu_queue_length", "iglu_ready", "iglu_worker_last_run_timestamp"); err != nil {
+		"iglu_agent_versions", "iglu_igloos", "iglu_capacity_committed_ratio", "iglu_host_usage_ratio", "iglu_group_quota_used_ratio", "iglu_igloos_by_template", "iglu_queue_length", "iglu_ready", "iglu_worker_last_run_timestamp"); err != nil {
 		t.Error(err)
 	}
 }

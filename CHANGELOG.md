@@ -20,6 +20,11 @@ Iglu has no release yet. Progress towards the first one is tracked in
   Admins keep the DLP pattern library and see requests, approval rate and median time to
   approve per group.
 
+- Capacity and admission control (§12.9): a new or starting igloo waits in one queue when
+  the cluster has committed its CPU, memory or disk limit or the global running cap, with
+  priority groups first. Admin → Capacity shows the gauges, trend, a 14-day forecast, the
+  queue (move to front, take out), the biggest users and idle igloos, and the new-igloo
+  dialog says whether an igloo would wait.
 - Kill switch and quarantine (§15.1–15.2). Admins freeze creates, starts and resumes
   for everyone or chosen groups, templates or people, with a banner and an expected end,
   now or scheduled. The emergency stop saves and stops, hard-stops or cuts the network

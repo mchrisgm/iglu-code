@@ -11,10 +11,7 @@ import (
 
 // pending are metrics the shipped dashboard and alerts already use whose
 // feature is later in the build order (STATUS.md names the row).
-var pending = map[string]string{
-	"iglu_capacity_committed_ratio": "row 11, capacity and admission control",
-	"iglu_host_usage_ratio":         "row 11, capacity and admission control",
-}
+var pending = map[string]string{}
 
 // The Grafana dashboard and the alert rules (spec §19.4) must name only
 // metrics Iglu publishes, or a typo would leave a panel empty and an alert

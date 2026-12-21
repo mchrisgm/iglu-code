@@ -467,14 +467,19 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 9e | Anomaly rule (more than 3 blocked a day), reconcile of existing objects with a report | §5.9 | done (#281, D-231) |
 | 9f | Admin → Barriers & crossings page; crossing request UI; crossing badge; mock barrier and crossing | §5.9 | done (#281, D-232) |
 | 9g | Active wall crossings as access review items, reviewed by compliance | §5.9, §13.3 | done (#281, D-233) |
-| 10 | Pooled team quotas | §5.8 | in progress (approval thread, D-234) |
+| 10 | Pooled team quotas | §5.8 | done (#292, D-234 to D-239) |
 | 10a | `group_quotas`, the quotas API for admins and owners, use counted up the group tree, change approval and history (D-234) | §5.8 | done |
 | 10b | Billing group at create; admission checks every pooled quota up the chain at create, start and resume (D-235) | §5.8 | done |
 | 10c | The group's waiting room: queue, cancel, timeout, admitted when capacity frees (D-236) | §5.8 | done |
 | 10d | Group owners' view: running igloos by idle time, ask to finish, save & stop (D-237) | §5.8 | done |
 | 10e | Quotas tab with usage bars and 30-day history, Team quotas settings, the dialog's team line, the waiting card with Cancel, Live console group filter (already there) | §5.8 | done |
 | 10f | Usage samples and 30-day history API, `iglu_group_quota_used_ratio`, the 90% rule, mock quotas (D-238) | §5.8 | done |
-| 11 | Capacity and admission control | §12.9 | |
+| 11 | Capacity and admission control | §12.9 | in review (approval thread, D-240 to D-244) |
+| 11a | Capacity settings (overcommit, disk ceiling, global running cap, priority groups); the 60 s sampler, `capacity_nodes` and `capacity_samples` (90 days, hourly after 7) (D-240) | §12.9 | done |
+| 11b | Host admission in the same transaction as team quotas: locked node rows, committed CPU, memory, disk and the global cap; "Waiting for capacity (position N)" (D-241) | §12.9 | done |
+| 11c | Priority groups jump the queue; admins cancel and promote waiting requests (D-242) | §12.9 | done |
+| 11d | `GET /api/admin/capacity` (gauges, history, queue, top consumers, idle igloos, 14-day forecast), `GET /api/capacity/estimate`, `iglu_capacity_committed_ratio` and `iglu_host_usage_ratio` (D-243) | §12.9 | done |
+| 11e | Admin capacity page and the dialog's estimate; mock data, docs, e2e (D-244) | §12.9 | done |
 | 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | |
 | 13 | Template versioning, patching and vulnerability scanning | §12.7 | done (#271, D-400; 13h is P2) |
 | 13a | Every version listed with its igloos; marking a version current, deprecated or blocked | §12.7 | done (#181) |
