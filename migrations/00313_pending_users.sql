@@ -18,6 +18,9 @@ CREATE TABLE pending_users (
     status           text        NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'claimed', 'expired', 'revoked')),
     claimed_user_id  uuid        REFERENCES users (id) ON DELETE SET NULL,
     claimed_at       timestamptz,
+    -- When the groups and roles became the user's: at the claim, or on
+    -- active_from for someone who signed in before their start date.
+    applied_at       timestamptz,
     match_method     text        CHECK (match_method IN ('oid', 'email', 'github_login', 'github_email')),
     -- found, not_found or failed; NULL before the first lookup.
     lookup_result    text        CHECK (lookup_result IN ('found', 'not_found', 'failed')),

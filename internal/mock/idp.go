@@ -162,7 +162,8 @@ func (idp IdP) directory(p person) *identity.Directory {
 	if identity.Provider(idp) != identity.Microsoft {
 		return nil
 	}
-	d := &identity.Directory{Department: p.department, JobTitle: p.title, CostCentre: p.costCentre}
+	d := &identity.Directory{Department: p.department, JobTitle: p.title, CostCentre: p.costCentre,
+		UserType: "Member", PrincipalName: p.microsoft, Mail: p.microsoft}
 	if p.manager != "" {
 		d.ManagerSubject = "mock-oid-" + p.manager
 	}

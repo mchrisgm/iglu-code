@@ -97,6 +97,11 @@ type Service struct {
 	pool *store.DB
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
+	// Settings reads identity.allowed_email_domains and
+	// identity.match_github_by_email at each claim; nil allows neither.
+	Settings interface {
+		Decode(key string, into any) error
+	}
 }
 
 // New returns a Service on pool.
@@ -320,11 +325,14 @@ func (s *Service) List(ctx context.Context) ([]Person, error) {
 
 // Get returns one record.
 func (s *Service) Get(ctx context.Context, id string) (Person, error) {
+	return s.get(ctx, store.New(s.pool), id)
+}
+
+func (s *Service) get(ctx context.Context, q *store.Queries, id string) (Person, error) {
 	var uid pgtype.UUID
 	if uid.Scan(id) != nil {
 		return Person{}, ErrNotFound
 	}
-	q := store.New(s.pool)
 	r, err := q.PendingUser(ctx, uid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Person{}, ErrNotFound

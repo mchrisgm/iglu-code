@@ -8054,3 +8054,25 @@ Slice 9g.
 - Exactly one member account must match; guests are never resolved. A failed lookup is
   recorded as `failed`, not refused: the invitation is kept and looked up again daily.
 - Mock mode's directory holds everyone in the mock firm with a Microsoft account.
+
+## D-460: An invitation is claimed in the sign-in's own transaction (§4.2)
+
+- `identity.Service.Claim` runs right after a new user and identity are created, in the
+  same transaction, so the user, their groups, their roles and the `claimed` mark land
+  together or not at all. Existing users never claim: the linking rule (§4) stands.
+- Matching, strongest first: the Entra `oid` the lookup stored; for a Microsoft account
+  whose directory entry says `userType` Member (the token's `tid` is already checked),
+  its UPN or primary mail on an email-only invitation, in `identity.allowed_email_domains`;
+  the GitHub login the admin entered (organisation membership is already checked); and,
+  only with `identity.match_github_by_email` on, a verified GitHub email (GET
+  `/user/emails`, the app's "Email addresses" read permission, verified in the GitHub
+  docs) in the firm's domains. An invitation tied to one directory account is never
+  claimed by email. `SELECT ... FOR UPDATE` plus `WHERE status = 'pending'` means a
+  record is claimed once; a sign-in that loses the race is an ordinary first sign-in.
+- Memberships end at the earlier of the group's own end and the invitation's
+  `expires_at`; roles end at `expires_at`. Roles are inserted directly with the inviter
+  as `created_by`: their approval happened at invite time (D-458).
+- Before `active_from` the record is claimed but not applied (`applied_at` empty): the
+  person has Everyone only, and `GET /api/me` gives `access_starts_on` and the welcome
+  note for the "access starts on" page. An hourly worker applies due records and audits
+  `pending_user.start`.

@@ -625,6 +625,16 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	auditLog := audit.New(pool, cfg.keys)
 	notices := notify.New(pool)
 	auditLog.Broken = alertBrokenChain(access, notices)
+	// People set up before their first sign-in claim their invitation in
+	// the sign-in's own transaction; one who signed in before their start
+	// date gets their groups and roles when it comes (spec §4.2).
+	invites := pending.New(pool)
+	invites.Settings = config
+	sessions.Claim = invites.ClaimHook(auditLog)
+	go monitor.Every(ctx, "invitation-starts", time.Hour, nil, func(ctx context.Context) error {
+		_, err := invites.ApplyDue(ctx, auditLog)
+		return err
+	})
 	// Timed notices: roles and grants about to end, requests owners left (spec §22).
 	go monitor.Every(ctx, "reminders", 15*time.Minute, nil, reminders.New(pool, notices, access).Once)
 	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx, cfg.auditRetention) })
@@ -1082,7 +1092,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Profiles:        packages.NewProfiles(pool),
 		CodeQuality:     codequality.NewProfiles(pool),
 		AIProviders:     aiproviders.New(pool),
-		Pending:         pending.New(pool),
+		Pending:         invites,
 		Directory:       inviteDirectory(cfg.mock, microsoftDirectory, entraTokens{sessions, refreshers}, config),
 		Runtimes:        catalogue,
 		Overrides:       overrides.New(pool),

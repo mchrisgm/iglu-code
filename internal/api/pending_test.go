@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 )
 
 // Spec §4.2: an admin sets people up by email before their first sign-in.
@@ -141,5 +142,103 @@ func TestAnInvitationGivingARoleWaitsForApproval(t *testing.T) {
 	}
 	if rec := propose(s, http.MethodPost, "/api/admin/pending-users", `{"email":"tess@firm.example"}`, "", carol); rec.Code != http.StatusCreated {
 		t.Errorf("an invitation with no role = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Spec §4.2: the first sign-in claims the invitation it matches, in the
+// same transaction: by the directory account, by a member's email in the
+// firm's domains, or by the GitHub login the admin entered. Someone who
+// signs in before their start date gets their access when it comes.
+func TestTheFirstSignInClaimsTheInvitation(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	rec := send(s, http.MethodPost, "/api/admin/groups", fmt.Sprintf(`{"name":"Analysts","owners":[%q]}`, userID(t, pool, "Carol Clark")), carol)
+	analysts := decode[Group](t, rec).Id.String()
+	invite := func(body string) PendingUser {
+		t.Helper()
+		rec := send(s, http.MethodPost, "/api/admin/pending-users", body, carol)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("invite %s = %d %s", body, rec.Code, rec.Body)
+		}
+		return decode[PendingUser](t, rec)
+	}
+	in := fmt.Sprintf(`"groups":[{"group_id":%q}]`, analysts)
+	viewer := roleNamed(t, s, carol, "viewer").Id.String()
+	sam := invite(`{"email":"sam@firm.example",` + in + `,"roles":[{"role_id":"` + viewer + `","scope":{"type":"global"}}]}`)
+	wes := invite(`{"email":"wes@firm.example",` + in + `}`)
+	nina := invite(`{"email":"nina@firm.example",` + in + `}`)
+	hugo := invite(`{"email":"hugo@contractor.example","github_login":"Hugo-Hale",` + in + `}`)
+	kim := invite(`{"email":"kim@firm.example","active_from":"2099-01-06","welcome_note":"See you in January.",` + in + `}`)
+	// Wes and Nina were not in the directory when invited.
+	if _, err := pool.Exec(t.Context(), `UPDATE pending_users SET resolved_oid = NULL, lookup_result = 'not_found' WHERE id IN ($1, $2)`, wes.Id, nina.Id); err != nil {
+		t.Fatal(err)
+	}
+	state := func(p PendingUser) (status, method string) {
+		t.Helper()
+		var m *string
+		if err := pool.QueryRow(t.Context(), `SELECT status, match_method FROM pending_users WHERE id = $1`, p.Id).Scan(&status, &m); err != nil {
+			t.Fatal(err)
+		}
+		return status, deref(m)
+	}
+	member := func(name string) bool {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM group_members m JOIN users u ON u.id = m.user_id WHERE u.display_name = $1 AND m.group_id = $2`, name, analysts).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n == 1
+	}
+
+	signIn(t, s, "microsoft", "sam")
+	if st, m := state(sam); st != "claimed" || m != "oid" || !member("Sam Singh") {
+		t.Errorf("Sam: %s by %q, member %v", st, m, member("Sam Singh"))
+	}
+	var roles int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM role_assignments WHERE principal_id = $1 AND role_id = $2`, userID(t, pool, "Sam Singh"), viewer).Scan(&roles); err != nil || roles != 1 {
+		t.Errorf("Sam's roles = %d %v", roles, err)
+	}
+	// An email matches only in the firm's domains.
+	signIn(t, s, "microsoft", "wes")
+	if st, _ := state(wes); st != "pending" || member("Wes Wong") {
+		t.Errorf("Wes was claimed by email with no firm domains: %s", st)
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO settings (key, value_json) VALUES ('identity.allowed_email_domains', '["firm.example"]')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.settings.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	signIn(t, s, "microsoft", "nina")
+	if st, m := state(nina); st != "claimed" || m != "email" || !member("Nina Nash") {
+		t.Errorf("Nina: %s by %q", st, m)
+	}
+	signIn(t, s, "github", "hugo")
+	if st, m := state(hugo); st != "claimed" || m != "github_login" || !member("Hugo Hale") {
+		t.Errorf("Hugo: %s by %q", st, m)
+	}
+	// Kim is early: claimed, with nothing yet but the start date.
+	early := signIn(t, s, "microsoft", "kim")
+	if st, _ := state(kim); st != "claimed" || member("Kim Khan") {
+		t.Errorf("Kim before her start: %s, member %v", st, member("Kim Khan"))
+	}
+	me := decode[Me](t, call(s, http.MethodGet, "/api/me", early))
+	if me.AccessStartsOn == nil || me.AccessStartsOn.String() != "2099-01-06" || deref(me.WelcomeNote) != "See you in January." {
+		t.Errorf("Kim's me = %+v", me)
+	}
+	s.pending.Now = func() time.Time { return time.Date(2099, 1, 6, 8, 0, 0, 0, time.UTC) }
+	if n, err := s.pending.ApplyDue(t.Context(), s.audit); err != nil || n != 1 || !member("Kim Khan") {
+		t.Errorf("on her start date: %d %v", n, err)
+	}
+	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", early)); me.AccessStartsOn != nil {
+		t.Errorf("Kim still waits: %v", me.AccessStartsOn)
+	}
+
+	var actions string
+	if err := pool.QueryRow(t.Context(), `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE action IN ('pending_user.claim', 'pending_user.start')`).Scan(&actions); err != nil {
+		t.Fatal(err)
+	}
+	if actions != "pending_user.claim,pending_user.claim,pending_user.claim,pending_user.claim,pending_user.start" {
+		t.Errorf("audited %q", actions)
 	}
 }

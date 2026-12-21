@@ -80,3 +80,58 @@ SELECT EXISTS (SELECT 1 FROM users WHERE lower(email) = @email::text AND merged_
 -- name: OpenPendingWithOID :one
 -- Whether another open record already holds the directory account.
 SELECT EXISTS (SELECT 1 FROM pending_users WHERE status = 'pending' AND resolved_oid = @oid AND id IS DISTINCT FROM sqlc.narg(other)::uuid) AS taken;
+
+-- name: OpenPendingByOID :one
+-- The open record the directory lookup tied to this Entra account.
+SELECT id FROM pending_users WHERE status = 'pending' AND resolved_oid = @oid FOR UPDATE;
+
+-- name: OpenPendingByEmail :one
+-- An open, email-only record for one of these addresses: a record the
+-- directory tied to another account is never claimed by email.
+SELECT id FROM pending_users
+WHERE status = 'pending' AND resolved_oid IS NULL AND email_normalised = ANY(@emails::text[])
+ORDER BY created_at LIMIT 1 FOR UPDATE;
+
+-- name: OpenPendingByGitHub :one
+SELECT id FROM pending_users WHERE status = 'pending' AND github_login = @login FOR UPDATE;
+
+-- name: ClaimPendingUser :one
+-- Never twice: only an open record is claimed.
+UPDATE pending_users SET status = 'claimed', claimed_user_id = @user_id, claimed_at = @now, match_method = @method,
+    applied_at = CASE WHEN active_from IS NULL OR active_from <= @today::date THEN @now::timestamptz END,
+    version = version + 1, updated_at = @now
+WHERE id = @id AND status = 'pending'
+RETURNING (applied_at IS NOT NULL)::boolean AS applied, invited_by, expires_at;
+
+-- name: ApplyPendingMemberships :exec
+-- The record's groups become the user's, ending at the earlier of the
+-- group's own end and the record's.
+INSERT INTO group_members (group_id, user_id, expires_at, added_by)
+SELECT m.group_id, p.claimed_user_id,
+    CASE WHEN m.expires_at IS NULL THEN p.expires_at WHEN p.expires_at IS NULL THEN m.expires_at ELSE least(m.expires_at, p.expires_at) END,
+    p.invited_by
+FROM pending_memberships m JOIN pending_users p ON p.id = m.pending_user_id
+WHERE p.id = @id AND p.claimed_user_id IS NOT NULL
+ON CONFLICT (group_id, user_id) DO NOTHING;
+
+-- name: ApplyPendingRoles :exec
+INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json, expires_at, reason, created_by)
+SELECT a.role_id, 'user', p.claimed_user_id::text, a.scope_json, p.expires_at, 'Set up before their first sign-in', p.invited_by
+FROM pending_role_assignments a JOIN pending_users p ON p.id = a.pending_user_id
+WHERE p.id = @id AND p.claimed_user_id IS NOT NULL;
+
+-- name: PendingDueToApply :many
+-- Claimed records whose start date has come.
+SELECT id FROM pending_users
+WHERE status = 'claimed' AND applied_at IS NULL AND claimed_user_id IS NOT NULL
+    AND active_from <= @today::date
+FOR UPDATE SKIP LOCKED;
+
+-- name: MarkPendingApplied :exec
+UPDATE pending_users SET applied_at = @now, updated_at = @now WHERE id = @id;
+
+-- name: StartsOn :one
+-- A claimed record whose start date has not come: the welcome page shows it.
+SELECT active_from, welcome_note FROM pending_users
+WHERE claimed_user_id = @user_id AND status = 'claimed' AND applied_at IS NULL
+ORDER BY claimed_at DESC LIMIT 1;

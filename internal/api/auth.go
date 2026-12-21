@@ -7,7 +7,6 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
-	"github.com/mchrisgm/iglu-code/internal/audit"
 	"log/slog"
 	"math"
 	"mime"
@@ -17,6 +16,9 @@ import (
 	"strconv"
 	"strings"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
+	"github.com/mchrisgm/iglu-code/internal/audit"
 	"github.com/mchrisgm/iglu-code/internal/entra"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/mock"
@@ -360,6 +362,16 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 	}
 	if me.OwnsGroups, err = s.owns(ctx, session, "ListGroups", ""); err != nil {
 		return nil, err
+	}
+	if s.pending != nil {
+		day, note, waiting, err := s.pending.StartsOn(ctx, session.UserID)
+		if err != nil {
+			return nil, err
+		}
+		if waiting {
+			me.AccessStartsOn = &openapi_types.Date{Time: day}
+			me.WelcomeNote = &note
+		}
 	}
 	if s.reviews != nil {
 		r, err := s.reviewer(ctx, session)

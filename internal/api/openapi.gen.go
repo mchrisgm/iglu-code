@@ -6218,6 +6218,11 @@ type LogLine struct {
 
 // Me defines model for Me.
 type Me struct {
+	// AccessStartsOn For someone set up before their first sign-in who signed in before
+	// their start date (spec §4.2): the day their groups and roles start.
+	// Absent for everyone else.
+	AccessStartsOn *openapi_types.Date `json:"access_starts_on,omitempty"`
+
 	// AuthProvider How the session signed in. `breakglass` is the break-glass account (spec §4).
 	AuthProvider SessionProvider `json:"auth_provider"`
 
@@ -6250,6 +6255,9 @@ type Me struct {
 	// ReviewItems How many items of open access reviews (spec §13.3) this person may
 	// decide, decided or not, which opens the Reviews page.
 	ReviewItems int `json:"review_items"`
+
+	// WelcomeNote The note their invitation left them, shown with the start date.
+	WelcomeNote *string `json:"welcome_note,omitempty"`
 }
 
 // MergeResult defines model for MergeResult.

@@ -7697,6 +7697,15 @@ export interface components {
              */
             emergency_changes: boolean;
             /**
+             * Format: date
+             * @description For someone set up before their first sign-in who signed in before
+             *     their start date (spec §4.2): the day their groups and roles start.
+             *     Absent for everyone else.
+             */
+            access_starts_on?: string;
+            /** @description The note their invitation left them, shown with the start date. */
+            welcome_note?: string;
+            /**
              * @description How many items of open access reviews (spec §13.3) this person may
              *     decide, decided or not, which opens the Reviews page.
              */

@@ -35,6 +35,7 @@ type fakeGitHub struct {
 	asked       []string          // the API paths asked, in order
 	teams       []string          // each page GET /user/teams answers, in order
 	teamsStatus int               // a status other than 200 for /user/teams
+	emails      string            // what GET /user/emails answers; empty: 403
 }
 
 func newFake(t *testing.T) *fakeGitHub {
@@ -90,6 +91,14 @@ func newFake(t *testing.T) *fakeGitHub {
 		}
 		_, _ = w.Write([]byte(f.teams[page-1]))
 	}))
+	// Not in asked: the emails are optional, and the order tests ignore them.
+	mux.HandleFunc("GET /api/user/emails", func(w http.ResponseWriter, r *http.Request) {
+		if f.emails == "" || r.Header.Get("Authorization") != "Bearer ghu_user" {
+			http.Error(w, `{"message":"Resource not accessible by integration"}`, http.StatusForbidden)
+			return
+		}
+		_, _ = w.Write([]byte(f.emails))
+	})
 	f.Server = httptest.NewServer(mux)
 	t.Cleanup(f.Close)
 	return f
@@ -346,5 +355,20 @@ func TestRefreshReturnsTheTeamsAndKeepsTheTokenWhenTheyCannotBeRead(t *testing.T
 	got, err = f.provider("firm").Refresh(context.Background(), "ghr_user")
 	if err == nil || errors.Is(err, identity.ErrRevoked) || got.RefreshToken != "ghr_next" {
 		t.Fatalf("Refresh = %+v, %v; want ghr_next beside a failure that is not ErrRevoked", got, err)
+	}
+}
+
+// Spec §4.2: verified GitHub emails can match an invitation when an admin
+// allows it; without the permission there are none, and sign-in goes on.
+func TestExchangeListsOnlyVerifiedEmails(t *testing.T) {
+	f := newFake(t)
+	got, err := f.provider("firm").Exchange(context.Background(), "c", secret)
+	if err != nil || got.VerifiedEmails != nil {
+		t.Fatalf("no permission: %v %v", got.VerifiedEmails, err)
+	}
+	f.emails = `[{"email":"hugo@firm.example","verified":true,"primary":true,"visibility":"private"},{"email":"h@x.example","verified":false,"primary":false,"visibility":null}]`
+	got, err = f.provider("firm").Exchange(context.Background(), "c", secret)
+	if err != nil || len(got.VerifiedEmails) != 1 || got.VerifiedEmails[0] != "hugo@firm.example" {
+		t.Errorf("verified emails = %v %v", got.VerifiedEmails, err)
 	}
 }

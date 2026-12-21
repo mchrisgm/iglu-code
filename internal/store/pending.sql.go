@@ -41,6 +41,71 @@ func (q *Queries) AddPendingRole(ctx context.Context, arg AddPendingRoleParams) 
 	return err
 }
 
+const applyPendingMemberships = `-- name: ApplyPendingMemberships :exec
+INSERT INTO group_members (group_id, user_id, expires_at, added_by)
+SELECT m.group_id, p.claimed_user_id,
+    CASE WHEN m.expires_at IS NULL THEN p.expires_at WHEN p.expires_at IS NULL THEN m.expires_at ELSE least(m.expires_at, p.expires_at) END,
+    p.invited_by
+FROM pending_memberships m JOIN pending_users p ON p.id = m.pending_user_id
+WHERE p.id = $1 AND p.claimed_user_id IS NOT NULL
+ON CONFLICT (group_id, user_id) DO NOTHING
+`
+
+// The record's groups become the user's, ending at the earlier of the
+// group's own end and the record's.
+func (q *Queries) ApplyPendingMemberships(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, applyPendingMemberships, id)
+	return err
+}
+
+const applyPendingRoles = `-- name: ApplyPendingRoles :exec
+INSERT INTO role_assignments (role_id, principal_type, principal_id, scope_json, expires_at, reason, created_by)
+SELECT a.role_id, 'user', p.claimed_user_id::text, a.scope_json, p.expires_at, 'Set up before their first sign-in', p.invited_by
+FROM pending_role_assignments a JOIN pending_users p ON p.id = a.pending_user_id
+WHERE p.id = $1 AND p.claimed_user_id IS NOT NULL
+`
+
+func (q *Queries) ApplyPendingRoles(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, applyPendingRoles, id)
+	return err
+}
+
+const claimPendingUser = `-- name: ClaimPendingUser :one
+UPDATE pending_users SET status = 'claimed', claimed_user_id = $1, claimed_at = $2, match_method = $3,
+    applied_at = CASE WHEN active_from IS NULL OR active_from <= $4::date THEN $2::timestamptz END,
+    version = version + 1, updated_at = $2
+WHERE id = $5 AND status = 'pending'
+RETURNING (applied_at IS NOT NULL)::boolean AS applied, invited_by, expires_at
+`
+
+type ClaimPendingUserParams struct {
+	UserID pgtype.UUID
+	Now    pgtype.Timestamptz
+	Method pgtype.Text
+	Today  pgtype.Date
+	ID     pgtype.UUID
+}
+
+type ClaimPendingUserRow struct {
+	Applied   bool
+	InvitedBy pgtype.UUID
+	ExpiresAt pgtype.Timestamptz
+}
+
+// Never twice: only an open record is claimed.
+func (q *Queries) ClaimPendingUser(ctx context.Context, arg ClaimPendingUserParams) (ClaimPendingUserRow, error) {
+	row := q.db.QueryRow(ctx, claimPendingUser,
+		arg.UserID,
+		arg.Now,
+		arg.Method,
+		arg.Today,
+		arg.ID,
+	)
+	var i ClaimPendingUserRow
+	err := row.Scan(&i.Applied, &i.InvitedBy, &i.ExpiresAt)
+	return i, err
+}
+
 const clearPendingMemberships = `-- name: ClearPendingMemberships :exec
 DELETE FROM pending_memberships WHERE pending_user_id = $1
 `
@@ -109,6 +174,58 @@ func (q *Queries) InsertPendingUser(ctx context.Context, arg InsertPendingUserPa
 	return id, err
 }
 
+const markPendingApplied = `-- name: MarkPendingApplied :exec
+UPDATE pending_users SET applied_at = $1, updated_at = $1 WHERE id = $2
+`
+
+type MarkPendingAppliedParams struct {
+	Now pgtype.Timestamptz
+	ID  pgtype.UUID
+}
+
+func (q *Queries) MarkPendingApplied(ctx context.Context, arg MarkPendingAppliedParams) error {
+	_, err := q.db.Exec(ctx, markPendingApplied, arg.Now, arg.ID)
+	return err
+}
+
+const openPendingByEmail = `-- name: OpenPendingByEmail :one
+SELECT id FROM pending_users
+WHERE status = 'pending' AND resolved_oid IS NULL AND email_normalised = ANY($1::text[])
+ORDER BY created_at LIMIT 1 FOR UPDATE
+`
+
+// An open, email-only record for one of these addresses: a record the
+// directory tied to another account is never claimed by email.
+func (q *Queries) OpenPendingByEmail(ctx context.Context, emails []string) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, openPendingByEmail, emails)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const openPendingByGitHub = `-- name: OpenPendingByGitHub :one
+SELECT id FROM pending_users WHERE status = 'pending' AND github_login = $1 FOR UPDATE
+`
+
+func (q *Queries) OpenPendingByGitHub(ctx context.Context, login pgtype.Text) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, openPendingByGitHub, login)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const openPendingByOID = `-- name: OpenPendingByOID :one
+SELECT id FROM pending_users WHERE status = 'pending' AND resolved_oid = $1 FOR UPDATE
+`
+
+// The open record the directory lookup tied to this Entra account.
+func (q *Queries) OpenPendingByOID(ctx context.Context, oid pgtype.Text) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, openPendingByOID, oid)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const openPendingWithOID = `-- name: OpenPendingWithOID :one
 SELECT EXISTS (SELECT 1 FROM pending_users WHERE status = 'pending' AND resolved_oid = $1 AND id IS DISTINCT FROM $2::uuid) AS taken
 `
@@ -124,6 +241,34 @@ func (q *Queries) OpenPendingWithOID(ctx context.Context, arg OpenPendingWithOID
 	var taken bool
 	err := row.Scan(&taken)
 	return taken, err
+}
+
+const pendingDueToApply = `-- name: PendingDueToApply :many
+SELECT id FROM pending_users
+WHERE status = 'claimed' AND applied_at IS NULL AND claimed_user_id IS NOT NULL
+    AND active_from <= $1::date
+FOR UPDATE SKIP LOCKED
+`
+
+// Claimed records whose start date has come.
+func (q *Queries) PendingDueToApply(ctx context.Context, today pgtype.Date) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, pendingDueToApply, today)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const pendingMemberships = `-- name: PendingMemberships :many
@@ -247,7 +392,7 @@ func (q *Queries) PendingToLookUp(ctx context.Context, arg PendingToLookUpParams
 }
 
 const pendingUser = `-- name: PendingUser :one
-SELECT p.id, p.email_normalised, p.resolved_oid, p.github_login, p.display_name, p.department, p.persona, p.welcome_note, p.note, p.active_from, p.expires_at, p.invited_by, p.status, p.claimed_user_id, p.claimed_at, p.match_method, p.lookup_result, p.last_lookup_at, p.version, p.created_at, p.updated_at, coalesce(u.display_name, '') AS invited_by_name
+SELECT p.id, p.email_normalised, p.resolved_oid, p.github_login, p.display_name, p.department, p.persona, p.welcome_note, p.note, p.active_from, p.expires_at, p.invited_by, p.status, p.claimed_user_id, p.claimed_at, p.applied_at, p.match_method, p.lookup_result, p.last_lookup_at, p.version, p.created_at, p.updated_at, coalesce(u.display_name, '') AS invited_by_name
 FROM pending_users p LEFT JOIN users u ON u.id = p.invited_by
 WHERE p.id = $1
 `
@@ -276,6 +421,7 @@ func (q *Queries) PendingUser(ctx context.Context, id pgtype.UUID) (PendingUserR
 		&i.PendingUser.Status,
 		&i.PendingUser.ClaimedUserID,
 		&i.PendingUser.ClaimedAt,
+		&i.PendingUser.AppliedAt,
 		&i.PendingUser.MatchMethod,
 		&i.PendingUser.LookupResult,
 		&i.PendingUser.LastLookupAt,
@@ -288,7 +434,7 @@ func (q *Queries) PendingUser(ctx context.Context, id pgtype.UUID) (PendingUserR
 }
 
 const pendingUsers = `-- name: PendingUsers :many
-SELECT p.id, p.email_normalised, p.resolved_oid, p.github_login, p.display_name, p.department, p.persona, p.welcome_note, p.note, p.active_from, p.expires_at, p.invited_by, p.status, p.claimed_user_id, p.claimed_at, p.match_method, p.lookup_result, p.last_lookup_at, p.version, p.created_at, p.updated_at, coalesce(u.display_name, '') AS invited_by_name
+SELECT p.id, p.email_normalised, p.resolved_oid, p.github_login, p.display_name, p.department, p.persona, p.welcome_note, p.note, p.active_from, p.expires_at, p.invited_by, p.status, p.claimed_user_id, p.claimed_at, p.applied_at, p.match_method, p.lookup_result, p.last_lookup_at, p.version, p.created_at, p.updated_at, coalesce(u.display_name, '') AS invited_by_name
 FROM pending_users p LEFT JOIN users u ON u.id = p.invited_by
 ORDER BY p.status <> 'pending', p.created_at DESC
 LIMIT 1000
@@ -325,6 +471,7 @@ func (q *Queries) PendingUsers(ctx context.Context) ([]PendingUsersRow, error) {
 			&i.PendingUser.Status,
 			&i.PendingUser.ClaimedUserID,
 			&i.PendingUser.ClaimedAt,
+			&i.PendingUser.AppliedAt,
 			&i.PendingUser.MatchMethod,
 			&i.PendingUser.LookupResult,
 			&i.PendingUser.LastLookupAt,
@@ -383,6 +530,25 @@ func (q *Queries) RevokePendingUser(ctx context.Context, id pgtype.UUID) (pgtype
 	var id_2 pgtype.UUID
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const startsOn = `-- name: StartsOn :one
+SELECT active_from, welcome_note FROM pending_users
+WHERE claimed_user_id = $1 AND status = 'claimed' AND applied_at IS NULL
+ORDER BY claimed_at DESC LIMIT 1
+`
+
+type StartsOnRow struct {
+	ActiveFrom  pgtype.Date
+	WelcomeNote string
+}
+
+// A claimed record whose start date has not come: the welcome page shows it.
+func (q *Queries) StartsOn(ctx context.Context, userID pgtype.UUID) (StartsOnRow, error) {
+	row := q.db.QueryRow(ctx, startsOn, userID)
+	var i StartsOnRow
+	err := row.Scan(&i.ActiveFrom, &i.WelcomeNote)
+	return i, err
 }
 
 const updatePendingUser = `-- name: UpdatePendingUser :one

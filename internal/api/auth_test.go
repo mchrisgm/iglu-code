@@ -84,10 +84,15 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	config := settings.New(pool)
+	invites := pending.New(pool)
+	invites.Settings = config
+	log := audit.New(pool, keys)
+	sessions.Claim = invites.ClaimHook(log)
 	return New(Config{
 		Identity:        sessions,
 		Roles:           roles.New(pool),
-		Settings:        settings.New(pool),
+		Settings:        config,
 		Groups:          groups.New(pool),
 		Quotas:          quotas.New(pool),
 		Policies:        policies.New(pool),
@@ -103,7 +108,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Profiles:        packages.NewProfiles(pool),
 		CodeQuality:     codequality.NewProfiles(pool),
 		AIProviders:     aiproviders.New(pool),
-		Pending:         pending.New(pool),
+		Pending:         invites,
 		Directory:       mock.Directory{},
 		Overrides:       overrides.New(pool),
 		AccessRequests:  accessrequests.New(pool),
@@ -115,7 +120,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 			DataSources:  datasources.NewCatalog(pool, func() []netip.Prefix { return nil }),
 			Entitlements: entitlements.NewService(pool, settings.New(pool))},
 		Entitlements: entitlements.NewService(pool, settings.New(pool)),
-		Audit:        audit.New(pool, keys),
+		Audit:        log,
 		Notify:       notify.New(pool),
 		Providers: map[identity.Provider]identity.Authenticator{
 			identity.Microsoft: mock.IdP(identity.Microsoft),

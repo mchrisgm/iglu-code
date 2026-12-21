@@ -175,3 +175,5 @@ changes nothing and records nothing, except a refused sign-in.
 | `pending_user.invite` / `pending_user.change` | pending_user | Someone with `users.preprovision` sets a person up by email before their first sign-in, or changes the invitation (spec §4.2). One that gives roles waits for change approval. | `groups`, `roles`, `github_login`, `persona`, `active_from`, `expires_at`, `lookup` |
 | `pending_user.lookup` | pending_user | Someone asks the directory about an open invitation again. | `result` (`found`, `not_found`, `failed`) |
 | `pending_user.revoke` | pending_user | Someone closes an open invitation; the person can no longer claim it. | |
+| `pending_user.claim` | pending_user | A person's first sign-in claims the invitation it matches, in the same transaction (spec §4.2). The actor is the new user. | `match_method` (`oid`, `email`, `github_login`, `github_email`), `user`, `invited_by`, `groups`, `roles`, `applied` (false when they signed in before their start date), `active_from` |
+| `pending_user.start` | pending_user | *Iglu* gives a person who signed in early their groups and roles on their start date. | as `pending_user.claim` |

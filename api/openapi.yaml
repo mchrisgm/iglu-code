@@ -13109,6 +13109,16 @@ components:
             Whether this session may make an emergency change (spec §13.1):
             the built-in `admin` role for the whole organisation. For showing
             the choice only: the server checks again.
+        access_starts_on:
+          type: string
+          format: date
+          description: |
+            For someone set up before their first sign-in who signed in before
+            their start date (spec §4.2): the day their groups and roles start.
+            Absent for everyone else.
+        welcome_note:
+          type: string
+          description: The note their invitation left them, shown with the start date.
         review_items:
           type: integer
           description: |
