@@ -190,6 +190,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"CreateDataSource":       "catalog.data.manage",
 	"ChangeDataSource":       "catalog.data.manage",
 	"DeleteDataSource":       "catalog.data.manage",
+	"GetDataAccessReport":    "data.report.read",
 	"ListPackageProfiles":    "policies.read",
 	"GetPackageProfile":      "policies.read",
 	"GetPackageProfileFiles": "policies.read",

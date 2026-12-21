@@ -6249,6 +6249,16 @@ reporting and activity; 6j the admin pages.
 - **6i2, a router VM gateway is not read** (shortcut): flow counts come from
   the iglu-hostd of nodes running igloos. The bulk data extraction rule of
   §17 has no home yet; STATUS row 6i2 says it reads `data_usage`.
+- **6i3, the report is Who has access for every source.** One function works
+  out the holders of a list of sources (each active person's rules once, then
+  each source's grants), so the report and a source's page can never
+  disagree. It lives at `/api/admin/data-access-report` rather than under
+  `/api/admin/data-sources/`, where a source slugged `report` would clash.
+  CSV cells go through the same formula guard as the audit export. Each run
+  is audited, since it lists who can reach what.
+- **6i3, issuances are kept as long as usage** (25 months), purged with it
+  once an hour (shortcut until §21.1 sets a period per data type); every
+  issuance is also in the audit log, which has its own retention.
 
 ## D-408: Patch now (§12.7)
 

@@ -75,8 +75,17 @@ removing a policy removes the access it gave.
 
 `GET /api/data-sources/{slug}/access` lists everyone who may use a source now and
 how: through a policy rule that needs no approval, through an approved request, or
-through an owner's direct grant. Owners, the steward group and admins who read
-policies can see it.
+through an owner's direct grant, with the person's igloos it is attached to, the
+last credential issued to them and the bytes of the last 30 days. Owners, the
+steward group and admins who read policies can see it.
+
+The **data access report** (`GET /api/admin/data-access-report`, permission
+`data.report.read`, held by auditors and compliance) is the same list for every
+source at once: one row per person and way, with mode, sign-in, how it was
+obtained (policy and group, or grant and approvers), expiry, last credential,
+bytes in the last 30 days and igloos attached. Filter it by `owner`,
+`classification` and `environment`; `format=csv` downloads it for a spreadsheet.
+Each run is audited (`data.report`).
 
 When a source has **Owners can grant directly** on, its owners can give a person
 access without a policy (`POST /api/data-sources/{slug}/grants`) for up to a year,

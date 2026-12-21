@@ -2355,6 +2355,24 @@ func (e ListChangeRequestsParamsQueue) Valid() bool {
 	}
 }
 
+// Defines values for GetDataAccessReportParamsFormat.
+const (
+	GetDataAccessReportParamsFormatCsv  GetDataAccessReportParamsFormat = "csv"
+	GetDataAccessReportParamsFormatJson GetDataAccessReportParamsFormat = "json"
+)
+
+// Valid indicates whether the value is a known member of the GetDataAccessReportParamsFormat enum.
+func (e GetDataAccessReportParamsFormat) Valid() bool {
+	switch e {
+	case GetDataAccessReportParamsFormatCsv:
+		return true
+	case GetDataAccessReportParamsFormatJson:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateDataSourceJSONBodyClassification.
 const (
 	CreateDataSourceJSONBodyClassificationConfidential CreateDataSourceJSONBodyClassification = "confidential"
@@ -3569,7 +3587,10 @@ type DataAccessHolder struct {
 	ApprovedBy []PersonRef `json:"approved_by"`
 
 	// AuthMode How a source's connections authenticate (spec §8.2). Kerberos is not offered.
-	AuthMode  DataAuthMode        `json:"auth_mode"`
+	AuthMode DataAuthMode `json:"auth_mode"`
+
+	// Bytes30d Bytes to and from the source in the person's igloos over the last 30 days; drives are not counted per igloo.
+	Bytes30d  *int64              `json:"bytes_30d,omitempty"`
 	ExpiresAt *time.Time          `json:"expires_at,omitempty"`
 	GrantId   *openapi_types.UUID `json:"grant_id,omitempty"`
 
@@ -3593,6 +3614,19 @@ type DataAccessHolderMode string
 
 // DataAccessHolderVia A rule needing no approval, a grant from an approved request, or a direct owner grant.
 type DataAccessHolderVia string
+
+// DataAccessReportRow defines model for DataAccessReportRow.
+type DataAccessReportRow struct {
+	Holder DataAccessHolder `json:"holder"`
+	Source struct {
+		Classification string         `json:"classification"`
+		Environment    string         `json:"environment"`
+		Name           string         `json:"name"`
+		Owners         []PersonRef    `json:"owners"`
+		Slug           string         `json:"slug"`
+		Type           DataSourceType `json:"type"`
+	} `json:"source"`
+}
 
 // DataAccessRequest defines model for DataAccessRequest.
 type DataAccessRequest struct {
@@ -6407,6 +6441,18 @@ type ReviewChangeRequestJSONBody struct {
 	Comment *string `json:"comment,omitempty"`
 }
 
+// GetDataAccessReportParams defines parameters for GetDataAccessReport.
+type GetDataAccessReportParams struct {
+	// Owner Only sources this person owns.
+	Owner          *openapi_types.UUID              `form:"owner,omitempty" json:"owner,omitempty"`
+	Classification *string                          `form:"classification,omitempty" json:"classification,omitempty"`
+	Environment    *string                          `form:"environment,omitempty" json:"environment,omitempty"`
+	Format         *GetDataAccessReportParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// GetDataAccessReportParamsFormat defines parameters for GetDataAccessReport.
+type GetDataAccessReportParamsFormat string
+
 // CreateDataSourceJSONBody defines body for CreateDataSource for application/json ContentType.
 type CreateDataSourceJSONBody struct {
 	AuthModes      []DataAuthMode                         `json:"auth_modes"`
@@ -8211,6 +8257,9 @@ type ServerInterface interface {
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(w http.ResponseWriter, r *http.Request)
+	// GetDataAccessReport The data access report.
+	// (GET /api/admin/data-access-report)
+	GetDataAccessReport(w http.ResponseWriter, r *http.Request, params GetDataAccessReportParams)
 	// ListDataSources List data sources.
 	// (GET /api/admin/data-sources)
 	ListDataSources(w http.ResponseWriter, r *http.Request)
@@ -9878,6 +9927,78 @@ func (siw *ServerInterfaceWrapper) GetConfigBackups(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetConfigBackups(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDataAccessReport operation middleware
+func (siw *ServerInterfaceWrapper) GetDataAccessReport(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetDataAccessReportParams
+
+	// ------------- Optional query parameter "owner" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "owner", r.URL.Query(), &params.Owner, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "owner"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "owner", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "classification" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "classification", r.URL.Query(), &params.Classification, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "classification"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "classification", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "environment" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "environment", r.URL.Query(), &params.Environment, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "environment"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "environment", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDataAccessReport(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -17567,6 +17688,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.DeletePackageRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.GetPackageRegistry)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/package-registries/{registry}", wrapper.ChangePackageRegistry)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/data-access-report", wrapper.GetDataAccessReport)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/data-sources", wrapper.ListDataSources)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/data-sources", wrapper.CreateDataSource)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/data-sources/{source}/test", wrapper.TestDataSource)
@@ -19671,6 +19793,104 @@ func (response GetConfigBackups401JSONResponse) VisitGetConfigBackupsResponse(w 
 type GetConfigBackups403JSONResponse Error
 
 func (response GetConfigBackups403JSONResponse) VisitGetConfigBackupsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDataAccessReportRequestObject struct {
+	Params GetDataAccessReportParams
+}
+
+type GetDataAccessReportResponseObject interface {
+	VisitGetDataAccessReportResponse(w http.ResponseWriter) error
+}
+
+type GetDataAccessReport200ResponseHeaders struct {
+	ContentDisposition *string
+}
+
+type GetDataAccessReport200JSONResponse struct {
+	Body struct {
+		Rows []DataAccessReportRow `json:"rows"`
+	}
+	Headers GetDataAccessReport200ResponseHeaders
+}
+
+func (response GetDataAccessReport200JSONResponse) VisitGetDataAccessReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDataAccessReport200TextcsvResponse struct {
+	Body          io.Reader
+	Headers       GetDataAccessReport200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetDataAccessReport200TextcsvResponse) VisitGetDataAccessReportResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetDataAccessReport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDataAccessReport401JSONResponse) VisitGetDataAccessReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDataAccessReport403JSONResponse Error
+
+func (response GetDataAccessReport403JSONResponse) VisitGetDataAccessReportResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -35172,6 +35392,9 @@ type StrictServerInterface interface {
 	// GetConfigBackups The nightly configuration backups.
 	// (GET /api/admin/config-backups)
 	GetConfigBackups(ctx context.Context, request GetConfigBackupsRequestObject) (GetConfigBackupsResponseObject, error)
+	// GetDataAccessReport The data access report.
+	// (GET /api/admin/data-access-report)
+	GetDataAccessReport(ctx context.Context, request GetDataAccessReportRequestObject) (GetDataAccessReportResponseObject, error)
 	// ListDataSources List data sources.
 	// (GET /api/admin/data-sources)
 	ListDataSources(ctx context.Context, request ListDataSourcesRequestObject) (ListDataSourcesResponseObject, error)
@@ -36572,6 +36795,32 @@ func (sh *strictHandler) GetConfigBackups(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetConfigBackupsResponseObject); ok {
 		if err := validResponse.VisitGetConfigBackupsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDataAccessReport operation middleware
+func (sh *strictHandler) GetDataAccessReport(w http.ResponseWriter, r *http.Request, params GetDataAccessReportParams) {
+	var request GetDataAccessReportRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDataAccessReport(ctx, request.(GetDataAccessReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDataAccessReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDataAccessReportResponseObject); ok {
+		if err := validResponse.VisitGetDataAccessReportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

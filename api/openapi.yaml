@@ -4969,6 +4969,49 @@ paths:
           $ref: "#/components/responses/Error"
         "409":
           $ref: "#/components/responses/Error"
+  /api/admin/data-access-report:
+    get:
+      operationId: getDataAccessReport
+      summary: The data access report.
+      description: |
+        Who can reach which data source now, and how (spec §8.7): one row per
+        person and way, as on a source's Who has access, across every source
+        the filters keep, with the bytes each way of the last 30 days. Needs
+        `data.report.read` (403 `forbidden`). `format=csv` returns the same
+        rows as a file to save.
+      tags: [data]
+      parameters:
+        - {name: owner, in: query, required: false, schema: {type: string, format: uuid}, description: Only sources this person owns.}
+        - {name: classification, in: query, required: false, schema: {type: string}}
+        - {name: environment, in: query, required: false, schema: {type: string}}
+        - name: format
+          in: query
+          required: false
+          schema: {type: string, enum: [json, csv]}
+      responses:
+        "200":
+          description: The rows, by source then person.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rows]
+                properties:
+                  rows:
+                    type: array
+                    items: {$ref: "#/components/schemas/DataAccessReportRow"}
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/admin/data-sources:
     get:
       operationId: listDataSources
@@ -6514,9 +6557,9 @@ paths:
         `catalog.data.manage` or `policies.read` (spec §8.1). Each person who
         may use the source now, once for each way: a policy rule that needs no
         approval (with every limit and guardrail applied), or a grant in force
-        from an approved request or from an owner. Igloos attached and the
-        last credential issued are filled in once sources are attached and
-        brokered. 404 `not_found` for anyone else.
+        from an approved request or from an owner, with the person's igloos it
+        is attached to, the last credential issued and the bytes of the last
+        30 days. 404 `not_found` for anyone else.
       tags: [data]
       parameters:
         - {name: source, in: path, required: true, schema: {type: string}}
@@ -12063,6 +12106,22 @@ components:
         expires_at: {type: string, format: date-time}
         igloos: {type: array, items: {type: string, format: uuid}, description: Igloos it is attached to now.}
         last_credential_at: {type: string, format: date-time, description: When a credential for it was last issued to the person.}
+        bytes_30d: {type: integer, format: int64, description: "Bytes to and from the source in the person's igloos over the last 30 days; drives are not counted per igloo."}
+    DataAccessReportRow:
+      type: object
+      required: [source, holder]
+      properties:
+        source:
+          type: object
+          required: [slug, name, type, environment, classification, owners]
+          properties:
+            slug: {type: string}
+            name: {type: string}
+            type: {$ref: "#/components/schemas/DataSourceType"}
+            environment: {type: string}
+            classification: {type: string}
+            owners: {type: array, items: {$ref: "#/components/schemas/PersonRef"}}
+        holder: {$ref: "#/components/schemas/DataAccessHolder"}
     DataOwnerGrantDraft:
       type: object
       required: [user_id, mode, days, reason]

@@ -2991,6 +2991,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/data-access-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The data access report.
+         * @description Who can reach which data source now, and how (spec §8.7): one row per
+         *     person and way, as on a source's Who has access, across every source
+         *     the filters keep, with the bytes each way of the last 30 days. Needs
+         *     `data.report.read` (403 `forbidden`). `format=csv` returns the same
+         *     rows as a file to save.
+         */
+        get: operations["getDataAccessReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/data-sources": {
         parameters: {
             query?: never;
@@ -3820,9 +3844,9 @@ export interface paths {
          *     `catalog.data.manage` or `policies.read` (spec §8.1). Each person who
          *     may use the source now, once for each way: a policy rule that needs no
          *     approval (with every limit and guardrail applied), or a grant in force
-         *     from an approved request or from an owner. Igloos attached and the
-         *     last credential issued are filled in once sources are attached and
-         *     brokered. 404 `not_found` for anyone else.
+         *     from an approved request or from an owner, with the person's igloos it
+         *     is attached to, the last credential issued and the bytes of the last
+         *     30 days. 404 `not_found` for anyone else.
          */
         get: operations["getDataSourceAccess"];
         put?: never;
@@ -7275,6 +7299,22 @@ export interface components {
              * @description When a credential for it was last issued to the person.
              */
             last_credential_at?: string;
+            /**
+             * Format: int64
+             * @description Bytes to and from the source in the person's igloos over the last 30 days; drives are not counted per igloo.
+             */
+            bytes_30d?: number;
+        };
+        DataAccessReportRow: {
+            source: {
+                slug: string;
+                name: string;
+                type: components["schemas"]["DataSourceType"];
+                environment: string;
+                classification: string;
+                owners: components["schemas"]["PersonRef"][];
+            };
+            holder: components["schemas"]["DataAccessHolder"];
         };
         DataOwnerGrantDraft: {
             /** Format: uuid */
@@ -12194,6 +12234,38 @@ export interface operations {
             403: components["responses"]["Error"];
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
+        };
+    };
+    getDataAccessReport: {
+        parameters: {
+            query?: {
+                /** @description Only sources this person owns. */
+                owner?: string;
+                classification?: string;
+                environment?: string;
+                format?: "json" | "csv";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rows, by source then person. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        rows: components["schemas"]["DataAccessReportRow"][];
+                    };
+                    "text/csv": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
         };
     };
     listDataSources: {

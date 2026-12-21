@@ -166,3 +166,26 @@ ON CONFLICT (igloo_id, source_id, hour) DO UPDATE SET
 
 -- name: PurgeDataUsage :execrows
 DELETE FROM data_usage WHERE hour < @before;
+
+-- name: DataHolderFacts :many
+-- Per source and person, for Who has access and the report: the igloos it is
+-- attached to now, the last credential issued and the bytes since @since.
+SELECT x.source_id, x.user_id,
+    coalesce(array_agg(DISTINCT x.igloo_id) FILTER (WHERE x.igloo_id IS NOT NULL), '{}')::uuid[] AS igloos,
+    max(x.issued_at)::timestamptz AS last_issued,
+    coalesce(sum(x.bytes), 0)::bigint AS bytes
+FROM (
+    SELECT a.source_id, i.owner_id AS user_id, a.igloo_id, NULL::timestamptz AS issued_at, 0::bigint AS bytes
+    FROM data_attachments a JOIN igloos i ON i.id = a.igloo_id
+    WHERE a.source_id = ANY(@source_ids::uuid[]) AND a.status = 'attached'
+    UNION ALL
+    SELECT source_id, user_id, NULL, max(issued_at), 0
+    FROM data_credential_issues WHERE source_id = ANY(@source_ids::uuid[]) GROUP BY source_id, user_id
+    UNION ALL
+    SELECT source_id, user_id, NULL, NULL, sum(bytes_up + bytes_down)::bigint
+    FROM data_usage WHERE source_id = ANY(@source_ids::uuid[]) AND hour >= @since GROUP BY source_id, user_id
+) x
+GROUP BY x.source_id, x.user_id;
+
+-- name: PurgeDataIssues :execrows
+DELETE FROM data_credential_issues WHERE issued_at < @before;

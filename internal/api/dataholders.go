@@ -59,73 +59,116 @@ func (s *Server) GetDataSourceAccess(ctx context.Context, request GetDataSourceA
 			return noSuchSource, nil
 		}
 	}
-	grants, err := s.dataAccess.Holders(ctx, src)
+	people, err := s.dataHolders(ctx, []datasources.Source{src})
 	if err != nil {
 		return nil, err
+	}
+	return GetDataSourceAccess200JSONResponse{People: people[src.Slug]}, nil
+}
+
+// holderDays is how far back Who has access and the report add up bytes.
+const holderDays = 30
+
+// dataHolders lists, per source slug, who may use each source now and how:
+// a rule needing no approval or a usable grant, with the person's igloos it
+// is attached to, the last credential issued and the bytes of the last
+// holderDays, sorted by name.
+// shortcut: works out every active person's rules on each call, from the
+// entitlement cache; fine to a few thousand people. Index the rules by
+// source if owners' pages or the report grow slow.
+func (s *Server) dataHolders(ctx context.Context, srcs []datasources.Source) (map[string][]DataAccessHolder, error) {
+	grants := map[string][]datasources.Grant{}
+	for _, src := range srcs {
+		g, err := s.dataAccess.Holders(ctx, src)
+		if err != nil {
+			return nil, err
+		}
+		grants[src.Slug] = g
 	}
 	people, err := s.dataAccess.Active(ctx)
 	if err != nil {
 		return nil, err
 	}
+	facts, err := s.dataAccess.Facts(ctx, srcs, time.Now().AddDate(0, 0, -holderDays))
+	if err != nil {
+		return nil, err
+	}
 	g := datasources.GuardrailsFrom(s.settings.Decode)
-	var out []DataAccessHolder
+	out := map[string][]DataAccessHolder{}
 	var ids []string
-	// shortcut: works out every active person's rules on each call, from the
-	// entitlement cache; fine to a few thousand people. Index the rules by
-	// source if owners' pages grow slow.
 	for _, person := range people {
-		opts, err := s.dataOptionsOf(ctx, person, src, g)
+		all, err := s.dataOptionsOf(ctx, person, srcs, g)
 		if err != nil {
 			return nil, err
 		}
-		for _, o := range opts {
-			if o.RequiresApproval == "none" {
-				origin := DataRuleOrigin{Policy: o.From.Policy, Version: o.From.Version, PolicyId: optional(o.From.PolicyID), Group: optional(o.From.Group)}
-				out = append(out, DataAccessHolder{Person: PersonRef{Id: uuidOf(person)}, Via: "rule", Mode: DataAccessHolderMode(o.Mode),
-					AuthMode: DataAuthMode(o.AuthMode), Rule: &origin, ApprovedBy: []PersonRef{}, Igloos: []openapi_types.UUID{}})
+		for _, src := range srcs {
+			opts := all[src.Slug]
+			var mine []DataAccessHolder
+			for _, o := range opts {
+				if o.RequiresApproval == "none" {
+					origin := DataRuleOrigin{Policy: o.From.Policy, Version: o.From.Version, PolicyId: optional(o.From.PolicyID), Group: optional(o.From.Group)}
+					mine = append(mine, DataAccessHolder{Person: PersonRef{Id: uuidOf(person)}, Via: "rule", Mode: DataAccessHolderMode(o.Mode),
+						AuthMode: DataAuthMode(o.AuthMode), Rule: &origin, ApprovedBy: []PersonRef{}})
+					break
+				}
+			}
+			for _, gr := range grants[src.Slug] {
+				if gr.UserID != person || !datasources.Usable(gr, src, opts) {
+					continue
+				}
+				gid := uuidOf(gr.ID)
+				h := DataAccessHolder{Person: PersonRef{Id: uuidOf(person)}, Via: "request", Mode: DataAccessHolderMode(gr.Mode), AuthMode: DataAuthMode(gr.AuthMode),
+					GrantId: &gid, ExpiresAt: &gr.ExpiresAt, ApprovedBy: []PersonRef{}}
+				if gr.Rule == nil {
+					h.Via = "owner_grant"
+				} else {
+					h.Rule = &DataRuleOrigin{Policy: gr.Rule.Policy, Version: gr.Rule.Version, PolicyId: optional(gr.Rule.PolicyID), Group: optional(gr.Rule.Group)}
+				}
+				for _, a := range gr.ApprovedBy {
+					h.ApprovedBy = append(h.ApprovedBy, PersonRef{Id: uuidOf(a)})
+					ids = append(ids, a)
+				}
+				mine = append(mine, h)
+			}
+			f := facts[src.ID][person]
+			for i := range mine {
+				mine[i].Igloos = []openapi_types.UUID{}
+				for _, ig := range f.Igloos {
+					mine[i].Igloos = append(mine[i].Igloos, uuidOf(ig))
+				}
+				mine[i].LastCredentialAt = f.LastIssued
+				bytes := f.Bytes
+				mine[i].Bytes30d = &bytes
+			}
+			if len(mine) > 0 {
 				ids = append(ids, person)
-				break
 			}
-		}
-		for _, gr := range grants {
-			if gr.UserID != person || !datasources.Usable(gr, src, opts) {
-				continue
-			}
-			gid := uuidOf(gr.ID)
-			h := DataAccessHolder{Person: PersonRef{Id: uuidOf(person)}, Via: "request", Mode: DataAccessHolderMode(gr.Mode), AuthMode: DataAuthMode(gr.AuthMode),
-				GrantId: &gid, ExpiresAt: &gr.ExpiresAt, Igloos: []openapi_types.UUID{}}
-			if gr.Rule == nil {
-				h.Via = "owner_grant"
-			} else {
-				h.Rule = &DataRuleOrigin{Policy: gr.Rule.Policy, Version: gr.Rule.Version, PolicyId: optional(gr.Rule.PolicyID), Group: optional(gr.Rule.Group)}
-			}
-			for _, a := range gr.ApprovedBy {
-				h.ApprovedBy = append(h.ApprovedBy, PersonRef{Id: uuidOf(a)})
-				ids = append(ids, a)
-			}
-			out = append(out, h)
-			ids = append(ids, person)
+			out[src.Slug] = append(out[src.Slug], mine...)
 		}
 	}
 	names, err := s.dataAccess.Names(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
-	for i := range out {
-		out[i].Person.Name = names[out[i].Person.Id.String()]
-		for j := range out[i].ApprovedBy {
-			out[i].ApprovedBy[j].Name = names[out[i].ApprovedBy[j].Id.String()]
+	for _, src := range srcs {
+		list := out[src.Slug]
+		for i := range list {
+			list[i].Person.Name = names[list[i].Person.Id.String()]
+			for j := range list[i].ApprovedBy {
+				list[i].ApprovedBy[j].Name = names[list[i].ApprovedBy[j].Id.String()]
+			}
 		}
+		slices.SortStableFunc(list, func(a, b DataAccessHolder) int { return strings.Compare(a.Person.Name, b.Person.Name) })
+		if list == nil {
+			list = []DataAccessHolder{}
+		}
+		out[src.Slug] = list
 	}
-	slices.SortStableFunc(out, func(a, b DataAccessHolder) int { return strings.Compare(a.Person.Name, b.Person.Name) })
-	if out == nil {
-		out = []DataAccessHolder{}
-	}
-	return GetDataSourceAccess200JSONResponse{People: out}, nil
+	return out, nil
 }
 
-// dataOptionsOf works out person's ways to use src now.
-func (s *Server) dataOptionsOf(ctx context.Context, person string, src datasources.Source, g datasources.Guardrails) ([]datasources.Option, error) {
+// dataOptionsOf works out person's ways to use each of srcs now, by slug.
+func (s *Server) dataOptionsOf(ctx context.Context, person string, srcs []datasources.Source, g datasources.Guardrails) (map[string][]datasources.Option, error) {
 	fields, err := s.entitlements.For(ctx, person)
 	if err != nil {
 		return nil, err
@@ -138,7 +181,7 @@ func (s *Server) dataOptionsOf(ctx context.Context, person string, src datasourc
 	if err != nil {
 		return nil, err
 	}
-	return datasources.Options([]datasources.Source{src}, rules, limits, g)[src.Slug], nil
+	return datasources.Options(srcs, rules, limits, g), nil
 }
 
 // GrantDataAccess is an owner's direct grant.

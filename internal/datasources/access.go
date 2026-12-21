@@ -568,3 +568,43 @@ func (a *Access) Active(ctx context.Context) ([]string, error) {
 	}
 	return out, nil
 }
+
+// HolderFacts is, for one person and source, what Who has access and the
+// data access report show beside the way they hold it (spec §8.7).
+type HolderFacts struct {
+	Igloos     []string   // attached now, in the person's igloos
+	LastIssued *time.Time // the last credential issued, if any
+	Bytes      int64      // both ways since the time asked
+}
+
+// Facts returns HolderFacts by source id, then person id.
+func (a *Access) Facts(ctx context.Context, srcs []Source, since time.Time) (map[string]map[string]HolderFacts, error) {
+	ids := make([]pgtype.UUID, 0, len(srcs))
+	for _, s := range srcs {
+		var id pgtype.UUID
+		if id.Scan(s.ID) == nil {
+			ids = append(ids, id)
+		}
+	}
+	rows, err := store.New(a.pool).DataHolderFacts(ctx, store.DataHolderFactsParams{SourceIds: ids, Since: pgtype.Timestamptz{Time: since, Valid: true}})
+	if err != nil {
+		return nil, fmt.Errorf("datasources: holder facts: %w", err)
+	}
+	out := map[string]map[string]HolderFacts{}
+	for _, r := range rows {
+		f := HolderFacts{Igloos: []string{}, Bytes: r.Bytes}
+		for _, ig := range r.Igloos {
+			f.Igloos = append(f.Igloos, ig.String())
+		}
+		if r.LastIssued.Valid {
+			t := r.LastIssued.Time
+			f.LastIssued = &t
+		}
+		src := r.SourceID.String()
+		if out[src] == nil {
+			out[src] = map[string]HolderFacts{}
+		}
+		out[src][r.UserID.String()] = f
+	}
+	return out, nil
+}

@@ -264,6 +264,66 @@ func (q *Queries) DataGrantsOn(ctx context.Context, sourceID pgtype.UUID) ([]Dat
 	return items, nil
 }
 
+const dataHolderFacts = `-- name: DataHolderFacts :many
+SELECT x.source_id, x.user_id,
+    coalesce(array_agg(DISTINCT x.igloo_id) FILTER (WHERE x.igloo_id IS NOT NULL), '{}')::uuid[] AS igloos,
+    max(x.issued_at)::timestamptz AS last_issued,
+    coalesce(sum(x.bytes), 0)::bigint AS bytes
+FROM (
+    SELECT a.source_id, i.owner_id AS user_id, a.igloo_id, NULL::timestamptz AS issued_at, 0::bigint AS bytes
+    FROM data_attachments a JOIN igloos i ON i.id = a.igloo_id
+    WHERE a.source_id = ANY($1::uuid[]) AND a.status = 'attached'
+    UNION ALL
+    SELECT source_id, user_id, NULL, max(issued_at), 0
+    FROM data_credential_issues WHERE source_id = ANY($1::uuid[]) GROUP BY source_id, user_id
+    UNION ALL
+    SELECT source_id, user_id, NULL, NULL, sum(bytes_up + bytes_down)::bigint
+    FROM data_usage WHERE source_id = ANY($1::uuid[]) AND hour >= $2 GROUP BY source_id, user_id
+) x
+GROUP BY x.source_id, x.user_id
+`
+
+type DataHolderFactsParams struct {
+	SourceIds []pgtype.UUID
+	Since     pgtype.Timestamptz
+}
+
+type DataHolderFactsRow struct {
+	SourceID   pgtype.UUID
+	UserID     pgtype.UUID
+	Igloos     []pgtype.UUID
+	LastIssued pgtype.Timestamptz
+	Bytes      int64
+}
+
+// Per source and person, for Who has access and the report: the igloos it is
+// attached to now, the last credential issued and the bytes since @since.
+func (q *Queries) DataHolderFacts(ctx context.Context, arg DataHolderFactsParams) ([]DataHolderFactsRow, error) {
+	rows, err := q.db.Query(ctx, dataHolderFacts, arg.SourceIds, arg.Since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DataHolderFactsRow
+	for rows.Next() {
+		var i DataHolderFactsRow
+		if err := rows.Scan(
+			&i.SourceID,
+			&i.UserID,
+			&i.Igloos,
+			&i.LastIssued,
+			&i.Bytes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dataIssuesSince = `-- name: DataIssuesSince :one
 SELECT count(*)::int FROM data_credential_issues WHERE igloo_id = $1 AND issued_at > $2
 `
@@ -939,6 +999,18 @@ func (q *Queries) PeopleNamed(ctx context.Context, ids []pgtype.UUID) ([]PeopleN
 		return nil, err
 	}
 	return items, nil
+}
+
+const purgeDataIssues = `-- name: PurgeDataIssues :execrows
+DELETE FROM data_credential_issues WHERE issued_at < $1
+`
+
+func (q *Queries) PurgeDataIssues(ctx context.Context, before pgtype.Timestamptz) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeDataIssues, before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const purgeDataUsage = `-- name: PurgeDataUsage :execrows

@@ -129,3 +129,4 @@ changes nothing and records nothing, except a refused sign-in.
 | `data_credential.store` | data_source | Someone stores their own sign-in for a source (Profile → Data credentials). Never the user name or password. | `source`, `remember` |
 | `data_credential.delete` | data_source | Someone deletes their own sign-in for a source. | `source` |
 | `data_credential.issue` | igloo | The data broker hands an igloo the credential of an attached source, or refuses it. The actor is the owner. Never the value. | `source`, `purpose`, `mode`, `auth_mode`; `reason` when refused |
+| `data.report` | data_source | Someone with `data.report.read` reads or downloads the data access report. | `format`, `rows` |

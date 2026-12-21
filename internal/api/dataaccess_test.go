@@ -149,6 +149,28 @@ func TestOwnersSeeWhoHasAccessGrantDirectlyAndRevoke(t *testing.T) {
 		t.Fatalf("Dave's sources %+v", mine)
 	}
 
+	// The data access report: the same holders across sources, with bytes.
+	if _, err := pool.Exec(t.Context(), `INSERT INTO data_usage (igloo_id, user_id, source_id, hour, connections, bytes_up, bytes_down)
+		SELECT gen_random_uuid(), $1, id, h, 1, 1000, 2000 FROM data_sources, unnest(ARRAY[now() - interval '1 day', now() - interval '40 days']) h
+		WHERE slug = 'trades-prod'`, daveID); err != nil {
+		t.Fatal(err)
+	}
+	expect("the report without data.report.read", http.MethodGet, "/api/admin/data-access-report", "", dave, http.StatusForbidden, "forbidden")
+	type reportBody struct{ Rows []DataAccessReportRow }
+	report := decode[reportBody](t, send(s, http.MethodGet, "/api/admin/data-access-report?environment=prod", "", erin))
+	if rows := report.Rows; len(rows) != 1 || rows[0].Source.Slug != "trades-prod" || rows[0].Source.Owners[0].Name != "Carol Clark" ||
+		rows[0].Holder.Via != "owner_grant" || rows[0].Holder.Bytes30d == nil || *rows[0].Holder.Bytes30d != 3000 {
+		t.Fatalf("report = %+v", report)
+	}
+	if all := decode[reportBody](t, send(s, http.MethodGet, "/api/admin/data-access-report?owner="+carol, "", erin)); len(all.Rows) < 6 {
+		t.Errorf("both of Carol's sources: %d rows", len(all.Rows))
+	}
+	csvRec := send(s, http.MethodGet, "/api/admin/data-access-report?environment=prod&format=csv", "", erin)
+	if csvRec.Code != http.StatusOK || !strings.HasPrefix(csvRec.Header().Get("Content-Type"), "text/csv") ||
+		!strings.HasPrefix(csvRec.Body.String(), "source,source_name,type,") || !strings.Contains(csvRec.Body.String(), "Dave Diaz,read,service,owner_grant") {
+		t.Errorf("csv = %d %s %s", csvRec.Code, csvRec.Header(), csvRec.Body)
+	}
+
 	revoke := "/api/data-sources/trades-prod/grants/" + g.Id.String()
 	expect("dave revokes", http.MethodDelete, revoke, "", dave, http.StatusForbidden, "forbidden")
 	expect("the owner revokes", http.MethodDelete, revoke, "", owner, http.StatusNoContent, "")
