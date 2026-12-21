@@ -63,3 +63,9 @@ export function addedText(added: number, invited: number): string {
   if (invited > 0) out.push(`Invited ${invited === 1 ? '1 person, who joins' : `${invited} people, who join`} at their first sign-in.`)
   return out.join(' ')
 }
+
+/** An override of an information barrier needs a reason of 10 to 500 characters (spec §5.9). */
+export function reasonOK(reason: string): boolean {
+  const n = [...reason.trim()].length
+  return n >= 10 && n <= 500
+}

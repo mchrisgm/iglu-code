@@ -251,6 +251,7 @@ function GroupView({ id }: { id: string }) {
       {adding && (
         <AddPeople
           group={group}
+          canOverride={me.permissions.includes('barriers.manage')}
           onClose={() => setAdding(false)}
           onAdded={(added, invited) => {
             setAdding(false)

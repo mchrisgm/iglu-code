@@ -60,7 +60,9 @@ Iglu checks a barrier wherever one person reaches another or their igloo:
 - Adding someone to a group that puts them on both sides of a barrier is refused,
   naming the barrier. Someone with `barriers.manage` who may also manage the group's
   members can add them anyway by giving a reason (`barrier_override_reason`); the
-  override is audited, and the person can then share with neither side.
+  override is audited, and the person can then share with neither side. In the
+  dashboard, the **Add people** dialog asks them for the reason after the
+  refusal.
 
 People with `barriers.exempt`, such as the compliance team, are never stopped by
 the checks between people above. Data sources are different (below).

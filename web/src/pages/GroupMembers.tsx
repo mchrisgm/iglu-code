@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { ApiError, sendJSON, type GroupDetail, type GroupImport, type GroupImportRow, type GroupMember, type PendingMember } from '../api/client'
 import { Button, Dialog, Select, TextField } from '../components'
 import { endOfDay } from './assignmentView'
-import { importAdds, importOutcome, memberSources } from './groupView'
+import { importAdds, importOutcome, memberSources, reasonOK } from './groupView'
 import { personaText } from './pendingView'
 import { StepUp } from './StepUp'
 
@@ -10,7 +10,7 @@ import { StepUp } from './StepUp'
 // draft across the step-up (as Give role does) if people find that a chore.
 
 /** Adding people from a pasted list or a CSV file: preview first, then add (spec §5.1). */
-export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onClose: () => void; onAdded: (added: number, invited: number) => void }) {
+export function AddPeople({ group, canOverride, onClose, onAdded }: { group: GroupDetail; canOverride: boolean; onClose: () => void; onAdded: (added: number, invited: number) => void }) {
   const [text, setText] = useState('')
   const [format, setFormat] = useState<'list' | 'csv'>('list')
   const [ends, setEnds] = useState('')
@@ -18,6 +18,9 @@ export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onC
   const [asked, setAsked] = useState(false)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<string>()
+  // Adding was refused by an information barrier (spec §5.9).
+  const [blocked, setBlocked] = useState(false)
+  const [reason, setReason] = useState('')
   const [askSignIn, setAskSignIn] = useState(false)
   const textId = useId()
   const empty = text.trim() === ''
@@ -28,6 +31,7 @@ export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onC
     if (next.ends !== undefined) setEnds(next.ends)
     setPreview(undefined)
     setFailed(undefined)
+    setBlocked(false)
   }
 
   const send = (apply: boolean) => {
@@ -35,7 +39,8 @@ export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onC
     if (empty) return
     setBusy(true)
     setFailed(undefined)
-    sendJSON<GroupImport>('POST', `/api/admin/groups/${group.id}/members/import`, { format, text, expires_at: endOfDay(ends), apply }).then(
+    const override = apply && blocked && canOverride ? reason.trim() : undefined
+    sendJSON<GroupImport>('POST', `/api/admin/groups/${group.id}/members/import`, { format, text, expires_at: endOfDay(ends), apply, barrier_override_reason: override }).then(
       (answer) => {
         setBusy(false)
         if (apply) onAdded(answer.added, answer.invited)
@@ -45,12 +50,16 @@ export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onC
         setBusy(false)
         const { code, detail } = error instanceof ApiError ? error : new ApiError(0)
         if (code === 'step_up_required') setAskSignIn(true)
-        else setFailed(detail || 'Unable to reach Iglu. Check your connection and try again.')
+        else {
+          if (code === 'barrier_conflict') setBlocked(true)
+          setFailed(detail || 'Unable to reach Iglu. Check your connection and try again.')
+        }
       },
     )
   }
 
   if (askSignIn) return <StepUp open onClose={onClose} />
+  const overriding = blocked && canOverride
   const adds = preview ? importAdds(preview) : 0
   return (
     <Dialog
@@ -61,8 +70,8 @@ export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onC
         <>
           <Button onClick={onClose}>Cancel</Button>
           {preview ? (
-            <Button variant="primary" loading={busy} disabled={adds === 0} onClick={() => send(true)}>
-              {adds === 1 ? 'Add 1 person' : `Add ${adds} people`}
+            <Button variant="primary" loading={busy} disabled={adds === 0 || (overriding && !reasonOK(reason))} onClick={() => send(true)}>
+              {overriding ? 'Override and add' : adds === 1 ? 'Add 1 person' : `Add ${adds} people`}
             </Button>
           ) : (
             <Button variant="primary" loading={busy} onClick={() => send(false)}>
@@ -135,6 +144,16 @@ export function AddPeople({ group, onClose, onAdded }: { group: GroupDetail; onC
         <p className="notice notice--error" role="alert">
           {failed}
         </p>
+      )}
+      {overriding && (
+        <TextField
+          label="Reason for overriding the barrier"
+          help="10 to 500 characters. It is audited, and these people can then share with neither side."
+          value={reason}
+          maxLength={500}
+          onChange={(e) => setReason(e.target.value)}
+          data-tour="group-barrier-reason"
+        />
       )}
     </Dialog>
   )

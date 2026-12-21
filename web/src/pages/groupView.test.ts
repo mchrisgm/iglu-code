@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Group, GroupImportRow, GroupMember } from '../api/client'
-import { addedText, groupMatches, importAdds, importOutcome, memberCount, linkName, memberSources } from './groupView'
+import { addedText, groupMatches, importAdds, importOutcome, linkName, memberCount, memberSources, reasonOK } from './groupView'
 
 const member = (over: Partial<GroupMember>): GroupMember => ({ user: { id: 'u', name: 'Bob Brown' }, direct: false, via: [], inherited: [], ...over })
 const now = new Date(2026, 11, 18, 12)
@@ -54,4 +54,10 @@ test('says who is invited because they have not signed in yet', () => {
   expect(importAdds([row('will_invite'), row('cannot_invite')])).toBe(1)
   expect(addedText(2, 0)).toBe('Added 2 people.')
   expect(addedText(0, 1)).toBe('Invited 1 person, who joins at their first sign-in.')
+})
+
+test('takes an override reason of 10 to 500 characters', () => {
+  expect(reasonOK('  too short ')).toBe(false)
+  expect(reasonOK('Moving desks next week')).toBe(true)
+  expect(reasonOK('x'.repeat(501))).toBe(false)
 })
