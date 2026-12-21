@@ -471,7 +471,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 10a | `group_quotas`, the quotas API for admins and owners, use counted up the group tree, change approval and history (D-234) | §5.8 | done |
 | 10b | Billing group at create; admission checks every pooled quota up the chain at create, start and resume (D-235) | §5.8 | done |
 | 10c | The group's waiting room: queue, cancel, timeout, admitted when capacity frees (D-236) | §5.8 | done |
-| 10d | Group owners' view: running igloos by idle time, ask to finish, save & stop | §5.8 | |
+| 10d | Group owners' view: running igloos by idle time, ask to finish, save & stop (D-237) | §5.8 | done |
 | 10e | Quotas tab with usage bars and 30-day history, Team quotas settings, the dialog's team line, Live console group filter | §5.8 | |
 | 10f | `iglu_group_quota_used_ratio`, the 90% anomaly rule, mock quotas | §5.8 | |
 | 11 | Capacity and admission control | §12.9 | |

@@ -2457,6 +2457,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/groups/{group}/igloos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A team's running igloos, longest idle first.
+         * @description The group owners' view (spec §5.8): running igloos billed to the group
+         *     or a group below it, with how long each has been idle. Needs
+         *     `groups.read` for the group, or owning it or a group above it.
+         *     `can_stop_idle` and `stop_after_minutes` are the settings that decide
+         *     which ones Save & stop may take.
+         */
+        get: operations["listGroupIgloos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups/{group}/igloos/{id}/ask-to-finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask an igloo's owner to finish their work.
+         * @description Sends the owner an in-app message from you, with your note if any
+         *     (spec §5.8). Needs `groups.manage` for the group, or owning it or a
+         *     group above it. 404 when the igloo is not one of the team's running
+         *     igloos.
+         */
+        post: operations["askToFinishGroupIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/groups/{group}/igloos/{id}/save-stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save and stop a team igloo that has been idle too long.
+         * @description Saves and stops one of the team's running igloos, as idle stop does,
+         *     and tells its owner (spec §5.8). Only while
+         *     `quotas.group_owner_can_stop_idle` is on (409 `not_allowed`), and only
+         *     for an igloo idle longer than `quotas.group_owner_stop_after_minutes`
+         *     (409 `not_idle`). Needs `groups.manage` for the group, or owning it or
+         *     a group above it, and a sign-in from the last few minutes.
+         */
+        post: operations["saveStopGroupIgloo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/groups/{group}/quotas": {
         parameters: {
             query?: never;
@@ -6621,6 +6693,29 @@ export interface components {
             change_request?: string;
             usage: components["schemas"]["QuotaUsage"];
         };
+        TeamIgloos: {
+            igloos: components["schemas"]["TeamIgloo"][];
+            /** @description quotas.group_owner_can_stop_idle. */
+            can_stop_idle: boolean;
+            /** @description quotas.group_owner_stop_after_minutes. */
+            stop_after_minutes: number;
+        };
+        TeamIgloo: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            owner: components["schemas"]["NamedRef"];
+            cores: number;
+            memory_mb: number;
+            /**
+             * Format: date-time
+             * @description When it was last used, or started if later.
+             */
+            active_at: string;
+            idle_minutes: number;
+            /** @description Save & stop may take it now. */
+            can_save_stop: boolean;
+        };
         /** @description A group or a person, by id and name. */
         NamedRef: {
             /** Format: uuid */
@@ -10507,6 +10602,93 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    listGroupIgloos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The running igloos. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamIgloos"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    askToFinishGroupIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Whether the message reached the owner (they may have muted it). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        delivered: boolean;
+                    };
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    saveStopGroupIgloo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group: string;
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The igloo, saving. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Igloo"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
         };
     };
     getGroupQuotas: {

@@ -4,6 +4,7 @@ package quotas
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -167,4 +168,36 @@ func (s *Service) Usage(ctx context.Context, group string) (Usage, error) {
 	}
 	return Usage{RunningCores: int(u.RunningCores), RunningMemoryMB: int(u.RunningMemoryMb), RunningIgloos: int(u.RunningIgloos),
 		TotalDiskGB: int(u.TotalDiskGb), GPUs: int(u.Gpus)}, nil
+}
+
+// TeamIgloo is one of a team's running igloos, for its owners (spec §5.8).
+type TeamIgloo struct {
+	ID, Name, Owner, OwnerName string
+	Cores, MemoryMB            int
+	// ActiveAt is when it was last used, or started if later.
+	ActiveAt time.Time
+}
+
+// Running lists the running igloos billed to the group or a group below it,
+// longest idle first.
+func (s *Service) Running(ctx context.Context, group string) ([]TeamIgloo, error) {
+	k, ok := key(group)
+	if !ok {
+		return nil, errNoGroup
+	}
+	rows, err := store.New(s.db).GroupRunningIgloos(ctx, k)
+	if err != nil {
+		return nil, fmt.Errorf("quotas: running igloos: %w", err)
+	}
+	out := make([]TeamIgloo, 0, len(rows))
+	for _, r := range rows {
+		var size struct {
+			Cores    int `json:"igloos.cores"`
+			MemoryMB int `json:"igloos.memory_mb"`
+		}
+		_ = json.Unmarshal(r.SettingsJson, &size) // written by Iglu; a missing size shows as 0
+		out = append(out, TeamIgloo{ID: r.ID.String(), Name: r.Name, Owner: r.OwnerID.String(), OwnerName: r.OwnerName,
+			Cores: size.Cores, MemoryMB: size.MemoryMB, ActiveAt: r.ActiveAt.Time})
+	}
+	return out, nil
 }

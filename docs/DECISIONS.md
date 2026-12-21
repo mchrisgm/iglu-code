@@ -6799,3 +6799,22 @@ Slice 9g.
 - **Timeout** is `capacity.queue_timeout_minutes` (default 30, spec §12.9). A new
   igloo that times out goes to `error` with the reason; a start or resume is dropped
   with the reason in `error`. The owner gets an `igloo.admission` notice.
+
+## D-237: Group owners' view of running igloos (§5.8)
+
+- **Who sees what.** `GET /api/admin/groups/{group}/igloos` lists running igloos billed
+  to the group or a group below it, longest idle first, to `groups.read` holders and
+  the owners of the group or a group above it. Asking to finish and saving & stopping
+  need `groups.manage` or owning it, the same rule as setting the group's quotas.
+- **Idle** is the time since the later of the igloo's last use (`last_active_at`) and
+  its last status change, as idle stop counts it.
+- **Settings** are `quotas.group_owner_can_stop_idle` (default off) and
+  `quotas.group_owner_stop_after_minutes` (default 120, 15 to 1,440), global, under
+  Igloos & resources → Team quotas. The spec gives the names without a prefix;
+  `quotas.` puts them with the feature.
+- **Save & stop is idle stop by a person**: the same autosave and keep-three rule
+  (`ParkAs`), recorded as `igloo.park` with the group owner as actor, and the owner
+  gets the idle-stopped notice naming who stopped it. It is not governed: one idle
+  igloo stopped under a setting that is itself governed.
+- **Ask to finish** is a notice of its own kind, `igloo.finish_asked`, so people can
+  mute it apart from admin messages.

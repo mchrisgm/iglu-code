@@ -127,6 +127,57 @@ func (q *Queries) GroupQuotas(ctx context.Context) ([]GroupQuotasRow, error) {
 	return items, nil
 }
 
+const groupRunningIgloos = `-- name: GroupRunningIgloos :many
+WITH RECURSIVE below (group_id, depth) AS (
+    SELECT $1::uuid, 0
+    UNION
+    SELECT p.group_id, b.depth + 1 FROM below b JOIN group_parents p ON p.parent_group_id = b.group_id WHERE b.depth < 10
+)
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.settings_json,
+       greatest(i.last_active_at, i.status_at)::timestamptz AS active_at
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.status = 'running' AND i.billing_group_id IN (SELECT group_id FROM below)
+ORDER BY active_at, i.id
+`
+
+type GroupRunningIgloosRow struct {
+	ID           pgtype.UUID
+	Name         string
+	OwnerID      pgtype.UUID
+	OwnerName    string
+	SettingsJson []byte
+	ActiveAt     pgtype.Timestamptz
+}
+
+// A team's running igloos for its owners (spec §5.8): those billed to the
+// group or a group below it, longest idle first.
+func (q *Queries) GroupRunningIgloos(ctx context.Context, groupID pgtype.UUID) ([]GroupRunningIgloosRow, error) {
+	rows, err := q.db.Query(ctx, groupRunningIgloos, groupID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GroupRunningIgloosRow
+	for rows.Next() {
+		var i GroupRunningIgloosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.OwnerID,
+			&i.OwnerName,
+			&i.SettingsJson,
+			&i.ActiveAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertGroupQuota = `-- name: InsertGroupQuota :one
 INSERT INTO group_quotas (group_id, running_cores, running_memory_gb, running_igloos, total_disk_gb, gpus, team_templates, sites, updated_by)
 VALUES ($1, $2, $3, $4, $5,

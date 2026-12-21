@@ -201,3 +201,78 @@ func TestPooledQuotasAdmitCreatingAndStartingUpTheChain(t *testing.T) {
 		t.Errorf("a cancelled create left %d rows (%v)", left, err)
 	}
 }
+
+func TestGroupOwnersSeeTheTeamsRunningIgloosAndStopIdleOnes(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	dave := signIn(t, s, "microsoft", "dave") // owns Technology, above Quant Developers
+	alice := signIn(t, s, "microsoft", "alice")
+	daveID := userID(t, pool, "Dave Diaz")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	var tech, quant string
+	if err := pool.QueryRow(ctx, `INSERT INTO groups (name) VALUES ('Technology') RETURNING id::text`).Scan(&tech); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO groups (name) VALUES ('Quant Developers') RETURNING id::text`).Scan(&quant); err != nil {
+		t.Fatal(err)
+	}
+	for stmt, args := range map[string][]any{
+		`INSERT INTO group_parents (group_id, parent_group_id) VALUES ($1, $2)`: {quant, tech},
+		`INSERT INTO group_owners (group_id, user_id) VALUES ($1, $2)`:          {tech, daveID},
+	} {
+		if _, err := pool.Exec(ctx, stmt, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ids := map[string]string{}
+	for name, row := range map[string][]any{
+		"busy":  {quant, "0 minutes"},
+		"idle":  {quant, "3 hours"},
+		"other": {nil, "5 hours"},
+	} {
+		var id string
+		if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status, billing_group_id, settings_json, last_active_at, status_at)
+			VALUES ($1, $2, 'running', $3, '{"igloos.cores": 2, "igloos.memory_mb": 4096}', now() - $4::interval, now() - interval '1 day') RETURNING id::text`,
+			daveID, name, row[0], row[1]).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		ids[name] = id
+	}
+	base := "/api/admin/groups/" + tech + "/igloos"
+
+	list := decode[TeamIgloos](t, call(s, http.MethodGet, base, dave))
+	if len(list.Igloos) != 2 || list.Igloos[0].Name != "idle" || list.Igloos[0].IdleMinutes < 179 || list.Igloos[0].Cores != 2 ||
+		list.CanStopIdle || list.StopAfterMinutes != 120 || list.Igloos[0].CanSaveStop {
+		t.Fatalf("the team's igloos = %+v", list)
+	}
+	if rec := call(s, http.MethodGet, base, alice); rec.Code != http.StatusForbidden {
+		t.Errorf("someone who owns no group above = %d", rec.Code)
+	}
+
+	if rec := send(s, http.MethodPost, base+"/"+ids["idle"]+"/ask-to-finish", `{"note":"Month end tomorrow."}`, dave); rec.Code != http.StatusOK {
+		t.Errorf("ask to finish = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, base+"/"+ids["idle"]+"/save-stop", ``, dave); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "not_allowed" {
+		t.Errorf("save & stop while the setting is off = %d %s", rec.Code, rec.Body)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO settings (key, value_json) VALUES ('quotas.group_owner_can_stop_idle', 'true')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.settings.Load(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if rec := send(s, http.MethodPost, base+"/"+ids["busy"]+"/save-stop", ``, dave); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "not_idle" {
+		t.Errorf("save & stop of an igloo in use = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, base+"/"+ids["other"]+"/save-stop", ``, dave); rec.Code != http.StatusNotFound {
+		t.Errorf("save & stop of another team's igloo = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, base+"/"+ids["idle"]+"/save-stop", ``, dave); rec.Code != http.StatusAccepted || decode[Igloo](t, rec).Status != IglooStatusSaving {
+		t.Errorf("save & stop of an idle igloo = %d %s", rec.Code, rec.Body)
+	}
+	var actions string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE action IN ('igloo.ask_to_finish', 'igloo.park')`).Scan(&actions); err != nil ||
+		actions != "igloo.ask_to_finish,igloo.park" {
+		t.Errorf("audit = %q, %v", actions, err)
+	}
+}

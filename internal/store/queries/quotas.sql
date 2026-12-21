@@ -62,3 +62,17 @@ SELECT sqlc.embed(q), g.name AS group_name FROM group_quotas q JOIN groups g ON 
 WHERE q.group_id IN (SELECT group_id FROM up)
 ORDER BY (SELECT min(depth) FROM up WHERE up.group_id = q.group_id), q.group_id
 FOR UPDATE OF q;
+
+-- name: GroupRunningIgloos :many
+-- A team's running igloos for its owners (spec §5.8): those billed to the
+-- group or a group below it, longest idle first.
+WITH RECURSIVE below (group_id, depth) AS (
+    SELECT @group_id::uuid, 0
+    UNION
+    SELECT p.group_id, b.depth + 1 FROM below b JOIN group_parents p ON p.parent_group_id = b.group_id WHERE b.depth < 10
+)
+SELECT i.id, i.name, i.owner_id, u.display_name AS owner_name, i.settings_json,
+       greatest(i.last_active_at, i.status_at)::timestamptz AS active_at
+FROM igloos i JOIN users u ON u.id = i.owner_id
+WHERE i.status = 'running' AND i.billing_group_id IN (SELECT group_id FROM below)
+ORDER BY active_at, i.id;

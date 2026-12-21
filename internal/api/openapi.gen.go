@@ -5132,6 +5132,33 @@ type SystemWorker struct {
 	OkAt *time.Time `json:"ok_at,omitempty"`
 }
 
+// TeamIgloo defines model for TeamIgloo.
+type TeamIgloo struct {
+	// ActiveAt When it was last used, or started if later.
+	ActiveAt time.Time `json:"active_at"`
+
+	// CanSaveStop Save & stop may take it now.
+	CanSaveStop bool               `json:"can_save_stop"`
+	Cores       int                `json:"cores"`
+	Id          openapi_types.UUID `json:"id"`
+	IdleMinutes int                `json:"idle_minutes"`
+	MemoryMb    int                `json:"memory_mb"`
+	Name        string             `json:"name"`
+
+	// Owner A group or a person, by id and name.
+	Owner NamedRef `json:"owner"`
+}
+
+// TeamIgloos defines model for TeamIgloos.
+type TeamIgloos struct {
+	// CanStopIdle quotas.group_owner_can_stop_idle.
+	CanStopIdle bool        `json:"can_stop_idle"`
+	Igloos      []TeamIgloo `json:"igloos"`
+
+	// StopAfterMinutes quotas.group_owner_stop_after_minutes.
+	StopAfterMinutes int `json:"stop_after_minutes"`
+}
+
 // TemplateCVE defines model for TemplateCVE.
 type TemplateCVE struct {
 	// Fixed The version that fixes it; empty when there is none yet.
@@ -5792,6 +5819,11 @@ type RemoveGroupLinkParams struct {
 	// 24 hours. Only someone holding the `admin` role for the whole
 	// organisation may (403 `forbidden`), and only with a reason.
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// AskToFinishGroupIglooJSONBody defines body for AskToFinishGroupIgloo for application/json ContentType.
+type AskToFinishGroupIglooJSONBody struct {
+	Note *string `json:"note,omitempty"`
 }
 
 // AddGroupMembersJSONBody defines body for AddGroupMembers for application/json ContentType.
@@ -7093,6 +7125,9 @@ type ChangeGroupJSONRequestBody = GroupChange
 // AddGroupLinkJSONRequestBody defines body for AddGroupLink for application/json ContentType.
 type AddGroupLinkJSONRequestBody = GroupLink
 
+// AskToFinishGroupIglooJSONRequestBody defines body for AskToFinishGroupIgloo for application/json ContentType.
+type AskToFinishGroupIglooJSONRequestBody AskToFinishGroupIglooJSONBody
+
 // AddGroupMembersJSONRequestBody defines body for AddGroupMembers for application/json ContentType.
 type AddGroupMembersJSONRequestBody AddGroupMembersJSONBody
 
@@ -7398,6 +7433,15 @@ type ServerInterface interface {
 	// RemoveGroupLink Remove a group's link to an external group.
 	// (DELETE /api/admin/groups/{group}/external-links/{provider}/{ref})
 	RemoveGroupLink(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, provider ProviderID, ref string, params RemoveGroupLinkParams)
+	// ListGroupIgloos A team's running igloos, longest idle first.
+	// (GET /api/admin/groups/{group}/igloos)
+	ListGroupIgloos(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	// AskToFinishGroupIgloo Ask an igloo's owner to finish their work.
+	// (POST /api/admin/groups/{group}/igloos/{id}/ask-to-finish)
+	AskToFinishGroupIgloo(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, id IglooId)
+	// SaveStopGroupIgloo Save and stop a team igloo that has been idle too long.
+	// (POST /api/admin/groups/{group}/igloos/{id}/save-stop)
+	SaveStopGroupIgloo(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, id IglooId)
 	// ListGroupMembers The people in a group, and how each one belongs.
 	// (GET /api/admin/groups/{group}/members)
 	ListGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
@@ -9994,6 +10038,102 @@ func (siw *ServerInterfaceWrapper) RemoveGroupLink(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RemoveGroupLink(w, r, group, provider, ref, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListGroupIgloos operation middleware
+func (siw *ServerInterfaceWrapper) ListGroupIgloos(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListGroupIgloos(w, r, group)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AskToFinishGroupIgloo operation middleware
+func (siw *ServerInterfaceWrapper) AskToFinishGroupIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AskToFinishGroupIgloo(w, r, group, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SaveStopGroupIgloo operation middleware
+func (siw *ServerInterfaceWrapper) SaveStopGroupIgloo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "group" -------------
+	var group openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "group", r.PathValue("group"), &group, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "group", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SaveStopGroupIgloo(w, r, group, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16498,6 +16638,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.GetGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/groups/{group}", wrapper.ChangeGroup)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/quotas", wrapper.ListGroupQuotas)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/igloos", wrapper.ListGroupIgloos)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/igloos/{id}/ask-to-finish", wrapper.AskToFinishGroupIgloo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/groups/{group}/igloos/{id}/save-stop", wrapper.SaveStopGroupIgloo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/groups/{group}/quotas", wrapper.GetGroupQuotas)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/groups/{group}/quotas", wrapper.PutGroupQuotas)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/groups/{group}/owners", wrapper.SetGroupOwners)
@@ -20620,6 +20763,231 @@ func (response RemoveGroupLink404JSONResponse) VisitRemoveGroupLinkResponse(w ht
 type RemoveGroupLink409JSONResponse Error
 
 func (response RemoveGroupLink409JSONResponse) VisitRemoveGroupLinkResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroupIgloosRequestObject struct {
+	Group openapi_types.UUID `json:"group"`
+}
+
+type ListGroupIgloosResponseObject interface {
+	VisitListGroupIgloosResponse(w http.ResponseWriter) error
+}
+
+type ListGroupIgloos200JSONResponse TeamIgloos
+
+func (response ListGroupIgloos200JSONResponse) VisitListGroupIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroupIgloos401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListGroupIgloos401JSONResponse) VisitListGroupIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroupIgloos403JSONResponse Error
+
+func (response ListGroupIgloos403JSONResponse) VisitListGroupIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroupIgloos404JSONResponse Error
+
+func (response ListGroupIgloos404JSONResponse) VisitListGroupIgloosResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskToFinishGroupIglooRequestObject struct {
+	Group openapi_types.UUID `json:"group"`
+	Id    IglooId            `json:"id"`
+	Body  *AskToFinishGroupIglooJSONRequestBody
+}
+
+type AskToFinishGroupIglooResponseObject interface {
+	VisitAskToFinishGroupIglooResponse(w http.ResponseWriter) error
+}
+
+type AskToFinishGroupIgloo200JSONResponse struct {
+	Delivered bool `json:"delivered"`
+}
+
+func (response AskToFinishGroupIgloo200JSONResponse) VisitAskToFinishGroupIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskToFinishGroupIgloo400JSONResponse struct{ ErrorJSONResponse }
+
+func (response AskToFinishGroupIgloo400JSONResponse) VisitAskToFinishGroupIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskToFinishGroupIgloo401JSONResponse Error
+
+func (response AskToFinishGroupIgloo401JSONResponse) VisitAskToFinishGroupIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskToFinishGroupIgloo403JSONResponse Error
+
+func (response AskToFinishGroupIgloo403JSONResponse) VisitAskToFinishGroupIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskToFinishGroupIgloo404JSONResponse Error
+
+func (response AskToFinishGroupIgloo404JSONResponse) VisitAskToFinishGroupIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveStopGroupIglooRequestObject struct {
+	Group openapi_types.UUID `json:"group"`
+	Id    IglooId            `json:"id"`
+}
+
+type SaveStopGroupIglooResponseObject interface {
+	VisitSaveStopGroupIglooResponse(w http.ResponseWriter) error
+}
+
+type SaveStopGroupIgloo202JSONResponse Igloo
+
+func (response SaveStopGroupIgloo202JSONResponse) VisitSaveStopGroupIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveStopGroupIgloo401JSONResponse struct{ ErrorJSONResponse }
+
+func (response SaveStopGroupIgloo401JSONResponse) VisitSaveStopGroupIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveStopGroupIgloo403JSONResponse Error
+
+func (response SaveStopGroupIgloo403JSONResponse) VisitSaveStopGroupIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveStopGroupIgloo404JSONResponse Error
+
+func (response SaveStopGroupIgloo404JSONResponse) VisitSaveStopGroupIglooResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SaveStopGroupIgloo409JSONResponse Error
+
+func (response SaveStopGroupIgloo409JSONResponse) VisitSaveStopGroupIglooResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
@@ -33959,6 +34327,15 @@ type StrictServerInterface interface {
 	// RemoveGroupLink Remove a group's link to an external group.
 	// (DELETE /api/admin/groups/{group}/external-links/{provider}/{ref})
 	RemoveGroupLink(ctx context.Context, request RemoveGroupLinkRequestObject) (RemoveGroupLinkResponseObject, error)
+	// ListGroupIgloos A team's running igloos, longest idle first.
+	// (GET /api/admin/groups/{group}/igloos)
+	ListGroupIgloos(ctx context.Context, request ListGroupIgloosRequestObject) (ListGroupIgloosResponseObject, error)
+	// AskToFinishGroupIgloo Ask an igloo's owner to finish their work.
+	// (POST /api/admin/groups/{group}/igloos/{id}/ask-to-finish)
+	AskToFinishGroupIgloo(ctx context.Context, request AskToFinishGroupIglooRequestObject) (AskToFinishGroupIglooResponseObject, error)
+	// SaveStopGroupIgloo Save and stop a team igloo that has been idle too long.
+	// (POST /api/admin/groups/{group}/igloos/{id}/save-stop)
+	SaveStopGroupIgloo(ctx context.Context, request SaveStopGroupIglooRequestObject) (SaveStopGroupIglooResponseObject, error)
 	// ListGroupMembers The people in a group, and how each one belongs.
 	// (GET /api/admin/groups/{group}/members)
 	ListGroupMembers(ctx context.Context, request ListGroupMembersRequestObject) (ListGroupMembersResponseObject, error)
@@ -35989,6 +36366,96 @@ func (sh *strictHandler) RemoveGroupLink(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RemoveGroupLinkResponseObject); ok {
 		if err := validResponse.VisitRemoveGroupLinkResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListGroupIgloos operation middleware
+func (sh *strictHandler) ListGroupIgloos(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+	var request ListGroupIgloosRequestObject
+
+	request.Group = group
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListGroupIgloos(ctx, request.(ListGroupIgloosRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListGroupIgloos")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListGroupIgloosResponseObject); ok {
+		if err := validResponse.VisitListGroupIgloosResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AskToFinishGroupIgloo operation middleware
+func (sh *strictHandler) AskToFinishGroupIgloo(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, id IglooId) {
+	var request AskToFinishGroupIglooRequestObject
+
+	request.Group = group
+	request.Id = id
+
+	var body AskToFinishGroupIglooJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AskToFinishGroupIgloo(ctx, request.(AskToFinishGroupIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AskToFinishGroupIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AskToFinishGroupIglooResponseObject); ok {
+		if err := validResponse.VisitAskToFinishGroupIglooResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SaveStopGroupIgloo operation middleware
+func (sh *strictHandler) SaveStopGroupIgloo(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, id IglooId) {
+	var request SaveStopGroupIglooRequestObject
+
+	request.Group = group
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SaveStopGroupIgloo(ctx, request.(SaveStopGroupIglooRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SaveStopGroupIgloo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SaveStopGroupIglooResponseObject); ok {
+		if err := validResponse.VisitSaveStopGroupIglooResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

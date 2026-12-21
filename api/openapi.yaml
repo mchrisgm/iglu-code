@@ -3717,6 +3717,119 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/igloos:
+    get:
+      operationId: listGroupIgloos
+      summary: A team's running igloos, longest idle first.
+      description: |
+        The group owners' view (spec §5.8): running igloos billed to the group
+        or a group below it, with how long each has been idle. Needs
+        `groups.read` for the group, or owning it or a group above it.
+        `can_stop_idle` and `stop_after_minutes` are the settings that decide
+        which ones Save & stop may take.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The running igloos.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TeamIgloos"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/igloos/{id}/ask-to-finish:
+    post:
+      operationId: askToFinishGroupIgloo
+      summary: Ask an igloo's owner to finish their work.
+      description: |
+        Sends the owner an in-app message from you, with your note if any
+        (spec §5.8). Needs `groups.manage` for the group, or owning it or a
+        group above it. 404 when the igloo is not one of the team's running
+        igloos.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                note:
+                  type: string
+                  maxLength: 500
+      responses:
+        "200":
+          description: Whether the message reached the owner (they may have muted it).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [delivered]
+                properties:
+                  delivered:
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/groups/{group}/igloos/{id}/save-stop:
+    post:
+      operationId: saveStopGroupIgloo
+      summary: Save and stop a team igloo that has been idle too long.
+      description: |
+        Saves and stops one of the team's running igloos, as idle stop does,
+        and tells its owner (spec §5.8). Only while
+        `quotas.group_owner_can_stop_idle` is on (409 `not_allowed`), and only
+        for an igloo idle longer than `quotas.group_owner_stop_after_minutes`
+        (409 `not_idle`). Needs `groups.manage` for the group, or owning it or
+        a group above it, and a sign-in from the last few minutes.
+      tags: [admin]
+      parameters:
+        - name: group
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/IglooId"
+      responses:
+        "202":
+          description: The igloo, saving.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Igloo"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/groups/{group}/quotas:
     get:
       operationId: getGroupQuotas
@@ -11243,6 +11356,44 @@ components:
               description: The change request that last set them.
             usage:
               $ref: "#/components/schemas/QuotaUsage"
+    TeamIgloos:
+      type: object
+      required: [igloos, can_stop_idle, stop_after_minutes]
+      properties:
+        igloos:
+          type: array
+          items:
+            $ref: "#/components/schemas/TeamIgloo"
+        can_stop_idle:
+          type: boolean
+          description: quotas.group_owner_can_stop_idle.
+        stop_after_minutes:
+          type: integer
+          description: quotas.group_owner_stop_after_minutes.
+    TeamIgloo:
+      type: object
+      required: [id, name, owner, cores, memory_mb, idle_minutes, active_at, can_save_stop]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner:
+          $ref: "#/components/schemas/NamedRef"
+        cores:
+          type: integer
+        memory_mb:
+          type: integer
+        active_at:
+          type: string
+          format: date-time
+          description: When it was last used, or started if later.
+        idle_minutes:
+          type: integer
+        can_save_stop:
+          type: boolean
+          description: Save & stop may take it now.
     NamedRef:
       type: object
       description: A group or a person, by id and name.

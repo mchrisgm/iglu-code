@@ -47,6 +47,13 @@ served as the team's igloos stop. The owner can cancel; a request still waiting
 after **Capacity & queue → Queue timeout** (30 minutes unless changed) fails and
 the owner is told.
 
+**Running igloos** on the group's page lists the team's running igloos, longest
+idle first, for its owners and people with `groups.read`. **Ask to finish** sends
+the igloo's owner an in-app message with an optional note. When an admin turns on
+**Settings → Igloos & resources → Team quotas → Group owners may stop idle team
+igloos**, **Save & stop** saves and stops an igloo idle for longer than the time
+set there (two hours unless changed), and tells its owner.
+
 People with `groups.manage`, and the group's owners, set a group's quotas.
 Changes go through change approval like any other admin change and keep a
 version you can roll back to. Reading them needs `groups.read`, or owning the
