@@ -2,6 +2,7 @@ package live
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -38,7 +39,13 @@ type Sources struct {
 	Workers func() []Worker
 	// EgressDenies is the egress proxy's running count of refusals.
 	EgressDenies func() float64
-	Now          func() time.Time
+	// SiteAddress is a site's address by name; nil leaves addresses empty.
+	SiteAddress func(name string) string
+	// Sessions are the open workspace sessions by igloo id; nil means none.
+	Sessions func() map[string][]Session
+	// Detail reads an igloo's attachments and sites with this hour's counts.
+	Detail func(ctx context.Context, igloo pgtype.UUID, since time.Time) (Detail, error)
+	Now    func() time.Time
 }
 
 // Reach is whose igloos a console may see: everyone, or the people in some
@@ -105,6 +112,10 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 		s.slowAt = now
 	}
 
+	var sessions map[string][]Session
+	if s.src.Sessions != nil {
+		sessions = s.src.Sessions()
+	}
 	byVMID := make(map[int]proxmox.Resource, len(guests))
 	for _, g := range guests {
 		byVMID[g.VMID] = g
@@ -117,6 +128,23 @@ func (s *Sampler) Sample(ctx context.Context) (Snapshot, error) {
 			ID: r.ID.String(), Name: r.Name, Status: r.Status, Kind: r.WorkspaceKind, Owner: r.OwnerName, OwnerID: r.OwnerID.String(),
 			Template: r.TemplateID, Version: r.TemplateVersion, Node: r.Node, IP: r.Ip,
 			Quarantined: r.Quarantined, LegalHold: r.LegalHold, Groups: make([]Group, len(r.GroupIds)),
+			GPUs: int(r.Gpus), UpdateAvailable: r.UpdateAvailable, TemplateBlocked: r.TemplateBlocked, SetupFailed: r.SetupFailed,
+			Apps: []string{}, DataSources: []DataSource{}, Sites: []Site{}, Sessions: sessions[r.ID.String()],
+		}
+		// The query builds these arrays itself, so they always parse.
+		_ = json.Unmarshal(r.AppsJson, &ig.Apps)
+		_ = json.Unmarshal(r.DataSources, &ig.DataSources)
+		_ = json.Unmarshal(r.Sites, &ig.Sites)
+		if ig.Sessions == nil {
+			ig.Sessions = []Session{}
+		}
+		for i := range ig.Sessions { // only the owner opens a workspace
+			ig.Sessions[i].UserID, ig.Sessions[i].User = ig.OwnerID, ig.Owner
+		}
+		for i := range ig.Sites {
+			if s.src.SiteAddress != nil {
+				ig.Sites[i].Address = s.src.SiteAddress(ig.Sites[i].Name)
+			}
 		}
 		for i, id := range r.GroupIds {
 			ig.Groups[i] = Group{ID: id.String(), Name: r.GroupNames[i]}
@@ -244,6 +272,22 @@ func (s *Sampler) For(ctx context.Context, reach Reach) (Snapshot, error) {
 // and the owners inside a reach.
 func (src Sources) WithDatabase(q *store.Queries) Sources {
 	src.Igloos = q.LiveIgloos
+	src.Detail = func(ctx context.Context, igloo pgtype.UUID, since time.Time) (Detail, error) {
+		at := pgtype.Timestamptz{Time: since, Valid: true}
+		data, err := q.LiveIglooData(ctx, store.LiveIglooDataParams{Since: at, IglooID: igloo})
+		if err != nil {
+			return Detail{}, err
+		}
+		sites, err := q.LiveIglooSites(ctx, store.LiveIglooSitesParams{Since: at, IglooID: igloo})
+		d := Detail{Data: make([]DataUse, len(data)), Sites: make([]SiteUse, len(sites))}
+		for i, r := range data {
+			d.Data[i] = DataUse{DataSource: DataSource{Slug: r.Slug, Name: r.Name, Prod: r.Prod}, Mode: r.Mode, Connections: r.Connections}
+		}
+		for i, r := range sites {
+			d.Sites[i] = SiteUse{Site: Site{ID: r.ID.String(), Name: r.Name, Exposure: r.Exposure, State: r.State}, SiteID: r.ID, Requests: r.Requests, Errors: r.Errors}
+		}
+		return d, err
+	}
 	src.LoginsSince = func(ctx context.Context, since time.Time) (int, error) {
 		n, err := q.LoginsSince(ctx, pgtype.Timestamptz{Time: since, Valid: true})
 		return int(n), err
@@ -263,4 +307,36 @@ func (src Sources) WithDatabase(q *store.Queries) Sources {
 		return out, err
 	}
 	return src
+}
+
+// Detail is what the drawer shows of an igloo's data attachments and sites
+// beyond the snapshot: this hour's connections, requests and errors.
+type Detail struct {
+	Data  []DataUse
+	Sites []SiteUse
+}
+
+// DataUse is an attached data source and the connections counted this hour.
+type DataUse struct {
+	DataSource
+	Mode        string
+	Connections int64
+}
+
+// SiteUse is a live site and its requests and errors this hour.
+type SiteUse struct {
+	Site
+	SiteID           pgtype.UUID
+	Requests, Errors int64
+}
+
+// Detail reads one igloo's drawer detail, with this hour's counts.
+func (s *Sampler) Detail(ctx context.Context, igloo pgtype.UUID) (Detail, error) {
+	d, err := s.src.Detail(ctx, igloo, s.src.Now().UTC().Truncate(time.Hour))
+	for i := range d.Sites {
+		if s.src.SiteAddress != nil {
+			d.Sites[i].Address = s.src.SiteAddress(d.Sites[i].Name)
+		}
+	}
+	return d, err
 }

@@ -42,7 +42,8 @@ export function AdminHosting() {
   )
 }
 
-type Action = { kind: 'narrow' | 'suspend' | 'unsuspend' | 'revoke' | 'inspect'; site: AdminSite }
+/** A site action and the site it is for; the live console drawer opens revoke and inspect with the fields it has. */
+export type Action = { kind: 'narrow' | 'suspend' | 'unsuspend' | 'revoke' | 'inspect'; site: Pick<AdminSite, 'id' | 'name' | 'exposure' | 'expires_at'> }
 
 function AllSites({ me, filter, setFilter }: { me: Me; filter: string; setFilter: (f: string) => void }) {
   const loaded = useLoad(() => getJSON<{ sites: AdminSite[] }>(`/api/admin/sites${filter ? `?filter=${filter}` : ''}`))
@@ -136,7 +137,7 @@ const titles: Record<Action['kind'], string> = {
 }
 
 /** Asks for the reason every admin action carries, and what the action needs besides. */
-function ActionDialog({ action, onClose, onDone }: { action: Action; onClose: () => void; onDone: () => void }) {
+export function ActionDialog({ action, onClose, onDone }: { action: Action; onClose: () => void; onDone: () => void }) {
   const { kind, site } = action
   const [reason, setReason] = useState('')
   const [exposure, setExposure] = useState(site.exposure)

@@ -1959,6 +1959,63 @@ func (e ImportValidationSignatureStatus) Valid() bool {
 	}
 }
 
+// Defines values for LiveIglooSiteExposure.
+const (
+	LiveIglooSiteExposureFirm      LiveIglooSiteExposure = "firm"
+	LiveIglooSiteExposureIgluUsers LiveIglooSiteExposure = "iglu_users"
+	LiveIglooSiteExposurePrivate   LiveIglooSiteExposure = "private"
+)
+
+// Valid indicates whether the value is a known member of the LiveIglooSiteExposure enum.
+func (e LiveIglooSiteExposure) Valid() bool {
+	switch e {
+	case LiveIglooSiteExposureFirm:
+		return true
+	case LiveIglooSiteExposureIgluUsers:
+		return true
+	case LiveIglooSiteExposurePrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LiveSessionKind.
+const (
+	Browser LiveSessionKind = "browser"
+)
+
+// Valid indicates whether the value is a known member of the LiveSessionKind enum.
+func (e LiveSessionKind) Valid() bool {
+	switch e {
+	case Browser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LiveSiteExposure.
+const (
+	LiveSiteExposureFirm      LiveSiteExposure = "firm"
+	LiveSiteExposureIgluUsers LiveSiteExposure = "iglu_users"
+	LiveSiteExposurePrivate   LiveSiteExposure = "private"
+)
+
+// Valid indicates whether the value is a known member of the LiveSiteExposure enum.
+func (e LiveSiteExposure) Valid() bool {
+	switch e {
+	case LiveSiteExposureFirm:
+		return true
+	case LiveSiteExposureIgluUsers:
+		return true
+	case LiveSiteExposurePrivate:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LiveWorkerState.
 const (
 	LiveWorkerStateFailing LiveWorkerState = "failing"
@@ -7618,11 +7675,24 @@ type LiveHistory struct {
 
 // LiveIgloo One row of the console's igloos table. Usage is null while the container is not running.
 type LiveIgloo struct {
+	// Apps The workspace apps it runs (spec §12.15).
+	Apps []string `json:"apps"`
+
 	// Cpu Share of the igloo's cores in use, 0 to 1.
 	Cpu *float64 `json:"cpu"`
 
+	// DataSources The data sources attached to it (spec §8); PROD ones show red.
+	DataSources []struct {
+		Name string `json:"name"`
+		Prod bool   `json:"prod"`
+		Slug string `json:"slug"`
+	} `json:"dataSources"`
+
 	// Disk Share of the disk in use, 0 to 1.
 	Disk *float64 `json:"disk"`
+
+	// Gpus How many GPUs it has.
+	Gpus int `json:"gpus"`
 
 	// Groups The owner's groups, primary first (direct memberships by when they began, then groups held through Entra or GitHub by name). Built-in groups are left out.
 	Groups []struct {
@@ -7649,13 +7719,68 @@ type LiveIgloo struct {
 	Owner       string             `json:"owner"`
 	OwnerId     openapi_types.UUID `json:"ownerId"`
 	Quarantined bool               `json:"quarantined"`
-	Status      string             `json:"status"`
-	Template    string             `json:"template"`
+
+	// Sessions The people using it now. Only browser sessions exist until the SSH
+	// gateway, CLI tunnels, desktops and collaboration are built.
+	Sessions []LiveSession `json:"sessions"`
+
+	// SetupFailed Its latest repository clone failed.
+	SetupFailed bool `json:"setupFailed"`
+
+	// Sites The sites it hosts that have not ended (spec §24).
+	Sites    []LiveSite `json:"sites"`
+	Status   string     `json:"status"`
+	Template string     `json:"template"`
+
+	// TemplateBlocked Its template version is blocked (spec §12.8).
+	TemplateBlocked bool `json:"templateBlocked"`
+
+	// UpdateAvailable A newer current version of its template exists (spec §12.7).
+	UpdateAvailable bool `json:"updateAvailable"`
 
 	// Uptime Seconds since the container started.
 	Uptime  int64  `json:"uptime"`
 	Version string `json:"version"`
 }
+
+// LiveIglooData defines model for LiveIglooData.
+type LiveIglooData struct {
+	// Connections Connections counted this hour.
+	Connections int64 `json:"connections"`
+
+	// Mode read or write.
+	Mode string `json:"mode"`
+	Name string `json:"name"`
+	Prod bool   `json:"prod"`
+	Slug string `json:"slug"`
+}
+
+// LiveIglooDetail defines model for LiveIglooDetail.
+type LiveIglooDetail struct {
+	Data  []LiveIglooData `json:"data"`
+	Sites []LiveIglooSite `json:"sites"`
+}
+
+// LiveIglooSite defines model for LiveIglooSite.
+type LiveIglooSite struct {
+	Address string `json:"address"`
+
+	// Errors Answers of 500 or more this hour.
+	Errors   int64                 `json:"errors"`
+	Exposure LiveIglooSiteExposure `json:"exposure"`
+	Id       openapi_types.UUID    `json:"id"`
+	Name     string                `json:"name"`
+
+	// Recent The last 20 requests, newest first; only with ops.logs.read.
+	Recent *[]SiteRequest `json:"recent,omitempty"`
+
+	// Requests Requests this hour.
+	Requests int64  `json:"requests"`
+	State    string `json:"state"`
+}
+
+// LiveIglooSiteExposure defines model for LiveIglooSite.Exposure.
+type LiveIglooSiteExposure string
 
 // LiveNode defines model for LiveNode.
 type LiveNode struct {
@@ -7675,6 +7800,30 @@ type LiveNode struct {
 	// Status Proxmox's node status, such as online or offline.
 	Status string `json:"status"`
 }
+
+// LiveSession Someone using an igloo now.
+type LiveSession struct {
+	App    string             `json:"app"`
+	Kind   LiveSessionKind    `json:"kind"`
+	Since  time.Time          `json:"since"`
+	User   string             `json:"user"`
+	UserId openapi_types.UUID `json:"userId"`
+}
+
+// LiveSessionKind defines model for LiveSession.Kind.
+type LiveSessionKind string
+
+// LiveSite A site's chip in the live console (spec §19.5).
+type LiveSite struct {
+	Address  string             `json:"address"`
+	Exposure LiveSiteExposure   `json:"exposure"`
+	Id       openapi_types.UUID `json:"id"`
+	Name     string             `json:"name"`
+	State    string             `json:"state"`
+}
+
+// LiveSiteExposure defines model for LiveSite.Exposure.
+type LiveSiteExposure string
 
 // LiveSnapshot defines model for LiveSnapshot.
 type LiveSnapshot struct {
@@ -13318,6 +13467,9 @@ type ServerInterface interface {
 	// ListIglooOrphans Containers tagged iglu that no igloo owns.
 	// (GET /api/admin/igloos/orphans)
 	ListIglooOrphans(w http.ResponseWriter, r *http.Request)
+	// GetIglooLiveDetail The live console drawer's data attachments and hosted sites.
+	// (GET /api/admin/igloos/{id}/live)
+	GetIglooLiveDetail(w http.ResponseWriter, r *http.Request, id IglooId)
 	// SendIglooMessage Send an igloo's owner an in-app message.
 	// (POST /api/admin/igloos/{id}/message)
 	SendIglooMessage(w http.ResponseWriter, r *http.Request, id IglooId)
@@ -18563,6 +18715,32 @@ func (siw *ServerInterfaceWrapper) ListIglooOrphans(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListIglooOrphans(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetIglooLiveDetail operation middleware
+func (siw *ServerInterfaceWrapper) GetIglooLiveDetail(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetIglooLiveDetail(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -27766,6 +27944,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{id}/message", wrapper.SendIglooMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{id}/stats", wrapper.StreamIglooStats)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{id}/processes", wrapper.GetIglooProcesses)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/{id}/live", wrapper.GetIglooLiveDetail)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/igloos/{id}/workspace-logs", wrapper.StreamWorkspaceLogs)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/orphans", wrapper.ListIglooOrphans)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/live", wrapper.GetOwnLiveSocket)
@@ -36939,6 +37118,70 @@ func (response ListIglooOrphans403JSONResponse) VisitListIglooOrphansResponse(w 
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooLiveDetailRequestObject struct {
+	Id IglooId `json:"id"`
+}
+
+type GetIglooLiveDetailResponseObject interface {
+	VisitGetIglooLiveDetailResponse(w http.ResponseWriter) error
+}
+
+type GetIglooLiveDetail200JSONResponse LiveIglooDetail
+
+func (response GetIglooLiveDetail200JSONResponse) VisitGetIglooLiveDetailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooLiveDetail401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetIglooLiveDetail401JSONResponse) VisitGetIglooLiveDetailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooLiveDetail403JSONResponse Error
+
+func (response GetIglooLiveDetail403JSONResponse) VisitGetIglooLiveDetailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetIglooLiveDetail404JSONResponse Error
+
+func (response GetIglooLiveDetail404JSONResponse) VisitGetIglooLiveDetailResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -57150,6 +57393,9 @@ type StrictServerInterface interface {
 	// ListIglooOrphans Containers tagged iglu that no igloo owns.
 	// (GET /api/admin/igloos/orphans)
 	ListIglooOrphans(ctx context.Context, request ListIglooOrphansRequestObject) (ListIglooOrphansResponseObject, error)
+	// GetIglooLiveDetail The live console drawer's data attachments and hosted sites.
+	// (GET /api/admin/igloos/{id}/live)
+	GetIglooLiveDetail(ctx context.Context, request GetIglooLiveDetailRequestObject) (GetIglooLiveDetailResponseObject, error)
 	// SendIglooMessage Send an igloo's owner an in-app message.
 	// (POST /api/admin/igloos/{id}/message)
 	SendIglooMessage(ctx context.Context, request SendIglooMessageRequestObject) (SendIglooMessageResponseObject, error)
@@ -61246,6 +61492,32 @@ func (sh *strictHandler) ListIglooOrphans(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListIglooOrphansResponseObject); ok {
 		if err := validResponse.VisitListIglooOrphansResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetIglooLiveDetail operation middleware
+func (sh *strictHandler) GetIglooLiveDetail(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request GetIglooLiveDetailRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetIglooLiveDetail(ctx, request.(GetIglooLiveDetailRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetIglooLiveDetail")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetIglooLiveDetailResponseObject); ok {
+		if err := validResponse.VisitGetIglooLiveDetailResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

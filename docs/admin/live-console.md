@@ -13,8 +13,9 @@ people inside them.
   dot for silent, a square for failing, so state is not told by colour alone).
 - **Igloos**: a table of every igloo you can reach, with each owner's primary group
   under their name. Sort by any column (click its header), search by name, owner or
-  address, and filter by status, group (any of the owner's groups), owner, template and
-  node, or to igloos over 80% CPU or idle for more than 2 hours. Only the rows on screen
+  address, app or site name, and filter by status, group (any of the owner's groups),
+  owner, template and node, or to igloos over 80% CPU, idle for more than 2 hours, or
+  hosting a site the whole firm can open. Only the rows on screen
   are drawn, so a few thousand igloos scroll smoothly. On a phone the table scrolls
   sideways.
 - **Details**: each row's **Details** button opens the igloo in a panel: its owner and
@@ -29,6 +30,14 @@ people inside them.
   owner, and a sign-in from the last few minutes), or **Message the owner**: they get a
   notice with your name and the text, linked to the igloo, and you are told if they muted
   these messages. Each action is in the audit log.
+- **Sessions, data and sites in the panel**: who has the igloo open in a browser and in
+  which app; each attached data source with the connections the broker counted this hour
+  (PROD in red, and in words); and each hosted site with its state, audience, requests and
+  errors this hour. With `ops.logs.read` a site also shows its last 20 requests (paths
+  only, never query strings). **Inspect as admin** (`hosting.inspect`) and **Revoke**
+  (`hosting.revoke_any`) ask for a reason, as on Admin → Hosting. **Legal hold**
+  (`igloos.legal_hold`) puts the igloo on hold with a reason; **Remove legal hold** goes
+  to a second admin first.
 - **Events**: status changes as they happen, newest first.
 - The line under the title says how the page is connected (live, streaming or polling)
   and when the numbers were sampled. When Proxmox cannot be read it says so and keeps
@@ -46,14 +55,22 @@ Everyone are not shown.
 
 ## What it shows
 
-Each igloo has its status, owner, kind, template and version, node, address, uptime and
-time since its owner last used it, and while it runs: CPU (share of its cores), memory,
+Each igloo has its status, owner, kind, workspace apps, template and version, node,
+address, uptime and time since its owner last used it, its GPUs, who has it open in a
+browser, its attached data sources, its hosted sites as chips (audience icon, status dot
+and name; a chip opens the site in a new tab with your own rights), and flags for
+quarantine, legal hold, a template update, a blocked template and a failed setup. While it
+runs: CPU (share of its cores), memory,
 network in and out (bytes a second), and disk (share used), with the last ten minutes of
 CPU and memory.
 
 The header has each Proxmox node (CPU, memory, disk, igloos running), the provisioning
 queue, each background worker's health (ok, failing or silent), egress requests refused
 in the last minute, and sign-ins in the last hour.
+
+Not shown yet, because the features behind them are not built: running jobs, SSH, tunnel,
+desktop and collaboration sessions (and killing them), alerts, GPU utilisation and
+support access ([#322](https://github.com/mchrisgm/iglu-code/issues/322)).
 
 ## How it is sampled
 
