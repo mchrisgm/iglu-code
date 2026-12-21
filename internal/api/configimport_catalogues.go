@@ -11,6 +11,7 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 )
@@ -281,6 +282,12 @@ func (im *importer) accessReviews(objects []configio.Object) error {
 			continue
 		}
 		f := o.Value.(*configio.AccessReviewFile)
+		// Its removals would leave under a week to answer, so it cannot be
+		// started again; the rest of the bundle still imports.
+		if f.AutoAction == "remove" && accessreviews.TooSoonToRemove(f.StartAt, f.DueAt, time.Now()) {
+			im.note(o.Path, ImportResultAppliedActionSkip)
+			continue
+		}
 		draft := AccessReviewDraft{Name: f.Name, ReviewerRule: AccessReviewDraftReviewerRule(f.ReviewerRule), Cadence: AccessReviewDraftCadence(f.Cadence),
 			StartAt: f.StartAt, DueAt: f.DueAt, AutoActionOnNoResponse: AccessReviewDraftAutoActionOnNoResponse(f.AutoAction)}
 		if action == ImportResultAppliedActionKeepBoth {

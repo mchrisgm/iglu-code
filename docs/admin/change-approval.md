@@ -175,7 +175,9 @@ Each reviewer finds their items with `GET /api/reviews/mine` and keeps, removes
 group. Removals take effect when the review closes on its due date, or at once
 when **Access review removals take effect at once**
 (`admins.review_remove_immediately`) is on. Items nobody answered follow the
-review's rule: keep or remove. Reminders go out 7, 3 and 1 day before the due
+review's rule: keep or remove. A review that removes unanswered items must be
+due at least 7 days after its start, and at least 7 days after you create it.
+Reminders go out 7, 3 and 1 day before the due
 date. Every decision, removal and close is in the audit log.
 
 Each review's page has a report: **Report (CSV)**, one row per item for a

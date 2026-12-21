@@ -367,3 +367,33 @@ func TestInvitedPeopleWhoNeverSignedInAreReviewed(t *testing.T) {
 		t.Fatalf("%d invited groups left; want only Others", n)
 	}
 }
+
+// A review that removes what nobody answers needs a week for people to
+// answer, or one person strips access at once without approval.
+func TestARemovingReviewGivesAWeekToAnswer(t *testing.T) {
+	pool := newPool(t)
+	admin := person(t, pool, "Admin")
+	s := New(pool)
+	s.Now = func() time.Time { return day0 }
+	for name, w := range map[string][2]time.Time{
+		"due in a second":            {day0, day0.Add(time.Second)},
+		"started long ago":           {day0.AddDate(0, 0, -30), day0.Add(time.Second)},
+		"due date already passed":    {day0.AddDate(0, 0, -30), day0.AddDate(0, 0, -20)},
+		"short window in the future": {day0.AddDate(0, 0, 30), day0.AddDate(0, 0, 36)},
+	} {
+		_, err := s.Create(t.Context(), Draft{Name: name, ReviewerRule: "managers", Cadence: "one_off",
+			StartAt: w[0], DueAt: w[1], AutoAction: "remove"}, admin)
+		if problem(err) != "invalid" {
+			t.Errorf("%s: %v; want it refused", name, err)
+		}
+	}
+	for _, d := range []Draft{
+		{Name: "a week", StartAt: day0, DueAt: day0.AddDate(0, 0, 7), AutoAction: "remove"},
+		{Name: "keeps", StartAt: day0, DueAt: day0.Add(time.Hour), AutoAction: "keep"},
+	} {
+		d.ReviewerRule, d.Cadence = "managers", "one_off"
+		if _, err := s.Create(t.Context(), d, admin); err != nil {
+			t.Errorf("%s: %v", d.Name, err)
+		}
+	}
+}

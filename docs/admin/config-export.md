@@ -233,6 +233,8 @@ Templates are built images, so an import only sets the status of each
 version this Iglu has built; a version built only elsewhere is passed over,
 and the dry run warns about it. An access review is a record once created:
 an import creates the definitions Iglu lacks and passes over those it has.
+It also passes over a review that removes unanswered access and would have
+less than 7 days left to answer.
 Invitations come back through the invitation routes, with every check, the
 directory lookup and change approval; one already open for the email is
 changed. Mirror mode never deletes settings, templates, access reviews,
