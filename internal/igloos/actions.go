@@ -315,6 +315,12 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 		// Starting or resuming takes from the team's pools and the cluster, and
 		// so does a restore that starts an igloo that was not running.
 		if a.done == "running" || a.done == "starting" && was != "running" {
+			// A failed node's recovery brings back what was running; it is not a new start.
+			if a.name != "recover" {
+				if err := s.ownerRoom(ctx, q, ig); err != nil {
+					return err
+				}
+			}
 			size := needOf(ig.SettingsJson, ig.GpuJson, false)
 			size.practice = ig.Practice
 			if size.spot, err = spotOf(ctx, q, ig.ID, ig.TemplateID, ig.TemplateVersion, ig.Node); err != nil {
@@ -391,6 +397,42 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 	a.started = true
 	go s.finish(context.WithoutCancel(ctx), ig, was, a)
 	return ig, nil
+}
+
+// ownerRoom refuses to start an igloo past its owner's running limit
+// (igloos.max_running_igloos). It holds the owner's lock for the rest of q's
+// transaction, so two starts at once cannot both take the last place (spec
+// §12.9). A request already waiting was counted when it joined the queue.
+func (s *Service) ownerRoom(ctx context.Context, q *store.Queries, ig Igloo) error {
+	if s.Entitlements == nil {
+		return nil
+	}
+	ents, err := s.Entitlements.For(ctx, ig.OwnerID.String())
+	if err != nil {
+		return err
+	}
+	limit, ok := ents["igloos.max_running_igloos"]
+	if !ok {
+		return nil
+	}
+	var most int64
+	if err := json.Unmarshal(limit.Value, &most); err != nil {
+		return fmt.Errorf("igloos.max_running_igloos: %w", err)
+	}
+	if err := q.LockOwnerIgloos(ctx, ig.OwnerID.String()); err != nil {
+		return err
+	}
+	if now, err := q.IglooByID(ctx, ig.ID); err != nil || now.WaitAction.Valid {
+		return err
+	}
+	count, err := q.CountIgloosOf(ctx, ig.OwnerID)
+	if err != nil {
+		return err
+	}
+	if count.Running >= most {
+		return &Refusal{Code: "running_limit", Message: "The owner has as many running igloos as they may. Stop one first."}
+	}
+	return nil
 }
 
 // finish does an action's work and moves the igloo on. A harmless failure

@@ -514,7 +514,8 @@ func (s *Server) startIgloo(ctx context.Context, id string, by audit.Event) (igl
 }
 
 // roomToRun refuses to start or resume an igloo when its owner already runs
-// as many as igloos.max_running_igloos allows.
+// as many as igloos.max_running_igloos allows. Admission checks it again
+// under the owner's lock, for two requests at once.
 func (s *Server) roomToRun(ctx context.Context, ig igloos.Igloo) error {
 	owner := ig.OwnerID.String()
 	ents, err := s.entitlements.For(ctx, owner)
@@ -525,7 +526,6 @@ func (s *Server) roomToRun(ctx context.Context, ig igloos.Igloo) error {
 	if err != nil {
 		return err
 	}
-	// shortcut: two starts at once can both pass; the reconcile loop does not stop the extra one yet.
 	if count.Running >= int64(entitled[int](ents, "igloos.max_running_igloos")) {
 		return &igloos.Refusal{Code: "running_limit", Message: "The owner has as many running igloos as they may. Stop one first."}
 	}

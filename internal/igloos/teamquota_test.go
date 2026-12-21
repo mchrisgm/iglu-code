@@ -2,6 +2,8 @@ package igloos
 
 import (
 	"context"
+	"errors"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -43,6 +45,42 @@ func TestANewRequestWaitsBehindAnOlderOneForTheSameTeam(t *testing.T) {
 	for id, waits := range map[pgtype.UUID]bool{alice: false, bob: true} {
 		if ig, _ := f.Get(ctx, id.String()); ig.WaitAction.Valid != waits {
 			t.Errorf("%s waiting = %v, want %v", ig.Name, ig.WaitAction.Valid, waits)
+		}
+	}
+}
+
+// Two starts at once cannot both take the owner's last running place (spec §12.9).
+func TestTwoStartsAtOnceCannotBothTakeTheOwnersLastPlace(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	f.Entitlements = ents{"igloos.max_running_igloos": `1`}
+	ids := []pgtype.UUID{f.igloo(t, "alice", "stopped", 0, 0), f.igloo(t, "bob", "stopped", 0, 0)}
+	by := audit.Event{Actor: audit.Actor{UserID: f.owner}}
+
+	for round := range 5 {
+		f.exec(t, `UPDATE igloos SET status = 'stopped', error = ''`)
+		errs := make([]error, len(ids))
+		var wg sync.WaitGroup
+		for i, id := range ids {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, errs[i] = f.Start(ctx, id.String(), by)
+			}()
+		}
+		wg.Wait()
+		f.actions.Wait()
+		refused := 0
+		for _, err := range errs {
+			var no *Refusal
+			if errors.As(err, &no) && no.Code == "running_limit" {
+				refused++
+			} else if err != nil {
+				t.Fatal(err)
+			}
+		}
+		if refused != 1 {
+			t.Fatalf("round %d: %d of 2 starts refused, want 1", round, refused)
 		}
 	}
 }
