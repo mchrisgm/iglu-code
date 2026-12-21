@@ -90,6 +90,33 @@ type SnapshotRequest struct {
 	MaxFiles int    `json:"max_files"`
 }
 
+// StageRequest is POST /downloads/stage: files of the work folder, by their
+// paths relative to it, for a download request (spec §16.2).
+type StageRequest struct {
+	Paths    []string `json:"paths"`
+	MaxBytes int64    `json:"max_bytes"`
+}
+
+// MaxStagedFiles is how many files one download request carries (spec §16.2).
+const MaxStagedFiles = 20
+
+// StageFiles implements POST /downloads/stage: a tar of the files under
+// their paths, or a 413 (SnapshotTooLarge) when they are over MaxBytes. The
+// caller closes it.
+func (c *Client) StageFiles(ctx context.Context, req StageRequest) (io.ReadCloser, error) {
+	long := *c.hc
+	long.Timeout = 0
+	body, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.send(ctx, &long, http.MethodPost, "/downloads/stage", "application/json", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Body, nil
+}
+
 // SnapshotTooLarge is the agent's 413 when a folder is over the limits.
 const SnapshotTooLarge = http.StatusRequestEntityTooLarge
 

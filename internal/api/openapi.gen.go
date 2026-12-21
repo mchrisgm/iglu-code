@@ -1089,6 +1089,57 @@ func (e DataSourceType) Valid() bool {
 	}
 }
 
+// Defines values for DownloadPreviewKind.
+const (
+	DownloadPreviewKindImage DownloadPreviewKind = "image"
+	DownloadPreviewKindNone  DownloadPreviewKind = "none"
+	DownloadPreviewKindPdf   DownloadPreviewKind = "pdf"
+	DownloadPreviewKindTable DownloadPreviewKind = "table"
+	DownloadPreviewKindText  DownloadPreviewKind = "text"
+)
+
+// Valid indicates whether the value is a known member of the DownloadPreviewKind enum.
+func (e DownloadPreviewKind) Valid() bool {
+	switch e {
+	case DownloadPreviewKindImage:
+		return true
+	case DownloadPreviewKindNone:
+		return true
+	case DownloadPreviewKindPdf:
+		return true
+	case DownloadPreviewKindTable:
+		return true
+	case DownloadPreviewKindText:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DownloadRequestStatus.
+const (
+	DownloadRequestStatusApproved DownloadRequestStatus = "approved"
+	DownloadRequestStatusExpired  DownloadRequestStatus = "expired"
+	DownloadRequestStatusPending  DownloadRequestStatus = "pending"
+	DownloadRequestStatusRejected DownloadRequestStatus = "rejected"
+)
+
+// Valid indicates whether the value is a known member of the DownloadRequestStatus enum.
+func (e DownloadRequestStatus) Valid() bool {
+	switch e {
+	case DownloadRequestStatusApproved:
+		return true
+	case DownloadRequestStatusExpired:
+		return true
+	case DownloadRequestStatusPending:
+		return true
+	case DownloadRequestStatusRejected:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EmergencyStopMode.
 const (
 	EmergencyStopModeHardStop    EmergencyStopMode = "hard_stop"
@@ -1300,6 +1351,7 @@ const (
 	ExportSelectionKindsCaBundles           ExportSelectionKinds = "ca_bundles"
 	ExportSelectionKindsCodeQualityProfiles ExportSelectionKinds = "code_quality_profiles"
 	ExportSelectionKindsDataSources         ExportSelectionKinds = "data_sources"
+	ExportSelectionKindsDlpPatterns         ExportSelectionKinds = "dlp_patterns"
 	ExportSelectionKindsEgressSets          ExportSelectionKinds = "egress_sets"
 	ExportSelectionKindsGroups              ExportSelectionKinds = "groups"
 	ExportSelectionKindsIgloos              ExportSelectionKinds = "igloos"
@@ -1329,6 +1381,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsCodeQualityProfiles:
 		return true
 	case ExportSelectionKindsDataSources:
+		return true
+	case ExportSelectionKindsDlpPatterns:
 		return true
 	case ExportSelectionKindsEgressSets:
 		return true
@@ -3591,9 +3645,11 @@ func (e ExportFormat) Valid() bool {
 // Defines values for VersionedKind.
 const (
 	VersionedKindAiProvider         VersionedKind = "ai_provider"
+	VersionedKindBarrier            VersionedKind = "barrier"
 	VersionedKindCaBundle           VersionedKind = "ca_bundle"
 	VersionedKindCodeQualityProfile VersionedKind = "code_quality_profile"
 	VersionedKindDataSource         VersionedKind = "data_source"
+	VersionedKindDlpPattern         VersionedKind = "dlp_pattern"
 	VersionedKindEgressSet          VersionedKind = "egress_set"
 	VersionedKindGroup              VersionedKind = "group"
 	VersionedKindNamingRule         VersionedKind = "naming_rule"
@@ -3613,11 +3669,15 @@ func (e VersionedKind) Valid() bool {
 	switch e {
 	case VersionedKindAiProvider:
 		return true
+	case VersionedKindBarrier:
+		return true
 	case VersionedKindCaBundle:
 		return true
 	case VersionedKindCodeQualityProfile:
 		return true
 	case VersionedKindDataSource:
+		return true
+	case VersionedKindDlpPattern:
 		return true
 	case VersionedKindEgressSet:
 		return true
@@ -4014,6 +4074,24 @@ func (e ChangeDataSourceJSONBodyEnvironment) Valid() bool {
 	}
 }
 
+// Defines values for ExportDLPPatternParamsFormat.
+const (
+	ExportDLPPatternParamsFormatJson ExportDLPPatternParamsFormat = "json"
+	ExportDLPPatternParamsFormatYaml ExportDLPPatternParamsFormat = "yaml"
+)
+
+// Valid indicates whether the value is a known member of the ExportDLPPatternParamsFormat enum.
+func (e ExportDLPPatternParamsFormat) Valid() bool {
+	switch e {
+	case ExportDLPPatternParamsFormatJson:
+		return true
+	case ExportDLPPatternParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ExportEgressSetParamsFormat.
 const (
 	ExportEgressSetParamsFormatJson ExportEgressSetParamsFormat = "json"
@@ -4071,9 +4149,11 @@ func (e ExportGroupParamsFormat) Valid() bool {
 // Defines values for ListObjectVersionsParamsKind.
 const (
 	ListObjectVersionsParamsKindAiProvider         ListObjectVersionsParamsKind = "ai_provider"
+	ListObjectVersionsParamsKindBarrier            ListObjectVersionsParamsKind = "barrier"
 	ListObjectVersionsParamsKindCaBundle           ListObjectVersionsParamsKind = "ca_bundle"
 	ListObjectVersionsParamsKindCodeQualityProfile ListObjectVersionsParamsKind = "code_quality_profile"
 	ListObjectVersionsParamsKindDataSource         ListObjectVersionsParamsKind = "data_source"
+	ListObjectVersionsParamsKindDlpPattern         ListObjectVersionsParamsKind = "dlp_pattern"
 	ListObjectVersionsParamsKindEgressSet          ListObjectVersionsParamsKind = "egress_set"
 	ListObjectVersionsParamsKindGroup              ListObjectVersionsParamsKind = "group"
 	ListObjectVersionsParamsKindNamingRule         ListObjectVersionsParamsKind = "naming_rule"
@@ -4093,11 +4173,15 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 	switch e {
 	case ListObjectVersionsParamsKindAiProvider:
 		return true
+	case ListObjectVersionsParamsKindBarrier:
+		return true
 	case ListObjectVersionsParamsKindCaBundle:
 		return true
 	case ListObjectVersionsParamsKindCodeQualityProfile:
 		return true
 	case ListObjectVersionsParamsKindDataSource:
+		return true
+	case ListObjectVersionsParamsKindDlpPattern:
 		return true
 	case ListObjectVersionsParamsKindEgressSet:
 		return true
@@ -4131,9 +4215,11 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 // Defines values for GetObjectVersionParamsKind.
 const (
 	GetObjectVersionParamsKindAiProvider         GetObjectVersionParamsKind = "ai_provider"
+	GetObjectVersionParamsKindBarrier            GetObjectVersionParamsKind = "barrier"
 	GetObjectVersionParamsKindCaBundle           GetObjectVersionParamsKind = "ca_bundle"
 	GetObjectVersionParamsKindCodeQualityProfile GetObjectVersionParamsKind = "code_quality_profile"
 	GetObjectVersionParamsKindDataSource         GetObjectVersionParamsKind = "data_source"
+	GetObjectVersionParamsKindDlpPattern         GetObjectVersionParamsKind = "dlp_pattern"
 	GetObjectVersionParamsKindEgressSet          GetObjectVersionParamsKind = "egress_set"
 	GetObjectVersionParamsKindGroup              GetObjectVersionParamsKind = "group"
 	GetObjectVersionParamsKindNamingRule         GetObjectVersionParamsKind = "naming_rule"
@@ -4153,11 +4239,15 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 	switch e {
 	case GetObjectVersionParamsKindAiProvider:
 		return true
+	case GetObjectVersionParamsKindBarrier:
+		return true
 	case GetObjectVersionParamsKindCaBundle:
 		return true
 	case GetObjectVersionParamsKindCodeQualityProfile:
 		return true
 	case GetObjectVersionParamsKindDataSource:
+		return true
+	case GetObjectVersionParamsKindDlpPattern:
 		return true
 	case GetObjectVersionParamsKindEgressSet:
 		return true
@@ -4191,9 +4281,11 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 // Defines values for RollBackObjectVersionParamsKind.
 const (
 	RollBackObjectVersionParamsKindAiProvider         RollBackObjectVersionParamsKind = "ai_provider"
+	RollBackObjectVersionParamsKindBarrier            RollBackObjectVersionParamsKind = "barrier"
 	RollBackObjectVersionParamsKindCaBundle           RollBackObjectVersionParamsKind = "ca_bundle"
 	RollBackObjectVersionParamsKindCodeQualityProfile RollBackObjectVersionParamsKind = "code_quality_profile"
 	RollBackObjectVersionParamsKindDataSource         RollBackObjectVersionParamsKind = "data_source"
+	RollBackObjectVersionParamsKindDlpPattern         RollBackObjectVersionParamsKind = "dlp_pattern"
 	RollBackObjectVersionParamsKindEgressSet          RollBackObjectVersionParamsKind = "egress_set"
 	RollBackObjectVersionParamsKindGroup              RollBackObjectVersionParamsKind = "group"
 	RollBackObjectVersionParamsKindNamingRule         RollBackObjectVersionParamsKind = "naming_rule"
@@ -4213,11 +4305,15 @@ func (e RollBackObjectVersionParamsKind) Valid() bool {
 	switch e {
 	case RollBackObjectVersionParamsKindAiProvider:
 		return true
+	case RollBackObjectVersionParamsKindBarrier:
+		return true
 	case RollBackObjectVersionParamsKindCaBundle:
 		return true
 	case RollBackObjectVersionParamsKindCodeQualityProfile:
 		return true
 	case RollBackObjectVersionParamsKindDataSource:
+		return true
+	case RollBackObjectVersionParamsKindDlpPattern:
 		return true
 	case RollBackObjectVersionParamsKindEgressSet:
 		return true
@@ -6124,6 +6220,27 @@ type ConfigBackups struct {
 	RetentionDays int    `json:"retention_days"`
 }
 
+// DLPPattern A named regular expression of the DLP library that download approval scans text with (spec §16.1).
+type DLPPattern struct {
+	Description string `json:"description"`
+	Id          string `json:"id"`
+	Name        string `json:"name"`
+
+	// Regex Go regular expression syntax (RE2), which runs in linear time.
+	Regex     string    `json:"regex"`
+	UpdatedAt time.Time `json:"updated_at"`
+	Version   int       `json:"version"`
+}
+
+// DLPPatternDraft defines model for DLPPatternDraft.
+type DLPPatternDraft struct {
+	Description *string `json:"description,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name  string `json:"name"`
+	Regex string `json:"regex"`
+}
+
 // DataAccessHolder defines model for DataAccessHolder.
 type DataAccessHolder struct {
 	ApprovedBy []PersonRef `json:"approved_by"`
@@ -6597,6 +6714,109 @@ type DiskUsage struct {
 	// RestBytes Files directly inside it and the smaller folders.
 	RestBytes int64 `json:"restBytes"`
 }
+
+// DownloadDecision defines model for DownloadDecision.
+type DownloadDecision struct {
+	Approve      bool      `json:"approve"`
+	ApproverName string    `json:"approver_name"`
+	Comment      string    `json:"comment"`
+	DecidedAt    time.Time `json:"decided_at"`
+}
+
+// DownloadFile defines model for DownloadFile.
+type DownloadFile struct {
+	// Mime Sniffed from the content, never the extension.
+	Mime string `json:"mime"`
+
+	// Path Relative to the igloo's work folder.
+	Path   string `json:"path"`
+	Sha256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+// DownloadFinding defines model for DownloadFinding.
+type DownloadFinding struct {
+	File string `json:"file"`
+
+	// Line 1-based.
+	Line int `json:"line"`
+
+	// Masked The matched text with all but its first and last characters hidden.
+	Masked string `json:"masked"`
+
+	// Rule A gitleaks rule id, or `pattern:<id>` for a DLP library pattern.
+	Rule string `json:"rule"`
+}
+
+// DownloadGroupStats defines model for DownloadGroupStats.
+type DownloadGroupStats struct {
+	// ApprovalRate Approved out of decided (approved and rejected), 0 to 1.
+	ApprovalRate float32             `json:"approval_rate"`
+	Approved     int                 `json:"approved"`
+	AutoApproved int                 `json:"auto_approved"`
+	Expired      int                 `json:"expired"`
+	GroupId      *openapi_types.UUID `json:"group_id,omitempty"`
+	GroupName    string              `json:"group_name"`
+
+	// MedianApprovalSeconds The median time from asking to approval by a person; 0 when none.
+	MedianApprovalSeconds int `json:"median_approval_seconds"`
+	Rejected              int `json:"rejected"`
+	Requests              int `json:"requests"`
+}
+
+// DownloadPreview defines model for DownloadPreview.
+type DownloadPreview struct {
+	Kind  DownloadPreviewKind `json:"kind"`
+	Lines *[]string           `json:"lines,omitempty"`
+	Note  *string             `json:"note,omitempty"`
+	Pages *int                `json:"pages,omitempty"`
+	Rows  *[][]string         `json:"rows,omitempty"`
+
+	// Thumbnail A `data:image/png;base64,` URL of a thumbnail Iglu drew.
+	Thumbnail *string `json:"thumbnail,omitempty"`
+
+	// Truncated More lines or rows follow than the preview shows.
+	Truncated bool `json:"truncated"`
+}
+
+// DownloadPreviewKind defines model for DownloadPreview.Kind.
+type DownloadPreviewKind string
+
+// DownloadRequest defines model for DownloadRequest.
+type DownloadRequest struct {
+	ApprovalsNeeded int        `json:"approvals_needed"`
+	AutoApproved    bool       `json:"auto_approved"`
+	CreatedAt       time.Time  `json:"created_at"`
+	DecidedAt       *time.Time `json:"decided_at,omitempty"`
+
+	// DecidedByMe In My approvals, whether the caller has decided it.
+	DecidedByMe *bool `json:"decided_by_me,omitempty"`
+
+	// Decisions Each approver's decision, oldest first.
+	Decisions *[]DownloadDecision `json:"decisions,omitempty"`
+
+	// ExpiresAt When a pending request expires without a decision.
+	ExpiresAt     time.Time          `json:"expires_at"`
+	Files         []DownloadFile     `json:"files"`
+	Findings      []DownloadFinding  `json:"findings"`
+	Id            openapi_types.UUID `json:"id"`
+	IglooId       openapi_types.UUID `json:"igloo_id"`
+	IglooName     string             `json:"igloo_name"`
+	Justification string             `json:"justification"`
+
+	// LinkExpiresAt Once approved, until when the download link works.
+	LinkExpiresAt *time.Time            `json:"link_expires_at,omitempty"`
+	RequesterId   openapi_types.UUID    `json:"requester_id"`
+	RequesterName string                `json:"requester_name"`
+	Status        DownloadRequestStatus `json:"status"`
+	TotalBytes    int64                 `json:"total_bytes"`
+
+	// UsesLeft Once approved, how many more times the link works.
+	UsesLeft *int `json:"uses_left,omitempty"`
+}
+
+// DownloadRequestStatus defines model for DownloadRequest.Status.
+type DownloadRequestStatus string
 
 // EffectivePermission defines model for EffectivePermission.
 type EffectivePermission struct {
@@ -7975,9 +8195,13 @@ type Me struct {
 
 	// DataRequests How many open data requests (spec §8.4) wait for this person's
 	// decision or are theirs, which opens the Requests page.
-	DataRequests *int    `json:"data_requests,omitempty"`
-	DisplayName  string  `json:"display_name"`
-	Email        *string `json:"email,omitempty"`
+	DataRequests *int   `json:"data_requests,omitempty"`
+	DisplayName  string `json:"display_name"`
+
+	// DownloadApprovals How many waiting download requests (spec §16.2) this person may
+	// still decide, which shows the Approvals link.
+	DownloadApprovals int     `json:"download_approvals"`
+	Email             *string `json:"email,omitempty"`
 
 	// EmergencyChanges Whether this session may make an emergency change (spec §13.1):
 	// the built-in `admin` role for the whole organisation. For showing
@@ -10439,6 +10663,9 @@ type ChangeReason = string
 // ChangeRequestId defines model for ChangeRequestId.
 type ChangeRequestId = openapi_types.UUID
 
+// DownloadId defines model for DownloadId.
+type DownloadId = openapi_types.UUID
+
 // ExportFormat defines model for ExportFormat.
 type ExportFormat string
 
@@ -11117,6 +11344,70 @@ type TestDataSourceJSONBody struct {
 	// SignIn Also sign in with the service account.
 	SignIn *bool `json:"sign_in,omitempty"`
 }
+
+// CreateDLPPatternJSONBody defines body for CreateDLPPattern for application/json ContentType.
+type CreateDLPPatternJSONBody struct {
+	Description *string `json:"description,omitempty"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes; policies name the pattern by it.
+	Id string `json:"id"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name  string `json:"name"`
+	Regex string `json:"regex"`
+}
+
+// CreateDLPPatternParams defines parameters for CreateDLPPattern.
+type CreateDLPPatternParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeDLPPatternJSONBody defines body for ChangeDLPPattern for application/json ContentType.
+type ChangeDLPPatternJSONBody struct {
+	Description *string `json:"description,omitempty"`
+
+	// Name 1 to 100 characters, unique whatever the case.
+	Name  string `json:"name"`
+	Regex string `json:"regex"`
+
+	// Version The version when it was read.
+	Version int `json:"version"`
+}
+
+// ChangeDLPPatternParams defines parameters for ChangeDLPPattern.
+type ChangeDLPPatternParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ExportDLPPatternParams defines parameters for ExportDLPPattern.
+type ExportDLPPatternParams struct {
+	Format *ExportDLPPatternParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ExportDLPPatternParamsFormat defines parameters for ExportDLPPattern.
+type ExportDLPPatternParamsFormat string
 
 // CreateEgressSetJSONBody defines body for CreateEgressSet for application/json ContentType.
 type CreateEgressSetJSONBody struct {
@@ -12806,6 +13097,12 @@ type DecideDataAccessRequestJSONBody struct {
 	Note *string `json:"note,omitempty"`
 }
 
+// DecideDownloadRequestJSONBody defines body for DecideDownloadRequest for application/json ContentType.
+type DecideDownloadRequestJSONBody struct {
+	Approve bool    `json:"approve"`
+	Comment *string `json:"comment,omitempty"`
+}
+
 // InvitePendingMemberJSONBody defines body for InvitePendingMember for application/json ContentType.
 type InvitePendingMemberJSONBody struct {
 	ActiveFrom *openapi_types.Date `json:"active_from,omitempty"`
@@ -12913,6 +13210,20 @@ type CloneIntoIglooParams struct {
 	// the person means. For 24 hours, the same key from the same person
 	// returns the first answer instead of acting again (spec §12.1).
 	IdempotencyKey *IdempotencyKey `json:"Idempotency-Key,omitempty"`
+}
+
+// CreateDownloadRequestJSONBody defines body for CreateDownloadRequest for application/json ContentType.
+type CreateDownloadRequestJSONBody struct {
+	Justification *string `json:"justification,omitempty"`
+
+	// Paths Files relative to the work folder.
+	Paths []string `json:"paths"`
+}
+
+// ListDownloadFilesParams defines parameters for ListDownloadFiles.
+type ListDownloadFilesParams struct {
+	// Path Relative to the work folder; empty for the folder itself.
+	Path *string `form:"path,omitempty" json:"path,omitempty"`
 }
 
 // ExportIglooSettingsParams defines parameters for ExportIglooSettings.
@@ -13329,6 +13640,12 @@ type ChangeDataSourceJSONRequestBody ChangeDataSourceJSONBody
 // TestDataSourceJSONRequestBody defines body for TestDataSource for application/json ContentType.
 type TestDataSourceJSONRequestBody TestDataSourceJSONBody
 
+// CreateDLPPatternJSONRequestBody defines body for CreateDLPPattern for application/json ContentType.
+type CreateDLPPatternJSONRequestBody CreateDLPPatternJSONBody
+
+// ChangeDLPPatternJSONRequestBody defines body for ChangeDLPPattern for application/json ContentType.
+type ChangeDLPPatternJSONRequestBody ChangeDLPPatternJSONBody
+
 // CreateEgressSetJSONRequestBody defines body for CreateEgressSet for application/json ContentType.
 type CreateEgressSetJSONRequestBody CreateEgressSetJSONBody
 
@@ -13536,6 +13853,9 @@ type DecideDataAccessRequestJSONRequestBody DecideDataAccessRequestJSONBody
 // GrantDataAccessJSONRequestBody defines body for GrantDataAccess for application/json ContentType.
 type GrantDataAccessJSONRequestBody = DataOwnerGrantDraft
 
+// DecideDownloadRequestJSONRequestBody defines body for DecideDownloadRequest for application/json ContentType.
+type DecideDownloadRequestJSONRequestBody DecideDownloadRequestJSONBody
+
 // InvitePendingMemberJSONRequestBody defines body for InvitePendingMember for application/json ContentType.
 type InvitePendingMemberJSONRequestBody InvitePendingMemberJSONBody
 
@@ -13559,6 +13879,9 @@ type CloneIntoIglooJSONRequestBody = CloneRequest
 
 // AttachIglooDataJSONRequestBody defines body for AttachIglooData for application/json ContentType.
 type AttachIglooDataJSONRequestBody = IglooDataChoice
+
+// CreateDownloadRequestJSONRequestBody defines body for CreateDownloadRequest for application/json ContentType.
+type CreateDownloadRequestJSONRequestBody CreateDownloadRequestJSONBody
 
 // FinishIglooJSONRequestBody defines body for FinishIgloo for application/json ContentType.
 type FinishIglooJSONRequestBody FinishIglooJSONBody
@@ -13847,6 +14170,24 @@ type ServerInterface interface {
 	// TestDataSource Test a source's connection.
 	// (POST /api/admin/data-sources/{source}/test)
 	TestDataSource(w http.ResponseWriter, r *http.Request, source string)
+	// ListDLPPatterns List the DLP pattern library.
+	// (GET /api/admin/dlp-patterns)
+	ListDLPPatterns(w http.ResponseWriter, r *http.Request)
+	// CreateDLPPattern Add a pattern to the DLP library.
+	// (POST /api/admin/dlp-patterns)
+	CreateDLPPattern(w http.ResponseWriter, r *http.Request, params CreateDLPPatternParams)
+	// GetDLPPattern One DLP pattern.
+	// (GET /api/admin/dlp-patterns/{pattern})
+	GetDLPPattern(w http.ResponseWriter, r *http.Request, pattern string)
+	// ChangeDLPPattern Replace a DLP pattern.
+	// (PATCH /api/admin/dlp-patterns/{pattern})
+	ChangeDLPPattern(w http.ResponseWriter, r *http.Request, pattern string, params ChangeDLPPatternParams)
+	// ExportDLPPattern Export a DLP pattern as YAML.
+	// (GET /api/admin/dlp-patterns/{slug}/export)
+	ExportDLPPattern(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportDLPPatternParams)
+	// GetDownloadReport Download requests, approval rate and median approval time per group.
+	// (GET /api/admin/downloads/report)
+	GetDownloadReport(w http.ResponseWriter, r *http.Request)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(w http.ResponseWriter, r *http.Request)
@@ -14426,6 +14767,9 @@ type ServerInterface interface {
 	// ListAdminWarnings What the admin area should warn about.
 	// (GET /api/admin/warnings)
 	ListAdminWarnings(w http.ResponseWriter, r *http.Request)
+	// ListDownloadApprovals My approvals for downloads.
+	// (GET /api/approvals/downloads)
+	ListDownloadApprovals(w http.ResponseWriter, r *http.Request)
 	// GetCapacityEstimate Whether a new igloo of this size would start now.
 	// (GET /api/capacity/estimate)
 	GetCapacityEstimate(w http.ResponseWriter, r *http.Request, params GetCapacityEstimateParams)
@@ -14453,6 +14797,21 @@ type ServerInterface interface {
 	// RevokeDataGrant Revoke a grant in force.
 	// (DELETE /api/data-sources/{source}/grants/{id})
 	RevokeDataGrant(w http.ResponseWriter, r *http.Request, source string, id openapi_types.UUID)
+	// ListMyDownloads The caller's own download requests, newest first.
+	// (GET /api/downloads)
+	ListMyDownloads(w http.ResponseWriter, r *http.Request)
+	// GetDownloadRequest One download request.
+	// (GET /api/downloads/{download})
+	GetDownloadRequest(w http.ResponseWriter, r *http.Request, download DownloadId)
+	// DecideDownloadRequest Approves or rejects a download request.
+	// (POST /api/downloads/{download}/decision)
+	DecideDownloadRequest(w http.ResponseWriter, r *http.Request, download DownloadId)
+	// GetDownloadFile Downloads an approved request's files.
+	// (GET /api/downloads/{download}/file)
+	GetDownloadFile(w http.ResponseWriter, r *http.Request, download DownloadId)
+	// PreviewDownloadFile A safe preview of one file of a download request.
+	// (GET /api/downloads/{download}/files/{n}/preview)
+	PreviewDownloadFile(w http.ResponseWriter, r *http.Request, download DownloadId, n int)
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(w http.ResponseWriter, r *http.Request)
@@ -14516,6 +14875,12 @@ type ServerInterface interface {
 	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
 	// (GET /api/igloos/{id}/disk-usage)
 	GetIglooDiskUsage(w http.ResponseWriter, r *http.Request, id IglooId)
+	// CreateDownloadRequest Asks to download files from the igloo's work folder.
+	// (POST /api/igloos/{id}/downloads)
+	CreateDownloadRequest(w http.ResponseWriter, r *http.Request, id IglooId)
+	// ListDownloadFiles A folder of the igloo's work folder, for the Downloads panel.
+	// (GET /api/igloos/{id}/downloads/files)
+	ListDownloadFiles(w http.ResponseWriter, r *http.Request, id IglooId, params ListDownloadFilesParams)
 	// ExportIglooSettings Export an igloo's configuration as YAML.
 	// (GET /api/igloos/{id}/export-settings)
 	ExportIglooSettings(w http.ResponseWriter, r *http.Request, id IglooId, params ExportIglooSettingsParams)
@@ -17270,6 +17635,231 @@ func (siw *ServerInterfaceWrapper) TestDataSource(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.TestDataSource(w, r, source)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDLPPatterns operation middleware
+func (siw *ServerInterfaceWrapper) ListDLPPatterns(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDLPPatterns(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDLPPattern operation middleware
+func (siw *ServerInterfaceWrapper) CreateDLPPattern(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateDLPPatternParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDLPPattern(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDLPPattern operation middleware
+func (siw *ServerInterfaceWrapper) GetDLPPattern(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pattern" -------------
+	var pattern string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pattern", r.PathValue("pattern"), &pattern, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pattern", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDLPPattern(w, r, pattern)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeDLPPattern operation middleware
+func (siw *ServerInterfaceWrapper) ChangeDLPPattern(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "pattern" -------------
+	var pattern string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "pattern", r.PathValue("pattern"), &pattern, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "pattern", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeDLPPatternParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeDLPPattern(w, r, pattern, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ExportDLPPattern operation middleware
+func (siw *ServerInterfaceWrapper) ExportDLPPattern(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug ExportSlug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", r.PathValue("slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ExportDLPPatternParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ExportDLPPattern(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDownloadReport operation middleware
+func (siw *ServerInterfaceWrapper) GetDownloadReport(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDownloadReport(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24444,6 +25034,20 @@ func (siw *ServerInterfaceWrapper) ListAdminWarnings(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListDownloadApprovals operation middleware
+func (siw *ServerInterfaceWrapper) ListDownloadApprovals(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDownloadApprovals(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetCapacityEstimate operation middleware
 func (siw *ServerInterfaceWrapper) GetCapacityEstimate(w http.ResponseWriter, r *http.Request) {
 
@@ -24675,6 +25279,133 @@ func (siw *ServerInterfaceWrapper) RevokeDataGrant(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RevokeDataGrant(w, r, source, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListMyDownloads operation middleware
+func (siw *ServerInterfaceWrapper) ListMyDownloads(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListMyDownloads(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDownloadRequest operation middleware
+func (siw *ServerInterfaceWrapper) GetDownloadRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "download" -------------
+	var download DownloadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "download", r.PathValue("download"), &download, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "download", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDownloadRequest(w, r, download)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DecideDownloadRequest operation middleware
+func (siw *ServerInterfaceWrapper) DecideDownloadRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "download" -------------
+	var download DownloadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "download", r.PathValue("download"), &download, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "download", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DecideDownloadRequest(w, r, download)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDownloadFile operation middleware
+func (siw *ServerInterfaceWrapper) GetDownloadFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "download" -------------
+	var download DownloadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "download", r.PathValue("download"), &download, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "download", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDownloadFile(w, r, download)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewDownloadFile operation middleware
+func (siw *ServerInterfaceWrapper) PreviewDownloadFile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "download" -------------
+	var download DownloadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "download", r.PathValue("download"), &download, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "download", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "n" -------------
+	var n int
+
+	err = runtime.BindStyledParameterWithOptions("simple", "n", r.PathValue("n"), &n, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "n", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewDownloadFile(w, r, download, n)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25356,6 +26087,74 @@ func (siw *ServerInterfaceWrapper) GetIglooDiskUsage(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetIglooDiskUsage(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDownloadRequest operation middleware
+func (siw *ServerInterfaceWrapper) CreateDownloadRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDownloadRequest(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDownloadFiles operation middleware
+func (siw *ServerInterfaceWrapper) ListDownloadFiles(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id IglooId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDownloadFilesParams
+
+	// ------------- Optional query parameter "path" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "path", r.URL.Query(), &params.Path, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "path"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "path", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDownloadFiles(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -28705,6 +29504,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-registries/{slug}/export", wrapper.ExportPackageRegistry)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/package-profiles/{slug}/export", wrapper.ExportPackageProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{slug}/export", wrapper.ExportCodeQualityProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns/{slug}/export", wrapper.ExportDLPPattern)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ai-providers/{slug}/export", wrapper.ExportAIProvider)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ca-bundles/{slug}/export", wrapper.ExportCABundle)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/secrets-catalog/{slug}/export", wrapper.ExportCatalogSecret)
@@ -28767,6 +29567,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/code-quality-profiles", wrapper.CreateCodeQualityProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/code-quality-profiles/{profile}", wrapper.GetCodeQualityProfile)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/code-quality-profiles/{profile}", wrapper.ChangeCodeQualityProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/downloads/report", wrapper.GetDownloadReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns", wrapper.ListDLPPatterns)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/dlp-patterns", wrapper.CreateDLPPattern)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/dlp-patterns/{pattern}", wrapper.GetDLPPattern)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/api/admin/dlp-patterns/{pattern}", wrapper.ChangeDLPPattern)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ai-providers", wrapper.ListAIProviders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/ai-providers", wrapper.CreateAIProvider)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/ai-providers/usage", wrapper.GetAIUsage)
@@ -28941,6 +29746,14 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/status/components/{component}/override", wrapper.ClearStatusOverride)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/status/components/{component}/override", wrapper.SetStatusOverride)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/ports", wrapper.ListIglooPorts)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/downloads/files", wrapper.ListDownloadFiles)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/downloads", wrapper.CreateDownloadRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/approvals/downloads", wrapper.ListDownloadApprovals)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads", wrapper.ListMyDownloads)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}", wrapper.GetDownloadRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/downloads/{download}/decision", wrapper.DecideDownloadRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}/files/{n}/preview", wrapper.PreviewDownloadFile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}/file", wrapper.GetDownloadFile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.ListIglooSites)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/sites", wrapper.CreateIglooSite)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/sites/audience", wrapper.ListSiteAudienceCandidates)
@@ -34027,6 +34840,490 @@ func (response TestDataSource404JSONResponse) VisitTestDataSourceResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDLPPatternsRequestObject struct {
+}
+
+type ListDLPPatternsResponseObject interface {
+	VisitListDLPPatternsResponse(w http.ResponseWriter) error
+}
+
+type ListDLPPatterns200JSONResponse struct {
+	Patterns []DLPPattern `json:"patterns"`
+}
+
+func (response ListDLPPatterns200JSONResponse) VisitListDLPPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDLPPatterns401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListDLPPatterns401JSONResponse) VisitListDLPPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDLPPatterns403JSONResponse Error
+
+func (response ListDLPPatterns403JSONResponse) VisitListDLPPatternsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDLPPatternRequestObject struct {
+	Params CreateDLPPatternParams
+	Body   *CreateDLPPatternJSONRequestBody
+}
+
+type CreateDLPPatternResponseObject interface {
+	VisitCreateDLPPatternResponse(w http.ResponseWriter) error
+}
+
+type CreateDLPPattern201JSONResponse DLPPattern
+
+func (response CreateDLPPattern201JSONResponse) VisitCreateDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDLPPattern202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateDLPPattern202JSONResponse) VisitCreateDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDLPPattern401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateDLPPattern401JSONResponse) VisitCreateDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDLPPattern403JSONResponse Error
+
+func (response CreateDLPPattern403JSONResponse) VisitCreateDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDLPPattern409JSONResponse Error
+
+func (response CreateDLPPattern409JSONResponse) VisitCreateDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDLPPattern422JSONResponse Error
+
+func (response CreateDLPPattern422JSONResponse) VisitCreateDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDLPPatternRequestObject struct {
+	Pattern string `json:"pattern"`
+}
+
+type GetDLPPatternResponseObject interface {
+	VisitGetDLPPatternResponse(w http.ResponseWriter) error
+}
+
+type GetDLPPattern200JSONResponse DLPPattern
+
+func (response GetDLPPattern200JSONResponse) VisitGetDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDLPPattern401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDLPPattern401JSONResponse) VisitGetDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDLPPattern403JSONResponse Error
+
+func (response GetDLPPattern403JSONResponse) VisitGetDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDLPPattern404JSONResponse Error
+
+func (response GetDLPPattern404JSONResponse) VisitGetDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDLPPatternRequestObject struct {
+	Pattern string `json:"pattern"`
+	Params  ChangeDLPPatternParams
+	Body    *ChangeDLPPatternJSONRequestBody
+}
+
+type ChangeDLPPatternResponseObject interface {
+	VisitChangeDLPPatternResponse(w http.ResponseWriter) error
+}
+
+type ChangeDLPPattern200JSONResponse DLPPattern
+
+func (response ChangeDLPPattern200JSONResponse) VisitChangeDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDLPPattern202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeDLPPattern202JSONResponse) VisitChangeDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDLPPattern401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeDLPPattern401JSONResponse) VisitChangeDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDLPPattern403JSONResponse Error
+
+func (response ChangeDLPPattern403JSONResponse) VisitChangeDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDLPPattern404JSONResponse Error
+
+func (response ChangeDLPPattern404JSONResponse) VisitChangeDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDLPPattern409JSONResponse Error
+
+func (response ChangeDLPPattern409JSONResponse) VisitChangeDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeDLPPattern422JSONResponse Error
+
+func (response ChangeDLPPattern422JSONResponse) VisitChangeDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportDLPPatternRequestObject struct {
+	Slug   ExportSlug `json:"slug"`
+	Params ExportDLPPatternParams
+}
+
+type ExportDLPPatternResponseObject interface {
+	VisitExportDLPPatternResponse(w http.ResponseWriter) error
+}
+
+type ExportDLPPattern200JSONResponse struct{ ExportedObjectJSONResponse }
+
+func (response ExportDLPPattern200JSONResponse) VisitExportDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportDLPPattern200ApplicationyamlResponse struct {
+	ExportedObjectApplicationyamlResponse
+}
+
+func (response ExportDLPPattern200ApplicationyamlResponse) VisitExportDLPPatternResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/yaml")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type ExportDLPPattern401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ExportDLPPattern401JSONResponse) VisitExportDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportDLPPattern403JSONResponse Error
+
+func (response ExportDLPPattern403JSONResponse) VisitExportDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportDLPPattern404JSONResponse Error
+
+func (response ExportDLPPattern404JSONResponse) VisitExportDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ExportDLPPattern422JSONResponse Error
+
+func (response ExportDLPPattern422JSONResponse) VisitExportDLPPatternResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadReportRequestObject struct {
+}
+
+type GetDownloadReportResponseObject interface {
+	VisitGetDownloadReportResponse(w http.ResponseWriter) error
+}
+
+type GetDownloadReport200JSONResponse struct {
+	Rows  []DownloadGroupStats `json:"rows"`
+	Since time.Time            `json:"since"`
+}
+
+func (response GetDownloadReport200JSONResponse) VisitGetDownloadReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadReport401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDownloadReport401JSONResponse) VisitGetDownloadReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadReport403JSONResponse Error
+
+func (response GetDownloadReport403JSONResponse) VisitGetDownloadReportResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -49045,6 +50342,43 @@ func (response ListAdminWarnings403JSONResponse) VisitListAdminWarningsResponse(
 	return err
 }
 
+type ListDownloadApprovalsRequestObject struct {
+}
+
+type ListDownloadApprovalsResponseObject interface {
+	VisitListDownloadApprovalsResponse(w http.ResponseWriter) error
+}
+
+type ListDownloadApprovals200JSONResponse struct {
+	Requests []DownloadRequest `json:"requests"`
+}
+
+func (response ListDownloadApprovals200JSONResponse) VisitListDownloadApprovalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadApprovals401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListDownloadApprovals401JSONResponse) VisitListDownloadApprovalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetCapacityEstimateRequestObject struct {
 	Params GetCapacityEstimateParams
 }
@@ -49590,6 +50924,321 @@ func (response RevokeDataGrant404JSONResponse) VisitRevokeDataGrantResponse(w ht
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyDownloadsRequestObject struct {
+}
+
+type ListMyDownloadsResponseObject interface {
+	VisitListMyDownloadsResponse(w http.ResponseWriter) error
+}
+
+type ListMyDownloads200JSONResponse struct {
+	Requests []DownloadRequest `json:"requests"`
+}
+
+func (response ListMyDownloads200JSONResponse) VisitListMyDownloadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListMyDownloads401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListMyDownloads401JSONResponse) VisitListMyDownloadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadRequestRequestObject struct {
+	Download DownloadId `json:"download"`
+}
+
+type GetDownloadRequestResponseObject interface {
+	VisitGetDownloadRequestResponse(w http.ResponseWriter) error
+}
+
+type GetDownloadRequest200JSONResponse DownloadRequest
+
+func (response GetDownloadRequest200JSONResponse) VisitGetDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadRequest401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDownloadRequest401JSONResponse) VisitGetDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadRequest404JSONResponse Error
+
+func (response GetDownloadRequest404JSONResponse) VisitGetDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideDownloadRequestRequestObject struct {
+	Download DownloadId `json:"download"`
+	Body     *DecideDownloadRequestJSONRequestBody
+}
+
+type DecideDownloadRequestResponseObject interface {
+	VisitDecideDownloadRequestResponse(w http.ResponseWriter) error
+}
+
+type DecideDownloadRequest200JSONResponse DownloadRequest
+
+func (response DecideDownloadRequest200JSONResponse) VisitDecideDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideDownloadRequest400JSONResponse struct{ ErrorJSONResponse }
+
+func (response DecideDownloadRequest400JSONResponse) VisitDecideDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideDownloadRequest401JSONResponse Error
+
+func (response DecideDownloadRequest401JSONResponse) VisitDecideDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideDownloadRequest404JSONResponse Error
+
+func (response DecideDownloadRequest404JSONResponse) VisitDecideDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideDownloadRequest409JSONResponse Error
+
+func (response DecideDownloadRequest409JSONResponse) VisitDecideDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DecideDownloadRequest422JSONResponse Error
+
+func (response DecideDownloadRequest422JSONResponse) VisitDecideDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadFileRequestObject struct {
+	Download DownloadId `json:"download"`
+}
+
+type GetDownloadFileResponseObject interface {
+	VisitGetDownloadFileResponse(w http.ResponseWriter) error
+}
+
+type GetDownloadFile200ApplicationoctetStreamResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response GetDownloadFile200ApplicationoctetStreamResponse) VisitGetDownloadFileResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "application/octet-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetDownloadFile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetDownloadFile401JSONResponse) VisitGetDownloadFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadFile404JSONResponse Error
+
+func (response GetDownloadFile404JSONResponse) VisitGetDownloadFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDownloadFile410JSONResponse Error
+
+func (response GetDownloadFile410JSONResponse) VisitGetDownloadFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(410)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewDownloadFileRequestObject struct {
+	Download DownloadId `json:"download"`
+	N        int        `json:"n"`
+}
+
+type PreviewDownloadFileResponseObject interface {
+	VisitPreviewDownloadFileResponse(w http.ResponseWriter) error
+}
+
+type PreviewDownloadFile200JSONResponse DownloadPreview
+
+func (response PreviewDownloadFile200JSONResponse) VisitPreviewDownloadFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewDownloadFile401JSONResponse struct{ ErrorJSONResponse }
+
+func (response PreviewDownloadFile401JSONResponse) VisitPreviewDownloadFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewDownloadFile404JSONResponse Error
+
+func (response PreviewDownloadFile404JSONResponse) VisitPreviewDownloadFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewDownloadFile410JSONResponse Error
+
+func (response PreviewDownloadFile410JSONResponse) VisitPreviewDownloadFileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(410)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -51081,6 +52730,206 @@ func (response GetIglooDiskUsage404JSONResponse) VisitGetIglooDiskUsageResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownloadRequestRequestObject struct {
+	Id   IglooId `json:"id"`
+	Body *CreateDownloadRequestJSONRequestBody
+}
+
+type CreateDownloadRequestResponseObject interface {
+	VisitCreateDownloadRequestResponse(w http.ResponseWriter) error
+}
+
+type CreateDownloadRequest201JSONResponse DownloadRequest
+
+func (response CreateDownloadRequest201JSONResponse) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownloadRequest400JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateDownloadRequest400JSONResponse) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownloadRequest401JSONResponse Error
+
+func (response CreateDownloadRequest401JSONResponse) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownloadRequest404JSONResponse Error
+
+func (response CreateDownloadRequest404JSONResponse) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownloadRequest409JSONResponse Error
+
+func (response CreateDownloadRequest409JSONResponse) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownloadRequest422JSONResponse Error
+
+func (response CreateDownloadRequest422JSONResponse) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDownloadRequest502JSONResponse Error
+
+func (response CreateDownloadRequest502JSONResponse) VisitCreateDownloadRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadFilesRequestObject struct {
+	Id     IglooId `json:"id"`
+	Params ListDownloadFilesParams
+}
+
+type ListDownloadFilesResponseObject interface {
+	VisitListDownloadFilesResponse(w http.ResponseWriter) error
+}
+
+type ListDownloadFiles200JSONResponse IglooFolder
+
+func (response ListDownloadFiles200JSONResponse) VisitListDownloadFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadFiles400JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListDownloadFiles400JSONResponse) VisitListDownloadFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadFiles401JSONResponse Error
+
+func (response ListDownloadFiles401JSONResponse) VisitListDownloadFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadFiles404JSONResponse Error
+
+func (response ListDownloadFiles404JSONResponse) VisitListDownloadFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadFiles409JSONResponse Error
+
+func (response ListDownloadFiles409JSONResponse) VisitListDownloadFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDownloadFiles502JSONResponse Error
+
+func (response ListDownloadFiles502JSONResponse) VisitListDownloadFilesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(502)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -58323,6 +60172,24 @@ type StrictServerInterface interface {
 	// TestDataSource Test a source's connection.
 	// (POST /api/admin/data-sources/{source}/test)
 	TestDataSource(ctx context.Context, request TestDataSourceRequestObject) (TestDataSourceResponseObject, error)
+	// ListDLPPatterns List the DLP pattern library.
+	// (GET /api/admin/dlp-patterns)
+	ListDLPPatterns(ctx context.Context, request ListDLPPatternsRequestObject) (ListDLPPatternsResponseObject, error)
+	// CreateDLPPattern Add a pattern to the DLP library.
+	// (POST /api/admin/dlp-patterns)
+	CreateDLPPattern(ctx context.Context, request CreateDLPPatternRequestObject) (CreateDLPPatternResponseObject, error)
+	// GetDLPPattern One DLP pattern.
+	// (GET /api/admin/dlp-patterns/{pattern})
+	GetDLPPattern(ctx context.Context, request GetDLPPatternRequestObject) (GetDLPPatternResponseObject, error)
+	// ChangeDLPPattern Replace a DLP pattern.
+	// (PATCH /api/admin/dlp-patterns/{pattern})
+	ChangeDLPPattern(ctx context.Context, request ChangeDLPPatternRequestObject) (ChangeDLPPatternResponseObject, error)
+	// ExportDLPPattern Export a DLP pattern as YAML.
+	// (GET /api/admin/dlp-patterns/{slug}/export)
+	ExportDLPPattern(ctx context.Context, request ExportDLPPatternRequestObject) (ExportDLPPatternResponseObject, error)
+	// GetDownloadReport Download requests, approval rate and median approval time per group.
+	// (GET /api/admin/downloads/report)
+	GetDownloadReport(ctx context.Context, request GetDownloadReportRequestObject) (GetDownloadReportResponseObject, error)
 	// ListEgressSets List egress sets.
 	// (GET /api/admin/egress-sets)
 	ListEgressSets(ctx context.Context, request ListEgressSetsRequestObject) (ListEgressSetsResponseObject, error)
@@ -58902,6 +60769,9 @@ type StrictServerInterface interface {
 	// ListAdminWarnings What the admin area should warn about.
 	// (GET /api/admin/warnings)
 	ListAdminWarnings(ctx context.Context, request ListAdminWarningsRequestObject) (ListAdminWarningsResponseObject, error)
+	// ListDownloadApprovals My approvals for downloads.
+	// (GET /api/approvals/downloads)
+	ListDownloadApprovals(ctx context.Context, request ListDownloadApprovalsRequestObject) (ListDownloadApprovalsResponseObject, error)
 	// GetCapacityEstimate Whether a new igloo of this size would start now.
 	// (GET /api/capacity/estimate)
 	GetCapacityEstimate(ctx context.Context, request GetCapacityEstimateRequestObject) (GetCapacityEstimateResponseObject, error)
@@ -58929,6 +60799,21 @@ type StrictServerInterface interface {
 	// RevokeDataGrant Revoke a grant in force.
 	// (DELETE /api/data-sources/{source}/grants/{id})
 	RevokeDataGrant(ctx context.Context, request RevokeDataGrantRequestObject) (RevokeDataGrantResponseObject, error)
+	// ListMyDownloads The caller's own download requests, newest first.
+	// (GET /api/downloads)
+	ListMyDownloads(ctx context.Context, request ListMyDownloadsRequestObject) (ListMyDownloadsResponseObject, error)
+	// GetDownloadRequest One download request.
+	// (GET /api/downloads/{download})
+	GetDownloadRequest(ctx context.Context, request GetDownloadRequestRequestObject) (GetDownloadRequestResponseObject, error)
+	// DecideDownloadRequest Approves or rejects a download request.
+	// (POST /api/downloads/{download}/decision)
+	DecideDownloadRequest(ctx context.Context, request DecideDownloadRequestRequestObject) (DecideDownloadRequestResponseObject, error)
+	// GetDownloadFile Downloads an approved request's files.
+	// (GET /api/downloads/{download}/file)
+	GetDownloadFile(ctx context.Context, request GetDownloadFileRequestObject) (GetDownloadFileResponseObject, error)
+	// PreviewDownloadFile A safe preview of one file of a download request.
+	// (GET /api/downloads/{download}/files/{n}/preview)
+	PreviewDownloadFile(ctx context.Context, request PreviewDownloadFileRequestObject) (PreviewDownloadFileResponseObject, error)
 	// GetEntitlements What the signed-in person may do, with how each value was reached.
 	// (GET /api/entitlements)
 	GetEntitlements(ctx context.Context, request GetEntitlementsRequestObject) (GetEntitlementsResponseObject, error)
@@ -58992,6 +60877,12 @@ type StrictServerInterface interface {
 	// GetIglooDiskUsage How much of a running igloo's disk its work folder's largest folders take.
 	// (GET /api/igloos/{id}/disk-usage)
 	GetIglooDiskUsage(ctx context.Context, request GetIglooDiskUsageRequestObject) (GetIglooDiskUsageResponseObject, error)
+	// CreateDownloadRequest Asks to download files from the igloo's work folder.
+	// (POST /api/igloos/{id}/downloads)
+	CreateDownloadRequest(ctx context.Context, request CreateDownloadRequestRequestObject) (CreateDownloadRequestResponseObject, error)
+	// ListDownloadFiles A folder of the igloo's work folder, for the Downloads panel.
+	// (GET /api/igloos/{id}/downloads/files)
+	ListDownloadFiles(ctx context.Context, request ListDownloadFilesRequestObject) (ListDownloadFilesResponseObject, error)
 	// ExportIglooSettings Export an igloo's configuration as YAML.
 	// (GET /api/igloos/{id}/export-settings)
 	ExportIglooSettings(ctx context.Context, request ExportIglooSettingsRequestObject) (ExportIglooSettingsResponseObject, error)
@@ -61207,6 +63098,174 @@ func (sh *strictHandler) TestDataSource(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(TestDataSourceResponseObject); ok {
 		if err := validResponse.VisitTestDataSourceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDLPPatterns operation middleware
+func (sh *strictHandler) ListDLPPatterns(w http.ResponseWriter, r *http.Request) {
+	var request ListDLPPatternsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDLPPatterns(ctx, request.(ListDLPPatternsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDLPPatterns")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDLPPatternsResponseObject); ok {
+		if err := validResponse.VisitListDLPPatternsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateDLPPattern operation middleware
+func (sh *strictHandler) CreateDLPPattern(w http.ResponseWriter, r *http.Request, params CreateDLPPatternParams) {
+	var request CreateDLPPatternRequestObject
+
+	request.Params = params
+
+	var body CreateDLPPatternJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateDLPPattern(ctx, request.(CreateDLPPatternRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDLPPattern")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDLPPatternResponseObject); ok {
+		if err := validResponse.VisitCreateDLPPatternResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDLPPattern operation middleware
+func (sh *strictHandler) GetDLPPattern(w http.ResponseWriter, r *http.Request, pattern string) {
+	var request GetDLPPatternRequestObject
+
+	request.Pattern = pattern
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDLPPattern(ctx, request.(GetDLPPatternRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDLPPattern")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDLPPatternResponseObject); ok {
+		if err := validResponse.VisitGetDLPPatternResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeDLPPattern operation middleware
+func (sh *strictHandler) ChangeDLPPattern(w http.ResponseWriter, r *http.Request, pattern string, params ChangeDLPPatternParams) {
+	var request ChangeDLPPatternRequestObject
+
+	request.Pattern = pattern
+	request.Params = params
+
+	var body ChangeDLPPatternJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeDLPPattern(ctx, request.(ChangeDLPPatternRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeDLPPattern")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeDLPPatternResponseObject); ok {
+		if err := validResponse.VisitChangeDLPPatternResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ExportDLPPattern operation middleware
+func (sh *strictHandler) ExportDLPPattern(w http.ResponseWriter, r *http.Request, slug ExportSlug, params ExportDLPPatternParams) {
+	var request ExportDLPPatternRequestObject
+
+	request.Slug = slug
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ExportDLPPattern(ctx, request.(ExportDLPPatternRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ExportDLPPattern")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ExportDLPPatternResponseObject); ok {
+		if err := validResponse.VisitExportDLPPatternResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDownloadReport operation middleware
+func (sh *strictHandler) GetDownloadReport(w http.ResponseWriter, r *http.Request) {
+	var request GetDownloadReportRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDownloadReport(ctx, request.(GetDownloadReportRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDownloadReport")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDownloadReportResponseObject); ok {
+		if err := validResponse.VisitGetDownloadReportResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -66665,6 +68724,30 @@ func (sh *strictHandler) ListAdminWarnings(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// ListDownloadApprovals operation middleware
+func (sh *strictHandler) ListDownloadApprovals(w http.ResponseWriter, r *http.Request) {
+	var request ListDownloadApprovalsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDownloadApprovals(ctx, request.(ListDownloadApprovalsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDownloadApprovals")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDownloadApprovalsResponseObject); ok {
+		if err := validResponse.VisitListDownloadApprovalsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetCapacityEstimate operation middleware
 func (sh *strictHandler) GetCapacityEstimate(w http.ResponseWriter, r *http.Request, params GetCapacityEstimateParams) {
 	var request GetCapacityEstimateRequestObject
@@ -66908,6 +68991,142 @@ func (sh *strictHandler) RevokeDataGrant(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeDataGrantResponseObject); ok {
 		if err := validResponse.VisitRevokeDataGrantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListMyDownloads operation middleware
+func (sh *strictHandler) ListMyDownloads(w http.ResponseWriter, r *http.Request) {
+	var request ListMyDownloadsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListMyDownloads(ctx, request.(ListMyDownloadsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListMyDownloads")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListMyDownloadsResponseObject); ok {
+		if err := validResponse.VisitListMyDownloadsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDownloadRequest operation middleware
+func (sh *strictHandler) GetDownloadRequest(w http.ResponseWriter, r *http.Request, download DownloadId) {
+	var request GetDownloadRequestRequestObject
+
+	request.Download = download
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDownloadRequest(ctx, request.(GetDownloadRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDownloadRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDownloadRequestResponseObject); ok {
+		if err := validResponse.VisitGetDownloadRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DecideDownloadRequest operation middleware
+func (sh *strictHandler) DecideDownloadRequest(w http.ResponseWriter, r *http.Request, download DownloadId) {
+	var request DecideDownloadRequestRequestObject
+
+	request.Download = download
+
+	var body DecideDownloadRequestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DecideDownloadRequest(ctx, request.(DecideDownloadRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DecideDownloadRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DecideDownloadRequestResponseObject); ok {
+		if err := validResponse.VisitDecideDownloadRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDownloadFile operation middleware
+func (sh *strictHandler) GetDownloadFile(w http.ResponseWriter, r *http.Request, download DownloadId) {
+	var request GetDownloadFileRequestObject
+
+	request.Download = download
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDownloadFile(ctx, request.(GetDownloadFileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDownloadFile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDownloadFileResponseObject); ok {
+		if err := validResponse.VisitGetDownloadFileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewDownloadFile operation middleware
+func (sh *strictHandler) PreviewDownloadFile(w http.ResponseWriter, r *http.Request, download DownloadId, n int) {
+	var request PreviewDownloadFileRequestObject
+
+	request.Download = download
+	request.N = n
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewDownloadFile(ctx, request.(PreviewDownloadFileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewDownloadFile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewDownloadFileResponseObject); ok {
+		if err := validResponse.VisitPreviewDownloadFileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -67507,6 +69726,66 @@ func (sh *strictHandler) GetIglooDiskUsage(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetIglooDiskUsageResponseObject); ok {
 		if err := validResponse.VisitGetIglooDiskUsageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateDownloadRequest operation middleware
+func (sh *strictHandler) CreateDownloadRequest(w http.ResponseWriter, r *http.Request, id IglooId) {
+	var request CreateDownloadRequestRequestObject
+
+	request.Id = id
+
+	var body CreateDownloadRequestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateDownloadRequest(ctx, request.(CreateDownloadRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDownloadRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDownloadRequestResponseObject); ok {
+		if err := validResponse.VisitCreateDownloadRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDownloadFiles operation middleware
+func (sh *strictHandler) ListDownloadFiles(w http.ResponseWriter, r *http.Request, id IglooId, params ListDownloadFilesParams) {
+	var request ListDownloadFilesRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDownloadFiles(ctx, request.(ListDownloadFilesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDownloadFiles")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDownloadFilesResponseObject); ok {
+		if err := validResponse.VisitListDownloadFilesResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

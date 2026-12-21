@@ -59,8 +59,8 @@ func (s *Service) Publish(ctx context.Context, by audit.Actor, id string, fetch 
 		switch level.Download {
 		case "on":
 		case "approval":
-			// shortcut: publishing waits for the download approval workflow (row 15); until it lands, approval-level igloos cannot publish.
-			return refuse("download_approval", "This igloo's downloads need approval, so publishing does too, and download approval is not available yet.")
+			// shortcut: snapshots are not sent through download approval yet (#298); until they are, approval-level igloos cannot publish.
+			return refuse("download_approval", "This igloo's downloads need approval, so publishing does too, and publishing cannot ask for approval yet.")
 		default:
 			return refuse("download_off", "This igloo does not allow downloads, so its folders cannot be published.")
 		}

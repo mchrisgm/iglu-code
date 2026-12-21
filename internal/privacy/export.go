@@ -42,7 +42,7 @@ type AuditEvent struct {
 }
 
 // sectionOrder is the order the summary shows the sections in.
-var sectionOrder = []string{"profile", "identities", "groups", "groups_owned", "projects", "roles", "sessions", "igloos",
+var sectionOrder = []string{"profile", "identities", "groups", "groups_owned", "projects", "roles", "sessions", "igloos", "downloads", "download_decisions",
 	"tutorials", "training_due", "onboarding", "search",
 	"access_requests", "change_requests", "data_access_requests", "data_access_grants", "usage", "data_usage",
 	"notifications", "hosted_sites", "sites_visited"}

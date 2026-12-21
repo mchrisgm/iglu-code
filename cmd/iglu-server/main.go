@@ -37,6 +37,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/entra"
@@ -643,7 +644,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	go monitor.Every(ctx, "training-reminders", time.Hour, nil, (&learning.Reminders{Progress: learning.NewProgress(pool), Fields: ents,
 		Groups: groups.New(pool), Notify: notices, Now: time.Now}).Once)
 	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx) })
+	downloadRequests := downloads.New(pool, stagingDir(cfg.mock, os.Getenv), requestTTL(os.Getenv))
+	downloadRequests.Policy, downloadRequests.Notify = downloads.PolicyFrom(ents.For), notices
 	privacySvc := privacy.New(pool, auditLog, config)
+	privacySvc.Unstage = downloadRequests.Unstage
 	privacySvc.AuditArchive = cfg.auditArchive
 	go monitor.Every(ctx, "privacy-purge", 10*time.Minute, nil, privacySvc.Nightly)
 	// Change approval (spec §13.1): four-eyes unless switched off, bootstrap
@@ -1081,6 +1085,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return err
 		}
 	}
+	go monitor.Every(ctx, "download-sweep", 5*time.Minute, nil, downloadRequests.Sweep)
 	exporter := &configio.Exporter{Keys: signingKeys(pool, cfg.keys, config, vault), Settings: config, Policies: policies.New(pool),
 		Versions: changeRequests, Groups: groups.New(pool), Roles: access, Pool: pool, Now: time.Now,
 		EgressSets: egress.NewSets(pool), Registries: packages.NewRegistries(pool), Profiles: packages.NewProfiles(pool),
@@ -1158,6 +1163,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		PersonalSecrets: secrets.NewPersonal(pool, cfg.keys),
 		Profiles:        packages.NewProfiles(pool),
 		CodeQuality:     codequality.NewProfiles(pool),
+		DLPPatterns:     downloads.NewPatterns(pool),
+		Downloads:       downloadRequests,
 		AIProviders:     aiproviders.New(pool),
 		Learning:        tutorialProgress,
 		Search:          search.New(pool),
@@ -1346,6 +1353,25 @@ func signingKeys(pool *pgxpool.Pool, ring *keyring.Keyring, config *settings.Ser
 		return ref
 	}
 	return keys
+}
+
+// stagingDir is the download staging store (spec §16.2):
+// IGLU_DOWNLOAD_STAGING_PATH, or in mock mode a folder in the temporary
+// directory. Unset otherwise, download requests are refused.
+func stagingDir(mock bool, getenv func(string) string) string {
+	if dir := getenv("IGLU_DOWNLOAD_STAGING_PATH"); dir != "" || !mock {
+		return dir
+	}
+	return filepath.Join(os.TempDir(), "iglu-downloads")
+}
+
+// requestTTL is how long a download request waits for a decision:
+// IGLU_DOWNLOAD_REQUEST_TTL_HOURS, 72 by default (spec §16.2 step 9).
+func requestTTL(getenv func(string) string) time.Duration {
+	if h, err := strconv.Atoi(getenv("IGLU_DOWNLOAD_REQUEST_TTL_HOURS")); err == nil && h > 0 {
+		return time.Duration(h) * time.Hour
+	}
+	return 72 * time.Hour
 }
 
 // dataNetworks reads data.allowed_cidrs as it is now (spec §8.1). The

@@ -19,6 +19,7 @@ export const adminSections = [
   { name: 'Naming rules', to: '/admin/naming-rules', needs: 'policies.read', under: '/admin/naming-rules' },
   { name: 'Repository locations', to: '/admin/repo-locations', needs: 'policies.read', under: '/admin/repo-locations' },
   { name: 'Repository templates', to: '/admin/repo-templates', needs: 'policies.read', under: '/admin/repo-templates' },
+  { name: 'Downloads', to: '/admin/downloads', needs: 'policies.read', under: '/admin/downloads' },
   { name: 'Overrides', to: '/admin/overrides', needs: 'policies.read', under: '/admin/overrides' },
   { name: 'Change requests', to: '/admin/changes', needs: 'policies.read', under: '/admin/changes' },
   { name: 'Learning', to: '/admin/learning', needs: 'learning.report', under: '/admin/learning' },

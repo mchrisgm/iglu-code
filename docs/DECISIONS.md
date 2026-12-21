@@ -7928,6 +7928,147 @@ Slice 9g.
   armour lines) are skipped: matching them would block ordinary code. Marked as a
   shortcut in the code.
 
+## D-500: The DLP pattern library is a governed catalogue (§16.1, §5.7 category 14)
+
+- §16.1 asks for DLP scanning "with the firm's own patterns" and §5.7 lists a DLP pattern
+  library under catalogues, with its own `catalog.dlp.manage` permission. The library is
+  a table (`dlp_patterns`: slug id, name, description, regex, version) behind
+  `/api/admin/dlp-patterns`, built like code-quality profiles: list and get with
+  `policies.read`, create and change with `catalog.dlp.manage`, both governed by change
+  approval (kind `dlp_pattern`) with history rollback, audited as `dlp_pattern.create` and
+  `dlp_pattern.change`, and exported and imported as `dlp-patterns/<id>.yaml`.
+- A policy's `download_approval.dlp_patterns` lists pattern ids, as the settings model
+  already had it. Patterns are not deleted (mirror mode keeps them), so a policy never
+  names a pattern that has gone; a version bump is how a pattern is retired.
+- Expressions are Go regular expressions (RE2), so a scan runs in linear time whatever an
+  admin writes; an expression that does not compile or that matches empty text is refused.
+- Seeded with two common examples, ISIN (`isin`) and card-like numbers (`card-number`),
+  which no policy uses until an admin names them.
+
+## D-501: Download requests are staged per file, named by position (§16.2)
+
+- Only the igloo's owner asks, through `/api/igloos/{id}/downloads`; the panel lists the
+  work folder through the agent's `GET /files?root=work`, an `os.Root` at
+  `/home/dev/work`, so a link inside it can never reach the rest of the home (the same
+  confinement as §12.14). The agent's `POST /downloads/stage` sends 1 to 20 regular
+  files as a tar and refuses links, folders and anything over the request's cap.
+- The cap on one transfer is `max_file_mb` times the number of files; each file's own
+  size is a check (D-502).
+- Iglu writes the tar into `IGLU_DOWNLOAD_STAGING_PATH/<request id>/<n>`, one file per
+  chosen path, named by its position, so no name from the igloo ever reaches a host
+  path. The folder is 0700 and the files 0600. Like forensic bundles, the store must sit
+  on an encrypted volume (§18); the files are not sealed again by Iglu.
+- SHA-256 and size are taken while writing, and the MIME type from the first 512 bytes
+  (`http.DetectContentType`), never the extension.
+- Several files are zipped when downloaded, not when staged, so each file keeps its own
+  hash and checks and nothing is stored twice.
+- Staging runs inside the submit request.
+- Request rows hold metadata only (paths, sizes, hashes, types, findings, decisions) and
+  have no foreign key to the igloo, so they outlive it beside the audit log (§16.2
+  step 8). `download.request` is audited with the same metadata.
+
+## D-502: Download checks block by type, size and archive contents; DLP findings are stored (§16.2 step 4)
+
+- A file is blocked, and the whole request refused with 422 `blocked` and
+  `details.blocked` (file and reason), when its name ends in a blocked extension
+  (`.env` catches `prod.env`), when an allow list is set and its extension is not on it,
+  when it is over `max_file_mb`, or when it is a zip, tar or gzipped tar (by content)
+  holding a blocked type, or an archive that cannot be read. Nothing is stored for a
+  refused request; the staged files are deleted and `download.blocked` is audited as
+  denied.
+- These hold in `on` mode too (§16.1). DLP findings never block: in `approval` mode they
+  go to the approvers and stop self-approval, in `on` mode they are a warning.
+- DLP uses the gitleaks Go library (v8.30.1, its default rules, the same rule set the
+  commit hooks extend), on text content only (valid UTF-8, no NUL). With
+  `secrets_and_patterns`, the named library patterns run too, as `pattern:<id>`, at most
+  100 matches each. A detector is made per file, since gitleaks does not say one is safe
+  to share. Matches are stored masked: the first and last character, at most 24
+  characters in all.
+- An id in `dlp_patterns` that is not in the library is skipped, as an unknown
+  code-quality profile is; patterns are never deleted, so this only happens with a typo.
+- Shortcuts, marked in the code: archives are opened one level deep, and text inside
+  office files and archives is not scanned.
+
+## D-503: Approvers are resolved when a request is made (§16.2 step 5)
+
+- Each rule of `approvers` becomes people when the request is stored, in
+  `download_approvers`, so a later policy or membership change does not move a request
+  someone is already looking at: `line_manager` is `users.manager_user_id` (the Graph
+  `manager`, synced as D-037), `group_owners` the owners of the groups whose policy
+  steps offered `approval` for `features.file_download` (from the entitlement steps,
+  kept in `group_ids`), `group:<id>` that group's current members, `role:<name>` the
+  holders of that role for the whole firm, and `user:<x>` a person by id or Microsoft
+  sign-in name. Only active people, and never the requester.
+- When no group set `approval` (the global default did), `group_owners` means the
+  owners of every group the requester holds, by hand or through a linked Entra group
+  or GitHub team, the nearest people who answer for them.
+- The rules (`features.download_approval`) are read from the requester's entitlements
+  when they ask, not from the igloo: an igloo's settings snapshot holds the download
+  level but never the approval object. The rules are then stored with the request, so
+  a later policy change does not move a request already asked.
+- A request no one could decide is refused with 409 `no_approvers` before it is stored,
+  rather than left to expire.
+- Auto-approval: `on` mode always (after the blocking checks), and `approval` mode when
+  `self_approve_below_kb` is above 0, the files together are under it, and DLP found
+  nothing. The link gets `link_expiry_hours` and `link_max_uses` at once.
+- Approvers get a `download.pending` notice (new kinds: `download.pending`,
+  `download.decided`, `download.taken`) and see the request in My approvals,
+  `GET /api/approvals/downloads`. A request is readable by its requester and its
+  approvers only.
+- Shortcut, marked in the code: holders of a role scoped to a cost centre or group are not
+  asked, only firm-wide holders ([#299](https://github.com/mchrisgm/iglu-code/issues/299)).
+
+## D-504: Decisions, the download link and the sweep (§16.2 steps 6 to 9)
+
+- `POST /api/downloads/{id}/decision` is for the request's approvers only; its requester
+  gets 409 `self_approval`. One rejection settles the request and needs a comment, so
+  the requester knows what to change. With `min_approvals: 2`, two distinct approvers
+  must approve (one row per approver, so a second click by the same person is 409
+  `decided`). The requester gets a `download.decided` notice either way.
+- `GET /api/downloads/{id}/file` serves only the requester's own session and spends one
+  use atomically (`uses_left - 1` where it is above 0 and the link has not expired),
+  before anything is sent; a failed transfer still spends it, the safer side. One file
+  goes as it is, several as a zip built while sending. Headers: `Content-Type:
+  application/octet-stream`, `Content-Disposition: attachment`,
+  `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`. A spent or expired link
+  is 410 `link_spent`. Each use is audited as `download.file`; with
+  `notify_owner_on_download` the igloo's owner (the requester, as only owners ask) gets a
+  `download.taken` notice, so a link used from a stolen session is noticed.
+- A worker every 5 minutes expires pending requests past `IGLU_DOWNLOAD_REQUEST_TTL_HOURS`
+  (with a notice), and deletes staged files of expired requests, used-up or expired
+  links, and requests rejected 7 days ago. The last use deletes its files at once. Rows
+  stay, with `staged` false.
+
+## D-505: Safe previews are drawn by Iglu, never served (§16.2 step 6)
+
+- `GET /api/downloads/{id}/files/{n}/preview` returns JSON for the requester and the
+  approvers: text as its first 200 lines (of at most 256 KB read); `.csv` and `.tsv` as a
+  table of up to 100 rows; the first sheet of an `.xlsx` (by extension and zip content)
+  as a table, read with `encoding/xml` from `workbook.xml`, its relationships, shared
+  strings and the sheet, each part capped at 32 MB decompressed; PNG, JPEG and GIF
+  decoded within 16 million pixels and drawn again as a PNG at most 320 px on a side,
+  sent as a `data:` URL, so no byte of the original image reaches the browser; PDFs as
+  their page count only; anything else as `none`. Tables are clipped to 50 columns and
+  200 characters a cell. The browser renders text and cells as text, never HTML.
+- Shortcut, marked in the code: the page count reads uncompressed objects only, so a PDF
+  whose page tree is in compressed object streams shows 0.
+
+## D-506: Where people ask for, decide and take downloads (§16.2, §16.3)
+
+- The Downloads panel is a tab on the igloo page (`?tab=downloads`), reached from the
+  igloo card's **Downloads** link while an approval-level igloo runs. The status bar link
+  inside the workspace waits for the editor extensions
+  ([#297](https://github.com/mchrisgm/iglu-code/issues/297)).
+- Approvers get an **Approvals** link in the top bar while `download_approvals` (in
+  `GET /api/me`) counts requests waiting for them, a list at `/approvals/downloads`, and
+  one page per request with everything step 6 names. People see every request of theirs
+  at `/downloads`.
+- Admins see the §16.3 metrics (requests, approval rate, median time to approve, per
+  group that set approval, 90 days) and the DLP pattern library at Admin → Downloads,
+  read with `policies.read`, the report with `igloos.read_all`.
+- Mock mode adds two analysts, Uma Usher and Vic Vance, who ask for files in the browser
+  tests; Jane Jones, owner of Analysts, approves.
+
 ## D-240: The capacity sampler and its tables (§12.9)
 
 - **One read of `/cluster/resources`** (types `node` and `storage`) every minute gives
@@ -9210,3 +9351,15 @@ Checked against the REST references (stored copies of December 2026):
 - The export and My data gain a `projects` section: projects the person owns or works on.
 - Row 18's other tables are classified in the inventory: members, linked repositories,
   setups and uploaded starters hold people; naming rules, locations and starters do not.
+
+## D-507: Download records follow the privacy rules (§16.2, §21.1)
+
+- Download approval and privacy were built in parallel and meet here.
+  `privacy.retention_downloads_days` now purges `download_requests` whose files are
+  gone, skipping legal holds; download tickets stay "not stored yet" until ticketing.
+- Erasing a person deletes their download requests, staged files first through the
+  downloads service, and their decisions on other people's requests
+  (`ON DELETE CASCADE` on `requester_id` and `approver_id`, matching access requests).
+  The audit log keeps both, pseudonymised. `approver_id` is part of the decisions' key,
+  so it cannot become NULL the way `decided_by` columns do elsewhere.
+- Subject access exports and My data show the person's requests and decisions.

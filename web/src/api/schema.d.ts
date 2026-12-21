@@ -3352,6 +3352,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/dlp-patterns/{slug}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export a DLP pattern as YAML.
+         * @description "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+         *     the file a bundle would hold, by itself and unsigned.
+         */
+        get: operations["exportDLPPattern"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/ai-providers/{slug}/export": {
         parameters: {
             query?: never;
@@ -4538,6 +4559,83 @@ export interface paths {
          *     `version` was read; 422 `invalid` as for create.
          */
         patch: operations["changeCodeQualityProfile"];
+        trace?: never;
+    };
+    "/api/admin/downloads/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download requests, approval rate and median approval time per group.
+         * @description The last 90 days (spec §16.3), by the groups whose policies set
+         *     downloads to approval, for the groups the caller's `igloos.read_all`
+         *     reaches. Requests that no group set approval for count under a row
+         *     without `group_id`, shown only to firm-wide readers.
+         */
+        get: operations["getDownloadReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/dlp-patterns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the DLP pattern library.
+         * @description Needs `policies.read` for any part of the organisation, so policy
+         *     editors can name patterns in `dlp_patterns` (spec §16.1). By name.
+         */
+        get: operations["listDLPPatterns"];
+        put?: never;
+        /**
+         * Add a pattern to the DLP library.
+         * @description Needs `catalog.dlp.manage` and a sign-in from the last few minutes,
+         *     and goes through change approval. 422 `invalid` names the field in
+         *     `details.field` (an expression that does not compile, or matches
+         *     empty text); 409 `id_taken` or `name_taken`.
+         */
+        post: operations["createDLPPattern"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/dlp-patterns/{pattern}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One DLP pattern.
+         * @description Needs `policies.read` for any part of the organisation.
+         */
+        get: operations["getDLPPattern"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Replace a DLP pattern.
+         * @description Needs `catalog.dlp.manage` and a sign-in from the last few minutes,
+         *     and goes through change approval. 409 `stale` when it changed since
+         *     `version` was read; 422 `invalid` as for create.
+         */
+        patch: operations["changeDLPPattern"];
         trace?: never;
     };
     "/api/admin/ai-providers": {
@@ -7674,6 +7772,188 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/igloos/{id}/downloads/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A folder of the igloo's work folder, for the Downloads panel.
+         * @description Only the igloo's owner, when its downloads are `approval` or `on`
+         *     (spec §16.2). Read through the agent with the same confinement as the
+         *     file viewer: the work folder and nothing outside it, links listed and
+         *     never followed. 409 `download_off` or `not_running`, 502 when the agent
+         *     does not answer.
+         */
+        get: operations["listDownloadFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/igloos/{id}/downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks to download files from the igloo's work folder.
+         * @description Only the igloo's owner (spec §16.2). The agent stages the files (1 to
+         *     20) into the download staging store, Iglu records their SHA-256, size
+         *     and type from their content, runs the checks and either approves the
+         *     request at once or sends it to the approvers. 409 `download_off`,
+         *     `not_running` or `unavailable` (no staging store); 422 with
+         *     `details.field` when the files or the reason are refused, or when a
+         *     check blocks a file (`details.blocked`).
+         */
+        post: operations["createDownloadRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/approvals/downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My approvals for downloads.
+         * @description The download requests the caller may decide, waiting ones first, up
+         *     to 200 (spec §16.2 step 5). Each carries `decided_by_me`.
+         */
+        get: operations["listDownloadApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's own download requests, newest first. */
+        get: operations["listMyDownloads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads/{download}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One download request.
+         * @description For its requester and its approvers; 404 for anyone else.
+         */
+        get: operations["getDownloadRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads/{download}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approves or rejects a download request.
+         * @description For its approvers only, never its requester (spec §16.2 step 6). A
+         *     rejection needs a comment and settles the request; it is approved once
+         *     `approvals_needed` distinct approvers have approved. 409 `decided`
+         *     when it is no longer pending or this approver already decided,
+         *     `self_approval` for the requester.
+         */
+        post: operations["decideDownloadRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads/{download}/files/{n}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A safe preview of one file of a download request.
+         * @description For the request's requester and approvers (spec §16.2 step 6). Text
+         *     as its first 200 lines; CSV and the first sheet of an XLSX as a table
+         *     of up to 100 rows; PNG, JPEG and GIF as a thumbnail Iglu draws again;
+         *     PDFs as their page count only; anything else as `none`. Never the
+         *     file's own bytes. 410 `unstaged` once the files are deleted.
+         */
+        get: operations["previewDownloadFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/downloads/{download}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Downloads an approved request's files.
+         * @description The download link (spec §16.2 step 7): only the requester's own
+         *     session, while the link has uses left and has not expired. One file is
+         *     sent as it is, several as a zip under their work-folder paths, always
+         *     with `Content-Disposition: attachment` and
+         *     `X-Content-Type-Options: nosniff`. Each use is audited; the staged
+         *     files are deleted after the last one. 410 `link_spent` when the link
+         *     has expired or been used.
+         */
+        get: operations["getDownloadFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/igloos/{id}/sites": {
         parameters: {
             query?: never;
@@ -9697,7 +9977,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "access_reviews" | "pending_users" | "igloos" | "tutorials")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "dlp_patterns" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "access_reviews" | "pending_users" | "igloos" | "tutorials")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /**
@@ -9757,6 +10037,11 @@ export interface components {
              *     decision or are theirs, which opens the Requests page.
              */
             data_requests?: number;
+            /**
+             * @description How many waiting download requests (spec §16.2) this person may
+             *     still decide, which shows the Approvals link.
+             */
+            download_approvals: number;
         };
         Identity: {
             provider: components["schemas"]["ProviderID"];
@@ -11442,6 +11727,113 @@ export interface components {
             /** @description A JSON object; `{}` when left out. */
             prettierrc?: string;
         };
+        DownloadFile: {
+            /** @description Relative to the igloo's work folder. */
+            path: string;
+            /** Format: int64 */
+            size: number;
+            sha256: string;
+            /** @description Sniffed from the content, never the extension. */
+            mime: string;
+        };
+        DownloadDecision: {
+            approver_name: string;
+            approve: boolean;
+            comment: string;
+            /** Format: date-time */
+            decided_at: string;
+        };
+        DownloadGroupStats: {
+            /** Format: uuid */
+            group_id?: string;
+            group_name: string;
+            requests: number;
+            approved: number;
+            rejected: number;
+            expired: number;
+            auto_approved: number;
+            /** @description Approved out of decided (approved and rejected), 0 to 1. */
+            approval_rate: number;
+            /** @description The median time from asking to approval by a person; 0 when none. */
+            median_approval_seconds: number;
+        };
+        DownloadPreview: {
+            /** @enum {string} */
+            kind: "text" | "table" | "image" | "pdf" | "none";
+            lines?: string[];
+            rows?: string[][];
+            /** @description A `data:image/png;base64,` URL of a thumbnail Iglu drew. */
+            thumbnail?: string;
+            pages?: number;
+            /** @description More lines or rows follow than the preview shows. */
+            truncated: boolean;
+            note?: string;
+        };
+        DownloadFinding: {
+            file: string;
+            /** @description A gitleaks rule id, or `pattern:<id>` for a DLP library pattern. */
+            rule: string;
+            /** @description 1-based. */
+            line: number;
+            /** @description The matched text with all but its first and last characters hidden. */
+            masked: string;
+        };
+        DownloadRequest: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            igloo_id: string;
+            igloo_name: string;
+            /** Format: uuid */
+            requester_id: string;
+            requester_name: string;
+            justification: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "rejected" | "expired";
+            files: components["schemas"]["DownloadFile"][];
+            /** Format: int64 */
+            total_bytes: number;
+            findings: components["schemas"]["DownloadFinding"][];
+            approvals_needed: number;
+            auto_approved: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When a pending request expires without a decision.
+             */
+            expires_at: string;
+            /** Format: date-time */
+            decided_at?: string;
+            /**
+             * Format: date-time
+             * @description Once approved, until when the download link works.
+             */
+            link_expires_at?: string;
+            /** @description Once approved, how many more times the link works. */
+            uses_left?: number;
+            /** @description In My approvals, whether the caller has decided it. */
+            decided_by_me?: boolean;
+            /** @description Each approver's decision, oldest first. */
+            decisions?: components["schemas"]["DownloadDecision"][];
+        };
+        /** @description A named regular expression of the DLP library that download approval scans text with (spec §16.1). */
+        DLPPattern: {
+            id: string;
+            name: string;
+            description: string;
+            /** @description Go regular expression syntax (RE2), which runs in linear time. */
+            regex: string;
+            version: number;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        DLPPatternDraft: {
+            /** @description 1 to 100 characters, unique whatever the case. */
+            name: string;
+            description?: string;
+            regex: string;
+        };
         /** @description One AI provider's traffic from one igloo on one UTC day (spec §12.11). */
         AIUsage: {
             provider: string;
@@ -12602,13 +12994,14 @@ export interface components {
          *     organisation may (403 `forbidden`), and only with a reason.
          */
         ChangeEmergency: boolean;
-        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting";
+        VersionedKind: "policy" | "egress_set" | "naming_rule" | "repo_location" | "repo_template" | "package_registry" | "ca_bundle" | "package_profile" | "code_quality_profile" | "ai_provider" | "role" | "group" | "override" | "secret" | "data_source" | "setting" | "barrier" | "dlp_pattern";
         /** @description The object's id (for an override, the person's; for a setting, its key). */
         VersionedObject: string;
         VersionNumber: number;
         ChangeRequestId: string;
         SiteId: string;
         IglooId: string;
+        DownloadId: string;
         /** @description A Proxmox node's name. */
         NodeName: string;
         SavePointName: string;
@@ -17020,6 +17413,32 @@ export interface operations {
             422: components["responses"]["Error"];
         };
     };
+    exportDLPPattern: {
+        parameters: {
+            query?: {
+                format?: components["parameters"]["ExportFormat"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description The object's slug as a bundle names it, or its id (spec §13.4). Needs
+                 *     `config.export`; held for only part of the organisation, only groups,
+                 *     role assignments and access reviews inside it export (404 outside it,
+                 *     403 for other types). Sensitive values are `<redacted>`.
+                 */
+                slug: components["parameters"]["ExportSlug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["ExportedObject"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     exportAIProvider: {
         parameters: {
             query?: {
@@ -19117,6 +19536,180 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CodeQualityProfile"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getDownloadReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The report. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: date-time */
+                        since: string;
+                        rows: components["schemas"]["DownloadGroupStats"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    listDLPPatterns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The patterns. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        patterns: components["schemas"]["DLPPattern"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+        };
+    };
+    createDLPPattern: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DLPPatternDraft"] & {
+                    /** @description 2 to 64 lower-case letters, digits and dashes; policies name the pattern by it. */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The pattern. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DLPPattern"];
+                };
+            };
+            202: components["responses"]["ChangeProposed"];
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getDLPPattern: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pattern: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pattern. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DLPPattern"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    changeDLPPattern: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Why the change is made, shown to whoever approves it (spec §13.1).
+                 *     Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+                 *     when the change will wait for approval: without it the answer is 422
+                 *     `reason_required` and nothing is stored. Kept with the record of a
+                 *     change that applies at once.
+                 */
+                "Iglu-Change-Reason"?: components["parameters"]["ChangeReason"];
+                /**
+                 * @description `true` makes the change an emergency (spec §13.1): it applies at once,
+                 *     is flagged, and needs a second person's retrospective review within
+                 *     24 hours. Only someone holding the `admin` role for the whole
+                 *     organisation may (403 `forbidden`), and only with a reason.
+                 */
+                "Iglu-Change-Emergency"?: components["parameters"]["ChangeEmergency"];
+            };
+            path: {
+                pattern: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DLPPatternDraft"] & {
+                    /** @description The version when it was read. */
+                    version: number;
+                };
+            };
+        };
+        responses: {
+            /** @description The pattern after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DLPPattern"];
                 };
             };
             202: components["responses"]["ChangeProposed"];
@@ -24615,6 +25208,228 @@ export interface operations {
             404: components["responses"]["Error"];
             409: components["responses"]["Error"];
             502: components["responses"]["Error"];
+        };
+    };
+    listDownloadFiles: {
+        parameters: {
+            query?: {
+                /** @description Relative to the work folder; empty for the folder itself. */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The folder. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IglooFolder"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    createDownloadRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IglooId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Files relative to the work folder. */
+                    paths: string[];
+                    justification?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request as stored. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            502: components["responses"]["Error"];
+        };
+    };
+    listDownloadApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        requests: components["schemas"]["DownloadRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    listMyDownloads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Up to 200 requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        requests: components["schemas"]["DownloadRequest"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getDownloadRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                download: components["parameters"]["DownloadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadRequest"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    decideDownloadRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                download: components["parameters"]["DownloadId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approve: boolean;
+                    comment?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The request as it now stands. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadRequest"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    previewDownloadFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                download: components["parameters"]["DownloadId"];
+                /** @description The file's position in the request, from 0. */
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The preview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadPreview"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
+        };
+    };
+    getDownloadFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                download: components["parameters"]["DownloadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, or a zip of the files. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
         };
     };
     listIglooSites: {

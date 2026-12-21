@@ -385,6 +385,10 @@ SELECT json_build_object(
   'search', (SELECT json_build_object(
       'pinned', (SELECT coalesce(json_agg(json_build_object('type', p.object_type, 'id', p.object_id) ORDER BY p.object_type, p.object_id), '[]') FROM search_pins p WHERE p.user_id = $1),
       'recent', (SELECT coalesce(json_agg(json_build_object('type', r.object_type, 'id', r.object_id, 'used_at', r.used_at) ORDER BY r.used_at DESC), '[]') FROM search_recent r WHERE r.user_id = $1))),
+  'downloads', (SELECT coalesce(json_agg(json_build_object('igloo', d.igloo_name, 'justification', d.justification, 'status', d.status, 'files', d.files, 'created_at', d.created_at, 'decided_at', d.decided_at) ORDER BY d.created_at), '[]')
+      FROM download_requests d WHERE d.requester_id = $1),
+  'download_decisions', (SELECT coalesce(json_agg(json_build_object('igloo', d.igloo_name, 'approve', x.approve, 'comment', x.comment, 'decided_at', x.decided_at) ORDER BY x.decided_at), '[]')
+      FROM download_decisions x JOIN download_requests d ON d.id = x.request_id WHERE x.approver_id = $1),
   'roles', (SELECT coalesce(json_agg(json_build_object('role', r.name, 'scope', a.scope_json, 'eligible', a.eligible, 'expires_at', a.expires_at, 'created_at', a.created_at) ORDER BY r.name), '[]')
       FROM role_assignments a JOIN roles r ON r.id = a.role_id WHERE a.principal_type = 'user' AND a.principal_id = cast($1::uuid AS text)),
   'sessions', (SELECT coalesce(json_agg(json_build_object('provider', s.auth_provider, 'ip', s.ip, 'user_agent', s.user_agent, 'created_at', s.created_at, 'last_seen_at', s.last_seen_at, 'expires_at', s.expires_at) ORDER BY s.created_at), '[]')
@@ -460,6 +464,29 @@ type PurgeDataUsageParams struct {
 
 func (q *Queries) PurgeDataUsage(ctx context.Context, arg PurgeDataUsageParams) (int64, error) {
 	result, err := q.db.Exec(ctx, purgeDataUsage, arg.Before, arg.MaxRows)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const purgeDownloadRequests = `-- name: PurgeDownloadRequests :execrows
+DELETE FROM download_requests WHERE id IN (
+    SELECT d.id FROM download_requests d
+    WHERE d.created_at < $1 AND NOT d.staged
+      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = d.igloo_id OR h.owner_id = d.requester_id))
+    LIMIT $2)
+`
+
+type PurgeDownloadRequestsParams struct {
+	Before  pgtype.Timestamptz
+	MaxRows int32
+}
+
+// Download request metadata past its retention whose files are gone, unless
+// the igloo or its owner's igloos are on legal hold.
+func (q *Queries) PurgeDownloadRequests(ctx context.Context, arg PurgeDownloadRequestsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeDownloadRequests, arg.Before, arg.MaxRows)
 	if err != nil {
 		return 0, err
 	}
@@ -586,6 +613,32 @@ func (q *Queries) PurgeSiteViewers(ctx context.Context, arg PurgeSiteViewersPara
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const stagedDownloadsOf = `-- name: StagedDownloadsOf :many
+SELECT id FROM download_requests WHERE requester_id = $1 AND staged
+`
+
+// A person's download requests whose files are still staged, to delete
+// before the person is.
+func (q *Queries) StagedDownloadsOf(ctx context.Context, userID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, stagedDownloadsOf, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const startErasure = `-- name: StartErasure :execrows

@@ -23,6 +23,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/forensics"
@@ -142,6 +143,10 @@ type Config struct {
 	Runtimes *runtimes.Service
 	// CodeQuality reads and changes code-quality profiles (§12.21).
 	CodeQuality *codequality.Profiles
+	// DLPPatterns reads and changes the DLP pattern library (§16.1).
+	DLPPatterns *downloads.Patterns
+	// Downloads runs download requests (§16.2).
+	Downloads *downloads.Service
 	// AIProviders reads and changes the AI provider catalogue (§12.11).
 	AIProviders *aiproviders.Providers
 	// Learning keeps tutorial progress (spec §29.3).
@@ -248,6 +253,8 @@ type Server struct {
 	personal       *secrets.Personal
 	profiles       *packages.Profiles
 	codeQuality    *codequality.Profiles
+	dlpPatterns    *downloads.Patterns
+	downloads      *downloads.Service
 	aiProviders    *aiproviders.Providers
 	learning       *learning.Progress
 	search         *search.Service
@@ -330,6 +337,8 @@ func New(cfg Config) *Server {
 		personal:       cfg.PersonalSecrets,
 		profiles:       cfg.Profiles,
 		codeQuality:    cfg.CodeQuality,
+		dlpPatterns:    cfg.DLPPatterns,
+		downloads:      cfg.Downloads,
 		aiProviders:    cfg.AIProviders,
 		learning:       cfg.Learning,
 		search:         cfg.Search,

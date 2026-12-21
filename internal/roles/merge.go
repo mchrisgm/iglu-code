@@ -103,12 +103,15 @@ var mergedColumns = map[string]string{
 	"igloo_definitions.owner_id":         "moved, except names the user kept already has",
 	"igloo_definitions.created_by":       "kept",
 	// Learning and search (spec §29): a pass is never lost to a merge.
-	"tutorial_progress.user_id":   "moved; where both have a tutorial, the one passed is kept, else the kept user's",
-	"onboarding_progress.user_id": "deleted: the kept user's own onboarding stands",
-	"search_index.owner_id":       "kept current by the search triggers as igloos and sites move",
-	"search_recent.user_id":       "deleted: recent results refill with use",
-	"search_pins.user_id":         "deleted: pins point at what the merged user could see",
-	"training_due.user_id":        "deleted: retake dates are set again from the passes kept",
+	"tutorial_progress.user_id":      "moved; where both have a tutorial, the one passed is kept, else the kept user's",
+	"onboarding_progress.user_id":    "deleted: the kept user's own onboarding stands",
+	"search_index.owner_id":          "kept current by the search triggers as igloos and sites move",
+	"search_recent.user_id":          "deleted: recent results refill with use",
+	"search_pins.user_id":            "deleted: pins point at what the merged user could see",
+	"training_due.user_id":           "deleted: retake dates are set again from the passes kept",
+	"download_requests.requester_id": "moved",
+	"download_approvers.user_id":     "moved; dropped where the user kept already approves, or asked",
+	"download_decisions.approver_id": "moved; dropped where the user kept already decided",
 }
 
 // mergeMoves runs in order with $1 the merged-away user and $2 the one kept.
@@ -121,6 +124,14 @@ var mergeMoves = []string{
 	"DELETE FROM ado_push_links WHERE user_id = $1",
 	"UPDATE igloos SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE sites SET owner_id = $2 WHERE owner_id = $1",
+	"UPDATE download_requests SET requester_id = $2 WHERE requester_id = $1",
+	`UPDATE download_approvers a SET user_id = $2 WHERE user_id = $1
+	 AND NOT EXISTS (SELECT 1 FROM download_approvers k WHERE k.request_id = a.request_id AND k.user_id = $2)
+	 AND NOT EXISTS (SELECT 1 FROM download_requests r WHERE r.id = a.request_id AND r.requester_id = $2)`,
+	"DELETE FROM download_approvers WHERE user_id = $1",
+	`UPDATE download_decisions d SET approver_id = $2 WHERE approver_id = $1
+	 AND NOT EXISTS (SELECT 1 FROM download_decisions k WHERE k.request_id = d.request_id AND k.approver_id = $2)`,
+	"DELETE FROM download_decisions WHERE approver_id = $1",
 	`UPDATE site_viewers v SET user_id = $2 WHERE user_id = $1
 	 AND NOT EXISTS (SELECT 1 FROM site_viewers k WHERE k.site_id = v.site_id AND k.user_id = $2)`,
 	"DELETE FROM site_viewers WHERE user_id = $1",

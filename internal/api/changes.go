@@ -204,6 +204,8 @@ var governedOperations = map[string]governedOp{
 	"CreateTutorial":       {kind: "tutorial", when: tutorialNeedsApproval, always: true},
 	"ChangeTutorial":       {kind: "tutorial", target: 4, view: own, when: tutorialNeedsApproval, always: true},
 	"DeleteTutorial":       {kind: "tutorial", target: 4, view: own, when: tutorialNeedsApproval, always: true},
+	"CreateDLPPattern":     {kind: "dlp_pattern"},
+	"ChangeDLPPattern":     {kind: "dlp_pattern", target: 4, view: own},
 	"CreatePackageProfile": {kind: "package_profile"},
 	"ChangePackageProfile": {kind: "package_profile", target: 4, view: own},
 	"DeletePackageProfile": {kind: "package_profile", target: 4, view: own},

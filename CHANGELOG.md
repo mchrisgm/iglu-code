@@ -24,6 +24,14 @@ Iglu has no release yet. Progress towards the first one is tracked in
 - Global search (§29.2): Ctrl+K opens a search box that finds igloos, projects, repositories,
   sites, data sources, people, help, settings and admin objects, showing only what each person may see, and runs
   actions from the keyboard. A search page filters by kind, and results can be pinned.
+- Download approval (§16). When a policy says downloads need approval, owners ask for up to
+  20 files from an igloo's Downloads tab with a reason. Iglu checks file types (inside
+  archives too), size and secrets, plus the firm's DLP patterns, then sends the request to
+  the approvers the policy names: line manager, group owners, groups, roles or people.
+  Approvers see hashes, masked findings and a safe preview, and approve or reject; the
+  requester gets a link that works only for them, for a set time and number of uses.
+  Admins keep the DLP pattern library and see requests, approval rate and median time to
+  approve per group.
 - Privacy and retention (§21.1): a retention period per kind of data in Settings → Privacy
   & records and a nightly purge that skips legal holds and reports what it removed;
   subject access exports and erasure with a certificate in Admin → Privacy; a My data page

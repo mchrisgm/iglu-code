@@ -1,0 +1,240 @@
+package downloads
+
+import (
+	"archive/zip"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/store"
+)
+
+// Decision is one approver's say on a request.
+type Decision struct {
+	ApproverID, ApproverName, Comment string
+	Approve                           bool
+	At                                time.Time
+}
+
+// Decisions returns a request's decisions, oldest first.
+func (s *Service) Decisions(ctx context.Context, id string) ([]Decision, error) {
+	rows, err := store.New(s.pool).DownloadDecisions(ctx, pgUUID(id))
+	if err != nil {
+		return nil, fmt.Errorf("downloads: decisions: %w", err)
+	}
+	out := make([]Decision, len(rows))
+	for i, r := range rows {
+		out[i] = Decision{ApproverID: r.ApproverID.String(), ApproverName: r.ApproverName, Comment: r.Comment, Approve: r.Approve, At: r.DecidedAt.Time}
+	}
+	return out, nil
+}
+
+// Decide records an approver's decision (spec §16.2 step 6). One rejection
+// rejects the request; it is approved once approvals_needed distinct
+// approvers have approved it. Requesters never decide their own.
+func (s *Service) Decide(ctx context.Context, id, approver string, approve bool, comment string) (Request, error) {
+	comment = strings.TrimSpace(comment)
+	if len(comment) > 2000 {
+		return Request{}, invalid("comment", "Keep the comment to 2,000 characters.")
+	}
+	if !approve && comment == "" {
+		return Request{}, invalid("comment", "Say why you reject it, so the requester knows what to change.")
+	}
+	var settled string
+	err := s.inTx(ctx, func(q *store.Queries) error {
+		row, err := q.LockDownloadRequest(ctx, pgUUID(id))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNoRequest
+		}
+		if err != nil {
+			return err
+		}
+		may, err := q.IsDownloadApprover(ctx, store.IsDownloadApproverParams{RequestID: row.ID, UserID: pgUUID(approver)})
+		switch {
+		case err != nil:
+			return err
+		case row.RequesterID.String() == approver:
+			return &Problem{Code: "self_approval", Message: "You can't decide your own download request."}
+		case !may:
+			return errNoRequest
+		case row.Status == "pending" && !row.ExpiresAt.Time.After(s.Now()):
+			return &Problem{Code: "decided", Message: "This request has expired."}
+		case row.Status != "pending":
+			return &Problem{Code: "decided", Message: "This request is already " + row.Status + "."}
+		}
+		n, err := q.InsertDownloadDecision(ctx, store.InsertDownloadDecisionParams{RequestID: row.ID, ApproverID: pgUUID(approver), Approve: approve, Comment: comment})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return &Problem{Code: "decided", Message: "You have already decided this request. A second approval must come from someone else."}
+		}
+		if !approve {
+			settled = "rejected"
+			return q.DecideDownload(ctx, store.DecideDownloadParams{ID: row.ID, Status: "rejected"})
+		}
+		count, err := q.CountDownloadApprovals(ctx, row.ID)
+		if err != nil || count < int64(row.ApprovalsNeeded) {
+			return err
+		}
+		var rules Rules
+		_ = requestRules(row, &rules)
+		settled = "approved"
+		return q.DecideDownload(ctx, store.DecideDownloadParams{ID: row.ID, Status: "approved",
+			LinkExpiresAt: pgtype.Timestamptz{Time: s.Now().Add(time.Duration(max(rules.LinkExpiryHours, 1)) * time.Hour), Valid: true},
+			UsesLeft:      pgtype.Int4{Int32: int32(max(rules.LinkMaxUses, 1)), Valid: true}, //nolint:gosec // G115: a policy number, far below 2^31
+		})
+	})
+	if err != nil {
+		return Request{}, err
+	}
+	req, err := s.Get(ctx, id)
+	if err == nil && settled != "" && s.Notify != nil {
+		n := notify.Notice{Kind: notify.DownloadDecided, Title: "Your download from " + req.IglooName + " was approved", Link: "/downloads", Body: comment}
+		if settled == "rejected" {
+			n.Title, n.Severity = "Your download from "+req.IglooName+" was rejected", "warning"
+		}
+		if _, nerr := s.Notify.Send(ctx, []string{req.RequesterID}, n); nerr != nil {
+			slog.WarnContext(ctx, "a requester was not told of a decision", "event", "downloads.notify_failed", "error", nerr.Error())
+		}
+	}
+	if settled == "rejected" {
+		// Rejected files are kept 7 days (spec §16.2 step 8), then swept.
+		slog.InfoContext(ctx, "a download request was rejected", "event", "downloads.rejected", "request", id)
+	}
+	return req, err
+}
+
+func requestRules(row store.DownloadRequest, rules *Rules) error {
+	return json.Unmarshal(row.Rules, rules)
+}
+
+// Taken is an approved request's files, opened for one download.
+type Taken struct {
+	Request
+	// Name is the file name to offer: the file's own, or igloo-<id>.zip.
+	Name string
+	// Last says this was the link's last use.
+	Last bool
+	dir  string
+}
+
+// Take uses a request's link once for its requester (spec §16.2 step 7): it
+// must be approved, unexpired and have uses left.
+func (s *Service) Take(ctx context.Context, id, user string) (Taken, error) {
+	row, err := store.New(s.pool).TakeDownload(ctx, store.TakeDownloadParams{ID: pgUUID(id), RequesterID: pgUUID(user),
+		Now: pgtype.Timestamptz{Time: s.Now(), Valid: true}})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Taken{}, &Problem{Code: "link_spent", Message: "This download link has expired or been used. Ask for the files again."}
+	}
+	if err != nil {
+		return Taken{}, fmt.Errorf("downloads: take: %w", err)
+	}
+	req, err := s.Get(ctx, id)
+	if err != nil {
+		return Taken{}, err
+	}
+	t := Taken{Request: req, Last: row.UsesLeft.Int32 == 0, dir: filepath.Join(s.Dir, id)}
+	if len(req.Files) == 1 {
+		t.Name = path.Base(req.Files[0].Path)
+	} else {
+		t.Name = "igloo-" + safeName(req.IglooName) + "-files.zip"
+	}
+	if req.Rules.NotifyOwner && s.Notify != nil {
+		if _, nerr := s.Notify.Send(ctx, []string{req.RequesterID}, notify.Notice{Kind: notify.DownloadTaken, Title: "Files downloaded from " + req.IglooName,
+			Body: fmt.Sprintf("%d file(s) were downloaded with your link. If this was not you, tell your admin.", len(req.Files)), Link: "/downloads"}); nerr != nil {
+			slog.WarnContext(ctx, "an owner was not told of a download", "event", "downloads.notify_failed", "error", nerr.Error())
+		}
+	}
+	return t, nil
+}
+
+// WriteTo sends the files: the one file as it is, several as a zip under
+// their work-folder paths.
+func (t Taken) WriteTo(w io.Writer) (int64, error) {
+	if len(t.Files) == 1 {
+		f, err := os.Open(filepath.Join(t.dir, "0")) //nolint:gosec // G304: a name Iglu made
+		if err != nil {
+			return 0, err
+		}
+		defer func() { _ = f.Close() }()
+		return io.Copy(w, f)
+	}
+	zw := zip.NewWriter(w)
+	for i, file := range t.Files {
+		f, err := os.Open(filepath.Join(t.dir, strconv.Itoa(i))) //nolint:gosec // G304: a name Iglu made
+		if err != nil {
+			return 0, err
+		}
+		out, err := zw.CreateHeader(&zip.FileHeader{Name: file.Path, Method: zip.Deflate})
+		if err == nil {
+			_, err = io.Copy(out, f)
+		}
+		_ = f.Close()
+		if err != nil {
+			return 0, err
+		}
+	}
+	return 0, zw.Close()
+}
+
+// Unstage deletes a request's staged files once they may not be taken again.
+func (s *Service) Unstage(ctx context.Context, id string) error {
+	if err := os.RemoveAll(filepath.Join(s.Dir, id)); err != nil {
+		return fmt.Errorf("downloads: delete staged files: %w", err)
+	}
+	return store.New(s.pool).UnstageDownload(ctx, pgUUID(id))
+}
+
+// Sweep expires requests without a decision (DOWNLOAD_REQUEST_TTL_HOURS)
+// and deletes staged files after download or expiry, and rejected ones
+// after 7 days (spec §16.2 steps 8 and 9). Request metadata is kept.
+func (s *Service) Sweep(ctx context.Context) error {
+	now := s.Now()
+	q := store.New(s.pool)
+	expired, err := q.ExpireDownloadRequests(ctx, pgtype.Timestamptz{Time: now, Valid: true})
+	if err != nil {
+		return fmt.Errorf("downloads: expire: %w", err)
+	}
+	for _, e := range expired {
+		if s.Notify != nil {
+			_, _ = s.Notify.Send(ctx, []string{e.RequesterID.String()}, notify.Notice{Kind: notify.DownloadDecided, Title: "Your download request expired",
+				Body: "No one decided it in time. Ask again if you still need the files.", Link: "/downloads", Severity: "warning"})
+		}
+	}
+	spent, err := q.SpentDownloads(ctx, store.SpentDownloadsParams{Now: pgtype.Timestamptz{Time: now, Valid: true},
+		RejectedBefore: pgtype.Timestamptz{Time: now.Add(-7 * 24 * time.Hour), Valid: true}})
+	if err != nil {
+		return fmt.Errorf("downloads: spent: %w", err)
+	}
+	for _, id := range spent {
+		if err := s.Unstage(ctx, id.String()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// safeName keeps letters, digits, dashes and dots of a name for a file name.
+func safeName(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '.':
+			return r
+		}
+		return '-'
+	}, s)
+}

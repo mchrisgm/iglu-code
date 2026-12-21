@@ -33,10 +33,10 @@ const (
 )
 
 // NotStored are the types whose stores later rows build (command audit and
-// session recording are P2, download approval is row 15, ticketing is P2).
+// session recording are P2; download tickets with ticketing, P2).
 // Their settings exist so compliance can confirm them now; the row that adds
 // a store adds its purge here.
-var NotStored = []string{CommandEvents, SessionRecordings, Downloads}
+var NotStored = []string{CommandEvents, SessionRecordings}
 
 const (
 	batchSize = 5000
@@ -61,6 +61,9 @@ type Service struct {
 	AuditArchive string
 	// DeleteIgloo starts deleting an igloo, for an erasure; nil deletes none.
 	DeleteIgloo func(ctx context.Context, id string, by audit.Event) error
+	// Unstage deletes a download request's staged files, before an erased
+	// person's requests go; nil leaves files for the downloads sweep to miss.
+	Unstage func(ctx context.Context, requestID string) error
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -154,6 +157,10 @@ func (s *Service) Run(ctx context.Context) (Report, error) {
 	if err != nil {
 		return r, err
 	}
+	downloads, err := days("privacy.retention_downloads_days")
+	if err != nil {
+		return r, err
+	}
 	for _, job := range []struct {
 		kind   string
 		before pgtype.Timestamptz
@@ -178,6 +185,11 @@ func (s *Service) Run(ctx context.Context) (Report, error) {
 			},
 			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
 				return q.PurgeReminders(ctx, store.PurgeRemindersParams{Before: b, MaxRows: m})
+			},
+		}},
+		{Downloads, downloads, []table{
+			func(ctx context.Context, q *store.Queries, b pgtype.Timestamptz, m int32) (int64, error) {
+				return q.PurgeDownloadRequests(ctx, store.PurgeDownloadRequestsParams{Before: b, MaxRows: m})
 			},
 		}},
 		{Usage, usageBefore, []table{
@@ -262,6 +274,9 @@ func (s *Service) people(ctx context.Context, now time.Time, r *Report) error {
 		}
 		erased := 0
 		for _, person := range due {
+			if err := s.unstage(ctx, person.ID); err != nil {
+				return err
+			}
 			if err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return ErasePerson(ctx, store.New(tx), person.ID) }); err != nil {
 				slog.WarnContext(ctx, "an expired account could not be deleted", "event", "privacy.person_kept", "user_id", person.ID.String(), "error", err.Error())
 				continue
@@ -275,6 +290,24 @@ func (s *Service) people(ctx context.Context, now time.Time, r *Report) error {
 		}
 		if len(due) < batchSize || erased == 0 {
 			return nil
+		}
+	}
+	return nil
+}
+
+// unstage deletes the staged files of a person's download requests, which
+// erasing the person deletes (D-507).
+func (s *Service) unstage(ctx context.Context, id pgtype.UUID) error {
+	if s.Unstage == nil {
+		return nil
+	}
+	staged, err := store.New(s.pool).StagedDownloadsOf(ctx, id)
+	if err != nil {
+		return fmt.Errorf("privacy: staged downloads: %w", err)
+	}
+	for _, r := range staged {
+		if err := s.Unstage(ctx, r.String()); err != nil {
+			return fmt.Errorf("privacy: unstage download: %w", err)
 		}
 	}
 	return nil

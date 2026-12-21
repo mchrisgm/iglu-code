@@ -546,7 +546,14 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 14e | Agent tokens rotated on every start, the agent token revoked on quarantine (D-327) | §12.3, §15.2 | in review |
 | 14f | Signed forensic bundle written to `IGLU_FORENSIC_EXPORT_PATH` (D-328) | §15.2 | in review |
 | 14g | Read-only, audited file viewer for security (D-329) | §15.2 | in review |
-| 15 | Download approval | §16 | |
+| 15 | Download approval | §16 | in review (#300, `feat/p1-16-download-approval`; D-500..D-507; follow-ups #297, #298, #299) |
+| 15a | DLP pattern library: governed catalogue, export and import (D-500) | §16.1, §5.7 | done |
+| 15b | Downloads panel API: owner browses the work folder (agent `GET /files?root=work`), agent stages 1 to 20 files, staging store with hash, size and sniffed type (D-501) | §16.2 | done |
+| 15c | Checks: blocked and allowed types, size, archive contents, gitleaks and library patterns with masked matches (D-502) | §16.2 | done |
+| 15d | Approvers resolved per request (line manager, granting group owners, groups, roles, people), auto-approval, My approvals API, `download.pending` notices (D-503) | §16.2 | done |
+| 15e | Decisions (no self-approval, two distinct approvers, reasoned rejection), the download link (requester only, expiry and uses, attachment and nosniff, zip for several), sweep of expired and spent files (D-504) | §16.2 | done |
+| 15f | Safe preview: 200 text lines, CSV and first XLSX sheet as 100-row tables, re-drawn image thumbnails, PDF page count (D-505) | §16.2 | done |
+| 15g | UI: Downloads tab and card link, Approvals, My downloads, Admin → Downloads (report per group, DLP library with history); rules read from the requester's policies; merge users; mock analysts; e2e (D-506) | §16.2, §16.3 | done |
 | 16 | AI assistant control | §12.11 | done (#303, D-453 to D-457; extension allowlist #301) |
 | 17 | Secret scanning | §12.12 | done (#286, D-449 to D-452) |
 | 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | in progress on `feat/p1-10.1-projects`: 18a naming rules and preview (D-171), 18b repo locations and starter templates (D-172), 18c projects, linked repos, collaborators (D-173), 18d creating the repository at GitHub or Azure DevOps with recorded steps and Retry (D-174), 18g1 export and import of the projects catalogues (D-175), 18e starter content committed and pushed through the broker by the first running igloo (D-176), 18g2 encrypted starter uploads (D-177), igloos linked to projects and `GET /api/projects/choices`, 18f Projects pages, Admin → Naming rules, Repository locations and Repository templates, dashboard grouping and collaborator search (D-178). Guide: docs/admin/projects.md. Follow-ups in #309 |

@@ -20,6 +20,8 @@ export const holdLabels: [string, string][] = [
   ['training_due', 'Training due'],
   ['onboarding', 'Your onboarding'],
   ['search', 'Pinned and recent search results'],
+  ['downloads', 'Download requests'],
+  ['download_decisions', 'Download decisions you made'],
   ['access_requests', 'Access requests you made or decided'],
   ['change_requests', 'Change requests you made or decided'],
   ['data_access_requests', 'Data access requests you made or decided'],

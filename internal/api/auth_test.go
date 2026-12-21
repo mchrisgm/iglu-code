@@ -31,6 +31,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
 	"github.com/mchrisgm/iglu-code/internal/groups"
@@ -122,6 +123,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Pending:         invites,
 		Privacy:         privacy.New(pool, log, settings.New(pool)),
 		Directory:       mock.Directory{},
+		DLPPatterns:     downloads.NewPatterns(pool),
 		Overrides:       overrides.New(pool),
 		AccessRequests:  accessrequests.New(pool),
 		AccessReviews:   accessreviews.New(pool),
