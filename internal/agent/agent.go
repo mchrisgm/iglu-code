@@ -4,6 +4,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -85,8 +86,38 @@ type Server struct {
 
 	locks  lockState
 	editor editorState
-	// control guards ControlHash, which /rotate replaces while calls run.
+	// control guards ControlHash and prevHash, which /rotate replaces while
+	// calls run.
 	control sync.RWMutex
+	// prevHash is the control hash before the last rotation, accepted until
+	// the new one is used: Iglu may never have had the answer to /rotate.
+	prevHash []byte
+}
+
+// authorize is agentapi.Authorize against the control hash, or the one before
+// it. The first call with the new token ends the old one.
+func (s *Server) authorize(r *http.Request) string {
+	s.control.RLock()
+	hash, prev := s.ControlHash, s.prevHash
+	s.control.RUnlock()
+	reason := agentapi.Authorize(r, s.Iglu, hash, s.Now())
+	switch {
+	case prev == nil:
+	case reason != "":
+		if agentapi.Authorize(r, s.Iglu, prev, s.Now()) == "" {
+			return ""
+		}
+	default:
+		s.control.Lock()
+		defer s.control.Unlock()
+		if bytes.Equal(s.ControlHash, hash) { // no rotation since
+			s.prevHash = nil
+			if err := os.Remove(filepath.Join(s.Dir, prevControlFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				slog.Error("the old control hash was not removed", "err", err)
+			}
+		}
+	}
+	return reason
 }
 
 // Handler returns the agent's routes behind the address, token and
@@ -123,11 +154,13 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /sites/apply", s.applySites)
 	mux.HandleFunc("POST /sites/snapshot", s.snapshot)
 	mux.HandleFunc("POST /downloads/stage", s.stage)
+	if s.Dir != "" {
+		if raw, err := os.ReadFile(filepath.Join(s.Dir, prevControlFile)); err == nil && len(raw) == 32 {
+			s.prevHash = raw
+		}
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		s.control.RLock()
-		hash := s.ControlHash
-		s.control.RUnlock()
-		if reason := agentapi.Authorize(r, s.Iglu, hash, s.Now()); reason != "" {
+		if reason := s.authorize(r); reason != "" {
 			slog.Warn("a call to the agent was refused", "from", r.RemoteAddr, "path", r.URL.Path, "reason", reason)
 			http.Error(w, "refused", http.StatusUnauthorized)
 			return

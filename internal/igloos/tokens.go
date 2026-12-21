@@ -12,8 +12,10 @@ import (
 // rotateAgent gives a started igloo's agent a new agent token and control
 // token (spec §12.3: rotated on every resume; D-122). The new hash and sealed
 // control token are written in a transaction that commits only once the
-// agent has taken them, so a refusal leaves both sides on the old pair. It
-// returns the agent dialled with the new control token.
+// agent has taken them, so a refusal leaves both sides on the old pair. The
+// agent keeps accepting the old control token until the new one is used, so
+// a lost answer or a failed commit is healed by the next start. It returns
+// the agent dialled with the new control token.
 func (s *Service) rotateAgent(ctx context.Context, ig Igloo, agent Agent) (Agent, error) {
 	creds := agentapi.Credentials{Token: randomToken(), Control: randomToken()}
 	sealed, err := s.keys.Seal([]byte(creds.Control), controlContext(ig.ID))
@@ -36,9 +38,7 @@ func (s *Service) rotateAgent(ctx context.Context, ig Igloo, agent Agent) (Agent
 		return nil, fmt.Errorf("the agent did not take new tokens: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		// The agent now accepts only the new control token, which is lost
-		// with the transaction: only a rebuild gets back in.
-		return nil, fmt.Errorf("the agent took new tokens that were not saved, so Iglu can no longer reach it; rebuild the igloo: %w", err)
+		return nil, fmt.Errorf("the agent took new tokens that were not saved; stop and start the igloo: %w", err)
 	}
 	return s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, sealed)
 }
