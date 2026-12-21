@@ -86,15 +86,19 @@ func (s *Server) barred(ctx context.Context, session identity.Session) (map[stri
 	return out, nil
 }
 
-// barrierJoin refuses adding people to a group when it would put one of
+// barrierJoin refuses adding people to a group (into: the groups they would
+// now be under, when that is not group itself) when it would put one of
 // them on both sides of a barrier (spec §5.9), naming the barrier, unless a
 // barriers.manage holder gives a reason to override. Each refusal is a
 // stopped attempt; an override is audited.
-func (s *Server) barrierJoin(ctx context.Context, group string, users []string, reason *string) (refused, bool, error) {
+func (s *Server) barrierJoin(ctx context.Context, group string, users []string, reason *string, into ...string) (refused, bool, error) {
 	if s.barriers == nil || len(users) == 0 {
 		return refused{}, false, nil
 	}
-	conflicts, err := s.barriers.Conflicts(ctx, group, users)
+	if len(into) == 0 {
+		into = []string{group}
+	}
+	conflicts, err := s.barriers.Conflicts(ctx, users, into...)
 	if err != nil || len(conflicts) == 0 {
 		return refused{}, false, err
 	}

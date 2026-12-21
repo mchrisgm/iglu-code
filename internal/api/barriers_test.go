@@ -172,6 +172,54 @@ func TestJoiningBothSidesOfABarrierIsRefusedUnlessComplianceOverrides(t *testing
 	}
 }
 
+func TestNestingAndLinkingAGroupStopAtABarrier(t *testing.T) {
+	s, pool := authServer(t)
+	ctx := t.Context()
+	carol := signIn(t, s, "microsoft", "carol") // admin: groups.manage, no barrier permission
+	lucy := signIn(t, s, "microsoft", "lucy")   // compliance and admin
+	quinn := signIn(t, s, "microsoft", "quinn")
+	signIn(t, s, "microsoft", "kim")
+	research, trading := twoGroups(t, pool)
+	kimID, quinnID := userID(t, pool, "Kim Khan"), userID(t, pool, "Quinn Quist")
+	var desk, linked string
+	for name, id := range map[string]*string{"Desk": &desk, "Linked": &linked} {
+		if err := pool.QueryRow(ctx, `INSERT INTO groups (name) VALUES ($1) RETURNING id::text`, name).Scan(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const ref = "0b6f0d0e-1111-4222-8333-944455566677"
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`INSERT INTO group_members (group_id, user_id) VALUES ($1, $2), ($3, $2)`, []any{research, kimID, desk}},
+		{`INSERT INTO external_groups (provider, subject, group_id, name) SELECT provider, subject, $1, '' FROM identities WHERE user_id = $2`, []any{ref, kimID}},
+	} {
+		if _, err := pool.Exec(ctx, q.sql, q.args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if rec := send(s, http.MethodPost, "/api/admin/barriers", `{"name":"Research and Trading","mode":"block","owner":"`+quinnID+
+		`","enabled":true,"side_a":["`+research+`"],"side_b":["`+trading+`"]}`, quinn); rec.Code != http.StatusCreated {
+		t.Fatalf("barrier = %d %s", rec.Code, rec.Body)
+	}
+	for _, c := range []struct {
+		what, method, path, body string
+		done                     int
+	}{
+		{"nesting", http.MethodPatch, "/api/admin/groups/" + desk, `"version":1,"parents":["` + trading + `"]`, http.StatusOK},
+		{"linking", http.MethodPost, "/api/admin/groups/" + trading + "/external-links", `"provider":"microsoft","ref":"` + ref + `","name":""`, http.StatusNoContent},
+	} {
+		rec := send(s, c.method, c.path, "{"+c.body+"}", carol)
+		if got := decode[Error](t, rec); rec.Code != http.StatusConflict || got.Error != "barrier_conflict" || !strings.Contains(got.Message, "Research and Trading") {
+			t.Errorf("%s across the barrier = %d %s", c.what, rec.Code, rec.Body)
+		}
+		if rec := send(s, c.method, c.path, "{"+c.body+`,"barrier_override_reason":"Moving to the trading desk"}`, lucy); rec.Code != c.done {
+			t.Errorf("%s with an override = %d %s", c.what, rec.Code, rec.Body)
+		}
+	}
+}
+
 func TestAWallCrossingIsAskedForApprovedAndEnds(t *testing.T) {
 	s, pool := authServer(t)
 	ctx := t.Context()
@@ -279,6 +327,22 @@ func TestBarrierStopsAreListedAlertedAndBothSidesReported(t *testing.T) {
 	}
 	if rec := call(s, http.MethodGet, "/api/admin/barriers/"+b.Id.String()+"/members", erin); rec.Code != http.StatusForbidden {
 		t.Errorf("an auditor reads the members: %d", rec.Code)
+	}
+
+	// Directory sync puts Erin on both sides: reported by the timed job, once.
+	if _, err := pool.Exec(ctx, `INSERT INTO group_members (group_id, user_id) VALUES ($1, $2)`, trading, erinID); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := s.ReportDualSided(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := notices("barrier.report"); n != 2 {
+		t.Errorf("both-sides reports after a sync = %d, want 2", n)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM group_members WHERE group_id = $1 AND user_id = $2`, trading, erinID); err != nil {
+		t.Fatal(err)
 	}
 
 	// Three stopped attempts in a day are quiet; the fourth alerts compliance.

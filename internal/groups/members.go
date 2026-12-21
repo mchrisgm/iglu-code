@@ -403,3 +403,17 @@ func (s *Service) MemberCounts(ctx context.Context) (map[string]int, error) {
 	}
 	return out, nil
 }
+
+// HoldersOf lists who holds a sign-in provider's group, by id: who a link to
+// it would make members.
+func (s *Service) HoldersOf(ctx context.Context, provider, ref string) ([]string, error) {
+	ids, err := store.New(s.pool).HoldersOfExternalGroup(ctx, store.HoldersOfExternalGroupParams{Provider: provider, GroupID: ref})
+	if err != nil {
+		return nil, fmt.Errorf("groups: %w", err)
+	}
+	out := make([]string, len(ids))
+	for i, id := range ids {
+		out[i] = id.String()
+	}
+	return out, nil
+}

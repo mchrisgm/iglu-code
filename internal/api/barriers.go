@@ -5,8 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -195,29 +193,60 @@ func (r refused) VisitChangeBarrierResponse(w http.ResponseWriter) error     { r
 func (r refused) VisitGetBarrierMembersResponse(w http.ResponseWriter) error { return r.write(w) }
 
 // reportBoth tells compliance and the barrier's owner who is on both sides
-// of a barrier now in force (spec §5.9: existing objects that cross it).
-// Such people are across from everyone on either side until their groups
-// change.
+// of a barrier now in force, once per person and barrier (spec §5.9: existing
+// objects that cross it, and people directory sync puts on both sides). Such
+// people are across from everyone on either side until their groups change.
 func (s *Server) reportBoth(ctx context.Context, b barriers.Barrier) error {
 	if !b.Enabled {
 		return nil
+	}
+	if rp, ok := ctx.Value(replayKey{}).(replay); ok && rp.trial {
+		return nil // nobody is told of a change being tried
 	}
 	m, err := s.barriers.MembersOf(ctx, b)
 	if err != nil || len(m.Both) == 0 {
 		return err
 	}
-	people, names := make([]string, len(m.Both)), make([]string, len(m.Both))
-	for i, r := range m.Both {
-		people[i], names[i] = r.ID, r.Name
-	}
-	s.record(ctx, audit.Event{Action: "barrier.report", TargetType: "barrier", TargetID: b.ID, Outcome: audit.Success,
-		Details: map[string]any{"both_sides": people}})
 	to := s.holders(ctx, "barriers.manage", "")
 	if b.Owner != "" && !slices.Contains(to, b.Owner) {
 		to = append(to, b.Owner)
 	}
-	s.tell(ctx, to, notify.Notice{Kind: notify.BarrierReport, Severity: "warning", Link: "/admin/barriers",
-		Title: plural(len(people), "1 person is", strconv.Itoa(len(people))+" people are") + " on both sides of " + b.Name,
-		Body:  strings.Join(names, ", ") + ". They can share with neither side until their groups change."})
+	var fresh []string
+	for _, r := range m.Both {
+		if s.notify != nil {
+			sent, err := s.notify.SendOnce(ctx, "barrier_both:"+b.ID+":"+r.ID, to, notify.Notice{Kind: notify.BarrierReport,
+				Severity: "warning", Link: "/admin/barriers", Title: r.Name + " is on both sides of " + b.Name,
+				Body: "They can share with neither side until their groups change."})
+			if err != nil {
+				return err
+			}
+			if !sent {
+				continue
+			}
+		}
+		fresh = append(fresh, r.ID)
+	}
+	if len(fresh) > 0 {
+		s.record(ctx, audit.Event{Action: "barrier.report", TargetType: "barrier", TargetID: b.ID, Outcome: audit.Success,
+			Details: map[string]any{"both_sides": fresh}})
+	}
+	return nil
+}
+
+// ReportDualSided reports everyone newly on both sides of a barrier: what a
+// directory sync does is refused nowhere, so it is found here.
+func (s *Server) ReportDualSided(ctx context.Context) error {
+	if s.barriers == nil {
+		return nil
+	}
+	all, err := s.barriers.List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, b := range all {
+		if err := s.reportBoth(ctx, b); err != nil {
+			return err
+		}
+	}
 	return nil
 }

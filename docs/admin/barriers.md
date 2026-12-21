@@ -63,6 +63,13 @@ Iglu checks a barrier wherever one person reaches another or their igloo:
   override is audited, and the person can then share with neither side. In the
   dashboard, the **Add people** dialog asks them for the reason after the
   refusal.
+- Putting a group under a parent group, or linking it to an Entra group or GitHub
+  team, is refused the same way when it would put one of the people it brings on
+  both sides. The API takes the same `barrier_override_reason`; the dashboard does
+  not ask for one here.
+- A directory sync is never refused. Every 15 minutes Iglu tells `barriers.manage`
+  holders and the barrier's owner about anyone newly on both sides, once per person
+  and barrier.
 
 People with `barriers.exempt`, such as the compliance team, are never stopped by
 the checks between people above. Data sources are different (below).

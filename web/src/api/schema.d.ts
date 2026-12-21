@@ -11431,6 +11431,8 @@ export interface components {
             onboarding?: components["schemas"]["GroupOnboarding"];
         };
         GroupChange: {
+            /** @description For barriers.manage holders, when a new parent crosses a barrier. */
+            barrier_override_reason?: string;
             /** @description The group's version when it was read. */
             version: number;
             name?: string;
@@ -19001,7 +19003,10 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GroupLink"];
+                "application/json": components["schemas"]["GroupLink"] & {
+                    /** @description For barriers.manage holders, when the link crosses a barrier. */
+                    barrier_override_reason?: string;
+                };
             };
         };
         responses: {

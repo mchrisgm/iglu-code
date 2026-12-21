@@ -180,14 +180,18 @@ type Conflict struct{ User, BarrierID, Barrier string }
 
 // Conflicts lists the people that adding to the group would put on both
 // sides of a barrier they are not already on both sides of.
-func (s *Service) Conflicts(ctx context.Context, group string, users []string) ([]Conflict, error) {
+func (s *Service) Conflicts(ctx context.Context, users []string, into ...string) ([]Conflict, error) {
 	rows, err := store.New(s.pool).EnabledBarrierSides(ctx)
 	if err != nil || len(rows) == 0 {
 		return nil, err
 	}
-	above, err := s.groups.Above(ctx, group)
-	if err != nil {
-		return nil, err
+	var above []string
+	for _, group := range into {
+		up, err := s.groups.Above(ctx, group)
+		if err != nil {
+			return nil, err
+		}
+		above = append(above, up...)
 	}
 	joins := sides{}
 	names := map[string]string{}

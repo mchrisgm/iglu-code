@@ -379,6 +379,20 @@ func (s *Server) ChangeGroup(ctx context.Context, request ChangeGroupRequestObje
 		} else if no {
 			return r, nil
 		}
+		// Nesting puts everyone here under the new parents (spec §5.9).
+		members, err := s.groups.Members(ctx, now.ID)
+		if err != nil {
+			return nil, err
+		}
+		users := make([]string, len(members))
+		for i, m := range members {
+			users[i] = m.User.ID
+		}
+		if r, no, err := s.barrierJoin(ctx, now.ID, users, body.BarrierOverrideReason, added...); err != nil {
+			return nil, err
+		} else if no {
+			return r, nil
+		}
 	}
 	changed, err := s.groups.Change(ctx, now.ID, body.Version, d)
 	if r, ok := groupRefusal(err); ok {
@@ -586,7 +600,21 @@ func (s *Server) AddGroupLink(ctx context.Context, request AddGroupLinkRequestOb
 			return r, nil
 		}
 	}
-	err := s.groups.AddLink(ctx, request.Group.String(), l)
+	// Whoever holds the linked group becomes a member (spec §5.9).
+	ref := l.Ref
+	if l.Provider == "microsoft" {
+		ref = strings.ToLower(ref)
+	}
+	users, err := s.groups.HoldersOf(ctx, l.Provider, ref)
+	if err != nil {
+		return nil, err
+	}
+	if r, no, err := s.barrierJoin(ctx, request.Group.String(), users, request.Body.BarrierOverrideReason); err != nil {
+		return nil, err
+	} else if no {
+		return r, nil
+	}
+	err = s.groups.AddLink(ctx, request.Group.String(), l)
 	if r, ok := groupRefusal(err); ok {
 		return r, nil
 	}

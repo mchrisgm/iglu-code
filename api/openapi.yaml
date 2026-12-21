@@ -6583,7 +6583,13 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/GroupLink"
+              allOf:
+                - $ref: "#/components/schemas/GroupLink"
+                - type: object
+                  properties:
+                    barrier_override_reason:
+                      type: string
+                      description: For barriers.manage holders, when the link crosses a barrier.
       responses:
         "204":
           description: Linked.
@@ -19301,6 +19307,9 @@ components:
       type: object
       required: [version]
       properties:
+        barrier_override_reason:
+          type: string
+          description: For barriers.manage holders, when a new parent crosses a barrier.
         version:
           type: integer
           description: The group's version when it was read.

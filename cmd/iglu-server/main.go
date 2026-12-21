@@ -1232,6 +1232,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Done:      ctx.Done(),
 		Mock:      cfg.mock,
 	})
+	// Who directory sync put on both sides of a barrier (spec §5.9).
+	go monitor.Every(ctx, "barrier-report", 15*time.Minute, nil, app.ReportDualSided)
 	// Workspace hosts never reach the API's routes, only the edge of its
 	// middleware: request ID, access log, recovery, rate limit (spec §20).
 	edge := api.Edge(workspaces, workspaceRatePerMinute, func() []netip.Prefix { return trustedProxies(config) })

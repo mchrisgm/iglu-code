@@ -112,3 +112,9 @@ SELECT DISTINCT n.name::text AS name, u.id, u.display_name
 FROM unnest(@names::text[]) AS n(name)
 JOIN users u ON lower(u.email) = n.name
     OR EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND lower(i.login) = n.name);
+
+-- name: HoldersOfExternalGroup :many
+SELECT DISTINCT i.user_id
+FROM external_groups e
+JOIN identities i ON i.provider = e.provider AND i.subject = e.subject AND i.status = 'active'
+WHERE e.provider = @provider AND e.group_id = @group_id;

@@ -7384,9 +7384,11 @@ type Group struct {
 
 // GroupChange defines model for GroupChange.
 type GroupChange struct {
-	CostCentre  *string `json:"cost_centre,omitempty"`
-	Description *string `json:"description,omitempty"`
-	Name        *string `json:"name,omitempty"`
+	// BarrierOverrideReason For barriers.manage holders, when a new parent crosses a barrier.
+	BarrierOverrideReason *string `json:"barrier_override_reason,omitempty"`
+	CostCentre            *string `json:"cost_centre,omitempty"`
+	Description           *string `json:"description,omitempty"`
+	Name                  *string `json:"name,omitempty"`
 
 	// Onboarding How the group shapes its new members' first day (spec §4.2, §29.1).
 	Onboarding *GroupOnboarding `json:"onboarding,omitempty"`
@@ -11770,6 +11772,19 @@ type ChangeGroupParams struct {
 	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
 }
 
+// AddGroupLinkJSONBody defines body for AddGroupLink for application/json ContentType.
+type AddGroupLinkJSONBody struct {
+	// BarrierOverrideReason For barriers.manage holders, when the link crosses a barrier.
+	BarrierOverrideReason *string `json:"barrier_override_reason,omitempty"`
+
+	// Name For display. Empty when none was given.
+	Name     string     `json:"name"`
+	Provider ProviderID `json:"provider"`
+
+	// Ref The Entra group's object ID or the GitHub team's numeric ID.
+	Ref string `json:"ref"`
+}
+
 // AddGroupLinkParams defines parameters for AddGroupLink.
 type AddGroupLinkParams struct {
 	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
@@ -13910,7 +13925,7 @@ type CreateGroupJSONRequestBody = GroupDraft
 type ChangeGroupJSONRequestBody = GroupChange
 
 // AddGroupLinkJSONRequestBody defines body for AddGroupLink for application/json ContentType.
-type AddGroupLinkJSONRequestBody = GroupLink
+type AddGroupLinkJSONRequestBody AddGroupLinkJSONBody
 
 // AskToFinishGroupIglooJSONRequestBody defines body for AskToFinishGroupIgloo for application/json ContentType.
 type AskToFinishGroupIglooJSONRequestBody AskToFinishGroupIglooJSONBody
