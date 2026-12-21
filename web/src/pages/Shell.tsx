@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { HelpButton, Welcome } from './Onboarding'
 import { Palette } from './Palette'
+import { PickBanner } from './PickBanner'
 import { TutorialProvider } from './TutorialPlayer'
 import { getJSON, post, type AdminWarning, type Me } from '../api/client'
 import { Button, ErrorState, Icon, Logo, Skeleton } from '../components'
@@ -141,6 +142,7 @@ export function Shell() {
       {me.status === 'ready' ? (
         <>
           <TutorialProvider>
+            <PickBanner />
             <Outlet context={me.data} />
             <Welcome again={welcomeAgain} onClosed={() => setWelcomeAgain(false)} />
           </TutorialProvider>

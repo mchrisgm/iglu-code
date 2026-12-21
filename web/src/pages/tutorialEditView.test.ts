@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import { blankDocument, cleaned, copyOf, forPersona, moveStep, problems, type TutorialDocument } from './tutorialEditView'
+
+const doc: TutorialDocument = {
+  id: 'handling-firm-data',
+  version: 3,
+  title: 'Handling firm data',
+  audience: ['analyst'],
+  duration_min: 6,
+  steps: [{ title: 'One' }, { title: 'Two', quiz: { question: 'Q?', options: ['a', 'b'], answer: 1 } }],
+}
+
+describe('tutorial editor', () => {
+  it('copies under a free id, at version 1', () => {
+    const c = copyOf(doc, ['handling-firm-data-copy'])
+    expect(c.id).toBe('handling-firm-data-copy-2')
+    expect(c.version).toBe(1)
+    expect(c.title).toBe('Handling firm data (copy)')
+    c.steps[0].title = 'changed'
+    expect(doc.steps[0].title).toBe('One')
+  })
+
+  it('moves steps within range only', () => {
+    expect(moveStep(doc.steps, 0, 1).map((s) => s.title)).toEqual(['Two', 'One'])
+    expect(moveStep(doc.steps, 0, -1)).toBe(doc.steps)
+  })
+
+  it('knows who it is recommended to', () => {
+    expect(forPersona(doc, 'analyst')).toBe(true)
+    expect(forPersona(doc, 'developer')).toBe(false)
+    expect(forPersona({ ...doc, audience: ['everyone'] }, 'developer')).toBe(true)
+  })
+
+  it('finds what to fix before saving', () => {
+    expect(problems(doc)).toEqual({})
+    const bad = { ...blankDocument(), id: 'Bad Id', steps: [{ title: '', target: 'x' }, { title: 'q', quiz: { question: 'Q', options: ['a', ''], answer: 1 } }] }
+    expect(Object.keys(problems(bad)).sort()).toEqual(['id', 'step0.title', 'step0.where', 'step1.quiz', 'title'])
+  })
+
+  it('leaves out empty optional fields', () => {
+    const out = cleaned({ ...doc, summary: ' ', prerequisites: [], steps: [{ title: ' One ', body: '', target: 'x', where: 'there', complete_when: { event: '' } }] })
+    expect(out).toEqual({ ...doc, steps: [{ title: 'One', target: 'x', where: 'there' }] })
+  })
+})

@@ -43,7 +43,7 @@ export const adminSection = (pathname: string) =>
 export const opens = (me: Me, section: (typeof adminSections)[number]) =>
   me.permissions.includes(section.needs) ||
   (section.needs === 'groups.read' && me.owns_groups) ||
-  (section.needs === 'learning.report' && me.owns_groups) ||
+  (section.needs === 'learning.report' && (me.owns_groups || me.permissions.includes('learning.manage'))) ||
   (section.needs === 'barriers.manage' && me.permissions.includes('barriers.cross_approve')) ||
   (section.needs === 'ops.freeze' && ['ops.emergency_stop', 'igloos.quarantine', 'igloos.control'].some((p) => me.permissions.includes(p)))
 

@@ -1,4 +1,5 @@
-import { getJSON } from '../api/client'
+import { Link, useOutletContext } from 'react-router'
+import { getJSON, type Me } from '../api/client'
 import { ButtonLink, EmptyState, ErrorState, Skeleton, StatusBadge } from '../components'
 import { countsText, peopleText, reportByGroup, type LearningReportRow } from './learningView'
 import './shell.css'
@@ -10,14 +11,22 @@ import { useLoad } from './useLoad'
  * learning.report shows what its scope reaches; a group's owners see theirs.
  */
 export function LearningReport() {
+  const me = useOutletContext<Me>()
   const loaded = useLoad(() => getJSON<{ rows: LearningReportRow[] }>('/api/admin/learning/report').then((r) => reportByGroup(r.rows)))
   return (
     <main className="page">
       <div className="page__section-header">
         <h1>Tutorial completion</h1>
-        <ButtonLink href="/api/admin/learning/report?format=csv" download data-tour="learning-report-csv">
-          Download CSV
-        </ButtonLink>
+        <span className="page__actions">
+          {me.permissions.includes('learning.manage') && (
+            <Link to="/admin/learning/tutorials" className="btn btn--secondary" data-tour="learning-tutorials">
+              Tutorials
+            </Link>
+          )}
+          <ButtonLink href="/api/admin/learning/report?format=csv" download data-tour="learning-report-csv">
+            Download CSV
+          </ButtonLink>
+        </span>
       </div>
       <p className="page__hint">
         Each group’s members, with those of the groups nested under it, by tutorial: passes that still count, tutorials part way through, required training that is overdue,

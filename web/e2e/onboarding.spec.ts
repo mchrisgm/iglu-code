@@ -188,3 +188,63 @@ test('Admin → Learning shows tutorial completion by group', async ({ page }, t
   await checked(page)
   await shoot(page, 'learning-report', project)
 })
+
+test('an admin duplicates a built-in tutorial, changes it and publishes it', async ({ page }, testInfo) => {
+  const project = testInfo.project.name
+  await signInAs(page, 'Microsoft', admin[project])
+  await page.evaluate(() => fetch('/api/me/onboarding', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ welcome: 'done' }) }))
+  const tutorialId = `find-anything-${project}`
+  // A run that stopped half way left its copy behind.
+  await page.evaluate((id) => fetch(`/api/admin/tutorials/${id}`, { method: 'DELETE' }), tutorialId)
+  await page.goto('/admin/learning/tutorials')
+  await expect(page.getByRole('heading', { name: 'Tutorials', level: 1 })).toBeVisible()
+  await page.getByRole('link', { name: 'Duplicate Find anything with Ctrl+K' }).click()
+
+  // The copy opens under a free id, with the built-in's steps (spec §29.3 authoring).
+  await expect(page.getByRole('heading', { name: 'New tutorial', level: 1 })).toBeVisible()
+  const id = page.getByLabel('ID')
+  await expect(id).toHaveValue(/^find-anything-copy/)
+  await id.fill(tutorialId)
+  await page.getByRole('region', { name: 'About' }).getByLabel('Title').fill(`Find anything, the firm way (${project})`)
+
+  // A new last step, pointing at an element picked from the page.
+  await page.getByRole('button', { name: 'Add a step' }).click()
+  const last = page.getByRole('group', { name: /^Step \d+$/ }).last()
+  await last.getByLabel('Title').fill('Ask for help')
+  await last.getByRole('button', { name: 'Pick on the page' }).click()
+  // The real page opens in pick mode: a click records the element instead of using it.
+  const bar = page.getByRole('region', { name: 'Picking an element' })
+  await expect(bar.getByText(/Click the element step 3 points at/)).toBeVisible()
+  await expect(bar.getByLabel('Or choose it').locator('option[value="help-button"]')).toHaveCount(1)
+  await checked(page)
+  await shoot(page, 'tutorial-picker', project, false)
+  await page.getByRole('button', { name: 'Help' }).click()
+  await expect(page.getByRole('dialog', { name: 'Help' })).toHaveCount(0)
+  await expect(last.getByLabel('Points at')).toHaveValue('help-button')
+  // Publishing needs the element named in words, so the spotlight is never the only cue.
+  await page.getByRole('button', { name: 'Publish' }).click()
+  await expect(last.getByText('Say where the element is in words')).toBeVisible()
+  await last.getByLabel('Where it is, in words').fill('the ? button in the top bar')
+  await last.getByRole('button', { name: 'Make it a quiz question' }).click()
+  await last.getByLabel('Question').fill('Where is help?')
+  await last.getByLabel('Answer 1', { exact: true }).fill('Behind the ? button')
+  await last.getByLabel('Answer 2', { exact: true }).fill('Nowhere')
+  await expect(page.getByRole('complementary', { name: 'Preview' }).getByRole('heading', { name: 'Ask for help' })).toBeVisible()
+  await checked(page)
+  await shoot(page, 'tutorial-editor', project)
+  await page.getByRole('button', { name: 'Publish' }).click()
+
+  // Published: it opens as itself, and the library lists it as the firm's own.
+  await expect(page).toHaveURL(new RegExp(`/admin/learning/tutorials/${tutorialId}$`))
+  await expect(page.getByRole('heading', { name: `Find anything, the firm way (${project})`, level: 1 })).toBeVisible()
+  await page.goto('/admin/learning/tutorials')
+  await expect(page.getByRole('region', { name: 'Your tutorials' }).getByRole('link', { name: `Find anything, the firm way (${project})` })).toBeVisible()
+  await checked(page)
+  await shoot(page, 'tutorial-library', project)
+
+  // Deleted again, so a rerun starts from the same library.
+  await page.getByRole('link', { name: `Find anything, the firm way (${project})` }).click()
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click()
+  await expect(page.getByRole('heading', { name: 'Tutorials', level: 1 })).toBeVisible()
+})

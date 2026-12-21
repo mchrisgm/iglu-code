@@ -8967,3 +8967,26 @@ Checked against the REST references (stored copies of December 2026):
   `stale`), as the other catalogues do with `version`; `version` in the
   document is the tutorial's major version.
 
+
+## D-263: Tutorial editor (§29.3 authoring UI)
+
+- **Where:** Admin → Learning → Tutorials lists your tutorials and the
+  built-ins. Built-ins open read-only with **Duplicate to change it**; the
+  editor covers every field of the format (about, audience, prerequisites,
+  practice igloo, "offered when", pass mark, steps with markdown text, page,
+  target, words for where, "shown when", "done when" event and values, and
+  a quiz builder) and checks it before sending, the server checking again.
+- **Picking an element:** spec asks for "a picker that lets the admin click
+  an element in the real UI". The app sends `frame-ancestors 'none'` and
+  `X-Frame-Options: DENY`, so an iframe picker would mean relaxing
+  clickjacking protection. Instead the editor keeps the draft in
+  `sessionStorage`, opens the step's page in the app itself in pick mode
+  (a bar at the top; the next click on an element with a `data-tour` id is
+  taken, not acted on; or choose from the page's ids; Esc cancels), and
+  comes back to the editor with the target filled in. Only `data-tour` ids
+  can be picked, so targets survive restyling.
+- **Preview:** the step card is shown beside the form as a chosen persona
+  would see it; audience and "offered when" are shown as words.
+- **Saving:** saving publishes (D-262). When a change waits for approval the
+  editor says so and links to the request; step-up is asked for and the
+  draft kept across it.

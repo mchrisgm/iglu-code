@@ -31,6 +31,8 @@ import { HistoryPage } from './pages/History'
 import { DataSourcePage, DataSources } from './pages/DataSources'
 import { DataAccessReport } from './pages/DataAccessReport'
 import { LearningReport } from './pages/LearningReport'
+import { TutorialEditor } from './pages/TutorialEditor'
+import { TutorialLibrary } from './pages/TutorialLibrary'
 import { EgressSetPage, EgressSets } from './pages/EgressSets'
 import { CABundlePage, CABundles } from './pages/CABundles'
 import { SecretPage, Secrets } from './pages/Secrets'
@@ -116,6 +118,10 @@ createRoot(document.getElementById('root')!).render(
           <Route path="admin/data-sources" element={<DataSources />} />
           <Route path="admin/data-sources/report" element={<DataAccessReport />} />
           <Route path="admin/learning" element={<LearningReport />} />
+          <Route path="admin/learning/tutorials" element={<TutorialLibrary />} />
+          <Route path="admin/learning/tutorials/new" element={<TutorialEditor />} />
+          <Route path="admin/learning/tutorials/:id" element={<TutorialEditor />} />
+          <Route path="admin/learning/tutorials/:id/history" element={<HistoryPage kind="tutorial" />} />
           <Route path="admin/data-sources/:slug" element={<DataSourcePage />} />
           <Route path="admin/data-sources/:slug/history" element={<HistoryPage kind="data_source" />} />
           <Route path="admin/egress-sets" element={<EgressSets />} />

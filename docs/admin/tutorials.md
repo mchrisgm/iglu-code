@@ -133,3 +133,17 @@ owners see their own group without the permission. **Download CSV** saves the sa
 rows. Access reviews show each person's required training beside them ("Training 1
 of 2 passed, 1 overdue"), so a reviewer can weigh it.
 
+
+## Writing your own tutorials
+
+Admin → Learning → **Tutorials** lists your own tutorials and the built-in ones. A
+built-in cannot be changed, so open it and choose **Duplicate to change it**, or
+start with **New tutorial**. The editor has the tutorial's details, its steps and a
+preview of the current step as a chosen persona sees it. For each step, choose the
+page and **Pick on the page**: Iglu opens that page with a bar at the top, and the
+next element you click is taken as the step's target instead of being used. You can
+also choose it from the list on the bar, and Esc cancels. Steps can end on an event
+(for example "an igloo was created") and can be quiz questions with one right
+answer. **Publish** makes it live, as a new version you can roll back from
+**History**. With `learning.publish_needs_approval` on, publishing waits for a second
+admin. A tutorial that a policy requires cannot be deleted.
