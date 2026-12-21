@@ -489,7 +489,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 14 | Kill switch and quarantine; agent token rotation and revocation (D-122) | §15 | |
 | 15 | Download approval | §16 | |
 | 16 | AI assistant control | §12.11 | |
-| 17 | Secret scanning | §12.12 | in progress (templates thread, D-449) |
+| 17 | Secret scanning | §12.12 | in review (templates thread, D-449..D-452) |
 | 18 | Projects, new repositories, naming rules, repo locations and starters (not branch protection) | §10.1 | |
 | 19 | Pre-provisioning users by email, first-day tutorial paths | §4.2 | |
 | 20 | Languages and runtimes managed from the dashboard | §12.22 | done (#271, #278; D-412) |
