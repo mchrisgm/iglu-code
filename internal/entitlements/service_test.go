@@ -1,8 +1,11 @@
 package entitlements
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -301,4 +304,25 @@ func TestATemporaryGrantCountsUntilItEnds(t *testing.T) {
 	}
 	// An ending fires no trigger; the cache does not outlive it.
 	eventually(t, "the grant ending", func() bool { return coresOf(t, s, anna) == 4.0 })
+}
+
+// A stored restriction that no longer passes its field's check stops
+// applying, so the log says which policy and field.
+func TestADroppedPolicyFieldIsLogged(t *testing.T) {
+	s, pool := newService(t)
+	var logged bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	everyone := sql(t, pool, `UPDATE groups SET name = name WHERE name = 'Everyone'`)
+	policy(t, pool, "Tight", "restrict", `{"hosting.max_exposure": "nonsense"}`, everyone)
+	anna := sql(t, pool, `INSERT INTO users (display_name) VALUES ('Anna')`)
+	if _, err := s.For(t.Context(), anna); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"level=WARN", "kind=restrict", "key=hosting.max_exposure", "policy_id="} {
+		if !strings.Contains(logged.String(), want) {
+			t.Fatalf("log = %q; want %s", logged.String(), want)
+		}
+	}
 }

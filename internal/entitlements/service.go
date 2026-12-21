@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -61,7 +62,7 @@ func (s *Service) For(ctx context.Context, userID string) (map[string]Field, err
 	switch {
 	case err == nil:
 		mine = &Override{Reason: override.Reason}
-		if mine.Fields, err = valid(override.Fields); err != nil {
+		if mine.Fields, err = valid(ctx, override.Fields, "override", slog.String("user_id", person.String())); err != nil {
 			return nil, fmt.Errorf("entitlements: override: %w", err)
 		}
 	case !errors.Is(err, pgx.ErrNoRows):
@@ -137,7 +138,7 @@ func (s *Service) compute(ctx context.Context, rows []store.PolicySourcesOfRow, 
 	in := Input{Override: override, Temporary: temporary}
 	for _, row := range rows {
 		src := Source{Policy: row.Policy, PolicyID: row.PolicyID.String(), Version: int(row.Version), Group: row.GroupName, GroupID: row.GroupID.String(), Depth: int(row.Depth)}
-		if src.Fields, err = valid(row.Fields); err != nil {
+		if src.Fields, err = valid(ctx, row.Fields, row.Kind, slog.String("policy_id", src.PolicyID)); err != nil {
 			return nil, fmt.Errorf("entitlements: policy %s: %w", src.PolicyID, err)
 		}
 		if row.Kind == "restrict" {
@@ -165,7 +166,9 @@ func (s *Service) compute(ctx context.Context, rows []store.PolicySourcesOfRow, 
 // valid keeps the fields of a stored policy that still pass their field's
 // check: a field that left the registry, or whose rules tightened since the
 // policy was saved, is left out rather than stopping everyone's entitlements.
-func valid(raw []byte) (map[string]json.RawMessage, error) {
+// Each is logged with its kind and owner: a restriction left out no longer
+// applies.
+func valid(ctx context.Context, raw []byte, kind string, owner slog.Attr) (map[string]json.RawMessage, error) {
 	var stored map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &stored); err != nil {
 		return nil, err
@@ -174,6 +177,8 @@ func valid(raw []byte) (map[string]json.RawMessage, error) {
 	for key, v := range stored {
 		if def, ok := registry.Lookup(key); ok && def.Validate(v) == nil {
 			out[key] = v
+		} else {
+			slog.WarnContext(ctx, "stored policy field ignored", "event", "entitlements.field_ignored", "key", key, "kind", kind, owner)
 		}
 	}
 	return out, nil
