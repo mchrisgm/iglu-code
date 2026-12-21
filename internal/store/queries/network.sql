@@ -15,7 +15,7 @@ UPDATE ip_allocations SET released_at = now() WHERE igloo_id = @igloo_id AND rel
 
 -- name: EgressIgloo :one
 -- The igloo an egress request comes from, by its active address. A
--- quarantined or stopped igloo is not found, so it reaches nothing.
+-- quarantined, cut off or stopped igloo is not found, so it reaches nothing.
 SELECT i.id, i.owner_id, i.settings_json
 FROM ip_allocations a JOIN igloos i ON i.id = a.igloo_id
-WHERE a.ip = @ip AND a.released_at IS NULL AND i.status IN ('configuring', 'cloning', 'running');
+WHERE a.ip = @ip AND a.released_at IS NULL AND i.status IN ('configuring', 'cloning', 'running') AND i.network_cut_at IS NULL;

@@ -8386,6 +8386,688 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+  /api/freezes:
+    get:
+      operationId: listFreezes
+      summary: Freezes in force or scheduled, for the banner every signed-in page shows.
+      description: |
+        Anyone signed in. While a freeze is in force, igloos in its scope
+        cannot be created, started or resumed (409 `frozen`); running igloos
+        carry on (spec §15.1). Targets and reasons are left out.
+      tags: [operations]
+      responses:
+        "200":
+          description: The freezes, earliest start first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [freezes]
+                properties:
+                  freezes:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Freeze"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/admin/freeze:
+    get:
+      operationId: listAdminFreezes
+      summary: Freezes in force or scheduled, with their targets and reasons.
+      description: Needs `ops.freeze`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The freezes, earliest start first.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [freezes]
+                properties:
+                  freezes:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Freeze"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createFreeze
+      summary: Freeze creates, starts and resumes, now or from a later time.
+      description: |
+        Needs `ops.freeze` and a sign-in from the last few minutes. The
+        message is shown to everyone signed in, and on the status page. 400
+        `invalid` names the field. Audited as `ops.freeze`.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FreezeDraft"
+      responses:
+        "201":
+          description: The freeze.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Freeze"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/freeze/{freeze}/lift:
+    post:
+      operationId: liftFreeze
+      summary: Lift a freeze in force, or cancel a scheduled one.
+      description: |
+        Needs `ops.freeze` and a sign-in from the last few minutes. 404 when
+        it is not open. Audited as `ops.freeze_lift`.
+      tags: [admin]
+      parameters:
+        - name: freeze
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Lifted.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/emergency-stop:
+    get:
+      operationId: listEmergencyStops
+      summary: The newest emergency stops with their progress.
+      description: Needs `ops.emergency_stop`.
+      tags: [admin]
+      responses:
+        "200":
+          description: Up to 50 stops, newest first, without their igloos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stops]
+                properties:
+                  stops:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/EmergencyStop"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createEmergencyStop
+      summary: Stop, or cut off the network of, every igloo in a scope.
+      description: |
+        Needs `ops.emergency_stop` and a sign-in from the last few minutes.
+        `confirm` must be the phrase the preview gives (`STOP ALL`, the tag,
+        the one target's name, or `STOP <n> GROUPS` for several); 400
+        `invalid` names the field. The stop runs in the background, ten
+        igloos at a time; follow it with the GET. A freeze over the same
+        scope stays on until it is lifted, and every owner reached is told.
+        Audited as `ops.emergency_stop`, each igloo's own record naming the
+        stop.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmergencyStopDraft"
+      responses:
+        "202":
+          description: The stop, started.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmergencyStop"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/emergency-stop/preview:
+    post:
+      operationId: previewEmergencyStop
+      summary: What a stop would reach, and the phrase that confirms it.
+      description: Needs `ops.emergency_stop`. Changes nothing. `confirm` in the body is ignored.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmergencyStopDraft"
+      responses:
+        "200":
+          description: The preview.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [igloos, owners, confirm]
+                properties:
+                  igloos:
+                    description: Igloos with a container in the scope.
+                    type: integer
+                  owners:
+                    type: integer
+                  confirm:
+                    description: What to type in confirm.
+                    type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/emergency-stop/{stop}:
+    get:
+      operationId: getEmergencyStop
+      summary: One emergency stop with each igloo's outcome, for live progress.
+      description: Needs `ops.emergency_stop`.
+      tags: [admin]
+      parameters:
+        - name: stop
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The stop.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EmergencyStop"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/admin/emergency-stop/{stop}/restore-network:
+    post:
+      operationId: restoreEmergencyStopNetwork
+      summary: Give the igloos a network_cut stop reached their network back.
+      description: |
+        Needs `ops.emergency_stop` and a sign-in from the last few minutes.
+        The reconciler puts each running igloo's normal firewall back within
+        a minute. 409 `not_network_cut` for a stop of another mode. Audited
+        as `ops.emergency_stop_restore`.
+      tags: [admin]
+      parameters:
+        - name: stop
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+      responses:
+        "200":
+          description: How many igloos got their network back.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [restored]
+                properties:
+                  restored:
+                    type: integer
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/quarantine:
+    get:
+      operationId: listQuarantined
+      summary: The quarantined igloos, newest first.
+      description: Needs `igloos.quarantine` or `igloos.control`.
+      tags: [admin]
+      responses:
+        "200":
+          description: The quarantined igloos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [igloos]
+                properties:
+                  igloos:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/QuarantinedIgloo"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/igloos/{igloo}/quarantine:
+    post:
+      operationId: quarantineIgloo
+      summary: Take an igloo out of its owner's hands for investigation.
+      description: |
+        Needs `igloos.quarantine` or `igloos.control` (security, helpdesk or
+        admin, spec §15.2) for the owner's part of the organisation, and a
+        recent sign-in. Cuts the firewall but for Iglu's agent access, deletes
+        the igloo's secrets, takes a live `forensic-<time>` snapshot (and,
+        with `stop`, stops it and takes a second), sets legal hold and the
+        status `quarantined`. A step that fails is listed in `problems` and
+        the rest still apply. 409 `busy` while another action runs. Audited as
+        `igloo.quarantine`.
+      tags: [admin]
+      parameters:
+        - name: igloo
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuarantineRequest"
+      responses:
+        "200":
+          description: The igloo, quarantined.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuarantinedIgloo"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/users/{user}/quarantine:
+    post:
+      operationId: quarantineUserIgloos
+      summary: Quarantine every igloo a person has.
+      description: |
+        As quarantining one igloo, for each of the person's igloos with a
+        container that is not moving. Igloos busy with another action are
+        listed in `failed` to try again.
+      tags: [admin]
+      parameters:
+        - name: user
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuarantineRequest"
+      responses:
+        "200":
+          description: What was quarantined.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [quarantined, failed]
+                properties:
+                  quarantined:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/QuarantinedIgloo"
+                  failed:
+                    type: array
+                    items:
+                      type: object
+                      required: [igloo_id, name, error]
+                      properties:
+                        igloo_id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        error:
+                          type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/igloos/{igloo}/release:
+    post:
+      operationId: releaseIgloo
+      summary: End a quarantine; the igloo becomes saved, never running.
+      description: |
+        Needs `igloos.quarantine` (security or admin) and a recent sign-in.
+        Gives the agent a new control token, stops the container if it runs
+        and keeps the forensic snapshots and the legal hold. 409
+        `not_quarantined`. Audited as `igloo.release`.
+      tags: [admin]
+      parameters:
+        - name: igloo
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonBody"
+      responses:
+        "204":
+          description: Released.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/igloos/{igloo}/destroy:
+    post:
+      operationId: destroyIgloo
+      summary: Delete a quarantined igloo whose legal hold was removed.
+      description: |
+        Needs `igloos.quarantine` and a recent sign-in. 409 `kept` while it is
+        on legal hold, `busy` when it is not quarantined. `confirm` is the
+        igloo's name. Audited as `igloo.destroy`.
+      tags: [admin]
+      parameters:
+        - name: igloo
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason, confirm]
+              properties:
+                reason:
+                  type: string
+                  minLength: 1
+                  maxLength: 500
+                confirm:
+                  type: string
+                  maxLength: 63
+      responses:
+        "202":
+          description: Being destroyed.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/igloos/{igloo}/forensic-export:
+    post:
+      operationId: exportForensicBundle
+      summary: Write a quarantined igloo's forensic bundle on the Iglu host.
+      description: |
+        Needs `forensics.export` and a recent sign-in. Writes a tar to
+        `IGLU_FORENSIC_EXPORT_PATH` on the Iglu host, never to the browser:
+        a signed manifest (Ed25519, SHA-256 of every file), the igloo and its
+        settings, its save points, its events, its audit events and its
+        egress. 409 `not_quarantined`, or `exports_off` when the path is not
+        set. Audited as `igloo.forensic_export`.
+      tags: [admin]
+      parameters:
+        - name: igloo
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonBody"
+      responses:
+        "201":
+          description: The bundle, written.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForensicBundle"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/igloos/{igloo}/files:
+    get:
+      operationId: listIglooFiles
+      summary: A folder of a quarantined igloo's home, for the read-only viewer.
+      description: |
+        Needs `forensics.export` and a recent sign-in. Read through the igloo's
+        agent, so the igloo must be running; 409 `not_quarantined` or
+        `unreachable`. Symbolic links are listed, never followed. At most 2,000
+        entries.
+      tags: [admin]
+      parameters:
+        - name: igloo
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: path
+          in: query
+          description: Relative to the dev user's home; empty for the home itself.
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        "200":
+          description: The folder.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooFolder"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/igloos/{igloo}/file:
+    get:
+      operationId: readIglooFile
+      summary: The start of one file of a quarantined igloo's home, read only.
+      description: |
+        Needs `forensics.export` and a recent sign-in. The first 128 KiB as
+        text, or only that the file is binary: the viewer shows files, it never
+        hands them over. Each file opened is audited as `igloo.file_view`.
+      tags: [admin]
+      parameters:
+        - name: igloo
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: path
+          in: query
+          description: Relative to the dev user's home; empty for the home itself.
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        "200":
+          description: The file.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooFile"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/igloos/{igloo}/quota-exclusion:
+    put:
+      operationId: setQuotaExclusion
+      summary: Stop a quarantined igloo counting toward its owner's limit, or count it again.
+      description: Needs `igloos.quarantine` and a recent sign-in. Audited as `igloo.quota_exclusion`.
+      tags: [admin]
+      parameters:
+        - name: igloo
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [excluded]
+              properties:
+                excluded:
+                  type: boolean
+      responses:
+        "204":
+          description: Changed.
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/igloos/{igloo}/legal-hold:
+    put:
+      operationId: setLegalHold
+      summary: Put an igloo on legal hold.
+      description: |
+        Needs `igloos.legal_hold` and a recent sign-in. It cannot be deleted,
+        and its save points are not pruned, until the hold is removed.
+        Audited as `igloo.legal_hold`.
+      tags: [admin]
+      parameters:
+        - name: igloo
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReasonBody"
+      responses:
+        "204":
+          description: On hold.
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: removeLegalHold
+      summary: Remove an igloo's legal hold, once a second admin approves.
+      description: |
+        Needs `igloos.legal_hold` and a recent sign-in. Always waits for a
+        second approver (spec §15.2), even where change approval is off:
+        the answer is 202 with the change request, and the hold goes when it
+        is approved. Audited as `igloo.legal_hold`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: igloo
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Removed.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
   /api/admin/status/incidents:
     get:
       operationId: listStatusIncidents
@@ -13600,6 +14282,295 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/StatusIncident"
+    Freeze:
+      type: object
+      required: [id, scope, message, starts_at, in_force]
+      properties:
+        id:
+          type: string
+          format: uuid
+        scope:
+          description: users only for a freeze an emergency stop left on.
+          type: string
+          enum: [all, groups, templates, users]
+        targets:
+          description: Group, template or user ids, by scope. Admins only.
+          type: array
+          items:
+            type: string
+        message:
+          type: string
+        eta:
+          description: When it is expected to be lifted.
+          type: string
+          format: date-time
+        starts_at:
+          type: string
+          format: date-time
+        in_force:
+          description: False while it is only scheduled.
+          type: boolean
+        reason:
+          description: Admins only.
+          type: string
+        from_emergency_stop:
+          description: An emergency stop left it on.
+          type: boolean
+    FreezeDraft:
+      type: object
+      required: [scope, message, reason]
+      properties:
+        scope:
+          type: string
+          enum: [all, groups, templates]
+        targets:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 64
+        message:
+          type: string
+          maxLength: 280
+        eta:
+          type: string
+          format: date-time
+        starts_at:
+          description: Left out, the freeze starts now.
+          type: string
+          format: date-time
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    EmergencyStopDraft:
+      type: object
+      required: [scope, mode, reason]
+      properties:
+        scope:
+          type: string
+          enum: [all, groups, templates, users, tag]
+        targets:
+          description: Group, template or user ids, or the one Proxmox tag; none for all.
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 64
+        mode:
+          type: string
+          enum: [save_and_stop, hard_stop, network_cut]
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+        confirm:
+          description: The phrase the preview gives. Required to create.
+          type: string
+          maxLength: 200
+    EmergencyStop:
+      type: object
+      required: [id, scope, targets, mode, reason, created_at, done, failed, skipped, remaining]
+      properties:
+        id:
+          type: string
+          format: uuid
+        scope:
+          type: string
+          enum: [all, groups, templates, users, tag]
+        targets:
+          type: array
+          items:
+            type: string
+        mode:
+          type: string
+          enum: [save_and_stop, hard_stop, network_cut]
+        reason:
+          type: string
+        created_by:
+          description: The admin; left out for a stop from the host tool.
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          description: When every igloo was done, failed or skipped.
+          type: string
+          format: date-time
+        done:
+          type: integer
+        failed:
+          type: integer
+        skipped:
+          description: Igloos with nothing to do, such as one already stopped.
+          type: integer
+        remaining:
+          type: integer
+        items:
+          description: Each igloo's outcome, pending ones last. Only from the GET of one stop.
+          type: array
+          items:
+            $ref: "#/components/schemas/EmergencyStopItem"
+    EmergencyStopItem:
+      type: object
+      required: [igloo_id, name, owner_id, status]
+      properties:
+        igloo_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner_id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [pending, done, failed, skipped]
+        error:
+          type: string
+        finished_at:
+          type: string
+          format: date-time
+    ForensicBundle:
+      type: object
+      required: [file, sha256, bytes, files, not_included]
+      properties:
+        file:
+          description: Where the tar is on the Iglu host.
+          type: string
+        sha256:
+          description: The SHA-256 of the whole tar, in hex.
+          type: string
+        bytes:
+          type: integer
+          format: int64
+        files:
+          type: array
+          items:
+            type: object
+            required: [path, sha256, bytes]
+            properties:
+              path:
+                type: string
+              sha256:
+                type: string
+              bytes:
+                type: integer
+        not_included:
+          description: Evidence the spec lists that this bundle lacks, and why.
+          type: array
+          items:
+            type: object
+            required: [what, why]
+            properties:
+              what:
+                type: string
+              why:
+                type: string
+    IglooFolder:
+      type: object
+      required: [path, entries, truncated]
+      properties:
+        path:
+          type: string
+        truncated:
+          type: boolean
+        entries:
+          type: array
+          items:
+            type: object
+            required: [name, kind, size, modified]
+            properties:
+              name:
+                type: string
+              kind:
+                description: dir, file, link (never followed) or other.
+                type: string
+              size:
+                type: integer
+                format: int64
+              modified:
+                type: string
+                format: date-time
+    IglooFile:
+      type: object
+      required: [path, size, modified, binary, truncated, text]
+      properties:
+        path:
+          type: string
+        size:
+          type: integer
+          format: int64
+        modified:
+          type: string
+          format: date-time
+        binary:
+          type: boolean
+        truncated:
+          type: boolean
+        text:
+          type: string
+    ReasonBody:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+    QuarantineRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+        stop:
+          description: After the live snapshot, stop the igloo and take a second one of the still disk.
+          type: boolean
+    QuarantinedIgloo:
+      type: object
+      required: [igloo_id, name, owner_id, owner_name, legal_hold, reason, at, was, snapshots, secrets_cleared, quota_excluded]
+      properties:
+        igloo_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        owner_id:
+          type: string
+          format: uuid
+        owner_name:
+          type: string
+        legal_hold:
+          type: boolean
+        reason:
+          type: string
+        by:
+          type: string
+          format: uuid
+        at:
+          type: string
+          format: date-time
+        was:
+          description: The status before.
+          type: string
+        snapshots:
+          description: The forensic save points taken.
+          type: array
+          items:
+            type: string
+        secrets_cleared:
+          type: boolean
+        problems:
+          description: Steps that did not work; the quarantine holds anyway.
+          type: array
+          items:
+            type: string
+        quota_excluded:
+          type: boolean
     StatusIncident:
       type: object
       required: [id, kind, title, body, components, impact, starts_at, updates, version, created_at, updated_at]

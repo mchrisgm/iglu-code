@@ -12,6 +12,7 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/identity"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
@@ -19,6 +20,15 @@ import (
 // guard checks it before the handler runs, and refuses an admin operation
 // that is not listed here, so a new admin route is closed until someone
 // decides who may use it (spec §4.1: routes never check roles by name).
+// alsoAllowed names a second permission that admits an operation, where the
+// spec opens it to roles that do not share one: quarantine is for security,
+// helpdesk or admin (§15.2), and helpdesk holds igloos.control.
+var alsoAllowed = map[string]roles.Permission{
+	"QuarantineIgloo":      "igloos.control",
+	"QuarantineUserIgloos": "igloos.control",
+	"ListQuarantined":      "igloos.control",
+}
+
 var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: operation names such as ExportCatalogSecret, not credentials
 	"ListAuditEvents":   "audit.read",
 	"ExportAuditEvents": "audit.export",
@@ -94,36 +104,55 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	// A policy is the same wherever it is attached, so reading one needs
 	// policies.read anywhere and writing one needs policies.propose for the
 	// whole organisation; attaching is checked against the group.
-	"ListPolicies":              "policies.read",
-	"GetPolicy":                 "policies.read",
-	"CreatePolicy":              "policies.propose",
-	"ChangePolicy":              "policies.propose",
-	"DeletePolicy":              "policies.propose",
-	"ListGroupPolicies":         "policies.read",
-	"GetGroupEffectiveSettings": "policies.read",
-	"AttachGroupPolicy":         "policies.propose",
-	"DetachGroupPolicy":         "policies.propose",
-	"GetSettingUsage":           "policies.read",
-	"ListOverrides":             "policies.read",
-	"GetOverride":               "policies.read",
-	"PutOverride":               "policies.propose",
-	"SetStatusOverride":         "status.manage",
-	"ListStatusOverrides":       "status.manage",
-	"ListStatusIncidents":       "status.manage",
-	"CreateStatusIncident":      "status.manage",
-	"ChangeStatusIncident":      "status.manage",
-	"ClearStatusOverride":       "status.manage",
-	"ListAdminSites":            "hosting.read_all",
-	"NarrowSite":                "hosting.revoke_any",
-	"AdminRevokeSite":           "hosting.revoke_any",
-	"SuspendSite":               "hosting.revoke_any",
-	"UnsuspendSite":             "hosting.revoke_any",
-	"InspectSite":               "hosting.inspect",
-	"ListSiteNames":             "hosting.names.manage",
-	"ReserveSiteName":           "hosting.names.manage",
-	"ReleaseSiteName":           "hosting.names.manage",
-	"DeleteOverride":            "policies.propose",
-	"SetGroupValue":             "policies.propose",
+	"ListPolicies":                "policies.read",
+	"GetPolicy":                   "policies.read",
+	"CreatePolicy":                "policies.propose",
+	"ChangePolicy":                "policies.propose",
+	"DeletePolicy":                "policies.propose",
+	"ListGroupPolicies":           "policies.read",
+	"GetGroupEffectiveSettings":   "policies.read",
+	"AttachGroupPolicy":           "policies.propose",
+	"DetachGroupPolicy":           "policies.propose",
+	"GetSettingUsage":             "policies.read",
+	"ListOverrides":               "policies.read",
+	"GetOverride":                 "policies.read",
+	"PutOverride":                 "policies.propose",
+	"SetStatusOverride":           "status.manage",
+	"ListStatusOverrides":         "status.manage",
+	"ListStatusIncidents":         "status.manage",
+	"ListAdminFreezes":            "ops.freeze",
+	"CreateFreeze":                "ops.freeze",
+	"LiftFreeze":                  "ops.freeze",
+	"ListEmergencyStops":          "ops.emergency_stop",
+	"PreviewEmergencyStop":        "ops.emergency_stop",
+	"CreateEmergencyStop":         "ops.emergency_stop",
+	"GetEmergencyStop":            "ops.emergency_stop",
+	"RestoreEmergencyStopNetwork": "ops.emergency_stop",
+	"ListQuarantined":             "igloos.quarantine",
+	"QuarantineIgloo":             "igloos.quarantine",
+	"QuarantineUserIgloos":        "igloos.quarantine",
+	"ReleaseIgloo":                "igloos.quarantine",
+	"ExportForensicBundle":        "forensics.export",
+	"ListIglooFiles":              "forensics.export",
+	"ReadIglooFile":               "forensics.export",
+	"DestroyIgloo":                "igloos.quarantine",
+	"SetQuotaExclusion":           "igloos.quarantine",
+	"SetLegalHold":                "igloos.legal_hold",
+	"RemoveLegalHold":             "igloos.legal_hold",
+	"CreateStatusIncident":        "status.manage",
+	"ChangeStatusIncident":        "status.manage",
+	"ClearStatusOverride":         "status.manage",
+	"DeleteOverride":              "policies.propose",
+	"SetGroupValue":               "policies.propose",
+	"ListAdminSites":              "hosting.read_all",
+	"NarrowSite":                  "hosting.revoke_any",
+	"AdminRevokeSite":             "hosting.revoke_any",
+	"SuspendSite":                 "hosting.revoke_any",
+	"UnsuspendSite":               "hosting.revoke_any",
+	"InspectSite":                 "hosting.inspect",
+	"ListSiteNames":               "hosting.names.manage",
+	"ReserveSiteName":             "hosting.names.manage",
+	"ReleaseSiteName":             "hosting.names.manage",
 
 	// Whoever reads policies reads the changes proposed to them; everyone
 	// else with an admin screen sees and withdraws their own. Approving is
@@ -305,6 +334,18 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 			return false
 		}
 	}
+	// An operation on an igloo ({igloo}) is about its owner's part.
+	if target := r.PathValue("igloo"); target != "" && s.igloos != nil {
+		ig, err := s.igloos.Get(ctx, target)
+		if err == nil {
+			on, err = s.roles.ResourceOf(ctx, ig.OwnerID.String())
+		}
+		if err != nil && !errors.Is(err, igloos.ErrNotFound) {
+			slog.ErrorContext(ctx, "permission check failed", "event", "authz.check_failed", "error", err.Error())
+			WriteError(w, http.StatusInternalServerError, "internal", "Something went wrong on our side.", nil)
+			return false
+		}
+	}
 	// The same for a group ({group}): its cost centre and itself. A group
 	// that does not exist is nowhere, so only a role for the whole
 	// organisation gets as far as being told so.
@@ -327,6 +368,11 @@ func (s *Server) admit(ctx context.Context, w http.ResponseWriter, r *http.Reque
 		}
 	}
 	decision := held.Authorize(permission, on)
+	if also, ok := alsoAllowed[operation]; ok && !decision.Allowed {
+		if d := held.Authorize(also, on); d.Allowed {
+			decision = d
+		}
+	}
 	if _, centres, groups := held.Reach(permission); reachLists[operation] && len(centres)+len(groups) > 0 {
 		decision.Allowed = true
 	}

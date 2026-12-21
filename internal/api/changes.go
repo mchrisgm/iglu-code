@@ -38,6 +38,9 @@ type governedOp struct {
 	pick func(view []byte, path string) json.RawMessage
 	// when, if set, says whether this request is one that needs approval.
 	when func(ctx context.Context, s *Server, path string, body []byte) (bool, error)
+	// always waits for a second approver even where change approval is off
+	// or in bootstrap mode.
+	always bool
 }
 
 func own(path string) string { return path }
@@ -77,7 +80,9 @@ var governedOperations = map[string]governedOp{
 		return strings.TrimSuffix(path, "/group-values") + "/usage"
 	}},
 	"ChangeSettings": {kind: "settings", when: settingsNeedApproval, view: own},
-	"ImportConfig":   {kind: "config_import"},
+	// Removing a legal hold always needs a second admin (spec §15.2).
+	"RemoveLegalHold": {kind: "legal_hold", target: 4, always: true},
+	"ImportConfig":    {kind: "config_import"},
 
 	"CreateRole":           {kind: "role"},
 	"ChangeRole":           {kind: "role", target: 4, view: own},
@@ -175,37 +180,49 @@ var governedOperations = map[string]governedOp{
 // ungoverned names the admin operations that change something without a
 // change request, and why the spec leaves each out of four-eyes approval.
 var ungoverned = map[string]string{
-	"RevokeAdminSessions":   "ends sessions; it gives nobody anything",
-	"SignOutUser":           "ends sessions; it gives nobody anything",
-	"SuspendUser":           "an urgent helpdesk action on one account (§4.2)",
-	"ReinstateUser":         "the undo of suspending",
-	"MergeUser":             "joins two accounts of one person; minimum-admin rules still apply",
-	"CheckAccess":           "a question asked with POST; it changes nothing",
-	"ExportConfig":          "reads the configuration into a bundle with POST; it changes nothing",
-	"TestPackageRegistry":   "tries a registry's connection; it changes nothing",
-	"SetGroupOwners":        "owners manage members, which access reviews cover (§13.1)",
-	"SendIglooMessage":      "a notice to an igloo's owner; it changes no setting or access",
-	"AskToFinishGroupIgloo": "a notice to a team igloo's owner; it changes no setting or access",
-	"SaveStopGroupIgloo":    "saves and stops one idle igloo, as idle stop does, under a setting that is itself governed",
-	"CancelQueuedIgloo":     "takes one request out of the capacity queue, as its owner may",
-	"PromoteQueuedIgloo":    "reorders the capacity queue; nothing is configured",
-	"CheckRuntimeUpdates":   "reads upstream release indexes; it changes nothing",
-	"ImportRuntime":         "adds an unpublished version no igloo can get until publishing, which is governed",
-	"PauseRuntimeRollout":   "an emergency brake on a rollout already approved with its publish; waiting for a second admin would let it spread",
-	"ResumeRuntimeRollout":  "continues a rollout already approved with its publish, to versions the policies already allow",
-	"StreamWorkspaceLogs":   "reads an igloo's logs; each session is audited with its reason and changes nothing",
-	"SetStatusOverride":     "what the status page shows; it changes no setting or access",
-	"ClearStatusOverride":   "what the status page shows; it changes no setting or access",
-	"CreateStatusIncident":  "a post on the status page; it changes no setting or access",
-	"ChangeStatusIncident":  "a post on the status page; it changes no setting or access",
-	"ValidateConfigImport":  "a dry run of an import; it keeps the upload and changes no configuration",
-	"NarrowSite":            "only narrows a site; waiting for a second admin would leave it open longer",
-	"AdminRevokeSite":       "only takes a site offline; waiting for a second admin would leave it open longer",
-	"SuspendSite":           "only takes a site offline; waiting for a second admin would leave it open longer",
-	"UnsuspendSite":         "gives a site back only what its igloo's settings, which are governed, already allow",
-	"InspectSite":           "opens one site with a reason, audited and told to its owner; it changes nothing",
-	"ReserveSiteName":       "keeps a web name from being taken; it gives no access",
-	"ReleaseSiteName":       "frees a web name; it gives no access",
+	"RevokeAdminSessions":         "ends sessions; it gives nobody anything",
+	"SignOutUser":                 "ends sessions; it gives nobody anything",
+	"SuspendUser":                 "an urgent helpdesk action on one account (§4.2)",
+	"ReinstateUser":               "the undo of suspending",
+	"MergeUser":                   "joins two accounts of one person; minimum-admin rules still apply",
+	"CheckAccess":                 "a question asked with POST; it changes nothing",
+	"ExportConfig":                "reads the configuration into a bundle with POST; it changes nothing",
+	"TestPackageRegistry":         "tries a registry's connection; it changes nothing",
+	"SetGroupOwners":              "owners manage members, which access reviews cover (§13.1)",
+	"SendIglooMessage":            "a notice to an igloo's owner; it changes no setting or access",
+	"AskToFinishGroupIgloo":       "a notice to a team igloo's owner; it changes no setting or access",
+	"SaveStopGroupIgloo":          "saves and stops one idle igloo, as idle stop does, under a setting that is itself governed",
+	"CancelQueuedIgloo":           "takes one request out of the capacity queue, as its owner may",
+	"PromoteQueuedIgloo":          "reorders the capacity queue; nothing is configured",
+	"CheckRuntimeUpdates":         "reads upstream release indexes; it changes nothing",
+	"ImportRuntime":               "adds an unpublished version no igloo can get until publishing, which is governed",
+	"PauseRuntimeRollout":         "an emergency brake on a rollout already approved with its publish; waiting for a second admin would let it spread",
+	"ResumeRuntimeRollout":        "continues a rollout already approved with its publish, to versions the policies already allow",
+	"StreamWorkspaceLogs":         "reads an igloo's logs; each session is audited with its reason and changes nothing",
+	"SetStatusOverride":           "what the status page shows; it changes no setting or access",
+	"ClearStatusOverride":         "what the status page shows; it changes no setting or access",
+	"CreateStatusIncident":        "a post on the status page; it changes no setting or access",
+	"ChangeStatusIncident":        "a post on the status page; it changes no setting or access",
+	"ValidateConfigImport":        "a dry run of an import; it keeps the upload and changes no configuration",
+	"CreateFreeze":                "an urgent operational control (§15.1); it changes no setting or access",
+	"LiftFreeze":                  "the undo of a freeze",
+	"PreviewEmergencyStop":        "a read that changes nothing",
+	"CreateEmergencyStop":         "an urgent operational control (§15.1); it changes no setting or access",
+	"RestoreEmergencyStopNetwork": "the undo of a network cut",
+	"QuarantineIgloo":             "an urgent security control (§15.2); it grants nothing",
+	"QuarantineUserIgloos":        "an urgent security control (§15.2); it grants nothing",
+	"ReleaseIgloo":                "the end of a quarantine, which only ever leaves the igloo saved",
+	"ExportForensicBundle":        "evidence written to the Iglu host; it changes nothing",
+	"DestroyIgloo":                "allowed only once the legal hold, whose removal is approved, is gone",
+	"SetQuotaExclusion":           "a count toward a quota for an igloo its owner cannot use",
+	"SetLegalHold":                "it only keeps an igloo from deletion",
+	"NarrowSite":                  "only narrows a site; waiting for a second admin would leave it open longer",
+	"AdminRevokeSite":             "only takes a site offline; waiting for a second admin would leave it open longer",
+	"SuspendSite":                 "only takes a site offline; waiting for a second admin would leave it open longer",
+	"UnsuspendSite":               "gives a site back only what its igloo's settings, which are governed, already allow",
+	"InspectSite":                 "opens one site with a reason, audited and told to its owner; it changes nothing",
+	"ReserveSiteName":             "keeps a web name from being taken; it gives no access",
+	"ReleaseSiteName":             "frees a web name; it gives no access",
 
 	"ApproveChangeRequest":  "the approval itself",
 	"RejectChangeRequest":   "the approval itself",
@@ -418,8 +435,15 @@ func (s *Server) govern(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	if direct {
 		mode = changes.Off
 	}
+	if g.always && (mode == changes.Off || mode == changes.Bootstrap) {
+		mode = changes.FourEyes
+	}
 	session, _ := currentSession(ctx) // admitted, so there is one
 	emergency := !direct && strings.EqualFold(r.Header.Get("Iglu-Change-Emergency"), "true")
+	if emergency && g.always {
+		WriteError(w, http.StatusForbidden, "forbidden", "Denied: this change always waits for a second approver, so it cannot be an emergency change.", nil)
+		return true
+	}
 	if emergency {
 		ok, err := s.isAdmin(ctx, session)
 		if err != nil {

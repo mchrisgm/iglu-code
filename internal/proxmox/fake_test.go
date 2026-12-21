@@ -143,3 +143,22 @@ func TestFakeRRDDataIsSteadyAndQuietWhenStopped(t *testing.T) {
 		t.Error("a missing container answered")
 	}
 }
+
+func TestTaggedFindsContainersCarryingATag(t *testing.T) {
+	ctx := context.Background()
+	f := NewFake(9000)
+	for vmid, tags := range map[int]string{20001: "iglu;iglu-gpu", 20002: "iglu", 20003: "iglu-gpu2"} {
+		upid, err := f.Clone(ctx, CloneRequest{Node: FakeNode, Template: 9000, NewID: vmid, Hostname: "x"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = f.Wait(ctx, upid)
+		if err := f.Configure(ctx, FakeNode, vmid, url.Values{"tags": {tags}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := Tagged(ctx, f, "iglu-gpu")
+	if err != nil || len(got) != 1 || got[0] != 20001 {
+		t.Errorf("Tagged = %v %v", got, err)
+	}
+}

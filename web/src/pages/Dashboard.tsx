@@ -6,7 +6,7 @@ import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skele
 import { NewIgloo } from './NewIgloo'
 import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, busy, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, waitText, type Igloo } from './iglooView'
+import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, busy, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, underReview, waitText, type Igloo } from './iglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
@@ -226,7 +226,11 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
           </Button>
         </div>
       )}
-      {(igloo.status_detail || igloo.error) && (
+      {igloo.status === 'quarantined' ? (
+        <p className="notice notice--error" data-tour="igloo-under-review">
+          {underReview}
+        </p>
+      ) : (igloo.status_detail || igloo.error) && (
         <p className={igloo.error ? 'notice notice--error' : 'igloo__detail'}>{igloo.error || `${igloo.status_detail}…`}</p>
       )}
       {problem && (

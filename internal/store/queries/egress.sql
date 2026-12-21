@@ -40,3 +40,8 @@ ON CONFLICT (igloo_id, host, minute) DO UPDATE SET
 
 -- name: PurgeEgressUsage :execrows
 DELETE FROM egress_usage WHERE minute < @before;
+
+-- name: EgressUsageOf :many
+-- One igloo's allowed egress by host and minute, oldest first, for a
+-- forensic bundle.
+SELECT host, minute, connections, bytes_up, bytes_down FROM egress_usage WHERE igloo_id = @igloo_id ORDER BY minute, host;

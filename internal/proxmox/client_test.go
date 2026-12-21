@@ -156,6 +156,23 @@ func TestWritesAreFormEncoded(t *testing.T) {
 	}
 }
 
+func TestStopOverrulesAShutdown(t *testing.T) {
+	var form url.Values
+	var path string
+	c := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		path = r.Method + " " + r.URL.Path
+		_ = r.ParseForm()
+		form = r.PostForm
+		_, _ = io.WriteString(w, `{"data":"UPID:pve1:0000ABCD:00000001:65000000:vzstop:20001:iglu@pve!api:"}`)
+	})
+	if _, err := c.Stop(context.Background(), "pve1", 20001); err != nil {
+		t.Fatal(err)
+	}
+	if path != "POST /api2/json/nodes/pve1/lxc/20001/status/stop" || form.Get("overrule-shutdown") != "1" {
+		t.Errorf("%s %v", path, form)
+	}
+}
+
 func TestWaitFollowsATaskToItsEnd(t *testing.T) {
 	var polls atomic.Int32
 	upid := "UPID:pve1:0000ABCD:00000001:65000000:vzstart:20001:iglu@pve!api:"

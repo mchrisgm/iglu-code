@@ -190,6 +190,10 @@ func (s *Service) admitOne(ctx context.Context, w store.IglooWaitsRow) (bool, er
 		} else if err != nil {
 			return err
 		}
+		// A freeze that began while it waited still refuses the create (spec §15.1).
+		if err := s.frozen(ctx, ig.OwnerID, ig.TemplateID); err != nil {
+			return err
+		}
 		wt, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, needOf(ig.SettingsJson, nil, true))
 		if err != nil || wt != nil {
 			still = wt != nil

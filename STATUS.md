@@ -497,7 +497,14 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 13g2 | "Move to new template": the move and its UI (D-410) | §12.7 | done (#271) |
 | 13g3 | "Move to new template" from a stopped igloo, including one blocked past its grace period (D-411) | §12.7 | done (#271) |
 | 13h | Packer VM templates and `iglu-admin template build` | §12.7 | P2 (spec §0 lists Packer-built VM templates in P2) |
-| 14 | Kill switch and quarantine; agent token rotation and revocation (D-122) | §15 | |
+| 14 | Kill switch and quarantine; agent token rotation and revocation (D-122) | §15 | in review (D-324 to D-329) |
+| 14a | Freezes: scope all, groups, templates or users; scheduled; banner with message and ETA; blocks creates, starts, resumes (D-324) | §15.1 | in review |
+| 14b | Emergency stop: save_and_stop (batches of 10), hard_stop, network_cut; preview, typed confirmation, step-up; live progress; freeze left on; owner notices; one audit event with per-igloo children (D-325) | §15.1 | in review |
+| 14c | `iglu-admin emergency-stop` through the database and Proxmox (D-325) | §15.1 | in review |
+| 14d | Quarantine (one igloo or a person's), release to saved, destroy after the hold, legal hold removal always four-eyes, quota exclusion, owner view (D-326) | §15.2 | in review |
+| 14e | Agent tokens rotated on every start, the agent token revoked on quarantine (D-327) | §12.3, §15.2 | in review |
+| 14f | Signed forensic bundle written to `IGLU_FORENSIC_EXPORT_PATH` (D-328) | §15.2 | in review |
+| 14g | Read-only, audited file viewer for security (D-329) | §15.2 | in review |
 | 15 | Download approval | §16 | |
 | 16 | AI assistant control | §12.11 | |
 | 17 | Secret scanning | §12.12 | in review (templates thread, D-449..D-452) |

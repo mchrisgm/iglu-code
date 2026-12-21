@@ -20,6 +20,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -31,10 +32,13 @@ type Server struct {
 	// Iglu is the only address calls are accepted from.
 	Iglu netip.Addr
 	// ControlHash is the hash of the control token Iglu was given at
-	// enrolment.
+	// enrolment, until POST /rotate replaces it.
 	ControlHash []byte
-	Version     string
-	Started     time.Time
+	// Dir is the agent's state directory, where /rotate keeps the new
+	// token and control hash.
+	Dir     string
+	Version string
+	Started time.Time
 	// Root is the file system whose usage /status reports.
 	Root string
 	Now  func() time.Time
@@ -71,6 +75,8 @@ type Server struct {
 
 	locks  lockState
 	editor editorState
+	// control guards ControlHash, which /rotate replaces while calls run.
+	control sync.RWMutex
 }
 
 // Handler returns the agent's routes behind the address, token and
@@ -98,11 +104,17 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /work-archive", s.restore)
 	mux.HandleFunc("GET /stats/stream", s.statsStream)
 	mux.HandleFunc("GET /ps", s.ps)
+	mux.HandleFunc("POST /rotate", s.rotate)
+	mux.HandleFunc("GET /files", s.files)
+	mux.HandleFunc("GET /file", s.file)
 	mux.HandleFunc("GET /ports", s.listeningPorts)
 	mux.HandleFunc("POST /sites/apply", s.applySites)
 	mux.HandleFunc("POST /sites/snapshot", s.snapshot)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if reason := agentapi.Authorize(r, s.Iglu, s.ControlHash, s.Now()); reason != "" {
+		s.control.RLock()
+		hash := s.ControlHash
+		s.control.RUnlock()
+		if reason := agentapi.Authorize(r, s.Iglu, hash, s.Now()); reason != "" {
 			slog.Warn("a call to the agent was refused", "from", r.RemoteAddr, "path", r.URL.Path, "reason", reason)
 			http.Error(w, "refused", http.StatusUnauthorized)
 			return
