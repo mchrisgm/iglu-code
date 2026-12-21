@@ -35,6 +35,9 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `data_credentials` | user id, user name, secret (encrypted) | A person's own data source sign-in | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `data_sources` | owner user ids | The data source catalogue | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `data_usage` | user id, igloo id, hourly counts | Data source usage | The egress proxy | `privacy.retention_usage_months` |
+| `download_approvers` | user ids | Who may decide a download request | Iglu, from the requester's policies | `privacy.retention_downloads_days` |
+| `download_decisions` | approver id, comment | Download decisions | Approvers | `privacy.retention_downloads_days`; deleted with the approver |
+| `download_requests` | requester id, justification, file names and hashes, masked findings | Download requests | The person | `privacy.retention_downloads_days` once the files are gone |
 | `egress_sets` | a user id: who made or changed it (owner) | Egress allow lists | Admins | Until the object is deleted; the id stays a bare id once the person is gone |
 | `egress_usage` | user id, igloo id, host, per-minute counts | Metering and AI usage | The egress proxy | `privacy.retention_usage_months` |
 | `git_credential_issues` | linked to an igloo, so its owner | Git credentials issued | Iglu | Until the igloo is deleted |
@@ -96,7 +99,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `workspace_sessions` | user id | Open workspace sessions | The person's browser | 8 hours |
 | `workspace_tickets` | user id | Workspace sign-in tickets | Iglu | Minutes; expired rows are dropped |
 
-Tables with no personal data: `ai_providers`, `barrier_sides`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `external_groups`, `first_start_imports`, `group_external_links`, `group_parents`, `group_policies`, `group_quota_samples`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `status_days`, `templates`.
+Tables with no personal data: `ai_providers`, `barrier_sides`, `ca_bundles`, `capacity_nodes`, `capacity_samples`, `change_approval_state`, `code_quality_profiles`, `config_signing_keys`, `dlp_patterns`, `external_groups`, `first_start_imports`, `group_external_links`, `group_parents`, `group_policies`, `group_quota_samples`, `igloo_orphans`, `internal_ca`, `naming_rules`, `package_profiles`, `package_registries`, `privacy_purge_runs`, `repo_locations`, `repo_templates`, `role_parents`, `roles`, `runtime_rollouts`, `server_keys`, `status_days`, `templates`.
 
 ## Settings whose values can name people
 

@@ -4397,6 +4397,28 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/dlp-patterns/{slug}/export:
+    get:
+      operationId: exportDLPPattern
+      summary: Export a DLP pattern as YAML.
+      description: |
+        "Export as YAML" (spec §13.4, §28 `GET /api/admin/{type}/{slug}/export`):
+        the file a bundle would hold, by itself and unsigned.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ExportSlug"
+        - $ref: "#/components/parameters/ExportFormat"
+      responses:
+        "200":
+          $ref: "#/components/responses/ExportedObject"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
   /api/admin/ai-providers/{slug}/export:
     get:
       operationId: exportAIProvider
@@ -6547,6 +6569,176 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CodeQualityProfile"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/downloads/report:
+    get:
+      operationId: getDownloadReport
+      summary: Download requests, approval rate and median approval time per group.
+      description: |
+        The last 90 days (spec §16.3), by the groups whose policies set
+        downloads to approval, for the groups the caller's `igloos.read_all`
+        reaches. Requests that no group set approval for count under a row
+        without `group_id`, shown only to firm-wide readers.
+      tags: [downloads]
+      responses:
+        "200":
+          description: The report.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [since, rows]
+                properties:
+                  since:
+                    type: string
+                    format: date-time
+                  rows:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DownloadGroupStats"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/admin/dlp-patterns:
+    get:
+      operationId: listDLPPatterns
+      summary: List the DLP pattern library.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can name patterns in `dlp_patterns` (spec §16.1). By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The patterns.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [patterns]
+                properties:
+                  patterns:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DLPPattern"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createDLPPattern
+      summary: Add a pattern to the DLP library.
+      description: |
+        Needs `catalog.dlp.manage` and a sign-in from the last few minutes,
+        and goes through change approval. 422 `invalid` names the field in
+        `details.field` (an expression that does not compile, or matches
+        empty text); 409 `id_taken` or `name_taken`.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/DLPPatternDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes; policies name the pattern by it.
+      responses:
+        "201":
+          description: The pattern.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DLPPattern"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/dlp-patterns/{pattern}:
+    get:
+      operationId: getDLPPattern
+      summary: One DLP pattern.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: pattern
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The pattern.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DLPPattern"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: changeDLPPattern
+      summary: Replace a DLP pattern.
+      description: |
+        Needs `catalog.dlp.manage` and a sign-in from the last few minutes,
+        and goes through change approval. 409 `stale` when it changed since
+        `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: pattern
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/DLPPatternDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read.
+      responses:
+        "200":
+          description: The pattern after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DLPPattern"
         "202":
           $ref: "#/components/responses/ChangeProposed"
         "401":
@@ -12371,6 +12563,266 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /api/igloos/{id}/downloads/files:
+    get:
+      operationId: listDownloadFiles
+      summary: A folder of the igloo's work folder, for the Downloads panel.
+      description: |
+        Only the igloo's owner, when its downloads are `approval` or `on`
+        (spec §16.2). Read through the agent with the same confinement as the
+        file viewer: the work folder and nothing outside it, links listed and
+        never followed. 409 `download_off` or `not_running`, 502 when the agent
+        does not answer.
+      tags: [downloads]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+        - name: path
+          in: query
+          description: Relative to the work folder; empty for the folder itself.
+          schema:
+            type: string
+            maxLength: 4096
+      responses:
+        "200":
+          description: The folder.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IglooFolder"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /api/igloos/{id}/downloads:
+    post:
+      operationId: createDownloadRequest
+      summary: Asks to download files from the igloo's work folder.
+      description: |
+        Only the igloo's owner (spec §16.2). The agent stages the files (1 to
+        20) into the download staging store, Iglu records their SHA-256, size
+        and type from their content, runs the checks and either approves the
+        request at once or sends it to the approvers. 409 `download_off`,
+        `not_running` or `unavailable` (no staging store); 422 with
+        `details.field` when the files or the reason are refused, or when a
+        check blocks a file (`details.blocked`).
+      tags: [downloads]
+      parameters:
+        - $ref: "#/components/parameters/IglooId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [paths]
+              properties:
+                paths:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 4096
+                  description: Files relative to the work folder.
+                justification:
+                  type: string
+                  maxLength: 2000
+      responses:
+        "201":
+          description: The request as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadRequest"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+        "502":
+          $ref: "#/components/responses/Error"
+  /api/approvals/downloads:
+    get:
+      operationId: listDownloadApprovals
+      summary: My approvals for downloads.
+      description: |
+        The download requests the caller may decide, waiting ones first, up
+        to 200 (spec §16.2 step 5). Each carries `decided_by_me`.
+      tags: [downloads]
+      responses:
+        "200":
+          description: The requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requests]
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DownloadRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/downloads:
+    get:
+      operationId: listMyDownloads
+      summary: The caller's own download requests, newest first.
+      tags: [downloads]
+      responses:
+        "200":
+          description: Up to 200 requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [requests]
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DownloadRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/downloads/{download}:
+    get:
+      operationId: getDownloadRequest
+      summary: One download request.
+      description: For its requester and its approvers; 404 for anyone else.
+      tags: [downloads]
+      parameters:
+        - $ref: "#/components/parameters/DownloadId"
+      responses:
+        "200":
+          description: The request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadRequest"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/downloads/{download}/decision:
+    post:
+      operationId: decideDownloadRequest
+      summary: Approves or rejects a download request.
+      description: |
+        For its approvers only, never its requester (spec §16.2 step 6). A
+        rejection needs a comment and settles the request; it is approved once
+        `approvals_needed` distinct approvers have approved. 409 `decided`
+        when it is no longer pending or this approver already decided,
+        `self_approval` for the requester.
+      tags: [downloads]
+      parameters:
+        - $ref: "#/components/parameters/DownloadId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [approve]
+              properties:
+                approve:
+                  type: boolean
+                comment:
+                  type: string
+                  maxLength: 2000
+      responses:
+        "200":
+          description: The request as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadRequest"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/downloads/{download}/files/{n}/preview:
+    get:
+      operationId: previewDownloadFile
+      summary: A safe preview of one file of a download request.
+      description: |
+        For the request's requester and approvers (spec §16.2 step 6). Text
+        as its first 200 lines; CSV and the first sheet of an XLSX as a table
+        of up to 100 rows; PNG, JPEG and GIF as a thumbnail Iglu draws again;
+        PDFs as their page count only; anything else as `none`. Never the
+        file's own bytes. 410 `unstaged` once the files are deleted.
+      tags: [downloads]
+      parameters:
+        - $ref: "#/components/parameters/DownloadId"
+        - name: n
+          in: path
+          required: true
+          description: The file's position in the request, from 0.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 19
+      responses:
+        "200":
+          description: The preview.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DownloadPreview"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "410":
+          $ref: "#/components/responses/Error"
+  /api/downloads/{download}/file:
+    get:
+      operationId: getDownloadFile
+      summary: Downloads an approved request's files.
+      description: |
+        The download link (spec §16.2 step 7): only the requester's own
+        session, while the link has uses left and has not expired. One file is
+        sent as it is, several as a zip under their work-folder paths, always
+        with `Content-Disposition: attachment` and
+        `X-Content-Type-Options: nosniff`. Each use is audited; the staged
+        files are deleted after the last one. 410 `link_spent` when the link
+        has expired or been used.
+      tags: [downloads]
+      parameters:
+        - $ref: "#/components/parameters/DownloadId"
+      responses:
+        "200":
+          description: The file, or a zip of the files.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "410":
+          $ref: "#/components/responses/Error"
   /api/igloos/{id}/sites:
     get:
       operationId: listIglooSites
@@ -13100,7 +13552,7 @@ components:
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, naming_rule, repo_location, repo_template, package_registry, ca_bundle, package_profile, code_quality_profile, ai_provider, role, group, override, secret, data_source, setting]
+        enum: [policy, egress_set, naming_rule, repo_location, repo_template, package_registry, ca_bundle, package_profile, code_quality_profile, ai_provider, role, group, override, secret, data_source, setting, barrier, dlp_pattern]
     VersionedObject:
       name: object
       in: path
@@ -13133,6 +13585,13 @@ components:
         format: uuid
     IglooId:
       name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    DownloadId:
+      name: download
       in: path
       required: true
       schema:
@@ -15387,7 +15846,7 @@ components:
           description: Object types to include.
           items:
             type: string
-            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, naming_rules, repo_locations, repo_templates, ai_providers, templates, access_reviews, pending_users, igloos]
+            enum: [policies, groups, roles, role_assignments, egress_sets, package_registries, package_profiles, ca_bundles, secrets, data_sources, code_quality_profiles, dlp_patterns, naming_rules, repo_locations, repo_templates, ai_providers, templates, access_reviews, pending_users, igloos]
         group_members:
           type: boolean
           description: With `groups`, add each group's members added by hand.
@@ -15401,7 +15860,7 @@ components:
           default: yaml
     Me:
       type: object
-      required: [id, display_name, auth_provider, identities, permissions, owns_groups, emergency_changes, review_items]
+      required: [id, display_name, auth_provider, identities, permissions, owns_groups, emergency_changes, review_items, download_approvals]
       properties:
         id:
           type: string
@@ -15458,6 +15917,11 @@ components:
           description: |
             How many open data requests (spec §8.4) wait for this person's
             decision or are theirs, which opens the Requests page.
+        download_approvals:
+          type: integer
+          description: |
+            How many waiting download requests (spec §16.2) this person may
+            still decide, which shows the Approvals link.
     Identity:
       type: object
       required: [provider, login, linked_at, active]
@@ -17930,6 +18394,196 @@ components:
           type: string
           maxLength: 65536
           description: A JSON object; `{}` when left out.
+    DownloadFile:
+      type: object
+      required: [path, size, sha256, mime]
+      properties:
+        path:
+          type: string
+          description: Relative to the igloo's work folder.
+        size:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+        mime:
+          type: string
+          description: Sniffed from the content, never the extension.
+    DownloadDecision:
+      type: object
+      required: [approver_name, approve, comment, decided_at]
+      properties:
+        approver_name:
+          type: string
+        approve:
+          type: boolean
+        comment:
+          type: string
+        decided_at:
+          type: string
+          format: date-time
+    DownloadGroupStats:
+      type: object
+      required: [group_name, requests, approved, rejected, expired, auto_approved, approval_rate, median_approval_seconds]
+      properties:
+        group_id:
+          type: string
+          format: uuid
+        group_name:
+          type: string
+        requests:
+          type: integer
+        approved:
+          type: integer
+        rejected:
+          type: integer
+        expired:
+          type: integer
+        auto_approved:
+          type: integer
+        approval_rate:
+          type: number
+          description: Approved out of decided (approved and rejected), 0 to 1.
+        median_approval_seconds:
+          type: integer
+          description: The median time from asking to approval by a person; 0 when none.
+    DownloadPreview:
+      type: object
+      required: [kind, truncated]
+      properties:
+        kind:
+          type: string
+          enum: [text, table, image, pdf, none]
+        lines:
+          type: array
+          items:
+            type: string
+        rows:
+          type: array
+          items:
+            type: array
+            items:
+              type: string
+        thumbnail:
+          type: string
+          description: A `data:image/png;base64,` URL of a thumbnail Iglu drew.
+        pages:
+          type: integer
+        truncated:
+          type: boolean
+          description: More lines or rows follow than the preview shows.
+        note:
+          type: string
+    DownloadFinding:
+      type: object
+      required: [file, rule, line, masked]
+      properties:
+        file:
+          type: string
+        rule:
+          type: string
+          description: A gitleaks rule id, or `pattern:<id>` for a DLP library pattern.
+        line:
+          type: integer
+          description: 1-based.
+        masked:
+          type: string
+          description: The matched text with all but its first and last characters hidden.
+    DownloadRequest:
+      type: object
+      required: [id, igloo_id, igloo_name, requester_id, requester_name, justification, status, files, total_bytes, findings, approvals_needed,
+        auto_approved, created_at, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        igloo_id:
+          type: string
+          format: uuid
+        igloo_name:
+          type: string
+        requester_id:
+          type: string
+          format: uuid
+        requester_name:
+          type: string
+        justification:
+          type: string
+        status:
+          type: string
+          enum: [pending, approved, rejected, expired]
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/DownloadFile"
+        total_bytes:
+          type: integer
+          format: int64
+        findings:
+          type: array
+          items:
+            $ref: "#/components/schemas/DownloadFinding"
+        approvals_needed:
+          type: integer
+        auto_approved:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: When a pending request expires without a decision.
+        decided_at:
+          type: string
+          format: date-time
+        link_expires_at:
+          type: string
+          format: date-time
+          description: Once approved, until when the download link works.
+        uses_left:
+          type: integer
+          description: Once approved, how many more times the link works.
+        decided_by_me:
+          type: boolean
+          description: In My approvals, whether the caller has decided it.
+        decisions:
+          type: array
+          description: Each approver's decision, oldest first.
+          items:
+            $ref: "#/components/schemas/DownloadDecision"
+    DLPPattern:
+      type: object
+      description: A named regular expression of the DLP library that download approval scans text with (spec §16.1).
+      required: [id, name, description, regex, version, updated_at]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        regex:
+          type: string
+          description: Go regular expression syntax (RE2), which runs in linear time.
+        version:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    DLPPatternDraft:
+      type: object
+      required: [name, regex]
+      properties:
+        name:
+          type: string
+          description: 1 to 100 characters, unique whatever the case.
+        description:
+          type: string
+          maxLength: 500
+        regex:
+          type: string
+          maxLength: 2000
     AIUsage:
       type: object
       description: One AI provider's traffic from one igloo on one UTC day (spec §12.11).

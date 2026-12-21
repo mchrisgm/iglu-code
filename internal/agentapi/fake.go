@@ -7,13 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	pathpkg "path"
+	"slices"
+	"strings"
 	"time"
 )
 
 // Fake is the mock agent (spec §30): it answers as an enrolled agent in a
 // healthy igloo would.
-// shortcut: status, sync, apply-config, clone, patch, runtimes and the work archive only; it clones nothing, and
-// reports the repositories it is given. Jobs, the file tree and staged downloads join it with the features that call them (§23, §16, row 15).
+// shortcut: it clones nothing and reports the repositories it is given; jobs and the file tree join it with
+// the features that call them (§23).
 type Fake struct {
 	Version string
 	Repos   []RepoStatus
@@ -244,6 +247,70 @@ func (f Fake) SnapshotFolder(context.Context, SnapshotRequest) (io.ReadCloser, e
 		"index.html": "<!doctype html><title>Ops docs</title><link rel=stylesheet href=style.css><h1>Ops docs</h1><p>Runbooks for the desk.</p>",
 		"style.css":  "body{font-family:system-ui;margin:2rem}",
 	} {
+		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
+			return nil, err
+		}
+		if _, err := tw.Write([]byte(body)); err != nil {
+			return nil, err
+		}
+	}
+	if err := tw.Close(); err != nil {
+		return nil, err
+	}
+	return io.NopCloser(&buf), nil
+}
+
+// fakeDownloads is the made-up work folder the Downloads panel browses in mock
+// mode (spec §30): clean files, a blocked type and one with a secret in it.
+var fakeDownloads = map[string]string{
+	"notes.md":            "# Notes\n\nRates curve rebuild.\n",
+	"results/summary.csv": "desk,trades,pnl\nRates,412,1200.50\nCredit,128,-310.25\nFX,77,95.00\n",
+	"results/curve.py":    "import os\n\n# the token the notebook used\nTOKEN = \"ghp_" + "8kQ2mZ7xV4nR1tY6uW3pL9sD5fH0jC2bA7eG\"\n\nprint(os.environ.get(\"DESK\"))\n",
+	"config/.env":         "DB_PASS=hunter2\n",
+}
+
+// WorkFiles implements the agent's GET /files?root=work with fakeDownloads.
+func (f Fake) WorkFiles(_ context.Context, path string) (Listing, error) {
+	at := time.Date(2026, 12, 20, 9, 30, 0, 0, time.UTC)
+	if path == "" {
+		path = "."
+	}
+	out := Listing{Path: path, Entries: []FileEntry{}}
+	dirs := map[string]bool{}
+	for name, body := range fakeDownloads {
+		dir, base := pathpkg.Split(name)
+		dir = strings.TrimSuffix(dir, "/")
+		if dir == "" {
+			dir = "."
+		}
+		switch {
+		case dir == path:
+			out.Entries = append(out.Entries, FileEntry{Name: base, Kind: "file", Size: int64(len(body)), Modified: at})
+		case path == "." && !dirs[strings.SplitN(dir, "/", 2)[0]]:
+			dirs[strings.SplitN(dir, "/", 2)[0]] = true
+			out.Entries = append(out.Entries, FileEntry{Name: strings.SplitN(dir, "/", 2)[0], Kind: "dir", Modified: at})
+		}
+	}
+	if len(out.Entries) == 0 {
+		return Listing{}, &Refused{Status: 404, Message: "there is no such file or folder"}
+	}
+	slices.SortFunc(out.Entries, func(a, b FileEntry) int { return strings.Compare(a.Name, b.Name) })
+	return out, nil
+}
+
+// StageFiles implements the agent's POST /downloads/stage with fakeDownloads.
+func (f Fake) StageFiles(_ context.Context, req StageRequest) (io.ReadCloser, error) {
+	var buf bytes.Buffer
+	tw := tar.NewWriter(&buf)
+	var total int64
+	for _, name := range req.Paths {
+		body, ok := fakeDownloads[name]
+		if !ok {
+			return nil, &Refused{Status: 404, Message: "there is no such file or folder"}
+		}
+		if total += int64(len(body)); total > req.MaxBytes {
+			return nil, &Refused{Status: SnapshotTooLarge, Message: "The files are too large."}
+		}
 		if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
 			return nil, err
 		}

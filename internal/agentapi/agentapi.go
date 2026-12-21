@@ -369,6 +369,13 @@ func (c *Client) Files(ctx context.Context, path string) (Listing, error) {
 	return l, c.do(ctx, http.MethodGet, "/files?path="+url.QueryEscape(path), nil, &l)
 }
 
+// WorkFiles implements GET /files?root=work: a folder of the work folder,
+// by its path relative to it, for the Downloads panel (spec §16.2).
+func (c *Client) WorkFiles(ctx context.Context, path string) (Listing, error) {
+	var l Listing
+	return l, c.do(ctx, http.MethodGet, "/files?root=work&path="+url.QueryEscape(path), nil, &l)
+}
+
 // File implements GET /file: the start of one file of the dev user's home.
 func (c *Client) File(ctx context.Context, path string) (FileContent, error) {
 	var f FileContent

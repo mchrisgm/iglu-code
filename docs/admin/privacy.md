@@ -20,7 +20,7 @@ Settings → Privacy & records sets how long each kind of data is kept:
 | Platform logs | `privacy.retention_platform_logs_days` | 7 days | Iglu's own log lines kept for the live console |
 | Notifications | `privacy.retention_notifications_days` | 365 days | Every notification, read or not |
 | Usage | `privacy.retention_usage_months` | 25 months | Egress proxy counts, data source usage and credential issuances |
-| Download and ticket metadata | `privacy.retention_downloads_days` | 2555 days | Download requests and decisions, ticket links (come with rows that build them) |
+| Download and ticket metadata | `privacy.retention_downloads_days` | 2555 days | Download requests and decisions, purged once their files are gone; ticket links come with ticketing |
 | Inactive viewers | `privacy.retention_inactive_viewers_days` | 365 days | Accounts with no igloos, groups or roles, after their last sign-in or site visit |
 | Suspended people | `identity.suspended_delete_days` + `privacy.pseudonymise_delay_days` | 14 + 30 days | Accounts suspended that long, once their igloos are gone |
 
@@ -72,8 +72,9 @@ few minutes of the last igloo going, it deletes their account and personal recor
 destroys their data key so their audit entries show `Former user #<short id>`, and
 writes a certificate of erasure to the audit log (`privacy.erase`). The certificate
 lists what was deleted and what is kept under a retention obligation: the
-pseudonymised audit log, and usage counts that carry only the bare user id. You cannot
-erase yourself.
+pseudonymised audit log, and usage counts that carry only the bare user id. Their
+download requests go with them, staged files first, and so do their decisions on other
+people's requests; the audit log keeps both, pseudonymised. You cannot erase yourself.
 
 ## What each person sees
 

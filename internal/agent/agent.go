@@ -119,6 +119,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /ports", s.listeningPorts)
 	mux.HandleFunc("POST /sites/apply", s.applySites)
 	mux.HandleFunc("POST /sites/snapshot", s.snapshot)
+	mux.HandleFunc("POST /downloads/stage", s.stage)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s.control.RLock()
 		hash := s.ControlHash

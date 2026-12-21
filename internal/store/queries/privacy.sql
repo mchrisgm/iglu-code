@@ -21,6 +21,20 @@ DELETE FROM notifications WHERE id IN (
       AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND h.owner_id = n.user_id)
     LIMIT @max_rows);
 
+-- name: PurgeDownloadRequests :execrows
+-- Download request metadata past its retention whose files are gone, unless
+-- the igloo or its owner's igloos are on legal hold.
+DELETE FROM download_requests WHERE id IN (
+    SELECT d.id FROM download_requests d
+    WHERE d.created_at < @before AND NOT d.staged
+      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = d.igloo_id OR h.owner_id = d.requester_id))
+    LIMIT @max_rows);
+
+-- name: StagedDownloadsOf :many
+-- A person's download requests whose files are still staged, to delete
+-- before the person is.
+SELECT id FROM download_requests WHERE requester_id = @user_id AND staged;
+
 -- name: PurgeReminders :execrows
 DELETE FROM notification_reminders WHERE key IN (
     SELECT r.key FROM notification_reminders r WHERE r.sent_at < @before LIMIT @max_rows);
@@ -108,6 +122,10 @@ SELECT json_build_object(
       FROM group_owners o JOIN groups g ON g.id = o.group_id WHERE o.user_id = @user_id),
   'projects', (SELECT coalesce(json_agg(json_build_object('project', p.name, 'owner', p.owner_id = @user_id, 'created_at', p.created_at, 'archived_at', p.archived_at) ORDER BY p.name), '[]')
       FROM projects p WHERE p.owner_id = @user_id OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = @user_id)),
+  'downloads', (SELECT coalesce(json_agg(json_build_object('igloo', d.igloo_name, 'justification', d.justification, 'status', d.status, 'files', d.files, 'created_at', d.created_at, 'decided_at', d.decided_at) ORDER BY d.created_at), '[]')
+      FROM download_requests d WHERE d.requester_id = @user_id),
+  'download_decisions', (SELECT coalesce(json_agg(json_build_object('igloo', d.igloo_name, 'approve', x.approve, 'comment', x.comment, 'decided_at', x.decided_at) ORDER BY x.decided_at), '[]')
+      FROM download_decisions x JOIN download_requests d ON d.id = x.request_id WHERE x.approver_id = @user_id),
   'roles', (SELECT coalesce(json_agg(json_build_object('role', r.name, 'scope', a.scope_json, 'eligible', a.eligible, 'expires_at', a.expires_at, 'created_at', a.created_at) ORDER BY r.name), '[]')
       FROM role_assignments a JOIN roles r ON r.id = a.role_id WHERE a.principal_type = 'user' AND a.principal_id = cast(@user_id::uuid AS text)),
   'sessions', (SELECT coalesce(json_agg(json_build_object('provider', s.auth_provider, 'ip', s.ip, 'user_agent', s.user_agent, 'created_at', s.created_at, 'last_seen_at', s.last_seen_at, 'expires_at', s.expires_at) ORDER BY s.created_at), '[]')

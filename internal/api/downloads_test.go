@@ -1,0 +1,279 @@
+package api
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
+	"github.com/mchrisgm/iglu-code/internal/downloads"
+	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/keyring"
+	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/proxmox"
+)
+
+// approvalRules is a download_approval object as Bob's policies give it.
+const approvalRules = `{"approvers":["line_manager"],"min_approvals":1,"self_approve_below_kb":0,"max_file_mb":50,
+	"allowed_extensions":[".csv",".md",".py"],"blocked_extensions":[".env",".pem"],"dlp_scan":"secrets","dlp_patterns":[],
+	"justification_required":true,"link_expiry_hours":24,"link_max_uses":1,"notify_owner_on_download":false}`
+
+// downloadIgloo is Bob's running igloo on the mock agent, with downloads at
+// level and Bob's rules, and a staging store in a temporary folder.
+func downloadIgloo(t *testing.T, s *Server, pool *pgxpool.Pool, level, rules string) (id, staging string) {
+	t.Helper()
+	ctx := t.Context()
+	keys, err := keyring.Parse("test:" + base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, keys, 20000, 29999)
+	s.igloos.Dial = func(netip.AddrPort, string, string) igloos.Agent { return agentapi.Fake{} }
+	staging = t.TempDir()
+	s.downloads = downloads.New(pool, staging, 72*time.Hour)
+	s.downloads.Notify = notify.New(pool)
+	var r downloads.Rules
+	if err := json.Unmarshal([]byte(rules), &r); err != nil {
+		t.Fatal(err)
+	}
+	s.downloads.Policy = func(context.Context, string) (downloads.Rules, []string, error) { return r, nil, nil }
+	if err := pool.QueryRow(ctx, `INSERT INTO igloos (owner_id, name, status, ip, settings_json)
+		SELECT id, 'bobs-' || $1, 'running', '10.77.0.9', jsonb_build_object('features.file_download', $1::text)
+		FROM users WHERE display_name = 'Bob Brown' RETURNING id::text`, level).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := keys.Seal([]byte("control"), []byte("igloos.agent_control_sealed:"+id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, "UPDATE igloos SET agent_control_sealed = $2 WHERE id = $1", id, sealed); err != nil {
+		t.Fatal(err)
+	}
+	return id, staging
+}
+
+func TestTheOwnerBrowsesTheWorkFolderAndAsksForFiles(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	dave := signIn(t, s, "microsoft", "dave")
+	id, staging := downloadIgloo(t, s, pool, "approval", approvalRules)
+	base := "/api/igloos/" + id + "/downloads"
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET manager_user_id = (SELECT id FROM users WHERE display_name LIKE 'Dave%') WHERE display_name = 'Bob Brown'`); err != nil {
+		t.Fatal(err)
+	}
+
+	top := decode[IglooFolder](t, call(s, http.MethodGet, base+"/files", bob))
+	if top.Path != "." || len(top.Entries) != 3 || top.Entries[0].Name != "config" || top.Entries[1].Name != "notes.md" {
+		t.Fatalf("work folder %+v", top)
+	}
+	if rec := call(s, http.MethodGet, base+"/files", dave); rec.Code != http.StatusNotFound {
+		t.Errorf("someone else's igloo = %d", rec.Code)
+	}
+	if rec := call(s, http.MethodGet, base+"/files?path=nothing", bob); rec.Code != http.StatusNotFound {
+		t.Errorf("no folder = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, base, `{"paths":["notes.md"]}`, bob); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "justification") {
+		t.Errorf("no reason = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, base, `{"paths":["missing.txt"],"justification":"x"}`, bob); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("a missing file = %d %s", rec.Code, rec.Body)
+	}
+	rec := send(s, http.MethodPost, base, `{"paths":["notes.md","results/summary.csv"],"justification":"Board pack"}`, bob)
+	got := decode[DownloadRequest](t, rec)
+	if rec.Code != http.StatusCreated || got.Status != "pending" || len(got.Files) != 2 || got.RequesterName != "Bob Brown" || got.Justification != "Board pack" {
+		t.Fatalf("request = %d %s", rec.Code, rec.Body)
+	}
+	if f := got.Files[1]; f.Path != "results/summary.csv" || f.Size != 65 || len(f.Sha256) != 64 || f.Mime != "text/plain; charset=utf-8" {
+		t.Errorf("staged file %+v", f)
+	}
+	if body, err := os.ReadFile(filepath.Join(staging, got.Id.String(), "1")); err != nil || !strings.HasPrefix(string(body), "desk,trades,pnl") { //nolint:gosec // G304: the test's own temporary folder
+		t.Errorf("staging store holds %q %v", body, err)
+	}
+	if info, err := os.Stat(filepath.Join(staging, got.Id.String(), "0")); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("staged mode %v %v", info, err)
+	}
+	rec = send(s, http.MethodPost, base, `{"paths":["config/.env","notes.md"],"justification":"x"}`, bob)
+	if e := decode[Error](t, rec); rec.Code != http.StatusUnprocessableEntity || e.Error != "blocked" || e.Details == nil || (*e.Details)["blocked"] == nil {
+		t.Errorf("a blocked type = %d %s", rec.Code, rec.Body)
+	}
+	if entries, _ := os.ReadDir(staging); len(entries) != 1 {
+		t.Errorf("a blocked request left %d folders staged", len(entries))
+	}
+	secret := decode[DownloadRequest](t, send(s, http.MethodPost, base, `{"paths":["results/curve.py"],"justification":"x"}`, bob))
+	if len(secret.Findings) != 1 || secret.Findings[0].Rule != "github-pat" || secret.Findings[0].Line != 4 || strings.Contains(secret.Findings[0].Masked, "8kQ2") {
+		t.Errorf("findings %+v", secret.Findings)
+	}
+	if mine := decode[ListMyDownloads200JSONResponse](t, call(s, http.MethodGet, "/api/downloads", bob)); len(mine.Requests) != 2 {
+		t.Errorf("mine %+v", mine)
+	}
+	erin := signIn(t, s, "microsoft", "erin")
+	if rec := call(s, http.MethodGet, "/api/downloads/"+got.Id.String(), erin); rec.Code != http.StatusNotFound {
+		t.Errorf("someone else's request = %d", rec.Code)
+	}
+	// Dave is Bob's line manager: the request waits in his approvals, with a notice.
+	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", dave)); me.DownloadApprovals != 2 {
+		t.Errorf("Dave has %d to decide", me.DownloadApprovals)
+	}
+	if rec := call(s, http.MethodGet, "/api/downloads/"+got.Id.String(), dave); rec.Code != http.StatusOK {
+		t.Errorf("the approver reads = %d", rec.Code)
+	}
+	if todo := decode[ListDownloadApprovals200JSONResponse](t, call(s, http.MethodGet, "/api/approvals/downloads", dave)); len(todo.Requests) != 2 || todo.Requests[0].DecidedByMe == nil || *todo.Requests[0].DecidedByMe {
+		t.Errorf("Dave's approvals %+v", todo)
+	}
+	if todo := decode[ListDownloadApprovals200JSONResponse](t, call(s, http.MethodGet, "/api/approvals/downloads", bob)); len(todo.Requests) != 0 {
+		t.Errorf("Bob approves his own: %+v", todo)
+	}
+	var notices int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM notifications n JOIN users u ON u.id = n.user_id WHERE n.kind = 'download.pending' AND u.display_name LIKE 'Dave%'`).Scan(&notices); err != nil || notices != 2 {
+		t.Errorf("notices %d %v", notices, err)
+	}
+	var blockedEvents int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'download.blocked' AND outcome = 'denied'`).Scan(&blockedEvents); err != nil || blockedEvents != 1 {
+		t.Errorf("blocked audited %d %v", blockedEvents, err)
+	}
+	var audited int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM audit_events WHERE action = 'download.request' AND details_json->'files'->0->>'path' = 'notes.md'`).Scan(&audited); err != nil || audited != 1 {
+		t.Errorf("audited %d %v", audited, err)
+	}
+
+	if _, err := pool.Exec(t.Context(), `UPDATE igloos SET settings_json = settings_json || '{"features.file_download":"off"}' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if rec := call(s, http.MethodGet, base+"/files", bob); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "download_off" {
+		t.Errorf("downloads off = %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestSmallCleanRequestsApproveThemselvesAndOnModeOnlyWarns(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	self := strings.Replace(approvalRules, `"self_approve_below_kb":0`, `"self_approve_below_kb":1`, 1)
+	id, _ := downloadIgloo(t, s, pool, "approval", self)
+	base := "/api/igloos/" + id + "/downloads"
+
+	// No line manager, and nobody else named: nobody could decide.
+	if rec := send(s, http.MethodPost, base, `{"paths":["results/curve.py"],"justification":"x"}`, bob); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "no_approvers" {
+		t.Errorf("no approvers = %d %s", rec.Code, rec.Body)
+	}
+	got := decode[DownloadRequest](t, send(s, http.MethodPost, base, `{"paths":["notes.md"],"justification":"x"}`, bob))
+	if got.Status != "approved" || !got.AutoApproved || got.UsesLeft == nil || *got.UsesLeft != 1 || got.LinkExpiresAt == nil {
+		t.Errorf("a small clean file %+v", got)
+	}
+
+	on, _ := downloadIgloo(t, s, pool, "on", approvalRules)
+	warned := decode[DownloadRequest](t, send(s, http.MethodPost, "/api/igloos/"+on+"/downloads", `{"paths":["results/curve.py"]}`, bob))
+	if warned.Status != "approved" || len(warned.Findings) != 1 {
+		t.Errorf("on mode %+v", warned)
+	}
+	if rec := send(s, http.MethodPost, "/api/igloos/"+on+"/downloads", `{"paths":["config/.env"]}`, bob); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("on mode still blocks types = %d", rec.Code)
+	}
+}
+
+func TestApproversDecideAndTheLinkWorksOnceForTheRequester(t *testing.T) {
+	s, pool := authServer(t)
+	bob := signIn(t, s, "microsoft", "bob")
+	dave := signIn(t, s, "microsoft", "dave")
+	erin := signIn(t, s, "microsoft", "erin")
+	two := strings.Replace(approvalRules, `"approvers":["line_manager"],"min_approvals":1`, `"approvers":["line_manager","user:`+userID(t, pool, "Erin Evans")+`"],"min_approvals":2`, 1)
+	id, staging := downloadIgloo(t, s, pool, "approval", two)
+	if _, err := pool.Exec(t.Context(), `UPDATE users SET manager_user_id = (SELECT id FROM users WHERE display_name LIKE 'Dave%') WHERE display_name = 'Bob Brown'`); err != nil {
+		t.Fatal(err)
+	}
+	base := "/api/igloos/" + id + "/downloads"
+	req := decode[DownloadRequest](t, send(s, http.MethodPost, base, `{"paths":["notes.md","results/summary.csv"],"justification":"Board pack"}`, bob))
+	at := "/api/downloads/" + req.Id.String()
+
+	if rec := send(s, http.MethodPost, at+"/decision", `{"approve":true}`, bob); rec.Code != http.StatusConflict || decode[Error](t, rec).Error != "self_approval" {
+		t.Errorf("self approval = %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(s, http.MethodGet, at+"/file", bob); rec.Code != http.StatusGone {
+		t.Errorf("a pending link = %d", rec.Code)
+	}
+	if pv := decode[DownloadPreview](t, call(s, http.MethodGet, at+"/files/1/preview", dave)); pv.Kind != "table" || pv.Rows == nil || len(*pv.Rows) != 4 || (*pv.Rows)[1][0] != "Rates" {
+		t.Errorf("an approver's preview %+v", pv)
+	}
+	if rec := call(s, http.MethodGet, at+"/files/1/preview", signIn(t, s, "microsoft", "carol")); rec.Code != http.StatusNotFound {
+		t.Errorf("a stranger's preview = %d", rec.Code)
+	}
+	if rec := call(s, http.MethodGet, at+"/files/7/preview", dave); rec.Code != http.StatusNotFound {
+		t.Errorf("no such file = %d", rec.Code)
+	}
+	first := decode[DownloadRequest](t, send(s, http.MethodPost, at+"/decision", `{"approve":true,"comment":"fine"}`, dave))
+	if first.Status != "pending" || first.Decisions == nil || len(*first.Decisions) != 1 {
+		t.Errorf("one of two approvals %+v", first)
+	}
+	if rec := send(s, http.MethodPost, at+"/decision", `{"approve":true}`, dave); rec.Code != http.StatusConflict {
+		t.Errorf("the same approver twice = %d", rec.Code)
+	}
+	second := decode[DownloadRequest](t, send(s, http.MethodPost, at+"/decision", `{"approve":true}`, erin))
+	if second.Status != "approved" || second.UsesLeft == nil || *second.UsesLeft != 1 {
+		t.Fatalf("two approvals %+v", second)
+	}
+	if rec := call(s, http.MethodGet, at+"/file", dave); rec.Code != http.StatusNotFound {
+		t.Errorf("the link in someone else's session = %d", rec.Code)
+	}
+	rec := call(s, http.MethodGet, at+"/file", bob)
+	if rec.Code != http.StatusOK || rec.Header().Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(rec.Header().Get("Content-Disposition"), "attachment; filename=") {
+		t.Fatalf("download = %d %v", rec.Code, rec.Header())
+	}
+	zr, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len()))
+	if err != nil || len(zr.File) != 2 || zr.File[1].Name != "results/summary.csv" {
+		t.Fatalf("zip %v %v", zr, err)
+	}
+	if rec := call(s, http.MethodGet, at+"/file", bob); rec.Code != http.StatusGone {
+		t.Errorf("a used link = %d", rec.Code)
+	}
+	if _, err := os.Stat(filepath.Join(staging, req.Id.String())); !os.IsNotExist(err) {
+		t.Errorf("staged files kept after the last use: %v", err)
+	}
+	if rec := call(s, http.MethodGet, at+"/files/0/preview", dave); rec.Code != http.StatusGone {
+		t.Errorf("a preview after the files went = %d", rec.Code)
+	}
+
+	// A rejection needs a reason and settles the request; files go after 7 days.
+	other := decode[DownloadRequest](t, send(s, http.MethodPost, base, `{"paths":["notes.md"],"justification":"again"}`, bob))
+	if rec := send(s, http.MethodPost, "/api/downloads/"+other.Id.String()+"/decision", `{"approve":false}`, dave); rec.Code != http.StatusUnprocessableEntity {
+		t.Errorf("a reject without a reason = %d", rec.Code)
+	}
+	if got := decode[DownloadRequest](t, send(s, http.MethodPost, "/api/downloads/"+other.Id.String()+"/decision", `{"approve":false,"comment":"not this one"}`, dave)); got.Status != "rejected" {
+		t.Errorf("rejected %+v", got)
+	}
+	s.downloads.Now = func() time.Time { return time.Now().Add(8 * 24 * time.Hour) }
+	late := decode[DownloadRequest](t, send(s, http.MethodPost, base, `{"paths":["notes.md"],"justification":"late"}`, bob))
+	s.downloads.Now = func() time.Time { return time.Now().Add(16 * 24 * time.Hour) }
+	if err := s.downloads.Sweep(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []string{other.Id.String(), late.Id.String()} {
+		if _, err := os.Stat(filepath.Join(staging, r)); !os.IsNotExist(err) {
+			t.Errorf("%s still staged: %v", r, err)
+		}
+	}
+	if got := decode[DownloadRequest](t, call(s, http.MethodGet, "/api/downloads/"+late.Id.String(), bob)); got.Status != "expired" {
+		t.Errorf("an undecided request after its time = %s", got.Status)
+	}
+	report := decode[GetDownloadReport200JSONResponse](t, call(s, http.MethodGet, "/api/admin/downloads/report", erin))
+	if len(report.Rows) != 1 || report.Rows[0].GroupId != nil || report.Rows[0].Requests != 3 || report.Rows[0].ApprovalRate != 0.5 || report.Rows[0].Expired != 1 {
+		t.Errorf("report %+v", report.Rows)
+	}
+	if rec := call(s, http.MethodGet, "/api/admin/downloads/report", bob); rec.Code != http.StatusForbidden {
+		t.Errorf("a report for Bob = %d", rec.Code)
+	}
+	var events string
+	if err := pool.QueryRow(t.Context(), `SELECT string_agg(action, ',' ORDER BY id) FROM audit_events WHERE action IN ('download.approve','download.reject','download.file')`).Scan(&events); err != nil ||
+		events != "download.approve,download.approve,download.file,download.reject" {
+		t.Errorf("audited %q %v", events, err)
+	}
+}

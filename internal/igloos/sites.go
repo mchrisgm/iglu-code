@@ -94,3 +94,29 @@ func (s *Service) SnapshotFolder(ctx context.Context, ig Igloo, req agentapi.Sna
 	}
 	return agent.SnapshotFolder(ctx, req)
 }
+
+// WorkFiles lists a folder of a running igloo's work folder for the
+// Downloads panel (spec §16.2).
+func (s *Service) WorkFiles(ctx context.Context, ig Igloo, path string) (agentapi.Listing, error) {
+	if ig.Status != "running" {
+		return agentapi.Listing{}, ErrNotRunning
+	}
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err != nil {
+		return agentapi.Listing{}, err
+	}
+	return agent.WorkFiles(ctx, path)
+}
+
+// StageFiles streams files of a running igloo's work folder as a tar, for a
+// download request (spec §16.2). The caller closes it.
+func (s *Service) StageFiles(ctx context.Context, ig Igloo, paths []string, maxBytes int64) (io.ReadCloser, error) {
+	if ig.Status != "running" {
+		return nil, ErrNotRunning
+	}
+	agent, err := s.agent(ig.ID, ig.Ip, ig.AgentCertFingerprint, ig.AgentControlSealed)
+	if err != nil {
+		return nil, err
+	}
+	return agent.StageFiles(ctx, agentapi.StageRequest{Paths: paths, MaxBytes: maxBytes})
+}
