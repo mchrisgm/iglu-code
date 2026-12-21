@@ -44,9 +44,15 @@ var (
 	runtimes = def("runtimes.allowed", registry.TypeObject, registry.MergeFieldwise, map[string]any{}, func(d *registry.Definition) {
 		d.Values = &registry.Definition{Key: "version", Type: registry.TypeList, Merge: registry.MergeUnion}
 	})
+	maxDays = def("hosting.max_days", registry.TypeObject, registry.MergeFieldwise, map[string]any{}, func(d *registry.Definition) {
+		d.Fields = []registry.Definition{
+			{Key: "iglu_users", Type: registry.TypeInt, Merge: registry.MergeMax, ZeroIsUnlimited: true},
+			{Key: "firm", Type: registry.TypeInt, Merge: registry.MergeMax, ZeroIsUnlimited: true},
+		}
+	})
 	rules   = def("data.data_access", registry.TypeList, registry.MergeRules, []any{})
 	global  = def("system.base_url", registry.TypeString, "", "", func(d *registry.Definition) { d.Scopes = []registry.Scope{registry.ScopeGlobal} })
-	allDefs = []registry.Definition{cores, lifetime, recert, docker, mcpLogs, network, audit, egress, repos, app, approval, runtimes, rules, global}
+	allDefs = []registry.Definition{cores, lifetime, recert, docker, mcpLogs, network, audit, egress, repos, app, approval, runtimes, maxDays, rules, global}
 )
 
 func src(policy, group string, depth int, fields string) Source {
@@ -284,4 +290,20 @@ func TestATemporaryGrantOnlyEverAddsAndOnlyTheCeilingCapsIt(t *testing.T) {
 	if from := got["igloos.max_lifetime_days"].From(); from.Layer != LayerOverride {
 		t.Errorf("lifetime from %+v, want the override", from)
 	}
+}
+
+// A part where 0 or missing means "no end" must come from a cap even when no
+// grant sets it, or the cap would fail open.
+func TestACapSetsAPartWhereMissingMeansUnlimited(t *testing.T) {
+	got := compute(t, Input{Restricts: []Source{src("R", "R", 1, `{"hosting.max_days":{"firm":7}}`)}})
+	want(t, got, "hosting.max_days", `{"firm":7}`)
+
+	got = compute(t, Input{Ceilings: raws(`{"hosting.max_days":{"firm":7}}`)})
+	want(t, got, "hosting.max_days", `{"firm":7}`)
+
+	got = compute(t, Input{
+		Grants:    []Source{src("A", "A", 0, `{"hosting.max_days":{"iglu_users":30}}`)},
+		Restricts: []Source{src("R", "R", 1, `{"hosting.max_days":{"firm":7}}`)},
+	})
+	want(t, got, "hosting.max_days", `{"firm":7,"iglu_users":30}`)
 }
