@@ -32,3 +32,17 @@ func TestParseCSVReadsPeopleByHeader(t *testing.T) {
 		}
 	}
 }
+
+// Spec §4.2: the note column is the person's welcome note.
+func TestParseCSVReadsNoteAsTheWelcomeNote(t *testing.T) {
+	rows, err := ParseCSV("email,note,admin_note\nsam@firm.example,Welcome Sam,Ticket 12\n")
+	if err != nil || rows[0].WelcomeNote != "Welcome Sam" || rows[0].Note != "Ticket 12" {
+		t.Fatalf("rows %+v (%v)", rows, err)
+	}
+	if rows, err = ParseCSV("email,welcome_note\nsam@firm.example,Hello\n"); err != nil || rows[0].WelcomeNote != "Hello" {
+		t.Errorf("alias: %+v (%v)", rows, err)
+	}
+	if _, err = ParseCSV("email,note,welcome_note\na@b.c,x,y\n"); err == nil {
+		t.Error("both names for one column were accepted")
+	}
+}

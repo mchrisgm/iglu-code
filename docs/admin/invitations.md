@@ -41,7 +41,8 @@ it is edited.
 header row and one person per row, at most 500. Columns: `email` (required), `groups`
 and `roles` (names, separated by semicolons; roles hold for the whole organisation),
 `persona`, `active_from` (YYYY-MM-DD), `expires_at` (YYYY-MM-DD, the end of that day
-UTC, or a date and time), `github_login`, `welcome_note` and `note`.
+UTC, or a date and time), `github_login`, `note` (the welcome note the person reads; `welcome_note` means the same)
+and `admin_note` (only admins see it).
 
 ```csv
 email,groups,persona,active_from

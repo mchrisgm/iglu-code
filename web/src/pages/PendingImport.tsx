@@ -4,7 +4,7 @@ import { Button, Dialog, StatusBadge, TextField } from '../components'
 import { importBadge } from './pendingView'
 import { StepUp } from './StepUp'
 
-const example = 'email,groups,roles,persona,active_from,expires_at,github_login,note\njane.doe@firm.example,Analysts,,analyst,2027-01-06,,,Joins from the graduate programme'
+const example = 'email,groups,roles,persona,active_from,expires_at,github_login,note\njane.doe@firm.example,Analysts,,analyst,2027-01-06,,,Welcome to the graduate programme'
 
 /** Inviting people from a CSV file: check every row first, then invite them all (spec §4.2). */
 export function ImportInvitations({ onClose, onInvited }: { onClose: () => void; onInvited: (text: string) => void }) {
@@ -87,7 +87,7 @@ export function ImportInvitations({ onClose, onInvited }: { onClose: () => void;
           data-tour="pending-import-text"
         />
         <p id={`${textId}-note`} className="field__help">
-          A header row, then one person per row. Only email is required. Name groups and roles separated by semicolons; roles hold for the whole organisation. At most 500 people.
+          A header row, then one person per row. Only email is required. Name groups and roles separated by semicolons; roles hold for the whole organisation. The person reads note on their first day; only admins see admin_note. At most 500 people.
         </p>
       </div>
       <TextField
