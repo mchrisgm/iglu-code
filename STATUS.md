@@ -512,7 +512,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 11c | Priority groups jump the queue; admins cancel and promote waiting requests (D-242) | §12.9 | done |
 | 11d | `GET /api/admin/capacity` (gauges, history, queue, top consumers, idle igloos, 14-day forecast), `GET /api/capacity/estimate`, `iglu_capacity_committed_ratio` and `iglu_host_usage_ratio` (D-243) | §12.9 | done |
 | 11e | Admin capacity page and the dialog's estimate; mock data, docs, e2e (D-244) | §12.9 | done |
-| 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | in progress (approval thread, branch `feat/p1-15.3-placement`, migrations 00116+, D-245+) |
+| 12 | Cluster placement, node drain and igloo backups (not server HA or DR drills) | §15.3 | done (#306, D-245..D-252; `ha.recover_after_minutes` waits on #304) |
 | 12a | Igloo backups: Proxmox backup jobs from `backup.schedule` and `backup.retention`, restore in place or as a new igloo from Save points (D-245) | §15.3 | done |
 | 12b | Admin → Cluster: node state (active, draining, maintenance, offline after 2 minutes), labels, GPUs, storages, last seen (D-246) | §15.3 | done |
 | 12c | Placement scheduler in admission: hard filters (state, labels, GPUs, storage, room per node), scoring, moves before start and after clone, reasons in igloo events; template `--node-labels` (D-247). GPU models and VM support wait on their features (#305); the drive filter is 12g | §15.3 | done |
@@ -643,7 +643,7 @@ them. Each row is planned into slices (a, b, ...) when it starts, as in P0.
 | 27b | Incidents and scheduled maintenance (sanitised markdown, affected components, updates, resolution), 90 days of history with uptime per component, the admin screen for overrides (D-322) | §19.6 | done (#274) |
 | 27c | `/status/feed.atom`, `status.static_export_path` written every minute, `iglu-admin status post`, the header dot and incident banner; freeze and kill switch set states when row 14 adds them (D-323) | §19.6 | done (#274) |
 | 28 | Privacy and retention tooling | §21.1 | |
-| 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | |
+| 29 | Onboarding, tutorials with practice igloos, global search; the `data-tour` check ([#1](https://github.com/mchrisgm/iglu-code/issues/1)) | §29.1–29.3 | in progress (approval thread, branch `feat/p1-29-onboarding-learning-search`, migrations 00119+, D-253+) |
 | 30 | The installable PWA | §29.4 | |
 | 31 | P1 close: `ponytail-audit`, ship checklist, fixes, tier summary | §31, §33 | |
 
