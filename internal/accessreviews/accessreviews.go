@@ -30,10 +30,13 @@ const (
 	PoolHelpdesk = "access_requests.decide"
 	// PoolAdmins reviews role assignments: admins other than the assignee.
 	PoolAdmins = "roles.assign"
+	// PoolCompliance reviews active wall crossings (spec §5.9): crossing
+	// approvers other than the two people in the crossing.
+	PoolCompliance = "barriers.cross_approve"
 )
 
 // Pools are every permission an item can be left to.
-var Pools = []string{PoolHelpdesk, PoolAdmins}
+var Pools = []string{PoolHelpdesk, PoolAdmins, PoolCompliance}
 
 // Campaign is one access review.
 type Campaign struct {
@@ -70,7 +73,9 @@ type Item struct {
 	UserID, UserName                             string
 	LastLoginAt, LastIglooActivityAt             *time.Time
 	// GroupPolicies are the policies the item's group carries now.
-	GroupPolicies                            []PolicyRef
+	GroupPolicies []PolicyRef
+	// CrossingDetail says, for a wall crossing, with whom and across which barrier.
+	CrossingDetail                           string
 	ReviewerID, ReviewerName, ReviewerPool   string
 	Decision, Reason, DecidedBy, DeciderName string
 	DecidedAt, AppliedAt                     *time.Time
@@ -305,7 +310,7 @@ func (s *Service) items(ctx context.Context, p store.ReviewItemsParams) ([]Item,
 			GroupID: idOf(i.GroupID), GroupName: r.GroupName, UserID: idOf(i.UserID), UserName: r.UserName,
 			LastLoginAt: when(r.LastLoginAt), ReviewerID: idOf(i.ReviewerID), ReviewerName: r.ReviewerName,
 			ReviewerPool: i.ReviewerPool, Decision: i.Decision.String, Reason: i.Reason, DecidedBy: idOf(i.DecidedBy),
-			DeciderName: r.DeciderName, DecidedAt: when(i.DecidedAt), AppliedAt: when(i.AppliedAt), ApplyError: i.ApplyError})
+			DeciderName: r.DeciderName, DecidedAt: when(i.DecidedAt), AppliedAt: when(i.AppliedAt), ApplyError: i.ApplyError, CrossingDetail: r.CrossingDetail})
 	}
 	return out, nil
 }
@@ -362,6 +367,15 @@ func (s *Service) Decide(ctx context.Context, id string, r Reviewer, a Action) (
 			return errNotYours
 		case item.AppliedAt.Valid:
 			return errApplied
+		}
+		if item.SubjectType == "barrier_crossing" {
+			other, err := q.CrossingCounterpart(ctx, item.SubjectID)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if other == r.UserID {
+				return errOwn
+			}
 		}
 		if a.Decision == "delegate" {
 			return delegate(ctx, q, item, r, a.DelegateTo)

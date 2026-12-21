@@ -46,10 +46,21 @@ type Agent interface {
 	ApplyApps(ctx context.Context, req agentapi.AppsRequest) (agentapi.AppsApplied, error)
 	// SetEditor tells the editor extensions about the igloo (spec §12.20).
 	SetEditor(ctx context.Context, info agentapi.EditorInfo) error
+	// ApplyHooks writes the firm's code-quality checks (spec §12.21).
+	ApplyHooks(ctx context.Context, req agentapi.HooksRequest) error
 	// Pins reads every repository's pins again (spec §12.22).
 	Pins(ctx context.Context) (agentapi.Pins, error)
 	StatsStream(ctx context.Context, fn func(agentapi.StatsSample) error) error
 	Processes(ctx context.Context) (agentapi.Processes, error)
+	// Rotate gives the agent a new agent token and control token (§12.3).
+	Rotate(ctx context.Context, creds agentapi.Credentials) error
+	// Files and File read the dev user's home for the viewer (§15.2).
+	Files(ctx context.Context, path string) (agentapi.Listing, error)
+	File(ctx context.Context, path string) (agentapi.FileContent, error)
+	// ListeningPorts and ApplySites serve hosted sites (spec §24.1, §24.2).
+	ListeningPorts(ctx context.Context) (agentapi.Ports, error)
+	ApplySites(ctx context.Context, req agentapi.SitesRequest) (agentapi.SitesApplied, error)
+	SnapshotFolder(ctx context.Context, req agentapi.SnapshotRequest) (io.ReadCloser, error)
 }
 
 // Dialer reaches the agent at addr, trusting the certificate with the

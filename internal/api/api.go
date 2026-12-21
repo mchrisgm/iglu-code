@@ -16,20 +16,27 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
+	"github.com/mchrisgm/iglu-code/internal/capacity"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/egress"
 	"github.com/mchrisgm/iglu-code/internal/entitlements"
+	"github.com/mchrisgm/iglu-code/internal/forensics"
 	"github.com/mchrisgm/iglu-code/internal/groups"
+	"github.com/mchrisgm/iglu-code/internal/hosting"
 	"github.com/mchrisgm/iglu-code/internal/identity"
 	"github.com/mchrisgm/iglu-code/internal/igloos"
 	"github.com/mchrisgm/iglu-code/internal/live"
 	"github.com/mchrisgm/iglu-code/internal/notify"
+	"github.com/mchrisgm/iglu-code/internal/ops"
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/runtimes"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
@@ -55,6 +62,8 @@ type Config struct {
 	// overrides of it (spec §19.6).
 	Status      *status.Page
 	StatusStore *status.Store
+	// Ops holds freezes, the emergency stop and quarantine (spec §15).
+	Ops *ops.Service
 	// Checks are the readiness checks by name, as shown by /readyz (spec §19.1).
 	Checks map[string]Check
 	// Workers holds the background workers' heartbeats, for System status.
@@ -79,10 +88,16 @@ type Config struct {
 	Settings *settings.Service
 	// Groups reads and changes Iglu's own groups (spec §5.1).
 	Groups *groups.Service
+	// Quotas keeps pooled team quotas (spec §5.8).
+	Quotas *quotas.Service
+	// Capacity reads the cluster's sampled capacity (spec §12.9).
+	Capacity *capacity.Service
 	// Policies reads and changes policies and what groups carry them (spec §5.1).
 	Policies *policies.Service
 	// EgressSets reads and changes the egress set catalogue (spec §7.6).
 	EgressSets *egress.Sets
+	// Barriers keeps information barriers (spec §5.9).
+	Barriers *barriers.Service
 	// Registries reads and changes the package registry catalogue (§9.1).
 	Registries *packages.Registries
 	// DataSources is the data source catalogue (spec §8.1).
@@ -103,6 +118,8 @@ type Config struct {
 	Profiles *packages.Profiles
 	// Runtimes reads and changes the runtime catalogue (§12.22).
 	Runtimes *runtimes.Service
+	// CodeQuality reads and changes code-quality profiles (§12.21).
+	CodeQuality *codequality.Profiles
 	// Overrides reads and changes user overrides (spec §5.1).
 	Overrides *overrides.Service
 	// Changes keeps change requests (spec §13.1). Nil means governed
@@ -114,6 +131,9 @@ type Config struct {
 	AccessReviews *accessreviews.Service
 	// Export makes configuration bundles (spec §13.4).
 	Export *configio.Exporter
+	// ForensicDir is IGLU_FORENSIC_EXPORT_PATH, where forensic bundles are
+	// written (spec §15.2); empty refuses them.
+	ForensicDir string
 	// Entitlements works out what a person may do (spec §5.3).
 	Entitlements *entitlements.Service
 	// Audit records what people and Iglu do (spec §21). Nil records nothing.
@@ -145,6 +165,8 @@ type Config struct {
 	// Workspace opens igloos' workspaces (spec §20). Nil means none can be
 	// opened.
 	Workspace *workspace.Service
+	// Hosting keeps hosted sites (spec §24). Nil hosts nothing.
+	Hosting *hosting.Service
 	// Live samples what the live operations console shows (spec §19.5). Nil
 	// while Proxmox is not connected.
 	Live *live.Sampler
@@ -161,6 +183,7 @@ type Server struct {
 	metrics        http.Handler
 	status         *status.Page
 	statusStore    *status.Store
+	ops            *ops.Service
 	metricsAccess  MetricsAccess
 	trustedProxies func() []netip.Prefix
 	limiter        *rateLimiter
@@ -171,8 +194,11 @@ type Server struct {
 	settings       *settings.Service
 	environment    map[string]bool
 	groups         *groups.Service
+	quotas         *quotas.Service
+	capacity       *capacity.Service
 	policies       *policies.Service
 	egressSets     *egress.Sets
+	barriers       *barriers.Service
 	registries     *packages.Registries
 	dataSources    *datasources.Catalog
 	dataAccess     *datasources.Access
@@ -183,12 +209,14 @@ type Server struct {
 	secretsCatalog *secrets.Catalog
 	personal       *secrets.Personal
 	profiles       *packages.Profiles
+	codeQuality    *codequality.Profiles
 	runtimes       *runtimes.Service
 	overrides      *overrides.Service
 	changes        *changes.Service
 	accessRequests *accessrequests.Service
 	reviews        *accessreviews.Service
 	export         *configio.Exporter
+	forensics      *forensics.Exporter
 	entitlements   *entitlements.Service
 	audit          *audit.Log
 	notify         *notify.Service
@@ -197,6 +225,7 @@ type Server struct {
 	igloos         *igloos.Service
 	source         *source.Service
 	workspace      *workspace.Service
+	hosting        *hosting.Service
 	live           *live.Sampler
 	liveOpened     openedConsoles
 	liveSeats      live.Seats
@@ -229,13 +258,17 @@ func New(cfg Config) *Server {
 		metrics:        cfg.Metrics,
 		status:         cfg.Status,
 		statusStore:    cfg.StatusStore,
+		ops:            cfg.Ops,
 		metricsAccess:  cfg.MetricsAccess,
 		identity:       cfg.Identity,
 		roles:          cfg.Roles,
 		settings:       cfg.Settings,
 		groups:         cfg.Groups,
+		quotas:         cfg.Quotas,
+		capacity:       cfg.Capacity,
 		policies:       cfg.Policies,
 		egressSets:     cfg.EgressSets,
+		barriers:       cfg.Barriers,
 		registries:     cfg.Registries,
 		dataSources:    cfg.DataSources,
 		dataAccess:     cfg.DataAccess,
@@ -245,6 +278,7 @@ func New(cfg Config) *Server {
 		secretsCatalog: cfg.SecretsCatalog,
 		personal:       cfg.PersonalSecrets,
 		profiles:       cfg.Profiles,
+		codeQuality:    cfg.CodeQuality,
 		runtimes:       cfg.Runtimes,
 		overrides:      cfg.Overrides,
 		changes:        cfg.Changes,
@@ -259,6 +293,7 @@ func New(cfg Config) *Server {
 		igloos:         cfg.Igloos,
 		source:         cfg.Source,
 		workspace:      cfg.Workspace,
+		hosting:        cfg.Hosting,
 		live:           cfg.Live,
 		liveDone:       cfg.Done,
 		environment:    cfg.Environment,
@@ -285,6 +320,9 @@ func New(cfg Config) *Server {
 		},
 	})
 	s.mux.HandleFunc("/", s.fallback)
+	if cfg.Igloos != nil && cfg.Export != nil {
+		s.forensics = &forensics.Exporter{Pool: cfg.Export.Pool, Audit: cfg.Audit, Keys: cfg.Export.Keys, Igloos: cfg.Igloos, EgressLog: cfg.EgressLogs, Dir: cfg.ForensicDir, Version: version(), Now: time.Now}
+	}
 	s.handler = s.chain(s.mux)
 	if s.dataAccess != nil {
 		s.dataCheck = &datasources.Checker{Catalog: s.dataSources, Access: s.dataAccess, Fields: s.entitlements, Decode: s.settings.Decode}

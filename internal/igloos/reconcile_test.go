@@ -316,7 +316,7 @@ func TestPersonalSecretsReachTheirIgloosAndFollowChanges(t *testing.T) {
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	want := []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "md"}, {Name: "MY_PEM", Value: "pem", File: true}, {Name: "MY_TOKEN", Value: "mine"}}
+	want := []agentapi.Secret{{Name: "MARKET_DATA_KEY", Value: "md"}, {Name: "MY_PEM", Value: "pem", File: true, Personal: true}, {Name: "MY_TOKEN", Value: "mine", Personal: true}}
 	if len(d.secrets) != 1 || !slices.Equal(d.secrets[0].Secrets, want) {
 		t.Fatalf("delivered %+v", d.secrets)
 	}
@@ -333,7 +333,7 @@ func TestPersonalSecretsReachTheirIgloosAndFollowChanges(t *testing.T) {
 	if err := r.Pass(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if len(d.secrets) != 2 || !slices.Contains(d.secrets[1].Secrets, agentapi.Secret{Name: "MY_TOKEN", Value: "mine-2"}) {
+	if len(d.secrets) != 2 || !slices.Contains(d.secrets[1].Secrets, agentapi.Secret{Name: "MY_TOKEN", Value: "mine-2", Personal: true}) {
 		t.Fatalf("after the rotation %+v", d.secrets)
 	}
 

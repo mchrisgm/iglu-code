@@ -21,33 +21,39 @@ type catalogueRoute struct {
 	folder, create, change string
 	version                func(im *importer, id string) (int, error)
 	key                    string // the body's id field, "id" when empty
+	// changeMethod is the change's HTTP method, PUT when empty.
+	changeMethod string
 }
 
 var catalogueRoutes = map[string]catalogueRoute{
 	"ca_bundles": {"ca-bundles", "CreateCABundle", "ChangeCABundle", func(im *importer, id string) (int, error) {
 		b, err := im.s.caBundles.Get(im.ctx, id)
 		return b.Version, err
-	}, ""},
+	}, "", ""},
 	"package_registries": {"package-registries", "CreatePackageRegistry", "ChangePackageRegistry", func(im *importer, id string) (int, error) {
 		r, err := im.s.registries.Get(im.ctx, id)
 		return r.Version, err
-	}, ""},
+	}, "", ""},
 	"package_profiles": {"package-profiles", "CreatePackageProfile", "ChangePackageProfile", func(im *importer, id string) (int, error) {
 		p, err := im.s.profiles.Get(im.ctx, id)
 		return p.Version, err
-	}, ""},
+	}, "", ""},
+	"code_quality_profiles": {"code-quality-profiles", "CreateCodeQualityProfile", "ChangeCodeQualityProfile", func(im *importer, id string) (int, error) {
+		p, err := im.s.codeQuality.Get(im.ctx, id)
+		return p.Version, err
+	}, "", http.MethodPatch},
 	"egress_sets": {"egress-sets", "CreateEgressSet", "ChangeEgressSet", func(im *importer, id string) (int, error) {
 		e, err := im.s.egressSets.Get(im.ctx, id)
 		return e.Version, err
-	}, ""},
+	}, "", ""},
 	"secrets": {"secrets", "CreateCatalogSecret", "ChangeCatalogSecret", func(im *importer, id string) (int, error) {
 		c, err := im.s.secretsCatalog.Get(im.ctx, id)
 		return c.Version, err
-	}, ""},
+	}, "", ""},
 	"data_sources": {"data-sources", "CreateDataSource", "ChangeDataSource", func(im *importer, slug string) (int, error) {
 		d, err := im.s.dataSources.Get(im.ctx, slug)
 		return d.Version, err
-	}, "slug"},
+	}, "slug", ""},
 }
 
 // catalogueID follows an entry kept beside Iglu's under a new id.
@@ -87,6 +93,9 @@ func (im *importer) catalogueBody(o configio.Object) any {
 			b.Options = &options
 		}
 		return b
+	case *configio.CodeQualityFile:
+		return CreateCodeQualityProfileJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, Hooks: f.Hooks,
+			MaxFileKb: &f.MaxFileKB, RuffToml: &f.RuffTOML, Prettierrc: &f.Prettierrc}
 	case *configio.EgressSetFile:
 		b := CreateEgressSetJSONRequestBody{Id: f.ID, Name: f.Name, Description: &f.Description, Domains: f.Domains,
 			Owner: mustUUID(im.owners([]string{f.Owner})[0])}
@@ -154,7 +163,11 @@ func (im *importer) catalogues(kind string) func([]configio.Object) error {
 				}
 				delete(body, key)
 				body["version"] = v
-				if _, err := im.call(o.Path, route.change, http.MethodPut, "/api/admin/"+route.folder+"/"+id, body); err != nil {
+				method := route.changeMethod
+				if method == "" {
+					method = http.MethodPut
+				}
+				if _, err := im.call(o.Path, route.change, method, "/api/admin/"+route.folder+"/"+id, body); err != nil {
 					return err
 				}
 			default:

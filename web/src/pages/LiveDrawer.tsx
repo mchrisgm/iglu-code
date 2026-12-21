@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ApiError, sendJSON } from '../api/client'
-import { Button, Dialog, StatusBadge, TextField } from '../components'
+import { Button, Checkbox, Dialog, StatusBadge, TextField } from '../components'
 import { DrawerCharts, DrawerProcesses } from './DrawerStats'
 import { Disk, Events } from './IglooPage'
 import { statusTone, type IglooStatus } from './iglooView'
@@ -10,9 +10,9 @@ import { StepUp } from './StepUp'
 import { WorkspaceLogs } from './WorkspaceLogs'
 import './igloo-page.css'
 
-type Action = 'start' | 'stop' | 'finish' | 'message'
+type Action = 'start' | 'stop' | 'finish' | 'message' | 'quarantine'
 
-const confirmText: Record<Exclude<Action, 'message'>, { label: string; text: (ig: LiveIgloo) => string; verb: string }> = {
+const confirmText: Record<Exclude<Action, 'message' | 'quarantine'>, { label: string; text: (ig: LiveIgloo) => string; verb: string }> = {
   start: { label: 'Start', verb: 'Starting', text: (ig) => `${ig.name} starts with the size its settings ask for. ${ig.owner} can open it as soon as it is running.` },
   stop: { label: 'Stop', verb: 'Stopping', text: (ig) => `Running programs in ${ig.name} stop. Its disk is kept, so ${ig.owner}’s files are safe, and they can start it again.` },
   finish: {
@@ -30,10 +30,12 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
   const [failed, setFailed] = useState<string>()
   const [askSignIn, setAskSignIn] = useState(false)
   const [text, setText] = useState('')
+  const [stopToo, setStopToo] = useState(false)
   // One key per action: a retry after a dropped answer is not a second request.
   const key = useRef(crypto.randomUUID())
   const running = ig.status === 'running'
   const startable = ig.status === 'stopped' || ig.status === 'saved'
+  const quarantinable = (permissions.includes('igloos.quarantine') || permissions.includes('igloos.control')) && !ig.quarantined && ig.status !== 'deleting'
 
   const fail = (fallback: string) => (error: unknown) => {
     setBusy(false)
@@ -42,7 +44,7 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
     if (code === 'step_up_required') setAskSignIn(true)
     else setFailed(detail || fallback)
   }
-  const act = (what: Exclude<Action, 'message'>) => {
+  const act = (what: Exclude<Action, 'message' | 'quarantine'>) => {
     setBusy(true)
     setFailed(undefined)
     // An admin cannot push someone else's work, so saving keeps it rather than refusing.
@@ -65,6 +67,18 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
     }, fail('Unable to send the message. Check your connection and try again.'))
   }
 
+  const quarantine = () => {
+    setBusy(true)
+    setFailed(undefined)
+    sendJSON<{ problems?: string[] }>('POST', `/api/admin/igloos/${ig.id}/quarantine`, { reason: text.trim(), stop: stopToo }).then((q) => {
+      setBusy(false)
+      setDoing(undefined)
+      setText('')
+      const problems = q.problems ?? []
+      setNotice(`${ig.name} is quarantined.${problems.length ? ` Some steps need a look: ${problems.join('; ')}.` : ''} Operations lists it with its release and hold controls.`)
+    }, fail(`Unable to quarantine ${ig.name}. Check your connection and try again.`))
+  }
+
   if (askSignIn) return <StepUp open onClose={() => setAskSignIn(false)} />
   return (
     <Dialog open onClose={onClose} title={ig.name} size="large">
@@ -83,13 +97,44 @@ export function LiveDrawer({ igloo: ig, permissions, onClose }: { igloo: LiveIgl
           {running && <Button onClick={() => setDoing('finish')}>Save and stop</Button>}
           {running && <Button onClick={() => setDoing('stop')}>Stop</Button>}
           <Button onClick={() => setDoing('message')}>Message the owner</Button>
+          {quarantinable && (
+            <Button variant="danger" onClick={() => setDoing('quarantine')} data-tour="live-quarantine">
+              Quarantine
+            </Button>
+          )}
         </div>
         {notice && (
           <p className="notice" role="status">
             {notice}
           </p>
         )}
-        {doing && doing !== 'message' && (
+        {doing === 'quarantine' && (
+          <form
+            className="live-drawer__confirm"
+            aria-labelledby="live-quarantine"
+            onSubmit={(e) => {
+              e.preventDefault()
+              quarantine()
+            }}
+          >
+            <h3 id="live-quarantine">Quarantine {ig.name}?</h3>
+            <p>
+              Its network is cut to everything but Iglu’s agent, its secrets are removed and a forensic save point is taken. It is put on legal hold, and {ig.owner} sees that it is under review and can’t open, start, delete or
+              share it. Only security or an admin can release it. This is recorded in the audit log.
+            </p>
+            <TextField label="Reason" value={text} maxLength={500} required onChange={(e) => setText(e.target.value)} autoComplete="off" />
+            <Checkbox label="Also stop it and take a second save point once it has stopped" checked={stopToo} onChange={(e) => setStopToo(e.target.checked)} />
+            <div className="page__actions">
+              <Button type="button" onClick={() => setDoing(undefined)}>
+                Cancel
+              </Button>
+              <Button variant="danger" type="submit" loading={busy} disabled={!text.trim()}>
+                Quarantine
+              </Button>
+            </div>
+          </form>
+        )}
+        {doing && doing !== 'message' && doing !== 'quarantine' && (
           <section className="live-drawer__confirm" aria-labelledby="live-confirm">
             <h3 id="live-confirm">
               {confirmText[doing].label} {ig.name}?

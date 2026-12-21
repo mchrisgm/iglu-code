@@ -7,6 +7,7 @@ type UnsavedRepo = components['schemas']['UnsavedRepo']
 type Settings = Record<string, unknown>
 
 const labels: Record<IglooStatus, string> = {
+  waiting: 'Waiting',
   queued: 'Queued',
   creating: 'Creating',
   starting: 'Starting',
@@ -39,16 +40,19 @@ const settled: IglooStatus[] = ['running', 'stopped', 'saved', 'archived', 'quar
 /** Whether the igloo is on its way somewhere, so its card should be refreshed. */
 export const busy = (s: IglooStatus) => !settled.includes(s)
 
-/** Which card buttons apply: the server refuses the rest anyway. */
-export const actions = (s: IglooStatus) => ({
+/** Which card buttons apply: the server refuses the rest anyway. A start or resume waiting for team capacity is not offered again. */
+export const actions = (s: IglooStatus, waiting = false) => ({
   edit: s === 'running' || s === 'stopped' || s === 'saved',
-  start: s === 'stopped' || s === 'saved',
+  start: !waiting && (s === 'stopped' || s === 'saved'),
   open: s === 'running',
   stop: s === 'running',
   finish: s === 'running',
   savePoints: s === 'running' || s === 'stopped' || s === 'saved',
-  remove: !busy(s),
+  remove: !busy(s) && s !== 'quarantined',
 })
+
+/** What the owner reads while security looks at their igloo (spec §15.2). */
+export const underReview = 'This igloo is under review by IT. You can’t open, start, delete or share it until IT releases it.'
 
 /** A saved igloo resumes where Finish work left it (spec §12.8). */
 export const startLabel = (s: IglooStatus) => (s === 'saved' ? 'Resume' : 'Start')
@@ -156,3 +160,9 @@ const actionNames: Record<EditorAction, string> = { finish: 'finish work on', se
 /** Why the deep link's dialog did not open. */
 export const editorActionRefused = (action: EditorAction, name: string, status: IglooStatus) =>
   `You can’t ${actionNames[action]} ${name} while it is ${statusLabel(status).toLowerCase()}.`
+
+/** "Position 2 in the queue. It gives up at 14:30 if no room frees up." (spec §12.9). */
+export function waitText(position: number, until: string): string {
+  const at = new Date(until).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  return `${position > 0 ? `Position ${position} in the queue. ` : ''}It gives up at ${at} if no room frees up.`
+}

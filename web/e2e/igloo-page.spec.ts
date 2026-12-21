@@ -56,6 +56,7 @@ test('the igloo page shows usage charts, disk usage by folder and events', async
 
   // Hovering a chart shows the sample under the pointer; its numbers are also a table.
   const cpu = page.getByRole('img', { name: /^CPU: now/ })
+  await cpu.scrollIntoViewIfNeeded()
   const box = (await cpu.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await expect(page.locator('.chart__tip')).toBeVisible()

@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest'
+import { allowedExposures, draftOf, formOf, hourly, latestEnd, line, sparkPath, suggestName, summary, words, type HostingLimits, type Site } from './hostingView'
+
+const limits: HostingLimits = {
+  enabled: true, types: ['live_port', 'static_live'], managed_processes: true, max_exposure: 'iglu_users', audience: 'same_group', audience_groups: [], ports: ['1024-65535'],
+  max_sites: 5, sites: 1, max_days: { iglu_users: 30 }, keep_awake: 'while_shared', wake_on_request: true, default_exposure: 'private', csp_sources: [], zone: 'apps.firm.internal',
+}
+
+describe('suggestName', () => {
+  it('names a server after its process and port, or app-<port>', () => {
+    expect(suggestName({ port: 8501, process: 'streamlit', bound_to_localhost: false })).toBe('streamlit-8501')
+    expect(suggestName({ port: 3000, process: 'Node.js server', bound_to_localhost: false })).toBe('node-js-server-3000')
+    expect(suggestName({ port: 9000, process: 'r', bound_to_localhost: false })).toBe('app-9000')
+  })
+})
+
+describe('words and line', () => {
+  it('splits a command into argv, keeping quoted words whole, and back', () => {
+    expect(words('streamlit run "my app.py" --server.port 8501')).toEqual(['streamlit', 'run', 'my app.py', '--server.port', '8501'])
+    expect(words("  python -m http.server  ")).toEqual(['python', '-m', 'http.server'])
+    expect(line(['streamlit', 'run', 'my app.py'])).toBe('streamlit run "my app.py"')
+  })
+})
+
+describe('formOf and draftOf', () => {
+  it('starts with the default exposure and sends only what the type uses', () => {
+    const f = { ...formOf(limits, { type: 'live_port', port: '8501', name: ' streamlit-8501 ' }), command: 'streamlit run app.py', keepAwake: true }
+    expect(draftOf(f)).toMatchObject({ name: 'streamlit-8501', type: 'live_port', port: 8501, folder: undefined, process: { argv: ['streamlit', 'run', 'app.py'] }, exposure: 'private', keep_awake: true })
+    const folder = draftOf({ ...formOf(limits, { type: 'static_live', folder: 'site', name: 'docs' }), groups: ['g'] })
+    expect(folder).toMatchObject({ port: undefined, folder: 'site', process: undefined, audience: { users: [], groups: [] } })
+  })
+  it('fills from a site and keeps what the form does not edit', () => {
+    const site = { name: 'fx-dash', type: 'live_port', port: 8050, exposure: 'iglu_users', audience: { users: ['u'], groups: [] }, keep_awake: false, wake_on_request: true,
+      health_path: '/health', pass_identity: true, allow_embed: true, csp_sources: ['cdn.firm.internal'], process: { argv: ['python', 'app.py'], workdir: '/home/dev/work/fx' } } as unknown as Site
+    const f = formOf(limits, {}, site)
+    expect(f).toMatchObject({ name: 'fx-dash', port: '8050', command: 'python app.py', users: ['u'], healthPath: '/health' })
+    expect(draftOf(f, site)).toMatchObject({ allow_embed: true, csp_sources: ['cdn.firm.internal'], process: { argv: ['python', 'app.py'], workdir: '/home/dev/work/fx' }, audience: { users: ['u'], groups: [] } })
+  })
+})
+
+describe('summary', () => {
+  it('says who can open the site in words', () => {
+    const f = formOf(limits)
+    expect(summary(f, [])).toBe('Who can open this: only you. Same rules as this igloo.')
+    expect(summary({ ...f, exposure: 'iglu_users', groups: ['q'], users: ['a', 'b'] }, ['Quant Research'])).toBe(
+      'Who can open this: members of Quant Research and 2 people, on the firm network. Same rules as this igloo.',
+    )
+    expect(summary({ ...f, exposure: 'iglu_users' }, [])).toContain('nobody yet')
+    expect(summary({ ...f, exposure: 'firm', expires: '2027-01-16' }, [])).toMatch(/^Who can open this: anyone at the firm who signs in, on the firm network\. Until (16 Jan|Jan 16)\./)
+  })
+})
+
+describe('limits', () => {
+  it('offers exposures up to the cap and the latest end for each', () => {
+    expect(allowedExposures(limits)).toEqual(['private', 'iglu_users'])
+    expect(latestEnd(limits, 'iglu_users', new Date(2026, 11, 21, 9))).toBe('2027-01-19')
+    expect(latestEnd(limits, 'private')).toBe('')
+  })
+})
+
+describe('sparklines', () => {
+  it('fills 24 hours ending now and scales to the box', () => {
+    const now = new Date('2026-12-21T10:30:00Z')
+    const points = hourly([{ hour: '2026-12-21T10:00:00Z', requests: 4, errors: 1 }, { hour: '2026-12-21T08:00:00Z', requests: 2, errors: 0 }], 'requests', now)
+    expect(points).toHaveLength(24)
+    expect(points.slice(-3)).toEqual([2, 0, 4])
+    expect(sparkPath([0, 2, 4], 10, 4)).toBe('M0.0,4.0 L5.0,2.0 L10.0,0.0')
+  })
+})

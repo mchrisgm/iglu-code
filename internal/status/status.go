@@ -97,6 +97,8 @@ type Sources struct {
 	Now       func() time.Time
 	// BaseURL is Iglu's address, for the feed's links.
 	BaseURL string
+	// Freezes returns the messages of freezes in force (spec §15.1).
+	Freezes func(ctx context.Context) ([]string, error)
 }
 
 // rule says what makes one component degraded or out.
@@ -260,6 +262,18 @@ func (p *Page) compute(ctx context.Context, now time.Time) (Status, error) {
 		out.Components = append(out.Components, Component{ID: fmt.Sprintf("node-%d", i+1), Name: fmt.Sprintf("Compute node %d", i+1), State: st})
 	}
 
+	if p.src.Freezes != nil {
+		frozen, err := p.src.Freezes(ctx)
+		if err != nil && !failing["database"] {
+			return Status{}, err
+		}
+		// Creating and starting igloos is paused: planned work, as maintenance.
+		for i := range out.Components {
+			if c := &out.Components[i]; c.ID == "workspaces" && len(frozen) > 0 && rank(c.State) < rank(Maintenance) {
+				c.State, c.Message = Maintenance, frozen[0]
+			}
+		}
+	}
 	var posts []Incident
 	if p.src.Incidents != nil {
 		var err error

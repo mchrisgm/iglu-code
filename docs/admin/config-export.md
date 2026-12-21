@@ -12,7 +12,7 @@ for the whole organisation). Its JSON body chooses what goes in:
 | Field | Values |
 |---|---|
 | `settings` | Settings category ids, or `all` |
-| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `templates`, `access_reviews`, `igloos` |
+| `kinds` | `policies`, `groups`, `roles`, `role_assignments`, `egress_sets`, `package_registries`, `package_profiles`, `ca_bundles`, `secrets`, `data_sources`, `code_quality_profiles`, `templates`, `access_reviews`, `igloos` |
 | `group_members` | `true` adds each group's members added by hand |
 | `policy_versions` | `current` (default) or `all`, which adds every policy's history |
 | `format` | `yaml` (default) or `json` |
@@ -44,7 +44,8 @@ role-assignments/desk-lead.yaml
 - A group file has its owners, parent groups, linked Entra groups and GitHub
   teams, attached policies and, when asked for, the members added by hand.
   Members who come through a link are never listed: the link brings them.
-- Egress sets, package registries and profiles, CA bundles and the secrets
+- Egress sets, package registries and profiles, CA bundles, code-quality
+  profiles (with their `ruff.toml` and prettier config) and the secrets
   catalogue are named by their ids, which are already slugs. A registry and a
   catalogue secret carry the Key Vault secret's name, never its value.
 - A data source (`data-sources/<slug>.yaml`) names its owners by UPN, its
@@ -94,7 +95,7 @@ given to.
 The address is `GET /api/admin/{type}/{slug}/export`, with `type` one of
 `settings` (the slug is a category id), `policies`, `groups`, `roles`,
 `role-assignments` (the role's slug), `egress-sets`, `data-sources`, `package-registries`,
-`package-profiles`, `ca-bundles`, `secrets-catalog`, `templates` or
+`package-profiles`, `ca-bundles`, `code-quality-profiles`, `secrets-catalog`, `templates` or
 `access-reviews`. The slug is the one a bundle uses; the object's id works
 too. Optional
 `format=json`, `group_members=true`, `entitlements=true` and
@@ -201,13 +202,15 @@ only takes its policies. Each import is audited as `config.import`, with the
 summary of what it did and the mapping choices.
 
 Catalogue entries (egress sets, package registries and profiles, CA bundles,
-the secrets catalogue and data sources) keep their ids or slugs; a copy kept beside Iglu's gets
+code-quality profiles, the secrets catalogue and data sources) keep their ids or slugs; a copy kept beside Iglu's gets
 `-imported` on its id and " (imported)" on its name, and a registry or
 profile in the same bundle points at the copy. An egress set whose owner is
 left out is owned by the person importing; so is a data source all of
 whose owners are left out. Data sources come in after groups, so a steward
 in the same bundle exists first, and every create or change goes through the
 data source routes, with their checks (`data.allowed_cidrs` included).
+Mirror mode never deletes a code-quality profile, because Iglu has no way to
+delete one: policies may still name it.
 
 Templates are built images, so an import only sets the status of each
 version this Iglu has built; a version built only elsewhere is passed over,

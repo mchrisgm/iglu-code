@@ -218,8 +218,8 @@ func ensureDrivers(root string, sources []agentapi.DataSource) error {
 	return err
 }
 
-// envName is a slug as it appears in variable and DSN names.
-func envName(slug string) string { return strings.ToUpper(strings.ReplaceAll(slug, "-", "_")) }
+// slugEnv is a slug as it appears in variable and DSN names.
+func slugEnv(slug string) string { return strings.ToUpper(strings.ReplaceAll(slug, "-", "_")) }
 
 func yesNo(v string) string {
 	if v == "true" || v == "yes" {
@@ -234,7 +234,7 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 	files := map[string]string{}
 	var odbc, pg, tns, aws, env strings.Builder
 	for _, s := range sources {
-		name, set := envName(s.Slug), s.Settings
+		name, set := slugEnv(s.Slug), s.Settings
 		dsn := ""
 		vars := [][2]string{{"TYPE", s.Type}, {"MODE", s.Mode}, {"AUTH", s.AuthMode}}
 		if s.Host != "" {
@@ -360,20 +360,13 @@ func sortedKeys(m map[string]string) []string {
 	return keys
 }
 
-func cmpOr(v, def string) string {
-	if v != "" {
-		return v
-	}
-	return def
-}
-
 // readme is ~/data/README.md: what is attached and how to connect.
 func readme(sources []agentapi.DataSource) string {
 	var b strings.Builder
 	b.WriteString("# Data in this igloo\n\nIglu writes this file whenever the attached data sources change; edits here are replaced.\n")
 	b.WriteString("Credentials are never stored in files: the `iglu-data` helper and the `iglu_data` Python module fetch them when you connect.\n")
 	for _, s := range sources {
-		name := envName(s.Slug)
+		name := slugEnv(s.Slug)
 		fmt.Fprintf(&b, "\n## %s (`%s`)\n\n", s.Name, s.Slug)
 		banner := strings.ToUpper(s.Environment) + " · " + s.Classification
 		if s.Environment == "prod" || s.Classification == "confidential" || s.Classification == "restricted" {

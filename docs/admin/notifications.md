@@ -16,7 +16,15 @@ delivery are not part of Iglu.
 | `grant.expiring` | The person | A day before a temporary grant from an access request ends |
 | `secret.expiring` | The secret's owner | 7 days and again 1 day before one of their [personal secrets](secrets.md#personal-secrets) expires (warning); a new expiry date counts down again |
 | `igloo.settings_tightened` | The igloo's owner | The reconcile loop lowered an igloo's settings because the owner's entitlements shrank (warning) |
+| `igloo.admission` | The igloo's owner | A create, start or resume waited longer than `capacity.queue_timeout_minutes` for capacity and was given up, with why (warning) |
+| `igloo.finish_asked` | The igloo's owner | An owner of the igloo's team asks them to finish their work, with a note (info) |
 | `igloo.workspace_logs` | The igloo's owner | An administrator opens a session on the logs inside their igloo, with who, which service and the reason (warning, critical so it cannot be muted). Not sent for a security investigation |
+| `igloo.emergency_stop` | Each owner of an igloo an emergency stop reaches | An emergency stop is saving and stopping, stopping, or cutting off their igloos (warning, critical so it cannot be muted). Names no reason |
+| `alert.group_quota` | The group's owners | A group has used 90% or more of one of its pooled limits for the last hour; once a day for each limit (warning) |
+| `alert.barrier_attempts` | `barriers.manage` holders other than the person stopped | Someone was stopped by information barriers a fourth time in a day (warning) |
+| `barrier.report` | `barriers.manage` holders and the barrier's owner | A barrier comes into force while people are on both sides, naming them (warning) |
+| `barrier.crossing_pending` | `barriers.cross_approve` holders other than the person crossing | Someone asks to cross an information barrier, with whom, for how long and why (info) |
+| `barrier.crossing_decided` | The person who asked | Their crossing is approved (info), rejected or revoked (warning), with the note |
 | `role.activated` | Everyone holding the `admin` role (`roles.manage`), apart from the person who activated | Someone activates an eligible role |
 | `alert.audit_chain` | Everyone whose role gives `audit.read` or `alerts.read` for the whole organisation | The nightly check finds the audit chain broken |
 | `change_request.pending` | Everyone whose role gives `changes.approve` for the whole organisation, apart from the author | A change waits for approval, or an admin made an emergency change (warning) |

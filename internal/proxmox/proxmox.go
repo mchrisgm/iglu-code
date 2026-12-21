@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,6 +45,9 @@ type API interface {
 	Start(ctx context.Context, node string, vmid int) (string, error)
 	// Shutdown asks the container to shut down, and stops it after timeout.
 	Shutdown(ctx context.Context, node string, vmid int, timeout time.Duration) (string, error)
+	// Stop stops the container at once, without a clean shutdown, and ends
+	// any shutdown task still running for it.
+	Stop(ctx context.Context, node string, vmid int) (string, error)
 	Snapshot(ctx context.Context, node string, vmid int, name, description string) (string, error)
 	// Rollback returns a container to a snapshot, stopping it first if it
 	// runs. On ZFS only the most recent snapshot can be rolled back to.
@@ -349,6 +353,12 @@ func (c *Client) Shutdown(ctx context.Context, node string, vmid int, timeout ti
 	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/status/shutdown", form)
 }
 
+// Stop implements API: POST status/stop, with overrule-shutdown so a
+// shutdown under way does not hold it up.
+func (c *Client) Stop(ctx context.Context, node string, vmid int) (string, error) {
+	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/status/stop", url.Values{"overrule-shutdown": {"1"}})
+}
+
 // Snapshot implements API.
 func (c *Client) Snapshot(ctx context.Context, node string, vmid int, name, description string) (string, error) {
 	return c.task(ctx, http.MethodPost, lxc(node, vmid)+"/snapshot", url.Values{"snapname": {name}, "description": {description}})
@@ -636,4 +646,20 @@ func ParseVMIDRange(s string) (first, last int, err error) {
 		return 0, 0, fmt.Errorf("%q is not a VM id range such as 20000-29999 (ids run from 100, first not above last)", s)
 	}
 	return first, last, nil
+}
+
+// Tagged lists the container ids that carry a tag (spec §15.1: an emergency
+// stop by tag).
+func Tagged(ctx context.Context, api API, tag string) ([]int32, error) {
+	all, err := api.Resources(ctx, "vm")
+	if err != nil {
+		return nil, err
+	}
+	var out []int32
+	for _, r := range all {
+		if slices.Contains(strings.Split(r.Tags, ";"), tag) {
+			out = append(out, int32(r.VMID)) //nolint:gosec // Proxmox ids are below 1e9
+		}
+	}
+	return out, nil
 }

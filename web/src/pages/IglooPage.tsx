@@ -5,10 +5,11 @@ import type { components } from '../api/schema'
 import { Button, ButtonLink, Card, EmptyState, ErrorState, LineChart, Skeleton, StatusBadge } from '../components'
 import { IglooData } from './IglooData'
 import { bytesText, charts, cleanupHint, eventFailed, eventText, type DiskUsage, type Timeframe, type TimelineEvent } from './iglooPageView'
-import { sizeText, statusLabel, statusTone, type Igloo } from './iglooView'
+import { sizeText, statusLabel, statusTone, underReview, type Igloo } from './iglooView'
 import { cpuText, diskText, durationText, memoryText, netText, type LiveIgloo } from './liveView'
 import { useLoad } from './useLoad'
 import { useOwnLive } from './useOwnLive'
+import { HostingTab } from './Hosting'
 import './igloo-page.css'
 
 type Graphs = components['schemas']['IglooGraphs']
@@ -67,6 +68,8 @@ function IglooDetails({ id }: { id: string }) {
 
 function IglooOverview({ igloo }: { igloo: Igloo }) {
   const me = useOutletContext<Me | undefined>()
+  const [params] = useSearchParams()
+  const tab = params.get('tab')
   const live = useOwnLive(igloo.id)
   const status = (live.igloo?.status as Igloo['status'] | undefined) ?? igloo.status
   const size = sizeText(igloo.settings)
@@ -76,6 +79,11 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
       <div className="igloo-page__head">
         <h1>{igloo.name}</h1>
         <StatusBadge tone={statusTone(status)}>{statusLabel(status)}</StatusBadge>
+        {igloo.crossing && (
+          <span data-tour="igloo-crossing" title={`${igloo.crossing.barrier.name}: ${igloo.crossing.reason}`}>
+            <StatusBadge tone="info">{`Wall crossing until ${new Date(igloo.crossing.expires_at ?? '').toLocaleDateString()}`}</StatusBadge>
+          </span>
+        )}
         <ButtonLink href={`/api/igloos/${igloo.id}/export-settings`} download variant="ghost" className="igloo-page__export" data-tour="igloo-export-settings">
           Export settings
         </ButtonLink>
@@ -83,13 +91,32 @@ function IglooOverview({ igloo }: { igloo: Igloo }) {
       <p className="igloo-page__facts">
         {[igloo.description, `${igloo.template_id} ${igloo.template_version}`, size].filter(Boolean).join(' · ')}
       </p>
-      {status === 'running' && <Now igloo={live.igloo} off={live.off} />}
-      <Usage id={igloo.id} />
-      <IglooData id={igloo.id} owner={me?.id === igloo.owner_id} />
-      <div className="igloo-page__columns">
-        <Disk id={igloo.id} running={status === 'running'} />
-        <Events id={igloo.id} changes={live.changes} />
-      </div>
+      {status === 'quarantined' && (
+        <p className="notice notice--error" data-tour="igloo-under-review">
+          {underReview}
+        </p>
+      )}
+      <nav className="tabs" aria-label="Views of this igloo" data-tour="igloo-tabs">
+        <Link to={`/igloos/${igloo.id}`} aria-current={tab === 'hosting' ? undefined : 'page'}>
+          Overview
+        </Link>
+        <Link to={`/igloos/${igloo.id}?tab=hosting`} aria-current={tab === 'hosting' ? 'page' : undefined} data-tour="igloo-hosting-tab">
+          Hosting
+        </Link>
+      </nav>
+      {tab === 'hosting' ? (
+        <HostingTab iglooId={igloo.id} running={status === 'running'} />
+      ) : (
+        <>
+          {status === 'running' && <Now igloo={live.igloo} off={live.off} />}
+          <Usage id={igloo.id} />
+          <IglooData id={igloo.id} owner={me?.id === igloo.owner_id} />
+          <div className="igloo-page__columns">
+            <Disk id={igloo.id} running={status === 'running'} />
+            <Events id={igloo.id} changes={live.changes} />
+          </div>
+        </>
+      )}
     </main>
   )
 }

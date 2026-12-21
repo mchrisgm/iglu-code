@@ -121,6 +121,19 @@ func (s *Server) GetIglooChoices(ctx context.Context, _ GetIglooChoicesRequestOb
 	}
 	out.Counts.Igloos, out.Counts.Running = int(count.Total), int(count.Running)
 	out.Counts.MaxIgloos, out.Counts.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
+	if group := billingGroup(ents["igloos.cores"]); group != "" && s.quotas != nil {
+		team, err := s.quotas.TightestCores(ctx, group)
+		if err != nil {
+			return nil, err
+		}
+		if team != nil {
+			out.Team = &struct {
+				CoresLimit int      `json:"cores_limit"`
+				CoresUsed  int      `json:"cores_used"`
+				Group      NamedRef `json:"group"`
+			}{CoresLimit: team.Limit, CoresUsed: team.CoresUsed, Group: NamedRef{Id: mustUUID(team.Group), Name: team.GroupName}}
+		}
+	}
 	return out, nil
 }
 
@@ -246,6 +259,7 @@ func (s *Server) createIgloo(ctx context.Context, n igloos.NewIgloo, asked map[s
 		return *refusal, err
 	}
 	n.MaxIgloos, n.MaxRunning = entitled[int](ents, "igloos.max_igloos"), entitled[int](ents, "igloos.max_running_igloos")
+	n.BillingGroup = billingGroup(ents["igloos.cores"])
 	ig, err := s.igloos.Create(ctx, audit.Event{Actor: s.auditActor(ctx, session), RequestID: RequestID(ctx)}, n)
 	var no *igloos.Refusal
 	if errors.As(err, &no) {
@@ -303,6 +317,23 @@ func (s *Server) checkData(ctx context.Context, n igloos.NewIgloo, data []IglooD
 		return use, nil, &a, err
 	}
 	return use, keep, nil, nil
+}
+
+// billingGroup is the group whose policy granted the most cores (spec
+// §14.2), the first such grant on a tie; empty when no group's grant set
+// them.
+func billingGroup(cores entitlements.Field) string {
+	group, most := "", -1
+	for _, st := range cores.Steps {
+		var n int
+		if st.Layer != entitlements.LayerGrant || st.GroupID == "" || json.Unmarshal(st.Value, &n) != nil {
+			continue
+		}
+		if n > most {
+			group, most = st.GroupID, n
+		}
+	}
+	return group
 }
 
 // checkSettings checks settings asked for against the owner's entitlements,

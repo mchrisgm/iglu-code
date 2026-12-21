@@ -6,6 +6,7 @@ import { seesRequests } from './accessView'
 import { ChangeReasonPrompt } from './ChangeReasonPrompt'
 import { bellLabel, countText, unreadEvent } from './notificationView'
 import { returnPath } from './roleDraft'
+import { freezeText, type Freeze } from './operationsView'
 import { bannerText, dotLabel, states, type StatusPage } from './statusView'
 import './shell.css'
 import { useLoad } from './useLoad'
@@ -32,6 +33,7 @@ export function Shell() {
   }, [ready, navigate])
 
   const status = useStatus(pathname, ready)
+  const freezes = useFreezes(pathname, ready)
 
   const signOut = () =>
     post('/auth/logout').then(
@@ -108,6 +110,11 @@ export function Shell() {
       {me.status === 'ready' && pathname.startsWith('/admin/') && me.data.permissions.includes('roles.read') && (
         <AdminWarnings pathname={pathname} canAssign={me.data.permissions.includes('roles.assign')} />
       )}
+      {freezes.map((f) => (
+        <p key={f.id} className="banner banner--info" role="status" data-tour="freeze-banner">
+          <Icon name="alert" /> {freezeText(f)}
+        </p>
+      ))}
       {status && bannerText(status) && (
         <p className="banner" role="status" data-tour="status-incident-banner">
           <Icon name="alert" /> {bannerText(status)} <a href="/status">See the status page</a>
@@ -187,6 +194,27 @@ function useStatus(pathname: string, ready: boolean) {
   return status
 }
 
+/** The freezes in force, for the banner (spec §15.1), asked like the status. */
+function useFreezes(pathname: string, ready: boolean) {
+  const [freezes, setFreezes] = useState<Freeze[]>([])
+  useEffect(() => {
+    if (!ready) return
+    let live = true
+    const ask = () =>
+      getJSON<{ freezes: Freeze[] }>('/api/freezes').then(
+        (got) => live && setFreezes(got.freezes.filter((f) => f.in_force)),
+        () => undefined,
+      )
+    ask()
+    const timer = window.setInterval(ask, 60_000)
+    return () => {
+      live = false
+      window.clearInterval(timer)
+    }
+  }, [pathname, ready])
+  return freezes
+}
+
 /** The coloured dot in the header, linking to the status page; it says the state in words unless all works. */
 function StatusDot({ status }: { status?: StatusPage }) {
   if (!status) return null
@@ -254,13 +282,18 @@ const adminSections = [
   { name: 'Secrets', to: '/admin/secrets', needs: 'policies.read', under: '/admin/secrets' },
   { name: 'Templates', to: '/admin/templates', needs: 'policies.read', under: '/admin/templates' },
   { name: 'Runtimes', to: '/admin/runtimes', needs: 'policies.read', under: '/admin/runtimes' },
+  { name: 'Code quality', to: '/admin/code-quality', needs: 'policies.read', under: '/admin/code-quality' },
   { name: 'Overrides', to: '/admin/overrides', needs: 'policies.read', under: '/admin/overrides' },
   { name: 'Change requests', to: '/admin/changes', needs: 'policies.read', under: '/admin/changes' },
   { name: 'Access reviews', to: '/admin/access-reviews', needs: 'reviews.manage', under: '/admin/access-reviews' },
+  { name: 'Barriers & crossings', to: '/admin/barriers', needs: 'barriers.manage', under: '/admin/barriers' },
   { name: 'Settings', to: '/admin/settings', needs: 'system.read', under: '/admin/settings' },
   { name: 'Live', to: '/admin/live', needs: 'ops.live.view', under: '/admin/live' },
+  { name: 'Capacity', to: '/admin/capacity', needs: 'ops.live.view', under: '/admin/capacity' },
+  { name: 'Hosting', to: '/admin/hosting', needs: 'hosting.read_all', under: '/admin/hosting' },
   { name: 'System status', to: '/admin/system', needs: 'system.read', under: '/admin/system' },
   { name: 'Status page', to: '/admin/status', needs: 'status.manage', under: '/admin/status' },
+  { name: 'Operations', to: '/admin/operations', needs: 'ops.freeze', under: '/admin/operations' },
   { name: 'Audit log', to: '/admin/audit', needs: 'audit.read', under: '/admin/audit' },
 ]
 
@@ -268,8 +301,12 @@ const adminSections = [
 const adminSection = (pathname: string) =>
   adminSections.filter((section) => pathname.startsWith(section.under)).sort((a, b) => b.under.length - a.under.length)[0]
 
-/** Whether this person can read a part of the admin area: its permission, or for Groups owning a group (spec §5.1). */
-const opens = (me: Me, section: (typeof adminSections)[number]) => me.permissions.includes(section.needs) || (section.needs === 'groups.read' && me.owns_groups)
+/** Whether this person can read a part of the admin area: its permission, for Groups owning a group (spec §5.1), for barriers approving crossings (§5.9), for Operations any of its permissions (§15). */
+const opens = (me: Me, section: (typeof adminSections)[number]) =>
+  me.permissions.includes(section.needs) ||
+  (section.needs === 'groups.read' && me.owns_groups) ||
+  (section.needs === 'barriers.manage' && me.permissions.includes('barriers.cross_approve')) ||
+  (section.needs === 'ops.freeze' && ['ops.emergency_stop', 'igloos.quarantine', 'igloos.control'].some((p) => me.permissions.includes(p)))
 
 /** Where the Admin link leads: the first part of the admin area this person can read, if any. */
 const adminHome = (me: Me): string | undefined => adminSections.find((section) => opens(me, section))?.to

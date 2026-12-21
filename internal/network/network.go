@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mchrisgm/iglu-code/internal/agentapi"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -174,6 +175,26 @@ func Data(iglooID pgtype.UUID, slug string, to []netip.AddrPort) []proxmox.Rule 
 	for _, t := range to {
 		out = append(out, proxmox.Rule{Type: "out", Action: "ACCEPT", Proto: "tcp", Dest: t.Addr().String(), Dport: strconv.Itoa(int(t.Port())),
 			Comment: comment(iglooID, DataPurpose+slug), Enable: 1})
+	}
+	return out
+}
+
+// Cut is the firewall of an igloo whose network is cut (spec §15: a
+// network_cut stop, quarantine): only Iglu may reach the agent, and the
+// igloo may reach nothing, so it keeps running for investigation.
+func Cut(cfg Config, iglooID pgtype.UUID) []proxmox.Rule {
+	return []proxmox.Rule{
+		{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: cfg.Internal.String(), Dport: strconv.Itoa(agentapi.Port), Comment: comment(iglooID, "agent"), Enable: 1},
+	}
+}
+
+// Sites are the IN rules for hosted sites (spec §24.1): Iglu's host may
+// reach each relay or static port of a site the igloo serves, and nothing else.
+func Sites(cfg Config, iglooID pgtype.UUID, ports []int) []proxmox.Rule {
+	out := make([]proxmox.Rule, 0, len(ports))
+	for _, p := range ports {
+		out = append(out, proxmox.Rule{Type: "in", Action: "ACCEPT", Proto: "tcp", Source: cfg.Internal.String(), Dport: strconv.Itoa(p),
+			Comment: comment(iglooID, "site-"+strconv.Itoa(p)), Enable: 1})
 	}
 	return out
 }

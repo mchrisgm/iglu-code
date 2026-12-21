@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"io"
 	"net/netip"
 	"reflect"
 	"slices"
@@ -30,6 +31,10 @@ type dialled struct {
 	statusAnswers int
 	editor        []agentapi.EditorInfo
 	editorHash    string
+	hooks         []agentapi.HooksRequest
+	hooksHash     string
+	hookBlocks    map[string]int
+	secretEvents  []agentapi.SecretEvent
 	keptWorking   *time.Time
 	applied       []agentapi.Config
 	synced        int
@@ -49,8 +54,39 @@ type dialled struct {
 	restored      []agentapi.Restored
 	runtimes      []agentapi.RuntimesRequest
 	pins          map[string]string
+	rotations     []agentapi.Credentials
 	apps          []agentapi.AppsRequest
 	appsDown      string // an app that will not start
+	sites         []agentapi.SitesRequest
+}
+
+func (d *dialled) ApplySites(ctx context.Context, req agentapi.SitesRequest) (agentapi.SitesApplied, error) {
+	d.sites = append(d.sites, req)
+	return agentapi.Fake{}.ApplySites(ctx, req)
+}
+
+func (d *dialled) SnapshotFolder(ctx context.Context, req agentapi.SnapshotRequest) (io.ReadCloser, error) {
+	return agentapi.Fake{}.SnapshotFolder(ctx, req)
+}
+
+func (d *dialled) ListeningPorts(ctx context.Context) (agentapi.Ports, error) {
+	return agentapi.Fake{}.ListeningPorts(ctx)
+}
+
+func (d *dialled) Files(context.Context, string) (agentapi.Listing, error) {
+	return agentapi.Listing{}, nil
+}
+
+func (d *dialled) File(context.Context, string) (agentapi.FileContent, error) {
+	return agentapi.FileContent{}, nil
+}
+
+func (d *dialled) Rotate(_ context.Context, creds agentapi.Credentials) error {
+	if d.down {
+		return errors.New("connection refused")
+	}
+	d.rotations = append(d.rotations, creds)
+	return nil
 }
 
 func (d *dialled) ApplyApps(ctx context.Context, req agentapi.AppsRequest) (agentapi.AppsApplied, error) {
@@ -109,12 +145,18 @@ func (d *dialled) Status(context.Context) (agentapi.Status, error) {
 	d.statusAnswers++
 	drift := d.drift
 	d.drift = nil
-	return agentapi.Status{Version: "2026.12.1", Repos: d.repos, PackageDrift: drift, EditorHash: d.editorHash, KeptWorkingAt: d.keptWorking}, nil
+	return agentapi.Status{Version: "2026.12.1", Repos: d.repos, PackageDrift: drift, EditorHash: d.editorHash, KeptWorkingAt: d.keptWorking, HooksHash: d.hooksHash, HookBlocks: d.hookBlocks, SecretEvents: d.secretEvents}, nil
 }
 
 func (d *dialled) SetEditor(_ context.Context, info agentapi.EditorInfo) error {
 	d.editor = append(d.editor, info)
 	d.editorHash = agentapi.EditorHash(info)
+	return nil
+}
+
+func (d *dialled) ApplyHooks(_ context.Context, req agentapi.HooksRequest) error {
+	d.hooks = append(d.hooks, req)
+	d.hooksHash = agentapi.HooksHash(req)
 	return nil
 }
 

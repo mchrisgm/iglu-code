@@ -23,7 +23,9 @@ import (
 
 	"github.com/mchrisgm/iglu-code/internal/accessrequests"
 	"github.com/mchrisgm/iglu-code/internal/accessreviews"
+	"github.com/mchrisgm/iglu-code/internal/barriers"
 	"github.com/mchrisgm/iglu-code/internal/changes"
+	"github.com/mchrisgm/iglu-code/internal/codequality"
 	"github.com/mchrisgm/iglu-code/internal/configio"
 	"github.com/mchrisgm/iglu-code/internal/datasources"
 	"github.com/mchrisgm/iglu-code/internal/egress"
@@ -36,6 +38,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/overrides"
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/settings"
@@ -84,8 +87,10 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		Roles:           roles.New(pool),
 		Settings:        settings.New(pool),
 		Groups:          groups.New(pool),
+		Quotas:          quotas.New(pool),
 		Policies:        policies.New(pool),
 		EgressSets:      egress.NewSets(pool),
+		Barriers:        barriers.New(pool, groups.New(pool)),
 		Registries:      packages.NewRegistries(pool),
 		DataSources:     datasources.NewCatalog(pool, func() []netip.Prefix { return nil }),
 		DataAccess:      datasources.NewAccess(pool),
@@ -94,6 +99,7 @@ func authServer(t *testing.T) (*Server, *pgxpool.Pool) {
 		SecretsCatalog:  secrets.NewCatalog(pool),
 		PersonalSecrets: secrets.NewPersonal(pool, keys),
 		Profiles:        packages.NewProfiles(pool),
+		CodeQuality:     codequality.NewProfiles(pool),
 		Overrides:       overrides.New(pool),
 		AccessRequests:  accessrequests.New(pool),
 		AccessReviews:   accessreviews.New(pool),

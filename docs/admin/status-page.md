@@ -130,6 +130,9 @@ resolve it in Admin → Status page. If the database does not answer, only the c
 and the command says so: once Iglu is back it writes the copy again without that post, so
 post it again in the admin screen then.
 
-## Coming next
+## Freezes
 
-The freeze and kill switch will set states by themselves when they exist.
+While a freeze for everyone, groups or templates is in force, Workspaces shows
+`maintenance` with the freeze's message, unless something worse is already true. An
+emergency stop leaves such a freeze on (see [operations](operations.md)). A freeze on
+named people, which a stop by people or tag leaves, does not change the page.

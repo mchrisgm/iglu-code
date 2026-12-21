@@ -6,7 +6,7 @@ import { Button, ButtonLink, Card, Dialog, EmptyState, ErrorState, Select, Skele
 import { NewIgloo } from './NewIgloo'
 import { SavedDefinitions } from './SavedDefinitions'
 import { SavePoints, Unsaved, useUnsaved } from './SavePoints'
-import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, busy, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, type Igloo } from './iglooView'
+import { actions, appName, blockedText, editorAction, editorActionOpen, editorActionRefused, type EditorAction, busy, lifetimeText, moveName, policyText, repoText, sizeText, startLabel, statusLabel, statusTone, underReview, waitText, type Igloo } from './iglooView'
 
 type UnsavedRepo = components['schemas']['UnsavedRepo']
 type SavePoint = components['schemas']['SavePoint']
@@ -48,7 +48,7 @@ export function Dashboard() {
   useEffect(() => {
     load()
   }, [])
-  const watching = igloos?.some((i) => busy(i.status)) ?? false
+  const watching = igloos?.some((i) => busy(i.status) || i.waiting) ?? false
   useEffect(() => {
     if (!watching) return
     const timer = setInterval(load, watchEvery)
@@ -109,7 +109,7 @@ export function Dashboard() {
   )
 }
 
-type Action = 'start' | 'stop' | 'restart' | 'patch' | 'refresh-secrets'
+type Action = 'start' | 'stop' | 'restart' | 'patch' | 'refresh-secrets' | 'cancel-wait'
 
 type CardProps = {
   igloo: Igloo
@@ -134,7 +134,7 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
   const [moving, setMoving] = useState(false)
   const [deletingOld, setDeletingOld] = useState(false)
   const [waiting, setWaiting] = useState<string[]>([])
-  const can = actions(igloo.status)
+  const can = actions(igloo.status, !!igloo.waiting)
   const size = sizeText(igloo.settings)
   const chosenSecrets = igloo.settings['secrets.secret_names']
   const hasSecrets = Array.isArray(chosenSecrets) && chosenSecrets.length > 0
@@ -226,7 +226,11 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
           </Button>
         </div>
       )}
-      {(igloo.status_detail || igloo.error) && (
+      {igloo.status === 'quarantined' ? (
+        <p className="notice notice--error" data-tour="igloo-under-review">
+          {underReview}
+        </p>
+      ) : (igloo.status_detail || igloo.error) && (
         <p className={igloo.error ? 'notice notice--error' : 'igloo__detail'}>{igloo.error || `${igloo.status_detail}…`}</p>
       )}
       {problem && (
@@ -238,6 +242,16 @@ function IglooCard({ igloo, movedFrom, taken, onChanged, onMoved, deepLink }: Ca
         <p className="igloo__detail" role="status">
           {done}
         </p>
+      )}
+      {igloo.waiting && (
+        <div className="notice igloo__waiting" role="status" data-tour="igloo-waiting">
+          <p>
+            {igloo.waiting.reason} {waitText(igloo.waiting.position, igloo.waiting.until)}
+          </p>
+          <Button loading={doing === 'cancel-wait'} onClick={() => act('cancel-wait')} data-tour="igloo-cancel-wait">
+            {igloo.waiting.action === 'create' ? 'Cancel' : 'Stop waiting'}
+          </Button>
+        </div>
       )}
       {waiting.length > 0 && igloo.status === 'running' && (
         <div className="notice igloo__waiting" role="status" data-tour="igloo-restart-needed">

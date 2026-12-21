@@ -310,7 +310,7 @@ func (s *Server) FinishLogin(ctx context.Context, request FinishLoginRequestObje
 	// No Max-Age: the cookie goes when the browser closes, and the server
 	// ends the session at its lifetime or idle timeout either way.
 	setCookie(ctx, sessionCookie, token, 0)
-	return redirect("/")
+	return redirect(returnTo(ctx))
 }
 
 // Logout ends the current session, if there is one, and clears the cookie.

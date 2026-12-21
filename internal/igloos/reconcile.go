@@ -214,6 +214,9 @@ func (r *Reconciler) Pass(ctx context.Context) error {
 			}
 		}
 		r.updateNotices(ctx)
+		if err := store.New(r.svc.pool).PruneSecretScanEvents(ctx); err != nil {
+			return err
+		}
 		if err := r.svc.advanceRollouts(ctx); err != nil {
 			slog.ErrorContext(ctx, "patch rollouts could not be advanced", "event", "runtime.rollout_advance_failed", "error", err.Error())
 		}
@@ -322,7 +325,19 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	if err := r.svc.applyApps(ctx, t.ID, agent, settings, false, st); err != nil {
 		return err
 	}
+	if err := r.svc.applySites(ctx, t.ID, agent); err != nil {
+		return err
+	}
 	if err := r.editor(ctx, t, agent, settings, st); err != nil {
+		return err
+	}
+	if err := r.hooks(ctx, agent, ents, st); err != nil {
+		return err
+	}
+	if err := r.recordBlocks(ctx, t, st.HookBlocks); err != nil {
+		return err
+	}
+	if err := r.recordSecretEvents(ctx, t, st.SecretEvents); err != nil {
 		return err
 	}
 	if cfg.PackagesLocked && len(st.PackageDrift) > 0 {
@@ -348,12 +363,20 @@ func (r *Reconciler) one(ctx context.Context, t store.ReconcileTargetsRow) error
 	return r.restartNeeded(ctx, t, settings, have)
 }
 
-// firewall keeps the igloo's rules to the baseline plus what its attached
-// data sources may reach, records data attachments whose status changed,
-// and ends the flows of rules it removed. It returns the attached sources
+// firewall keeps the igloo's rules to the baseline, its site ports and what
+// its attached data sources may reach, records data attachments whose
+// status changed, and ends the flows of rules it removed. A cut igloo gets
+// the cut firewall alone (spec §15, §24.1). It returns the attached sources
 // for the igloo's connection files, nil when data sources are off.
 func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, settings []byte, drives map[string]datasources.DriveState) ([]agentapi.DataSource, error) {
-	want := network.Baseline(r.network, t.ID)
+	want, restored := network.Cut(r.network, t.ID), "the network cut was restored"
+	if !t.NetworkCut {
+		restored = "the baseline firewall was restored"
+		var err error
+		if want, err = r.svc.firewall(ctx, r.network, t.ID); err != nil {
+			return nil, err
+		}
+	}
 	var files []agentapi.DataSource
 	if r.Data != nil {
 		var stored map[string]json.RawMessage
@@ -370,7 +393,9 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 			for _, a := range x.To {
 				targets[a] = x.Slug
 			}
-			want = append(want, network.Data(t.ID, x.Slug, x.To)...)
+			if !t.NetworkCut {
+				want = append(want, network.Data(t.ID, x.Slug, x.To)...)
+			}
 			r.services.add(x.To)
 			files = append(files, x.File)
 		}
@@ -387,7 +412,7 @@ func (r *Reconciler) firewall(ctx context.Context, t store.ReconcileTargetsRow, 
 		return nil, fmt.Errorf("firewall: %w", err)
 	}
 	if slices.ContainsFunc(slices.Concat(done.Added, done.Dropped), func(x proxmox.Rule) bool { return !network.IsData(x) }) {
-		return files, r.fixed(ctx, t, "firewall", map[string]any{"rules": "the baseline firewall was restored"})
+		return files, r.fixed(ctx, t, "firewall", map[string]any{"rules": restored})
 	}
 	return files, nil
 }
@@ -519,6 +544,16 @@ func (r *Reconciler) rules(ctx context.Context, t store.ReconcileTargetsRow) (bo
 	idle, idleMinutes, err := idleEnd(t.SettingsJson, t.LastActiveAt.Time, t.StatusAt.Time)
 	if err != nil {
 		return false, err
+	}
+	if idleMinutes > 0 {
+		// A shared site set to keep its igloo awake skips the idle stop (spec §24.5).
+		kept, err := store.New(r.svc.pool).IglooKeptAwake(ctx, t.ID)
+		if err != nil {
+			return false, err
+		}
+		if kept {
+			idleMinutes = 0
+		}
 	}
 	blocked := t.TemplateBlockedAt.Valid
 	grace := r.svc.graceEnd(t.TemplateBlockedAt.Time)

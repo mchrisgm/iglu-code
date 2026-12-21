@@ -87,6 +87,10 @@ type action struct {
 	// details join the audit record.
 	details map[string]any
 	work    func(ctx context.Context, ig Igloo, was string) error
+	// ended, if set, receives the work's outcome once the igloo has moved
+	// on; started says whether act began the work at all.
+	ended   chan error
+	started bool
 }
 
 // Start starts a stopped or saved igloo's container and waits for its agent (spec
@@ -138,6 +142,9 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 	if err := s.awaitAgent(ctx, ig.ID, agent); err != nil {
 		return fmt.Errorf("the agent did not answer after the start: %w", err)
 	}
+	if agent, err = s.rotateAgent(ctx, ig, agent); err != nil {
+		return err
+	}
 	if len(due) > 0 {
 		if err := s.switchBlocked(ctx, ig, agent, due); err != nil {
 			return err
@@ -154,6 +161,9 @@ func (s *Service) startWork(ctx context.Context, ig Igloo) error {
 		return err
 	}
 	if err := s.applyApps(ctx, ig.ID, agent, now.SettingsJson, true, agentapi.Status{}); err != nil {
+		return err
+	}
+	if err := s.applySites(ctx, ig.ID, agent); err != nil {
 		return err
 	}
 	// Resume always fetches again, so a secret rotated in the vault takes
@@ -250,8 +260,31 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 			return Igloo{}, err
 		}
 	}
+	waited := false
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := store.New(tx)
+		if a.done == "running" { // starting or resuming takes from the team's pools and the cluster
+			wt, err := s.admit(ctx, q, ig.ID, ig.OwnerID, ig.BillingGroupID, needOf(ig.SettingsJson, ig.GpuJson, false))
+			if err != nil {
+				return err
+			}
+			if wt != nil {
+				savePoint, _ := a.details["save_point"].(string)
+				action := map[bool]string{true: "start", false: "resume"}[a.name == "start"]
+				var fresh bool
+				if ig, fresh, err = s.enqueue(ctx, q, ig.ID, action, savePoint, wt); err != nil || !fresh {
+					waited = err == nil
+					return err
+				}
+				waited = true
+				by.Action, by.TargetType, by.TargetID, by.Outcome = "igloo.wait", "igloo", ig.ID.String(), audit.Success
+				by.Details = map[string]any{"owner": ig.OwnerID.String(), "action": action, "reason": wt.reason}
+				return s.audit.Record(ctx, tx, by)
+			}
+			if err := q.ClearIglooWait(ctx, ig.ID); err != nil {
+				return err
+			}
+		}
 		moved, err := q.BeginIglooAction(ctx, store.BeginIglooActionParams{ID: ig.ID, Status: a.to, Detail: a.detail, ExpectedStatus: was})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return &Busy{Status: ig.Status}
@@ -283,7 +316,11 @@ func (s *Service) act(ctx context.Context, id string, by audit.Event, a *action)
 	if err != nil {
 		return Igloo{}, err
 	}
+	if waited {
+		return ig, nil
+	}
 	s.actions.Add(1)
+	a.started = true
 	go s.finish(context.WithoutCancel(ctx), ig, was, a)
 	return ig, nil
 }
@@ -301,6 +338,9 @@ func (s *Service) finish(ctx context.Context, ig Igloo, was string, a *action) {
 	done := a.done
 	if done == "" {
 		done = was
+	}
+	if a.ended != nil {
+		defer func() { a.ended <- err }()
 	}
 	if err == nil {
 		var n int64

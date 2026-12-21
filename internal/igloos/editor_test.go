@@ -59,4 +59,17 @@ func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
 	if len(d.editor) != 2 || !d.editor[1].IdleStopAt.After(*got.IdleStopAt) {
 		t.Errorf("after keep working %d sends", len(d.editor))
 	}
+
+	// A hosted site shows in the editor's Hosting panel; shared and kept awake, the idle stop goes.
+	if _, err := f.pool.Exec(ctx, `INSERT INTO sites (igloo_id, owner_id, name, type, port, exposure, keep_awake)
+		SELECT id, owner_id, 'myriskapp', 'live_port', 8501, 'iglu_users', true FROM igloos WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	shown := d.editor[len(d.editor)-1]
+	if len(shown.Sites) != 1 || shown.Sites[0].URL != "https://iglu.example/sites/open?name=myriskapp" || shown.IdleStopAt != nil {
+		t.Errorf("with a site: %+v, idle stop %v", shown.Sites, shown.IdleStopAt)
+	}
 }

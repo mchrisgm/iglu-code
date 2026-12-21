@@ -93,4 +93,14 @@ func TestTheMockOrganisationIsSeededOnceAndGrantsWhatSection30Says(t *testing.T)
 			t.Errorf("trades-prod = %+v; want restricted, hidden, user_password", s)
 		}
 	}
+	var barrier, crossing string
+	if err := pool.QueryRow(ctx, `SELECT b.name, c.status FROM barriers b JOIN barrier_crossings c ON c.barrier_id = b.id`).Scan(&barrier, &crossing); err != nil ||
+		barrier != "Research and Trading" || crossing != "approved" {
+		t.Errorf("mock barrier = %q with a %q crossing, %v", barrier, crossing, err)
+	}
+	var pooled string
+	if err := pool.QueryRow(ctx, `SELECT string_agg(g.name || ':' || q.running_cores, ',' ORDER BY g.name) FROM group_quotas q JOIN groups g ON g.id = q.group_id`).Scan(&pooled); err != nil ||
+		pooled != "Developers:16,Technology:40" {
+		t.Errorf("mock quotas = %q, %v", pooled, err)
+	}
 }

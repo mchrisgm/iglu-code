@@ -286,6 +286,7 @@ func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
 		{"/api/admin/package-registries", `{"id":"nexus-pypi","name":"Nexus PyPI","ecosystem":"pip","url":"https://nexus.firm.example/simple/","ca_bundle":"firm-root"}`},
 		{"/api/admin/package-profiles", `{"id":"data-science","name":"Data science","entries":{"pip":["nexus-pypi"]}}`},
 		{"/api/admin/egress-sets", `{"id":"github","name":"GitHub","domains":["github.com"],"owner":"` + carolID + `","review_due":"2027-06-01"}`},
+		{"/api/admin/code-quality-profiles", `{"id":"analysts","name":"Analysts","hooks":["nbstripout"],"max_file_kb":2048}`},
 		{"/api/admin/secrets", `{"id":"db-pass","name":"Database password","keyvault_secret_name":"db-pass","env_var":"DB_PASS"}`},
 		{"/api/admin/access-reviews", `{"name":"Desk Q1","reviewer_rule":"named_users","reviewer_ids":["` + carolID + `"],"cadence":"one_off",
 			"start_at":"2027-01-01T00:00:00Z","due_at":"2027-01-15T00:00:00Z","auto_action_on_no_response":"keep"}`},
@@ -295,7 +296,7 @@ func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
 		}
 	}
 	bundle := send(s, http.MethodPost, "/api/admin/export",
-		`{"kinds":["ca_bundles","package_registries","package_profiles","egress_sets","secrets","templates","access_reviews"]}`, carol).Body.Bytes()
+		`{"kinds":["ca_bundles","package_registries","package_profiles","egress_sets","secrets","code_quality_profiles","templates","access_reviews"]}`, carol).Body.Bytes()
 
 	// Since the export: the profile, registry and bundle went, the egress set
 	// changed and another came, version 2 was blocked and the review dropped.
@@ -319,6 +320,9 @@ func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
 		}
 	}
 	changeGitHub("gitlab.com")
+	if rec := send(s, http.MethodPatch, "/api/admin/code-quality-profiles/analysts", `{"name":"Analysts","hooks":["ruff-check"],"version":1}`, carol); rec.Code != http.StatusOK {
+		t.Fatalf("change the code-quality profile = %d %s", rec.Code, rec.Body)
+	}
 	if rec := send(s, http.MethodPost, "/api/admin/egress-sets", `{"id":"stray","name":"Stray","domains":["stray.example"],"owner":"`+carolID+`","review_due":"2027-06-01"}`, carol); rec.Code != http.StatusCreated {
 		t.Fatalf("stray = %d %s", rec.Code, rec.Body)
 	}
@@ -333,7 +337,7 @@ func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
 	}
 	want := map[string]ImportValidationObjectsAction{"ca-bundles/firm-root": "create", "package-registries/nexus-pypi": "create",
 		"package-profiles/data-science": "create", "egress-sets/github": "update", "egress-sets/stray": "delete", "secrets/db-pass": "unchanged",
-		"templates/base": "update", "access-reviews/desk-q1": "create"}
+		"code-quality-profiles/analysts": "update", "code-quality-profiles/firm": "unchanged", "templates/base": "update", "access-reviews/desk-q1": "create"}
 	for path, action := range want {
 		if got[path] != action {
 			t.Fatalf("diff = %v, want %v", got, want)
@@ -351,6 +355,9 @@ func TestAnImportPutsBackCataloguesTemplatesAndReviews(t *testing.T) {
 	}
 	if p, err := s.profiles.Get(ctx, "data-science"); err != nil || p.Entries["pip"][0] != "nexus-pypi" {
 		t.Fatalf("the profile = %+v %v", p, err)
+	}
+	if p, err := s.codeQuality.Get(ctx, "analysts"); err != nil || !slices.Equal(p.Hooks, []string{"nbstripout"}) || p.MaxFileKB != 2048 {
+		t.Fatalf("the code-quality profile = %+v %v", p, err)
 	}
 	if set, err := s.egressSets.Get(ctx, "github"); err != nil || !slices.Equal(set.Domains, []string{"github.com"}) {
 		t.Fatalf("the set = %+v %v", set, err)
