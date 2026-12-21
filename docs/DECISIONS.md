@@ -7978,3 +7978,25 @@ Slice 9g.
   locked rule, and the template's literal leading text must stay. Availability looks at
   the person's igloo names for igloo rules and live site names for site rules;
   repositories are checked against the provider once repo locations exist (row 18b).
+
+
+## D-172: Repository locations and starter templates (§10.1)
+
+- **Catalogues** `repo_locations` and `repo_templates` sit beside naming rules under
+  Admin → Settings → Projects & repositories: read with `policies.read`, changed with
+  `catalog.projects.manage`, with approval and history (`repo_location`,
+  `repo_template`), and refused deletion while a policy names them.
+- **A location** is one provider org: an Azure DevOps location must name its project
+  and adds no team; a GitHub location may add one team. Visibility is `private` or
+  `internal`, the default one of the allowed ones; the default branch is a plain git
+  branch name (`main` when empty). `branch_protection_profile_id` is stored empty
+  until branch protection profiles arrive (P2). A location can be switched off without
+  being deleted.
+- **Built-in starters** are seeded rows (`blank`, `python-package`, `data-analysis`,
+  `streamlit-app`, `fastapi-service`, `react-vite`) whose content ships with Iglu.
+  They cannot be deleted, only switched off, and their source and ref stay put on
+  change. Each suggests an igloo template by flavour (`python-data`; `base` for React).
+- **Template repositories** are the only kind added through the create call; the ref
+  is `owner/repo` on GitHub or `org/project/repo` on Azure DevOps. Uploaded tarballs
+  have their own call with the upload slice. Placeholders are lower-case names such as
+  `project` or `owner_name`, rendered from `{{project}}` in files and file names.

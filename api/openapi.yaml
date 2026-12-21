@@ -6648,6 +6648,342 @@ paths:
           $ref: "#/components/responses/Error"
         "422":
           $ref: "#/components/responses/Error"
+  /api/admin/repo-locations:
+    get:
+      operationId: listRepoLocations
+      summary: List repository locations.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can choose them (spec §10.1). By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The repository locations.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [locations]
+                properties:
+                  locations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RepoLocation"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createRepoLocation
+      summary: Create a repository location.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        422 `invalid` names the field in `details.field`; 409
+        `id_taken` or `name_taken` when another has the id or the name.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/RepoLocationDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes; policies name it by it.
+      responses:
+        "201":
+          description: The repository location.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoLocation"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-locations/{location}:
+    get:
+      operationId: getRepoLocation
+      summary: One repository location.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: location
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The repository location.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoLocation"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeRepoLocation
+      summary: Replace a repository location.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        Repositories already made are not touched. 409 `stale` when it changed
+        since `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: location
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/RepoLocationDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read.
+      responses:
+        "200":
+          description: The repository location after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoLocation"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteRepoLocation
+      summary: Delete a repository location.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        409 `in_use` while a policy names it.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: location
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-templates:
+    get:
+      operationId: listRepoTemplates
+      summary: List repository templates.
+      description: |
+        Needs `policies.read` for any part of the organisation, so policy
+        editors can choose them (spec §10.1). By name.
+      tags: [admin]
+      responses:
+        "200":
+          description: The repository templates.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [templates]
+                properties:
+                  templates:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RepoTemplate"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createRepoTemplate
+      summary: Create a repository template.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        Only a template repository (`source: template_repo`) is added here.
+        422 `invalid` names the field in `details.field`; 409
+        `id_taken` or `name_taken` when another has the id or the name.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/RepoTemplateDraft"
+                - type: object
+                  required: [id]
+                  properties:
+                    id:
+                      type: string
+                      description: 2 to 64 lower-case letters, digits and dashes; policies name it by it.
+      responses:
+        "201":
+          description: The repository template.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoTemplate"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/admin/repo-templates/{template}:
+    get:
+      operationId: getRepoTemplate
+      summary: One repository template.
+      description: Needs `policies.read` for any part of the organisation.
+      tags: [admin]
+      parameters:
+        - name: template
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The repository template.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoTemplate"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: changeRepoTemplate
+      summary: Replace a repository template.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        Repositories already made are not touched. 409 `stale` when it changed
+        since `version` was read; 422 `invalid` as for create.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: template
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/RepoTemplateDraft"
+                - type: object
+                  required: [version]
+                  properties:
+                    version:
+                      type: integer
+                      description: The version when it was read.
+      responses:
+        "200":
+          description: The repository template after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoTemplate"
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteRepoTemplate
+      summary: Delete a repository template.
+      description: |
+        Needs `catalog.projects.manage` and a sign-in from the last few minutes.
+        409 `in_use` while a policy names it. 409 `builtin` for a built-in
+        starter, which is switched off instead.
+      tags: [admin]
+      parameters:
+        - $ref: "#/components/parameters/ChangeReason"
+        - $ref: "#/components/parameters/ChangeEmergency"
+        - name: template
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted.
+        "202":
+          $ref: "#/components/responses/ChangeProposed"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
   /api/admin/policies:
     get:
       operationId: listPolicies
@@ -10934,7 +11270,7 @@ components:
       required: true
       schema:
         type: string
-        enum: [policy, egress_set, naming_rule, package_registry, ca_bundle, package_profile, code_quality_profile, role, group, override, secret, data_source, setting]
+        enum: [policy, egress_set, naming_rule, repo_location, repo_template, package_registry, ca_bundle, package_profile, code_quality_profile, role, group, override, secret, data_source, setting]
     VersionedObject:
       name: object
       in: path
@@ -15545,6 +15881,91 @@ components:
           enum: [pattern, too_short, too_long, case, reserved, provider, prefix, locked]
         message:
           type: string
+    RepoLocation:
+      allOf:
+        - $ref: "#/components/schemas/RepoLocationDraft"
+        - type: object
+          required: [id, version, updated_at]
+          properties:
+            id:
+              type: string
+            version:
+              type: integer
+            updated_at:
+              type: string
+              format: date-time
+    RepoLocationDraft:
+      type: object
+      description: Where new repositories are made (spec §10.1).
+      required: [name, provider, org]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          maxLength: 500
+        provider:
+          type: string
+          enum: [azure_devops, github]
+        org:
+          type: string
+        ado_project:
+          type: string
+          description: Azure DevOps only, and needed there.
+        github_team_slug:
+          type: string
+          description: GitHub only; added to each new repository.
+        default_visibility:
+          type: string
+          enum: [private, internal]
+        allowed_visibilities:
+          type: array
+          items:
+            type: string
+            enum: [private, internal]
+        default_branch:
+          type: string
+        enabled:
+          type: boolean
+    RepoTemplate:
+      allOf:
+        - $ref: "#/components/schemas/RepoTemplateDraft"
+        - type: object
+          required: [id, source, version, updated_at]
+          properties:
+            id:
+              type: string
+            version:
+              type: integer
+            updated_at:
+              type: string
+              format: date-time
+    RepoTemplateDraft:
+      type: object
+      description: A starter new repositories may begin from (spec §10.1).
+      required: [name]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+          maxLength: 500
+        source:
+          type: string
+          enum: [builtin, upload, template_repo]
+          description: Kept on change.
+        ref:
+          type: string
+          description: A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id.
+        placeholders:
+          type: array
+          items:
+            type: string
+          description: Names rendered from `{{name}}` in file contents and file names.
+        suggested_igloo_template:
+          type: string
+        enabled:
+          type: boolean
     EgressSet:
       type: object
       description: A named list of destinations policies give igloos in allowlist mode (spec §7.6).

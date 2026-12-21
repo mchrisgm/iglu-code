@@ -752,19 +752,19 @@ func (e DataConditionsMaxFileDownload) Valid() bool {
 
 // Defines values for DataConditionsMaxSiteExposure.
 const (
-	Firm      DataConditionsMaxSiteExposure = "firm"
-	IgluUsers DataConditionsMaxSiteExposure = "iglu_users"
-	Private   DataConditionsMaxSiteExposure = "private"
+	DataConditionsMaxSiteExposureFirm      DataConditionsMaxSiteExposure = "firm"
+	DataConditionsMaxSiteExposureIgluUsers DataConditionsMaxSiteExposure = "iglu_users"
+	DataConditionsMaxSiteExposurePrivate   DataConditionsMaxSiteExposure = "private"
 )
 
 // Valid indicates whether the value is a known member of the DataConditionsMaxSiteExposure enum.
 func (e DataConditionsMaxSiteExposure) Valid() bool {
 	switch e {
-	case Firm:
+	case DataConditionsMaxSiteExposureFirm:
 		return true
-	case IgluUsers:
+	case DataConditionsMaxSiteExposureIgluUsers:
 		return true
-	case Private:
+	case DataConditionsMaxSiteExposurePrivate:
 		return true
 	default:
 		return false
@@ -2241,6 +2241,156 @@ func (e ReadinessStatus) Valid() bool {
 	}
 }
 
+// Defines values for RepoLocationAllowedVisibilities.
+const (
+	RepoLocationAllowedVisibilitiesInternal RepoLocationAllowedVisibilities = "internal"
+	RepoLocationAllowedVisibilitiesPrivate  RepoLocationAllowedVisibilities = "private"
+)
+
+// Valid indicates whether the value is a known member of the RepoLocationAllowedVisibilities enum.
+func (e RepoLocationAllowedVisibilities) Valid() bool {
+	switch e {
+	case RepoLocationAllowedVisibilitiesInternal:
+		return true
+	case RepoLocationAllowedVisibilitiesPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoLocationDefaultVisibility.
+const (
+	RepoLocationDefaultVisibilityInternal RepoLocationDefaultVisibility = "internal"
+	RepoLocationDefaultVisibilityPrivate  RepoLocationDefaultVisibility = "private"
+)
+
+// Valid indicates whether the value is a known member of the RepoLocationDefaultVisibility enum.
+func (e RepoLocationDefaultVisibility) Valid() bool {
+	switch e {
+	case RepoLocationDefaultVisibilityInternal:
+		return true
+	case RepoLocationDefaultVisibilityPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoLocationProvider.
+const (
+	RepoLocationProviderAzureDevops RepoLocationProvider = "azure_devops"
+	RepoLocationProviderGithub      RepoLocationProvider = "github"
+)
+
+// Valid indicates whether the value is a known member of the RepoLocationProvider enum.
+func (e RepoLocationProvider) Valid() bool {
+	switch e {
+	case RepoLocationProviderAzureDevops:
+		return true
+	case RepoLocationProviderGithub:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoLocationDraftAllowedVisibilities.
+const (
+	RepoLocationDraftAllowedVisibilitiesInternal RepoLocationDraftAllowedVisibilities = "internal"
+	RepoLocationDraftAllowedVisibilitiesPrivate  RepoLocationDraftAllowedVisibilities = "private"
+)
+
+// Valid indicates whether the value is a known member of the RepoLocationDraftAllowedVisibilities enum.
+func (e RepoLocationDraftAllowedVisibilities) Valid() bool {
+	switch e {
+	case RepoLocationDraftAllowedVisibilitiesInternal:
+		return true
+	case RepoLocationDraftAllowedVisibilitiesPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoLocationDraftDefaultVisibility.
+const (
+	RepoLocationDraftDefaultVisibilityInternal RepoLocationDraftDefaultVisibility = "internal"
+	RepoLocationDraftDefaultVisibilityPrivate  RepoLocationDraftDefaultVisibility = "private"
+)
+
+// Valid indicates whether the value is a known member of the RepoLocationDraftDefaultVisibility enum.
+func (e RepoLocationDraftDefaultVisibility) Valid() bool {
+	switch e {
+	case RepoLocationDraftDefaultVisibilityInternal:
+		return true
+	case RepoLocationDraftDefaultVisibilityPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoLocationDraftProvider.
+const (
+	RepoLocationDraftProviderAzureDevops RepoLocationDraftProvider = "azure_devops"
+	RepoLocationDraftProviderGithub      RepoLocationDraftProvider = "github"
+)
+
+// Valid indicates whether the value is a known member of the RepoLocationDraftProvider enum.
+func (e RepoLocationDraftProvider) Valid() bool {
+	switch e {
+	case RepoLocationDraftProviderAzureDevops:
+		return true
+	case RepoLocationDraftProviderGithub:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoTemplateSource.
+const (
+	RepoTemplateSourceBuiltin      RepoTemplateSource = "builtin"
+	RepoTemplateSourceTemplateRepo RepoTemplateSource = "template_repo"
+	RepoTemplateSourceUpload       RepoTemplateSource = "upload"
+)
+
+// Valid indicates whether the value is a known member of the RepoTemplateSource enum.
+func (e RepoTemplateSource) Valid() bool {
+	switch e {
+	case RepoTemplateSourceBuiltin:
+		return true
+	case RepoTemplateSourceTemplateRepo:
+		return true
+	case RepoTemplateSourceUpload:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RepoTemplateDraftSource.
+const (
+	RepoTemplateDraftSourceBuiltin      RepoTemplateDraftSource = "builtin"
+	RepoTemplateDraftSourceTemplateRepo RepoTemplateDraftSource = "template_repo"
+	RepoTemplateDraftSourceUpload       RepoTemplateDraftSource = "upload"
+)
+
+// Valid indicates whether the value is a known member of the RepoTemplateDraftSource enum.
+func (e RepoTemplateDraftSource) Valid() bool {
+	switch e {
+	case RepoTemplateDraftSourceBuiltin:
+		return true
+	case RepoTemplateDraftSourceTemplateRepo:
+		return true
+	case RepoTemplateDraftSourceUpload:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RoleAssignmentStatus.
 const (
 	RoleAssignmentStatusActive   RoleAssignmentStatus = "active"
@@ -2829,6 +2979,8 @@ const (
 	VersionedKindPackageProfile     VersionedKind = "package_profile"
 	VersionedKindPackageRegistry    VersionedKind = "package_registry"
 	VersionedKindPolicy             VersionedKind = "policy"
+	VersionedKindRepoLocation       VersionedKind = "repo_location"
+	VersionedKindRepoTemplate       VersionedKind = "repo_template"
 	VersionedKindRole               VersionedKind = "role"
 	VersionedKindSecret             VersionedKind = "secret"
 	VersionedKindSetting            VersionedKind = "setting"
@@ -2856,6 +3008,10 @@ func (e VersionedKind) Valid() bool {
 	case VersionedKindPackageRegistry:
 		return true
 	case VersionedKindPolicy:
+		return true
+	case VersionedKindRepoLocation:
+		return true
+	case VersionedKindRepoTemplate:
 		return true
 	case VersionedKindRole:
 		return true
@@ -3282,6 +3438,8 @@ const (
 	ListObjectVersionsParamsKindPackageProfile     ListObjectVersionsParamsKind = "package_profile"
 	ListObjectVersionsParamsKindPackageRegistry    ListObjectVersionsParamsKind = "package_registry"
 	ListObjectVersionsParamsKindPolicy             ListObjectVersionsParamsKind = "policy"
+	ListObjectVersionsParamsKindRepoLocation       ListObjectVersionsParamsKind = "repo_location"
+	ListObjectVersionsParamsKindRepoTemplate       ListObjectVersionsParamsKind = "repo_template"
 	ListObjectVersionsParamsKindRole               ListObjectVersionsParamsKind = "role"
 	ListObjectVersionsParamsKindSecret             ListObjectVersionsParamsKind = "secret"
 	ListObjectVersionsParamsKindSetting            ListObjectVersionsParamsKind = "setting"
@@ -3310,6 +3468,10 @@ func (e ListObjectVersionsParamsKind) Valid() bool {
 		return true
 	case ListObjectVersionsParamsKindPolicy:
 		return true
+	case ListObjectVersionsParamsKindRepoLocation:
+		return true
+	case ListObjectVersionsParamsKindRepoTemplate:
+		return true
 	case ListObjectVersionsParamsKindRole:
 		return true
 	case ListObjectVersionsParamsKindSecret:
@@ -3333,6 +3495,8 @@ const (
 	GetObjectVersionParamsKindPackageProfile     GetObjectVersionParamsKind = "package_profile"
 	GetObjectVersionParamsKindPackageRegistry    GetObjectVersionParamsKind = "package_registry"
 	GetObjectVersionParamsKindPolicy             GetObjectVersionParamsKind = "policy"
+	GetObjectVersionParamsKindRepoLocation       GetObjectVersionParamsKind = "repo_location"
+	GetObjectVersionParamsKindRepoTemplate       GetObjectVersionParamsKind = "repo_template"
 	GetObjectVersionParamsKindRole               GetObjectVersionParamsKind = "role"
 	GetObjectVersionParamsKindSecret             GetObjectVersionParamsKind = "secret"
 	GetObjectVersionParamsKindSetting            GetObjectVersionParamsKind = "setting"
@@ -3361,6 +3525,10 @@ func (e GetObjectVersionParamsKind) Valid() bool {
 		return true
 	case GetObjectVersionParamsKindPolicy:
 		return true
+	case GetObjectVersionParamsKindRepoLocation:
+		return true
+	case GetObjectVersionParamsKindRepoTemplate:
+		return true
 	case GetObjectVersionParamsKindRole:
 		return true
 	case GetObjectVersionParamsKindSecret:
@@ -3384,6 +3552,8 @@ const (
 	RollBackObjectVersionParamsKindPackageProfile     RollBackObjectVersionParamsKind = "package_profile"
 	RollBackObjectVersionParamsKindPackageRegistry    RollBackObjectVersionParamsKind = "package_registry"
 	RollBackObjectVersionParamsKindPolicy             RollBackObjectVersionParamsKind = "policy"
+	RollBackObjectVersionParamsKindRepoLocation       RollBackObjectVersionParamsKind = "repo_location"
+	RollBackObjectVersionParamsKindRepoTemplate       RollBackObjectVersionParamsKind = "repo_template"
 	RollBackObjectVersionParamsKindRole               RollBackObjectVersionParamsKind = "role"
 	RollBackObjectVersionParamsKindSecret             RollBackObjectVersionParamsKind = "secret"
 	RollBackObjectVersionParamsKindSetting            RollBackObjectVersionParamsKind = "setting"
@@ -3411,6 +3581,10 @@ func (e RollBackObjectVersionParamsKind) Valid() bool {
 	case RollBackObjectVersionParamsKindPackageRegistry:
 		return true
 	case RollBackObjectVersionParamsKindPolicy:
+		return true
+	case RollBackObjectVersionParamsKindRepoLocation:
+		return true
+	case RollBackObjectVersionParamsKindRepoTemplate:
 		return true
 	case RollBackObjectVersionParamsKindRole:
 		return true
@@ -3741,6 +3915,156 @@ func (e ExportPolicyParamsFormat) Valid() bool {
 	case ExportPolicyParamsFormatJson:
 		return true
 	case ExportPolicyParamsFormatYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateRepoLocationJSONBodyAllowedVisibilities.
+const (
+	CreateRepoLocationJSONBodyAllowedVisibilitiesInternal CreateRepoLocationJSONBodyAllowedVisibilities = "internal"
+	CreateRepoLocationJSONBodyAllowedVisibilitiesPrivate  CreateRepoLocationJSONBodyAllowedVisibilities = "private"
+)
+
+// Valid indicates whether the value is a known member of the CreateRepoLocationJSONBodyAllowedVisibilities enum.
+func (e CreateRepoLocationJSONBodyAllowedVisibilities) Valid() bool {
+	switch e {
+	case CreateRepoLocationJSONBodyAllowedVisibilitiesInternal:
+		return true
+	case CreateRepoLocationJSONBodyAllowedVisibilitiesPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateRepoLocationJSONBodyDefaultVisibility.
+const (
+	CreateRepoLocationJSONBodyDefaultVisibilityInternal CreateRepoLocationJSONBodyDefaultVisibility = "internal"
+	CreateRepoLocationJSONBodyDefaultVisibilityPrivate  CreateRepoLocationJSONBodyDefaultVisibility = "private"
+)
+
+// Valid indicates whether the value is a known member of the CreateRepoLocationJSONBodyDefaultVisibility enum.
+func (e CreateRepoLocationJSONBodyDefaultVisibility) Valid() bool {
+	switch e {
+	case CreateRepoLocationJSONBodyDefaultVisibilityInternal:
+		return true
+	case CreateRepoLocationJSONBodyDefaultVisibilityPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateRepoLocationJSONBodyProvider.
+const (
+	CreateRepoLocationJSONBodyProviderAzureDevops CreateRepoLocationJSONBodyProvider = "azure_devops"
+	CreateRepoLocationJSONBodyProviderGithub      CreateRepoLocationJSONBodyProvider = "github"
+)
+
+// Valid indicates whether the value is a known member of the CreateRepoLocationJSONBodyProvider enum.
+func (e CreateRepoLocationJSONBodyProvider) Valid() bool {
+	switch e {
+	case CreateRepoLocationJSONBodyProviderAzureDevops:
+		return true
+	case CreateRepoLocationJSONBodyProviderGithub:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeRepoLocationJSONBodyAllowedVisibilities.
+const (
+	ChangeRepoLocationJSONBodyAllowedVisibilitiesInternal ChangeRepoLocationJSONBodyAllowedVisibilities = "internal"
+	ChangeRepoLocationJSONBodyAllowedVisibilitiesPrivate  ChangeRepoLocationJSONBodyAllowedVisibilities = "private"
+)
+
+// Valid indicates whether the value is a known member of the ChangeRepoLocationJSONBodyAllowedVisibilities enum.
+func (e ChangeRepoLocationJSONBodyAllowedVisibilities) Valid() bool {
+	switch e {
+	case ChangeRepoLocationJSONBodyAllowedVisibilitiesInternal:
+		return true
+	case ChangeRepoLocationJSONBodyAllowedVisibilitiesPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeRepoLocationJSONBodyDefaultVisibility.
+const (
+	ChangeRepoLocationJSONBodyDefaultVisibilityInternal ChangeRepoLocationJSONBodyDefaultVisibility = "internal"
+	ChangeRepoLocationJSONBodyDefaultVisibilityPrivate  ChangeRepoLocationJSONBodyDefaultVisibility = "private"
+)
+
+// Valid indicates whether the value is a known member of the ChangeRepoLocationJSONBodyDefaultVisibility enum.
+func (e ChangeRepoLocationJSONBodyDefaultVisibility) Valid() bool {
+	switch e {
+	case ChangeRepoLocationJSONBodyDefaultVisibilityInternal:
+		return true
+	case ChangeRepoLocationJSONBodyDefaultVisibilityPrivate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeRepoLocationJSONBodyProvider.
+const (
+	ChangeRepoLocationJSONBodyProviderAzureDevops ChangeRepoLocationJSONBodyProvider = "azure_devops"
+	ChangeRepoLocationJSONBodyProviderGithub      ChangeRepoLocationJSONBodyProvider = "github"
+)
+
+// Valid indicates whether the value is a known member of the ChangeRepoLocationJSONBodyProvider enum.
+func (e ChangeRepoLocationJSONBodyProvider) Valid() bool {
+	switch e {
+	case ChangeRepoLocationJSONBodyProviderAzureDevops:
+		return true
+	case ChangeRepoLocationJSONBodyProviderGithub:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateRepoTemplateJSONBodySource.
+const (
+	CreateRepoTemplateJSONBodySourceBuiltin      CreateRepoTemplateJSONBodySource = "builtin"
+	CreateRepoTemplateJSONBodySourceTemplateRepo CreateRepoTemplateJSONBodySource = "template_repo"
+	CreateRepoTemplateJSONBodySourceUpload       CreateRepoTemplateJSONBodySource = "upload"
+)
+
+// Valid indicates whether the value is a known member of the CreateRepoTemplateJSONBodySource enum.
+func (e CreateRepoTemplateJSONBodySource) Valid() bool {
+	switch e {
+	case CreateRepoTemplateJSONBodySourceBuiltin:
+		return true
+	case CreateRepoTemplateJSONBodySourceTemplateRepo:
+		return true
+	case CreateRepoTemplateJSONBodySourceUpload:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeRepoTemplateJSONBodySource.
+const (
+	ChangeRepoTemplateJSONBodySourceBuiltin      ChangeRepoTemplateJSONBodySource = "builtin"
+	ChangeRepoTemplateJSONBodySourceTemplateRepo ChangeRepoTemplateJSONBodySource = "template_repo"
+	ChangeRepoTemplateJSONBodySourceUpload       ChangeRepoTemplateJSONBodySource = "upload"
+)
+
+// Valid indicates whether the value is a known member of the ChangeRepoTemplateJSONBodySource enum.
+func (e ChangeRepoTemplateJSONBodySource) Valid() bool {
+	switch e {
+	case ChangeRepoTemplateJSONBodySourceBuiltin:
+		return true
+	case ChangeRepoTemplateJSONBodySourceTemplateRepo:
+		return true
+	case ChangeRepoTemplateJSONBodySourceUpload:
 		return true
 	default:
 		return false
@@ -7225,6 +7549,104 @@ type Repo struct {
 	WebUrl   string         `json:"web_url"`
 }
 
+// RepoLocation defines model for RepoLocation.
+type RepoLocation struct {
+	// AdoProject Azure DevOps only, and needed there.
+	AdoProject          *string                            `json:"ado_project,omitempty"`
+	AllowedVisibilities *[]RepoLocationAllowedVisibilities `json:"allowed_visibilities,omitempty"`
+	DefaultBranch       *string                            `json:"default_branch,omitempty"`
+	DefaultVisibility   *RepoLocationDefaultVisibility     `json:"default_visibility,omitempty"`
+	Description         *string                            `json:"description,omitempty"`
+	Enabled             *bool                              `json:"enabled,omitempty"`
+
+	// GithubTeamSlug GitHub only; added to each new repository.
+	GithubTeamSlug *string              `json:"github_team_slug,omitempty"`
+	Id             string               `json:"id"`
+	Name           string               `json:"name"`
+	Org            string               `json:"org"`
+	Provider       RepoLocationProvider `json:"provider"`
+	UpdatedAt      time.Time            `json:"updated_at"`
+	Version        int                  `json:"version"`
+}
+
+// RepoLocationAllowedVisibilities defines model for RepoLocation.AllowedVisibilities.
+type RepoLocationAllowedVisibilities string
+
+// RepoLocationDefaultVisibility defines model for RepoLocation.DefaultVisibility.
+type RepoLocationDefaultVisibility string
+
+// RepoLocationProvider defines model for RepoLocation.Provider.
+type RepoLocationProvider string
+
+// RepoLocationDraft Where new repositories are made (spec §10.1).
+type RepoLocationDraft struct {
+	// AdoProject Azure DevOps only, and needed there.
+	AdoProject          *string                                 `json:"ado_project,omitempty"`
+	AllowedVisibilities *[]RepoLocationDraftAllowedVisibilities `json:"allowed_visibilities,omitempty"`
+	DefaultBranch       *string                                 `json:"default_branch,omitempty"`
+	DefaultVisibility   *RepoLocationDraftDefaultVisibility     `json:"default_visibility,omitempty"`
+	Description         *string                                 `json:"description,omitempty"`
+	Enabled             *bool                                   `json:"enabled,omitempty"`
+
+	// GithubTeamSlug GitHub only; added to each new repository.
+	GithubTeamSlug *string                   `json:"github_team_slug,omitempty"`
+	Name           string                    `json:"name"`
+	Org            string                    `json:"org"`
+	Provider       RepoLocationDraftProvider `json:"provider"`
+}
+
+// RepoLocationDraftAllowedVisibilities defines model for RepoLocationDraft.AllowedVisibilities.
+type RepoLocationDraftAllowedVisibilities string
+
+// RepoLocationDraftDefaultVisibility defines model for RepoLocationDraft.DefaultVisibility.
+type RepoLocationDraftDefaultVisibility string
+
+// RepoLocationDraftProvider defines model for RepoLocationDraft.Provider.
+type RepoLocationDraftProvider string
+
+// RepoTemplate defines model for RepoTemplate.
+type RepoTemplate struct {
+	Description *string `json:"description,omitempty"`
+	Enabled     *bool   `json:"enabled,omitempty"`
+	Id          string  `json:"id"`
+	Name        string  `json:"name"`
+
+	// Placeholders Names rendered from `{{name}}` in file contents and file names.
+	Placeholders *[]string `json:"placeholders,omitempty"`
+
+	// Ref A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id.
+	Ref *string `json:"ref,omitempty"`
+
+	// Source Kept on change.
+	Source                 RepoTemplateSource `json:"source"`
+	SuggestedIglooTemplate *string            `json:"suggested_igloo_template,omitempty"`
+	UpdatedAt              time.Time          `json:"updated_at"`
+	Version                int                `json:"version"`
+}
+
+// RepoTemplateSource Kept on change.
+type RepoTemplateSource string
+
+// RepoTemplateDraft A starter new repositories may begin from (spec §10.1).
+type RepoTemplateDraft struct {
+	Description *string `json:"description,omitempty"`
+	Enabled     *bool   `json:"enabled,omitempty"`
+	Name        string  `json:"name"`
+
+	// Placeholders Names rendered from `{{name}}` in file contents and file names.
+	Placeholders *[]string `json:"placeholders,omitempty"`
+
+	// Ref A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id.
+	Ref *string `json:"ref,omitempty"`
+
+	// Source Kept on change.
+	Source                 *RepoTemplateDraftSource `json:"source,omitempty"`
+	SuggestedIglooTemplate *string                  `json:"suggested_igloo_template,omitempty"`
+}
+
+// RepoTemplateDraftSource Kept on change.
+type RepoTemplateDraftSource string
+
 // Role defines model for Role.
 type Role struct {
 	// Builtin A built-in role's own permissions and parents cannot be changed.
@@ -9660,6 +10082,206 @@ type ExportPolicyParamsPolicyVersions string
 // ExportPolicyParamsFormat defines parameters for ExportPolicy.
 type ExportPolicyParamsFormat string
 
+// CreateRepoLocationJSONBody defines body for CreateRepoLocation for application/json ContentType.
+type CreateRepoLocationJSONBody struct {
+	// AdoProject Azure DevOps only, and needed there.
+	AdoProject          *string                                          `json:"ado_project,omitempty"`
+	AllowedVisibilities *[]CreateRepoLocationJSONBodyAllowedVisibilities `json:"allowed_visibilities,omitempty"`
+	DefaultBranch       *string                                          `json:"default_branch,omitempty"`
+	DefaultVisibility   *CreateRepoLocationJSONBodyDefaultVisibility     `json:"default_visibility,omitempty"`
+	Description         *string                                          `json:"description,omitempty"`
+	Enabled             *bool                                            `json:"enabled,omitempty"`
+
+	// GithubTeamSlug GitHub only; added to each new repository.
+	GithubTeamSlug *string `json:"github_team_slug,omitempty"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes; policies name it by it.
+	Id       string                             `json:"id"`
+	Name     string                             `json:"name"`
+	Org      string                             `json:"org"`
+	Provider CreateRepoLocationJSONBodyProvider `json:"provider"`
+}
+
+// CreateRepoLocationParams defines parameters for CreateRepoLocation.
+type CreateRepoLocationParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// CreateRepoLocationJSONBodyAllowedVisibilities defines model for CreateRepoLocationJSONBody.AllowedVisibilities.
+type CreateRepoLocationJSONBodyAllowedVisibilities string
+
+// CreateRepoLocationJSONBodyDefaultVisibility defines model for CreateRepoLocationJSONBody.DefaultVisibility.
+type CreateRepoLocationJSONBodyDefaultVisibility string
+
+// CreateRepoLocationJSONBodyProvider defines model for CreateRepoLocationJSONBody.Provider.
+type CreateRepoLocationJSONBodyProvider string
+
+// DeleteRepoLocationParams defines parameters for DeleteRepoLocation.
+type DeleteRepoLocationParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeRepoLocationJSONBody defines body for ChangeRepoLocation for application/json ContentType.
+type ChangeRepoLocationJSONBody struct {
+	// AdoProject Azure DevOps only, and needed there.
+	AdoProject          *string                                          `json:"ado_project,omitempty"`
+	AllowedVisibilities *[]ChangeRepoLocationJSONBodyAllowedVisibilities `json:"allowed_visibilities,omitempty"`
+	DefaultBranch       *string                                          `json:"default_branch,omitempty"`
+	DefaultVisibility   *ChangeRepoLocationJSONBodyDefaultVisibility     `json:"default_visibility,omitempty"`
+	Description         *string                                          `json:"description,omitempty"`
+	Enabled             *bool                                            `json:"enabled,omitempty"`
+
+	// GithubTeamSlug GitHub only; added to each new repository.
+	GithubTeamSlug *string                            `json:"github_team_slug,omitempty"`
+	Name           string                             `json:"name"`
+	Org            string                             `json:"org"`
+	Provider       ChangeRepoLocationJSONBodyProvider `json:"provider"`
+
+	// Version The version when it was read.
+	Version int `json:"version"`
+}
+
+// ChangeRepoLocationParams defines parameters for ChangeRepoLocation.
+type ChangeRepoLocationParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeRepoLocationJSONBodyAllowedVisibilities defines model for ChangeRepoLocationJSONBody.AllowedVisibilities.
+type ChangeRepoLocationJSONBodyAllowedVisibilities string
+
+// ChangeRepoLocationJSONBodyDefaultVisibility defines model for ChangeRepoLocationJSONBody.DefaultVisibility.
+type ChangeRepoLocationJSONBodyDefaultVisibility string
+
+// ChangeRepoLocationJSONBodyProvider defines model for ChangeRepoLocationJSONBody.Provider.
+type ChangeRepoLocationJSONBodyProvider string
+
+// CreateRepoTemplateJSONBody defines body for CreateRepoTemplate for application/json ContentType.
+type CreateRepoTemplateJSONBody struct {
+	Description *string `json:"description,omitempty"`
+	Enabled     *bool   `json:"enabled,omitempty"`
+
+	// Id 2 to 64 lower-case letters, digits and dashes; policies name it by it.
+	Id   string `json:"id"`
+	Name string `json:"name"`
+
+	// Placeholders Names rendered from `{{name}}` in file contents and file names.
+	Placeholders *[]string `json:"placeholders,omitempty"`
+
+	// Ref A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id.
+	Ref *string `json:"ref,omitempty"`
+
+	// Source Kept on change.
+	Source                 *CreateRepoTemplateJSONBodySource `json:"source,omitempty"`
+	SuggestedIglooTemplate *string                           `json:"suggested_igloo_template,omitempty"`
+}
+
+// CreateRepoTemplateParams defines parameters for CreateRepoTemplate.
+type CreateRepoTemplateParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// CreateRepoTemplateJSONBodySource defines model for CreateRepoTemplateJSONBody.Source.
+type CreateRepoTemplateJSONBodySource string
+
+// DeleteRepoTemplateParams defines parameters for DeleteRepoTemplate.
+type DeleteRepoTemplateParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeRepoTemplateJSONBody defines body for ChangeRepoTemplate for application/json ContentType.
+type ChangeRepoTemplateJSONBody struct {
+	Description *string `json:"description,omitempty"`
+	Enabled     *bool   `json:"enabled,omitempty"`
+	Name        string  `json:"name"`
+
+	// Placeholders Names rendered from `{{name}}` in file contents and file names.
+	Placeholders *[]string `json:"placeholders,omitempty"`
+
+	// Ref A template repository as owner/repo (GitHub) or org/project/repo (Azure DevOps); a built-in starter's id.
+	Ref *string `json:"ref,omitempty"`
+
+	// Source Kept on change.
+	Source                 *ChangeRepoTemplateJSONBodySource `json:"source,omitempty"`
+	SuggestedIglooTemplate *string                           `json:"suggested_igloo_template,omitempty"`
+
+	// Version The version when it was read.
+	Version int `json:"version"`
+}
+
+// ChangeRepoTemplateParams defines parameters for ChangeRepoTemplate.
+type ChangeRepoTemplateParams struct {
+	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
+	// Percent-encoded UTF-8, at most 1000 characters once decoded. Needed
+	// when the change will wait for approval: without it the answer is 422
+	// `reason_required` and nothing is stored. Kept with the record of a
+	// change that applies at once.
+	IgluChangeReason *ChangeReason `json:"Iglu-Change-Reason,omitempty"`
+
+	// IgluChangeEmergency `true` makes the change an emergency (spec §13.1): it applies at once,
+	// is flagged, and needs a second person's retrospective review within
+	// 24 hours. Only someone holding the `admin` role for the whole
+	// organisation may (403 `forbidden`), and only with a reason.
+	IgluChangeEmergency *ChangeEmergency `json:"Iglu-Change-Emergency,omitempty"`
+}
+
+// ChangeRepoTemplateJSONBodySource defines model for ChangeRepoTemplateJSONBody.Source.
+type ChangeRepoTemplateJSONBodySource string
+
 // CreateRoleAssignmentParams defines parameters for CreateRoleAssignment.
 type CreateRoleAssignmentParams struct {
 	// IgluChangeReason Why the change is made, shown to whoever approves it (spec §13.1).
@@ -10526,6 +11148,18 @@ type CreatePolicyJSONRequestBody = PolicyDraft
 // ChangePolicyJSONRequestBody defines body for ChangePolicy for application/json ContentType.
 type ChangePolicyJSONRequestBody ChangePolicyJSONBody
 
+// CreateRepoLocationJSONRequestBody defines body for CreateRepoLocation for application/json ContentType.
+type CreateRepoLocationJSONRequestBody CreateRepoLocationJSONBody
+
+// ChangeRepoLocationJSONRequestBody defines body for ChangeRepoLocation for application/json ContentType.
+type ChangeRepoLocationJSONRequestBody ChangeRepoLocationJSONBody
+
+// CreateRepoTemplateJSONRequestBody defines body for CreateRepoTemplate for application/json ContentType.
+type CreateRepoTemplateJSONRequestBody CreateRepoTemplateJSONBody
+
+// ChangeRepoTemplateJSONRequestBody defines body for ChangeRepoTemplate for application/json ContentType.
+type ChangeRepoTemplateJSONRequestBody ChangeRepoTemplateJSONBody
+
 // CreateRoleAssignmentJSONRequestBody defines body for CreateRoleAssignment for application/json ContentType.
 type CreateRoleAssignmentJSONRequestBody = NewRoleAssignment
 
@@ -11122,6 +11756,36 @@ type ServerInterface interface {
 	// ListGroupQuotas Every pooled team quota, with what each group uses now.
 	// (GET /api/admin/quotas)
 	ListGroupQuotas(w http.ResponseWriter, r *http.Request)
+	// ListRepoLocations List repository locations.
+	// (GET /api/admin/repo-locations)
+	ListRepoLocations(w http.ResponseWriter, r *http.Request)
+	// CreateRepoLocation Create a repository location.
+	// (POST /api/admin/repo-locations)
+	CreateRepoLocation(w http.ResponseWriter, r *http.Request, params CreateRepoLocationParams)
+	// DeleteRepoLocation Delete a repository location.
+	// (DELETE /api/admin/repo-locations/{location})
+	DeleteRepoLocation(w http.ResponseWriter, r *http.Request, location string, params DeleteRepoLocationParams)
+	// GetRepoLocation One repository location.
+	// (GET /api/admin/repo-locations/{location})
+	GetRepoLocation(w http.ResponseWriter, r *http.Request, location string)
+	// ChangeRepoLocation Replace a repository location.
+	// (PUT /api/admin/repo-locations/{location})
+	ChangeRepoLocation(w http.ResponseWriter, r *http.Request, location string, params ChangeRepoLocationParams)
+	// ListRepoTemplates List repository templates.
+	// (GET /api/admin/repo-templates)
+	ListRepoTemplates(w http.ResponseWriter, r *http.Request)
+	// CreateRepoTemplate Create a repository template.
+	// (POST /api/admin/repo-templates)
+	CreateRepoTemplate(w http.ResponseWriter, r *http.Request, params CreateRepoTemplateParams)
+	// DeleteRepoTemplate Delete a repository template.
+	// (DELETE /api/admin/repo-templates/{template})
+	DeleteRepoTemplate(w http.ResponseWriter, r *http.Request, template string, params DeleteRepoTemplateParams)
+	// GetRepoTemplate One repository template.
+	// (GET /api/admin/repo-templates/{template})
+	GetRepoTemplate(w http.ResponseWriter, r *http.Request, template string)
+	// ChangeRepoTemplate Replace a repository template.
+	// (PUT /api/admin/repo-templates/{template})
+	ChangeRepoTemplate(w http.ResponseWriter, r *http.Request, template string, params ChangeRepoTemplateParams)
 	// ListRoleAssignments Every role assignment, oldest first.
 	// (GET /api/admin/role-assignments)
 	ListRoleAssignments(w http.ResponseWriter, r *http.Request)
@@ -17567,6 +18231,482 @@ func (siw *ServerInterfaceWrapper) ListGroupQuotas(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListRepoLocations operation middleware
+func (siw *ServerInterfaceWrapper) ListRepoLocations(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepoLocations(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRepoLocation operation middleware
+func (siw *ServerInterfaceWrapper) CreateRepoLocation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateRepoLocationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRepoLocation(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteRepoLocation operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRepoLocation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "location" -------------
+	var location string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "location", r.PathValue("location"), &location, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "location", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteRepoLocationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteRepoLocation(w, r, location, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRepoLocation operation middleware
+func (siw *ServerInterfaceWrapper) GetRepoLocation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "location" -------------
+	var location string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "location", r.PathValue("location"), &location, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "location", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRepoLocation(w, r, location)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeRepoLocation operation middleware
+func (siw *ServerInterfaceWrapper) ChangeRepoLocation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "location" -------------
+	var location string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "location", r.PathValue("location"), &location, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "location", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeRepoLocationParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeRepoLocation(w, r, location, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRepoTemplates operation middleware
+func (siw *ServerInterfaceWrapper) ListRepoTemplates(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRepoTemplates(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRepoTemplate operation middleware
+func (siw *ServerInterfaceWrapper) CreateRepoTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateRepoTemplateParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRepoTemplate(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteRepoTemplate operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRepoTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "template" -------------
+	var template string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", r.PathValue("template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteRepoTemplateParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteRepoTemplate(w, r, template, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetRepoTemplate operation middleware
+func (siw *ServerInterfaceWrapper) GetRepoTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "template" -------------
+	var template string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", r.PathValue("template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetRepoTemplate(w, r, template)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChangeRepoTemplate operation middleware
+func (siw *ServerInterfaceWrapper) ChangeRepoTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "template" -------------
+	var template string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "template", r.PathValue("template"), &template, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "template", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChangeRepoTemplateParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Iglu-Change-Reason" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Reason")]; found {
+		var IgluChangeReason ChangeReason
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Reason", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Reason", valueList[0], &IgluChangeReason, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Reason", Err: err})
+			return
+		}
+
+		params.IgluChangeReason = &IgluChangeReason
+
+	}
+
+	// ------------- Optional header parameter "Iglu-Change-Emergency" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Iglu-Change-Emergency")]; found {
+		var IgluChangeEmergency ChangeEmergency
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Iglu-Change-Emergency", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Iglu-Change-Emergency", valueList[0], &IgluChangeEmergency, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "boolean", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Iglu-Change-Emergency", Err: err})
+			return
+		}
+
+		params.IgluChangeEmergency = &IgluChangeEmergency
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChangeRepoTemplate(w, r, template, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRoleAssignments operation middleware
 func (siw *ServerInterfaceWrapper) ListRoleAssignments(w http.ResponseWriter, r *http.Request) {
 
@@ -22928,6 +24068,16 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/naming-rules/{rule}", wrapper.GetNamingRule)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/naming-rules/{rule}", wrapper.ChangeNamingRule)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/naming/preview", wrapper.PreviewName)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-locations", wrapper.ListRepoLocations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/repo-locations", wrapper.CreateRepoLocation)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/repo-locations/{location}", wrapper.DeleteRepoLocation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-locations/{location}", wrapper.GetRepoLocation)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/repo-locations/{location}", wrapper.ChangeRepoLocation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-templates", wrapper.ListRepoTemplates)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/repo-templates", wrapper.CreateRepoTemplate)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/repo-templates/{template}", wrapper.DeleteRepoTemplate)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/repo-templates/{template}", wrapper.GetRepoTemplate)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/api/admin/repo-templates/{template}", wrapper.ChangeRepoTemplate)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies", wrapper.ListPolicies)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/policies", wrapper.CreatePolicy)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/policies/fields", wrapper.ListPolicyFields)
@@ -34880,6 +36030,812 @@ func (response ListGroupQuotas403JSONResponse) VisitListGroupQuotasResponse(w ht
 	return err
 }
 
+type ListRepoLocationsRequestObject struct {
+}
+
+type ListRepoLocationsResponseObject interface {
+	VisitListRepoLocationsResponse(w http.ResponseWriter) error
+}
+
+type ListRepoLocations200JSONResponse struct {
+	Locations []RepoLocation `json:"locations"`
+}
+
+func (response ListRepoLocations200JSONResponse) VisitListRepoLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoLocations401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListRepoLocations401JSONResponse) VisitListRepoLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoLocations403JSONResponse Error
+
+func (response ListRepoLocations403JSONResponse) VisitListRepoLocationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoLocationRequestObject struct {
+	Params CreateRepoLocationParams
+	Body   *CreateRepoLocationJSONRequestBody
+}
+
+type CreateRepoLocationResponseObject interface {
+	VisitCreateRepoLocationResponse(w http.ResponseWriter) error
+}
+
+type CreateRepoLocation201JSONResponse RepoLocation
+
+func (response CreateRepoLocation201JSONResponse) VisitCreateRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoLocation202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateRepoLocation202JSONResponse) VisitCreateRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoLocation401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateRepoLocation401JSONResponse) VisitCreateRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoLocation403JSONResponse Error
+
+func (response CreateRepoLocation403JSONResponse) VisitCreateRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoLocation409JSONResponse Error
+
+func (response CreateRepoLocation409JSONResponse) VisitCreateRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoLocation422JSONResponse Error
+
+func (response CreateRepoLocation422JSONResponse) VisitCreateRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoLocationRequestObject struct {
+	Location string `json:"location"`
+	Params   DeleteRepoLocationParams
+}
+
+type DeleteRepoLocationResponseObject interface {
+	VisitDeleteRepoLocationResponse(w http.ResponseWriter) error
+}
+
+type DeleteRepoLocation202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteRepoLocation202JSONResponse) VisitDeleteRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoLocation204Response struct {
+}
+
+func (response DeleteRepoLocation204Response) VisitDeleteRepoLocationResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteRepoLocation401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteRepoLocation401JSONResponse) VisitDeleteRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoLocation403JSONResponse Error
+
+func (response DeleteRepoLocation403JSONResponse) VisitDeleteRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoLocation404JSONResponse Error
+
+func (response DeleteRepoLocation404JSONResponse) VisitDeleteRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoLocation409JSONResponse Error
+
+func (response DeleteRepoLocation409JSONResponse) VisitDeleteRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoLocationRequestObject struct {
+	Location string `json:"location"`
+}
+
+type GetRepoLocationResponseObject interface {
+	VisitGetRepoLocationResponse(w http.ResponseWriter) error
+}
+
+type GetRepoLocation200JSONResponse RepoLocation
+
+func (response GetRepoLocation200JSONResponse) VisitGetRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoLocation401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetRepoLocation401JSONResponse) VisitGetRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoLocation403JSONResponse Error
+
+func (response GetRepoLocation403JSONResponse) VisitGetRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoLocation404JSONResponse Error
+
+func (response GetRepoLocation404JSONResponse) VisitGetRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoLocationRequestObject struct {
+	Location string `json:"location"`
+	Params   ChangeRepoLocationParams
+	Body     *ChangeRepoLocationJSONRequestBody
+}
+
+type ChangeRepoLocationResponseObject interface {
+	VisitChangeRepoLocationResponse(w http.ResponseWriter) error
+}
+
+type ChangeRepoLocation200JSONResponse RepoLocation
+
+func (response ChangeRepoLocation200JSONResponse) VisitChangeRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoLocation202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeRepoLocation202JSONResponse) VisitChangeRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoLocation401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeRepoLocation401JSONResponse) VisitChangeRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoLocation403JSONResponse Error
+
+func (response ChangeRepoLocation403JSONResponse) VisitChangeRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoLocation404JSONResponse Error
+
+func (response ChangeRepoLocation404JSONResponse) VisitChangeRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoLocation409JSONResponse Error
+
+func (response ChangeRepoLocation409JSONResponse) VisitChangeRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoLocation422JSONResponse Error
+
+func (response ChangeRepoLocation422JSONResponse) VisitChangeRepoLocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoTemplatesRequestObject struct {
+}
+
+type ListRepoTemplatesResponseObject interface {
+	VisitListRepoTemplatesResponse(w http.ResponseWriter) error
+}
+
+type ListRepoTemplates200JSONResponse struct {
+	Templates []RepoTemplate `json:"templates"`
+}
+
+func (response ListRepoTemplates200JSONResponse) VisitListRepoTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoTemplates401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListRepoTemplates401JSONResponse) VisitListRepoTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRepoTemplates403JSONResponse Error
+
+func (response ListRepoTemplates403JSONResponse) VisitListRepoTemplatesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoTemplateRequestObject struct {
+	Params CreateRepoTemplateParams
+	Body   *CreateRepoTemplateJSONRequestBody
+}
+
+type CreateRepoTemplateResponseObject interface {
+	VisitCreateRepoTemplateResponse(w http.ResponseWriter) error
+}
+
+type CreateRepoTemplate201JSONResponse RepoTemplate
+
+func (response CreateRepoTemplate201JSONResponse) VisitCreateRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoTemplate202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response CreateRepoTemplate202JSONResponse) VisitCreateRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoTemplate401JSONResponse struct{ ErrorJSONResponse }
+
+func (response CreateRepoTemplate401JSONResponse) VisitCreateRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoTemplate403JSONResponse Error
+
+func (response CreateRepoTemplate403JSONResponse) VisitCreateRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoTemplate409JSONResponse Error
+
+func (response CreateRepoTemplate409JSONResponse) VisitCreateRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRepoTemplate422JSONResponse Error
+
+func (response CreateRepoTemplate422JSONResponse) VisitCreateRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoTemplateRequestObject struct {
+	Template string `json:"template"`
+	Params   DeleteRepoTemplateParams
+}
+
+type DeleteRepoTemplateResponseObject interface {
+	VisitDeleteRepoTemplateResponse(w http.ResponseWriter) error
+}
+
+type DeleteRepoTemplate202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response DeleteRepoTemplate202JSONResponse) VisitDeleteRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoTemplate204Response struct {
+}
+
+func (response DeleteRepoTemplate204Response) VisitDeleteRepoTemplateResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteRepoTemplate401JSONResponse struct{ ErrorJSONResponse }
+
+func (response DeleteRepoTemplate401JSONResponse) VisitDeleteRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoTemplate403JSONResponse Error
+
+func (response DeleteRepoTemplate403JSONResponse) VisitDeleteRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoTemplate404JSONResponse Error
+
+func (response DeleteRepoTemplate404JSONResponse) VisitDeleteRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRepoTemplate409JSONResponse Error
+
+func (response DeleteRepoTemplate409JSONResponse) VisitDeleteRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoTemplateRequestObject struct {
+	Template string `json:"template"`
+}
+
+type GetRepoTemplateResponseObject interface {
+	VisitGetRepoTemplateResponse(w http.ResponseWriter) error
+}
+
+type GetRepoTemplate200JSONResponse RepoTemplate
+
+func (response GetRepoTemplate200JSONResponse) VisitGetRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoTemplate401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetRepoTemplate401JSONResponse) VisitGetRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoTemplate403JSONResponse Error
+
+func (response GetRepoTemplate403JSONResponse) VisitGetRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetRepoTemplate404JSONResponse Error
+
+func (response GetRepoTemplate404JSONResponse) VisitGetRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoTemplateRequestObject struct {
+	Template string `json:"template"`
+	Params   ChangeRepoTemplateParams
+	Body     *ChangeRepoTemplateJSONRequestBody
+}
+
+type ChangeRepoTemplateResponseObject interface {
+	VisitChangeRepoTemplateResponse(w http.ResponseWriter) error
+}
+
+type ChangeRepoTemplate200JSONResponse RepoTemplate
+
+func (response ChangeRepoTemplate200JSONResponse) VisitChangeRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoTemplate202JSONResponse struct{ ChangeProposedJSONResponse }
+
+func (response ChangeRepoTemplate202JSONResponse) VisitChangeRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ChangeProposedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoTemplate401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ChangeRepoTemplate401JSONResponse) VisitChangeRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoTemplate403JSONResponse Error
+
+func (response ChangeRepoTemplate403JSONResponse) VisitChangeRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoTemplate404JSONResponse Error
+
+func (response ChangeRepoTemplate404JSONResponse) VisitChangeRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoTemplate409JSONResponse Error
+
+func (response ChangeRepoTemplate409JSONResponse) VisitChangeRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ChangeRepoTemplate422JSONResponse Error
+
+func (response ChangeRepoTemplate422JSONResponse) VisitChangeRepoTemplateResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRoleAssignmentsRequestObject struct {
 }
 
@@ -46766,6 +48722,36 @@ type StrictServerInterface interface {
 	// ListGroupQuotas Every pooled team quota, with what each group uses now.
 	// (GET /api/admin/quotas)
 	ListGroupQuotas(ctx context.Context, request ListGroupQuotasRequestObject) (ListGroupQuotasResponseObject, error)
+	// ListRepoLocations List repository locations.
+	// (GET /api/admin/repo-locations)
+	ListRepoLocations(ctx context.Context, request ListRepoLocationsRequestObject) (ListRepoLocationsResponseObject, error)
+	// CreateRepoLocation Create a repository location.
+	// (POST /api/admin/repo-locations)
+	CreateRepoLocation(ctx context.Context, request CreateRepoLocationRequestObject) (CreateRepoLocationResponseObject, error)
+	// DeleteRepoLocation Delete a repository location.
+	// (DELETE /api/admin/repo-locations/{location})
+	DeleteRepoLocation(ctx context.Context, request DeleteRepoLocationRequestObject) (DeleteRepoLocationResponseObject, error)
+	// GetRepoLocation One repository location.
+	// (GET /api/admin/repo-locations/{location})
+	GetRepoLocation(ctx context.Context, request GetRepoLocationRequestObject) (GetRepoLocationResponseObject, error)
+	// ChangeRepoLocation Replace a repository location.
+	// (PUT /api/admin/repo-locations/{location})
+	ChangeRepoLocation(ctx context.Context, request ChangeRepoLocationRequestObject) (ChangeRepoLocationResponseObject, error)
+	// ListRepoTemplates List repository templates.
+	// (GET /api/admin/repo-templates)
+	ListRepoTemplates(ctx context.Context, request ListRepoTemplatesRequestObject) (ListRepoTemplatesResponseObject, error)
+	// CreateRepoTemplate Create a repository template.
+	// (POST /api/admin/repo-templates)
+	CreateRepoTemplate(ctx context.Context, request CreateRepoTemplateRequestObject) (CreateRepoTemplateResponseObject, error)
+	// DeleteRepoTemplate Delete a repository template.
+	// (DELETE /api/admin/repo-templates/{template})
+	DeleteRepoTemplate(ctx context.Context, request DeleteRepoTemplateRequestObject) (DeleteRepoTemplateResponseObject, error)
+	// GetRepoTemplate One repository template.
+	// (GET /api/admin/repo-templates/{template})
+	GetRepoTemplate(ctx context.Context, request GetRepoTemplateRequestObject) (GetRepoTemplateResponseObject, error)
+	// ChangeRepoTemplate Replace a repository template.
+	// (PUT /api/admin/repo-templates/{template})
+	ChangeRepoTemplate(ctx context.Context, request ChangeRepoTemplateRequestObject) (ChangeRepoTemplateResponseObject, error)
 	// ListRoleAssignments Every role assignment, oldest first.
 	// (GET /api/admin/role-assignments)
 	ListRoleAssignments(ctx context.Context, request ListRoleAssignmentsRequestObject) (ListRoleAssignmentsResponseObject, error)
@@ -51541,6 +53527,294 @@ func (sh *strictHandler) ListGroupQuotas(w http.ResponseWriter, r *http.Request)
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListGroupQuotasResponseObject); ok {
 		if err := validResponse.VisitListGroupQuotasResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepoLocations operation middleware
+func (sh *strictHandler) ListRepoLocations(w http.ResponseWriter, r *http.Request) {
+	var request ListRepoLocationsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepoLocations(ctx, request.(ListRepoLocationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepoLocations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRepoLocationsResponseObject); ok {
+		if err := validResponse.VisitListRepoLocationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRepoLocation operation middleware
+func (sh *strictHandler) CreateRepoLocation(w http.ResponseWriter, r *http.Request, params CreateRepoLocationParams) {
+	var request CreateRepoLocationRequestObject
+
+	request.Params = params
+
+	var body CreateRepoLocationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateRepoLocation(ctx, request.(CreateRepoLocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRepoLocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRepoLocationResponseObject); ok {
+		if err := validResponse.VisitCreateRepoLocationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteRepoLocation operation middleware
+func (sh *strictHandler) DeleteRepoLocation(w http.ResponseWriter, r *http.Request, location string, params DeleteRepoLocationParams) {
+	var request DeleteRepoLocationRequestObject
+
+	request.Location = location
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteRepoLocation(ctx, request.(DeleteRepoLocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteRepoLocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteRepoLocationResponseObject); ok {
+		if err := validResponse.VisitDeleteRepoLocationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRepoLocation operation middleware
+func (sh *strictHandler) GetRepoLocation(w http.ResponseWriter, r *http.Request, location string) {
+	var request GetRepoLocationRequestObject
+
+	request.Location = location
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRepoLocation(ctx, request.(GetRepoLocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRepoLocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRepoLocationResponseObject); ok {
+		if err := validResponse.VisitGetRepoLocationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeRepoLocation operation middleware
+func (sh *strictHandler) ChangeRepoLocation(w http.ResponseWriter, r *http.Request, location string, params ChangeRepoLocationParams) {
+	var request ChangeRepoLocationRequestObject
+
+	request.Location = location
+	request.Params = params
+
+	var body ChangeRepoLocationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeRepoLocation(ctx, request.(ChangeRepoLocationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeRepoLocation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeRepoLocationResponseObject); ok {
+		if err := validResponse.VisitChangeRepoLocationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRepoTemplates operation middleware
+func (sh *strictHandler) ListRepoTemplates(w http.ResponseWriter, r *http.Request) {
+	var request ListRepoTemplatesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRepoTemplates(ctx, request.(ListRepoTemplatesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRepoTemplates")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRepoTemplatesResponseObject); ok {
+		if err := validResponse.VisitListRepoTemplatesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRepoTemplate operation middleware
+func (sh *strictHandler) CreateRepoTemplate(w http.ResponseWriter, r *http.Request, params CreateRepoTemplateParams) {
+	var request CreateRepoTemplateRequestObject
+
+	request.Params = params
+
+	var body CreateRepoTemplateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateRepoTemplate(ctx, request.(CreateRepoTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRepoTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRepoTemplateResponseObject); ok {
+		if err := validResponse.VisitCreateRepoTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteRepoTemplate operation middleware
+func (sh *strictHandler) DeleteRepoTemplate(w http.ResponseWriter, r *http.Request, template string, params DeleteRepoTemplateParams) {
+	var request DeleteRepoTemplateRequestObject
+
+	request.Template = template
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteRepoTemplate(ctx, request.(DeleteRepoTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteRepoTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteRepoTemplateResponseObject); ok {
+		if err := validResponse.VisitDeleteRepoTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetRepoTemplate operation middleware
+func (sh *strictHandler) GetRepoTemplate(w http.ResponseWriter, r *http.Request, template string) {
+	var request GetRepoTemplateRequestObject
+
+	request.Template = template
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetRepoTemplate(ctx, request.(GetRepoTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetRepoTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetRepoTemplateResponseObject); ok {
+		if err := validResponse.VisitGetRepoTemplateResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ChangeRepoTemplate operation middleware
+func (sh *strictHandler) ChangeRepoTemplate(w http.ResponseWriter, r *http.Request, template string, params ChangeRepoTemplateParams) {
+	var request ChangeRepoTemplateRequestObject
+
+	request.Template = template
+	request.Params = params
+
+	var body ChangeRepoTemplateJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ChangeRepoTemplate(ctx, request.(ChangeRepoTemplateRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ChangeRepoTemplate")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ChangeRepoTemplateResponseObject); ok {
+		if err := validResponse.VisitChangeRepoTemplateResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -214,6 +214,16 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"CreateNamingRule":       "catalog.projects.manage",
 	"ChangeNamingRule":       "catalog.projects.manage",
 	"DeleteNamingRule":       "catalog.projects.manage",
+	"ListRepoLocations":      "policies.read",
+	"GetRepoLocation":        "policies.read",
+	"CreateRepoLocation":     "catalog.projects.manage",
+	"ChangeRepoLocation":     "catalog.projects.manage",
+	"DeleteRepoLocation":     "catalog.projects.manage",
+	"ListRepoTemplates":      "policies.read",
+	"GetRepoTemplate":        "policies.read",
+	"CreateRepoTemplate":     "catalog.projects.manage",
+	"ChangeRepoTemplate":     "catalog.projects.manage",
+	"DeleteRepoTemplate":     "catalog.projects.manage",
 
 	// Policy editors choose templates; a version's row holds no key.
 	"ListTemplates":     "policies.read",

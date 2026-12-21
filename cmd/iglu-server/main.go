@@ -57,6 +57,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/packages"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
 	"github.com/mchrisgm/iglu-code/internal/reminders"
@@ -1066,7 +1067,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Quotas:         pools,
 		Capacity:       room,
 		Policies:       policies.New(pool),
-		EgressSets:     egress.NewSets(pool), NamingRules: naming.NewRules(pool),
+		EgressSets:     egress.NewSets(pool), NamingRules: naming.NewRules(pool), RepoLocations: projects.NewLocations(pool), RepoTemplates: projects.NewTemplates(pool),
 		Barriers:        barriers.New(pool, groups.New(pool)),
 		Registries:      packages.NewRegistries(pool),
 		DataSources:     dataCatalog,

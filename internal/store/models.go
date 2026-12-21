@@ -741,6 +741,38 @@ type Policy struct {
 	UpdatedAt   pgtype.Timestamptz
 }
 
+type RepoLocation struct {
+	ID                        string
+	Name                      string
+	Provider                  string
+	Org                       string
+	AdoProject                string
+	GithubTeamSlug            string
+	DefaultVisibility         string
+	AllowedVisibilities       []string
+	DefaultBranch             string
+	BranchProtectionProfileID string
+	Description               string
+	Enabled                   bool
+	Version                   int32
+	CreatedAt                 pgtype.Timestamptz
+	UpdatedAt                 pgtype.Timestamptz
+}
+
+type RepoTemplate struct {
+	ID                     string
+	Name                   string
+	Description            string
+	Source                 string
+	Ref                    string
+	Placeholders           []string
+	SuggestedIglooTemplate string
+	Enabled                bool
+	Version                int32
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
+}
+
 type Role struct {
 	ID              pgtype.UUID
 	Name            string
