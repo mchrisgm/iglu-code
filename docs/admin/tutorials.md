@@ -110,3 +110,14 @@ it straight away. Passes of required tutorials and the unlocks are audited.
 
 `learning.practice_before_start` (Settings → General → Learning) lets people
 invited with a later start date use practice igloos before then.
+
+## Nudges
+
+Where `learning.nudges` is on (the default), a feature's page shows a "New to this?"
+chip offering its short tutorial: the new-igloo dialog, an igloo's Data and Hosting
+tabs, Access requests, and the Groups, Data sources, Package registries, Live and
+Settings pages. A chip shows only while the tutorial is offered to the person and
+never started; it goes for good for that feature when they dismiss or start it. A
+policy can turn nudges off for a group; each person can turn them off under Profile →
+Learning. A release note in `releasenotes/notes.yaml` can name a `tutorial`, which What's
+new offers as "Show me" when that tutorial is offered to the person.

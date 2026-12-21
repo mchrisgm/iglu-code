@@ -13,6 +13,7 @@ import './new-igloo.css'
 import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
 import { severityText } from './templateView'
 import { emitTutorialEvent } from './tutorialBus'
+import { Nudge } from './Nudge'
 
 type Choices = components['schemas']['IglooChoices']
 type Repo = components['schemas']['Repo']
@@ -100,6 +101,7 @@ export function NewIgloo({ taken = [], onClose, onCreated, editing, onSaved, pro
         ) : undefined
       }
     >
+      {!created && !editing && <Nudge feature="new-igloo" tutorial="first-igloo" />}
       {created ? (
         <Progress first={created} />
       ) : loaded ? (

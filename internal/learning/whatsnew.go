@@ -20,6 +20,8 @@ type Note struct {
 	Title    string `yaml:"title"`
 	Body     string `yaml:"body"`
 	Requires string `yaml:"requires"`
+	// Tutorial is about the feature, offered with the note (spec §29.3).
+	Tutorial string `yaml:"tutorial"`
 }
 
 // Notes are the release notes embedded in the server, newest release first,

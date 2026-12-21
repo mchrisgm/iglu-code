@@ -83,6 +83,11 @@ func TestOnboardingFollowsThePersonsOwnActions(t *testing.T) {
 	if strings.Join(notes, ",") != "learn,practice-igloos,hosting" {
 		t.Errorf("What's new after an upgrade = %v (data sources need data access)", notes)
 	}
+	for _, n := range got.WhatsNew {
+		if n.Id == "hosting" && (n.Tutorial == nil || *n.Tutorial != "host-web-app") {
+			t.Errorf("the hosting note links its tutorial: %+v", n)
+		}
+	}
 	got = decode[Onboarding](t, send(s, http.MethodPut, "/api/me/onboarding", `{"whats_new_seen":true,"checklist_dismissed":true}`, dave))
 	if len(got.WhatsNew) != 0 || !got.ChecklistDismissed {
 		t.Errorf("after seen and dismissed = %+v", got)
@@ -97,6 +102,35 @@ func TestOnboardingFollowsThePersonsOwnActions(t *testing.T) {
 	}
 	if rec := send(s, http.MethodPut, "/api/me/onboarding", `{}`, dave); rec.Code != http.StatusBadRequest {
 		t.Errorf("nothing to save = %d", rec.Code)
+	}
+
+	// Nudges: on by policy, off by choice, dismissed one feature at a time.
+	if !got.Nudges || got.NudgesOff || len(got.NudgesDismissed) != 0 {
+		t.Errorf("nudges by default = %v off %v dismissed %v", got.Nudges, got.NudgesOff, got.NudgesDismissed)
+	}
+	for _, bad := range []string{`{"dismiss_nudge":"Hosting!"}`, `{"dismiss_nudge":"` + strings.Repeat("a", 41) + `"}`} {
+		if rec := send(s, http.MethodPut, "/api/me/onboarding", bad, dave); rec.Code != http.StatusBadRequest {
+			t.Errorf("dismiss %s = %d", bad, rec.Code)
+		}
+	}
+	send(s, http.MethodPut, "/api/me/onboarding", `{"dismiss_nudge":"hosting"}`, dave)
+	got = decode[Onboarding](t, send(s, http.MethodPut, "/api/me/onboarding", `{"dismiss_nudge":"hosting"}`, dave))
+	if strings.Join(got.NudgesDismissed, ",") != "hosting" || !got.Nudges {
+		t.Errorf("dismissed twice = %v nudges %v", got.NudgesDismissed, got.Nudges)
+	}
+	got = decode[Onboarding](t, send(s, http.MethodPut, "/api/me/onboarding", `{"nudges_off":true}`, dave))
+	if got.Nudges || !got.NudgesOff {
+		t.Errorf("nudges off = %v %v", got.Nudges, got.NudgesOff)
+	}
+	send(s, http.MethodPut, "/api/me/onboarding", `{"nudges_off":false}`, dave)
+	if _, err := pool.Exec(ctx, `
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('Quiet', 'grant', '{"learning.nudges": false}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, p WHERE g.name = 'Everyone';`); err != nil {
+		t.Fatal(err)
+	}
+	got = decode[Onboarding](t, send(s, http.MethodGet, "/api/me/onboarding", "", dave))
+	if got.Nudges || got.NudgesOff {
+		t.Errorf("nudges with the policy off = %v (own choice %v)", got.Nudges, got.NudgesOff)
 	}
 	got = decode[Onboarding](t, send(s, http.MethodPut, "/api/me/onboarding", `{"welcome":"done"}`, dave))
 	if got.Welcome != "done" || !got.TourMandatory {

@@ -161,3 +161,21 @@
   margin: 0;
   padding-left: var(--space-4);
 }
+
+/* The "New to this?" chip (spec §29.3): small, inline, easy to dismiss. */
+.nudge {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-subtle-text);
+  font-size: var(--text-sm);
+}
+
+.nudge__text {
+  flex: 1 1 12rem;
+}

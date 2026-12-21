@@ -8129,6 +8129,15 @@ type Onboarding struct {
 	// GroupWelcomes Their groups' welcome messages, plain text.
 	GroupWelcomes []FirstDayWelcome `json:"group_welcomes"`
 
+	// Nudges Whether to show "New to this?" chips (spec §29.3) - the `learning.nudges` policy allows them and the person has not switched them off.
+	Nudges bool `json:"nudges"`
+
+	// NudgesDismissed Features whose nudge the person dismissed.
+	NudgesDismissed []string `json:"nudges_dismissed"`
+
+	// NudgesOff The person switched nudges off on Profile.
+	NudgesOff bool `json:"nudges_off"`
+
 	// Path The first-day path (spec §4.2, §29.3): required tutorials, then
 	// their groups' pinned ones, then those for what they can use, not
 	// yet passed. The Learn page and Dashboard recommend from it.
@@ -8178,6 +8187,12 @@ type OnboardingStepId string
 // OnboardingUpdate defines model for OnboardingUpdate.
 type OnboardingUpdate struct {
 	ChecklistDismissed *bool `json:"checklist_dismissed,omitempty"`
+
+	// DismissNudge A feature whose nudge not to show again.
+	DismissNudge *string `json:"dismiss_nudge,omitempty"`
+
+	// NudgesOff Switches "New to this?" chips off (true) or on again.
+	NudgesOff *bool `json:"nudges_off,omitempty"`
 
 	// Persona The answer to the welcome's persona question.
 	Persona *OnboardingUpdatePersona `json:"persona,omitempty"`
@@ -8822,10 +8837,13 @@ type RegistryTest struct {
 // ReleaseNote defines model for ReleaseNote.
 type ReleaseNote struct {
 	// Body Markdown (bold and code only).
-	Body    string `json:"body"`
-	Id      string `json:"id"`
-	Title   string `json:"title"`
-	Version string `json:"version"`
+	Body  string `json:"body"`
+	Id    string `json:"id"`
+	Title string `json:"title"`
+
+	// Tutorial A tutorial about the feature, when the person is offered it (spec §29.3 New features).
+	Tutorial *string `json:"tutorial,omitempty"`
+	Version  string  `json:"version"`
 }
 
 // Repo defines model for Repo.

@@ -7771,6 +7771,12 @@ export interface components {
              *     yet passed. The Learn page and Dashboard recommend from it.
              */
             path: components["schemas"]["PathTutorial"][];
+            /** @description Whether to show "New to this?" chips (spec §29.3) - the `learning.nudges` policy allows them and the person has not switched them off. */
+            nudges: boolean;
+            /** @description The person switched nudges off on Profile. */
+            nudges_off: boolean;
+            /** @description Features whose nudge the person dismissed. */
+            nudges_dismissed: string[];
             /** @description The tutorials the person's policies require (`learning.required_tutorials`), with where they are in each (spec §29.3). */
             required: components["schemas"]["RequiredTraining"][];
             /** @description The getting-started checklist in order, for this person. */
@@ -7817,6 +7823,8 @@ export interface components {
             done_at?: string;
         };
         ReleaseNote: {
+            /** @description A tutorial about the feature, when the person is offered it (spec §29.3 New features). */
+            tutorial?: string;
             version: string;
             id: string;
             title: string;
@@ -7834,6 +7842,10 @@ export interface components {
              * @enum {string}
              */
             persona?: "developer" | "analyst" | "other";
+            /** @description Switches "New to this?" chips off (true) or on again. */
+            nudges_off?: boolean;
+            /** @description A feature whose nudge not to show again. */
+            dismiss_nudge?: string;
             checklist_dismissed?: boolean;
             whats_new_seen?: boolean;
         };

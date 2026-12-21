@@ -142,6 +142,11 @@ export function GettingStarted({ onNewIgloo, firstIgloo }: { onNewIgloo: () => v
                 <p className="whats-new__body">
                   <InlineText text={n.body} />
                 </p>
+                {n.tutorial && (
+                  <Button variant="ghost" onClick={() => start(n.tutorial!)} data-tour={`whats-new-show-${n.id}`}>
+                    Show me
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

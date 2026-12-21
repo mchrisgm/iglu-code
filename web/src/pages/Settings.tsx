@@ -14,6 +14,7 @@ import { ConfigTransfer } from './ConfigTransfer'
 import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
+import { Nudge } from './Nudge'
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 const restart = { igloo: 'Applies when an igloo restarts', server: 'Applies when the server restarts' }
@@ -104,6 +105,7 @@ export function Settings() {
         <h1>Settings</h1>
       </div>
       <p className="page__hint">How Iglu runs for everyone. Each setting shows the value in force.</p>
+      <Nudge feature="settings" tutorial="per-group-setting" />
       <div className="filters" role="search">
         <TextField
           label="Search settings"

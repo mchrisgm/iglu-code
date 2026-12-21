@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blocks, checklistShown, doneText, firstSection, paragraphs, welcomeDue, type Help, type Onboarding } from './onboardingView'
+import { blocks, checklistShown, doneText, firstSection, nudgeShown, paragraphs, welcomeDue, type Help, type Onboarding, type TutorialSummary } from './onboardingView'
 
 const base: Onboarding = {
   welcome: 'pending',
@@ -11,6 +11,9 @@ const base: Onboarding = {
   welcome_note: '',
   path: [],
   required: [],
+  nudges: true,
+  nudges_off: false,
+  nudges_dismissed: [],
   steps: [
     { id: 'create', done: true, done_at: '2026-12-21T10:00:00Z' },
     { id: 'open', done: false },
@@ -19,6 +22,18 @@ const base: Onboarding = {
 }
 
 describe('onboarding', () => {
+  it('nudges once per feature, and only for a tutorial never started', () => {
+    const t: TutorialSummary = { id: 'host-web-app', version: 1, title: 'Host a web app', audience: ['developer'], duration_min: 3, prerequisites: [], practice: true, steps: 4, quizzes: 1 }
+    expect(nudgeShown(base, 'hosting', t)).toBe(true)
+    expect(nudgeShown(base, 'hosting', undefined)).toBe(false)
+    expect(nudgeShown(undefined, 'hosting', t)).toBe(false)
+    expect(nudgeShown({ ...base, nudges: false }, 'hosting', t)).toBe(false)
+    expect(nudgeShown({ ...base, nudges_dismissed: ['hosting'] }, 'hosting', t)).toBe(false)
+    expect(nudgeShown({ ...base, nudges_dismissed: ['data'] }, 'hosting', t)).toBe(true)
+    const started = { ...t, progress: { version: 1, status: 'in_progress' as const, step: 1, answers: {}, started_at: '', updated_at: '' } }
+    expect(nudgeShown(base, 'hosting', started)).toBe(false)
+  })
+
   it('keeps the checklist until done or dismissed', () => {
     expect(checklistShown(base)).toBe(true)
     expect(doneText(base)).toBe('1 of 3 done')

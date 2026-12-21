@@ -40,6 +40,10 @@ you can pause, close the browser and come back.
 Some tutorials offer a **practice igloo**: a small igloo with no network and fictional
 market data, so you never learn on your real work. It counts against none of your limits.
 
+The first few times you open a feature, a small **New to this?** note offers its tutorial.
+Close it and that feature stops asking; turn the notes off altogether under Profile →
+Learning. What's new on the Dashboard has **Show me** where a new feature has a tutorial.
+
 ## Your profile
 <!-- routes: /profile -->
 

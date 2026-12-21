@@ -25,6 +25,9 @@ UPDATE onboarding_progress SET
     checklist_dismissed_at = CASE WHEN sqlc.narg(dismiss)::boolean THEN coalesce(checklist_dismissed_at, now())
                                   WHEN sqlc.narg(dismiss)::boolean = false THEN NULL ELSE checklist_dismissed_at END,
     whats_new_seen = coalesce(sqlc.narg(whats_new_seen)::text, whats_new_seen),
+    nudges_off = coalesce(sqlc.narg(nudges_off)::boolean, nudges_off),
+    nudges_dismissed = CASE WHEN sqlc.narg(dismiss_nudge)::text IS NULL OR sqlc.narg(dismiss_nudge)::text = ANY(nudges_dismissed) THEN nudges_dismissed
+                            ELSE array_append(nudges_dismissed, sqlc.narg(dismiss_nudge)::text) END,
     updated_at = now()
 WHERE user_id = @user_id RETURNING *;
 

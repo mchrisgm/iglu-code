@@ -5,6 +5,7 @@ import { Button, Card, EmptyState, ErrorState, Select, Skeleton, StatusBadge } f
 import { AskForData } from './AskForData'
 import { askable, attachable, modeText, statusLabel, statusTone, viaText, type Attachment, type MySource } from './iglooDataView'
 import { useLoad } from './useLoad'
+import { Nudge } from './Nudge'
 
 type Request = components['schemas']['DataAccessRequest']
 type Loaded = { attachments: Attachment[]; pending: Request[]; sources?: MySource[] }
@@ -39,6 +40,7 @@ export function IglooData({ id, owner }: { id: string; owner: boolean }) {
   else body = <DataBody id={id} data={loaded.data} reload={loaded.retry} />
   return (
     <Card title="Data" className="igloo-page__data" data-tour="igloo-data">
+      <Nudge feature="data" tutorial="query-demo-data" />
       {body}
     </Card>
   )

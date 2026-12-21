@@ -9,6 +9,7 @@ import './shell.css'
 import { StepUp } from './StepUp'
 import { useLoad } from './useLoad'
 import { ObjectTabs } from './History'
+import { Nudge } from './Nudge'
 
 const manage = 'catalog.registries.manage'
 const ecosystemLabel = (id: string) => ecosystems.find((e) => e.id === id)?.label ?? id
@@ -119,6 +120,7 @@ export function PackageRegistries() {
         )}
       </div>
       <p className="page__hint">Registry profiles point each package manager in an igloo at these sources. Credentials stay in Key Vault: a registry names the secret, never holds it.</p>
+      <Nudge feature="package-registries" tutorial="package-registries" />
       {loaded.status === 'loading' && <Skeleton label="Loading package registries" lines={6} />}
       {loaded.status === 'error' &&
         (loaded.error.status === 403 ? (

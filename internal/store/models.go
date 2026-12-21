@@ -707,6 +707,8 @@ type OnboardingProgress struct {
 	WhatsNewSeen         string
 	CreatedAt            pgtype.Timestamptz
 	UpdatedAt            pgtype.Timestamptz
+	NudgesOff            bool
+	NudgesDismissed      []string
 }
 
 type OpsFreeze struct {

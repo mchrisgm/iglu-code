@@ -1005,7 +1005,9 @@ person, made on their first read. `welcome` is `pending`, `done` (took the tour)
 `skipped`; `steps` maps a getting-started step id to when it was first seen done, from the
 person's own audit entries; `checklist_dismissed_at` is set when they hide the checklist;
 `whats_new_seen` is the newest release whose notes they have seen, set to the newest
-release when the row is made.
+release when the row is made. `nudges_off` is the person's own switch for "New to this?"
+chips and `nudges_dismissed` the features whose chip they closed (at most 100; migration
+`00123`, D-260).
 
 ### `training_due`
 

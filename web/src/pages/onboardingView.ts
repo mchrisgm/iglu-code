@@ -2,6 +2,7 @@ import type { components } from '../api/schema'
 
 export type Onboarding = components['schemas']['Onboarding']
 export type Help = components['schemas']['Help']
+export type TutorialSummary = components['schemas']['TutorialSummary']
 type StepID = Onboarding['steps'][number]['id']
 
 /** What each getting-started step asks of the person (spec §29.1). */
@@ -63,3 +64,11 @@ export function blocks(md: string): Block[] {
       return { list: true, items }
     })
 }
+
+/**
+ * Whether a feature's "New to this?" chip shows (spec §29.3): nudges on by
+ * policy and choice, this feature not dismissed, and the tutorial offered and
+ * never started.
+ */
+export const nudgeShown = (o: Onboarding | undefined, feature: string, t: TutorialSummary | undefined) =>
+  !!o && !!t && o.nudges && !o.nudges_dismissed.includes(feature) && !t.progress

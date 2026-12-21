@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"regexp"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -11,6 +13,9 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
+
+// nudgeID is a feature a "New to this?" chip is about.
+var nudgeID = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // GetMyOnboarding gives the signed-in person's welcome state, checklist and
 // "What's new" (spec §29.1).
@@ -34,8 +39,11 @@ func (s *Server) SaveMyOnboarding(ctx context.Context, req SaveMyOnboardingReque
 		return SaveMyOnboarding401JSONResponse(unauthenticated), nil
 	}
 	body := req.Body
-	if body.Welcome == nil && body.ChecklistDismissed == nil && body.WhatsNewSeen == nil && body.Persona == nil {
-		return SaveMyOnboarding400JSONResponse{ErrorJSONResponse{Error: "nothing_to_save", Message: "Say what to record: welcome, persona, checklist_dismissed or whats_new_seen."}}, nil
+	if body.Welcome == nil && body.ChecklistDismissed == nil && body.WhatsNewSeen == nil && body.Persona == nil && body.NudgesOff == nil && body.DismissNudge == nil {
+		return SaveMyOnboarding400JSONResponse{ErrorJSONResponse{Error: "nothing_to_save", Message: "Say what to record: welcome, persona, nudges_off, dismiss_nudge, checklist_dismissed or whats_new_seen."}}, nil
+	}
+	if d := body.DismissNudge; d != nil && (len(*d) > 40 || !nudgeID.MatchString(*d)) {
+		return SaveMyOnboarding400JSONResponse{ErrorJSONResponse{Error: "invalid", Message: "dismiss_nudge is a feature id such as hosting."}}, nil
 	}
 	if body.Persona != nil && !body.Persona.Valid() {
 		return SaveMyOnboarding400JSONResponse{ErrorJSONResponse{Error: "invalid", Message: "persona is developer, analyst or other."}}, nil
@@ -60,6 +68,12 @@ func (s *Server) SaveMyOnboarding(ctx context.Context, req SaveMyOnboardingReque
 	}
 	if d := body.ChecklistDismissed; d != nil {
 		p.Dismiss = pgtype.Bool{Bool: *d, Valid: true}
+	}
+	if body.NudgesOff != nil {
+		p.NudgesOff = pgtype.Bool{Bool: *body.NudgesOff, Valid: true}
+	}
+	if body.DismissNudge != nil {
+		p.DismissNudge = pgtype.Text{String: *body.DismissNudge, Valid: true}
 	}
 	if body.WhatsNewSeen != nil && *body.WhatsNewSeen {
 		notes, err := learning.Notes()
@@ -106,7 +120,11 @@ func (s *Server) onboardingOf(ctx context.Context, session identity.Session) (On
 	}
 	out := Onboarding{Welcome: OnboardingWelcome(row.Welcome), WelcomeMessage: optional(message), TourMandatory: mandatory,
 		ChecklistDismissed: row.ChecklistDismissedAt.Valid, Steps: []OnboardingStep{}, WhatsNew: []ReleaseNote{},
-		GroupWelcomes: []FirstDayWelcome{}, Path: []PathTutorial{}}
+		GroupWelcomes: []FirstDayWelcome{}, Path: []PathTutorial{},
+		NudgesOff: row.NudgesOff, NudgesDismissed: nonNil(row.NudgesDismissed)}
+	var allowed bool
+	_ = json.Unmarshal(facts.Entitlements["learning.nudges"], &allowed)
+	out.Nudges = allowed && !row.NudgesOff
 	out.Required = []RequiredTraining{}
 	if err := s.firstDayInto(ctx, session, facts, &out); err != nil {
 		return Onboarding{}, err
@@ -122,8 +140,16 @@ func (s *Server) onboardingOf(ctx context.Context, session identity.Session) (On
 		}
 		out.Steps = append(out.Steps, step)
 	}
+	cat, err := learning.Builtins()
+	if err != nil {
+		return Onboarding{}, err
+	}
 	for _, n := range learning.WhatsNew(notes, row.WhatsNewSeen, facts) {
-		out.WhatsNew = append(out.WhatsNew, ReleaseNote{Version: n.Version, Id: n.ID, Title: n.Title, Body: n.Body})
+		note := ReleaseNote{Version: n.Version, Id: n.ID, Title: n.Title, Body: n.Body}
+		if t, ok := cat[n.Tutorial]; ok && t.Offered(facts) {
+			note.Tutorial = &t.ID
+		}
+		out.WhatsNew = append(out.WhatsNew, note)
 	}
 	return out, nil
 }

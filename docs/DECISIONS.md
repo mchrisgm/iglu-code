@@ -8896,3 +8896,28 @@ Checked against the REST references (stored copies of December 2026):
   score); a first counting pass of a tutorial a data option needs is
   `tutorial.gate_unlocked` with the sources. Both are written just after the
   progress, not in its transaction (`shortcut:` in `auditPass`).
+
+## D-260: Contextual nudges and What's new tutorials (§29.3)
+
+- **When a chip shows:** "the first time someone opens a feature" is read as
+  until the person acts on it: the chip shows while `learning.nudges` is on
+  for them, they have not switched nudges off, the feature is not dismissed,
+  and its tutorial is offered and never started. Starting the tutorial also
+  dismisses it. Showing it once and hiding it on the next visit would hide
+  it from someone who never saw it (a page left in a background tab).
+- **Storage:** `onboarding_progress.nudges_off` and `nudges_dismissed text[]`
+  (migration `00123`), capped at 100 ids by a check; ids match
+  `^[a-z0-9]+(-[a-z0-9]+)*$`, at most 40 characters. `PUT /api/me/onboarding`
+  takes `nudges_off` and `dismiss_nudge` (the spec's API list also names
+  `PUT /api/me/learning`; the persona and nudge choices sit with the rest of
+  onboarding in one row, so one endpoint keeps them). `GET` returns `nudges`
+  (policy and own choice together), so the page decides nothing itself.
+- **Features and tutorials:** new-igloo dialog → first-igloo; Data tab →
+  query-demo-data; Hosting → host-web-app; Access requests →
+  decide-access-requests; Groups → group-and-policies; Data sources →
+  add-data-source; Package registries → package-registries; Live →
+  live-console; Settings → per-group-setting. Admin pages show a chip only
+  when the person may use the tutorial (its `requires` holds).
+- **What's new:** a release note may name a `tutorial`; it is sent only when
+  that tutorial is offered to the person, and the card shows "Show me".
+

@@ -52,7 +52,7 @@ func (q *Queries) DropTrainingDue(ctx context.Context, arg DropTrainingDueParams
 
 const markOnboardingSteps = `-- name: MarkOnboardingSteps :one
 UPDATE onboarding_progress SET steps = $1::jsonb || steps, updated_at = now()
-WHERE user_id = $2 RETURNING user_id, welcome, welcome_at, steps, checklist_dismissed_at, whats_new_seen, created_at, updated_at
+WHERE user_id = $2 RETURNING user_id, welcome, welcome_at, steps, checklist_dismissed_at, whats_new_seen, created_at, updated_at, nudges_off, nudges_dismissed
 `
 
 type MarkOnboardingStepsParams struct {
@@ -73,6 +73,8 @@ func (q *Queries) MarkOnboardingSteps(ctx context.Context, arg MarkOnboardingSte
 		&i.WhatsNewSeen,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NudgesOff,
+		&i.NudgesDismissed,
 	)
 	return i, err
 }
@@ -109,7 +111,7 @@ func (q *Queries) OnboardingDoneSteps(ctx context.Context, userID pgtype.UUID) (
 const onboardingOf = `-- name: OnboardingOf :one
 INSERT INTO onboarding_progress (user_id, whats_new_seen) VALUES ($1, $2)
 ON CONFLICT (user_id) DO UPDATE SET user_id = EXCLUDED.user_id
-RETURNING user_id, welcome, welcome_at, steps, checklist_dismissed_at, whats_new_seen, created_at, updated_at
+RETURNING user_id, welcome, welcome_at, steps, checklist_dismissed_at, whats_new_seen, created_at, updated_at, nudges_off, nudges_dismissed
 `
 
 type OnboardingOfParams struct {
@@ -131,6 +133,8 @@ func (q *Queries) OnboardingOf(ctx context.Context, arg OnboardingOfParams) (Onb
 		&i.WhatsNewSeen,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NudgesOff,
+		&i.NudgesDismissed,
 	)
 	return i, err
 }
@@ -162,14 +166,19 @@ UPDATE onboarding_progress SET
     checklist_dismissed_at = CASE WHEN $2::boolean THEN coalesce(checklist_dismissed_at, now())
                                   WHEN $2::boolean = false THEN NULL ELSE checklist_dismissed_at END,
     whats_new_seen = coalesce($3::text, whats_new_seen),
+    nudges_off = coalesce($4::boolean, nudges_off),
+    nudges_dismissed = CASE WHEN $5::text IS NULL OR $5::text = ANY(nudges_dismissed) THEN nudges_dismissed
+                            ELSE array_append(nudges_dismissed, $5::text) END,
     updated_at = now()
-WHERE user_id = $4 RETURNING user_id, welcome, welcome_at, steps, checklist_dismissed_at, whats_new_seen, created_at, updated_at
+WHERE user_id = $6 RETURNING user_id, welcome, welcome_at, steps, checklist_dismissed_at, whats_new_seen, created_at, updated_at, nudges_off, nudges_dismissed
 `
 
 type SaveOnboardingParams struct {
 	Welcome      pgtype.Text
 	Dismiss      pgtype.Bool
 	WhatsNewSeen pgtype.Text
+	NudgesOff    pgtype.Bool
+	DismissNudge pgtype.Text
 	UserID       pgtype.UUID
 }
 
@@ -178,6 +187,8 @@ func (q *Queries) SaveOnboarding(ctx context.Context, arg SaveOnboardingParams) 
 		arg.Welcome,
 		arg.Dismiss,
 		arg.WhatsNewSeen,
+		arg.NudgesOff,
+		arg.DismissNudge,
 		arg.UserID,
 	)
 	var i OnboardingProgress
@@ -190,6 +201,8 @@ func (q *Queries) SaveOnboarding(ctx context.Context, arg SaveOnboardingParams) 
 		&i.WhatsNewSeen,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NudgesOff,
+		&i.NudgesDismissed,
 	)
 	return i, err
 }

@@ -13432,7 +13432,7 @@ components:
         completed_at: {type: string, format: date-time}
     Onboarding:
       type: object
-      required: [welcome, tour_mandatory, steps, checklist_dismissed, whats_new, persona, group_welcomes, welcome_note, path, required]
+      required: [welcome, tour_mandatory, steps, checklist_dismissed, whats_new, persona, group_welcomes, welcome_note, path, required, nudges, nudges_off, nudges_dismissed]
       properties:
         welcome:
           type: string
@@ -13464,6 +13464,17 @@ components:
             yet passed. The Learn page and Dashboard recommend from it.
           items:
             $ref: "#/components/schemas/PathTutorial"
+        nudges:
+          type: boolean
+          description: Whether to show "New to this?" chips (spec §29.3) - the `learning.nudges` policy allows them and the person has not switched them off.
+        nudges_off:
+          type: boolean
+          description: The person switched nudges off on Profile.
+        nudges_dismissed:
+          type: array
+          description: Features whose nudge the person dismissed.
+          items:
+            type: string
         required:
           type: array
           description: The tutorials the person's policies require (`learning.required_tutorials`), with where they are in each (spec §29.3).
@@ -13542,6 +13553,9 @@ components:
       type: object
       required: [version, id, title, body]
       properties:
+        tutorial:
+          type: string
+          description: A tutorial about the feature, when the person is offered it (spec §29.3 New features).
         version:
           type: string
         id:
@@ -13563,6 +13577,14 @@ components:
           type: string
           enum: [developer, analyst, other]
           description: The answer to the welcome's persona question.
+        nudges_off:
+          type: boolean
+          description: Switches "New to this?" chips off (true) or on again.
+        dismiss_nudge:
+          type: string
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+          maxLength: 40
+          description: A feature whose nudge not to show again.
         checklist_dismissed:
           type: boolean
         whats_new_seen:

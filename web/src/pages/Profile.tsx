@@ -23,6 +23,7 @@ import { AdoPush } from './AdoPush'
 import { DataCredentials } from './DataCredentials'
 import { MyCrossings } from './MyCrossings'
 import { MySecrets } from './MySecrets'
+import { NudgeSetting } from './Nudge'
 import { scopeText } from './assignmentView'
 import {
   endedMessage,
@@ -96,6 +97,7 @@ export function Profile() {
       {me.auth_provider !== 'breakglass' && <Accounts me={me} notice={result.notice} />}
       {me.auth_provider !== 'breakglass' && <AdoPush notice={result.push} />}
       <Sessions />
+      <NudgeSetting />
       <section aria-labelledby="export-heading" data-tour="profile-export">
         <h2 id="export-heading">Your configuration</h2>
         <p className="settings__help">
