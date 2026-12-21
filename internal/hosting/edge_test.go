@@ -514,3 +514,29 @@ func TestTheHeaderRulesCoverEarlyAndSwitchingAnswers(t *testing.T) {
 		check(t, res)
 	})
 }
+
+// Spec §24.6: a change made through one server reaches the others' edges with
+// their route table, not the next 5-minute cookie check.
+func TestAnAudienceChangeReachesAnotherServersEdge(t *testing.T) {
+	f := newShared(t)
+	other := New(f.pool, f.svc.Settings)
+	other.Now, other.Entitlements, other.Groups = f.svc.Now, f.svc.Entitlements, f.svc.Groups
+	app := &upstream{}
+	e := f.edge(other, app)
+	cookie := f.bob(t, e)
+	get := func() int {
+		r := httptest.NewRequest(http.MethodGet, "https://"+sharedHost+"/", nil)
+		r.AddCookie(cookie)
+		w := httptest.NewRecorder()
+		e.ServeHTTP(w, r)
+		return w.Code
+	}
+	if code := get(); code != http.StatusOK {
+		t.Fatalf("Bob before: %d", code)
+	}
+	f.removeBob(t, f.svc)
+	f.now = f.now.Add(rebuildEvery)
+	if code := get(); code != http.StatusNotFound {
+		t.Errorf("Bob after he was removed on another server: %d, want 404", code)
+	}
+}

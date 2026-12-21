@@ -65,6 +65,7 @@ type seen struct {
 	allowed    bool
 	gen        int64
 	checked    time.Time
+	updated    time.Time // the site as it was checked
 }
 
 // rebuildEvery catches changes made by other Iglu instances.
@@ -456,7 +457,8 @@ func (e *Edge) visitor(r *http.Request, site store.Site, gen int64) (*seen, stri
 	e.mu.Lock()
 	v := e.known[key]
 	e.mu.Unlock()
-	if v == nil || v.gen != gen || now.Sub(v.checked) >= recheck {
+	// updated_at moves with a change made on any instance; gen only with ours.
+	if v == nil || v.gen != gen || v.site == site.ID && !v.updated.Equal(site.UpdatedAt.Time) || now.Sub(v.checked) >= recheck {
 		if v, err = e.check(r.Context(), []byte(key), gen); err != nil {
 			e.mu.Lock()
 			delete(e.known, key)
@@ -502,7 +504,7 @@ func (e *Edge) check(ctx context.Context, key []byte, gen int64) (*seen, error) 
 			return nil, err
 		}
 	}
-	return &seen{site: row.SiteID, user: row.UserID, session: row.SessionHash, inspect: row.Inspect, allowed: allowed, gen: gen, checked: e.now()}, nil
+	return &seen{site: row.SiteID, user: row.UserID, session: row.SessionHash, inspect: row.Inspect, allowed: allowed, gen: gen, checked: e.now(), updated: site.UpdatedAt.Time}, nil
 }
 
 // sweep forgets cookies not checked within the re-check interval, at most
