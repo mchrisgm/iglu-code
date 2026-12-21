@@ -207,6 +207,10 @@ WHERE u.status = 'active' AND u.id <> $1 AND (
     OR u.id IN (SELECT o.user_id FROM group_owners o WHERE o.group_id = ANY($3::uuid[]))
     OR u.id IN (SELECT gm.user_id FROM group_members gm
                 WHERE gm.group_id = ANY($4::uuid[]) AND (gm.expires_at IS NULL OR gm.expires_at > now()))
+    OR u.id IN (SELECT i.user_id FROM group_external_links l
+                JOIN external_groups e ON e.provider = l.provider AND e.group_id = l.group_ref
+                JOIN identities i ON i.provider = e.provider AND i.subject = e.subject AND i.status = 'active'
+                WHERE l.group_id = ANY($4::uuid[]))
     OR u.id = ANY($5::uuid[])
     OR u.id IN (SELECT i.user_id FROM identities i
                 WHERE i.provider = 'microsoft' AND i.status = 'active' AND lower(i.login) = ANY($6::text[])))
