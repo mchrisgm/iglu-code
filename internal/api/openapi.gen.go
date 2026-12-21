@@ -5589,8 +5589,13 @@ type Igloo struct {
 	Description string           `json:"description"`
 
 	// Error Why the igloo is in error; empty otherwise.
-	Error string             `json:"error"`
-	Id    openapi_types.UUID `json:"id"`
+	Error string `json:"error"`
+
+	// HostUnavailable On the igloo lists and pages: its Proxmox node has not been seen
+	// online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
+	// the last one Iglu knew.
+	HostUnavailable *bool              `json:"host_unavailable,omitempty"`
+	Id              openapi_types.UUID `json:"id"`
 
 	// MovedFrom The igloo whose work folder was copied into this one by "Move to new template" (spec §12.7), while that igloo still exists and once the copy is done; the Dashboard offers to delete it.
 	MovedFrom *openapi_types.UUID `json:"moved_from,omitempty"`

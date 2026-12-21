@@ -55,6 +55,14 @@ export const actions = (s: IglooStatus, waiting = false) => ({
 /** What the owner reads while security looks at their igloo (spec §15.2). */
 export const underReview = 'This igloo is under review by IT. You can’t open, start, delete or share it until IT releases it.'
 
+/** The badge: the status, or Host unavailable while its node is offline (spec §15.3). */
+export const badgeOf = (i: Igloo): { label: string; tone: ReturnType<typeof statusTone> } =>
+  i.host_unavailable ? { label: 'Host unavailable', tone: 'danger' } : { label: statusLabel(i.status), tone: statusTone(i.status) }
+
+/** What the owner reads while their igloo's server is down. */
+export const hostDown =
+  'The server this igloo runs on is not answering. An administrator will bring it back or move the igloo to another server; changes since its last save point may be lost.'
+
 /** A saved igloo resumes where Finish work left it (spec §12.8). */
 export const startLabel = (s: IglooStatus) => (s === 'saved' ? 'Resume' : 'Start')
 

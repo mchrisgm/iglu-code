@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actions, backupScheduleText, backupTitle, blockedText, busy, editorAction, editorActionOpen, editorActionRefused, deletable, lifetimeText, moveName, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText, restoredName, waitText } from './iglooView'
+import { actions, badgeOf, backupScheduleText, backupTitle, blockedText, busy, editorAction, editorActionOpen, editorActionRefused, deletable, lifetimeText, moveName, policyText, repoText, savePointKind, savePointRows, sizeText, startLabel, statusLabel, statusTone, unsavedText, restoredName, waitText, type Igloo } from './iglooView'
 
 describe('status', () => {
   it('words every status and marks running warm, error red', () => {
@@ -32,6 +32,14 @@ describe('status', () => {
   it('resumes a saved igloo and starts a stopped one', () => {
     expect(startLabel('saved')).toBe('Resume')
     expect(startLabel('stopped')).toBe('Start')
+  })
+})
+
+describe('host unavailable', () => {
+  it('replaces the badge while the node is offline', () => {
+    const ig = { status: 'running' } as Igloo
+    expect(badgeOf(ig)).toEqual({ label: 'Running', tone: 'running' })
+    expect(badgeOf({ ...ig, host_unavailable: true })).toEqual({ label: 'Host unavailable', tone: 'danger' })
   })
 })
 

@@ -7416,6 +7416,12 @@ export interface components {
         };
         Igloo: {
             /**
+             * @description On the igloo lists and pages: its Proxmox node has not been seen
+             *     online for 2 minutes (spec §15.3 "Host unavailable"). Its status is
+             *     the last one Iglu knew.
+             */
+            host_unavailable?: boolean;
+            /**
              * @description On one igloo read by someone other than its owner: the wall crossing
              *     (spec §5.9) that lets them reach it across an information barrier,
              *     shown as a badge.

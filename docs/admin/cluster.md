@@ -59,6 +59,12 @@ or maintenance node active again. Igloos already moved stay where they are.
 5. Repeat node by node. With fewer free nodes than igloos need, drains wait with the
    reason shown rather than overfilling the rest.
 
+## When a node fails
+
+A node not seen online for 2 minutes shows as **Offline**, takes no igloos, and its igloos
+show **Host unavailable** to their owners, with a note that changes since the last save
+point may be lost. Their status stays the last one Iglu knew.
+
 ## Placement
 
 Every new igloo, start and resume picks a node (spec §15.3), in the same step that

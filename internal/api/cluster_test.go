@@ -55,6 +55,18 @@ func TestTheClusterPageListsNodesAndAdminsLabelThem(t *testing.T) {
 	if two.State != "offline" || two.LastSeen == nil || time.Since(*two.LastSeen) < 4*time.Minute {
 		t.Errorf("pve2, unseen for 5 minutes = %+v", two)
 	}
+	// Its igloos show Host unavailable to their owner.
+	if _, err := pool.Exec(ctx, `INSERT INTO igloos (owner_id, name, template_id, template_version, status, node, settings_json)
+		SELECT id, 'two', 'base', '1', 'stopped', 'pve2', '{}' FROM users WHERE display_name = 'Dave Diaz'`); err != nil {
+		t.Fatal(err)
+	}
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	mine := decode[struct{ Igloos []Igloo }](t, send(s, http.MethodGet, "/api/igloos", "", dave)).Igloos
+	for _, ig := range mine {
+		if down := ig.HostUnavailable != nil && *ig.HostUnavailable; down != (ig.Name == "two") {
+			t.Errorf("%s host unavailable = %v", ig.Name, down)
+		}
+	}
 
 	rec := send(s, http.MethodPatch, "/api/admin/cluster/nodes/pve2", `{"labels":["gpu","fast-disk","gpu"],"gpus":2}`, carol)
 	changed := decode[ClusterNode](t, rec)
@@ -86,7 +98,6 @@ func TestTheClusterPageListsNodesAndAdminsLabelThem(t *testing.T) {
 
 	// Draining needs a reason and a recent sign-in, starts the notice, and
 	// returning puts the node back.
-	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
 	if rec := send(s, http.MethodPost, "/api/admin/cluster/nodes/pve1/drain", `{"reason":" "}`, carol); rec.Code != http.StatusBadRequest {
 		t.Errorf("no reason = %d", rec.Code)
 	}
