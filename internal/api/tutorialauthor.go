@@ -1,9 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"time"
 
@@ -145,4 +147,51 @@ func (s *Server) DeleteTutorial(ctx context.Context, req DeleteTutorialRequestOb
 	}
 	s.record(ctx, audit.Event{Action: "tutorial.delete", TargetType: "tutorial", TargetID: req.Tutorial, Outcome: audit.Success})
 	return DeleteTutorial204Response{}, nil
+}
+
+func (r refused) VisitUploadTutorialImageResponse(w http.ResponseWriter) error { return r.write(w) }
+func (r refused) VisitGetTutorialImageResponse(w http.ResponseWriter) error    { return r.write(w) }
+
+// UploadTutorialImage stores a picture for a tutorial step (spec §29.3).
+func (s *Server) UploadTutorialImage(ctx context.Context, request UploadTutorialImageRequestObject) (UploadTutorialImageResponseObject, error) {
+	data, err := io.ReadAll(request.Body)
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return refused{status: http.StatusRequestEntityTooLarge, body: Error{Error: "too_large", Message: "An image can be at most 2 MB."}}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	img, err := s.learning.SaveImage(ctx, data)
+	if r, ok := tutorialRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.record(ctx, audit.Event{Action: "tutorial.image_upload", TargetType: "tutorial_image", TargetID: img.ID, Outcome: audit.Success,
+		Details: map[string]any{"content_type": img.ContentType, "bytes": len(img.Data)}})
+	return UploadTutorialImage201JSONResponse{Id: img.ID, ContentType: img.ContentType, Bytes: len(img.Data)}, nil
+}
+
+// GetTutorialImage serves a step's picture to anyone signed in. Its type
+// was read from its bytes on upload; the policy lets it run nothing.
+func (s *Server) GetTutorialImage(ctx context.Context, request GetTutorialImageRequestObject) (GetTutorialImageResponseObject, error) {
+	if _, ok := currentSession(ctx); !ok {
+		return GetTutorialImage401JSONResponse{unauthenticated}, nil
+	}
+	img, err := s.learning.ImageByID(ctx, request.Image)
+	if r, ok := tutorialRefusal(err); ok {
+		return r, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if x, ok := ctx.Value(exchangeKey{}).(exchange); ok {
+		h := x.w.Header()
+		h.Set("Cache-Control", "private, max-age=31536000, immutable") // named by its hash, so it never changes
+		h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
+		h.Set("Content-Disposition", "inline")
+	}
+	return GetTutorialImage200ImageResponse{Body: bytes.NewReader(img.Data), ContentType: img.ContentType, ContentLength: int64(len(img.Data))}, nil
 }

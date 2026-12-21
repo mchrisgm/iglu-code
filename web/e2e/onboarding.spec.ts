@@ -229,6 +229,11 @@ test('an admin duplicates a built-in tutorial, changes it and publishes it', asy
   await last.getByLabel('Question').fill('Where is help?')
   await last.getByLabel('Answer 1', { exact: true }).fill('Behind the ? button')
   await last.getByLabel('Answer 2', { exact: true }).fill('Nowhere')
+  // A picture, uploaded and described in words.
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  await last.getByLabel('Image').setInputFiles({ name: 'help.png', mimeType: 'image/png', buffer: png })
+  await last.getByLabel('What the image shows').fill('The ? button, circled')
+  await expect(page.getByRole('complementary', { name: 'Preview' }).getByRole('img', { name: 'The ? button, circled' })).toBeVisible()
   await expect(page.getByRole('complementary', { name: 'Preview' }).getByRole('heading', { name: 'Ask for help' })).toBeVisible()
   await checked(page)
   await shoot(page, 'tutorial-editor', project)

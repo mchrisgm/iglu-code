@@ -41,4 +41,12 @@ describe('tutorial editor', () => {
     const out = cleaned({ ...doc, summary: ' ', prerequisites: [], steps: [{ title: ' One ', body: '', target: 'x', where: 'there', complete_when: { event: '' } }] })
     expect(out).toEqual({ ...doc, steps: [{ title: 'One', target: 'x', where: 'there' }] })
   })
+  it('needs words for a step image and keeps them with it', () => {
+    const img = 'a'.repeat(64)
+    const withImage = { ...doc, steps: [{ title: 'Look', image: img, image_alt: ' ' }] }
+    expect(problems(withImage)['step0.image_alt']).toBeTruthy()
+    const ok = cleaned({ ...doc, steps: [{ title: 'Look', image: img, image_alt: ' A chart ' }, { title: 'No image', image_alt: 'stale' }] })
+    expect(ok.steps[0]).toEqual({ title: 'Look', image: img, image_alt: 'A chart' })
+    expect(ok.steps[1]).toEqual({ title: 'No image' })
+  })
 })

@@ -2429,6 +2429,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/tutorial-images": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a picture for a tutorial step.
+         * @description Admin → Learning (spec §29.3: "images (uploaded, max 2 MB each)").
+         *     Needs `learning.manage`. The body is the file's bytes, sent as
+         *     `application/octet-stream`; its type is read from the bytes, and only
+         *     PNG, JPEG, GIF and WebP are kept (an SVG can carry script). The image
+         *     is named by the SHA-256 of its bytes, so uploading it again gives the
+         *     same id. A step names it in `image`; publishing the tutorial is what
+         *     is governed. Audited as `tutorial.image_upload`.
+         */
+        post: operations["uploadTutorialImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tutorial-images/{image}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A tutorial step's picture.
+         * @description Any signed-in person, since tutorials show them (spec §29.3). Served
+         *     with the type read when it was uploaded, `nosniff`, and a policy that
+         *     lets it run nothing.
+         */
+        get: operations["getTutorialImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/tutorials": {
         parameters: {
             query?: never;
@@ -7803,6 +7851,10 @@ export interface components {
             /** @description The target named in words. */
             where?: string;
             route?: string;
+            /** @description An image's id; GET /api/tutorial-images/{image}. */
+            image?: string;
+            /** @description What the image shows, in words. */
+            image_alt?: string;
             /** @description The event that completes the step and the values it must carry; absent means the step completes on Next. */
             complete_when?: {
                 [key: string]: string;
@@ -8166,6 +8218,10 @@ export interface components {
                 /** @description The index of the right option. */
                 answer: number;
             };
+            /** @description An uploaded image's id, shown with the step. */
+            image?: string;
+            /** @description What the image shows, in words; needed with an image. */
+            image_alt?: string;
         };
         LearningReportRow: {
             /** Format: uuid */
@@ -9334,7 +9390,7 @@ export interface components {
             /** @description Settings categories to include, by id, or `all`. */
             settings?: string[];
             /** @description Object types to include. */
-            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "access_reviews" | "pending_users" | "igloos")[];
+            kinds?: ("policies" | "groups" | "roles" | "role_assignments" | "egress_sets" | "package_registries" | "package_profiles" | "ca_bundles" | "secrets" | "data_sources" | "code_quality_profiles" | "naming_rules" | "repo_locations" | "repo_templates" | "ai_providers" | "templates" | "access_reviews" | "pending_users" | "igloos" | "tutorials")[];
             /** @description With `groups`, add each group's members added by hand. */
             group_members?: boolean;
             /**
@@ -15421,6 +15477,63 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             403: components["responses"]["Error"];
+        };
+    };
+    uploadTutorialImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The stored image. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The SHA-256 of the image, in hex. */
+                        id: string;
+                        content_type: string;
+                        bytes: number;
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    getTutorialImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The image. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
         };
     };
     listAdminTutorials: {

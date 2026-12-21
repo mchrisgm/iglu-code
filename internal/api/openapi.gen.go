@@ -1284,6 +1284,7 @@ const (
 	ExportSelectionKindsRoles               ExportSelectionKinds = "roles"
 	ExportSelectionKindsSecrets             ExportSelectionKinds = "secrets"
 	ExportSelectionKindsTemplates           ExportSelectionKinds = "templates"
+	ExportSelectionKindsTutorials           ExportSelectionKinds = "tutorials"
 )
 
 // Valid indicates whether the value is a known member of the ExportSelectionKinds enum.
@@ -1326,6 +1327,8 @@ func (e ExportSelectionKinds) Valid() bool {
 	case ExportSelectionKindsSecrets:
 		return true
 	case ExportSelectionKindsTemplates:
+		return true
+	case ExportSelectionKindsTutorials:
 		return true
 	default:
 		return false
@@ -10020,7 +10023,13 @@ type TutorialDocumentStep struct {
 
 	// CompleteWhen `event` names one of the events; other keys are values the event must carry.
 	CompleteWhen *map[string]string `json:"complete_when,omitempty"`
-	Quiz         *struct {
+
+	// Image An uploaded image's id, shown with the step.
+	Image *string `json:"image,omitempty"`
+
+	// ImageAlt What the image shows, in words; needed with an image.
+	ImageAlt *string `json:"image_alt,omitempty"`
+	Quiz     *struct {
 		// Answer The index of the right option.
 		Answer   int      `json:"answer"`
 		Options  []string `json:"options"`
@@ -10077,6 +10086,12 @@ type TutorialStep struct {
 
 	// CompleteWhen The event that completes the step and the values it must carry; absent means the step completes on Next.
 	CompleteWhen *map[string]string `json:"complete_when,omitempty"`
+
+	// Image An image's id; GET /api/tutorial-images/{image}.
+	Image *string `json:"image,omitempty"`
+
+	// ImageAlt What the image shows, in words.
+	ImageAlt *string `json:"image_alt,omitempty"`
 
 	// Index The step's index in the full tutorial.
 	Index int `json:"index"`
@@ -14084,6 +14099,9 @@ type ServerInterface interface {
 	// SetTemplateStatus Mark a template version current, deprecated or blocked.
 	// (PUT /api/admin/templates/{template}/versions/{version}/status)
 	SetTemplateStatus(w http.ResponseWriter, r *http.Request, template string, version string, params SetTemplateStatusParams)
+	// UploadTutorialImage Upload a picture for a tutorial step.
+	// (POST /api/admin/tutorial-images)
+	UploadTutorialImage(w http.ResponseWriter, r *http.Request)
 	// ListAdminTutorials The tutorial library, built-in and custom.
 	// (GET /api/admin/tutorials)
 	ListAdminTutorials(w http.ResponseWriter, r *http.Request)
@@ -14498,6 +14516,9 @@ type ServerInterface interface {
 	// RollbackSite Serve an earlier published version again.
 	// (POST /api/sites/{site}/versions/{number}/rollback)
 	RollbackSite(w http.ResponseWriter, r *http.Request, site SiteId, number int)
+	// GetTutorialImage A tutorial step's picture.
+	// (GET /api/tutorial-images/{image})
+	GetTutorialImage(w http.ResponseWriter, r *http.Request, image string)
 	// ListTutorials The tutorials offered to the signed-in person, with their progress.
 	// (GET /api/tutorials)
 	ListTutorials(w http.ResponseWriter, r *http.Request)
@@ -23490,6 +23511,20 @@ func (siw *ServerInterfaceWrapper) SetTemplateStatus(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// UploadTutorialImage operation middleware
+func (siw *ServerInterfaceWrapper) UploadTutorialImage(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UploadTutorialImage(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListAdminTutorials operation middleware
 func (siw *ServerInterfaceWrapper) ListAdminTutorials(w http.ResponseWriter, r *http.Request) {
 
@@ -27466,6 +27501,32 @@ func (siw *ServerInterfaceWrapper) RollbackSite(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// GetTutorialImage operation middleware
+func (siw *ServerInterfaceWrapper) GetTutorialImage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "image" -------------
+	var image string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "image", r.PathValue("image"), &image, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "image", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetTutorialImage(w, r, image)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTutorials operation middleware
 func (siw *ServerInterfaceWrapper) ListTutorials(w http.ResponseWriter, r *http.Request) {
 
@@ -28112,6 +28173,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/igloos/orphans", wrapper.ListIglooOrphans)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/live", wrapper.GetOwnLiveSocket)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/learning/report", wrapper.GetLearningReport)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/tutorial-images", wrapper.UploadTutorialImage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/tutorial-images/{image}", wrapper.GetTutorialImage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/admin/tutorials", wrapper.ListAdminTutorials)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/admin/tutorials", wrapper.CreateTutorial)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/api/admin/tutorials/{tutorial}", wrapper.DeleteTutorial)
@@ -46883,6 +46946,90 @@ func (response SetTemplateStatus422JSONResponse) VisitSetTemplateStatusResponse(
 	return err
 }
 
+type UploadTutorialImageRequestObject struct {
+	Body io.Reader
+}
+
+type UploadTutorialImageResponseObject interface {
+	VisitUploadTutorialImageResponse(w http.ResponseWriter) error
+}
+
+type UploadTutorialImage201JSONResponse struct {
+	Bytes       int    `json:"bytes"`
+	ContentType string `json:"content_type"`
+
+	// Id The SHA-256 of the image, in hex.
+	Id string `json:"id"`
+}
+
+func (response UploadTutorialImage201JSONResponse) VisitUploadTutorialImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadTutorialImage401JSONResponse struct{ ErrorJSONResponse }
+
+func (response UploadTutorialImage401JSONResponse) VisitUploadTutorialImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadTutorialImage403JSONResponse Error
+
+func (response UploadTutorialImage403JSONResponse) VisitUploadTutorialImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadTutorialImage413JSONResponse Error
+
+func (response UploadTutorialImage413JSONResponse) VisitUploadTutorialImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(413)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UploadTutorialImage422JSONResponse Error
+
+func (response UploadTutorialImage422JSONResponse) VisitUploadTutorialImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListAdminTutorialsRequestObject struct {
 }
 
@@ -56133,6 +56280,63 @@ func (response RollbackSite409JSONResponse) VisitRollbackSiteResponse(w http.Res
 	return err
 }
 
+type GetTutorialImageRequestObject struct {
+	Image string `json:"image"`
+}
+
+type GetTutorialImageResponseObject interface {
+	VisitGetTutorialImageResponse(w http.ResponseWriter) error
+}
+
+type GetTutorialImage200ImageResponse struct {
+	Body          io.Reader
+	ContentType   string
+	ContentLength int64
+}
+
+func (response GetTutorialImage200ImageResponse) VisitGetTutorialImageResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", response.ContentType)
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetTutorialImage401JSONResponse struct{ ErrorJSONResponse }
+
+func (response GetTutorialImage401JSONResponse) VisitGetTutorialImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetTutorialImage404JSONResponse Error
+
+func (response GetTutorialImage404JSONResponse) VisitGetTutorialImageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTutorialsRequestObject struct {
 }
 
@@ -57475,6 +57679,9 @@ type StrictServerInterface interface {
 	// SetTemplateStatus Mark a template version current, deprecated or blocked.
 	// (PUT /api/admin/templates/{template}/versions/{version}/status)
 	SetTemplateStatus(ctx context.Context, request SetTemplateStatusRequestObject) (SetTemplateStatusResponseObject, error)
+	// UploadTutorialImage Upload a picture for a tutorial step.
+	// (POST /api/admin/tutorial-images)
+	UploadTutorialImage(ctx context.Context, request UploadTutorialImageRequestObject) (UploadTutorialImageResponseObject, error)
 	// ListAdminTutorials The tutorial library, built-in and custom.
 	// (GET /api/admin/tutorials)
 	ListAdminTutorials(ctx context.Context, request ListAdminTutorialsRequestObject) (ListAdminTutorialsResponseObject, error)
@@ -57889,6 +58096,9 @@ type StrictServerInterface interface {
 	// RollbackSite Serve an earlier published version again.
 	// (POST /api/sites/{site}/versions/{number}/rollback)
 	RollbackSite(ctx context.Context, request RollbackSiteRequestObject) (RollbackSiteResponseObject, error)
+	// GetTutorialImage A tutorial step's picture.
+	// (GET /api/tutorial-images/{image})
+	GetTutorialImage(ctx context.Context, request GetTutorialImageRequestObject) (GetTutorialImageResponseObject, error)
 	// ListTutorials The tutorials offered to the signed-in person, with their progress.
 	// (GET /api/tutorials)
 	ListTutorials(ctx context.Context, request ListTutorialsRequestObject) (ListTutorialsResponseObject, error)
@@ -64647,6 +64857,32 @@ func (sh *strictHandler) SetTemplateStatus(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// UploadTutorialImage operation middleware
+func (sh *strictHandler) UploadTutorialImage(w http.ResponseWriter, r *http.Request) {
+	var request UploadTutorialImageRequestObject
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UploadTutorialImage(ctx, request.(UploadTutorialImageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UploadTutorialImage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UploadTutorialImageResponseObject); ok {
+		if err := validResponse.VisitUploadTutorialImageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListAdminTutorials operation middleware
 func (sh *strictHandler) ListAdminTutorials(w http.ResponseWriter, r *http.Request) {
 	var request ListAdminTutorialsRequestObject
@@ -68474,6 +68710,32 @@ func (sh *strictHandler) RollbackSite(w http.ResponseWriter, r *http.Request, si
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RollbackSiteResponseObject); ok {
 		if err := validResponse.VisitRollbackSiteResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetTutorialImage operation middleware
+func (sh *strictHandler) GetTutorialImage(w http.ResponseWriter, r *http.Request, image string) {
+	var request GetTutorialImageRequestObject
+
+	request.Image = image
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetTutorialImage(ctx, request.(GetTutorialImageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetTutorialImage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetTutorialImageResponseObject); ok {
+		if err := validResponse.VisitGetTutorialImageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

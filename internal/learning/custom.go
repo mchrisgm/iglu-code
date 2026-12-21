@@ -101,6 +101,15 @@ func (p *Progress) check(ctx context.Context, doc []byte) (Tutorial, []byte, err
 	if err := cat.Check(); err != nil {
 		return Tutorial{}, nil, &Problem{Code: "invalid", Message: err.Error()}
 	}
+	if images := t.Images(); len(images) > 0 {
+		missing, err := store.New(p.pool).TutorialImagesMissing(ctx, images)
+		if err != nil {
+			return Tutorial{}, nil, fmt.Errorf("learning: images: %w", err)
+		}
+		if len(missing) > 0 {
+			return Tutorial{}, nil, &Problem{Code: "invalid", Message: "Upload image " + missing[0] + " before publishing a step that shows it."}
+		}
+	}
 	clean, err := t.Document()
 	return t, clean, err
 }

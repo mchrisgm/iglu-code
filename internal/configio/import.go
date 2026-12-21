@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"go.yaml.in/yaml/v3"
 
+	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 	"github.com/mchrisgm/iglu-code/internal/store"
@@ -25,14 +26,16 @@ import (
 var folders = map[string]string{"settings": "settings", "policies": "policies", "groups": "groups", "roles": "roles",
 	"role-assignments": "role_assignments", "egress-sets": "egress_sets", "package-registries": "package_registries",
 	"package-profiles": "package_profiles", "ca-bundles": "ca_bundles", "secrets": "secrets", "data-sources": "data_sources", "code-quality-profiles": "code_quality_profiles", "naming-rules": "naming_rules", "repo-locations": "repo_locations", "repo-templates": "repo_templates", "ai-providers": "ai_providers", "templates": "templates",
-	"access-reviews": "access_reviews", "pending-users": "pending_users", "igloos": "igloos", "presets": "presets"}
+	"access-reviews": "access_reviews", "pending-users": "pending_users", "igloos": "igloos", "presets": "presets",
+	"tutorials": "tutorials", "tutorial-images": "tutorial_images"}
 
-// kept are the kinds mirror mode never deletes: settings always have a
+// kept are the kinds mirror mode never deletes (a tutorial image is named
+// by its hash and harmless to keep): settings always have a
 // value, templates are built images, access reviews are records once
 // created, an invitation is revoked only by hand, and igloos carry disks
 // (spec §13.4: imports never touch igloo disks). Repository templates hold
 // the built-in starters, which cannot be removed.
-var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "templates", "access_reviews", "pending_users", "igloos", "presets"}
+var kept = []string{"settings", "code_quality_profiles", "repo_templates", "ai_providers", "templates", "access_reviews", "pending_users", "igloos", "presets", "tutorial_images"}
 
 // Signature says whether a bundle can be trusted: "trusted" is signed by one
 // of Iglu's own keys, "foreign" by a key Iglu does not hold, and "unsigned"
@@ -252,6 +255,12 @@ type IglooFile = iglooFile
 // PresetFile is a bundle's presetFile.
 type PresetFile = presetFile
 
+// TutorialFile is a bundle's tutorialFile.
+type TutorialFile = tutorialFile
+
+// TutorialImageFile is a bundle's tutorialImageFile.
+type TutorialImageFile = tutorialImageFile
+
 // IDs are the ids of the objects a bundle names by slug, by kind and slug
 // (policies, groups, roles), and people's ids by UPN in lower case.
 func (e *Exporter) IDs(ctx context.Context) (map[string]map[string]string, error) {
@@ -316,6 +325,10 @@ func newObject(kind string) any {
 		return &iglooFile{}
 	case "presets":
 		return &presetFile{}
+	case "tutorials":
+		return &tutorialFile{}
+	case "tutorial_images":
+		return &tutorialImageFile{}
 	}
 	return nil
 }
@@ -369,6 +382,8 @@ func selected(sel Selection, kind string) bool {
 		return len(sel.Settings) > 0
 	case "presets":
 		kind = "igloos"
+	case "tutorial_images":
+		kind = "tutorials"
 	}
 	return slices.Contains(sel.Kinds, kind)
 }
@@ -451,6 +466,10 @@ func references(o object) []reference {
 	case *presetFile:
 		add("user", f.Owner)
 		add("templates", f.Template)
+	case *tutorialFile:
+		t, _ := f.Tutorial()
+		add("tutorials", t.Prerequisites...)
+		add("tutorial_images", t.Images()...)
 	}
 	return out
 }
@@ -463,6 +482,17 @@ func slugOf(p string) string { return path.Base(p) }
 func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) error {
 	have, err := e.current(ctx)
 	if err != nil {
+		return err
+	}
+	builtins, err := learning.Builtins()
+	if err != nil {
+		return err
+	}
+	have["tutorials"] = map[string]bool{}
+	for id := range builtins {
+		have["tutorials"][id] = true // a prerequisite can be a built-in
+	}
+	if err := e.imagesHeld(ctx, have, objects); err != nil {
 		return err
 	}
 	for _, o := range objects {
@@ -547,6 +577,14 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 				if !built[f.ID+"\x00"+tv.Version] {
 					v.Warnings = append(v.Warnings, fmt.Sprintf("%s: version %s is not built in this Iglu, so an import leaves its status alone.", o.path, tv.Version))
 				}
+			}
+		case *tutorialFile:
+			if _, err := f.Tutorial(); err != nil {
+				v.Problems = append(v.Problems, fmt.Sprintf("%s is not a tutorial this Iglu can publish: %v", o.path, err))
+			}
+		case *tutorialImageFile:
+			if _, err := f.Image(slugOf(o.path)); err != nil {
+				v.Problems = append(v.Problems, fmt.Sprintf("%s: %v", o.path, err))
 			}
 		case *roleFile:
 			for _, p := range f.Permissions {
@@ -677,7 +715,7 @@ func normal(v any) any {
 // by the role, else its slug.
 func nameOf(o object) string {
 	if m, ok := o.generic.(map[string]any); ok {
-		for _, k := range []string{"name", "role", "email"} {
+		for _, k := range []string{"name", "title", "role", "email"} {
 			if s, ok := m[k].(string); ok && s != "" {
 				return s
 			}

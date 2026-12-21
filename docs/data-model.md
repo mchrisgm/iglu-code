@@ -1005,6 +1005,13 @@ library in `tutorials/`. `document` is the tutorial in the built-in YAML format,
 quiz answers included; `revision` counts saves so an editor working from an old copy is
 refused. Each publish is also an object version (`object_versions`, kind `tutorial`).
 
+### `tutorial_images`
+
+Pictures shown in custom tutorial steps (migration `00125`, spec §29.3, D-264). `id` is
+the SHA-256 of `data` in hex, so a picture is stored once and keeps its name across
+configuration bundles; `content_type` is read from the bytes (PNG, JPEG, GIF or WebP);
+`data` is at most 2 MB.
+
 ### `onboarding_progress`
 
 Each person's first-run onboarding (migration `00121`, spec §29.1, D-256), one row a

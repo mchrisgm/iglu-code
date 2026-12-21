@@ -25,3 +25,16 @@ SELECT name FROM policies
 WHERE jsonb_path_exists(fields, '$."learning.required_tutorials"[*] ? (@.id == $id)', jsonb_build_object('id', @id::text))
    OR jsonb_path_exists(fields, '$."data.data_access"[*].conditions.require_tutorials[*] ? (@ == $id)', jsonb_build_object('id', @id::text))
 ORDER BY name;
+
+-- name: InsertTutorialImage :exec
+-- An image is named by its hash, so storing it twice keeps one copy.
+INSERT INTO tutorial_images (id, content_type, data) VALUES ($1, $2, $3)
+ON CONFLICT (id) DO NOTHING;
+
+-- name: TutorialImage :one
+SELECT * FROM tutorial_images WHERE id = $1;
+
+-- name: TutorialImagesMissing :many
+-- The ids among @ids that no stored image has.
+SELECT wanted::text FROM unnest(@ids::text[]) AS wanted
+WHERE NOT EXISTS (SELECT 1 FROM tutorial_images i WHERE i.id = wanted);

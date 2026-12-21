@@ -92,6 +92,23 @@ func (q *Queries) InsertCustomTutorial(ctx context.Context, arg InsertCustomTuto
 	return i, err
 }
 
+const insertTutorialImage = `-- name: InsertTutorialImage :exec
+INSERT INTO tutorial_images (id, content_type, data) VALUES ($1, $2, $3)
+ON CONFLICT (id) DO NOTHING
+`
+
+type InsertTutorialImageParams struct {
+	ID          string
+	ContentType string
+	Data        []byte
+}
+
+// An image is named by its hash, so storing it twice keeps one copy.
+func (q *Queries) InsertTutorialImage(ctx context.Context, arg InsertTutorialImageParams) error {
+	_, err := q.db.Exec(ctx, insertTutorialImage, arg.ID, arg.ContentType, arg.Data)
+	return err
+}
+
 const policiesNamingTutorial = `-- name: PoliciesNamingTutorial :many
 SELECT name FROM policies
 WHERE jsonb_path_exists(fields, '$."learning.required_tutorials"[*] ? (@.id == $id)', jsonb_build_object('id', $1::text))
@@ -114,6 +131,48 @@ func (q *Queries) PoliciesNamingTutorial(ctx context.Context, id string) ([]stri
 			return nil, err
 		}
 		items = append(items, name)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tutorialImage = `-- name: TutorialImage :one
+SELECT id, content_type, data, created_at FROM tutorial_images WHERE id = $1
+`
+
+func (q *Queries) TutorialImage(ctx context.Context, id string) (TutorialImage, error) {
+	row := q.db.QueryRow(ctx, tutorialImage, id)
+	var i TutorialImage
+	err := row.Scan(
+		&i.ID,
+		&i.ContentType,
+		&i.Data,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const tutorialImagesMissing = `-- name: TutorialImagesMissing :many
+SELECT wanted::text FROM unnest($1::text[]) AS wanted
+WHERE NOT EXISTS (SELECT 1 FROM tutorial_images i WHERE i.id = wanted)
+`
+
+// The ids among @ids that no stored image has.
+func (q *Queries) TutorialImagesMissing(ctx context.Context, ids []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, tutorialImagesMissing, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var wanted string
+		if err := rows.Scan(&wanted); err != nil {
+			return nil, err
+		}
+		items = append(items, wanted)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

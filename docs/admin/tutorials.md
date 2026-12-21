@@ -147,3 +147,7 @@ also choose it from the list on the bar, and Esc cancels. Steps can end on an ev
 answer. **Publish** makes it live, as a new version you can roll back from
 **History**. With `learning.publish_needs_approval` on, publishing waits for a second
 admin. A tutorial that a policy requires cannot be deleted.
+
+A step can show a picture: choose **Image** (PNG, JPEG, GIF or WebP, at most 2 MB)
+and say in words what it shows, for people who cannot see it. Custom tutorials and
+their pictures are part of configuration export and import (object type `tutorials`).

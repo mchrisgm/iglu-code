@@ -71,6 +71,10 @@ type Step struct {
 	// must carry; with none the step completes on Next.
 	CompleteWhen map[string]string `yaml:"complete_when,omitempty" json:"complete_when,omitempty"`
 	Quiz         *Quiz             `yaml:"quiz,omitempty" json:"quiz,omitempty"`
+	// Image is an uploaded picture's id (its SHA-256), shown with the step;
+	// ImageAlt says what it shows, for people who cannot see it.
+	Image    string `yaml:"image,omitempty" json:"image,omitempty"`
+	ImageAlt string `yaml:"image_alt,omitempty" json:"image_alt,omitempty"`
 }
 
 // Quiz is a multiple-choice question; Answer indexes Options.
@@ -83,6 +87,7 @@ type Quiz struct {
 var (
 	idPattern     = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	targetPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	imagePattern  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
 // Parse reads one tutorial, refusing unknown fields, and validates it.
@@ -154,6 +159,15 @@ func (t Tutorial) Validate() error {
 		if s.Target != "" && s.Where == "" {
 			bad("step %d: where must name the target in words", n)
 		}
+		if s.Image != "" && !imagePattern.MatchString(s.Image) {
+			bad("step %d: image %q is not an uploaded image's id", n, s.Image)
+		}
+		if s.Image != "" && (strings.TrimSpace(s.ImageAlt) == "" || len(s.ImageAlt) > 300) {
+			bad("step %d: image_alt must say what the image shows, at most 300 characters", n)
+		}
+		if s.Image == "" && s.ImageAlt != "" {
+			bad("step %d: image_alt is only for a step with an image", n)
+		}
 		if s.Route != "" && !strings.HasPrefix(s.Route, "/") {
 			bad("step %d: route must start with /", n)
 		}
@@ -190,6 +204,17 @@ func (t Tutorial) Document() ([]byte, error) {
 		return nil, err
 	}
 	return json.Marshal(v)
+}
+
+// Images lists the ids of the images the tutorial's steps show.
+func (t Tutorial) Images() []string {
+	var out []string
+	for _, s := range t.Steps {
+		if s.Image != "" && !slices.Contains(out, s.Image) {
+			out = append(out, s.Image)
+		}
+	}
+	return out
 }
 
 // Quizzes counts the tutorial's quiz steps.

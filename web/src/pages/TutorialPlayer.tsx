@@ -182,6 +182,7 @@ function TutorialPanel({ id, restart, onClose }: { id: string; restart: boolean;
         </p>
         <h2 className="tutorial__title">{step.title}</h2>
         {step.body && <Body text={step.body} />}
+        {step.image && <img className="tutorial__image" src={`/api/tutorial-images/${step.image}`} alt={step.image_alt ?? ''} />}
         {step.where && <p className="tutorial__where">Look at {step.where}.</p>}
         {tutorial.practice && place === 0 && <Practice tutorial={tutorial.id} />}
         <BackToStep step={step} pathname={pathname} onBack={() => step.route && navigate(step.route)} />

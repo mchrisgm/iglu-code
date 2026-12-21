@@ -1263,6 +1263,13 @@ type TrainingDue struct {
 	CreatedAt  pgtype.Timestamptz
 }
 
+type TutorialImage struct {
+	ID          string
+	ContentType string
+	Data        []byte
+	CreatedAt   pgtype.Timestamptz
+}
+
 type TutorialProgress struct {
 	UserID        pgtype.UUID
 	TutorialID    string

@@ -305,6 +305,7 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"ListAdminTutorials":       "learning.manage",
 	"GetAdminTutorial":         "learning.manage",
 	"CreateTutorial":           "learning.manage",
+	"UploadTutorialImage":      "learning.manage",
 	"ChangeTutorial":           "learning.manage",
 	"DeleteTutorial":           "learning.manage",
 }

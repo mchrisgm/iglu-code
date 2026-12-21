@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/learning"
 	"github.com/mchrisgm/iglu-code/internal/projects"
 )
 
@@ -160,7 +161,7 @@ func withSecurityHeaders(next http.Handler) http.Handler {
 // largeBodies are the routes that take an upload larger than maxBodyBytes,
 // with their own limit.
 var largeBodies = map[string]int64{"POST /api/admin/import/validate": maxBundleBytes,
-	"POST /api/admin/repo-templates/archives": projects.ArchiveMaxBytes}
+	"POST /api/admin/repo-templates/archives": projects.ArchiveMaxBytes, "POST /api/admin/tutorial-images": learning.MaxImageBytes + 1}
 
 // withBodyLimit caps request bodies at maxBodyBytes, or a route's own limit
 // in largeBodies. Reading past the limit fails with *http.MaxBytesError and

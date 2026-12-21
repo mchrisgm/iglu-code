@@ -1,12 +1,12 @@
 import { useEffect, useId, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
-import { ApiError, getJSON, sendJSON } from '../api/client'
+import { ApiError, getJSON, sendFile, sendJSON } from '../api/client'
 import { Button, Checkbox, Dialog, ErrorState, Select, Skeleton, StatusBadge, TextField } from '../components'
 import { paragraphs } from './onboardingView'
 import { stepUp } from './roleDraft'
 import { StepUp } from './StepUp'
 import { InlineText } from './TutorialPlayer'
-import { audienceWords, blankDocument, blankStep, cleaned, copyOf, forPersona, moveStep, problems, type AdminTutorial, type AdminTutorialSummary, type DocumentStep, type TutorialDocument } from './tutorialEditView'
+import { audienceWords, blankDocument, blankStep, cleaned, copyOf, forPersona, imageURL, moveStep, problems, type AdminTutorial, type AdminTutorialSummary, type DocumentStep, type TutorialDocument } from './tutorialEditView'
 import { startPick, takePick } from './tutorialPick'
 import { useLoad } from './useLoad'
 import './tutorialEditor.css'
@@ -402,6 +402,7 @@ function StepForm({ index, step, count, events, bad, selected, onSelect, onChang
         value={step.body ?? ''}
         onChange={(body) => onChange({ body })}
       />
+      <StepImage step={step} n={n} error={bad('image_alt')} onChange={onChange} />
       <div className="tutorial-editor__pair">
         <TextField label="Page" value={step.route ?? ''} maxLength={200} spellCheck={false} help="Optional, such as /learn." onChange={(e) => onChange({ route: e.target.value })} error={bad('route')} />
         <div className="tutorial-editor__target">
@@ -442,6 +443,52 @@ function StepForm({ index, step, count, events, bad, selected, onSelect, onChang
       <Quiz step={step} n={n} error={bad('quiz')} onChange={onChange} />
       </div>
     </li>
+  )
+}
+
+/** A step's picture: uploaded (PNG, JPEG, GIF or WebP, at most 2 MB), with words for it. */
+function StepImage({ step, n, error, onChange }: { step: DocumentStep; n: number; error?: string; onChange: (patch: Partial<DocumentStep>) => void }) {
+  const [state, setState] = useState<{ busy?: boolean; error?: string }>({})
+  const inputId = useId()
+  const upload = (file: File | undefined) => {
+    if (!file) return
+    if (file.size > 2 * 1024 * 1024) return setState({ error: 'An image can be at most 2 MB.' })
+    setState({ busy: true })
+    sendFile<{ id: string }>('/api/admin/tutorial-images', file, 'application/octet-stream').then(
+      (img) => {
+        setState({})
+        onChange({ image: img.id })
+      },
+      (e: unknown) => setState({ error: e instanceof ApiError ? e.message : 'The image could not be uploaded.' }),
+    )
+  }
+  return (
+    <div className="field tutorial-editor__image" data-tour={`tutorial-image-${n}`}>
+      {step.image ? (
+        <>
+          <img src={imageURL(step.image)} alt="" className="tutorial-editor__thumb" />
+          <TextField label="What the image shows" value={step.image_alt ?? ''} maxLength={300} help="Read out to people who cannot see it." onChange={(e) => onChange({ image_alt: e.target.value })} error={error} />
+          <Button variant="ghost" icon="close" onClick={() => onChange({ image: undefined, image_alt: undefined })}>
+            Remove image
+          </Button>
+        </>
+      ) : (
+        <>
+          <label htmlFor={inputId} className="field__label">
+            Image
+          </label>
+          <input id={inputId} type="file" accept="image/png,image/jpeg,image/gif,image/webp" disabled={state.busy} aria-describedby={`${inputId}-help`} onChange={(e) => upload(e.target.files?.[0])} />
+          <p id={`${inputId}-help`} className="field__help">
+            {state.busy ? 'Uploading…' : 'Optional. PNG, JPEG, GIF or WebP, at most 2 MB.'}
+          </p>
+        </>
+      )}
+      {state.error && (
+        <p className="field__error" role="alert">
+          {state.error}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -534,6 +581,7 @@ function Preview({ doc, step = 0 }: { doc: TutorialDocument; step?: number }) {
               <InlineText text={p} />
             </p>
           ))}
+          {s.image && <img className="tutorial__image" src={imageURL(s.image)} alt={s.image_alt ?? ''} />}
           {s.target && <p className="tutorial__where">{s.where || `Points at ${s.target}`}</p>}
           {s.quiz && (
             <fieldset className="tutorial-editor__choices">

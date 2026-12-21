@@ -8990,3 +8990,26 @@ Checked against the REST references (stored copies of December 2026):
 - **Saving:** saving publishes (D-262). When a change waits for approval the
   editor says so and links to the request; step-up is asked for and the
   draft kept across it.
+
+## D-264: Tutorial images and tutorials in configuration bundles (§29.3)
+
+- **Images:** uploaded as raw bytes to `POST /api/admin/tutorial-images`
+  (`learning.manage`), at most 2 MB, kept in `tutorial_images` (migration
+  `00125`) and named by their SHA-256, so the same picture is stored once
+  and a bundle can carry it under the same name. The type is read from the
+  bytes, never the uploader's word, and only PNG, JPEG, GIF and WebP are
+  kept: an SVG can carry script. `GET /api/tutorial-images/{id}` serves them
+  to anyone signed in with that type, `nosniff`, a `default-src 'none';
+  sandbox` policy and a long private cache (the name never changes).
+- **In a step:** `image` names the picture and `image_alt` says what it
+  shows (required with an image, so the picture is never the only way to
+  learn the step). Publishing refuses a step whose image was not uploaded.
+  The upload itself is not governed: it changes no tutorial; publishing one
+  that shows it is.
+- **Bundles:** kind `tutorials` holds `tutorials/<id>` (the document with
+  answers) and `tutorial-images/<sha256>` (type and base64), one file per
+  image so the 8 MB file limit holds. Import checks each image against its
+  name, publishes tutorials through their routes after their prerequisites,
+  and keep-both copies follow each other's new ids. Mirror mode never deletes
+  images. Required-training assignments live in policies and travel with
+  them, so they need no kind of their own.
