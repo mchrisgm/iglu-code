@@ -163,7 +163,7 @@ func dataSourceEvent(action string, d datasources.Source) audit.Event {
 	return audit.Event{Action: action, TargetType: "data_source", TargetID: d.Slug, Outcome: audit.Success,
 		Details: map[string]any{"name": d.Name, "version": d.Version, "type": d.Type, "environment": d.Environment,
 			"classification": d.Classification, "owners": d.Owners, "steward": d.Steward, "config": d.Config, "auth_modes": d.AuthModes,
-			"secrets": d.Secrets, "discoverable": d.Discoverable, "owner_can_grant": d.OwnerCanGrant, "enabled": d.Enabled}}
+			"secrets": d.Secrets, "discoverable": d.Discoverable, "barrier_side": d.BarrierSide, "owner_can_grant": d.OwnerCanGrant, "enabled": d.Enabled}}
 }
 
 var dataRefusals = map[string]int{

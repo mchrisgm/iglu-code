@@ -461,6 +461,13 @@ func (s *Service) Delete(ctx context.Context, id string) error {
 	} else if n > 0 {
 		return &Problem{"has_roles", fmt.Sprintf("%s holds a role. Take its roles away first.", all[key.String()].Name)}
 	}
+	// Nor does a data source's barrier side, and a source without its side is
+	// open to both sides of the barrier (§5.9).
+	if n, err := q.CountDataSourcesSidedWithGroup(ctx, key); err != nil {
+		return fmt.Errorf("groups: %w", err)
+	} else if n > 0 {
+		return &Problem{"is_side", fmt.Sprintf("%s is the barrier side of a data source. Give that source another side first.", all[key.String()].Name)}
+	}
 	if err := q.DeleteGroup(ctx, key); err != nil {
 		// A barrier's side names the group with a restricting foreign key (§5.9).
 		if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.ConstraintName == "barrier_sides_group_id_fkey" {
