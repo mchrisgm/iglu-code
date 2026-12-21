@@ -79,11 +79,9 @@ type Reconciler struct {
 	staleSince, unusedSince map[string]time.Time
 	// Activity records data traffic (§8.7); nil leaves it uncounted.
 	Activity *datasources.Activity
-	// flows is the gateway counters last read; flowsPrimed says counting
-	// has begun. dataTargets is, by igloo, the attached source each direct
+	// flowsPrimed says this server has read the gateways' data counters
+	// once. dataTargets is, by igloo, the attached source each direct
 	// address and port belongs to, as this pass delivered them.
-	// shortcut: in memory, so a restarted server starts counting afresh.
-	flows       map[flowKey]hostapi.FlowCount
 	flowsPrimed bool
 	dataTargets sync.Map
 	// dataSent is, by igloo, the hash of the data files its agent last took

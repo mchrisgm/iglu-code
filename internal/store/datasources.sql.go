@@ -7,6 +7,7 @@ package store
 
 import (
 	"context"
+	"net/netip"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -33,6 +34,36 @@ func (q *Queries) ActiveUsersAmong(ctx context.Context, ids []pgtype.UUID) ([]pg
 		return nil, err
 	}
 	return items, nil
+}
+
+const addDataFlowReads = `-- name: AddDataFlowReads :exec
+INSERT INTO data_flow_reads (node, igloo_ip, target_ip, port, connections, bytes_up, bytes_down)
+SELECT unnest($1::text[]), unnest($2::inet[]), unnest($3::inet[]), unnest($4::int[]),
+       unnest($5::bigint[]), unnest($6::bigint[]), unnest($7::bigint[])
+`
+
+type AddDataFlowReadsParams struct {
+	Nodes       []string
+	IglooIps    []netip.Addr
+	TargetIps   []netip.Addr
+	Ports       []int32
+	Connections []int64
+	BytesUp     []int64
+	BytesDown   []int64
+}
+
+// Keys are unique in one call.
+func (q *Queries) AddDataFlowReads(ctx context.Context, arg AddDataFlowReadsParams) error {
+	_, err := q.db.Exec(ctx, addDataFlowReads,
+		arg.Nodes,
+		arg.IglooIps,
+		arg.TargetIps,
+		arg.Ports,
+		arg.Connections,
+		arg.BytesUp,
+		arg.BytesDown,
+	)
+	return err
 }
 
 const addDataUsage = `-- name: AddDataUsage :exec
@@ -175,6 +206,39 @@ func (q *Queries) DataCredentialsOf(ctx context.Context, userID pgtype.UUID) ([]
 			&i.Slug,
 			&i.Username,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const dataFlowReads = `-- name: DataFlowReads :many
+SELECT node, igloo_ip, target_ip, port, connections, bytes_up, bytes_down FROM data_flow_reads
+`
+
+// The gateways' data counters as last read (spec §8.7).
+func (q *Queries) DataFlowReads(ctx context.Context) ([]DataFlowRead, error) {
+	rows, err := q.db.Query(ctx, dataFlowReads)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DataFlowRead
+	for rows.Next() {
+		var i DataFlowRead
+		if err := rows.Scan(
+			&i.Node,
+			&i.IglooIp,
+			&i.TargetIp,
+			&i.Port,
+			&i.Connections,
+			&i.BytesUp,
+			&i.BytesDown,
 		); err != nil {
 			return nil, err
 		}
@@ -671,6 +735,18 @@ func (q *Queries) DeleteDataCredential(ctx context.Context, arg DeleteDataCreden
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const deleteDataFlowReads = `-- name: DeleteDataFlowReads :exec
+DELETE FROM data_flow_reads WHERE node = ANY($1::text[]) OR node NOT IN (SELECT i.node FROM igloos i)
+`
+
+// Forgets what was read on these nodes, before AddDataFlowReads puts what
+// they answer now. A node not read this pass keeps its counters, for when
+// an igloo runs there again, until no igloo is left on it.
+func (q *Queries) DeleteDataFlowReads(ctx context.Context, nodes []string) error {
+	_, err := q.db.Exec(ctx, deleteDataFlowReads, nodes)
+	return err
 }
 
 const deleteDataSource = `-- name: DeleteDataSource :execrows

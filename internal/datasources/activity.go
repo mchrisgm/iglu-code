@@ -36,6 +36,11 @@ func NewActivity(pool *pgxpool.Pool, checker *Checker) *Activity {
 
 // Record adds counts to their hours.
 func (a *Activity) Record(ctx context.Context, counts []Traffic) error {
+	return a.RecordIn(ctx, a.pool, counts)
+}
+
+// RecordIn is Record in the caller's transaction.
+func (a *Activity) RecordIn(ctx context.Context, db store.DBTX, counts []Traffic) error {
 	type key struct {
 		igloo, source string
 		hour          time.Time
@@ -66,7 +71,7 @@ func (a *Activity) Record(ctx context.Context, counts []Traffic) error {
 		p.Connections, p.BytesUp, p.BytesDown = append(p.Connections, s.Connections), append(p.BytesUp, s.BytesUp), append(p.BytesDown, s.BytesDown)
 	}
 	if len(p.Slugs) > 0 {
-		if err := store.New(a.pool).AddDataUsage(ctx, p); err != nil {
+		if err := store.New(db).AddDataUsage(ctx, p); err != nil {
 			return fmt.Errorf("data usage: %w", err)
 		}
 	}
