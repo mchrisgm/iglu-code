@@ -31,6 +31,23 @@ func openHome(root string) (*os.Root, error) {
 	return os.OpenRoot(filepath.Join(root, devHome))
 }
 
+// regular passes on an opened file only if it is a regular file. Open with
+// O_NONBLOCK where dev can name the file, so a pipe there cannot block.
+func regular(f *os.File, err error) (*os.File, error) {
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err == nil && !info.Mode().IsRegular() {
+		err = fmt.Errorf("%s is not a regular file", f.Name())
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
 // replaceIn writes data to rel inside r unless it already holds exactly
 // that, through a new file with a random name renamed into place, and
 // reports whether it wrote. A link at rel is replaced, never followed.
