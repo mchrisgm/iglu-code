@@ -73,6 +73,15 @@ func (r *Reconciler) editor(ctx context.Context, t store.ReconcileTargetsRow, ag
 	if err != nil {
 		return err
 	}
+	if info.IdleStopAt != nil {
+		kept, err := store.New(r.svc.pool).IglooKeptAwake(ctx, t.ID)
+		if err != nil {
+			return err
+		}
+		if kept {
+			info.IdleStopAt = nil
+		}
+	}
 	if agentapi.EditorHash(info) == st.EditorHash {
 		return nil
 	}

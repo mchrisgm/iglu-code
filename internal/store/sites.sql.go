@@ -278,6 +278,19 @@ func (q *Queries) EndSite(ctx context.Context, arg EndSiteParams) (Site, error) 
 	return i, err
 }
 
+const iglooKeptAwake = `-- name: IglooKeptAwake :one
+SELECT EXISTS (SELECT 1 FROM sites WHERE igloo_id = $1 AND ended_at IS NULL AND keep_awake
+    AND exposure <> 'private' AND state NOT IN ('paused', 'suspended'))::boolean
+`
+
+// Whether a shared site keeps its igloo from its idle stop (spec §24.5).
+func (q *Queries) IglooKeptAwake(ctx context.Context, iglooID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, iglooKeptAwake, iglooID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const insertSite = `-- name: InsertSite :one
 INSERT INTO sites (igloo_id, owner_id, name, type, port, folder, relay_port, static_port, process_json, exposure, audience_json,
     expires_at, keep_awake, wake_on_request, health_path, pass_identity, allow_embed, csp_sources, state)
@@ -695,6 +708,27 @@ func (q *Queries) Redirects(ctx context.Context, now pgtype.Timestamptz) ([]Redi
 		return nil, err
 	}
 	return items, nil
+}
+
+const setSiteHealth = `-- name: SetSiteHealth :execrows
+UPDATE sites SET state = $1, health_failures = $2, updated_at = now()
+WHERE id = $3 AND ended_at IS NULL AND state IN ('starting', 'live', 'down', 'asleep') AND (state <> $1 OR health_failures <> $2)
+`
+
+type SetSiteHealthParams struct {
+	State          string
+	HealthFailures int32
+	ID             pgtype.UUID
+}
+
+// The health checker's verdict, unless the site was paused, suspended or
+// ended meanwhile.
+func (q *Queries) SetSiteHealth(ctx context.Context, arg SetSiteHealthParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setSiteHealth, arg.State, arg.HealthFailures, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setSiteState = `-- name: SetSiteState :one

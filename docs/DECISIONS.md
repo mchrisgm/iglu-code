@@ -6698,3 +6698,35 @@ rows 13, 20 and 21 in parallel with the other P1 rows.
   data out unapproved. `off` refuses. The "DLP warn-only" pass joins with the DLP engine.
 - **Serving** is the live folder's rules: `index.html` for a folder and for an unknown
   path without an extension, never a listing, a strict CSP, `ETag` from the hash.
+
+## D-334: site lifecycle and health (§24.3, §24.5, §24.6)
+
+- **Two passes.** `site-lifecycle` runs every minute and holds each site's row lock
+  while it applies the rules: a site whose igloo is being deleted or has another owner
+  is revoked (name on cooldown); an expired site ends (`site.expire`, cooldown); a
+  quarantined igloo, an owner no longer entitled to hosting, to the site's type, to a
+  managed process or to its port suspends the site, and the site comes back by itself
+  once that ends. A suspension an admin made (`state_reason` starts "Suspended by an
+  admin:") is only lifted by an admin. A site wider than its owner's policies now allow
+  is narrowed (exposure, audience, longest share, keep awake, wake on request); an
+  audience the policies no longer allow makes the site private rather than guessing who
+  may stay. Owners are told of every change, and warned once a day before the end.
+- **Deletion** runs the same revoke from the delete action itself, before the igloo row
+  (and with it the site rows) is removed, so the names go on cooldown even when deletion
+  finishes inside one pass.
+- **Health.** `site-health` asks each live-port and live-folder site in a running igloo
+  `GET <health_path>` through its relay or static port, at most once per
+  `hosting.health_check_interval`, eight at a time, five seconds each. 2xx and 3xx (not
+  followed) are healthy; three failures in a row mark it `down` and tell the owner once.
+  A site whose igloo is not running is `asleep`. The verdict is written only while the
+  site is still starting, live, down or asleep, so a pause or a suspension that lands
+  during a check wins. Mock mode counts every site healthy, since the mock upstream
+  answers for them.
+- **Keep awake.** A site with keep awake, shared beyond its owner and not paused or
+  suspended, skips its igloo's idle stop (and the editor shows no idle stop time).
+  `always_on` behaves like `while_shared` until budgets exist to pay for an igloo that
+  never sleeps (follow-up); the budget hard stop that sleeps always-on sites joins then.
+- **Access summary.** `site-access-summary` runs daily and writes one
+  `site.access_summary` event per site and viewer with the requests since the last one,
+  taken atomically. Hourly counts are kept 7 days (the sparklines need 24 hours, the
+  Admin → Hosting viewer count 7 days).

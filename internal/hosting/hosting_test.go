@@ -65,7 +65,7 @@ func newFixture(t *testing.T) *fixture {
 	}
 	f.ents[f.owner], f.ents[f.other] = entitled, entitled
 	f.svc = New(pool, values{"hosting.web_zone": `"apps.firm.internal"`, "hosting.reserved_names": `["risk"]`, "hosting.name_cooldown_days": `7`,
-		"hosting.default_exposure": `"private"`, "hosting.static_csp_sources": `["cdn.firm.internal"]`})
+		"hosting.default_exposure": `"private"`, "hosting.static_csp_sources": `["cdn.firm.internal"]`, "hosting.health_check_interval": `"30s"`})
 	f.svc.Now = func() time.Time { return f.now }
 	f.svc.Entitlements = func(_ context.Context, user string) (map[string]json.RawMessage, error) { return f.ents[user], nil }
 	f.svc.Groups = func(_ context.Context, user string) ([]GroupRef, error) { return f.groups[user], nil }

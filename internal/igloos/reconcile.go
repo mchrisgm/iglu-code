@@ -292,6 +292,16 @@ func (r *Reconciler) rules(ctx context.Context, t store.ReconcileTargetsRow) (bo
 	if err != nil {
 		return false, err
 	}
+	if idleMinutes > 0 {
+		// A shared site set to keep its igloo awake skips the idle stop (spec §24.5).
+		kept, err := store.New(r.svc.pool).IglooKeptAwake(ctx, t.ID)
+		if err != nil {
+			return false, err
+		}
+		if kept {
+			idleMinutes = 0
+		}
+	}
 	blocked := t.TemplateBlockedAt.Valid
 	grace := r.svc.graceEnd(t.TemplateBlockedAt.Time)
 	now := r.svc.Now()

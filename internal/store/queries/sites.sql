@@ -184,3 +184,14 @@ DELETE FROM site_blobs b WHERE b.site_id = @site_id AND NOT EXISTS (
 
 -- name: DeleteSiteBlobs :exec
 DELETE FROM site_blobs WHERE site_id = @site_id;
+
+-- name: SetSiteHealth :execrows
+-- The health checker's verdict, unless the site was paused, suspended or
+-- ended meanwhile.
+UPDATE sites SET state = @state, health_failures = @health_failures, updated_at = now()
+WHERE id = @id AND ended_at IS NULL AND state IN ('starting', 'live', 'down', 'asleep') AND (state <> @state OR health_failures <> @health_failures);
+
+-- name: IglooKeptAwake :one
+-- Whether a shared site keeps its igloo from its idle stop (spec §24.5).
+SELECT EXISTS (SELECT 1 FROM sites WHERE igloo_id = @igloo_id AND ended_at IS NULL AND keep_awake
+    AND exposure <> 'private' AND state NOT IN ('paused', 'suspended'))::boolean;

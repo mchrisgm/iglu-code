@@ -139,20 +139,16 @@ func (s *Service) Suspend(ctx context.Context, by audit.Actor, id, reason string
 			if old.State != "suspended" {
 				return nil
 			}
-			if held := hold(ig, l); held != "" {
+			if held := hold(ig, l, old); held != "" {
 				return refuse("held", "%s", held)
 			}
-			state := initialState(ig.Status, old.Type)
-			if old.Type == "static_snapshot" && old.LiveVersion.Valid {
-				state = "live"
-			}
-			row, err := q.SetSiteState(ctx, store.SetSiteStateParams{ID: old.ID, State: state})
+			row, err := q.SetSiteState(ctx, store.SetSiteStateParams{ID: old.ID, State: resumed(ig, old)})
 			if err != nil {
 				return err
 			}
 			return s.record(ctx, tx, by, "site.unsuspend", row, nil)
 		}
-		row, err := q.SetSiteState(ctx, store.SetSiteStateParams{ID: old.ID, State: "suspended", StateReason: "Suspended by an admin: " + reason})
+		row, err := q.SetSiteState(ctx, store.SetSiteStateParams{ID: old.ID, State: "suspended", StateReason: byAdmin + reason})
 		if err != nil {
 			return err
 		}
@@ -167,13 +163,20 @@ func (s *Service) Suspend(ctx context.Context, by audit.Actor, id, reason string
 	return err
 }
 
-// hold is why the rules, not an admin, keep a site suspended, or empty.
-func hold(ig store.Igloo, l Limits) string {
+// hold is why the rules, not an admin, keep a site suspended, or empty
+// (spec §24.3, §24.6).
+func hold(ig store.Igloo, l Limits, site store.Site) string {
 	switch {
 	case ig.Status == "quarantined":
 		return "Its igloo is quarantined, so the site stays suspended until the igloo is released."
 	case !l.Enabled:
 		return "Its owner's policies no longer allow hosting."
+	case !slices.Contains(l.Types, site.Type):
+		return "Its owner's policies no longer allow this type of site."
+	case site.ProcessJson != nil && !l.ManagedProcesses:
+		return "Its owner's policies no longer let Iglu run a site's server."
+	case site.Type == "live_port" && !l.portAllowed(int(site.Port.Int32)):
+		return "Its owner's policies no longer allow its port."
 	}
 	return ""
 }

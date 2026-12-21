@@ -43,11 +43,20 @@ func newEdge(ctx context.Context, cfg config, sites *hosting.Service, sessions *
 			return err
 		}
 	}
+	if records != nil {
+		records.EndSites = sites.EndIgloo
+	}
 	if cfg.mock {
+		// Mock igloos answer through the mock upstream, so their health holds.
 		e.Upstream = hosting.Mock
+		sites.Health = func(context.Context, store.Site, store.Igloo) error { return nil }
 	}
 	go e.Run(ctx)
 	go monitor.Every(ctx, "site-traffic", time.Minute, nil, sites.Flush)
+	go monitor.Every(ctx, "site-lifecycle", time.Minute, nil, sites.Tend)
+	// Every 10 s, the shortest hosting.health_check_interval; CheckHealth skips passes not yet due.
+	go monitor.Every(ctx, "site-health", 10*time.Second, nil, sites.CheckHealth)
+	go monitor.Every(ctx, "site-access-summary", 24*time.Hour, nil, sites.Summarize)
 	return e
 }
 

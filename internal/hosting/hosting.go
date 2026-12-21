@@ -59,6 +59,9 @@ type Service struct {
 	// Keys seals published snapshots' files (spec §24.2).
 	Keys  Sealer
 	snaps snapshots
+	// Health asks a live site's health path; nil uses HealthCheck.
+	Health  func(ctx context.Context, site store.Site, ig store.Igloo) error
+	checked time.Time
 	// Changed, when set, hears every change too (other instances, through
 	// the database, are caught by the edge's periodic rebuild).
 	Changed func()
@@ -302,10 +305,7 @@ func (s *Service) Pause(ctx context.Context, by audit.Actor, id string, paused b
 		}
 		state, reason, action := "paused", "Paused by its owner.", "site.pause"
 		if !paused {
-			state, reason, action = initialState(ig.Status, old.Type), "", "site.resume"
-			if old.Type == "static_snapshot" && old.LiveVersion.Valid {
-				state = "live"
-			}
+			state, reason, action = resumed(ig, old), "", "site.resume"
 		}
 		row, err := q.SetSiteState(ctx, store.SetSiteStateParams{ID: old.ID, State: state, StateReason: reason})
 		if err != nil {
