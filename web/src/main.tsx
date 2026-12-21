@@ -23,6 +23,8 @@ import { BarrierPage, Barriers } from './pages/Barriers'
 import { Profile } from './pages/Profile'
 import { Learn } from './pages/Learn'
 import { SearchPage } from './pages/SearchPage'
+import { MyData } from './pages/MyData'
+import { AdminPrivacy } from './pages/AdminPrivacy'
 import { RoleEditorPage } from './pages/RoleEditor'
 import { RolePage, Roles } from './pages/Roles'
 import { Policies, PolicyPage } from './pages/Policies'
@@ -86,6 +88,8 @@ createRoot(document.getElementById('root')!).render(
           <Route path="profile" element={<Profile />} />
           <Route path="learn" element={<Learn />} />
           <Route path="search" element={<SearchPage />} />
+          <Route path="my-data" element={<MyData />} />
+          <Route path="admin/privacy" element={<AdminPrivacy />} />
           <Route path="requests" element={<Decide />} />
           <Route path="reviews" element={<Reviews />} />
           <Route path="notifications" element={<Notifications />} />

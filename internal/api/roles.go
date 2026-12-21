@@ -297,6 +297,11 @@ var adminOperations = map[string]roles.Permission{ //nolint:gosec // G101: opera
 	"GetPendingUser":           "users.preprovision",
 	"PreviewPendingFirstDay":   "users.preprovision",
 	"PreviewUserFirstDay":      "users.read",
+	"ExportPersonalData":       "privacy.manage",
+	"CheckErasure":             "privacy.manage",
+	"ErasePerson":              "privacy.manage",
+	"ListErasures":             "privacy.manage",
+	"ListPurgeRuns":            "privacy.manage",
 	"CreatePendingUser":        "users.preprovision",
 	"ChangePendingUser":        "users.preprovision",
 	"RevokePendingUser":        "users.preprovision",
@@ -593,6 +598,7 @@ func (r refused) VisitListUsersResponse(w http.ResponseWriter) error      { retu
 func (r refused) VisitListSettingsResponse(w http.ResponseWriter) error   { return r.write(w) }
 func (r refused) VisitChangeSettingsResponse(w http.ResponseWriter) error { return r.write(w) }
 func (r refused) VisitSuspendUserResponse(w http.ResponseWriter) error    { return r.write(w) }
+func (r refused) VisitErasePersonResponse(w http.ResponseWriter) error    { return r.write(w) }
 func (r refused) VisitReinstateUserResponse(w http.ResponseWriter) error  { return r.write(w) }
 func (r refused) VisitMergeUserResponse(w http.ResponseWriter) error      { return r.write(w) }
 func (r refused) VisitActivateMyRoleResponse(w http.ResponseWriter) error { return r.write(w) }

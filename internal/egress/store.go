@@ -9,7 +9,6 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -187,11 +186,8 @@ func AuditDenied(log *audit.Log) func(ctx context.Context, ig Igloo, host string
 	}
 }
 
-// UsageKept is how long the per-minute egress counts are kept: a year of
-// metering (§14) and a month to compare it with.
-const UsageKept = 395 * 24 * time.Hour
-
-// WriteUsage stores a flush of counts and drops those past UsageKept.
+// WriteUsage stores a flush of counts. The privacy purge job drops old ones
+// (privacy.retention_usage_months, spec §21.1).
 func WriteUsage(q *store.Queries) func(context.Context, []UsageRow) error {
 	return func(ctx context.Context, rows []UsageRow) error {
 		var p store.AddEgressUsageParams
@@ -206,9 +202,6 @@ func WriteUsage(q *store.Queries) func(context.Context, []UsageRow) error {
 		}
 		if err := q.AddEgressUsage(ctx, p); err != nil {
 			return fmt.Errorf("egress: store usage: %w", err)
-		}
-		if _, err := q.PurgeEgressUsage(ctx, pgtype.Timestamptz{Time: time.Now().Add(-UsageKept), Valid: true}); err != nil {
-			return fmt.Errorf("egress: purge usage: %w", err)
 		}
 		return nil
 	}

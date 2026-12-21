@@ -239,18 +239,6 @@ func (q *Queries) InsertEgressSet(ctx context.Context, arg InsertEgressSetParams
 	return id, err
 }
 
-const purgeEgressUsage = `-- name: PurgeEgressUsage :execrows
-DELETE FROM egress_usage WHERE minute < $1
-`
-
-func (q *Queries) PurgeEgressUsage(ctx context.Context, before pgtype.Timestamptz) (int64, error) {
-	result, err := q.db.Exec(ctx, purgeEgressUsage, before)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const updateEgressSet = `-- name: UpdateEgressSet :one
 UPDATE egress_sets SET name = $1, description = $2, domains = $3, owner_id = $4,
     review_due_at = $5, version = version + 1, updated_at = now()

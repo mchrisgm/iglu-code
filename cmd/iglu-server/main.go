@@ -60,6 +60,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/platformlog"
 	"github.com/mchrisgm/iglu-code/internal/policies"
+	"github.com/mchrisgm/iglu-code/internal/privacy"
 	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/quotas"
@@ -211,9 +212,9 @@ type config struct {
 	auditFile string
 	// workspace says where igloos' workspaces are served (spec §20).
 	workspace workspace.Config
-	// auditRetention purges audit events older than its days into archive
-	// files in its folder (spec §21); with no folder nothing is purged.
-	auditRetention audit.Retention
+	// auditArchive is the folder purged audit events are archived to
+	// (spec §21); with none, nothing is purged.
+	auditArchive string
 	// egressMaxConns and egressBytesPerSecond limit each igloo through the
 	// egress proxy (spec §7.5).
 	egressMaxConns       int
@@ -337,19 +338,11 @@ func loadConfig(getenv func(string) string) (config, []string) {
 			cfg.auditFile = path
 		}
 	}
-	cfg.auditRetention.Days = 2555
-	if raw := getenv("AUDIT_RETENTION_DAYS"); raw != "" {
-		days, err := strconv.Atoi(raw)
-		if err != nil || days < 30 {
-			problems = append(problems, "AUDIT_RETENTION_DAYS must be a whole number of days, at least 30 (the default is 2555, about 7 years)")
-		}
-		cfg.auditRetention.Days = days
-	}
 	if dir := getenv("AUDIT_ARCHIVE_DIR"); dir != "" {
 		if info, err := os.Stat(dir); !filepath.IsAbs(dir) || err != nil || !info.IsDir() {
 			problems = append(problems, "AUDIT_ARCHIVE_DIR must be the absolute path of a folder that exists, such as /var/lib/iglu/audit-archive")
 		}
-		cfg.auditRetention.Dir = dir
+		cfg.auditArchive = dir
 	}
 	cfg.egressMaxConns, cfg.egressBytesPerSecond = 200, 50e6/8
 	if raw := getenv("EGRESS_MBPS_PER_IGLOO"); raw != "" {
@@ -649,7 +642,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// Required training due again or overdue (spec §29.3).
 	go monitor.Every(ctx, "training-reminders", time.Hour, nil, (&learning.Reminders{Progress: learning.NewProgress(pool), Fields: ents,
 		Groups: groups.New(pool), Notify: notices, Now: time.Now}).Once)
-	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx, cfg.auditRetention) })
+	go monitor.Every(ctx, "audit-check", 10*time.Minute, nil, func(ctx context.Context) error { return auditLog.Daily(ctx) })
+	privacySvc := privacy.New(pool, auditLog, config)
+	privacySvc.AuditArchive = cfg.auditArchive
+	go monitor.Every(ctx, "privacy-purge", 10*time.Minute, nil, privacySvc.Nightly)
 	// Change approval (spec §13.1): four-eyes unless switched off, bootstrap
 	// mode until two people can approve, and requests that expire unanswered.
 	changeRequests := changes.New(pool)
@@ -734,6 +730,10 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		iglooRecords = igloos.New(pool, pve, auditLog, cfg.keys, first, last)
 		iglooRecords.Settings = config
 		iglooRecords.Frozen = controls.Frozen
+		privacySvc.DeleteIgloo = func(ctx context.Context, id string, by audit.Event) error {
+			_, err := iglooRecords.Delete(ctx, id, by)
+			return err
+		}
 		controls.Halt, controls.Tagged = iglooRecords.Halt, func(ctx context.Context, tag string) ([]int32, error) { return proxmox.Tagged(ctx, pve, tag) }
 		iglooRecords.BaseURL = cfg.baseURL
 		liveConsole = liveSampler(pool, pve, monitor)
@@ -890,7 +890,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	monitor.Register("entitlements")
 	// Started once ents.Changed and ents.Listening are set, which it reads.
 	go ents.Run(ctx)
-	if cfg.auditRetention.Dir == "" {
+	if cfg.auditArchive == "" {
 		slog.Warn("AUDIT_ARCHIVE_DIR is not set, so old audit events are kept forever", "event", "audit.archive_unset")
 	}
 	if cfg.auditFile != "" {
@@ -987,6 +987,8 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	// Invitations not found in the directory yet are looked up again daily
 	// (spec §4.2).
 	directory := inviteDirectory(cfg.mock, microsoftDirectory, entraTokens{sessions, refreshers}, config)
+	// Started once privacySvc.DeleteIgloo is set, which it reads.
+	go monitor.Every(ctx, "privacy-erasures", 5*time.Minute, nil, privacySvc.FinishErasures)
 	go monitor.Every(ctx, "invitation-lookups", time.Hour, nil, func(ctx context.Context) error {
 		_, err := invites.RetryLookups(ctx, directory, auditLog)
 		return err
@@ -1160,6 +1162,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 		Learning:        tutorialProgress,
 		Search:          search.New(pool),
 		Pending:         invites,
+		Privacy:         privacySvc,
 		Directory:       directory,
 		Runtimes:        catalogue,
 		Overrides:       overrides.New(pool),

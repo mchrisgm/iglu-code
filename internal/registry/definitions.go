@@ -1245,6 +1245,105 @@ var globalSettings = []Definition{
 		Type:  TypeInt, Default: 16, Min: zero, Max: seconds(4096), Unit: "GB",
 		Category: "general", Subcategory: "Learning", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
 	},
+	{
+		Key:   "privacy.retention_audit_days",
+		Label: "Keep audit events for",
+		Help:  "How many days audit events are kept. Older events are copied to an archive file, behind a signed checkpoint, and then deleted from the database.",
+		Type:  TypeInt, Default: 2555, Min: seconds(30), Max: seconds(3650), Unit: "days",
+		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+		EnvSeed: "AUDIT_RETENTION_DAYS",
+	},
+	{
+		Key:   "privacy.retention_command_events_days",
+		Label: "Keep command events for",
+		Help:  "How many days the commands recorded in igloos' terminals are kept, where command audit applies.",
+		Type:  TypeInt, Default: 180, Min: seconds(1), Max: seconds(3650), Unit: "days",
+		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "privacy.retention_recordings_days",
+		Label: "Keep session recordings for",
+		Help:  "How many days desktop session recordings are kept, where session recording applies.",
+		Type:  TypeInt, Default: 180, Min: seconds(1), Max: seconds(3650), Unit: "days",
+		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "privacy.retention_edge_logs_days",
+		Label: "Keep egress and edge logs for",
+		Help:  "How many days the hosting edge's per-hour request counts and each site's viewer list are kept.",
+		Type:  TypeInt, Default: 90, Min: seconds(1), Max: seconds(3650), Unit: "days",
+		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "privacy.retention_platform_logs_days",
+		Label: "Keep platform logs for",
+		Help:  "How many days Iglu's own server log lines are kept for the live console.",
+		Type:  TypeInt, Default: 7, Min: seconds(1), Max: seconds(3650), Unit: "days",
+		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "privacy.retention_notifications_days",
+		Label: "Keep notifications for",
+		Help:  "How many days a notification is kept, read or not.",
+		Type:  TypeInt, Default: 365, Min: seconds(1), Max: seconds(3650), Unit: "days",
+		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "privacy.retention_usage_months",
+		Label: "Keep usage for",
+		Help:  "How many months hourly usage is kept: the egress proxy's per-igloo counts and data source usage, which metering and AI usage reports read.",
+		Type:  TypeInt, Default: 25, Min: seconds(1), Max: seconds(120), Unit: "months",
+		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "privacy.retention_downloads_days",
+		Label: "Keep download and ticket metadata for",
+		Help:  "How many days the records of download requests and decisions, and ticket links, are kept. File contents are never kept this long.",
+		Type:  TypeInt, Default: 2555, Min: seconds(1), Max: seconds(3650), Unit: "days",
+		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "privacy.retention_inactive_viewers_days",
+		Label: "Delete inactive viewer accounts after",
+		Help:  "How many days after their last sign-in or site visit a person with no igloos, groups or roles is deleted. Their audit entries stay, showing a former user.",
+		Type:  TypeInt, Default: 365, Min: seconds(30), Max: seconds(3650), Unit: "days",
+		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "privacy.pseudonymise_delay_days",
+		Label: "Pseudonymise a suspended person after",
+		Help: "How many days after a suspended person's igloos are deleted (identity.suspended_delete_days) their account is deleted and their data key destroyed, " +
+			"so their audit entries show a former user. A person with an igloo on legal hold is kept.",
+		Type: TypeInt, Default: 30, Min: zero, Max: seconds(3650), Unit: "days",
+		Category: "privacy_records", Subcategory: "Retention", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "privacy.purge_hour",
+		Label: "Run the purge job at",
+		Help:  "The hour of the day, in UTC, when the nightly purge job deletes or pseudonymises expired data and writes its report to the audit log.",
+		Type:  TypeInt, Default: 2, Min: zero, Max: seconds(23), Unit: "hour (UTC)",
+		Category: "privacy_records", Subcategory: "Purge job", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "privacy.data_locations",
+		Label: "Where data is stored",
+		Help: "Where each store of personal data lives, for the firm's records of processing: the database, backups, site storage, " +
+			"download staging and logs. Iglu shows this list on the privacy pages and in the privacy inventory; it changes nothing.",
+		Type: TypeList, Elem: TypeObject, Item: &Definition{Key: "location", Label: "Location", Type: TypeObject, Fields: []Definition{
+			{Key: "store", Label: "Store", Type: TypeString, Pattern: `^[^\x00-\x1f]{1,80}$`, Required: true},
+			{Key: "location", Label: "Location", Type: TypeString, Pattern: `^[^\x00-\x1f]{1,200}$`, Required: true},
+		}},
+		Default:  []map[string]any{},
+		Merge:    MergeRules, // entries stand alone; global only, so nothing merges
+		Category: "privacy_records", Subcategory: "Records of processing", Scopes: []Scope{ScopeGlobal}, Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
+		Key:   "privacy.notice_url",
+		Label: "Privacy notice address",
+		Help:  "The HTTPS address of the firm's privacy notice, linked from each person's My data page.",
+		Type:  TypeString, Pattern: `^(https://[^\s/?#]+(/[^\s]*)?)?$`, Default: "",
+		Category: "privacy_records", Subcategory: "Records of processing", Scopes: []Scope{ScopeGlobal}, Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
+	},
 }
 
 var (

@@ -34,6 +34,7 @@ export const adminSections = [
   { name: 'Status page', to: '/admin/status', needs: 'status.manage', under: '/admin/status' },
   { name: 'Operations', to: '/admin/operations', needs: 'ops.freeze', under: '/admin/operations' },
   { name: 'Audit log', to: '/admin/audit', needs: 'audit.read', under: '/admin/audit' },
+  { name: 'Privacy', to: '/admin/privacy', needs: 'privacy.manage', under: '/admin/privacy' },
 ]
 
 /** The part a page belongs to: the longest match, so the pages about roles are whatever is not another part's. */

@@ -3165,6 +3165,218 @@ Backups kept. How many daily, weekly and monthly backups of an igloo are kept.
 | Sensitive | no |
 | Since | 0.1.0 |
 
+## Privacy & records
+
+### `privacy.retention_audit_days`
+
+Keep audit events for. How many days audit events are kept. Older events are copied to an archive file, behind a signed checkpoint, and then deleted from the database.
+
+| | |
+|---|---|
+| Type | int, min 30, max 3650, in days |
+| Default | `2555` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+| First-start value from | the `AUDIT_RETENTION_DAYS` environment variable |
+
+### `privacy.retention_command_events_days`
+
+Keep command events for. How many days the commands recorded in igloos' terminals are kept, where command audit applies.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `180` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.retention_recordings_days`
+
+Keep session recordings for. How many days desktop session recordings are kept, where session recording applies.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `180` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.retention_edge_logs_days`
+
+Keep egress and edge logs for. How many days the hosting edge's per-hour request counts and each site's viewer list are kept.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `90` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.retention_platform_logs_days`
+
+Keep platform logs for. How many days Iglu's own server log lines are kept for the live console.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `7` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.retention_notifications_days`
+
+Keep notifications for. How many days a notification is kept, read or not.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `365` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.retention_usage_months`
+
+Keep usage for. How many months hourly usage is kept: the egress proxy's per-igloo counts and data source usage, which metering and AI usage reports read.
+
+| | |
+|---|---|
+| Type | int, min 1, max 120, in months |
+| Default | `25` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.retention_downloads_days`
+
+Keep download and ticket metadata for. How many days the records of download requests and decisions, and ticket links, are kept. File contents are never kept this long.
+
+| | |
+|---|---|
+| Type | int, min 1, max 3650, in days |
+| Default | `2555` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.retention_inactive_viewers_days`
+
+Delete inactive viewer accounts after. How many days after their last sign-in or site visit a person with no igloos, groups or roles is deleted. Their audit entries stay, showing a former user.
+
+| | |
+|---|---|
+| Type | int, min 30, max 3650, in days |
+| Default | `365` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.pseudonymise_delay_days`
+
+Pseudonymise a suspended person after. How many days after a suspended person's igloos are deleted (identity.suspended_delete_days) their account is deleted and their data key destroyed, so their audit entries show a former user. A person with an igloo on legal hold is kept.
+
+| | |
+|---|---|
+| Type | int, min 0, max 3650, in days |
+| Default | `30` |
+| Subcategory | Retention |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.purge_hour`
+
+Run the purge job at. The hour of the day, in UTC, when the nightly purge job deletes or pseudonymises expired data and writes its report to the audit log.
+
+| | |
+|---|---|
+| Type | int, min 0, max 23, in hour (UTC) |
+| Default | `2` |
+| Subcategory | Purge job |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.data_locations`
+
+Where data is stored. Where each store of personal data lives, for the firm's records of processing: the database, backups, site storage, download staging and logs. Iglu shows this list on the privacy pages and in the privacy inventory; it changes nothing.
+
+| | |
+|---|---|
+| Type | list of object: store (string, required); location (string, required) |
+| Default | `[]` |
+| Subcategory | Records of processing |
+| Scopes | global |
+| Policy merge | rules |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
+### `privacy.notice_url`
+
+Privacy notice address. The HTTPS address of the firm's privacy notice, linked from each person's My data page.
+
+| | |
+|---|---|
+| Type | string |
+| Default | `""` |
+| Subcategory | Records of processing |
+| Scopes | global |
+| Control | advisory |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ## Languages, tools & code quality
 
 ### `runtimes.store_dir`

@@ -1001,30 +1001,6 @@ func (q *Queries) PeopleNamed(ctx context.Context, ids []pgtype.UUID) ([]PeopleN
 	return items, nil
 }
 
-const purgeDataIssues = `-- name: PurgeDataIssues :execrows
-DELETE FROM data_credential_issues WHERE issued_at < $1
-`
-
-func (q *Queries) PurgeDataIssues(ctx context.Context, before pgtype.Timestamptz) (int64, error) {
-	result, err := q.db.Exec(ctx, purgeDataIssues, before)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const purgeDataUsage = `-- name: PurgeDataUsage :execrows
-DELETE FROM data_usage WHERE hour < $1
-`
-
-func (q *Queries) PurgeDataUsage(ctx context.Context, before pgtype.Timestamptz) (int64, error) {
-	result, err := q.db.Exec(ctx, purgeDataUsage, before)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const putDataCredential = `-- name: PutDataCredential :one
 INSERT INTO data_credentials (user_id, source_id, username, secret_enc, updated_at)
 VALUES ($1, $2, $3, $4, now())

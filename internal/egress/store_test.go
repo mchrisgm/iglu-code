@@ -99,9 +99,8 @@ func TestUsageIsAddedUpAndPurged(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Minute)
 	const igloo, user = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"
 	row := UsageRow{Igloo: igloo, Owner: user, Host: "pypi.org", Minute: now, Connections: 1, BytesUp: 10, BytesDown: 100}
-	old := UsageRow{Igloo: igloo, Owner: user, Host: "old.example", Minute: now.Add(-UsageKept - time.Hour), Connections: 1}
 	write := WriteUsage(store.New(pool))
-	if err := write(ctx, []UsageRow{row, old}); err != nil {
+	if err := write(ctx, []UsageRow{row}); err != nil {
 		t.Fatal(err)
 	}
 	if err := write(ctx, []UsageRow{row}); err != nil {
@@ -113,7 +112,7 @@ func TestUsageIsAddedUpAndPurged(t *testing.T) {
 		t.Fatal(err)
 	}
 	if hosts != "pypi.org" || conns != 2 || up != 20 || down != 200 {
-		t.Errorf("usage = %s %d %d %d, want pypi.org added up twice and the old row purged", hosts, conns, up, down)
+		t.Errorf("usage = %s %d %d %d, want pypi.org added up twice", hosts, conns, up, down)
 	}
 }
 

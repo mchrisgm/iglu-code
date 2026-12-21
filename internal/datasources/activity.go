@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -23,17 +22,10 @@ type Traffic struct {
 	BytesUp, BytesDown   int64
 }
 
-// UsageKept is how long hourly data usage and credential issuances are
-// kept: the 25 months of hourly metering rows (§14).
-const UsageKept = 25 * 31 * 24 * time.Hour
-
 // Activity records traffic to data sources.
 type Activity struct {
 	pool    *store.DB
 	checker *Checker
-
-	mu     sync.Mutex
-	purged time.Time // when old rows were last dropped
 }
 
 // NewActivity returns Activity on pool; checker finds an igloo's proxied
@@ -42,7 +34,7 @@ func NewActivity(pool *pgxpool.Pool, checker *Checker) *Activity {
 	return &Activity{pool: store.Route(pool), checker: checker}
 }
 
-// Record adds counts to their hours and drops hours past UsageKept.
+// Record adds counts to their hours.
 func (a *Activity) Record(ctx context.Context, counts []Traffic) error {
 	type key struct {
 		igloo, source string
@@ -73,35 +65,10 @@ func (a *Activity) Record(ctx context.Context, counts []Traffic) error {
 		p.Hours = append(p.Hours, pgtype.Timestamptz{Time: s.Hour, Valid: true})
 		p.Connections, p.BytesUp, p.BytesDown = append(p.Connections, s.Connections), append(p.BytesUp, s.BytesUp), append(p.BytesDown, s.BytesDown)
 	}
-	q := store.New(a.pool)
 	if len(p.Slugs) > 0 {
-		if err := q.AddDataUsage(ctx, p); err != nil {
+		if err := store.New(a.pool).AddDataUsage(ctx, p); err != nil {
 			return fmt.Errorf("data usage: %w", err)
 		}
-	}
-	return a.purge(ctx, q)
-}
-
-// purge drops usage and credential issuances older than UsageKept, at most
-// once an hour.
-// shortcut: one fixed period for both until the retention settings of
-// §21.1 name one per data type.
-func (a *Activity) purge(ctx context.Context, q *store.Queries) error {
-	a.mu.Lock()
-	due := time.Since(a.purged) >= time.Hour
-	if due {
-		a.purged = time.Now()
-	}
-	a.mu.Unlock()
-	if !due {
-		return nil
-	}
-	before := pgtype.Timestamptz{Time: time.Now().Add(-UsageKept), Valid: true}
-	if _, err := q.PurgeDataUsage(ctx, before); err != nil {
-		return fmt.Errorf("data usage: purge: %w", err)
-	}
-	if _, err := q.PurgeDataIssues(ctx, before); err != nil {
-		return fmt.Errorf("data issuances: purge: %w", err)
 	}
 	return nil
 }

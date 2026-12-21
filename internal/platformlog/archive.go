@@ -12,13 +12,9 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
-// Keep is how long platform_logs holds a line (spec §19.5).
-const Keep = 7 * 24 * time.Hour
-
-const (
-	batch      = 5000
-	pruneEvery = time.Hour
-)
+// batch bounds one insert. How long platform_logs holds a line is the
+// privacy purge job's setting (spec §19.5, §21.1).
+const batch = 5000
 
 // Levels lists the log levels, lowest first.
 var Levels = []string{"DEBUG", "INFO", "WARN", "ERROR"}
@@ -36,21 +32,19 @@ func AtLeast(level string) []string {
 
 // Archive copies the ring's lines to platform_logs and reads them back.
 type Archive struct {
-	Ring     *Ring
-	db       *store.DB
-	saved    int64
-	prunedAt time.Time
-	Now      func() time.Time
+	Ring  *Ring
+	db    *store.DB
+	saved int64
 }
 
 // NewArchive returns an archive of r's lines in pool's database.
 func NewArchive(r *Ring, pool *pgxpool.Pool) *Archive {
-	return &Archive{Ring: r, db: store.Route(pool), Now: time.Now}
+	return &Archive{Ring: r, db: store.Route(pool)}
 }
 
-// Flush copies the lines written since the last flush, and once an hour
-// deletes lines older than Keep. Lines the ring dropped before a flush
-// (50,000 lines while the database was away) are not copied.
+// Flush copies the lines written since the last flush. Lines the ring
+// dropped before a flush (50,000 lines while the database was away) are not
+// copied.
 func (a *Archive) Flush(ctx context.Context) error {
 	q := store.New(a.db)
 	for {
@@ -71,12 +65,6 @@ func (a *Archive) Flush(ctx context.Context) error {
 			return fmt.Errorf("platformlog: save: %w", err)
 		}
 		a.saved = lines[len(lines)-1].Seq
-	}
-	if now := a.Now(); now.Sub(a.prunedAt) >= pruneEvery {
-		if _, err := q.DeletePlatformLogsBefore(ctx, pgtype.Timestamptz{Time: now.Add(-Keep), Valid: true}); err != nil {
-			return fmt.Errorf("platformlog: prune: %w", err)
-		}
-		a.prunedAt = now
 	}
 	return nil
 }

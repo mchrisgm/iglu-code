@@ -1,0 +1,193 @@
+-- name: ClaimPurgeRun :execrows
+-- Privacy and records (spec §21.1). Every purge below takes one batch of
+-- expired rows and skips anything tied to an igloo on legal hold, or to a
+-- person who owns one.
+INSERT INTO privacy_purge_runs (day, started_at) VALUES (@day, @now) ON CONFLICT DO NOTHING;
+
+-- name: FinishPurgeRun :exec
+UPDATE privacy_purge_runs SET finished_at = @now, report_json = @report_json WHERE day = @day;
+
+-- name: LatestPurgeRuns :many
+SELECT * FROM privacy_purge_runs ORDER BY day DESC LIMIT @max_rows;
+
+-- name: PurgePlatformLogs :execrows
+DELETE FROM platform_logs WHERE id IN (
+    SELECT p.id FROM platform_logs p WHERE p.ts < @before ORDER BY p.id LIMIT @max_rows);
+
+-- name: PurgeNotifications :execrows
+DELETE FROM notifications WHERE id IN (
+    SELECT n.id FROM notifications n
+    WHERE n.created_at < @before
+      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND h.owner_id = n.user_id)
+    LIMIT @max_rows);
+
+-- name: PurgeReminders :execrows
+DELETE FROM notification_reminders WHERE key IN (
+    SELECT r.key FROM notification_reminders r WHERE r.sent_at < @before LIMIT @max_rows);
+
+-- name: PurgeEgressUsage :execrows
+DELETE FROM egress_usage WHERE (igloo_id, host, minute) IN (
+    SELECT e.igloo_id, e.host, e.minute FROM egress_usage e
+    WHERE e.minute < @before
+      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = e.igloo_id OR h.owner_id = e.user_id))
+    LIMIT @max_rows);
+
+-- name: PurgeDataUsage :execrows
+DELETE FROM data_usage WHERE (igloo_id, source_id, hour) IN (
+    SELECT d.igloo_id, d.source_id, d.hour FROM data_usage d
+    WHERE d.hour < @before
+      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = d.igloo_id OR h.owner_id = d.user_id))
+    LIMIT @max_rows);
+
+-- name: PurgeDataIssues :execrows
+DELETE FROM data_credential_issues WHERE id IN (
+    SELECT c.id FROM data_credential_issues c
+    WHERE c.issued_at < @before
+      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND (h.id = c.igloo_id OR h.owner_id = c.user_id))
+    LIMIT @max_rows);
+
+-- name: PurgeSiteHours :execrows
+DELETE FROM site_request_hours WHERE (site_id, hour) IN (
+    SELECT r.site_id, r.hour FROM site_request_hours r
+    JOIN sites s ON s.id = r.site_id JOIN igloos i ON i.id = s.igloo_id
+    WHERE r.hour < @before AND NOT i.legal_hold
+      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND h.owner_id = s.owner_id)
+    LIMIT @max_rows);
+
+-- name: PurgeSiteViewers :execrows
+DELETE FROM site_viewers WHERE (site_id, user_id) IN (
+    SELECT v.site_id, v.user_id FROM site_viewers v
+    JOIN sites s ON s.id = v.site_id JOIN igloos i ON i.id = s.igloo_id
+    WHERE v.last_seen < @before AND NOT i.legal_hold
+      AND NOT EXISTS (SELECT 1 FROM igloos h WHERE h.legal_hold AND h.owner_id IN (s.owner_id, v.user_id))
+    LIMIT @max_rows);
+
+-- name: ExpiredPeople :many
+-- People whose account has passed its retention: a viewer (no igloos, groups
+-- or roles of their own) whose last sign-in, site visit and creation are all
+-- before @inactive_before, or a person suspended before @suspended_before
+-- whose igloos are gone. Never a break-glass account, a group or project owner, or
+-- anyone with an igloo on legal hold.
+SELECT u.id, (u.status = 'suspended')::bool AS suspended FROM users u
+WHERE NOT EXISTS (SELECT 1 FROM igloos i WHERE i.owner_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM break_glass b WHERE b.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM group_owners o WHERE o.user_id = u.id)
+  AND NOT EXISTS (SELECT 1 FROM projects p WHERE p.owner_id = u.id)
+  AND (
+    (u.status = 'suspended' AND u.suspended_at < @suspended_before)
+    OR (u.status = 'active'
+        AND NOT EXISTS (SELECT 1 FROM group_members m WHERE m.user_id = u.id)
+        AND NOT EXISTS (SELECT 1 FROM role_assignments a WHERE a.principal_type = 'user' AND a.principal_id = u.id::text)
+        AND greatest(u.created_at, u.last_login_at, (SELECT max(v.last_seen) FROM site_viewers v WHERE v.user_id = u.id)) < @inactive_before)
+  )
+ORDER BY u.id LIMIT @max_rows;
+
+-- name: DeletePersonRoleAssignments :exec
+DELETE FROM role_assignments WHERE principal_type = 'user' AND principal_id = @user_id::text;
+
+-- name: DeletePerson :execrows
+-- Deleting the user cascades to their identities, sessions, memberships,
+-- notifications and data key; the audit rows keep the id and show a former
+-- user.
+DELETE FROM users WHERE id = @user_id;
+
+-- name: PersonalData :one
+-- Everything Iglu's tables hold about one person, for a subject access
+-- export (spec §21.1), as one JSON object of sections. Audit events are
+-- added in Go, where their personal fields are opened.
+SELECT json_build_object(
+  'profile', (SELECT json_build_object('id', u.id, 'display_name', u.display_name, 'email', u.email, 'status', u.status,
+      'suspended_at', u.suspended_at, 'created_at', u.created_at, 'last_login_at', u.last_login_at, 'department', u.department,
+      'job_title', u.job_title, 'cost_centre', u.cost_centre, 'manager', m.display_name, 'persona', u.persona)
+      FROM users u LEFT JOIN users m ON m.id = u.manager_user_id WHERE u.id = @user_id),
+  'identities', (SELECT coalesce(json_agg(json_build_object('provider', i.provider, 'login', i.login, 'status', i.status, 'linked_at', i.linked_at) ORDER BY i.linked_at), '[]')
+      FROM identities i WHERE i.user_id = @user_id),
+  'groups', (SELECT coalesce(json_agg(json_build_object('group', g.name, 'added_at', gm.added_at, 'expires_at', gm.expires_at) ORDER BY g.name), '[]')
+      FROM group_members gm JOIN groups g ON g.id = gm.group_id WHERE gm.user_id = @user_id),
+  'groups_owned', (SELECT coalesce(json_agg(g.name ORDER BY g.name), '[]')
+      FROM group_owners o JOIN groups g ON g.id = o.group_id WHERE o.user_id = @user_id),
+  'projects', (SELECT coalesce(json_agg(json_build_object('project', p.name, 'owner', p.owner_id = @user_id, 'created_at', p.created_at, 'archived_at', p.archived_at) ORDER BY p.name), '[]')
+      FROM projects p WHERE p.owner_id = @user_id OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = @user_id)),
+  'tutorials', (SELECT coalesce(json_agg(json_build_object('tutorial', t.tutorial_id, 'version', t.version, 'status', t.status, 'score', t.score, 'passed_version', t.passed_version, 'passed_at', t.passed_at, 'started_at', t.started_at, 'completed_at', t.completed_at) ORDER BY t.tutorial_id), '[]')
+      FROM tutorial_progress t WHERE t.user_id = @user_id),
+  'training_due', (SELECT coalesce(json_agg(json_build_object('tutorial', d.tutorial_id, 'due_at', d.due_at) ORDER BY d.due_at), '[]')
+      FROM training_due d WHERE d.user_id = @user_id),
+  'onboarding', (SELECT to_json(o) FROM (SELECT welcome, welcome_at, steps, checklist_dismissed_at, whats_new_seen, nudges_off, nudges_dismissed, created_at FROM onboarding_progress WHERE user_id = @user_id) o),
+  'search', (SELECT json_build_object(
+      'pinned', (SELECT coalesce(json_agg(json_build_object('type', p.object_type, 'id', p.object_id) ORDER BY p.object_type, p.object_id), '[]') FROM search_pins p WHERE p.user_id = @user_id),
+      'recent', (SELECT coalesce(json_agg(json_build_object('type', r.object_type, 'id', r.object_id, 'used_at', r.used_at) ORDER BY r.used_at DESC), '[]') FROM search_recent r WHERE r.user_id = @user_id))),
+  'roles', (SELECT coalesce(json_agg(json_build_object('role', r.name, 'scope', a.scope_json, 'eligible', a.eligible, 'expires_at', a.expires_at, 'created_at', a.created_at) ORDER BY r.name), '[]')
+      FROM role_assignments a JOIN roles r ON r.id = a.role_id WHERE a.principal_type = 'user' AND a.principal_id = cast(@user_id::uuid AS text)),
+  'sessions', (SELECT coalesce(json_agg(json_build_object('provider', s.auth_provider, 'ip', s.ip, 'user_agent', s.user_agent, 'created_at', s.created_at, 'last_seen_at', s.last_seen_at, 'expires_at', s.expires_at) ORDER BY s.created_at), '[]')
+      FROM sessions s WHERE s.user_id = @user_id),
+  'igloos', (SELECT coalesce(json_agg(json_build_object('name', i.name, 'status', i.status, 'legal_hold', i.legal_hold, 'created_at', i.created_at, 'last_active_at', i.last_active_at) ORDER BY i.created_at), '[]')
+      FROM igloos i WHERE i.owner_id = @user_id),
+  'access_requests', (SELECT coalesce(json_agg(json_build_object('field', a.field, 'value', a.value, 'justification', a.justification, 'status', a.status, 'created_at', a.created_at, 'decided_at', a.decided_at, 'requested_by_them', a.user_id = @user_id, 'decided_by_them', a.decided_by = @user_id) ORDER BY a.created_at), '[]')
+      FROM access_requests a WHERE a.user_id = @user_id OR a.decided_by = @user_id),
+  'change_requests', (SELECT coalesce(json_agg(json_build_object('kind', c.kind, 'target_id', c.target_id, 'reason', c.reason, 'status', c.status, 'created_at', c.created_at, 'decided_at', c.decided_at, 'authored_by_them', c.author_id = @user_id, 'decided_by_them', c.decided_by = @user_id) ORDER BY c.created_at), '[]')
+      FROM change_requests c WHERE c.author_id = @user_id OR c.decided_by = @user_id),
+  'data_access_requests', (SELECT coalesce(json_agg(json_build_object('source', d.name, 'mode', r.mode, 'justification', r.justification, 'status', r.status, 'created_at', r.created_at, 'decided_at', r.decided_at, 'requested_by_them', r.user_id = @user_id, 'decided_by_them', @user_id IN (r.owner_decided_by, r.manager_decided_by)) ORDER BY r.created_at), '[]')
+      FROM data_access_requests r JOIN data_sources d ON d.id = r.source_id WHERE @user_id IN (r.user_id, r.owner_decided_by, r.manager_decided_by)),
+  'data_access_grants', (SELECT coalesce(json_agg(json_build_object('source', d.name, 'mode', g.mode, 'approved_at', g.approved_at, 'expires_at', g.expires_at, 'revoked_at', g.revoked_at) ORDER BY g.approved_at), '[]')
+      FROM data_access_grants g JOIN data_sources d ON d.id = g.source_id WHERE g.user_id = @user_id),
+  'usage', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'egress_connections', x.connections, 'egress_bytes_up', x.up, 'egress_bytes_down', x.down) ORDER BY x.day), '[]')
+      FROM (SELECT date_trunc('day', e.minute)::date AS day, sum(e.connections) AS connections, sum(e.bytes_up) AS up, sum(e.bytes_down) AS down
+            FROM egress_usage e WHERE e.user_id = @user_id GROUP BY 1) x),
+  'data_usage', (SELECT coalesce(json_agg(json_build_object('day', x.day, 'source', x.source, 'connections', x.connections, 'bytes_up', x.up, 'bytes_down', x.down) ORDER BY x.day, x.source), '[]')
+      FROM (SELECT date_trunc('day', du.hour)::date AS day, s.name AS source, sum(du.connections) AS connections, sum(du.bytes_up) AS up, sum(du.bytes_down) AS down
+            FROM data_usage du JOIN data_sources s ON s.id = du.source_id WHERE du.user_id = @user_id GROUP BY 1, 2) x),
+  'notifications', (SELECT coalesce(json_agg(json_build_object('kind', n.kind, 'title', n.title, 'body', n.body, 'created_at', n.created_at, 'read_at', n.read_at) ORDER BY n.created_at), '[]')
+      FROM notifications n WHERE n.user_id = @user_id),
+  'hosted_sites', (SELECT coalesce(json_agg(json_build_object('name', s.name, 'type', s.type, 'exposure', s.exposure, 'state', s.state, 'created_at', s.created_at, 'ended_at', s.ended_at) ORDER BY s.created_at), '[]')
+      FROM sites s WHERE s.owner_id = @user_id),
+  'sites_visited', (SELECT coalesce(json_agg(json_build_object('site', s.name, 'first_seen', v.first_seen, 'last_seen', v.last_seen, 'requests', v.requests) ORDER BY v.last_seen), '[]')
+      FROM site_viewers v JOIN sites s ON s.id = v.site_id WHERE v.user_id = @user_id)
+)::jsonb AS data;
+
+-- name: ErasureBlockers :many
+-- What stops a person's erasure (spec §21.1): an igloo on legal hold, one
+-- under investigation (quarantined), one in use (running, queued, busy or
+-- archived: its owner saves, transfers or stops it first), a break-glass account, groups or projects they own.
+SELECT 'legal_hold'::text AS code, i.name FROM igloos i WHERE i.owner_id = @user_id AND i.legal_hold
+UNION ALL
+SELECT 'investigation', i.name FROM igloos i WHERE i.owner_id = @user_id AND i.quarantine_json <> '{}'::jsonb
+UNION ALL
+SELECT 'active_igloo', i.name FROM igloos i WHERE i.owner_id = @user_id AND i.status NOT IN ('stopped', 'saved', 'error', 'deleting')
+  AND NOT i.legal_hold AND i.quarantine_json = '{}'::jsonb
+UNION ALL
+SELECT 'break_glass', '' FROM break_glass b WHERE b.user_id = @user_id
+UNION ALL
+SELECT 'group_owner', g.name FROM group_owners o JOIN groups g ON g.id = o.group_id WHERE o.user_id = @user_id
+UNION ALL
+SELECT 'project_owner', p.name FROM projects p WHERE p.owner_id = @user_id
+ORDER BY 1, 2;
+
+-- name: StartErasure :execrows
+INSERT INTO privacy_erasures (user_id, requested_by, requested_at) VALUES (@user_id, @requested_by, @now)
+ON CONFLICT (user_id) DO NOTHING;
+
+-- name: OpenErasures :many
+SELECT * FROM privacy_erasures WHERE finished_at IS NULL ORDER BY requested_at;
+
+-- name: GetErasure :one
+SELECT * FROM privacy_erasures WHERE user_id = @user_id;
+
+-- name: Erasures :many
+SELECT * FROM privacy_erasures ORDER BY requested_at DESC LIMIT @max_rows;
+
+-- name: FinishErasure :exec
+UPDATE privacy_erasures SET finished_at = @now, certificate = @certificate WHERE user_id = @user_id;
+
+-- name: IgloosToErase :many
+-- A person's igloos and their state, for an erasure to delete.
+SELECT id, status, legal_hold FROM igloos WHERE owner_id = @user_id;
+
+-- name: MyIglooMonitoring :many
+-- The monitoring that applies to each of a person's igloos (spec §21.1):
+-- what its settings say about command audit and recording, and how many
+-- times an admin opened its workspace logs.
+SELECT i.id, i.name,
+       coalesce(i.settings_json->>'audit.command_audit', 'off')::text AS command_audit,
+       coalesce(i.settings_json->>'audit.session_recording', 'off')::text AS session_recording,
+       (SELECT count(*) FROM audit_events a WHERE a.action = 'workspace_logs.open' AND a.target_type = 'igloo' AND a.target_id = i.id::text)::bigint AS log_reads
+FROM igloos i WHERE i.owner_id = @user_id ORDER BY i.name;

@@ -306,3 +306,29 @@ func mustLookup(key string) Definition {
 	}
 	return d
 }
+
+// TestSettingsThatCanNamePeopleSaySo holds the personal_data annotation
+// (spec §21.1) against what a value can hold: a field that accepts a
+// person's sign-in name marks its setting.
+func TestSettingsThatCanNamePeopleSaySo(t *testing.T) {
+	var names func(d Definition) bool
+	names = func(d Definition) bool {
+		if strings.Contains(d.Pattern, "user:") {
+			return true
+		}
+		if d.Item != nil && names(*d.Item) {
+			return true
+		}
+		for _, f := range d.Fields {
+			if names(f) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, d := range All() {
+		if names(d) && d.PersonalData == "" {
+			t.Errorf("%s can name a person but has no PersonalData", d.Key)
+		}
+	}
+}
