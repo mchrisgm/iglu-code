@@ -619,3 +619,31 @@ func TestThePreviewCountsInvitedRolesAndDataSources(t *testing.T) {
 		t.Errorf("waiting = %+v", day.Tutorials)
 	}
 }
+
+// Spec §4.2: the preview names each tutorial, shows each step as included or
+// skipped with the reason, and when required training is due.
+func TestThePreviewShowsEachStepAndTheDueDays(t *testing.T) {
+	s, pool := authServer(t)
+	carol := signIn(t, s, "microsoft", "carol")
+	group, _ := twoGroups(t, pool)
+	if _, err := pool.Exec(t.Context(), `
+		WITH p AS (INSERT INTO policies (name, kind, fields) VALUES ('CLI', 'grant',
+			'{"learning.required_tutorials": [{"id": "cli-localhost", "due_days": 14}], "sync.local_ide": "ssh_gateway", "hosting.local_forward": false, "features.file_upload": "on", "features.file_download": "on"}') RETURNING id)
+		INSERT INTO group_policies (group_id, policy_id) SELECT $1, p.id FROM p`, group); err != nil {
+		t.Fatal(err)
+	}
+	rec := send(s, http.MethodPost, "/api/admin/pending-users", `{"email":"sam@firm.example","groups":[{"group_id":"`+group+`"}]}`, carol)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("invite = %d %s", rec.Code, rec.Body)
+	}
+	day := decode[FirstDay](t, call(s, http.MethodGet, "/api/admin/pending-users/"+decode[PendingUser](t, rec).Id.String()+"/first-day", carol))
+	got := day.Tutorials[0]
+	var steps []string
+	for _, st := range got.Steps {
+		steps = append(steps, fmt.Sprintf("%s|%t|%s", st.Title, st.Included, st.Reason))
+	}
+	want := []string{"Install the CLI|true|", "Connect|true|", ".localhost names|false|Needs access this person does not have"}
+	if got.Id != "cli-localhost" || got.Title != "Use the CLI and .localhost names" || deref(got.DueDays) != 14 || !slices.Equal(steps, want) {
+		t.Errorf("%s %q due %d: %q", got.Id, got.Title, deref(got.DueDays), steps)
+	}
+}

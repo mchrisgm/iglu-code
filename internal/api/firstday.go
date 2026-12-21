@@ -64,10 +64,46 @@ func (s *Server) firstDayOut(ctx context.Context, day pending.FirstDay, userID s
 	for _, w := range day.Welcome {
 		out.Welcome = append(out.Welcome, FirstDayWelcome{GroupId: uuidOf(w.GroupID), GroupName: w.GroupName, Message: w.Message})
 	}
-	for _, t := range path {
-		out.Tutorials = append(out.Tutorials, FirstDayStep{Id: t.ID, Included: t.Included, Reason: t.Reason})
+	cat, err := s.learning.Catalogue(ctx)
+	if err != nil {
+		return out, err
+	}
+	for _, p := range path {
+		out.Tutorials = append(out.Tutorials, firstDayStep(cat, facts, p))
 	}
 	return out, nil
+}
+
+// playedStep is the generated, unnamed type of FirstDayStep.Steps' items.
+type playedStep = struct {
+	Included bool   `json:"included"`
+	Reason   string `json:"reason"`
+	Title    string `json:"title"`
+}
+
+// firstDayStep is one tutorial on the path as the preview shows it: its
+// title, when required training is due, and which of its steps the person
+// gets (spec §4.2).
+func firstDayStep(cat learning.Catalogue, facts learning.Facts, p learning.PathStep) FirstDayStep {
+	out := FirstDayStep{Id: p.ID, Title: p.ID, Included: p.Included, Reason: p.Reason}
+	t, ok := cat[p.ID]
+	if ok {
+		out.Title = t.Title
+	}
+	for _, r := range learning.RequiredOf(facts) {
+		if r.ID == p.ID && p.Included {
+			out.DueDays = &r.DueDays
+		}
+	}
+	out.Steps = []playedStep{} // never null in JSON
+	for _, st := range t.Steps {
+		step := playedStep{Included: learning.Holds(st.When, facts), Title: st.Title}
+		if !step.Included {
+			step.Reason = "Needs access this person does not have"
+		}
+		out.Steps = append(out.Steps, step)
+	}
+	return out
 }
 
 // invitedPermissions are the permissions an invitation's roles will give,

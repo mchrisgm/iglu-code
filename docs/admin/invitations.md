@@ -104,5 +104,6 @@ suspends them once (`pending_user.lapse`). An admin can lift it like any suspens
 A group's **First day** settings set its members' persona (when the invitation sets
 none), a welcome message, tutorials pinned for them, and whether the guided tour is
 required. **Preview first day** on an invitation, or **First day** beside a person in
-Admin → Users, shows exactly what they see: persona, welcome screen, tutorial path and
+Admin → Users, shows exactly what they see: persona, welcome screen, the tutorial path
+(each step included or skipped with the reason, and when required training is due) and
 what they may use.

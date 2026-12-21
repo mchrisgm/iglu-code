@@ -10307,8 +10307,19 @@ export interface components {
         };
         FirstDayStep: {
             id: string;
+            /** @description The id again when the library holds no such tutorial. */
+            title: string;
             included: boolean;
             reason: string;
+            /** @description For required training, the days after the first sign-in it is due in. */
+            due_days?: number;
+            /** @description The tutorial's steps, each as this person would get it. */
+            steps: {
+                title: string;
+                included: boolean;
+                /** @description Why it is left out; empty when included. */
+                reason: string;
+            }[];
         };
         PendingUser: {
             /** Format: uuid */

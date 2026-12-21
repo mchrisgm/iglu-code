@@ -7185,9 +7185,23 @@ type FirstDayPersona string
 
 // FirstDayStep defines model for FirstDayStep.
 type FirstDayStep struct {
+	// DueDays For required training, the days after the first sign-in it is due in.
+	DueDays  *int   `json:"due_days,omitempty"`
 	Id       string `json:"id"`
 	Included bool   `json:"included"`
 	Reason   string `json:"reason"`
+
+	// Steps The tutorial's steps, each as this person would get it.
+	Steps []struct {
+		Included bool `json:"included"`
+
+		// Reason Why it is left out; empty when included.
+		Reason string `json:"reason"`
+		Title  string `json:"title"`
+	} `json:"steps"`
+
+	// Title The id again when the library holds no such tutorial.
+	Title string `json:"title"`
 }
 
 // FirstDayWelcome defines model for FirstDayWelcome.

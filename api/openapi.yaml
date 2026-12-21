@@ -17510,14 +17510,34 @@ components:
           type: string
     FirstDayStep:
       type: object
-      required: [id, included, reason]
+      required: [id, title, included, reason, steps]
       properties:
         id:
           type: string
+        title:
+          type: string
+          description: The id again when the library holds no such tutorial.
         included:
           type: boolean
         reason:
           type: string
+        due_days:
+          type: integer
+          description: For required training, the days after the first sign-in it is due in.
+        steps:
+          type: array
+          description: The tutorial's steps, each as this person would get it.
+          items:
+            type: object
+            required: [title, included, reason]
+            properties:
+              title:
+                type: string
+              included:
+                type: boolean
+              reason:
+                type: string
+                description: Why it is left out; empty when included.
     PendingUser:
       type: object
       required: [id, email, github_login, display_name, department, persona, welcome_note, note, invited_by_name, status, match_method, lookup, flagged, version, created_at, groups, roles]
