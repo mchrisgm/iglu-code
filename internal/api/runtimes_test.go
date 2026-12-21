@@ -209,3 +209,34 @@ func TestPublishingAPatchStartsARolloutThatAdminsPauseAndResume(t *testing.T) {
 		t.Errorf("audit %s", actions)
 	}
 }
+
+// Spec §13.1: with four-eyes on, a version's status changes only when a second
+// person approves; the trial that describes the change must leave it alone.
+func TestARuntimeStatusChangeWaitsForApproval(t *testing.T) {
+	s, pool := changeServer(t)
+	s.runtimes = runtimes.New(pool)
+	carol := signIn(t, s, "microsoft", "carol")
+	fiona := signIn(t, s, "microsoft", "fiona") // approver
+	if _, err := pool.Exec(t.Context(), `INSERT INTO runtimes (lang, version) VALUES ('python', '3.12.8')`); err != nil {
+		t.Fatal(err)
+	}
+	status := func() (v string) {
+		t.Helper()
+		if err := pool.QueryRow(t.Context(), `SELECT status FROM runtimes WHERE version = '3.12.8'`).Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	was := status()
+	rec := propose(s, http.MethodPut, "/api/admin/runtimes/python/3.12.8/status", `{"status":"deprecated"}`, "Past its end of life", carol)
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("propose = %d %s", rec.Code, rec.Body)
+	}
+	if got := status(); got != was {
+		t.Fatalf("status before approval = %q, was %q", got, was)
+	}
+	path := "/api/admin/change-requests/" + decode[proposed](t, rec).ChangeRequest.Id.String() + "/approve"
+	if rec := send(s, http.MethodPost, path, `{}`, fiona); rec.Code != http.StatusOK || status() != "deprecated" {
+		t.Errorf("approve = %d %s, status %q", rec.Code, rec.Body, status())
+	}
+}
