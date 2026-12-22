@@ -46,7 +46,7 @@ func TestSearchLatencyAt100000Objects(t *testing.T) {
 	s := search.New(pool)
 	admin := search.Access{UserID: me, Reach: map[string]search.Reach{search.Group: {All: true}, search.Policy: {All: true}, search.Person: {All: true}}}
 	// Common words, a narrow one, and a misspelling that takes the trigram path.
-	queries := []string{"r", "risk", "pricing model", "margin 4242", "tradr modle"}
+	queries := []string{"r", "risk", "pricing model", "margin 4242", "tradr mdel"}
 	var took []time.Duration
 	for i := range 100 {
 		for _, a := range []search.Access{{UserID: me}, admin} {
