@@ -4356,6 +4356,24 @@ func (e ListEmergencyStops200JSONResponseBodyDefaultMode) Valid() bool {
 	}
 }
 
+// Defines values for ListGroupMembersParamsFormat.
+const (
+	ListGroupMembersParamsFormatCsv  ListGroupMembersParamsFormat = "csv"
+	ListGroupMembersParamsFormatJson ListGroupMembersParamsFormat = "json"
+)
+
+// Valid indicates whether the value is a known member of the ListGroupMembersParamsFormat enum.
+func (e ListGroupMembersParamsFormat) Valid() bool {
+	switch e {
+	case ListGroupMembersParamsFormatCsv:
+		return true
+	case ListGroupMembersParamsFormatJson:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ImportGroupMembersJSONBodyFormat.
 const (
 	ImportGroupMembersJSONBodyFormatCsv  ImportGroupMembersJSONBodyFormat = "csv"
@@ -12273,6 +12291,15 @@ type AskToFinishGroupIglooJSONBody struct {
 	Note *string `json:"note,omitempty"`
 }
 
+// ListGroupMembersParams defines parameters for ListGroupMembers.
+type ListGroupMembersParams struct {
+	// Format `csv` downloads name, UPN, membership (direct, derived or invited) and expiry.
+	Format *ListGroupMembersParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+}
+
+// ListGroupMembersParamsFormat defines parameters for ListGroupMembers.
+type ListGroupMembersParamsFormat string
+
 // AddGroupMembersJSONBody defines body for AddGroupMembers for application/json ContentType.
 type AddGroupMembersJSONBody struct {
 	// BarrierOverrideReason Only with `barriers.manage`: add people even though it puts them on
@@ -15100,7 +15127,7 @@ type ServerInterface interface {
 	SaveStopGroupIgloo(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, id IglooId)
 	// ListGroupMembers The people in a group, and how each one belongs.
 	// (GET /api/admin/groups/{group}/members)
-	ListGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID)
+	ListGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params ListGroupMembersParams)
 	// AddGroupMembers Add people to a group by hand.
 	// (POST /api/admin/groups/{group}/members)
 	AddGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params AddGroupMembersParams)
@@ -19759,8 +19786,24 @@ func (siw *ServerInterfaceWrapper) ListGroupMembers(w http.ResponseWriter, r *ht
 		return
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListGroupMembersParams
+
+	// ------------- Optional query parameter "format" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "format", r.URL.Query(), &params.Format, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "format"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "format", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListGroupMembers(w, r, group)
+		siw.Handler.ListGroupMembers(w, r, group, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -39139,30 +39182,77 @@ func (response SaveStopGroupIgloo409JSONResponse) VisitSaveStopGroupIglooRespons
 }
 
 type ListGroupMembersRequestObject struct {
-	Group openapi_types.UUID `json:"group"`
+	Group  openapi_types.UUID `json:"group"`
+	Params ListGroupMembersParams
 }
 
 type ListGroupMembersResponseObject interface {
 	VisitListGroupMembersResponse(w http.ResponseWriter) error
 }
 
-type ListGroupMembers200JSONResponse struct {
-	Members []GroupMember `json:"members"`
+type ListGroupMembers200ResponseHeaders struct {
+	ContentDisposition *string
+}
 
-	// Pending People invited into the group who have not signed in yet
-	// (spec §4.2), by email. They count as members but use nothing.
-	Pending []PendingMember `json:"pending"`
+type ListGroupMembers200JSONResponse struct {
+	Body struct {
+		Members []GroupMember `json:"members"`
+
+		// Pending People invited into the group who have not signed in yet
+		// (spec §4.2), by email. They count as members but use nothing.
+		Pending []PendingMember `json:"pending"`
+	}
+	Headers ListGroupMembers200ResponseHeaders
 }
 
 func (response ListGroupMembers200JSONResponse) VisitListGroupMembersResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
-	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
 		return err
 	}
 	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
 	w.WriteHeader(200)
 	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListGroupMembers200TextcsvResponse struct {
+	Body          io.Reader
+	Headers       ListGroupMembers200ResponseHeaders
+	ContentLength int64
+}
+
+func (response ListGroupMembers200TextcsvResponse) VisitListGroupMembersResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/csv")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
 	return err
 }
 
@@ -67316,10 +67406,11 @@ func (sh *strictHandler) SaveStopGroupIgloo(w http.ResponseWriter, r *http.Reque
 }
 
 // ListGroupMembers operation middleware
-func (sh *strictHandler) ListGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID) {
+func (sh *strictHandler) ListGroupMembers(w http.ResponseWriter, r *http.Request, group openapi_types.UUID, params ListGroupMembersParams) {
 	var request ListGroupMembersRequestObject
 
 	request.Group = group
+	request.Params = params
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.ListGroupMembers(ctx, request.(ListGroupMembersRequestObject))

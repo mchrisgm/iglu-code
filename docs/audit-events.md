@@ -40,6 +40,7 @@ changes nothing and records nothing, except a refused sign-in.
 | `role.assignment.create`, `role.assignment.delete` | role_assignment | A role is given or taken away. | `role`, `principal_type`, `principal_id`, `scope`, `eligible` |
 | `role.activate` | role_assignment | Someone switches on an eligible role. | `role`, `scope`, `until`, `reason` |
 | `group.create`, `group.change`, `group.delete` | group | A group is made, changed or deleted. | `name`, `cost_centre`, `version` |
+| `group.members_export` | group | Someone downloads a group's members as CSV (spec §13.4). | `rows`, `sha256` |
 | `group.members.add` | group | People are added by hand or by import. | `users` (IDs), `expires_at`, `import` (`list` or `csv`) |
 | `group.members.remove` | group | A hand-added member is removed. | `users` |
 | `group.owners.change` | group | A group's owners are replaced. | `owners` (IDs), `version` |

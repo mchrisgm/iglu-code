@@ -1,7 +1,11 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/csv"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"slices"
@@ -14,6 +18,7 @@ import (
 	"github.com/mchrisgm/iglu-code/internal/groups"
 	"github.com/mchrisgm/iglu-code/internal/pending"
 	"github.com/mchrisgm/iglu-code/internal/roles"
+	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
 // ListGroups lists the groups the caller's role reaches (spec §5.1).
@@ -124,7 +129,8 @@ func (s *Server) ListGroupMembers(ctx context.Context, request ListGroupMembersR
 	if err != nil {
 		return nil, err
 	}
-	out := ListGroupMembers200JSONResponse{Members: make([]GroupMember, len(members))}
+	var out ListGroupMembers200JSONResponse
+	out.Body.Members = make([]GroupMember, len(members))
 	for i, m := range members {
 		row := GroupMember{Direct: m.Direct, ExpiresAt: m.ExpiresAt, AddedBy: optional(m.AddedBy), Via: groupLinks(m.Via)}
 		if row.User, err = namedRef(m.User); err != nil {
@@ -133,9 +139,9 @@ func (s *Server) ListGroupMembers(ctx context.Context, request ListGroupMembersR
 		if row.Inherited, err = namedRefs(m.Inherited); err != nil {
 			return nil, err
 		}
-		out.Members[i] = row
+		out.Body.Members[i] = row
 	}
-	out.Pending = []PendingMember{}
+	out.Body.Pending = []PendingMember{}
 	if s.pending != nil {
 		invited, err := s.pending.Invitees(ctx, request.Group.String())
 		if err != nil {
@@ -146,10 +152,62 @@ func (s *Server) ListGroupMembers(ctx context.Context, request ListGroupMembersR
 			if p.ActiveFrom != nil {
 				row.ActiveFrom = &openapi_types.Date{Time: *p.ActiveFrom}
 			}
-			out.Pending = append(out.Pending, row)
+			out.Body.Pending = append(out.Body.Pending, row)
 		}
 	}
+	if f := request.Params.Format; f != nil && *f == ListGroupMembersParamsFormatCsv {
+		return s.membersCSV(ctx, request.Group.String(), out.Body.Members, out.Body.Pending)
+	}
 	return out, nil
+}
+
+// membersCSV is the group's members as a file to save (spec §13.4).
+func (s *Server) membersCSV(ctx context.Context, group string, members []GroupMember, invited []PendingMember) (ListGroupMembersResponseObject, error) {
+	people, err := store.New(s.export.Pool).UserPrincipalNames(ctx)
+	if err != nil {
+		return nil, err
+	}
+	upn := make(map[string]string, len(people))
+	for _, p := range people {
+		upn[p.ID.String()] = p.Upn
+	}
+	at := func(t *time.Time) string {
+		if t == nil {
+			return ""
+		}
+		return t.UTC().Format(time.RFC3339)
+	}
+	rows := [][]string{{"name", "upn", "membership", "expires_at"}}
+	for _, m := range members {
+		how, ends := "derived", ""
+		if m.Direct {
+			how, ends = "direct", at(m.ExpiresAt)
+		}
+		rows = append(rows, []string{m.User.Name, upn[m.User.Id.String()], how, ends})
+	}
+	for _, p := range invited {
+		rows = append(rows, []string{p.DisplayName, p.Email, "invited", at(p.ExpiresAt)})
+	}
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
+	for _, row := range rows {
+		for i := range row {
+			row[i] = csvSafe(row[i])
+		}
+		if err := w.Write(row); err != nil {
+			return nil, err
+		}
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(buf.Bytes())
+	s.record(ctx, audit.Event{Action: "group.members_export", TargetType: "group", TargetID: group, Outcome: audit.Success,
+		Details: map[string]any{"rows": len(rows) - 1, "sha256": hex.EncodeToString(sum[:])}})
+	name := `attachment; filename="group-members-` + time.Now().UTC().Format("2006-01-02") + `.csv"`
+	return ListGroupMembers200TextcsvResponse{Body: &buf, ContentLength: int64(buf.Len()),
+		Headers: ListGroupMembers200ResponseHeaders{ContentDisposition: &name}}, nil
 }
 
 var noGroup = Error{Error: "not_found", Message: "There is no group with that id."}

@@ -6968,10 +6968,25 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: format
+          in: query
+          description: "`csv` downloads name, UPN, membership (direct, derived or invited) and expiry."
+          schema:
+            type: string
+            enum: [json, csv]
+            default: json
       responses:
         "200":
           description: The members.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
           content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
             application/json:
               schema:
                 type: object

@@ -19980,7 +19980,10 @@ export interface operations {
     };
     listGroupMembers: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `csv` downloads name, UPN, membership (direct, derived or invited) and expiry. */
+                format?: "json" | "csv";
+            };
             header?: never;
             path: {
                 group: string;
@@ -19992,9 +19995,11 @@ export interface operations {
             /** @description The members. */
             200: {
                 headers: {
+                    "Content-Disposition"?: string;
                     [name: string]: unknown;
                 };
                 content: {
+                    "text/csv": string;
                     "application/json": {
                         members: components["schemas"]["GroupMember"][];
                         /**
