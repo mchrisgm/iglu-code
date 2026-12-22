@@ -127,6 +127,15 @@ describe('the name preview', () => {
   })
 })
 
+describe('the chosen group', () => {
+  it('feeds the preview and the new project', () => {
+    const d = { name: 'Lab', description: '', from: 'new' as const, location: 'x', rule: '', name_edit: '', template: '', visibility: '' as const, repos: [], group: 'g2' }
+    expect(previewBody(d).group).toBe('g2')
+    expect(newProjectBody(d).group).toBe('g2')
+    expect(newProjectBody({ ...d, group: undefined })).not.toHaveProperty('group')
+  })
+})
+
 describe('the dashboard by project', () => {
   it('groups igloos under their project, with the rest last', () => {
     const igloos: { id: string; project_id?: string }[] = [{ id: '1', project_id: 'p2' }, { id: '2' }, { id: '3', project_id: 'p1' }, { id: '4', project_id: 'gone' }]

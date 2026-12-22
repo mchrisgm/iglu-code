@@ -57,6 +57,8 @@ export type ProjectDraft = {
   template: string
   visibility: '' | 'private' | 'internal'
   repos: RepoRef[]
+  /** The group the project is for, which {group} names; unset means the person's first. */
+  group?: string
 }
 
 /** Whether a starter can be used there: another repository is only copied by GitHub, from a GitHub template. */
@@ -65,13 +67,14 @@ export const starterFits = (t: Pick<RepoTemplate, 'source' | 'ref'>, provider?: 
 
 /** The name preview for a draft: the person's change as `edited`; {name} is the project's, as at create. */
 export function previewBody(d: ProjectDraft) {
-  return { rule: d.rule || undefined, project: d.name.trim(), name: d.name.trim(), location: d.location, edited: d.name_edit.trim() || undefined }
+  return { rule: d.rule || undefined, project: d.name.trim(), name: d.name.trim(), location: d.location, edited: d.name_edit.trim() || undefined, group: d.group || undefined }
 }
 
 /** The POST /api/projects body for a draft: only what the person chose. */
 export function newProjectBody(d: ProjectDraft) {
   const body: Record<string, unknown> = { name: d.name.trim() }
   if (d.description.trim()) body.description = d.description.trim()
+  if (d.group) body.group = d.group
   if (d.from === 'existing' && d.repos.length > 0) body.repos = d.repos
   if (d.from === 'new') {
     const repo: Record<string, string> = { location: d.location }

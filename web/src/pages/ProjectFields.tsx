@@ -58,7 +58,7 @@ export function useProjectForm(choices: ProjectChoices, onCreated: (p: ProjectDe
       sendJSON<NamePreview>('POST', '/api/naming/preview', previewBody(d)).then(setPreview, () => setPreview(undefined))
     }, 300)
     return () => clearTimeout(timer)
-  }, [d.from, d.name, d.location, d.rule, d.name_edit])
+  }, [d.from, d.name, d.location, d.rule, d.name_edit, d.group])
 
   const ready = !!d.name.trim() && !(d.from === 'existing' && d.repos.length === 0)
   const submit = () => {
@@ -94,6 +94,15 @@ export function ProjectFields({ form, nameLabel = 'Name', children }: { form: Re
       <TextField label={nameLabel} value={d.name} maxLength={100} onChange={(e) => edit({ name: e.target.value, ...(rule?.user_editable !== 'editable_within_rules' && { name_edit: '' }) })} error={failed('name')} required />
       <TextField label="Description" value={d.description} maxLength={500} help="Optional. Say what the work is." onChange={(e) => edit({ description: e.target.value })} />
       {children}
+      {choices.groups.length > 1 && (
+        <Select label="Group" value={d.group ?? choices.groups[0].id} onChange={(e) => edit({ group: e.target.value, name_edit: '' })} help="Who the project is for. A naming rule may use its name." error={failed('group')}>
+          {choices.groups.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </Select>
+      )}
       {d.from === 'new' && (
         <div className="page__form" data-tour="project-new-repo">
           <Select
@@ -158,6 +167,11 @@ export function ProjectFields({ form, nameLabel = 'Name', children }: { form: Re
             </Select>
           ) : (
             !choices.git_push && <p className="settings__help">Starters need permission to push from igloos, which your policies don’t give. The repository starts empty.</p>
+          )}
+          {location && (
+            <p className="field__help" data-tour="project-default-branch">
+              Default branch: <strong>{location.default_branch || 'main'}</strong>
+            </p>
           )}
           {visibilities.length > 1 && (
             <Select
