@@ -230,10 +230,8 @@ func (s *Service) resize(ctx context.Context, ig Igloo) error {
 	if err != nil {
 		return err
 	}
-	if v := sizeConfig(size, have); len(v) > 0 {
-		if err := s.pve.Configure(ctx, ig.Node, int(ig.Vmid.Int32), v); err != nil {
-			return fmt.Errorf("the container's size was not changed: %w", err)
-		}
+	if err := s.setSize(ctx, ig.Node, int(ig.Vmid.Int32), size, have, sizeConfig(size, have)); err != nil {
+		return fmt.Errorf("the container's size was not changed: %w", err)
 	}
 	// An edit may have grown the disk (spec §5.4); it never shrinks one.
 	if mb, ok := diskMB(have["rootfs"]); ok && mb < int64(size.DiskGB)*1024 {

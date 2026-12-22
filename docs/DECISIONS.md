@@ -2853,7 +2853,7 @@ themselves, "including nested groups". It does not say what
   setting it, provisioning reads the clone's config and refuses a privileged template
   with a readable error. `GET /nodes/{node}/lxc/{vmid}/config` (needs `VM.Audit`, in
   the token's role) is added to the Proxmox client and mock as `Config`.
-- **Docker.** Proxmox lets an API token change only the `nesting` feature flag; `keyctl`
+- **Docker.** (Amended by D-619.) Proxmox lets an API token change only the `nesting` feature flag; `keyctl`
   and every other flag are `root@pam`'s alone (checked in pve-container's
   `check_ct_modify_config_perm`). Iglu never runs as `root@pam`, so docker igloos get
   `nesting=1` now, and `keyctl=1` waits for iglu-hostd, which runs as root on the node

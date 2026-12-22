@@ -27,6 +27,7 @@ type Host interface {
 	Unmount(ctx context.Context, d Drive) error
 	FlushFlows(ctx context.Context, f Flows) error
 	Bind(ctx context.Context, b Binds) (bool, error)
+	SetDocker(ctx context.Context, d Docker) error
 	Suspend(ctx context.Context, h Hold) error
 	Resume(ctx context.Context, h Hold) error
 	FlowCounts(ctx context.Context) (FlowCounts, error)
@@ -126,6 +127,8 @@ type Fake struct {
 	// OnBind, if set, hears each container's binds as they change, as
 	// Proxmox would record them.
 	OnBind func(vmid int, binds []Bind)
+	// OnDocker, if set, carries out each set_docker, as pct would.
+	OnDocker func(d Docker) error
 	// Adopted lists adoptions as "vmid:from>to"; OnAdopt, if set, carries
 	// each one out, as pmxcfs would.
 	Adopted []string
@@ -230,6 +233,14 @@ func (f *Fake) Bind(_ context.Context, b Binds) (bool, error) {
 		f.OnBind(b.VMID, slices.Clone(b.Binds))
 	}
 	return changed, nil
+}
+
+// SetDocker implements Host.
+func (f *Fake) SetDocker(_ context.Context, d Docker) error {
+	if f.OnDocker == nil {
+		return nil
+	}
+	return f.OnDocker(d)
 }
 
 // Suspend implements Host. The mount point must be bound.

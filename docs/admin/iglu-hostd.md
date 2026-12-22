@@ -61,8 +61,9 @@ IGLU_HOSTD_KEY=/etc/iglu/hostd/iglu.key
 
 Names are the Proxmox node names; addresses are the management IPs the node
 certificates were made for. Iglu refuses to start if the certificates cannot
-be read. With no nodes listed, drives cannot be attached and open data
-connections are not ended when access goes. Mock mode uses an in-memory helper.
+be read. With no nodes listed, drives cannot be attached, open data
+connections are not ended when access goes, and docker in an igloo gets only `nesting=1`,
+without the `keyctl=1` Proxmox says it needs. Mock mode uses an in-memory helper.
 
 ## Actions
 
@@ -74,6 +75,7 @@ connections are not ended when access goes. Mock mode uses an in-memory helper.
 | `mount_source` | Mounts an SMB or NFS drive. Iglu names the source, mode (`ro` or `rw`), and for per-user mounts the igloo; iglu-hostd works out the path: `/srv/iglu/drives/shared/<source>/<mode>`, or `/srv/iglu/drives/igloo-<igloo>/<source>`. A drive already mounted there is left as it is. |
 | `unmount_source` | Unmounts a drive and removes its empty mount point; one not mounted is fine. |
 | `bind_drives` | Sets a container's drive mount points: `mpN: <drive path>,mp=/mnt/drives/<name>,ro=<1\|0>,backup=0,replicate=0` through `pct set`, one per drive Iglu names, at the first free `mpN`. Only mounted drives can be bound, and only mount points under `/mnt/drives/` are added or removed; every other mount point stays. Proxmox applies them at the container's next start. |
+| `set_docker` | Gives a container the two feature flags docker needs (`pct set --features nesting=1,keyctl=1`), or removes its feature flags. Proxmox lets no API token change `keyctl`. Turning them on is refused unless the container is unprivileged and carries the tag `iglu`. Proxmox applies them at the next start. |
 | `suspend_mount` | Closes one drive folder of a running container outside its hours window: through `pct exec`, as the container's own unprivileged root, it mounts an empty read-only tmpfs (`iglu-suspended`, mode 000) over `/mnt/drives/<name>`. A folder already closed is left as it is. |
 | `resume_mount` | Opens it again by unmounting that tmpfs, and only that: if the folder's top mount is not `iglu-suspended`, nothing is unmounted. |
 | `flow_counts` | Reads the igloo gateway's counted sets (`nft -j list set inet iglu_gateway data_up`, `data_down`, `data_new`) and returns, per igloo address, service address and port, the bytes each way and the connections so far. A node without the `iglu_gateway` table answers `gateway: false` and no counts. |

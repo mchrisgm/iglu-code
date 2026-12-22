@@ -12,11 +12,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/mchrisgm/iglu-code/internal/datasources"
+	"github.com/mchrisgm/iglu-code/internal/hostapi"
 	"github.com/mchrisgm/iglu-code/internal/metrics"
 	"github.com/mchrisgm/iglu-code/internal/metrics/metricstest"
 	"github.com/mchrisgm/iglu-code/internal/network"
 	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
+	"github.com/mchrisgm/iglu-code/internal/secrets"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
 
@@ -201,6 +204,35 @@ func TestDockerTurnsOnNestingAndSwapStopsAt4GB(t *testing.T) {
 	ct, _ := f.fake.Container(20000)
 	if ct.Config.Get("features") != "nesting=1" || ct.Config.Get("swap") != "4096" {
 		t.Errorf("features %q, swap %s", ct.Config.Get("features"), ct.Config.Get("swap"))
+	}
+}
+
+// Proxmox lets no API token set keyctl, which docker needs (spec §12.2).
+func TestTheNodesHelperSetsKeyctlForDockerAndClearsItWithDocker(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20000, 20099)
+	p := f.provisioning(t)
+	helper := hostapi.NewFake()
+	helper.OnDocker = func(d hostapi.Docker) error { return f.fake.SetDocker(d.VMID, d.On) }
+	broker := &datasources.Broker{Vault: secrets.Fake{},
+		Checker: &datasources.Checker{Catalog: datasources.NewCatalog(f.pool, func() []netip.Prefix { return nil }), Access: datasources.NewAccess(f.pool), Fields: driveRules{}, Decode: func(string, any) error { return nil }}}
+	f.Drives = &datasources.Drives{Hosts: helper.Hosts(), Broker: broker}
+	id := f.queue(t, "builder", "2026.12.1", size(4, 8192, 40, true))
+	if _, err := p.Next(ctx); err != nil {
+		t.Fatal(err)
+	}
+	features := func() string { ct, _ := f.fake.Container(20000); return ct.Config.Get("features") }
+	if got := features(); got != "nesting=1,keyctl=1" {
+		t.Fatalf("features %q with docker", got)
+	}
+
+	ig, _ := f.Get(ctx, id.String())
+	ig.SettingsJson = []byte(`{"igloos.cores": 2, "igloos.memory_mb": 4096, "igloos.disk_gb": 40, "features.docker": false}`)
+	if err := f.resize(ctx, ig); err != nil {
+		t.Fatal(err)
+	}
+	if ct, _ := f.fake.Container(20000); features() != "" || ct.Config.Get("cores") != "2" {
+		t.Errorf("without docker: features %q, cores %s", features(), ct.Config.Get("cores"))
 	}
 }
 

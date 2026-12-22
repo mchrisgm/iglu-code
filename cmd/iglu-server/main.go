@@ -818,6 +818,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			iglooRecords.Drives = &datasources.Drives{Hosts: cfg.hosts, Broker: dataBroker}
 			if fake, ok := pve.(*proxmox.Fake); ok && cfg.hostFake != nil {
 				cfg.hostFake.OnBind = mockBinds(fake)
+				cfg.hostFake.OnDocker = func(d hostapi.Docker) error { return fake.SetDocker(d.VMID, d.On) }
 				cfg.hostFake.OnAdopt = func(node string, a hostapi.Adopt) error { return fake.Adopt(a.VMID, node) }
 				cfg.hostFake.Snapshots = mockSavePoints(fake)
 			}

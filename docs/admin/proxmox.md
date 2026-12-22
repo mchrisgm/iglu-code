@@ -101,10 +101,10 @@ size, address, MAC and tags, its disk grown, its firewall closed and started. It
 waits in "starting" until it checks in. Each step's duration is in the igloo's event
 log; a step that fails puts the igloo in error with the reason.
 
-Templates must be unprivileged containers: Iglu refuses a privileged one. Proxmox lets
-an API token set only the `nesting` feature flag, so igloos with docker get
-`nesting=1` and not yet `keyctl=1`
-([#128](https://github.com/mchrisgm/iglu-code/issues/128)).
+Templates must be unprivileged containers: Iglu refuses a privileged one. Igloos with
+docker get the feature flags `nesting=1` and `keyctl=1`. Proxmox lets an API token set only
+`nesting`, so [`iglu-hostd`](iglu-hostd.md) sets `keyctl` on the node. On a node without
+it, docker may not start containers; the log then has `igloo.keyctl_missing`.
 
 ## Templates and enrolment
 
