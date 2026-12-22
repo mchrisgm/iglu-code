@@ -171,6 +171,29 @@ type BreakGlass struct {
 	LastStep      int64
 }
 
+type BudgetEvent struct {
+	GroupID   pgtype.UUID
+	Month     string
+	Threshold int32
+	Spent     float64
+	Budget    float64
+	At        pgtype.Timestamptz
+}
+
+type BudgetTopup struct {
+	ID          pgtype.UUID
+	GroupID     pgtype.UUID
+	Month       string
+	Amount      float64
+	Reason      string
+	Status      string
+	RequestedBy pgtype.UUID
+	RequestedAt pgtype.Timestamptz
+	DecidedBy   pgtype.UUID
+	DecidedAt   pgtype.Timestamptz
+	Note        string
+}
+
 type CaBundle struct {
 	ID        string
 	Name      string
@@ -587,6 +610,16 @@ type Group struct {
 	TourMandatory       bool
 }
 
+type GroupBudget struct {
+	GroupID         pgtype.UUID
+	Amount          pgtype.Float8
+	AlertThresholds []int32
+	Version         int32
+	UpdatedBy       pgtype.UUID
+	UpdatedAt       pgtype.Timestamptz
+	ChangeRequestID pgtype.UUID
+}
+
 type GroupExternalLink struct {
 	GroupID     pgtype.UUID
 	Provider    string
@@ -641,6 +674,13 @@ type GroupQuotaSample struct {
 	TotalDiskGb     int32
 	Gpus            int32
 	Sites           int32
+}
+
+type GroupSpend struct {
+	GroupID   pgtype.UUID
+	Month     string
+	Spent     float64
+	UpdatedAt pgtype.Timestamptz
 }
 
 type IdempotencyKey struct {

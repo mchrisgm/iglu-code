@@ -14,6 +14,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mchrisgm/iglu-code/internal/aiproviders"
+	"github.com/mchrisgm/iglu-code/internal/audit"
+	"github.com/mchrisgm/iglu-code/internal/notify"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/store"
 )
@@ -43,9 +45,16 @@ type Service struct {
 	Guests func(ctx context.Context, kind string) ([]proxmox.Resource, error)
 	// AI lists the AI catalogue's hosts.
 	AI func(ctx context.Context) ([]aiproviders.Named, error)
+
+	// HardStop says whether a person's policies stop them at a used-up budget
+	// (budget.hard_budget_stop); Finance lists who decides about a group's.
+	HardStop func(ctx context.Context, user string) (bool, error)
+	Finance  func(ctx context.Context, group string) ([]string, error)
+	Notices  *notify.Service
+	Audit    *audit.Log
 }
 
-// New returns the service; Guests and AI are set before the first Pass.
+// New returns the service; the rest is set before the first Pass.
 func New(pool *pgxpool.Pool, settings Settings) *Service {
 	return &Service{pool: pool, db: store.Route(pool), settings: settings, Now: time.Now}
 }

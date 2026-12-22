@@ -1427,6 +1427,47 @@ The emergency account.
 - `FOREIGN KEY (user_id) REFERENCES users(id)`
 - Unique index `break_glass_user_id_key`: `(user_id)`
 
+### Table `budget_events`
+
+The budget alerts each month has already sent.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `group_id` | `uuid` | no |  |
+| `month` | `text` | no |  |
+| `threshold` | `integer` | no |  |
+| `spent` | `double precision` | no |  |
+| `budget` | `double precision` | no |  |
+| `at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (group_id, month, threshold)`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
+
+### Table `budget_topups`
+
+Asks for more budget.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `id` | `uuid` | no | `uuidv7()` |
+| `group_id` | `uuid` | no |  |
+| `month` | `text` | no |  |
+| `amount` | `double precision` | no |  |
+| `reason` | `text` | no |  |
+| `status` | `text` | no | `'pending'::text` |
+| `requested_by` | `uuid` | yes |  |
+| `requested_at` | `timestamp with time zone` | no | `now()` |
+| `decided_by` | `uuid` | yes |  |
+| `decided_at` | `timestamp with time zone` | yes |  |
+| `note` | `text` | no | `''::text` |
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (decided_by) REFERENCES users(id) ON DELETE SET NULL`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
+- `FOREIGN KEY (requested_by) REFERENCES users(id) ON DELETE SET NULL`
+- Index `budget_topups_group`: `(group_id, month)`
+- Unique index `budget_topups_pending`: `(group_id, month) WHERE (status = 'pending'::text)`
+
 ### Table `ca_bundles`
 
 Certificate authorities igloos and package tools trust.
@@ -2086,6 +2127,25 @@ Granted access requests.
 - Index `grants_user`: `(user_id, expires_at)`
 - Unique index `grants_request_id_key`: `(request_id)`
 
+### Table `group_budgets`
+
+Monthly budgets.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `group_id` | `uuid` | no |  |
+| `amount` | `double precision` | yes |  |
+| `alert_thresholds` | `integer[]` | no | `'{50,80,100}'::integer[]` |
+| `version` | `integer` | no | `1` |
+| `updated_by` | `uuid` | yes |  |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+| `change_request_id` | `uuid` | yes |  |
+
+- `PRIMARY KEY (group_id)`
+- `FOREIGN KEY (change_request_id) REFERENCES change_requests(id) ON DELETE SET NULL`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
+- `FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL`
+
 ### Table `group_external_links`
 
 Which directory groups fill which Iglu groups.
@@ -2203,6 +2263,20 @@ Pooled team quotas.
 - `FOREIGN KEY (change_request_id) REFERENCES change_requests(id) ON DELETE SET NULL`
 - `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
 - `FOREIGN KEY (updated_by) REFERENCES users(id) ON DELETE SET NULL`
+
+### Table `group_spend`
+
+What each group has spent this month, for its budget.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `group_id` | `uuid` | no |  |
+| `month` | `text` | no |  |
+| `spent` | `double precision` | no |  |
+| `updated_at` | `timestamp with time zone` | no | `now()` |
+
+- `PRIMARY KEY (group_id)`
+- `FOREIGN KEY (group_id) REFERENCES groups(id) ON DELETE CASCADE`
 
 ### Table `groups`
 

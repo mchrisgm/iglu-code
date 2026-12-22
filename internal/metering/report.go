@@ -103,7 +103,7 @@ func (s *Service) report(ctx context.Context, f Filter, by string) ([]store.Usag
 		return nil, err
 	}
 	rows, err := store.New(s.db).UsageReport(ctx, store.UsageReportParams{GroupBy: by, Tz: zone.String(), FromHour: at(f.From), ToHour: at(f.To),
-		Everywhere: f.Reach.Everywhere, ReachUser: key(f.Reach.User), ReachGroups: keys(f.Reach.Groups), ReachCostCentres: slices.Concat([]string{}, f.Reach.CostCentres),
+		Everywhere: f.Reach.Everywhere, ReachUser: key(f.Reach.User), ReachGroups: keys(f.Reach.Groups), ReachCostCentres: append([]string{}, f.Reach.CostCentres...),
 		UserID: key(f.User), GroupID: key(f.Group), IglooID: key(f.Igloo), CostCentre: maybe(f.CostCentre), TemplateID: maybe(f.Template)})
 	if err != nil {
 		return nil, fmt.Errorf("metering: report: %w", err)
@@ -211,7 +211,7 @@ const hoursPage = 5000
 // sits whole in memory nor holds a transaction open.
 func (s *Service) EachHour(ctx context.Context, f Filter, fn func(HourRow) error) error {
 	p := store.UsageHoursParams{FromHour: at(f.From), ToHour: at(f.To), AfterHour: at(f.From.Add(-time.Hour)), AfterIgloo: pgtype.UUID{Valid: true},
-		Everywhere: f.Reach.Everywhere, ReachUser: key(f.Reach.User), ReachGroups: keys(f.Reach.Groups), ReachCostCentres: slices.Concat([]string{}, f.Reach.CostCentres),
+		Everywhere: f.Reach.Everywhere, ReachUser: key(f.Reach.User), ReachGroups: keys(f.Reach.Groups), ReachCostCentres: append([]string{}, f.Reach.CostCentres...),
 		UserID: key(f.User), GroupID: key(f.Group), IglooID: key(f.Igloo), CostCentre: maybe(f.CostCentre), TemplateID: maybe(f.Template), MaxRows: hoursPage}
 	for {
 		rows, err := store.New(s.db).UsageHours(ctx, p)
