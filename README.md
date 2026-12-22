@@ -178,7 +178,7 @@ it, run `make generate`; a test fails if the code and that file disagree.
 
 | Variable | Default | Description |
 |---|---|---|
-| `IGLU_DATABASE_URL` | none (required) | Postgres connection URL. Bootstrap only: it cannot be changed from the dashboard. |
+| `IGLU_DATABASE_URL` | none (required) | Postgres connection URL. Bootstrap only: it cannot be changed from the dashboard. Each server opens up to 20 connections, so keep Postgres' `max_connections` above 20 for each server; `pool_max_conns` in the URL raises it. |
 | `IGLU_ENC_KEYS` | none (required, except in mock mode) | Keys that encrypt stored secrets such as sign-in tokens: comma-separated `id:key` entries, newest first, each key 32 random bytes in base64 (`openssl rand -base64 32`). To rotate, follow [Encryption keys](docs/admin/encryption-keys.md). Back these up apart from the database: without them the stored secrets cannot be read. |
 | `IGLU_BASE_URL` | none (required, except in mock mode) | The address people open Iglu at, such as `https://iglu.firm.example`: scheme and host only. It must be HTTPS. Sign-in providers send people back to addresses under it. |
 | `IGLU_ENTRA_CLIENT_SECRET` | none | The client secret of Iglu's Microsoft Entra app registration. See [Sign in with Microsoft](docs/admin/sign-in-microsoft.md). |

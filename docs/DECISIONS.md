@@ -10955,3 +10955,12 @@ flags of an unprivileged container; and a container takes new flags only when it
 - **The repository's variables reach `dev`'s shells, steps and jobs, and not root's.** A variable such as
   `LD_PRELOAD` can change what a program loads.
 - **The repository's extensions are not saved to the person's own list** by settings sync.
+
+## D-817: A server may open at least 20 database connections (§3)
+
+- **The pool's limit is 20, or the number of processors when that is higher.** The library's own default is
+  four on a small server. Each background pass (reconcile, jobs, metering, repository setup) holds one
+  connection for its lock and takes others for its work, so four passes that began together waited for
+  each other and the server never became ready.
+- **A lower `pool_max_conns` in the URL is raised to 20**, and a higher one is kept. Postgres allows 100
+  connections by default.
