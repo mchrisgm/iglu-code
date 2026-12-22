@@ -563,7 +563,7 @@ func (s *Server) jobLog(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	if cut > 0 {
-		_, _ = fmt.Fprintf(w, "[The first %d bytes are left out. The whole log is in ~/%s in the igloo.]\n", cut, jobLogs)
+		_, _ = fmt.Fprintf(w, "[The first %d bytes are left out. The whole log is in ~/%s in the igloo.]\n", cut, jobLogs) //nolint:gosec // G705: plain text, and a number
 	}
 	_, _ = io.WriteString(w, masker(s.secretValues())(text))
 }
