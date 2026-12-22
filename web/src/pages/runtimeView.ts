@@ -121,3 +121,27 @@ export function rolloutState(r: Pick<RuntimeRollout, 'paused_reason' | 'complete
   if (r.paused_reason) return { label: 'Paused', tone: 'danger' }
   return { label: 'Rolling out', tone: 'info' }
 }
+
+/** What a version can be imported for: the catalogue's languages and tools (as the server's). */
+export const catalogueLangs = ['python', 'node', 'java', 'go', 'r', 'dotnet', 'rust', 'ruff', 'prettier', 'pre-commit', 'uv', 'quarto', 'psql', 'sqlcmd', 'mariadb']
+
+export type ImportFields = { lang: string; version: string; url: string; checksum: string; signature_url: string; eol_date: string; notes: string }
+
+/** The import-from-address form as the API takes it, or what to fix in it. */
+export function importRequest(f: ImportFields): { body?: Record<string, string>; errors?: Partial<Record<keyof ImportFields, string>> } {
+  const version = f.version.trim()
+  const url = f.url.trim()
+  const signature = f.signature_url.trim()
+  const notes = f.notes.trim()
+  const sum = readChecksum(f.checksum)
+  const errors: Partial<Record<keyof ImportFields, string>> = {}
+  if (!f.lang) errors.lang = 'Choose a language or tool.'
+  if (!version) errors.version = 'Enter the version, such as 3.12.8.'
+  if (!url.startsWith('https://')) errors.url = 'Enter the artifact’s https:// address.'
+  if (!sum) errors.checksum = 'Paste a SHA-256 (64 hexadecimal characters) or a SHA-512 (128).'
+  if (signature && !signature.startsWith('https://')) errors.signature_url = 'Enter an https:// address, or leave it empty.'
+  if (!sum || Object.keys(errors).length > 0) return { errors }
+  return {
+    body: { lang: f.lang, version, url, ...sum, ...(signature && { signature_url: signature }), ...(f.eol_date && { eol_date: f.eol_date }), ...(notes && { notes }) },
+  }
+}

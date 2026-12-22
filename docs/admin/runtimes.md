@@ -28,6 +28,10 @@ With `settings.manage` the page also has:
   checksum, which can be replaced with one from a source you trust more. R has none
   upstream, so paste its SHA-256 (from the firm's Artifactory, say). A SHA-256 is 64
   hexadecimal characters and a SHA-512 128; the page tells them apart.
+- **Import from address**, for what the check does not offer (the tools, and versions
+  that are not the newest of their line): choose the language or tool, give the version,
+  the artifact's address on a host in `runtimes.download_hosts` and its published
+  checksum, and the signature address where upstream signs.
 - **Publish as current / supported**, **Make current / supported**, **Deprecate** and
   **Block** on each version, each confirmed in a dialog that says what changes.
   Publishing refuses a version whose scan has a fixable finding at or above

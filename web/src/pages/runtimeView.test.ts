@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeVersion } from '../api/client'
-import { byLang, changesFrom, chosenRuntimes, rolloutState, stageLabel, daysToEOL, endingSoon, eolSoon, langName, lineOf, offeredChecksum, pickerLabel, readChecksum, upgradeLabel, usageByGroup, versionWarning } from './runtimeView'
+import { byLang, changesFrom, chosenRuntimes, importRequest, rolloutState, stageLabel, daysToEOL, endingSoon, eolSoon, langName, lineOf, offeredChecksum, pickerLabel, readChecksum, upgradeLabel, usageByGroup, versionWarning } from './runtimeView'
 
 const v = (lang: string, version: string, extra: Partial<RuntimeVersion> = {}): RuntimeVersion => ({
   lang,
@@ -106,5 +106,22 @@ describe('patch rollouts', () => {
     expect(rolloutState({ paused_reason: '', completed_at: undefined })).toEqual({ label: 'Rolling out', tone: 'info' })
     expect(rolloutState({ paused_reason: '2 of the 10 igloos it reached failed.' })).toEqual({ label: 'Paused', tone: 'danger' })
     expect(rolloutState({ paused_reason: '', completed_at: '2026-12-20T10:00:00Z' })).toEqual({ label: 'Complete', tone: 'neutral' })
+  })
+})
+
+describe('import from address', () => {
+  const sum = 'a'.repeat(64)
+  const fields = { lang: 'ruff', version: ' 0.9.0 ', url: ' https://github.com/x/ruff.tar.gz ', checksum: sum, signature_url: '', eol_date: '', notes: ' from the mirror ' }
+  it('sends only what was filled in', () => {
+    expect(importRequest(fields)).toEqual({ body: { lang: 'ruff', version: '0.9.0', url: 'https://github.com/x/ruff.tar.gz', sha256: sum, notes: 'from the mirror' } })
+  })
+  it('says what is missing or wrong', () => {
+    expect(importRequest({ ...fields, lang: '', version: '', url: 'http://x', checksum: 'abc', signature_url: 'ftp://x' }).errors).toEqual({
+      lang: expect.any(String),
+      version: expect.any(String),
+      url: expect.any(String),
+      checksum: expect.any(String),
+      signature_url: expect.any(String),
+    })
   })
 })
