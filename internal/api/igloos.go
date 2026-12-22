@@ -73,7 +73,7 @@ func (s *Server) ListIgloos(ctx context.Context, _ ListIgloosRequestObject) (Lis
 		}
 		out.Igloos = append(out.Igloos, o)
 	}
-	return out, errors.Join(s.placeInQueue(ctx, out.Igloos), s.countJobs(ctx, out.Igloos))
+	return out, errors.Join(s.placeInQueue(ctx, out.Igloos), s.countJobs(ctx, out.Igloos), s.addSetups(ctx, out.Igloos))
 }
 
 // countJobs fills in how many jobs each igloo has going (spec §29).
@@ -152,7 +152,7 @@ func (s *Server) GetIgloo(ctx context.Context, request GetIglooRequestObject) (G
 		out.HostUnavailable = new(true)
 	}
 	one := []Igloo{out}
-	if err := errors.Join(s.placeInQueue(ctx, one), s.countJobs(ctx, one)); err != nil {
+	if err := errors.Join(s.placeInQueue(ctx, one), s.countJobs(ctx, one), s.addSetups(ctx, one)); err != nil {
 		return nil, err
 	}
 	out = one[0]

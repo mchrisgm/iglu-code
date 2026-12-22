@@ -389,6 +389,13 @@ func (s *Service) extensionsAllowed(ctx context.Context, mode string, allowlist,
 	return out, nil
 }
 
+// MayInstall says which editor extensions an igloo with these settings may
+// install, for what a repository asks for.
+func (s *Service) MayInstall(ctx context.Context, mode string, allowlist, chosen, entitled []string) (func(id string) bool, error) {
+	rule, err := s.extensionsAllowed(ctx, mode, allowlist, chosen, entitled)
+	return func(id string) bool { return extensionAllowed(rule, id) }, err
+}
+
 // addDataCAs adds the CA certificates of the attached data sources that no
 // package profile already brings.
 func (s *Service) addDataCAs(ctx context.Context, iglooID string, cfg *agentapi.Config) error {

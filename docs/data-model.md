@@ -2468,6 +2468,7 @@ Igloo lifecycle history.
 - `PRIMARY KEY (id)`
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
 - Index `igloo_events_igloo`: `(igloo_id, ts DESC)`
+- Index `igloo_events_setup_step`: `(ts) WHERE (kind = 'setup.step_ended'::text)`
 
 ### Table `igloo_orphans`
 
@@ -2500,6 +2501,7 @@ What an igloo has of its owner's editor settings and dotfiles.
 | `problem` | `text` | no | `''::text` |
 | `exported_at` | `timestamp with time zone` | no |  |
 | `busy_until` | `timestamp with time zone` | no |  |
+| `repo_extensions_due` | `boolean` | no | `false` |
 
 - `PRIMARY KEY (igloo_id)`
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
@@ -2536,6 +2538,33 @@ Installed runtimes.
 - `PRIMARY KEY (igloo_id, lang, version)`
 - `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
 - `FOREIGN KEY (lang, version) REFERENCES runtimes(lang, version)`
+
+### Table `igloo_setup`
+
+The setup steps an igloo's repository declares.
+
+| Column | Type | Null | Default |
+|---|---|---|---|
+| `igloo_id` | `uuid` | no |  |
+| `provider` | `text` | no |  |
+| `repo` | `text` | no |  |
+| `ref` | `text` | no |  |
+| `dir` | `text` | no |  |
+| `file` | `text` | no |  |
+| `sha256` | `text` | no |  |
+| `config_json` | `jsonb` | no |  |
+| `state` | `text` | no |  |
+| `step` | `integer` | no | `0` |
+| `run_id` | `uuid` | yes |  |
+| `sent_at` | `timestamp with time zone` | yes |  |
+| `heard_at` | `timestamp with time zone` | yes |  |
+| `results_json` | `jsonb` | no | `'[]'::jsonb` |
+| `updated_at` | `timestamp with time zone` | no |  |
+
+- `PRIMARY KEY (igloo_id)`
+- `FOREIGN KEY (igloo_id) REFERENCES igloos(id) ON DELETE CASCADE`
+- Index `igloo_setup_open`: `(updated_at) WHERE (state = ANY (ARRAY['pending'::text, 'running'::text]))`
+- Unique index `igloo_setup_run_id_key`: `(run_id)`
 
 ### Table `igloos`
 

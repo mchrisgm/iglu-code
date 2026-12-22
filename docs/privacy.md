@@ -63,6 +63,7 @@ list nor the list of tables with no personal data, so a new store can't be misse
 | `igloo_personal` | linked to an igloo, so its owner | What an igloo has of its owner's editor settings and dotfiles | Iglu | Until the igloo is deleted |
 | `igloo_presets` | user id, settings | New-igloo presets | The person | Until the person is deleted (inactive viewers, suspended people, erasure) |
 | `igloo_runtimes` | linked to an igloo, so its owner | Installed runtimes | Iglu | Until the igloo is deleted |
+| `igloo_setup` | linked to an igloo, so its owner; repository, how its setup steps went | The setup steps an igloo's repository declares | The repository, the igloo's agent | Until the igloo is deleted |
 | `igloos` | owner id, name, description, IP | Igloos | The person | Until deleted; suspended people's after `identity.suspended_delete_days` |
 | `ip_allocations` | linked to an igloo, so its owner | Igloo addresses | Iglu | Until the igloo is deleted |
 | `job_runs` | owner id, times, results, output file names | Job history | Iglu, the igloo's agent | jobs.log_retention_days |

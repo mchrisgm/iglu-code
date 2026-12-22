@@ -294,6 +294,17 @@ func (s *Server) CreateIgloo(ctx context.Context, request CreateIglooRequestObje
 		if b.Data != nil {
 			data = *b.Data
 		}
+		if b.RepoConfig != nil {
+			v, no, err := s.repoSetupFor(ctx, n, b.RepoConfig.Sha256)
+			if err != nil {
+				return 0, nil, err
+			}
+			if no != nil {
+				a, err := refusedAnswer(*no)
+				return a.status, a.body, err
+			}
+			n.Setup = v
+		}
 		a, err := s.createIgloo(ctx, n, b.Settings, asked, data)
 		return a.status, a.body, err
 	})
