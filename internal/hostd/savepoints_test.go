@@ -32,12 +32,21 @@ func TestSavePointSizesOnANodeWithoutZFS(t *testing.T) {
 		want int
 	}{
 		{&exec.Error{Name: "zfs", Err: exec.ErrNotFound}, http.StatusOK},
-		{&exec.ExitError{Stderr: []byte("The ZFS modules cannot be auto-loaded.\n")}, http.StatusOK},
+		{errors.New("exit status 1: The ZFS modules cannot be auto-loaded."), http.StatusOK},
 		{errors.New("exit status 1: pool I/O is currently suspended"), http.StatusBadGateway},
 	} {
 		s.Output = func(context.Context, string, ...string) ([]byte, error) { return nil, tc.err }
 		if rec := post(t, s.Handler(), "save_point_sizes", struct{}{}); rec.Code != tc.want {
 			t.Errorf("%v: %d %s, want %d", tc.err, rec.Code, rec.Body, tc.want)
 		}
+	}
+}
+
+// A command that fails says why on stderr: a node without the gateway's nft
+// table or without ZFS is told apart from one in trouble by those words.
+func TestOutputGivesBackWhatAFailedCommandSaid(t *testing.T) {
+	_, err := Output(t.Context(), "sh", "-c", "echo half; echo 'Error: No such file or directory' >&2; exit 1")
+	if err == nil || !strings.Contains(err.Error(), "No such file or directory") {
+		t.Errorf("error %v", err)
 	}
 }

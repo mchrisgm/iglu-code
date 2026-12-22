@@ -56,6 +56,5 @@ func (s *Server) savePointSizes(w http.ResponseWriter, r *http.Request) {
 // noZFS says a node has no ZFS: no zfs command, or its kernel modules are not
 // loaded (libzfs_error_init), which a node with a ZFS storage always has.
 func noZFS(err error) bool {
-	var exit *exec.ExitError
-	return errors.Is(err, exec.ErrNotFound) || errors.As(err, &exit) && strings.Contains(string(exit.Stderr), "ZFS modules")
+	return errors.Is(err, exec.ErrNotFound) || strings.Contains(err.Error(), "ZFS modules")
 }
