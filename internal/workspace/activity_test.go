@@ -365,10 +365,11 @@ func TestFilesLeavingThroughAnAppAreCheckedWhenDownloadsAreOn(t *testing.T) {
 	}
 	f.CheckFile = checks.CheckDirect
 	var events []audit.Event
-	f.Record = func(_ context.Context, e audit.Event) {
+	f.Record = func(_ context.Context, e audit.Event) error {
 		if e.Action == "download.direct" {
 			events = append(events, e)
 		}
+		return nil
 	}
 	ig := store.Igloo{Name: "alpha", SettingsJson: []byte(`{"features.file_download":"on"}`)}
 	for _, c := range []struct {

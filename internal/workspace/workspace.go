@@ -78,7 +78,7 @@ type Service struct {
 	Upstream func(ig store.Igloo, app string) http.Handler
 	// Record writes an audit event: app sessions starting and ending
 	// (spec §12.15). Nil records nothing.
-	Record func(ctx context.Context, e audit.Event)
+	Record func(ctx context.Context, e audit.Event) error
 	// ClientIP is the address a request comes from. Nil knows none.
 	ClientIP func(ctx context.Context) netip.Addr
 	// Hosting says whether a person may host, which previewing ports needs

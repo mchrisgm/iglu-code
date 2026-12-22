@@ -278,7 +278,7 @@ func TestEachAppHasItsOwnHostTicketAndCookie(t *testing.T) {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { reached = append(reached, app) })
 	}
 	var events []audit.Event
-	f.Record = func(_ context.Context, e audit.Event) { events = append(events, e) }
+	f.Record = func(_ context.Context, e audit.Event) error { events = append(events, e); return nil }
 	ada, id, short := f.person(t, "Ada")
 	if _, err := f.pool.Exec(ctx, `UPDATE igloos SET apps_json = '{"apps":["jupyterlab","vscode"]}' WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
@@ -344,7 +344,7 @@ func TestAppSessionEndsAreAuditedWithTheirReason(t *testing.T) {
 	f.clock = time.Now()
 	f.ClientIP = func(context.Context) netip.Addr { return netip.MustParseAddr("192.0.2.7") }
 	var events []audit.Event
-	f.Record = func(_ context.Context, e audit.Event) { events = append(events, e) }
+	f.Record = func(_ context.Context, e audit.Event) error { events = append(events, e); return nil }
 	ada, id, _ := f.person(t, "Ada")
 	exec := func(sql string, args ...any) {
 		t.Helper()
@@ -396,6 +396,12 @@ func TestAppSessionEndsAreAuditedWithTheirReason(t *testing.T) {
 	exec(`UPDATE igloos SET status = 'running' WHERE id = $1`, id)
 	start()
 	f.clock = f.clock.Add(9 * time.Hour)
+	kept := f.Record
+	f.Record = func(context.Context, audit.Event) error { return errors.New("the audit log is down") }
+	if err := f.EndSessions(ctx); err == nil {
+		t.Error("an end that could not be audited went unnoticed")
+	}
+	f.Record = kept // the next run audits it
 	ended("expired", 8*time.Hour)
 	f.clock = f.clock.Add(-9 * time.Hour)
 	start()

@@ -146,7 +146,7 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app st
 	}
 	token, sum, err := secret()
 	if err == nil {
-		err = s.EndSessions(ctx)
+		err = q.DeleteEndedWorkspaceSessions(ctx, at(now)) // the timer audits them
 	}
 	if err == nil {
 		err = q.InsertWorkspaceSession(ctx, store.InsertWorkspaceSessionParams{
@@ -176,7 +176,7 @@ func (s *Service) exchange(w http.ResponseWriter, r *http.Request, short, app st
 
 // EndSessions ends the app sessions that expired or whose igloo stopped, and
 // audits every session that ended since the last run (spec §12.13, §12.15).
-// It runs on a timer and at each exchange.
+// It runs on a timer.
 func (s *Service) EndSessions(ctx context.Context) error {
 	return errors.Join(store.New(s.pool).DeleteEndedWorkspaceSessions(ctx, at(s.Now())), s.auditEnds(ctx))
 }
@@ -189,26 +189,36 @@ func (s *Service) SignedOut(ctx context.Context, key []byte) {
 	}
 }
 
-// auditEnds audits the ends the database kept.
+// auditEnds audits the ends the database kept. When one cannot be audited,
+// all stay for the next run.
 func (s *Service) auditEnds(ctx context.Context) error {
-	ends, err := store.New(s.pool).TakeWorkspaceSessionEnds(ctx)
-	for _, e := range ends {
-		ended := e.EndedAt.Time
-		if e.Reason == "" {
-			e.Reason = "sign_out"
-			if !e.ExpiresAt.Time.After(s.Now()) {
-				e.Reason, ended = "expired", e.ExpiresAt.Time
-			}
-		}
-		s.record(ctx, audit.Event{Actor: audit.Actor{UserID: e.UserID.String(), IP: e.ClientIp, UserAgent: e.UserAgent}, Action: "igloo.app.session_end", TargetType: "igloo",
-			TargetID: e.IglooID.String(), Outcome: audit.Success, Details: map[string]any{"app": e.App, "started": e.StartedAt.Time, "duration_seconds": int(ended.Sub(e.StartedAt.Time).Seconds()), "reason": e.Reason}})
+	if s.Record == nil {
+		return nil
 	}
-	return err
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		ends, err := store.New(tx).TakeWorkspaceSessionEnds(ctx)
+		for _, e := range ends {
+			ended := e.EndedAt.Time
+			if e.Reason == "" {
+				e.Reason = "sign_out"
+				if !e.ExpiresAt.Time.After(s.Now()) {
+					e.Reason, ended = "expired", e.ExpiresAt.Time
+				}
+			}
+			err = errors.Join(err, s.Record(store.WithTx(ctx, tx), audit.Event{Actor: audit.Actor{UserID: e.UserID.String(), IP: e.ClientIp, UserAgent: e.UserAgent}, Action: "igloo.app.session_end", TargetType: "igloo",
+				TargetID: e.IglooID.String(), Outcome: audit.Success, Details: map[string]any{"app": e.App, "started": e.StartedAt.Time, "duration_seconds": int(ended.Sub(e.StartedAt.Time).Seconds()), "reason": e.Reason}}))
+		}
+		return err
+	})
 }
 
+// record audits what already happened, so a failure is only logged.
 func (s *Service) record(ctx context.Context, e audit.Event) {
-	if s.Record != nil {
-		s.Record(ctx, e)
+	if s.Record == nil {
+		return
+	}
+	if err := s.Record(ctx, e); err != nil {
+		slog.ErrorContext(ctx, "a workspace app session was not audited", "event", "workspace.audit_failed", "error", err.Error())
 	}
 }
 

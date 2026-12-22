@@ -1233,11 +1233,7 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	checks["workers"] = monitor.Check
 	workspaces = workspace.New(pool, sessions, cfg.workspace)
 	workspaces.ClientIP = api.ClientIP
-	workspaces.Record = func(ctx context.Context, e audit.Event) {
-		if err := auditLog.Write(ctx, e); err != nil {
-			slog.ErrorContext(ctx, "a workspace app session was not audited", "event", "workspace.audit_failed", "error", err.Error())
-		}
-	}
+	workspaces.Record = func(ctx context.Context, e audit.Event) error { return auditLog.Write(ctx, e) }
 	go monitor.Every(ctx, "workspace-sessions", time.Minute, nil, workspaces.EndSessions)
 	workspaces.CheckFile = downloadRequests.CheckDirect
 	workspaces.Hosting = func(ctx context.Context, userID string) bool {
