@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -75,6 +76,10 @@ type Step struct {
 	// ImageAlt says what it shows, for people who cannot see it.
 	Image    string `yaml:"image,omitempty" json:"image,omitempty"`
 	ImageAlt string `yaml:"image_alt,omitempty" json:"image_alt,omitempty"`
+	// Video is an https address on one of learning.video_hosts; VideoCaption
+	// says in words what it shows and says.
+	Video        string `yaml:"video,omitempty" json:"video,omitempty"`
+	VideoCaption string `yaml:"video_caption,omitempty" json:"video_caption,omitempty"`
 }
 
 // Quiz is a multiple-choice question; Answer indexes Options.
@@ -167,6 +172,15 @@ func (t Tutorial) Validate() error {
 		}
 		if s.Image == "" && s.ImageAlt != "" {
 			bad("step %d: image_alt is only for a step with an image", n)
+		}
+		if u, err := url.Parse(s.Video); s.Video != "" && (err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || len(s.Video) > 500) {
+			bad("step %d: video must be an https address", n)
+		}
+		if s.Video != "" && (strings.TrimSpace(s.VideoCaption) == "" || len(s.VideoCaption) > 5000) {
+			bad("step %d: video_caption must give the video in words, at most 5000 characters", n)
+		}
+		if s.Video == "" && s.VideoCaption != "" {
+			bad("step %d: video_caption is only for a step with a video", n)
 		}
 		if s.Route != "" && !strings.HasPrefix(s.Route, "/") {
 			bad("step %d: route must start with /", n)

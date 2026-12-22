@@ -11214,7 +11214,13 @@ type TutorialDocumentStep struct {
 	// Target The data-tour id of the element to point at.
 	Target *string `json:"target,omitempty"`
 	Title  string  `json:"title"`
-	When   *string `json:"when,omitempty"`
+
+	// Video An https address of a video, on one of learning.video_hosts.
+	Video *string `json:"video,omitempty"`
+
+	// VideoCaption The video in words; needed with a video.
+	VideoCaption *string `json:"video_caption,omitempty"`
+	When         *string `json:"when,omitempty"`
 
 	// Where The target named in words; needed with a target.
 	Where *string `json:"where,omitempty"`
@@ -11278,6 +11284,12 @@ type TutorialStep struct {
 	// Target The data-tour id of the element to spotlight.
 	Target *string `json:"target,omitempty"`
 	Title  string  `json:"title"`
+
+	// Video An https address of a video, on one of learning.video_hosts.
+	Video *string `json:"video,omitempty"`
+
+	// VideoCaption The video in words.
+	VideoCaption *string `json:"video_caption,omitempty"`
 
 	// Where The target named in words.
 	Where *string `json:"where,omitempty"`

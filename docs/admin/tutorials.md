@@ -164,6 +164,11 @@ metadata to stand upright shows as the camera held it: rotate it before uploadin
 Custom tutorials and their pictures are part of configuration export and import
 (object type `tutorials`); an imported picture is kept as the bundle carries it.
 
+A step may show a video from one of your own hosts. List them in **Settings → General →
+Learning → Video hosts for tutorials** (`learning.video_hosts`): saving a step with a video
+from any other host is refused, and the browser loads video only from the listed hosts. Every
+video needs its words (captions or a transcript). Removing a host stops its videos playing.
+
 ## Tutorials inside the editors
 
 Igloos also teach inside the editors. The Iglu VS Code extension contributes a **Get

@@ -76,6 +76,22 @@ Extra help links. More links the help panel shows, such as the firm's data handl
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `learning.video_hosts`
+
+Video hosts for tutorials. The firm's own hosts a tutorial step may play a video from, such as video.firm.example. Empty means no videos.
+
+| | |
+|---|---|
+| Type | list of domain |
+| Default | `[]` |
+| Subcategory | Learning |
+| Scopes | global |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `learning.practice_template`
 
 Practice igloo template. The template practice igloos are made from, by template ID. Keep it small: practice igloos are for tutorials.

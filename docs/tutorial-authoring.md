@@ -68,6 +68,8 @@ A field that is not listed here is refused, so a misspelt one cannot be lost qui
 | `quiz` | | A question instead of a task. A step has a quiz or `complete_when`, not both. |
 | `image` | | The id of a picture uploaded in the editor (its SHA-256). |
 | `image_alt` | with `image` | What the picture shows, for people who cannot see it. At most 300 characters. |
+| `video` | | The https address of a video, on one of the hosts in the setting `learning.video_hosts`. It never plays by itself. |
+| `video_caption` | with `video` | The video in words: captions or a transcript. At most 5000 characters. |
 
 A quiz has a `question`, two or more `options`, and `answer`: the number of the right one,
 counting from 0. The server marks it, and the answer never reaches the browser before then.

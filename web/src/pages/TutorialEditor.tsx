@@ -9,6 +9,7 @@ import { InlineText } from './TutorialPlayer'
 import { audienceWords, blankDocument, blankStep, cleaned, copyOf, forPersona, imageURL, moveStep, problems, type AdminTutorial, type AdminTutorialSummary, type DocumentStep, type TutorialDocument } from './tutorialEditView'
 import { startPick, takePick } from './tutorialPick'
 import { useLoad } from './useLoad'
+import { StepVideo } from './StepVideo'
 import './tutorialEditor.css'
 
 const path = '/api/admin/tutorials'
@@ -403,6 +404,10 @@ function StepForm({ index, step, count, events, bad, selected, onSelect, onChang
         onChange={(body) => onChange({ body })}
       />
       <StepImage step={step} n={n} error={bad('image_alt')} onChange={onChange} />
+      <TextField label="Video address" value={step.video ?? ''} maxLength={500} help="An https address on one of your firm’s video hosts." onChange={(e) => onChange({ video: e.target.value })} error={bad('video')} data-tour={`tutorial-video-${n}`} />
+      {step.video && (
+        <Code label="The video in words" rows={4} value={step.video_caption ?? ''} help="Captions or a transcript, for people who cannot see or hear it." onChange={(v) => onChange({ video_caption: v })} error={bad('video_caption')} />
+      )}
       <div className="tutorial-editor__pair">
         <TextField label="Page" value={step.route ?? ''} maxLength={200} spellCheck={false} help="Optional, such as /learn." onChange={(e) => onChange({ route: e.target.value })} error={bad('route')} />
         <div className="tutorial-editor__target">
@@ -582,6 +587,7 @@ function Preview({ doc, step = 0 }: { doc: TutorialDocument; step?: number }) {
             </p>
           ))}
           {s.image && <img className="tutorial__image" src={imageURL(s.image)} alt={s.image_alt ?? ''} />}
+          {s.video && <StepVideo src={s.video} caption={s.video_caption} />}
           {s.target && <p className="tutorial__where">{s.where || `Points at ${s.target}`}</p>}
           {s.quiz && (
             <fieldset className="tutorial-editor__choices">

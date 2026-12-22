@@ -65,6 +65,8 @@ export function problems(doc: TutorialDocument): Record<string, string> {
     if (s.target && !s.where?.trim()) out[`${at}.where`] = 'Say where the element is in words, so the spotlight is never the only cue.'
     if (s.route && !s.route.startsWith('/')) out[`${at}.route`] = 'A page address starts with /.'
     if (s.image && !s.image_alt?.trim()) out[`${at}.image_alt`] = 'Say what the image shows, for people who cannot see it.'
+    if (s.video && !s.video.startsWith('https://')) out[`${at}.video`] = 'A video address starts with https://.'
+    if (s.video && !s.video_caption?.trim()) out[`${at}.video_caption`] = 'Give the video in words, for people who cannot see or hear it.'
     if (s.quiz) {
       if (!s.quiz.question.trim()) out[`${at}.quiz`] = 'Ask a question.'
       else if (s.quiz.options.filter((o) => o.trim()).length < 2) out[`${at}.quiz`] = 'Give two or more answers.'
@@ -78,10 +80,11 @@ export function problems(doc: TutorialDocument): Record<string, string> {
 export function cleaned(doc: TutorialDocument): TutorialDocument {
   const steps = doc.steps.map((s) => {
     const out: DocumentStep = { title: s.title.trim() }
-    for (const k of ['body', 'target', 'where', 'route', 'when', 'image'] as const) if (s[k]?.trim()) out[k] = s[k]!.trim()
+    for (const k of ['body', 'target', 'where', 'route', 'when', 'image', 'video'] as const) if (s[k]?.trim()) out[k] = s[k]!.trim()
     if (s.complete_when?.event) out.complete_when = Object.fromEntries(Object.entries(s.complete_when).filter(([k, v]) => k && v))
     if (s.quiz) out.quiz = { ...s.quiz, options: s.quiz.options.map((o) => o.trim()) }
     if (out.image) out.image_alt = s.image_alt?.trim()
+    if (out.video) out.video_caption = s.video_caption?.trim()
     return out
   })
   const out: TutorialDocument = { ...doc, title: doc.title.trim(), steps }

@@ -50,3 +50,10 @@ describe('tutorial editor', () => {
     expect(ok.steps[1]).toEqual({ title: 'No image' })
   })
 })
+
+it('needs https and words for a video, and drops stale words', () => {
+  const at = (step: Partial<Parameters<typeof cleaned>[0]['steps'][number]>) => ({ id: 'a', version: 1, title: 'A', audience: ['everyone'], duration_min: 2, steps: [{ title: 'Watch', ...step }] }) as Parameters<typeof cleaned>[0]
+  expect(problems(at({ video: 'http://x/a.mp4' }))['step0.video']).toBeTruthy()
+  expect(problems(at({ video: 'https://x/a.mp4' }))['step0.video_caption']).toBeTruthy()
+  expect(cleaned(at({ video_caption: 'stale' })).steps[0]).toEqual({ title: 'Watch' })
+})

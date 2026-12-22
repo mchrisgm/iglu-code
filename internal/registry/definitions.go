@@ -1323,6 +1323,13 @@ var globalSettings = []Definition{
 		Category: "general", Subcategory: "Onboarding", Scopes: []Scope{ScopeGlobal}, Control: ControlAdvisory, Restart: RestartNone, Since: "0.1.0",
 	},
 	{
+		Key:   "learning.video_hosts",
+		Label: "Video hosts for tutorials",
+		Help:  "The firm's own hosts a tutorial step may play a video from, such as video.firm.example. Empty means no videos.",
+		Type:  TypeList, Elem: TypeDomain, Default: []string{},
+		Category: "general", Subcategory: "Learning", Scopes: []Scope{ScopeGlobal}, Control: ControlHard, Restart: RestartNone, Since: "0.1.0",
+	},
+	{
 		Key:   "learning.practice_template",
 		Label: "Practice igloo template",
 		Help:  "The template practice igloos are made from, by template ID. Keep it small: practice igloos are for tutorials.",

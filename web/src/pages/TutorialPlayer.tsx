@@ -4,6 +4,7 @@ import { ApiError, getJSON, sendJSON } from '../api/client'
 import { Button, Icon } from '../components'
 import { emitTutorialEvent, onTutorialEvent } from './tutorialBus'
 import { announce, completes, inline, placeOf, stepText, waits, type Tutorial, type TutorialProgress, type TutorialStep } from './tutorialView'
+import { StepVideo } from './StepVideo'
 import './tutorial.css'
 
 type Player = {
@@ -185,6 +186,7 @@ function TutorialPanel({ id, restart, onClose }: { id: string; restart: boolean;
         <h2 className="tutorial__title">{step.title}</h2>
         {step.body && <Body text={step.body} />}
         {step.image && <img className="tutorial__image" src={`/api/tutorial-images/${step.image}`} alt={step.image_alt ?? ''} />}
+        {step.video && <StepVideo src={step.video} caption={step.video_caption} />}
         {step.where && <p className="tutorial__where">Look at {step.where}.</p>}
         {tutorial.practice && place === 0 && <Practice tutorial={tutorial.id} />}
         <BackToStep step={step} pathname={pathname} onBack={() => step.route && navigate(step.route)} />

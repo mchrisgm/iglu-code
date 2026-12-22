@@ -8744,6 +8744,10 @@ export interface components {
             image?: string;
             /** @description What the image shows, in words. */
             image_alt?: string;
+            /** @description An https address of a video, on one of learning.video_hosts. */
+            video?: string;
+            /** @description The video in words. */
+            video_caption?: string;
             /** @description The event that completes the step and the values it must carry; absent means the step completes on Next. */
             complete_when?: {
                 [key: string]: string;
@@ -9113,6 +9117,10 @@ export interface components {
             image?: string;
             /** @description What the image shows, in words; needed with an image. */
             image_alt?: string;
+            /** @description An https address of a video, on one of learning.video_hosts. */
+            video?: string;
+            /** @description The video in words; needed with a video. */
+            video_caption?: string;
         };
         WorkspaceTutorial: {
             id: string;

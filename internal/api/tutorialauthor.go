@@ -5,8 +5,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
+	"net/url"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/mchrisgm/iglu-code/internal/audit"
@@ -106,6 +111,12 @@ func (s *Server) CreateTutorial(ctx context.Context, req CreateTutorialRequestOb
 	if err != nil {
 		return nil, err
 	}
+	if err := s.checkVideoHosts(doc); err != nil {
+		if r, ok := tutorialRefusal(err); ok {
+			return r, nil
+		}
+		return nil, err
+	}
 	c, err := s.learning.Create(ctx, doc)
 	if r, ok := tutorialRefusal(err); ok {
 		return r, nil
@@ -122,6 +133,12 @@ func (s *Server) CreateTutorial(ctx context.Context, req CreateTutorialRequestOb
 func (s *Server) ChangeTutorial(ctx context.Context, req ChangeTutorialRequestObject) (ChangeTutorialResponseObject, error) {
 	doc, err := json.Marshal(req.Body.Document)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.checkVideoHosts(doc); err != nil {
+		if r, ok := tutorialRefusal(err); ok {
+			return r, nil
+		}
 		return nil, err
 	}
 	c, err := s.learning.Change(ctx, req.Tutorial, req.Body.Revision, doc)
@@ -199,4 +216,41 @@ func (s *Server) GetTutorialImage(ctx context.Context, request GetTutorialImageR
 		h.Set("Content-Disposition", "inline")
 	}
 	return GetTutorialImage200ImageResponse{Body: bytes.NewReader(img.Data), ContentType: img.ContentType, ContentLength: int64(len(img.Data))}, nil
+}
+
+// videoHosts are the hosts tutorial videos may come from.
+func (s *Server) videoHosts() []string {
+	var hosts []string
+	if s.settings == nil {
+		return nil
+	}
+	if err := s.settings.Decode("learning.video_hosts", &hosts); err != nil {
+		slog.Error("the video hosts could not be read", "event", "tutorial.video_hosts_failed", "error", err.Error())
+		return nil
+	}
+	return hosts
+}
+
+// checkVideoHosts refuses a step's video from a host no admin listed (spec
+// §29.3: videos are hosted internally).
+func (s *Server) checkVideoHosts(doc []byte) error {
+	var t learning.Tutorial
+	if json.Unmarshal(doc, &t) != nil {
+		return nil // the learning rules say what is wrong with it
+	}
+	allowed := s.videoHosts()
+	for i, step := range t.Steps {
+		u, err := url.Parse(step.Video)
+		if step.Video == "" || err != nil {
+			continue
+		}
+		host := strings.ToLower(u.Host)
+		if !slices.ContainsFunc(allowed, func(a string) bool {
+			suffix, wild := strings.CutPrefix(a, "*")
+			return host == strings.ToLower(a) || wild && strings.HasSuffix(host, strings.ToLower(suffix))
+		}) {
+			return &learning.Problem{Code: "invalid", Message: fmt.Sprintf("step %d: %s is not a video host an admin has listed (learning.video_hosts).", i+1, u.Host)}
+		}
+	}
+	return nil
 }

@@ -89,7 +89,8 @@ func (s *Server) GetTutorial(ctx context.Context, req GetTutorialRequestObject) 
 	}
 	for _, st := range steps {
 		step := TutorialStep{Index: st.Index, Title: learning.Fill(st.Title, facts), Body: optional(learning.Fill(st.Body, facts)), Target: optional(st.Target), Where: optional(st.Where), Route: optional(st.Route),
-			Image: optional(st.Image), ImageAlt: optional(st.ImageAlt)}
+			Image: optional(st.Image), ImageAlt: optional(st.ImageAlt),
+			Video: optional(st.Video), VideoCaption: optional(st.VideoCaption)}
 		if st.CompleteWhen != nil {
 			step.CompleteWhen = &st.CompleteWhen
 		}

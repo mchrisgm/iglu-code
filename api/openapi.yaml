@@ -14936,6 +14936,12 @@ components:
         image_alt:
           type: string
           description: What the image shows, in words.
+        video:
+          type: string
+          description: An https address of a video, on one of learning.video_hosts.
+        video_caption:
+          type: string
+          description: The video in words.
         complete_when:
           type: object
           description: The event that completes the step and the values it must carry; absent means the step completes on Next.
@@ -15508,6 +15514,14 @@ components:
           type: string
           maxLength: 300
           description: What the image shows, in words; needed with an image.
+        video:
+          type: string
+          maxLength: 500
+          description: An https address of a video, on one of learning.video_hosts.
+        video_caption:
+          type: string
+          maxLength: 5000
+          description: The video in words; needed with a video.
     WorkspaceTutorial:
       type: object
       required: [id, title, app, steps]
