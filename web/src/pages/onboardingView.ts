@@ -72,3 +72,12 @@ export function blocks(md: string): Block[] {
  */
 export const nudgeShown = (o: Onboarding | undefined, feature: string, t: TutorialSummary | undefined) =>
   !!o && !!t && o.nudges && !o.nudges_dismissed.includes(feature) && !t.progress
+
+/** For an address that asks for help (an editor's Help link, spec §12.20), the parameters to leave behind. */
+export function helpAsked(params: URLSearchParams): URLSearchParams | undefined {
+  if (params.get('help') !== '1') return undefined
+  const rest = new URLSearchParams(params)
+  rest.delete('help')
+  rest.delete('source')
+  return rest
+}

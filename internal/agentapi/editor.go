@@ -66,6 +66,8 @@ type EditorLinks struct {
 	SavePoints string `json:"save_points"`
 	// HostPort opens the host dialog; clients add &port=N. RenameSite opens a
 	// site's own dialog; clients add &site=NAME.
+	// Help opens Iglu's help panel.
+	Help       string `json:"help"`
 	HostPort   string `json:"host_port"`
 	RenameSite string `json:"rename_site"`
 	// Report a problem (§13.5) joins when that feature lands.

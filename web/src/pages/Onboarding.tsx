@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { getJSON, sendJSON } from '../api/client'
 import { Button, Card, Dialog, ErrorState, Icon, Skeleton, StatusBadge } from '../components'
-import { blocks, checklistShown, doneText, firstSection, paragraphs, stepText, stepTutorial, welcomeDue, type Help, type Onboarding } from './onboardingView'
+import { blocks, checklistShown, doneText, firstSection, helpAsked, paragraphs, stepText, stepTutorial, welcomeDue, type Help, type Onboarding } from './onboardingView'
 import { helpEvent } from './Palette'
 import { InlineText, useTutorialPlayer } from './TutorialPlayer'
 import { emitTutorialEvent } from './tutorialBus'
@@ -286,6 +286,14 @@ export function Recommended({ path, limit }: { path: Onboarding['path']; limit: 
 export function HelpButton({ pathname, onWelcome }: { pathname: string; onWelcome: () => void }) {
   const [open, setOpen] = useState(false)
   const [section, setSection] = useState<string>()
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    const rest = helpAsked(params)
+    if (!rest) return
+    setSection(undefined)
+    setOpen(true)
+    setParams(rest, { replace: true }) // a reload does not open it again
+  }, [params, setParams])
   useEffect(() => {
     if (open) emitTutorialEvent({ event: 'help.opened' })
   }, [open])

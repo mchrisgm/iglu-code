@@ -12,7 +12,7 @@ const now = Date.parse('2026-12-20T12:00:00Z')
 const info: EditorInfo = {
   igloo_id: 'ig-1', name: 'risk-model', status: 'running', template: 'python-data', template_version: '2026.12.1', template_update: '2026.12.2',
   apps: ['jupyterlab', 'vscode'], cores: 2, memory_mb: 4096, disk_gb: 20, idle_stop_at: '2026-12-20T12:25:00Z',
-  links: { igloo: 'https://iglu.example/igloos/ig-1?source=editor', finish: 'f', settings: 's', save_points: 'p', host_port: 'h?action=host-port', rename_site: 'r?action=rename-site' },
+  links: { igloo: 'https://iglu.example/igloos/ig-1?source=editor', finish: 'f', settings: 's', save_points: 'p', help: 'help', host_port: 'h?action=host-port', rename_site: 'r?action=rename-site' },
   discoverable: [],
   sources: [], ports: [], sites: [], jobs: [], tutorials: [],
 }

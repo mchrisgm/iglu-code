@@ -76,6 +76,11 @@
         "category": "Iglu"
       },
       {
+        "command": "iglu.help",
+        "title": "Help",
+        "category": "Iglu"
+      },
+      {
         "command": "iglu.settings",
         "title": "Settings",
         "category": "Iglu"

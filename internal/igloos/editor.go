@@ -38,7 +38,7 @@ func (r *Reconciler) editorInfo(t store.ReconcileTargetsRow, settings []byte) (a
 		Apps: apps.Apps, Cores: size.Cores, MemoryMB: size.MemoryMB, DiskGB: size.DiskGB,
 		Links: agentapi.EditorLinks{
 			Igloo: page + "?source=editor", Finish: deep("finish"), Settings: deep("settings"),
-			SavePoints: deep("save-points"), HostPort: deep("host-port"), RenameSite: deep("rename-site"),
+			SavePoints: deep("save-points"), Help: r.svc.BaseURL + "/?help=1&source=editor", HostPort: deep("host-port"), RenameSite: deep("rename-site"),
 		},
 		Sources: []agentapi.EditorSource{}, Ports: []agentapi.EditorPort{}, Sites: []agentapi.EditorSite{},
 		Jobs: []agentapi.EditorJob{}, Tutorials: []agentapi.EditorTutorial{}, Discoverable: []agentapi.EditorDiscoverable{},

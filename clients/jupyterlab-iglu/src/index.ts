@@ -79,7 +79,10 @@ async function copySnippet(s: { name: string; snippets: Record<string, string> }
 /** The Iglu sidebar (spec §12.20): the same panels as the VS Code extension. */
 class Sidebar extends Widget {
   info: EditorInfo | undefined
-  constructor(private readonly insert: (code: string) => void) {
+  constructor(
+    private readonly insert: (code: string) => void,
+    private readonly shortcuts: () => void,
+  ) {
     super()
     this.id = 'iglu-sidebar'
     this.title.icon = igluIcon
@@ -184,7 +187,16 @@ class Sidebar extends Widget {
           ? [empty('The tutorial notebooks are in ~/tutorials.')]
           : [el('ul', { className: 'iglu-List' }, ...[...i.tutorials].sort((a, b) => Number(b.required) - Number(a.required)).map((t) => el('li', {}, t.url.startsWith('https://') ? el('a', { href: t.url, target: '_blank', rel: 'noopener noreferrer', className: 'iglu-Name' }, t.title) : el('span', { className: 'iglu-Name' }, t.title), el('span', { className: 'iglu-Meta' }, [t.required && 'required', t.done && 'done'].filter(Boolean).join(' · ')))))]),
       ),
-      section('Help', el('div', { className: 'iglu-Actions' }, button('Open the igloo in Iglu', () => openLink(i.links.igloo)))),
+      section(
+        'Help',
+        el(
+          'div',
+          { className: 'iglu-Actions' },
+          button('Help', () => openLink(i.links.help), 'Open Iglu’s help'),
+          button('Keyboard shortcuts', this.shortcuts),
+          button('Open the igloo in Iglu', () => openLink(i.links.igloo)),
+        ),
+      ),
     )
   }
 }
@@ -206,7 +218,7 @@ const plugin: JupyterFrontEndPlugin<void> = {
       const cell = panel.content.activeCell
       if (cell) cell.model.sharedModel.setSource(code)
     }
-    const sidebar = new Sidebar(insert)
+    const sidebar = new Sidebar(insert, () => void app.commands.execute('settingeditor:open', { query: 'Keyboard Shortcuts' }))
     app.shell.add(sidebar, 'left', { rank: 900 })
 
     app.commands.addCommand('iglu:insert-snippet', {
