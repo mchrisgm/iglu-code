@@ -164,6 +164,7 @@ ids of their own that are not listed.
 | Admin Privacy | `privacy-blockers`, `privacy-erase-result`, `privacy-erase-submit`, `privacy-erase`, `privacy-erasures`, `privacy-export`, `privacy-person`, `privacy-purges`, `privacy-search` |
 | Admins | `admins-list` |
 | Ado Push | `ado-push-allow-button`, `ado-push-stop-button`, `ado-push-stop-confirm`, `profile-ado-push` |
+| Approvals | `approvals` |
 | Ask For Data | `ask-data-folders`, `ask-data-igloos`, `ask-data-send` |
 | Assignments | `assignments-list`, `give-role` |
 | Audit | `audit-export`, `audit-filters`, `audit-list`, `audit-verify` |

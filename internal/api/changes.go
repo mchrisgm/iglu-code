@@ -226,6 +226,7 @@ var ungoverned = map[string]string{
 	"SuspendUser":                 "an urgent helpdesk action on one account (§4.2)",
 	"ReinstateUser":               "the undo of suspending",
 	"MergeUser":                   "joins two accounts of one person; minimum-admin rules still apply",
+	"ExportPersonalData":          "a privacy officer answers a person's legal access request (§21.1); it is audited and changes no setting or access",
 	"ErasePerson":                 "a privacy officer answers a person's legal erasure request (§21.1); blockers are checked and a certificate is audited",
 	"CheckAccess":                 "a question asked with POST; it changes nothing",
 	"RevokePendingUser":           "closes an invitation; it gives nobody anything",

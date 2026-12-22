@@ -389,46 +389,6 @@ func (q *Queries) DownloadRequest(ctx context.Context, id pgtype.UUID) (Download
 	return i, err
 }
 
-const downloadRequestersToDecide = `-- name: DownloadRequestersToDecide :many
-SELECT r.requester_id, (a.user_id IS NOT NULL)::bool AS named FROM download_requests r
-LEFT JOIN download_approvers a ON a.request_id = r.id AND a.user_id = $1
-WHERE r.status = 'pending' AND r.expires_at > now() AND r.requester_id <> $1
-  AND (a.user_id IS NOT NULL OR $2::bool)
-  AND NOT EXISTS (SELECT 1 FROM download_decisions d WHERE d.request_id = r.id AND d.approver_id = $1)
-`
-
-type DownloadRequestersToDecideParams struct {
-	UserID     pgtype.UUID
-	AnyRequest bool
-}
-
-type DownloadRequestersToDecideRow struct {
-	RequesterID pgtype.UUID
-	Named       bool
-}
-
-// One row per pending request the person may still decide; named is false for
-// one only downloads.approve_any (@any_request) lets them decide.
-func (q *Queries) DownloadRequestersToDecide(ctx context.Context, arg DownloadRequestersToDecideParams) ([]DownloadRequestersToDecideRow, error) {
-	rows, err := q.db.Query(ctx, downloadRequestersToDecide, arg.UserID, arg.AnyRequest)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []DownloadRequestersToDecideRow
-	for rows.Next() {
-		var i DownloadRequestersToDecideRow
-		if err := rows.Scan(&i.RequesterID, &i.Named); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const downloadRequestsOf = `-- name: DownloadRequestsOf :many
 SELECT r.id, r.igloo_id, r.igloo_name, r.requester_id, r.justification, r.status, r.files, r.total_bytes, r.checks, r.rules, r.group_ids, r.approvals_needed, r.auto_approved, r.created_at, r.expires_at, r.decided_at, r.link_expires_at, r.uses_left, r.staged, u.display_name AS requester_name
 FROM download_requests r JOIN users u ON u.id = r.requester_id

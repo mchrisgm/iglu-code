@@ -8140,6 +8140,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My approvals.
+         * @description Everything that waits for the caller's decision, oldest first (spec
+         *     §16.2, §28): requests for more access, data sources and downloads,
+         *     change requests, and crossings of information barriers. `link` opens
+         *     the page that decides it.
+         */
+        get: operations["listApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/approvals/downloads": {
         parameters: {
             query?: never;
@@ -10541,10 +10564,28 @@ export interface components {
              */
             data_requests?: number;
             /**
-             * @description How many waiting download requests (spec §16.2) this person may
-             *     still decide, which shows the Approvals link.
+             * @description How many requests of every kind wait for this person's decision
+             *     (`GET /api/approvals`), which shows the Approvals link.
              */
-            download_approvals: number;
+            approvals: number;
+        };
+        Approval: {
+            /** @enum {string} */
+            kind: "access" | "data" | "download" | "change" | "crossing";
+            /** Format: uuid */
+            id: string;
+            /** @description Who asks. */
+            requester: string;
+            /**
+             * @description What it is about: the setting's label, the data source, how many
+             *     files from which igloo, the change's operation, or the barrier.
+             */
+            subject: string;
+            reason: string;
+            /** Format: date-time */
+            created_at: string;
+            /** @description The page that decides it. */
+            link: string;
         };
         Identity: {
             provider: components["schemas"]["ProviderID"];
@@ -26323,6 +26364,29 @@ export interface operations {
             409: components["responses"]["Error"];
             422: components["responses"]["Error"];
             502: components["responses"]["Error"];
+        };
+    };
+    listApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What waits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        approvals: components["schemas"]["Approval"][];
+                    };
+                };
+            };
+            401: components["responses"]["Error"];
         };
     };
     listDownloadApprovals: {

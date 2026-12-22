@@ -13751,6 +13751,31 @@ paths:
           $ref: "#/components/responses/Error"
         "502":
           $ref: "#/components/responses/Error"
+  /api/approvals:
+    get:
+      operationId: listApprovals
+      summary: My approvals.
+      description: |
+        Everything that waits for the caller's decision, oldest first (spec
+        §16.2, §28): requests for more access, data sources and downloads,
+        change requests, and crossings of information barriers. `link` opens
+        the page that decides it.
+      tags: [me]
+      responses:
+        "200":
+          description: What waits.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [approvals]
+                properties:
+                  approvals:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Approval"
+        "401":
+          $ref: "#/components/responses/Error"
   /api/approvals/downloads:
     get:
       operationId: listDownloadApprovals
@@ -17726,7 +17751,7 @@ components:
           default: yaml
     Me:
       type: object
-      required: [id, display_name, auth_provider, identities, permissions, owns_groups, emergency_changes, review_items, download_approvals]
+      required: [id, display_name, auth_provider, identities, permissions, owns_groups, emergency_changes, review_items, approvals]
       properties:
         id:
           type: string
@@ -17783,11 +17808,37 @@ components:
           description: |
             How many open data requests (spec §8.4) wait for this person's
             decision or are theirs, which opens the Requests page.
-        download_approvals:
+        approvals:
           type: integer
           description: |
-            How many waiting download requests (spec §16.2) this person may
-            still decide, which shows the Approvals link.
+            How many requests of every kind wait for this person's decision
+            (`GET /api/approvals`), which shows the Approvals link.
+    Approval:
+      type: object
+      required: [kind, id, requester, subject, reason, created_at, link]
+      properties:
+        kind:
+          type: string
+          enum: [access, data, download, change, crossing]
+        id:
+          type: string
+          format: uuid
+        requester:
+          type: string
+          description: Who asks.
+        subject:
+          type: string
+          description: |
+            What it is about: the setting's label, the data source, how many
+            files from which igloo, the change's operation, or the barrier.
+        reason:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        link:
+          type: string
+          description: The page that decides it.
     Identity:
       type: object
       required: [provider, login, linked_at, active]

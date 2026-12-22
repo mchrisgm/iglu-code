@@ -199,22 +199,3 @@ func (s *Service) Report(ctx context.Context, since time.Time) ([]GroupStats, er
 	}
 	return out, nil
 }
-
-// ToDecide counts the pending requests a person may still decide.
-func (s *Service) ToDecide(ctx context.Context, by Approver) (int, error) {
-	waiting, err := store.New(s.pool).DownloadRequestersToDecide(ctx, store.DownloadRequestersToDecideParams{UserID: pgUUID(by.UserID), AnyRequest: by.Any != nil})
-	if err != nil {
-		return 0, fmt.Errorf("downloads: to decide: %w", err)
-	}
-	n := 0
-	for _, r := range waiting {
-		may, err := s.may(ctx, by, r.RequesterID.String(), r.Named)
-		if err != nil {
-			return 0, err
-		}
-		if may {
-			n++
-		}
-	}
-	return n, nil
-}

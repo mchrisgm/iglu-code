@@ -72,6 +72,7 @@ const RuntimeReport = page(() => import('./pages/RuntimeReport'), 'RuntimeReport
 const CodeQualityReport = page(() => import('./pages/CodeQualityReport'), 'CodeQualityReport')
 const AdminDownloads = page(() => import('./pages/AdminDownloads'), 'AdminDownloads')
 const DLPPatternPage = page(() => import('./pages/AdminDownloads'), 'DLPPatternPage')
+const Approvals = page(() => import('./pages/Approvals'), 'Approvals')
 const DownloadApprovalPage = page(() => import('./pages/Downloads'), 'DownloadApprovalPage')
 const DownloadApprovals = page(() => import('./pages/Downloads'), 'DownloadApprovals')
 const MyDownloads = page(() => import('./pages/Downloads'), 'MyDownloads')
@@ -127,6 +128,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="requests" element={<Decide />} />
           <Route path="reviews" element={<Reviews />} />
           <Route path="downloads" element={<MyDownloads />} />
+          <Route path="approvals" element={<Approvals />} />
           <Route path="approvals/downloads" element={<DownloadApprovals />} />
           <Route path="approvals/downloads/:id" element={<DownloadApprovalPage />} />
           <Route path="notifications" element={<Notifications />} />

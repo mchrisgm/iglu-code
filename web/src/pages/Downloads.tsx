@@ -278,6 +278,9 @@ export function DownloadApprovals() {
   const loaded = useLoad(() => getJSON<{ requests: DownloadRequest[] }>('/api/approvals/downloads'))
   return (
     <main className="page">
+      <Link to="/approvals" className="page__back">
+        My approvals
+      </Link>
       <h1>Download approvals</h1>
       <p className="page__hint">People ask here to take files out of their igloos. Look at what the checks found and the preview, then approve or reject. You can’t decide your own.</p>
       {loaded.status === 'loading' && <Skeleton label="Loading download approvals" lines={5} />}

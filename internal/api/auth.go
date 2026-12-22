@@ -398,15 +398,11 @@ func (s *Server) GetMe(ctx context.Context, _ GetMeRequestObject) (GetMeResponse
 			return nil, err
 		}
 	}
-	if s.downloads != nil {
-		by, err := s.downloadApprover(ctx, session)
-		if err != nil {
-			return nil, err
-		}
-		if me.DownloadApprovals, err = s.downloads.ToDecide(ctx, by); err != nil {
-			return nil, err
-		}
+	waiting, err := s.approvals(ctx, session)
+	if err != nil {
+		return nil, err
 	}
+	me.Approvals = len(waiting)
 	return GetMe200JSONResponse(me), nil
 }
 

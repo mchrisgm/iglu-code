@@ -48,6 +48,11 @@ To share something you run in the igloo:
 4. **Host it**, then copy the address from the site's page. It works on the firm's network
    only.
 
+VS Code and JupyterLab in your igloo have an **Iglu** panel with the same things: your data
+sources with ready snippets and **Test connection**, the ports your apps listen on, your
+sites, your required tutorials and Help. Anything that changes something, such as naming a
+port or asking for data, opens this site so you confirm it here.
+
 ## A site's page
 <!-- routes: /sites/* -->
 
@@ -87,21 +92,23 @@ Files leave an igloo only where your access allows it. Where they need approval:
 
 Ask for the smallest set of files that does the job: it is quicker to approve.
 
+## My approvals
+<!-- routes: /approvals -->
+
+**Approvals** appears at the top when something waits for you: a request for more access, for
+a data source, to take files out of an igloo, a change to your firm's settings, or two people
+asking to work across an information barrier. The oldest is first. Open one to decide it.
+
 ## Approving downloads
 <!-- routes: /approvals/downloads /approvals/downloads/* -->
 
-People ask here to take files out of their igloos. Open a request to see the files, the
+People ask to take files out of their igloos. Open a request to see the files, the
 reason, what the checks found and a preview, then **Approve** or **Reject**. Say why when you
 reject. Think about where the files are going as well as what is in them. You cannot decide
 your own request, and some need two people.
 
-VS Code and JupyterLab in your igloo have an **Iglu** panel with the same things: your data
-sources with ready snippets and **Test connection**, the ports your apps listen on, your
-sites, your required tutorials and Help. Anything that changes something, such as naming a
-port or asking for data, opens this site so you confirm it here.
-
 ## Learn
-<!-- routes: /learn -->
+<!-- routes: /learn /learn/* -->
 
 Learn lists the tutorials offered to you. Each one walks you through Iglu itself in a panel
 beside the real page, and moves on when you actually do each step. Your place is saved, so

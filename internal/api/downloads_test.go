@@ -125,8 +125,8 @@ func TestTheOwnerBrowsesTheWorkFolderAndAsksForFiles(t *testing.T) {
 		t.Errorf("someone else's request = %d", rec.Code)
 	}
 	// Dave is Bob's line manager: the request waits in his approvals, with a notice.
-	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", dave)); me.DownloadApprovals != 2 {
-		t.Errorf("Dave has %d to decide", me.DownloadApprovals)
+	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", dave)); me.Approvals != 2 {
+		t.Errorf("Dave has %d to decide", me.Approvals)
 	}
 	if rec := call(s, http.MethodGet, "/api/downloads/"+got.Id.String(), dave); rec.Code != http.StatusOK {
 		t.Errorf("the approver reads = %d", rec.Code)
@@ -332,8 +332,8 @@ func TestAnApproverAcrossABarrierSinceCannotDecide(t *testing.T) {
 	if todo := decode[ListDownloadApprovals200JSONResponse](t, call(s, http.MethodGet, "/api/approvals/downloads", dave)); len(todo.Requests) != 0 {
 		t.Errorf("a barred approver is listed the request: %+v", todo)
 	}
-	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", dave)); me.DownloadApprovals != 0 {
-		t.Errorf("a barred approver counts %d to decide", me.DownloadApprovals)
+	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", dave)); me.Approvals != 0 {
+		t.Errorf("a barred approver counts %d to decide", me.Approvals)
 	}
 	for _, path := range []string{"", "/files/0/preview"} {
 		if rec := call(s, http.MethodGet, "/api/downloads/"+req.Id.String()+path, dave); rec.Code != http.StatusNotFound {
@@ -361,8 +361,8 @@ func TestHelpdeskDecidesAnyDownloadInItsScope(t *testing.T) {
 		return "/api/downloads/" + decode[DownloadRequest](t, send(s, http.MethodPost, "/api/igloos/"+id+"/downloads", `{"paths":["notes.md"],"justification":"Board pack"}`, bob)).Id.String()
 	}
 	at := ask()
-	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", jane)); me.DownloadApprovals != 1 {
-		t.Errorf("helpdesk counts %d to decide, want 1", me.DownloadApprovals)
+	if me := decode[Me](t, call(s, http.MethodGet, "/api/me", jane)); me.Approvals != 1 {
+		t.Errorf("helpdesk counts %d to decide, want 1", me.Approvals)
 	}
 	if todo := decode[ListDownloadApprovals200JSONResponse](t, call(s, http.MethodGet, "/api/approvals/downloads", jane)); len(todo.Requests) != 1 {
 		t.Errorf("helpdesk's approvals: %+v", todo)

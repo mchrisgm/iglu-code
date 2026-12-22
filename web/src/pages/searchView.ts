@@ -78,6 +78,7 @@ export function staticOptions(me: Me): Option[] {
     ['Profile', '/profile'],
     ['Notifications', '/notifications'],
     ...(seesRequests(me) ? ([['Requests', '/requests']] as [string, string][]) : []),
+    ...(me.approvals > 0 ? ([['My approvals', '/approvals']] as [string, string][]) : []),
     ...(me.review_items > 0 ? ([['Reviews', '/reviews']] as [string, string][]) : []),
     ...adminSections.filter((s) => opens(me, s)).map((s): [string, string] => [`Admin → ${s.name}`, s.to]),
   ]

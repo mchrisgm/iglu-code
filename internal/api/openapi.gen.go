@@ -309,6 +309,33 @@ func (e AdminWarningCode) Valid() bool {
 	}
 }
 
+// Defines values for ApprovalKind.
+const (
+	ApprovalKindAccess   ApprovalKind = "access"
+	ApprovalKindChange   ApprovalKind = "change"
+	ApprovalKindCrossing ApprovalKind = "crossing"
+	ApprovalKindData     ApprovalKind = "data"
+	ApprovalKindDownload ApprovalKind = "download"
+)
+
+// Valid indicates whether the value is a known member of the ApprovalKind enum.
+func (e ApprovalKind) Valid() bool {
+	switch e {
+	case ApprovalKindAccess:
+		return true
+	case ApprovalKindChange:
+		return true
+	case ApprovalKindCrossing:
+		return true
+	case ApprovalKindData:
+		return true
+	case ApprovalKindDownload:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AssignmentScopeType.
 const (
 	AssignmentScopeTypeCostCentres AssignmentScopeType = "cost_centres"
@@ -5768,6 +5795,27 @@ type AgentVersion struct {
 	Version string `json:"version"`
 }
 
+// Approval defines model for Approval.
+type Approval struct {
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Kind      ApprovalKind       `json:"kind"`
+
+	// Link The page that decides it.
+	Link   string `json:"link"`
+	Reason string `json:"reason"`
+
+	// Requester Who asks.
+	Requester string `json:"requester"`
+
+	// Subject What it is about: the setting's label, the data source, how many
+	// files from which igloo, the change's operation, or the barrier.
+	Subject string `json:"subject"`
+}
+
+// ApprovalKind defines model for Approval.Kind.
+type ApprovalKind string
+
 // AssignmentScope The part of the organisation an assignment covers.
 type AssignmentScope struct {
 	// GroupIds The Iglu groups, for `groups`. The scope covers their direct members and the groups themselves.
@@ -8716,18 +8764,18 @@ type Me struct {
 	// Absent for everyone else.
 	AccessStartsOn *openapi_types.Date `json:"access_starts_on,omitempty"`
 
+	// Approvals How many requests of every kind wait for this person's decision
+	// (`GET /api/approvals`), which shows the Approvals link.
+	Approvals int `json:"approvals"`
+
 	// AuthProvider How the session signed in. `breakglass` is the break-glass account (spec §4).
 	AuthProvider SessionProvider `json:"auth_provider"`
 
 	// DataRequests How many open data requests (spec §8.4) wait for this person's
 	// decision or are theirs, which opens the Requests page.
-	DataRequests *int   `json:"data_requests,omitempty"`
-	DisplayName  string `json:"display_name"`
-
-	// DownloadApprovals How many waiting download requests (spec §16.2) this person may
-	// still decide, which shows the Approvals link.
-	DownloadApprovals int     `json:"download_approvals"`
-	Email             *string `json:"email,omitempty"`
+	DataRequests *int    `json:"data_requests,omitempty"`
+	DisplayName  string  `json:"display_name"`
+	Email        *string `json:"email,omitempty"`
 
 	// EmergencyChanges Whether this session may make an emergency change (spec §13.1):
 	// the built-in `admin` role for the whole organisation. For showing
@@ -15486,6 +15534,9 @@ type ServerInterface interface {
 	// ListAdminWarnings What the admin area should warn about.
 	// (GET /api/admin/warnings)
 	ListAdminWarnings(w http.ResponseWriter, r *http.Request)
+	// ListApprovals My approvals.
+	// (GET /api/approvals)
+	ListApprovals(w http.ResponseWriter, r *http.Request)
 	// ListDownloadApprovals My approvals for downloads.
 	// (GET /api/approvals/downloads)
 	ListDownloadApprovals(w http.ResponseWriter, r *http.Request)
@@ -26112,6 +26163,20 @@ func (siw *ServerInterfaceWrapper) ListAdminWarnings(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListApprovals operation middleware
+func (siw *ServerInterfaceWrapper) ListApprovals(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListApprovals(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListDownloadApprovals operation middleware
 func (siw *ServerInterfaceWrapper) ListDownloadApprovals(w http.ResponseWriter, r *http.Request) {
 
@@ -31104,6 +31169,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/ports", wrapper.ListIglooPorts)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/igloos/{id}/downloads/files", wrapper.ListDownloadFiles)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/api/igloos/{id}/downloads", wrapper.CreateDownloadRequest)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/approvals", wrapper.ListApprovals)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/approvals/downloads", wrapper.ListDownloadApprovals)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads", wrapper.ListMyDownloads)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/api/downloads/{download}", wrapper.GetDownloadRequest)
@@ -52155,6 +52221,43 @@ func (response ListAdminWarnings403JSONResponse) VisitListAdminWarningsResponse(
 	return err
 }
 
+type ListApprovalsRequestObject struct {
+}
+
+type ListApprovalsResponseObject interface {
+	VisitListApprovalsResponse(w http.ResponseWriter) error
+}
+
+type ListApprovals200JSONResponse struct {
+	Approvals []Approval `json:"approvals"`
+}
+
+func (response ListApprovals200JSONResponse) VisitListApprovalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListApprovals401JSONResponse struct{ ErrorJSONResponse }
+
+func (response ListApprovals401JSONResponse) VisitListApprovalsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ErrorJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListDownloadApprovalsRequestObject struct {
 }
 
@@ -63127,6 +63230,9 @@ type StrictServerInterface interface {
 	// ListAdminWarnings What the admin area should warn about.
 	// (GET /api/admin/warnings)
 	ListAdminWarnings(ctx context.Context, request ListAdminWarningsRequestObject) (ListAdminWarningsResponseObject, error)
+	// ListApprovals My approvals.
+	// (GET /api/approvals)
+	ListApprovals(ctx context.Context, request ListApprovalsRequestObject) (ListApprovalsResponseObject, error)
 	// ListDownloadApprovals My approvals for downloads.
 	// (GET /api/approvals/downloads)
 	ListDownloadApprovals(ctx context.Context, request ListDownloadApprovalsRequestObject) (ListDownloadApprovalsResponseObject, error)
@@ -71278,6 +71384,30 @@ func (sh *strictHandler) ListAdminWarnings(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListAdminWarningsResponseObject); ok {
 		if err := validResponse.VisitListAdminWarningsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListApprovals operation middleware
+func (sh *strictHandler) ListApprovals(w http.ResponseWriter, r *http.Request) {
+	var request ListApprovalsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListApprovals(ctx, request.(ListApprovalsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListApprovals")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListApprovalsResponseObject); ok {
+		if err := validResponse.VisitListApprovalsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

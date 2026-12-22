@@ -72,8 +72,8 @@ export function Shell() {
                 Reviews
               </Link>
             )}
-            {me.data.download_approvals > 0 && (
-              <Link to="/approvals/downloads" className="topbar__link" aria-current={pathname.startsWith('/approvals/') ? 'page' : undefined} data-tour="approvals-link">
+            {me.data.approvals > 0 && (
+              <Link to="/approvals" className="topbar__link" aria-current={pathname.startsWith('/approvals') ? 'page' : undefined} data-tour="approvals-link">
                 Approvals
               </Link>
             )}

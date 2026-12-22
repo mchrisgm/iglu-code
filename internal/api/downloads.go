@@ -416,6 +416,9 @@ func (s *Server) downloadApprover(ctx context.Context, session identity.Session)
 	}
 	if slices.Contains(held.Names(), "downloads.approve_any") {
 		by.Any = func(ctx context.Context, requester string) (bool, error) {
+			if stop, err := s.barrierBetween(ctx, session, requester); err != nil || stop != nil {
+				return false, err
+			}
 			on, err := s.roles.ResourceOf(ctx, requester)
 			return err == nil && held.Authorize("downloads.approve_any", on).Allowed, err
 		}

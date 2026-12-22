@@ -25,8 +25,9 @@ describe('search options', () => {
   })
 
   it('lists only the admin pages the person can open', () => {
-    const me = { permissions: ['groups.read'], owns_groups: false, review_items: 0, data_requests: 0 } as unknown as Me
+    const me = { permissions: ['groups.read'], owns_groups: false, review_items: 0, data_requests: 0, approvals: 1 } as unknown as Me
     const labels = staticOptions(me).map((o) => o.label)
+    expect(labels).toContain('Go to My approvals')
     expect(labels).toContain('Go to Admin → Groups')
     expect(labels).not.toContain('Go to Admin → Settings')
     expect(labels).toContain('Finish all my running igloos')
