@@ -89,9 +89,16 @@ func NewFake(templates ...int) *Fake {
 		jobs:       map[string]url.Values{},
 	}
 	for _, id := range templates {
-		f.containers[id] = &FakeContainer{VMID: id, Node: FakeNode, Name: "template-" + strconv.Itoa(id), Status: "stopped", Template: true, Config: url.Values{"unprivileged": {"1"}}, Disks: map[string]string{"rootfs": "8G"}}
+		f.AddTemplate(id)
 	}
 	return f
+}
+
+// AddTemplate adds a template container on the first node.
+func (f *Fake) AddTemplate(id int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.containers[id] = &FakeContainer{VMID: id, Node: FakeNode, Name: "template-" + strconv.Itoa(id), Status: "stopped", Template: true, Config: url.Values{"unprivileged": {"1"}}, Disks: map[string]string{"rootfs": "8G"}}
 }
 
 // AddNode adds a node with the same storages as the first, holding no

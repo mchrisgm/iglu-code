@@ -151,5 +151,6 @@ being erased. The repositories, and who may open them at the provider, do not ch
 
 `make demo` seeds two naming rules (`team-repos`, `personal-repos`), two locations
 (`firm-github` and `quant-ado`) and a **Projects-Dev** policy on Developers, so Alice
-can make a project at once. Mock repositories are created in memory and named
+can make a project at once. It adds two of her projects, a `quant-{project|kebab}` rule
+that no policy offers yet, and a `{name}` rule for sites. Mock repositories are created in memory and named
 `taken-…` collide, to show a suggestion.

@@ -4,6 +4,9 @@
 *.test
 *.out
 
+# Written by `make demo` (deploy/demo/README.md)
+/deploy/demo/iglu-demo-config.zip
+
 # Secrets and local configuration (spec §31: never committed)
 .env
 .env.*

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"net/netip"
+	"slices"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/datasources"
@@ -92,6 +94,30 @@ func TestTheMockOrganisationIsSeededOnceAndGrantsWhatSection30Says(t *testing.T)
 		if s.Slug == "trades-prod" && (s.Classification != "restricted" || s.Discoverable || s.AuthModes[0] != "user_password") {
 			t.Errorf("trades-prod = %+v; want restricted, hidden, user_password", s)
 		}
+	}
+	// Test connection passes for every seeded source (spec §30), signed in too.
+	gctx, stop := context.WithCancel(ctx)
+	defer stop()
+	gateway, err := newMockGateway(gctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog := datasources.NewCatalog(pool, func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} })
+	catalog.Gateway = gateway.use
+	prober := catalog.Prober(nil)
+	for _, s := range sources {
+		results := prober.Test(ctx, s)
+		if slices.Contains(s.AuthModes, "service") {
+			results = append(results, prober.SignIn(ctx, s, datasources.Issue{Username: "u", Password: "p", Token: "t"}))
+		}
+		for _, r := range results {
+			if !r.OK && !r.Skipped {
+				t.Errorf("%s %s: %s", s.Slug, r.Check, r.Detail)
+			}
+		}
+	}
+	if _, err := mockResolve(ctx, datasources.DemoSource); err != nil {
+		t.Errorf("the demo database does not resolve: %v", err)
 	}
 	var barrier, crossing string
 	if err := pool.QueryRow(ctx, `SELECT b.name, c.status FROM barriers b JOIN barrier_crossings c ON c.barrier_id = b.id`).Scan(&barrier, &crossing); err != nil ||

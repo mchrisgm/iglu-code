@@ -28,7 +28,8 @@ asks you to sign in again if your last sign-in is more than ten minutes old.
 ## Worked examples
 
 The names here are made up. Each example works in the demo too (`make demo`), where Carol
-Clark is an admin.
+Clark is an admin. `make demo-fresh` shows Iglu as a new installation, with the setup wizard
+half done.
 
 ### A new team
 
