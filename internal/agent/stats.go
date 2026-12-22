@@ -162,7 +162,7 @@ func commandLine(raw []byte, comm string, mask func(string) string) string {
 	if cmd == "" {
 		return "[" + comm + "]"
 	}
-	cmd = mask(cmd)
+	cmd = agentapi.MaskArguments(mask(cmd))
 	if utf8.RuneCountInString(cmd) > agentapi.MaxCommand {
 		cmd = string([]rune(cmd)[:agentapi.MaxCommand-1]) + "…"
 	}

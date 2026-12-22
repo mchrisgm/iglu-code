@@ -117,8 +117,8 @@ type Service struct {
 // New returns a Service on pool.
 func New(pool *pgxpool.Pool) *Service { return &Service{pool: pool, now: time.Now} }
 
-// Begin starts a sign-in for a machine that asks for scopes, or for all of
-// them if it names none.
+// Begin starts a sign-in for a machine that asks for scopes, or for
+// cliapi.Scopes if it names none.
 func (s *Service) Begin(ctx context.Context, m Machine, scopes []string) (Device, error) {
 	scopes, err := checked(scopes)
 	if err != nil {
@@ -364,7 +364,7 @@ func checked(scopes []string) ([]string, error) {
 		return cliapi.Scopes, nil
 	}
 	for _, scope := range scopes {
-		if !slices.Contains(cliapi.Scopes, scope) {
+		if scope != cliapi.ScopeMCP && !slices.Contains(cliapi.Scopes, scope) {
 			return nil, &OAuthError{Code: "invalid_scope", Description: "Iglu has no scope of that name for a CLI token."}
 		}
 	}

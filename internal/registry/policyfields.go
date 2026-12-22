@@ -224,10 +224,10 @@ var policyFields = []Definition{
 	// AI assistants.
 	policy(Definition{Key: "ai.ai_providers", Label: "AI providers", Help: "The AI assistants an igloo may reach, by provider ID from the catalogue. Empty means none.",
 		Type: TypeList, Elem: TypeString, Default: []string{}, PickFromGlobs: true, Category: "ai_assistants", Subcategory: "Providers", Merge: MergeUnion, Control: ControlHard, Scopes: igloo}),
-	policy(Definition{Key: "ai.mcp", Label: "Iglu for AI tools on laptops", Help: "Whether AI tools on a person's laptop may use Iglu: not at all, to read, or to act.",
+	policy(Definition{Key: "ai.mcp", Label: "Iglu for AI tools on laptops", Help: "Whether AI tools on a person's laptop may use Iglu through the iglu command: not at all, to read, or to act as well. What they read, such as igloo names and statuses, goes to the AI service the person uses.",
 		Type: TypeEnum, Allowed: []string{"off", "read", "actions"}, Default: "off", Category: "ai_assistants", Subcategory: "Laptop AI tools", Merge: MergeMostPermissive, Control: ControlHard}),
-	policy(Definition{Key: "ai.mcp_logs", Label: "Log laptop AI tool calls", Help: "Whether every call a laptop AI tool makes to Iglu is logged. A requirement: the strictest value applies.",
-		Type: TypeBool, Default: false, Category: "ai_assistants", Subcategory: "Laptop AI tools", Merge: MergeStrictest, Control: ControlHard}),
+	policy(Definition{Key: "ai.mcp_logs", Label: "Job logs for AI tools", Help: "Whether AI tools on a person's laptop may read the last 200 lines of their jobs' logs, with secrets masked. What they read goes to the AI service the person uses.",
+		Type: TypeBool, Default: false, Category: "ai_assistants", Subcategory: "Laptop AI tools", Merge: MergeOr, Control: ControlHard}),
 
 	// Secrets.
 	policy(Definition{Key: "secrets.secret_names", Label: "Secrets", Help: "The secrets from the firm's vault that an igloo may receive, by name or glob.",

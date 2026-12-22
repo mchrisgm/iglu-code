@@ -15,7 +15,7 @@ const command = (program: string, config: string, ...args: string[]) => {
   child.stdout?.on('data', (b: Buffer) => (said += b.toString()))
   child.stderr?.on('data', (b: Buffer) => (said += b.toString()))
   const ended = new Promise<number | null>((done) => child.on('close', done))
-  return { said: () => said, ended, stop: () => child.kill('SIGINT') }
+  return { said: () => said, ended, stop: () => child.kill('SIGINT'), tell: (line: string) => child.stdin?.write(`${line}\n`), hangUp: () => child.stdin?.end() }
 }
 
 test('the iglu command reaches a site and a port, until an admin closes the tunnel', async ({ page, browser }, testInfo) => {
@@ -196,5 +196,94 @@ test('ssh reaches an igloo with a key from the profile, until an admin closes it
     running.forEach((r) => r.stop())
     await Promise.all(running.map((r) => r.ended))
     await rm(home, { recursive: true })
+  }
+})
+
+// What an AI assistant does with the real iglu mcp (spec §26.4): the Model
+// Context Protocol, one JSON-RPC message a line.
+test('an AI assistant lists igloos and finishes one after a preview, and the profile shows it', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'a terminal has no screen size')
+  test.slow()
+  const config = await mkdtemp(join(tmpdir(), 'iglu-mcp-'))
+  const running: ReturnType<typeof iglu>[] = []
+  const start = (...args: string[]) => {
+    const r = iglu(config, ...args)
+    running.push(r)
+    return r
+  }
+  const section = page.locator('[data-tour="profile-command-line"]')
+  const shot = async (name: string, size: string) => {
+    if (process.env.IGLU_SCREENSHOTS === '1') await page.locator(name === 'device-assistant' ? 'main' : '[data-tour="profile-command-line"]').screenshot({ path: `../docs/screenshots/${name}-${size}.png` })
+  }
+  const checked = async (name: string) => {
+    await settled(page)
+    expect((await scan(page)).violations).toEqual([])
+    await shot(name, 'desktop')
+    await page.setViewportSize({ width: 360, height: 740 })
+    expect(await overflow(page)).toBe(0)
+    await shot(name, 'phone-360')
+    await page.setViewportSize({ width: 1280, height: 800 })
+  }
+  try {
+    await signInAs(page, 'Microsoft', 'Wes Wong')
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+    await freshIgloo(page, 'mcp-test')
+
+    const login = start('login', '--mcp', '--no-browser', 'http://localhost:8787')
+    await expect.poll(login.said).toMatch(/[A-Z]{4}-[A-Z]{4}/)
+    await page.goto(`/device?code=${login.said().match(/[A-Z]{4}-[A-Z]{4}/)?.[0]}`)
+    await expect(page.getByRole('list', { name: 'It will be able to' })).toContainText('Let AI assistants on that computer use Iglu as you')
+    await checked('device-assistant')
+    await page.getByRole('button', { name: 'Approve sign-in' }).click()
+    expect(await login.ended, login.said()).toBe(0)
+    expect(login.said()).toContain('claude mcp add --scope user iglu -- ')
+
+    const mcp = start('mcp')
+    let asked = 0
+    const ask = async (method: string, params: unknown = {}) => {
+      const id = ++asked
+      mcp.tell(JSON.stringify({ jsonrpc: '2.0', id, method, params }))
+      const answer = () => mcp.said().split('\n').find((line) => line.includes(`"id":${id},`) || line.includes(`"id":${id}}`))
+      await expect.poll(answer, { timeout: 15_000 }).toBeDefined()
+      return (JSON.parse(answer() ?? '{}') as { result: { tools: { name: string }[]; serverInfo: { name: string }; isError?: boolean; content: { text: string }[] } }).result
+    }
+    const use = async (name: string, args: Record<string, unknown> = {}) => {
+      const { content, isError } = await ask('tools/call', { name, arguments: args })
+      return { text: content[0].text, isError: isError ?? false }
+    }
+    const hello = await ask('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'e2e', version: '1' } })
+    expect(hello.serverInfo.name).toBe('iglu')
+    mcp.tell(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }))
+    const { tools } = await ask('tools/list')
+    expect(tools.map((t) => t.name)).toContain('finish_igloo')
+    expect(tools).toHaveLength(13)
+    expect((await use('list_igloos')).text).toContain('mcp-test')
+
+    // The first call changes nothing, and the second one does what the preview said.
+    const preview = await use('finish_igloo', { igloo: 'mcp-test' })
+    const { preview_token } = JSON.parse(preview.text) as { preview_token: string }
+    expect(preview_token, preview.text).toBeTruthy()
+    expect((await use('igloo_status', { igloo: 'mcp-test' })).text).toContain('running')
+    const done = await use('finish_igloo', { igloo: 'mcp-test', confirm: true, preview_token })
+    expect(done.isError, done.text).toBe(false)
+    expect(await use('igloo_status', { igloo: 'someone-elses' })).toMatchObject({ isError: true })
+
+    await page.goto('/profile')
+    await expect(section.getByRole('listitem').filter({ hasText: 'Finish igloo' }).filter({ hasText: 'Done' }).first()).toContainText('igloo: mcp-test')
+    await expect(section.getByText('Refused: not found').first()).toBeVisible()
+    await checked('profile-assistants')
+
+    // Signing the computer out ends the assistant's access at once.
+    await section.getByRole('button', { name: /^Sign out / }).first().click()
+    await expect(section.getByText(/signed out/)).toBeVisible()
+    expect(await use('list_igloos')).toMatchObject({ isError: true })
+    mcp.hangUp()
+    expect(await mcp.ended).toBe(0)
+    await page.goto('/')
+    await removeIgloo(page, 'mcp-test')
+  } finally {
+    running.forEach((r) => r.stop())
+    await Promise.all(running.map((r) => r.ended))
+    await rm(config, { recursive: true })
   }
 })

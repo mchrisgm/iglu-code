@@ -182,6 +182,7 @@ ids of their own that are not listed.
 | Approvals | `approvals` |
 | Ask For Data | `ask-data-folders`, `ask-data-igloos`, `ask-data-send` |
 | Assignments | `assignments-list`, `give-role` |
+| Assistant Calls | `assistant-calls-all`, `profile-assistants` |
 | Audit | `audit-export`, `audit-filters`, `audit-list`, `audit-verify` |
 | Barriers | `barrier-attempts`, `barrier-edit`, `barrier-form`, `barrier-members`, `barrier-save`, `barrier-suspended`, `barriers-list`, `barriers-new`, `crossing-approve`, `crossing-decide`, `crossing-row`, `crossings-export`, `crossings-register` |
 | Break Glass | `break-glass-code`, `break-glass-form`, `break-glass-password`, `break-glass-submit` |

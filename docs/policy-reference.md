@@ -180,8 +180,8 @@ write policies in [Policies](admin/policies.md).
 | Field | What it does | Type | Default | Several grants | A restrict | Control |
 |---|---|---|---|---|---|---|
 | `ai.ai_providers` | AI providers. The AI assistants an igloo may reach, by provider ID from the catalogue. Empty means none. | list | `[]` | everything any grant lists | keeps only what the restrict lists | hard |
-| `ai.mcp` | Iglu for AI tools on laptops. Whether AI tools on a person's laptop may use Iglu: not at all, to read, or to act. | enum: off, read, actions | `"off"` | the most permissive | lowers it to the restrict's level | hard |
-| `ai.mcp_logs` | Log laptop AI tool calls. Whether every call a laptop AI tool makes to Iglu is logged. A requirement: the strictest value applies. | bool | `false` | the strictest; lists add up | makes it stricter, never looser | hard |
+| `ai.mcp` | Iglu for AI tools on laptops. Whether AI tools on a person's laptop may use Iglu through the iglu command: not at all, to read, or to act as well. What they read, such as igloo names and statuses, goes to the AI service the person uses. | enum: off, read, actions | `"off"` | the most permissive | lowers it to the restrict's level | hard |
+| `ai.mcp_logs` | Job logs for AI tools. Whether AI tools on a person's laptop may read the last 200 lines of their jobs' logs, with secrets masked. What they read goes to the AI service the person uses. | bool | `false` | on when any grant turns it on | off turns it off | hard |
 
 ## Files & downloads
 
