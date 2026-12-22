@@ -226,6 +226,9 @@ type settingsFile struct {
 	Category string         `json:"category" yaml:"category"`
 	Name     string         `json:"name" yaml:"name"`
 	Settings map[string]any `json:"settings" yaml:"settings"`
+	// Ceilings are the global ceilings in force (spec §5.2). Always written,
+	// so that nil means a bundle made before they travelled.
+	Ceilings map[string]any `json:"ceilings" yaml:"ceilings"`
 }
 
 // settingFiles writes every global setting of the categories, with the value
@@ -245,9 +248,16 @@ func (e *Exporter) settingFiles(ctx context.Context, categories []string) ([]fil
 		f := byCategory[def.Category]
 		if f == nil {
 			c, _ := registry.CategoryByID(def.Category)
-			f = &settingsFile{Category: c.ID, Name: c.Name, Settings: map[string]any{}}
+			f = &settingsFile{Category: c.ID, Name: c.Name, Settings: map[string]any{}, Ceilings: map[string]any{}}
 			byCategory[def.Category] = f
 			out = append(out, file{kind: "settings", path: fmt.Sprintf("settings/%02d-%s", c.Order, Slug(c.Name)), object: f})
+		}
+		if v.Ceiling != nil && !def.Sensitive {
+			var ceiling any
+			if err := json.Unmarshal(v.Ceiling, &ceiling); err != nil {
+				return nil, fmt.Errorf("configio: ceiling %s: %w", v.Key, err)
+			}
+			f.Ceilings[v.Key] = ceiling
 		}
 		if def.Sensitive {
 			f.Settings[v.Key] = Redacted

@@ -39,6 +39,9 @@ role-assignments/desk-lead.yaml
 - People are named by their Microsoft sign-in name (UPN). Entra group IDs and
   GitHub teams are kept as they are, to be mapped when importing into another
   tenant.
+- A settings file also holds the category's global ceilings (`ceilings`). An import
+  sets them and removes the ones the file does not have; a bundle made before ceilings
+  travelled has no `ceilings` and leaves them alone.
 - Each settings file holds every setting of its category with the value in
   force, defaults included.
 - A group file has its owners, parent groups, linked Entra groups and GitHub

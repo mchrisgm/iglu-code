@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/mchrisgm/iglu-code/internal/configio"
+	"github.com/mchrisgm/iglu-code/internal/registry"
 	"github.com/mchrisgm/iglu-code/internal/roles"
 )
 
@@ -172,12 +174,19 @@ func (im *importer) run(objects []configio.Object) error {
 func (im *importer) settings(objects []configio.Object) error {
 	var changes []SettingChange
 	var paths []string
+	current, err := im.s.settings.Ceilings(im.ctx)
+	if err != nil {
+		return err
+	}
 	for _, o := range objects {
 		action := im.decide(o.Path)
 		if action == "" {
 			continue
 		}
 		f := o.Value.(*configio.SettingsFile)
+		if f.Ceilings != nil {
+			changes = append(changes, ceilingChanges(f, current)...)
+		}
 		for key, value := range f.Settings {
 			if value == configio.Redacted {
 				if value = im.values[key]; value == nil {
@@ -192,7 +201,7 @@ func (im *importer) settings(objects []configio.Object) error {
 		im.note(o.Path, action)
 		paths = append(paths, o.Path)
 	}
-	slices.SortFunc(changes, func(a, b SettingChange) int { return strings.Compare(a.Key, b.Key) })
+	slices.SortStableFunc(changes, func(a, b SettingChange) int { return strings.Compare(a.Key, b.Key) })
 	for len(changes) > 0 { // the route takes 100 at a time
 		n := min(len(changes), 100)
 		if _, err := im.call(strings.Join(paths, ", "), "ChangeSettings", http.MethodPatch, "/api/admin/settings", ChangeSettingsJSONBody{Changes: changes[:n]}); err != nil {
@@ -201,6 +210,33 @@ func (im *importer) settings(objects []configio.Object) error {
 		changes = changes[n:]
 	}
 	return nil
+}
+
+// ceilingChanges makes a category's ceilings those of its file: sets the
+// ones that differ and removes the ones it does not have.
+func ceilingChanges(f *configio.SettingsFile, current map[string]json.RawMessage) []SettingChange {
+	yes := true
+	var out []SettingChange
+	for key, want := range f.Ceilings {
+		var now any
+		if raw, ok := current[key]; !ok || json.Unmarshal(raw, &now) != nil || !sameValue(now, want) {
+			out = append(out, SettingChange{Key: key, Ceiling: &yes, Value: want})
+		}
+	}
+	for key := range current {
+		if def, ok := registry.Lookup(key); ok && def.Category == f.Category && f.Ceilings[key] == nil {
+			out = append(out, SettingChange{Key: key, Ceiling: &yes, Reset: &yes})
+		}
+	}
+	return out
+}
+
+// sameValue compares by JSON spelling: a bundle's YAML numbers are ints, the
+// database's are floats.
+func sameValue(a, b any) bool {
+	x, err := json.Marshal(a)
+	y, err2 := json.Marshal(b)
+	return err == nil && err2 == nil && bytes.Equal(x, y)
 }
 
 // copyName is the name of a bundle's object kept beside Iglu's, and its

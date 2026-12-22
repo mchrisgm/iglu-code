@@ -594,3 +594,29 @@ func TestAnImportPutsBackInvitationsAndFirstDays(t *testing.T) {
 		t.Fatalf("the group's first day = %+v", after.Onboarding)
 	}
 }
+
+// Global ceilings travel with their settings (spec §5.2, §13.4).
+func TestAnImportPutsBackCeilings(t *testing.T) {
+	s, _ := changeServer(t)
+	carol := signIn(t, s, "microsoft", "carol") // the only approver: bootstrap mode applies at once
+	set := func(body string) {
+		t.Helper()
+		if rec := send(s, http.MethodPatch, "/api/admin/settings", `{"changes":[`+body+`]}`, carol); rec.Code != http.StatusOK {
+			t.Fatalf("change = %d %s", rec.Code, rec.Body)
+		}
+	}
+	set(`{"key":"igloos.cores","value":16,"ceiling":true}`)
+	bundle := send(s, http.MethodPost, "/api/admin/export", `{"settings":["all"]}`, carol).Body.Bytes()
+
+	// Since the export: that ceiling went and another came.
+	set(`{"key":"igloos.cores","ceiling":true,"reset":true},{"key":"network.network_mode","value":"allowlist","ceiling":true}`)
+	v := decode[ImportValidation](t, upload(s, "/api/admin/import/validate", bundle, carol))
+	rec := propose(s, http.MethodPost, "/api/admin/import", `{"import_id":"`+v.Id.String()+`","strategy":"overwrite"}`, "Put the ceilings back", carol)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	ceilings, err := s.settings.Ceilings(t.Context())
+	if err != nil || len(ceilings) != 1 || string(ceilings["igloos.cores"]) != "16" {
+		t.Fatalf("ceilings = %s, %v", ceilings, err)
+	}
+}

@@ -580,6 +580,11 @@ func (e *Exporter) check(ctx context.Context, v *Validation, objects []object) e
 		}
 		switch f := o.value.(type) {
 		case *settingsFile:
+			for _, key := range slices.Sorted(maps.Keys(f.Ceilings)) {
+				if def, ok := registry.Lookup(key); !ok || !def.HasCeiling() {
+					v.Problems = append(v.Problems, fmt.Sprintf("%s holds a ceiling for %s, which this Iglu cannot cap.", o.path, key))
+				}
+			}
 			for _, key := range slices.Sorted(maps.Keys(f.Settings)) {
 				def, ok := registry.Lookup(key)
 				switch {
@@ -683,6 +688,10 @@ func (e *Exporter) diff(ctx context.Context, v *Validation, m Manifest, objects 
 		d := ObjectDiff{Path: o.path, Kind: o.kind, Name: nameOf(o), Action: "create"}
 		if h, ok := here[o.path]; ok {
 			d.Action = "update"
+			// A bundle made before ceilings travelled says nothing about them.
+			if m, ok := o.generic.(map[string]any); ok && o.kind == "settings" && m["ceilings"] == nil {
+				delete(h.generic.(map[string]any), "ceilings")
+			}
 			if same(o.kind, o.generic, h.generic) {
 				d.Action = "unchanged"
 			}
