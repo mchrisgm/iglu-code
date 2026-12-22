@@ -12094,6 +12094,12 @@ export interface components {
              * @description A drive's free space, when its node has it mounted and it answers.
              */
             free_bytes?: number;
+            /** @description Ways to use the source, ready to paste; none holds a secret. */
+            snippets: components["schemas"]["IglooDataSnippet"][];
+        };
+        IglooDataSnippet: {
+            label: string;
+            code: string;
         };
         IglooDataTest: {
             ok: boolean;

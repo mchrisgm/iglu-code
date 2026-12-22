@@ -73,6 +73,11 @@ func (r *Reconciler) editor(ctx context.Context, t store.ReconcileTargetsRow, ag
 	if err != nil {
 		return err
 	}
+	if r.Data != nil {
+		if info.Sources, err = r.Data.Editor(ctx, t.ID.String()); err != nil {
+			return err
+		}
+	}
 	sites, err := store.New(r.svc.pool).SitesOfIgloo(ctx, t.ID)
 	if err != nil {
 		return err

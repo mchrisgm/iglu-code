@@ -90,5 +90,7 @@ export function learnRows(info: EditorInfo): Row[] {
   ]
 }
 
-/** Snippet languages in the order the picker offers them. */
-export const snippetLanguages = ['python', 'r', 'sql'] as const
+const languages = [['python', 'Python'], ['r', 'R'], ['sql', 'SQL'], ['cli', 'Command line']] as const
+
+/** The snippets a source has, in the order the picker offers them. */
+export const snippetsOf = (s: { snippets: Record<string, string> }) => languages.filter(([l]) => s.snippets[l]).map(([l, label]) => ({ label, code: s.snippets[l] }))

@@ -3,9 +3,13 @@ package igloos
 import (
 	"context"
 	"maps"
+	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mchrisgm/iglu-code/internal/datasources"
 )
 
 func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
@@ -71,5 +75,41 @@ func TestEditorsAreToldAboutTheIglooAndKeepWorkingCountsAsUse(t *testing.T) {
 	shown := d.editor[len(d.editor)-1]
 	if len(shown.Sites) != 1 || shown.Sites[0].URL != "https://iglu.example/sites/open?name=myriskapp" || shown.IdleStopAt != nil {
 		t.Errorf("with a site: %+v, idle stop %v", shown.Sites, shown.IdleStopAt)
+	}
+}
+
+func TestEditorsListTheAttachedSourcesWithSnippetsAndNoCredential(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t, 20100, 20199)
+	id, d, r := f.running(t, generous)
+	allowed := func() []netip.Prefix { return []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")} }
+	catalog, access := datasources.NewCatalog(f.pool, allowed), datasources.NewAccess(f.pool)
+	src, err := catalog.Create(ctx, "trades-uat", datasources.Draft{Name: "Trades", Type: "postgres", Environment: "uat", Classification: "internal",
+		Owners: []string{f.owner}, Config: datasources.Config{Host: "10.20.1.5", Port: 5432, Database: "trades", SSLMode: "require"},
+		AuthModes: []string{"user_password"}, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := access.Attach(ctx, id.String(), src, datasources.Use{Mode: "read", AuthMode: "user_password"}); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	r.Data = &datasources.Delivery{Allowed: allowed,
+		Checker: &datasources.Checker{Catalog: catalog, Access: access, Fields: dataRules{&on}, Decode: func(string, any) error { return nil }}}
+	if err := r.Pass(ctx); err != nil {
+		t.Fatal(err)
+	}
+	got := d.editor[len(d.editor)-1].Sources
+	if len(got) != 1 {
+		t.Fatalf("sources %+v", got)
+	}
+	s := got[0]
+	if s.Name != "Trades" || s.Kind != "postgres" || s.Environment != "uat" || s.Mode != "read" || s.Status != "attached" ||
+		!slices.Contains(s.EnvVars, "IGLU_DATA_TRADES_UAT_HOST") || !slices.Contains(s.EnvVars, "IGLU_DATA_TRADES_UAT_DSN") {
+		t.Errorf("source %+v", s)
+	}
+	if !strings.Contains(s.Snippets["python"], `iglu_data.read("trades-uat"`) || !strings.Contains(s.Snippets["r"], "DBI::dbConnect") ||
+		s.Snippets["sql"] != "iglu-data env trades-uat -- psql service=trades-uat" {
+		t.Errorf("snippets %+v", s.Snippets)
 	}
 }

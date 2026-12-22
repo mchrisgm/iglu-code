@@ -13,7 +13,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"syscall"
 
@@ -274,20 +273,8 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 	var odbc, pg, tns, aws, env strings.Builder
 	for _, s := range sources {
 		name, set := slugEnv(s.Slug), s.Settings
-		dsn := ""
-		vars := [][2]string{{"TYPE", s.Type}, {"MODE", s.Mode}, {"AUTH", s.AuthMode}}
-		if s.Host != "" {
-			vars = append(vars, [2]string{"HOST", s.Host})
-		}
-		if s.Port != 0 {
-			vars = append(vars, [2]string{"PORT", strconv.Itoa(s.Port)})
-		}
-		if s.Database != "" {
-			vars = append(vars, [2]string{"DATABASE", s.Database})
-		}
 		switch s.Type {
 		case "mssql":
-			dsn = "IGLU_" + name
 			intent := "ReadWrite"
 			if s.Mode == "read" || set["read_only_intent"] == "true" {
 				intent = "ReadOnly"
@@ -297,12 +284,11 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 				encrypt = "strict"
 			}
 			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nServer = tcp:%s,%d\nDatabase = %s\nEncrypt = %s\nTrustServerCertificate = %s\nApplicationIntent = %s\n\n",
-				dsn, s.Name, odbcDrivers["mssql"], s.Host, s.Port, s.Database, encrypt, yesNo(set["trust_server_certificate"]), intent)
+				"IGLU_"+name, s.Name, odbcDrivers["mssql"], s.Host, s.Port, s.Database, encrypt, yesNo(set["trust_server_certificate"]), intent)
 		case "postgres":
-			dsn = "IGLU_" + name
 			sslmode := cmpOr(set["sslmode"], "verify-full")
 			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nServername = %s\nPort = %d\nDatabase = %s\nSSLmode = %s\n\n",
-				dsn, s.Name, odbcDrivers["postgres"], s.Host, s.Port, s.Database, sslmode)
+				"IGLU_"+name, s.Name, odbcDrivers["postgres"], s.Host, s.Port, s.Database, sslmode)
 			fmt.Fprintf(&pg, "[%s]\nhost=%s\nport=%d\ndbname=%s\nsslmode=%s\n", s.Slug, s.Host, s.Port, s.Database, sslmode)
 			if strings.HasPrefix(sslmode, "verify-") {
 				pg.WriteString("sslrootcert=system\n") // the system trust store, with Iglu's CA bundles (§9.1)
@@ -312,8 +298,7 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 			}
 			pg.WriteString("\n")
 		case "mysql":
-			dsn = "IGLU_" + name
-			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nSERVER = %s\nPORT = %d\nDATABASE = %s\n\n", dsn, s.Name, odbcDrivers["mysql"], s.Host, s.Port, s.Database)
+			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\nSERVER = %s\nPORT = %d\nDATABASE = %s\n\n", "IGLU_"+name, s.Name, odbcDrivers["mysql"], s.Host, s.Port, s.Database)
 			cnf := fmt.Sprintf("%s# Use it with: mysql --defaults-group-suffix=-iglu-%s\n[client-iglu-%s]\nhost=%s\nport=%d\ndatabase=%s\n", head, s.Slug, s.Slug, s.Host, s.Port, s.Database)
 			if v := set["tls_mode"]; v != "" {
 				cnf += "ssl-mode=" + strings.ToUpper(v) + "\n"
@@ -322,8 +307,7 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 		case "oracle":
 			fmt.Fprintf(&tns, "IGLU_%s =\n  (DESCRIPTION = (ADDRESS = (PROTOCOL = TCP)(HOST = %s)(PORT = %d))\n    (CONNECT_DATA = (SERVICE_NAME = %s)))\n\n", name, s.Host, s.Port, s.Database)
 		case "odbc_generic":
-			dsn = "IGLU_" + name
-			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\n", dsn, s.Name, set["driver"])
+			fmt.Fprintf(&odbc, "[%s]\nDescription = %s\nDriver = %s\n", "IGLU_"+name, s.Name, set["driver"])
 			for _, k := range sortedKeys(set) {
 				if k != "driver" {
 					fmt.Fprintf(&odbc, "%s = %s\n", k, set[k])
@@ -338,7 +322,6 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 				}
 			}
 			aws.WriteString("\n")
-			vars = append(vars, [2]string{"BUCKET", set["bucket"]}, [2]string{"PREFIX", set["prefix"]}, [2]string{"PROFILE", "iglu-" + s.Slug})
 		case "snowflake", "databricks", "azure_blob", "adls":
 			doc := map[string]string{"source": s.Slug, "name": s.Name, "type": s.Type, "mode": s.Mode, "auth_mode": s.AuthMode}
 			for k, v := range set {
@@ -352,20 +335,9 @@ func dataFiles(sources []agentapi.DataSource) map[string]string {
 			}
 			b, _ := json.MarshalIndent(doc, "", "  ")
 			files[filepath.Join(dataJSONDir, s.Slug+".json")] = string(b) + "\n"
-			vars = append(vars, [2]string{"CONFIG", filepath.Join(dataJSONDir, s.Slug+".json")})
-		case "http_api":
-			if len(s.URLs) > 0 {
-				vars = append(vars, [2]string{"URL", s.URLs[0]})
-			}
-			vars = append(vars, [2]string{"HEADER", set["header"]})
 		}
-		if dsn != "" {
-			vars = append(vars, [2]string{"DSN", dsn})
-		}
-		for _, v := range vars {
-			if v[1] != "" {
-				fmt.Fprintf(&env, "export IGLU_DATA_%s_%s='%s'\n", name, v[0], v[1])
-			}
+		for _, v := range s.Vars() {
+			fmt.Fprintf(&env, "export IGLU_DATA_%s_%s='%s'\n", name, v[0], v[1])
 		}
 	}
 	if odbc.Len() > 0 {

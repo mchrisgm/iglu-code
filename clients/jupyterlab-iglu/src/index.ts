@@ -4,7 +4,7 @@ import { INotebookTracker, NotebookActions } from '@jupyterlab/notebook'
 import { ServerConnection } from '@jupyterlab/services'
 import { LabIcon } from '@jupyterlab/ui-components'
 import { Widget } from '@lumino/widgets'
-import { appsText, idleText, shouldWarn, sizeText, templateText, type EditorInfo } from './view'
+import { appsText, idleText, shouldWarn, sizeText, snippetsOf, templateText, type EditorInfo } from './view'
 
 const igluIcon = new LabIcon({
   name: 'jupyterlab-iglu:igloo',
@@ -49,6 +49,17 @@ const empty = (text: string) => el('p', { className: 'iglu-Empty' }, text)
 
 const facts = (pairs: [string, string][]) =>
   el('dl', { className: 'iglu-Facts' }, ...pairs.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))
+
+/** Copy snippet: asks which language when the source has several. */
+async function copySnippet(s: { name: string; snippets: Record<string, string> }): Promise<void> {
+  const all = snippetsOf(s)
+  let code: string | undefined = all[0]?.code
+  if (all.length > 1) {
+    const picked = await InputDialog.getItem({ title: `Copy a snippet for ${s.name} in which language?`, items: all.map((x) => x.label) })
+    code = picked.button.accept ? all.find((x) => x.label === picked.value)?.code : undefined
+  }
+  if (code) await navigator.clipboard.writeText(code)
+}
 
 /** The Iglu sidebar (spec §12.20): the same panels as the VS Code extension. */
 class Sidebar extends Widget {
@@ -106,6 +117,7 @@ class Sidebar extends Widget {
                       'div',
                       { className: 'iglu-Actions' },
                       ...(s.snippets.python ? [button('Insert snippet', () => this.insert(s.snippets.python), `Add a cell that reads ${s.name} with iglu_data`)] : []),
+                      ...(snippetsOf(s).length > 0 ? [button('Copy snippet', () => void copySnippet(s), `Copy ${s.name} code in Python, R or SQL`)] : []),
                       button('Copy variable names', () => void navigator.clipboard.writeText(s.env_vars.join('\n'))),
                     ),
                   ),

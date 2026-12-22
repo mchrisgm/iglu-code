@@ -20109,7 +20109,7 @@ components:
         mode: {type: string, enum: [read, read_write]}
     IglooDataAttachment:
       type: object
-      required: [source, name, type, environment, mode, auth_mode, via, status, reason, attached_at]
+      required: [source, name, type, environment, mode, auth_mode, via, status, reason, attached_at, snippets]
       properties:
         source: {type: string}
         name: {type: string}
@@ -20124,6 +20124,16 @@ components:
         reason: {type: string, description: Why it is not attached, in words.}
         attached_at: {type: string, format: date-time}
         free_bytes: {type: integer, format: int64, description: "A drive's free space, when its node has it mounted and it answers."}
+        snippets:
+          type: array
+          description: Ways to use the source, ready to paste; none holds a secret.
+          items: {$ref: "#/components/schemas/IglooDataSnippet"}
+    IglooDataSnippet:
+      type: object
+      required: [label, code]
+      properties:
+        label: {type: string}
+        code: {type: string}
     IglooDataTest:
       type: object
       required: [ok, check, detail, latency_ms]

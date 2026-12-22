@@ -39,3 +39,8 @@ export function shouldWarn(i: EditorInfo, now: number, warnedFor: string | undef
   const left = Date.parse(i.idle_stop_at) - now
   return left > 0 && left <= warnBefore
 }
+
+const languages = [['python', 'Python'], ['r', 'R'], ['sql', 'SQL'], ['cli', 'Command line']] as const
+
+/** The snippets a source has, in the order the picker offers them. */
+export const snippetsOf = (s: { snippets: Record<string, string> }) => languages.filter(([l]) => s.snippets[l]).map(([l, label]) => ({ label, code: s.snippets[l] }))

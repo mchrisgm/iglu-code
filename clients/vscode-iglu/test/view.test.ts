@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import type { EditorInfo } from '../src/info'
 import { keepWorking, readIgloo, reportStep } from '../src/socket'
-import { dataRows, hostingRows, iglooRows, learnRows, pinWarnings, shouldWarn, statusText } from '../src/view'
+import { dataRows, hostingRows, iglooRows, learnRows, pinWarnings, shouldWarn, snippetsOf, statusText } from '../src/view'
 
 const now = Date.parse('2026-12-20T12:00:00Z')
 const info: EditorInfo = {
@@ -58,6 +58,10 @@ test('empty panels say so, and sources carry their actions', () => {
   })
   const tutorials = learnRows({ ...info, tutorials: [{ id: 'a', title: 'Optional', required: false, done: true }, { id: 'b', title: 'Required', required: true, done: false }] })
   assert.deepEqual(tutorials.map((r) => r.label), ['Get started in your igloo', 'Required', 'Optional'])
+})
+
+test('a source offers its snippets by language', () => {
+  assert.deepEqual(snippetsOf({ snippets: { cli: 'ls', python: 'import iglu_data' } }), [{ label: 'Python', code: 'import iglu_data' }, { label: 'Command line', code: 'ls' }])
 })
 
 test('the socket client reads the igloo and keeps it working', async () => {

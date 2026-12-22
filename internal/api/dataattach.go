@@ -120,6 +120,10 @@ func attachmentRow(src datasources.Source, at datasources.Attachment, use dataso
 		status, reason = at.Status, at.StatusReason
 	}
 	row.Status, row.Reason = IglooDataAttachmentStatus(status), reason
+	row.Snippets = []IglooDataSnippet{}
+	for _, x := range datasources.Snippets(src.Type, at.Source, string(row.AuthMode)) {
+		row.Snippets = append(row.Snippets, IglooDataSnippet{Label: x.Label, Code: x.Code})
+	}
 	if r := cmpRule(use, at); r != nil {
 		row.Rule = &DataRuleOrigin{Policy: r.Policy, Version: r.Version, PolicyId: optional(r.PolicyID), Group: optional(r.Group)}
 	}

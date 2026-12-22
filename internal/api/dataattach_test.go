@@ -75,6 +75,10 @@ func TestDataIsAttachedToIgloosOnlyAsRulesAndGrantsAllow(t *testing.T) {
 	if len(got.Attachments) != 1 || got.Attachments[0].Source != "trades-uat" || got.Attachments[0].Via != "rule" || got.Attachments[0].Status != "attached" {
 		t.Fatalf("after create %+v", got)
 	}
+	// The Data card offers ready snippets (spec §8.4), the same ones the editors get.
+	if x := got.Attachments[0].Snippets; len(x) != 5 || !strings.Contains(x[0].Code, `iglu_data.connect("trades-uat")`) {
+		t.Errorf("snippets %+v", x)
+	}
 
 	// The reconcile loop resolves what it reaches, inside the allowed networks only.
 	allowed := []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")}

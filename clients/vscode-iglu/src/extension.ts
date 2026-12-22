@@ -1,7 +1,7 @@
 import * as vscode from 'vscode'
 import { socketPath, type EditorInfo } from './info'
 import { keepWorking, readIgloo, reportStep } from './socket'
-import { dataRows, hostingRows, iglooRows, jobRows, learnRows, pinWarnings, shouldWarn, snippetLanguages, statusText, type Row } from './view'
+import { dataRows, hostingRows, iglooRows, jobRows, learnRows, pinWarnings, shouldWarn, snippetsOf, statusText, type Row } from './view'
 
 /** How often the extension asks the agent again. */
 const every = 30_000
@@ -122,9 +122,9 @@ export function activate(context: vscode.ExtensionContext) {
     return picked && info.sources[picked.i]
   }
   const pickSnippet = async (s: { snippets: Record<string, string> }) => {
-    const langs = snippetLanguages.filter((l) => s.snippets[l])
-    const lang = langs.length === 1 ? langs[0] : await vscode.window.showQuickPick(langs.map((l) => ({ label: l === 'sql' ? 'SQL' : l === 'r' ? 'R' : 'Python', l })), { title: 'Which language?' }).then((p) => p?.l)
-    return lang && s.snippets[lang]
+    const all = snippetsOf(s)
+    const picked = all.length === 1 ? all[0] : await vscode.window.showQuickPick(all, { title: 'Which language?' })
+    return picked?.code
   }
 
   context.subscriptions.push(

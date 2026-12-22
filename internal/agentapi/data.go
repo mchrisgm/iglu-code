@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -83,6 +84,31 @@ func (s DataSource) Problem() string {
 		}
 	}
 	return ""
+}
+
+// Vars are the source's IGLU_DATA_<SLUG>_<name> shell variables, as name and
+// value: what the agent exports and editors may name (§12.20). None is a
+// secret.
+func (s DataSource) Vars() [][2]string {
+	all := [][2]string{{"TYPE", s.Type}, {"MODE", s.Mode}, {"AUTH", s.AuthMode}, {"HOST", s.Host}}
+	if s.Port != 0 {
+		all = append(all, [2]string{"PORT", strconv.Itoa(s.Port)})
+	}
+	all = append(all, [2]string{"DATABASE", s.Database})
+	switch s.Type {
+	case "mssql", "postgres", "mysql", "odbc_generic":
+		all = append(all, [2]string{"DSN", "IGLU_" + strings.ToUpper(strings.ReplaceAll(s.Slug, "-", "_"))})
+	case "s3":
+		all = append(all, [2]string{"BUCKET", s.Settings["bucket"]}, [2]string{"PREFIX", s.Settings["prefix"]}, [2]string{"PROFILE", "iglu-" + s.Slug})
+	case "snowflake", "databricks", "azure_blob", "adls":
+		all = append(all, [2]string{"CONFIG", "/home/dev/.iglu/data/" + s.Slug + ".json"})
+	case "http_api":
+		if len(s.URLs) > 0 {
+			all = append(all, [2]string{"URL", s.URLs[0]})
+		}
+		all = append(all, [2]string{"HEADER", s.Settings["header"]})
+	}
+	return slices.DeleteFunc(all, func(v [2]string) bool { return v[1] == "" })
 }
 
 // ApplyData implements POST /apply-data.

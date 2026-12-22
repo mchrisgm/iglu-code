@@ -3,11 +3,11 @@ import { ApiError, getJSON, sendJSON } from '../api/client'
 import type { components } from '../api/schema'
 import { Button, Card, EmptyState, ErrorState, Select, Skeleton, StatusBadge } from '../components'
 import { AskForData } from './AskForData'
-import { snippets, type Snippet } from './dataSnippets'
 import { askable, attachable, modeStrength, modeText, mountLine, statusLabel, statusTone, testLine, viaText, waitsForRestart, type Attachment, type DataTest, type MySource } from './iglooDataView'
 import { useLoad } from './useLoad'
 import { Nudge } from './Nudge'
 
+type Snippet = Attachment['snippets'][number]
 type Request = components['schemas']['DataAccessRequest']
 type Loaded = { attachments: Attachment[]; pending: Request[]; sources?: MySource[] }
 
@@ -170,7 +170,7 @@ function CopySnippet({ attachment }: { attachment: Attachment }) {
     <details data-tour="igloo-data-snippet">
       <summary>Copy snippet</summary>
       <ul className="data-list" aria-label={`Snippets for ${attachment.name}`}>
-        {snippets(attachment.type, attachment.source, attachment.auth_mode).map((s) => (
+        {attachment.snippets.map((s) => (
           <li key={s.label}>
             <Button variant="ghost" onClick={() => copy(s)}>
               {s.label}
