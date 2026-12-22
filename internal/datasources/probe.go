@@ -49,18 +49,26 @@ type Prober struct {
 	Timeout time.Duration // per target; 5 s when zero
 	// Roots are the CAs the TLS checks trust; the system's when nil.
 	Roots *x509.CertPool
+	// Gateway, set in mock mode only (spec §30), stands in for the network:
+	// it gives the address a host would resolve to, which Allowed still
+	// judges, and the local address that answers for it.
+	Gateway func(t Target) (pretend netip.Addr, answer string, err error)
 }
 
 // Prober returns a Prober for c's sources: a direct target must be inside
 // DATA_ALLOWED_CIDRS, and one through the egress proxy a public address, as
 // the proxy itself would allow (spec §7.5, §8.1).
 func (c *Catalog) Prober(roots *x509.CertPool) Prober {
-	return Prober{Roots: roots, Allowed: func(a netip.Addr, proxied bool) bool {
+	p := Prober{Roots: roots, Allowed: func(a netip.Addr, proxied bool) bool {
 		if proxied {
 			return egress.Public(a)
 		}
 		return slices.ContainsFunc(c.Allowed(), func(p netip.Prefix) bool { return p.Contains(a) })
 	}}
+	if c.Gateway != nil {
+		c.Gateway(&p)
+	}
+	return p
 }
 
 // checks name the handshake each type answers to; types not here are
@@ -88,9 +96,8 @@ func (p Prober) one(ctx context.Context, src Source, t Target) Probe {
 	}
 	ctx, cancel := context.WithTimeout(ctx, cmpDuration(p.Timeout, 5*time.Second))
 	defer cancel()
-	d := p.dialer(t)
 	start := time.Now()
-	conn, err := d.DialContext(ctx, "tcp", addr)
+	conn, err := p.dial(t)(ctx, "tcp", addr)
 	if err != nil {
 		res.Detail = dialWords(err)
 		return res
@@ -123,11 +130,29 @@ func (p Prober) dialer(t Target) *net.Dialer {
 	}}
 }
 
+// dial is how t is connected to: dialer, or through mock mode's Gateway.
+func (p Prober) dial(t Target) func(ctx context.Context, network, address string) (net.Conn, error) {
+	if p.Gateway == nil {
+		return p.dialer(t).DialContext
+	}
+	return func(ctx context.Context, network, _ string) (net.Conn, error) {
+		pretend, answer, err := p.Gateway(t)
+		if err != nil {
+			return nil, err
+		}
+		if p.Allowed == nil || !p.Allowed(pretend, t.Proxied) {
+			return nil, errNotAllowed
+		}
+		var d net.Dialer
+		return d.DialContext(ctx, network, answer)
+	}
+}
+
 // HTTPClient calls a source over HTTP: it dials only what Allowed accepts
 // for t and follows no redirect.
 func (p Prober) HTTPClient(t Target) *http.Client {
 	return &http.Client{Timeout: cmpDuration(p.Timeout, 5*time.Second), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		Transport: &http.Transport{DialContext: p.dialer(t).DialContext, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: p.Roots}}}
+		Transport: &http.Transport{DialContext: p.dial(t), TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: p.Roots}}}
 }
 
 // SignIn is Test connection's optional signed-in check (spec §8.1): it signs
@@ -211,7 +236,11 @@ func (p Prober) postgresSignIn(ctx context.Context, src Source, t Target, c Issu
 	if err != nil {
 		return errors.New("its settings are not ones Postgres takes")
 	}
-	cfg.DialFunc = p.dialer(t).DialContext
+	cfg.DialFunc = p.dial(t)
+	if p.Gateway != nil {
+		// Mock names resolve nowhere: the gateway does that part.
+		cfg.LookupFunc = func(_ context.Context, host string) ([]string, error) { return []string{host}, nil }
+	}
 	for _, tc := range append([]*tls.Config{cfg.TLSConfig}, fallbackTLS(cfg)...) {
 		if tc != nil && p.Roots != nil {
 			tc.RootCAs = p.Roots

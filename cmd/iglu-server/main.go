@@ -760,6 +760,13 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 	var sites *hosting.Service
 	var workspaces *workspace.Service
 	dataCatalog, dataAccess := datasources.NewCatalog(pool, dataNetworks(config)), datasources.NewAccess(pool)
+	if cfg.mock {
+		gateway, err := newMockGateway(ctx)
+		if err != nil {
+			return fmt.Errorf("the mock gateway: %w", err)
+		}
+		dataCatalog.Gateway = gateway.use
+	}
 	tutorialProgress := learning.NewProgress(pool)
 	dataCheck := &datasources.Checker{Catalog: dataCatalog, Access: dataAccess, Fields: ents, Decode: config.Decode, Passed: tutorialProgress.PassedNow(ents)}
 	sites = newSites(pool, cfg.keys, config, ents, auditLog, notices, dataCheck)
