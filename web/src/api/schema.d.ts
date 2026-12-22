@@ -12588,6 +12588,10 @@ export interface components {
             available: boolean;
             allowed: boolean;
             linked: boolean;
+            /** @description Their policies let them create Azure DevOps repositories, which the link must also allow. */
+            manage_wanted: boolean;
+            /** @description The link allows creating Azure DevOps repositories. */
+            manage: boolean;
             /** Format: date-time */
             linked_at?: string;
         };

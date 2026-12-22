@@ -182,7 +182,9 @@ Microsoft documents for listing repositories and branches and for cloning. Pushi
 igloos uses `vso.code_write` through a second app registration, the push app
 (`identity.entra_push_client_id`), which only people allowed to push link. Microsoft
 puts every scope a person consented to into each token for a resource, so asking the
-sign-in app for write would make everyone's tokens writable (D-132, D-169).
+sign-in app for write would make everyone's tokens writable (D-132, D-169). Creating an
+Azure DevOps repository needs `vso.code_manage`, which the push app asks only from people
+whose policies allow `projects.create_repos` with an Azure DevOps location.
 
 **Matching GitHub sign-ins by email.** People can be set up before their first sign-in
 ([invitations](docs/admin/invitations.md)); GitHub-only people are matched on the login an

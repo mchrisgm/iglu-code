@@ -40,6 +40,10 @@ var ErrRepoTaken = errors.New("source: the repository name is taken")
 // the person: they lack the permission there.
 var ErrCannotCreate = errors.New("source: the provider refused to create the repository")
 
+// ErrNeedsManage means the person has not allowed Iglu to create Azure
+// DevOps repositories, so nothing was sent.
+var ErrNeedsManage = errors.New("source: azure devops repository management is not allowed yet")
+
 func (s *Service) creator(provider string) (Creator, error) {
 	c, ok := s.providers[provider].(Creator)
 	if !ok {
@@ -69,7 +73,7 @@ func (s *Service) CreateRepo(ctx context.Context, userID, provider string, r New
 	if err != nil {
 		return Repo{}, err
 	}
-	token, err := s.tokens(ctx, userID, provider)
+	token, err := s.createToken(ctx, userID, provider)
 	if err != nil {
 		return Repo{}, err
 	}
@@ -81,6 +85,22 @@ func (s *Service) CreateRepo(ctx context.Context, userID, provider string, r New
 	delete(s.cache, userID+"/"+provider)
 	s.mu.Unlock()
 	return repo, nil
+}
+
+// createToken is the token that may create repositories: the Azure DevOps
+// sign-in token only reads, so it is the push app's there.
+func (s *Service) createToken(ctx context.Context, userID, provider string) (string, error) {
+	if provider != AzureDevOps {
+		return s.tokens(ctx, userID, provider)
+	}
+	if s.ManageTokens == nil {
+		return "", ErrNeedsManage
+	}
+	token, err := s.ManageTokens(ctx, userID, provider)
+	if errors.Is(err, ErrSignIn) {
+		return "", fmt.Errorf("%w: %w", ErrNeedsManage, err)
+	}
+	return token, err
 }
 
 // AddTeam gives a GitHub team push on a repository, as the person.

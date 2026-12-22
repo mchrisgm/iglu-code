@@ -5681,6 +5681,12 @@ type AdoPushLink struct {
 	Available bool       `json:"available"`
 	Linked    bool       `json:"linked"`
 	LinkedAt  *time.Time `json:"linked_at,omitempty"`
+
+	// Manage The link allows creating Azure DevOps repositories.
+	Manage bool `json:"manage"`
+
+	// ManageWanted Their policies let them create Azure DevOps repositories, which the link must also allow.
+	ManageWanted bool `json:"manage_wanted"`
 }
 
 // AgentVersion defines model for AgentVersion.

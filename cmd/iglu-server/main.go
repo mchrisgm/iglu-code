@@ -1056,6 +1056,15 @@ func run(ctx context.Context, ring *platformlog.Ring) error {
 			return token, err
 		}
 	}
+	if pushApp != nil {
+		repos.ManageTokens = func(ctx context.Context, userID, _ string) (string, error) {
+			token, err := sessions.ManageToken(ctx, pushApp, userID)
+			if errors.Is(err, identity.ErrNoToken) {
+				return "", fmt.Errorf("%w: %w", source.ErrSignIn, err)
+			}
+			return token, err
+		}
+	}
 	// Uploaded starters, sealed with the platform keyring (spec §10.1).
 	starterArchives := projects.NewArchives(pool, cfg.keys)
 	repoTemplates := projects.NewTemplates(pool)

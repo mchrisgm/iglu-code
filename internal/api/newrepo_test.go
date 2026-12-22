@@ -4,10 +4,12 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
 	"github.com/mchrisgm/iglu-code/internal/igloos"
+	"github.com/mchrisgm/iglu-code/internal/mock"
 	"github.com/mchrisgm/iglu-code/internal/projects"
 	"github.com/mchrisgm/iglu-code/internal/proxmox"
 	"github.com/mchrisgm/iglu-code/internal/source"
@@ -247,5 +249,46 @@ func TestARequestDroppedAfterTheRepositoryIsMadeIsStillRecorded(t *testing.T) {
 	}
 	if repos != 1 || team != "done" || early != "failed" {
 		t.Errorf("repos %d, team step %q then %q; want 1, done, and failed while being added", repos, early, team)
+	}
+}
+
+// The sign-in token only reads Azure DevOps, so a repository is made with
+// the push app's manage consent, and nothing is sent without it.
+func TestANewAzureDevOpsRepositoryNeedsTheManageConsent(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	signInToken := func(context.Context, string, string) (string, error) { return "tok", nil }
+	made := &source.MockMade{}
+	s.source = source.New(map[string]source.Provider{source.AzureDevOps: source.MockProvider{Name: source.AzureDevOps, Prefix: "tok", Made: made}}, signInToken, sourceEnts{})
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO naming_rules (id, name, applies_to, template, user_editable) VALUES ('ado', 'ADO', 'repo', '{project|kebab}', 'locked');
+		INSERT INTO repo_locations (id, name, provider, org, ado_project, allowed_visibilities) VALUES ('quant', 'Quant', 'azure_devops', 'firm', 'QuantResearch', '{private}');
+		INSERT INTO policies (name, kind, fields) VALUES ('Proj', 'grant', '{"projects.enabled": true, "projects.max_projects": 5, "projects.create_repos": true,
+			"projects.repo_locations": ["quant"], "projects.naming_rules": ["ado"]}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Proj'`); err != nil {
+		t.Fatal(err)
+	}
+	s.pushApp = mock.PushApp{}
+
+	// A person who may not push but may create is offered the link.
+	if got := decode[AdoPushLink](t, call(s, http.MethodGet, "/api/me/azure-devops-push", alice)); !got.Allowed || !got.ManageWanted || got.Manage {
+		t.Errorf("before linking = %+v", got)
+	}
+	body := `{"name":"Risk Lab","new_repo":{"location":"quant"}}`
+	rec := send(s, http.MethodPost, "/api/projects", body, alice)
+	if rec.Code != http.StatusForbidden || decode[Error](t, rec).Error != "provider_link" {
+		t.Fatalf("without the consent = %d %s", rec.Code, rec.Body)
+	}
+	login, state := startPush(t, s, alice)
+	if rec := call(s, http.MethodGet, "/auth/ado-push/callback?code=alice&state="+url.QueryEscape(state), alice, login); rec.Header().Get("Location") != "/profile?push_linked=1" {
+		t.Fatalf("link = %q", rec.Header().Get("Location"))
+	}
+	if got := decode[AdoPushLink](t, call(s, http.MethodGet, "/api/me/azure-devops-push", alice)); !got.Linked || !got.Manage {
+		t.Errorf("after linking = %+v", got)
+	}
+	s.source.ManageTokens = signInToken
+	rec = send(s, http.MethodPost, "/api/projects", body, alice)
+	if p := decode[ProjectDetail](t, rec); rec.Code != http.StatusCreated || p.Repos[0].FullName != "firm/QuantResearch/risk-lab" {
+		t.Errorf("with the consent = %d %s", rec.Code, rec.Body)
 	}
 }

@@ -163,6 +163,8 @@ func (p repoPlan) generates() bool {
 // providerRefusal maps a provider failure to what the person sees.
 func providerRefusal(err error) *refused {
 	switch {
+	case errors.Is(err, source.ErrNeedsManage):
+		return refusedP(http.StatusForbidden, "provider_link", "Iglu needs your permission to make Azure DevOps repositories. On your profile, under Azure DevOps, allow it (or link again), then try again. If there is nothing to allow, ask an admin to set up the push app.")
 	case errors.Is(err, source.ErrSignIn):
 		return refusedP(http.StatusForbidden, "provider_sign_in", "Sign in with this provider from your profile, then try again.")
 	case errors.Is(err, source.ErrCannotCreate):

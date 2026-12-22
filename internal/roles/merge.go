@@ -121,7 +121,7 @@ var mergeMoves = []string{
 	"DELETE FROM sessions WHERE user_id = $1",
 	"DELETE FROM idempotency_keys WHERE user_id = $1",
 	"UPDATE identities SET user_id = $2 WHERE user_id = $1",
-	"INSERT INTO ado_push_links (user_id, subject, refresh_token, linked_at) SELECT $2, subject, refresh_token, linked_at FROM ado_push_links WHERE user_id = $1 ON CONFLICT DO NOTHING",
+	"INSERT INTO ado_push_links (user_id, subject, refresh_token, linked_at, manage) SELECT $2, subject, refresh_token, linked_at, manage FROM ado_push_links WHERE user_id = $1 ON CONFLICT DO NOTHING",
 	"DELETE FROM ado_push_links WHERE user_id = $1",
 	"UPDATE igloos SET owner_id = $2 WHERE owner_id = $1",
 	"UPDATE sites SET owner_id = $2 WHERE owner_id = $1",

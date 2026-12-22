@@ -20980,7 +20980,7 @@ components:
           description: The repository's path; git sends it when credential.useHttpPath is set.
     AdoPushLink:
       type: object
-      required: [available, allowed, linked]
+      required: [available, allowed, linked, manage_wanted, manage]
       properties:
         available:
           type: boolean
@@ -20988,6 +20988,12 @@ components:
           type: boolean
         linked:
           type: boolean
+        manage_wanted:
+          type: boolean
+          description: Their policies let them create Azure DevOps repositories, which the link must also allow.
+        manage:
+          type: boolean
+          description: The link allows creating Azure DevOps repositories.
         linked_at:
           type: string
           format: date-time

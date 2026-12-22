@@ -32,7 +32,7 @@ gives a credential only when all of these hold:
   lets the owner see it.
 
 For Azure DevOps, the credential can push only when the owner's `source.git_push`
-allows it, Azure DevOps lets them push, and they have linked the push app on their
+allows it, Azure DevOps lets them push (Iglu cannot ask in advance), and they have linked the push app on their
 Profile page (see [Microsoft sign-in](sign-in-microsoft.md)); otherwise it can only
 read, so fetching works and a push fails at Azure DevOps. Taking `source.git_push`
 away stops the broker handing out the push token at once; the person can also unlink

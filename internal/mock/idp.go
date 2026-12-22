@@ -264,7 +264,7 @@ func (Directory) Find(_ context.Context, _, email string) (pending.Found, bool, 
 type PushApp struct{}
 
 // AuthURL is the picker, told to come back to the push app's callback.
-func (PushApp) AuthURL(state, _ string) string {
+func (PushApp) AuthURL(state, _ string, _ bool) string {
 	return "/mock/sign-in?" + url.Values{"provider": {string(identity.Microsoft)}, "state": {state}, "consent": {"ado-push"}}.Encode()
 }
 

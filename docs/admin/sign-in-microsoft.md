@@ -45,9 +45,15 @@ able to write too.
 1. Register another app in the same tenant (single tenant). Add the redirect URI
    `<IGLU_BASE_URL>/auth/ado-push/callback` (platform **Web**) and a client secret.
 2. Under **API permissions**, add the delegated **Azure DevOps** permission
-   **`vso.code_write`** (Code, read and write). Do not grant tenant-wide admin consent
-   unless every person in the tenant may push: each person consents on the Profile
-   page, and Iglu offers that only to people whose policies allow `source.git_push`.
+   **`vso.code_write`** (Code, read and write). If people will create Azure DevOps
+   repositories from Iglu, also add **`vso.code_manage`** (Code, read, write and
+   manage). Do not grant tenant-wide admin consent: each person consents on the Profile
+   page. Iglu offers that only to people whose policies allow `source.git_push`, or
+   allow `projects.create_repos` with an Azure DevOps repository location, and asks
+   only the second group for `vso.code_manage`. Microsoft puts it into every token from
+   this app, so the push credential in such a person's igloo can also manage (including
+   delete) the repositories Azure DevOps lets them manage. Someone who linked the app
+   before they could create repositories is asked to link it again.
 3. Put its Application (client) ID in the setting `identity.entra_push_client_id` and its
    secret in `IGLU_ENTRA_PUSH_CLIENT_SECRET`, then restart Iglu.
 

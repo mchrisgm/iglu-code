@@ -109,7 +109,7 @@ func TestResealMovesStoredTokensToTheNewestKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := f.LinkPush(context.Background(), session.UserID, alice.Subject, "push-refresh"); err != nil {
+	if err := f.LinkPush(context.Background(), session.UserID, alice.Subject, "push-refresh", false); err != nil {
 		t.Fatal(err)
 	}
 

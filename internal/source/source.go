@@ -76,6 +76,9 @@ type Service struct {
 	// from the push app (D-169, 5c); ErrSignIn when they have not linked
 	// it. Nil when the push app is not configured.
 	PushTokens Tokens
+	// ManageTokens gives a token that can create Azure DevOps repositories
+	// as the person, or ErrSignIn when their link does not carry that.
+	ManageTokens Tokens
 	Now        func() time.Time
 
 	mu    sync.Mutex

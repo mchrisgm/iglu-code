@@ -279,7 +279,7 @@ Microsoft application (client) ID. The application (client) ID of Iglu's app reg
 
 ### `identity.entra_push_client_id`
 
-Azure DevOps push app (client) ID. A second Microsoft Entra app registration, used only to push to Azure DevOps from igloos. It asks for vso.code_write, and only people whose policies allow pushing link it, so everyone else's Azure DevOps tokens stay read-only. Its redirect URI is <IGLU_BASE_URL>/auth/ado-push/callback and its client secret is set in the environment as IGLU_ENTRA_PUSH_CLIENT_SECRET. Leave empty and igloos cannot push to Azure DevOps.
+Azure DevOps push app (client) ID. A second Microsoft Entra app registration, used only to push to Azure DevOps from igloos. It asks for vso.code_write, or vso.code_manage from people who may also create Azure DevOps repositories, and only those people link it, so everyone else's Azure DevOps tokens stay read-only. Its redirect URI is <IGLU_BASE_URL>/auth/ado-push/callback and its client secret is set in the environment as IGLU_ENTRA_PUSH_CLIENT_SECRET. Leave empty and igloos cannot push to Azure DevOps.
 
 | | |
 |---|---|

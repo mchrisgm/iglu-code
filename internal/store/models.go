@@ -65,6 +65,7 @@ type AdoPushLink struct {
 	Subject      string
 	RefreshToken []byte
 	LinkedAt     pgtype.Timestamptz
+	Manage       bool
 }
 
 type AiPolicyAck struct {

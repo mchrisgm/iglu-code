@@ -25,7 +25,7 @@ func (f *fakeEntra) pushApp() *PushApp {
 
 func TestThePushAppAsksOnlyForAzureDevOpsWrite(t *testing.T) {
 	f := newFake(t)
-	u, err := url.Parse(f.pushApp().AuthURL("the-state", secret))
+	u, err := url.Parse(f.pushApp().AuthURL("the-state", secret, false))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,5 +85,16 @@ func TestThePushAppRedeemsItsRefreshTokenForAWriteToken(t *testing.T) {
 	f.adoFail = true
 	if _, err := app.Token(context.Background(), "rt-push"); !errors.Is(err, identity.ErrRevoked) {
 		t.Errorf("refused Token = %v, want ErrRevoked", err)
+	}
+}
+
+func TestThePushAppAsksForManageOnlyWhenToldTo(t *testing.T) {
+	f := newFake(t)
+	u, err := url.Parse(f.pushApp().AuthURL("the-state", secret, true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := u.Query().Get("scope"); got != "openid offline_access "+AzureDevOpsManageScope {
+		t.Errorf("scope = %q", got)
 	}
 }
