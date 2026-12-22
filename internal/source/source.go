@@ -45,6 +45,8 @@ type Provider interface {
 	Repos(ctx context.Context, token string) ([]Repo, error)
 	Branches(ctx context.Context, token string, repo Repo) ([]string, error)
 	PullRequests(ctx context.Context, token string, repo Repo) ([]PullRequest, error)
+	// PullRequest is one of them, open or not; ErrNoPull when there is none.
+	PullRequest(ctx context.Context, token string, repo Repo, number int) (PullRequest, error)
 	// ReadFile is the file at path on a ref; ErrNoFile when there is none.
 	ReadFile(ctx context.Context, token string, repo Repo, ref, path string) ([]byte, error)
 }
