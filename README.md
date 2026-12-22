@@ -212,6 +212,7 @@ could work around it (spec §5.6). The table is generated from the settings regi
 | `igloos.disk_gb` | Disk per igloo | hard |
 | `igloos.max_lifetime_days` | Igloo lifetime | hard |
 | `igloos.idle_stop_minutes` | Stop when idle after | hard |
+| `igloos.naming_rule` | Igloo naming rules | hard |
 | `igloos.allowed_templates` | Templates | hard |
 | `network.network_mode` | Network access | hard |
 | `network.egress_sets` | Egress sets | hard |

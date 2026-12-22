@@ -7909,7 +7909,8 @@ type IglooChoices struct {
 	Fields []SettingDefinition `json:"fields"`
 
 	// Languages The languages and versions the person may give an igloo (spec §12.22), in catalogue order.
-	Languages []LanguageChoice `json:"languages"`
+	Languages  []LanguageChoice `json:"languages"`
+	NamingRule *NamingRule      `json:"naming_rule,omitempty"`
 
 	// PackageProfiles The registry profiles the person may give an igloo, by name (spec §9.2).
 	PackageProfiles []PackageProfileChoice `json:"package_profiles"`

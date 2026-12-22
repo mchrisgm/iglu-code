@@ -16283,6 +16283,8 @@ components:
       type: object
       required: [categories, fields, templates, egress_sets, package_profiles, languages, secrets, ai_providers, ai_ack_text, counts]
       properties:
+        naming_rule:
+          $ref: "#/components/schemas/NamingRule"
         ai_providers:
           type: array
           description: |

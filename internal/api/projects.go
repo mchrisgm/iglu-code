@@ -1,6 +1,7 @@
 package api
 
 import (
+	"time"
 	"context"
 	"errors"
 	"net/http"
@@ -195,6 +196,15 @@ func (s *Server) CreateProject(ctx context.Context, request CreateProjectRequest
 		} else if !slices.ContainsFunc(groups, func(g naming.Group) bool { return g.ID == d.GroupID }) {
 			return projectRefused(http.StatusUnprocessableEntity, "invalid", "Choose one of your groups."), nil
 		}
+	}
+	// The person's project naming rules (spec §10.1): those of their naming
+	// rules that apply to projects.
+	why, err := s.namingRules.Problem(ctx, entitled[[]string](ents, "projects.naming_rules"), "project", session.UserID, strings.TrimSpace(b.Name), time.Now())
+	if err != nil {
+		return nil, err
+	}
+	if why != "" {
+		return invalidField("name", why), nil
 	}
 	var repos []projects.Repo
 	for _, ref := range deref(b.Repos) {

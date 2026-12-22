@@ -59,8 +59,12 @@ func (s *Server) planRepo(ctx context.Context, userID string, ents map[string]en
 
 	rules := entitled[[]string](ents, "projects.naming_rules")
 	p.ruleID = deref(b.NamingRule)
-	if p.ruleID == "" && len(rules) > 0 {
-		p.ruleID = rules[0]
+	// The list may name project rules too: the default is its first one for
+	// repositories.
+	for i := 0; p.ruleID == "" && i < len(rules); i++ {
+		if r, err := s.namingRules.Get(ctx, rules[i]); err == nil && r.AppliesTo == "repo" {
+			p.ruleID = r.ID
+		}
 	}
 	if !slices.Contains(rules, p.ruleID) {
 		return p, invalidField("new_repo.naming_rule", "Choose one of your naming rules."), nil

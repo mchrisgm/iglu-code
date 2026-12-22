@@ -384,3 +384,47 @@ func TestAGlobalNamingRuleLooksAtEveryRepositoryIgluKnows(t *testing.T) {
 		t.Errorf("elsewhere = %d %s", rec.Code, rec.Body)
 	}
 }
+
+// Igloo and project names follow the person's rules for them (spec §10.1),
+// with locked and editable as for site names (D-191).
+func TestIglooAndProjectNamesFollowTheNamingRules(t *testing.T) {
+	s, pool := authServer(t)
+	alice := signIn(t, s, "microsoft", "alice")
+	s.igloos = igloos.New(pool, proxmox.NewFake(9000), s.audit, nil, 20000, 29999)
+	if _, err := pool.Exec(t.Context(), `
+		INSERT INTO templates (id, version, name, flavour, status, vmid) VALUES ('base', '1', 'Base', 'base', 'current', 9000);
+		INSERT INTO naming_rules (id, name, applies_to, template, user_editable) VALUES
+			('ig-locked', 'Igloos', 'igloo', 'ig-{name}', 'locked'), ('pj-editable', 'Projects', 'project', 'pj-{project}', 'editable_within_rules'),
+			('repos', 'Repos', 'repo', '{project|kebab}', 'locked');
+		INSERT INTO repo_locations (id, name, provider, org) VALUES ('firm', 'Firm', 'github', 'firm');
+		INSERT INTO policies (name, kind, fields) VALUES ('Names', 'grant', '{"projects.enabled": true, "projects.max_projects": 9, "projects.create_repos": true,
+			"projects.repo_locations": ["firm"], "projects.naming_rules": ["pj-editable", "repos"], "igloos.naming_rule": ["ig-locked"],
+			"igloos.max_igloos": 3, "igloos.max_running_igloos": 3, "igloos.allowed_templates": ["base"]}');
+		INSERT INTO group_policies (group_id, policy_id) SELECT g.id, p.id FROM groups g, policies p WHERE g.name = 'Everyone' AND p.name = 'Names'`); err != nil {
+		t.Fatal(err)
+	}
+	igloo := func(name string) *httptest.ResponseRecorder {
+		return send(s, http.MethodPost, "/api/igloos", `{"name":"`+name+`","template_id":"base","settings":{}}`, alice)
+	}
+	if rec := igloo("my-box"); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "ig-{name}") {
+		t.Errorf("an igloo outside the rule = %d %s", rec.Code, rec.Body)
+	}
+	if rec := igloo("ig-box"); rec.Code != http.StatusAccepted {
+		t.Errorf("an igloo within the rule = %d %s", rec.Code, rec.Body)
+	}
+	if c := decode[GetIglooChoices200JSONResponse](t, send(s, http.MethodGet, "/api/igloos/choices", "", alice)); c.NamingRule == nil || c.NamingRule.Id != "ig-locked" {
+		t.Errorf("the dialog's rule = %+v", c.NamingRule)
+	}
+	if rec := send(s, http.MethodPost, "/api/projects", `{"name":"Risk"}`, alice); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "pj-") {
+		t.Errorf("a project outside the rule = %d %s", rec.Code, rec.Body)
+	}
+	if rec := send(s, http.MethodPost, "/api/projects", `{"name":"pj-risk"}`, alice); rec.Code != http.StatusCreated {
+		t.Errorf("a project within the rule = %d %s", rec.Code, rec.Body)
+	}
+	// A project rule listed first does not become the repository's default.
+	s.source = source.New(map[string]source.Provider{source.GitHub: source.MockProvider{Name: source.GitHub, Prefix: "tok"}},
+		func(context.Context, string, string) (string, error) { return "tok", nil }, sourceEnts{})
+	if rec := send(s, http.MethodPost, "/api/projects", `{"name":"pj-lab","new_repo":{"location":"firm"}}`, alice); rec.Code != http.StatusCreated {
+		t.Errorf("a new repository with no rule named = %d %s", rec.Code, rec.Body)
+	}
+}

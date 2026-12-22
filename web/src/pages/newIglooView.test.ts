@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Entitlement, SettingDefinition } from '../api/client'
-import { changedSettings, chipFor, control, progress, sections, suggestName, summary, withShippedApps } from './newIglooView'
+import { changedSettings, chipFor, control, progress, sections, ruledName, suggestName, summary, withShippedApps } from './newIglooView'
 
 const def = (over: Partial<SettingDefinition>): SettingDefinition => ({
   key: 'x.y',
@@ -204,5 +204,12 @@ describe('withShippedApps', () => {
     const s = { 'workspace.apps': ['rstudio'] }
     expect(withShippedApps(s, undefined)).toBe(s)
     expect(withShippedApps({ x: 1 }, ['vscode'])).toEqual({ x: 1 })
+  })
+})
+
+describe('ruledName', () => {
+  it('previews the rule with the repository as {name}', () => {
+    expect(ruledName('ig', 'firm/Risk_Models')).toEqual({ rule: 'ig', name: 'risk-models', project: 'risk-models' })
+    expect(ruledName('ig', '', 'Risk Lab')).toEqual({ rule: 'ig', name: 'workspace', project: 'Risk Lab' })
   })
 })

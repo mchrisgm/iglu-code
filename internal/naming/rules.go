@@ -1,6 +1,7 @@
 package naming
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -274,4 +275,60 @@ func (s *Rules) Taken(ctx context.Context, appliesTo, ownerID, name string) (boo
 		return q.SiteNameTaken(ctx, name)
 	}
 	return false, nil
+}
+
+// Problem is why name follows none of the named rules of one kind, or
+// empty. A person with several may follow any one, and with none any name
+// will do (D-191). The names are ones people type whole, so a locked rule
+// asks for the whole template and an editable one for its leading text.
+func (s *Rules) Problem(ctx context.Context, ids []string, kind, owner, name string, now time.Time) (string, error) {
+	first := ""
+	for _, id := range ids {
+		rule, err := s.Get(ctx, id)
+		var gone *Problem
+		if errors.As(err, &gone) || err == nil && rule.AppliesTo != kind {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		why, err := s.breaks(ctx, rule.Rule, owner, name, now)
+		if err != nil || why == "" {
+			return "", err
+		}
+		if first == "" {
+			first = why
+		}
+	}
+	return first, nil
+}
+
+// breaks is how name breaks one rule, or empty.
+func (s *Rules) breaks(ctx context.Context, rule Rule, owner, name string, now time.Time) (string, error) {
+	check := rule.Check
+	if rule.UserEditable == Editable {
+		check = rule.CheckEdited
+	}
+	if violations := check(name, ""); len(violations) > 0 {
+		return violations[0].Message, nil
+	}
+	if rule.UserEditable == Editable {
+		return "", nil
+	}
+	v, groups, err := s.Person(ctx, owner)
+	if err != nil {
+		return "", err
+	}
+	v.Now = now
+	if len(groups) == 0 {
+		groups = []Group{{}}
+	}
+	cost := v.CostCentre
+	for _, g := range groups {
+		v.Group, v.CostCentre = g.Name, cmp.Or(cost, g.CostCentre)
+		if rule.Follows(name, v) {
+			return "", nil
+		}
+	}
+	return "Your firm names " + rule.AppliesTo + "s " + rule.Template + ". Choose a name that follows it.", nil
 }

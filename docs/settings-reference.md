@@ -826,6 +826,23 @@ Stop when idle after. How long an igloo may sit unused before Iglu stops it. 0 m
 | Sensitive | no |
 | Since | 0.1.0 |
 
+### `igloos.naming_rule`
+
+Igloo naming rules. The naming rules new igloo names follow, by rule ID. A name must follow one of them; the first names new igloos. None means any valid name.
+
+| | |
+|---|---|
+| Type | list of string |
+| Default | `[]` |
+| Subcategory | Templates |
+| Scopes | global, policy, user_override |
+| Policy merge | union |
+| Control | hard |
+| Restart needed | none |
+| Needs a second approver | no |
+| Sensitive | no |
+| Since | 0.1.0 |
+
 ### `igloos.allowed_templates`
 
 Templates. The templates igloos may be made from, by template ID.

@@ -8,7 +8,7 @@ import { RequestAccess } from './Access'
 import { Languages } from './Languages'
 import { NewIglooData, type Picks } from './NewIglooData'
 import { busy, statusLabel, type Igloo } from './iglooView'
-import { changedSettings, choiceWord, progress, sections, suggestName, summary, withShippedApps, type Drawn } from './newIglooView'
+import { changedSettings, choiceWord, progress, ruledName, sections, suggestName, summary, withShippedApps, type Drawn } from './newIglooView'
 import './new-igloo.css'
 import { chosenRuntimes, langName, pickerLabel } from './runtimeView'
 import { severityText } from './templateView'
@@ -186,7 +186,7 @@ function SetUp({ loaded, taken, editing, project, onDirty, onCancel, onCreated, 
   const keys = useMemo(() => drawn.flatMap((s) => s.groups.flatMap((g) => g.fields.map((f) => f.def.key))), [drawn])
 
   const [from, setFrom] = useState<'clone' | 'blank'>(project && project.repos.length === 0 ? 'blank' : 'clone')
-  const [name, setName] = useState(() => suggestName('', taken))
+  const [name, setName] = useState(() => (choices.naming_rule ? '' : suggestName('', taken)))
   const [named, setNamed] = useState(false) // the person typed a name: stop suggesting one
   const [description, setDescription] = useState('')
   const [rows, setRows] = useState<Row[]>(() =>
@@ -241,9 +241,21 @@ function SetUp({ loaded, taken, editing, project, onDirty, onCancel, onCreated, 
 
   const cloning = from === 'clone'
   const picked = rows.filter((r) => r.repo)
-  // Name it after the first repository until the person names it.
+  // Name it after the first repository until the person names it, by their
+  // naming rule when they have one.
+  const rule = choices.naming_rule
   useEffect(() => {
-    if (!named) setName(suggestName(cloning ? (picked[0]?.repo ?? '') : '', taken))
+    if (named || editing) return
+    const from = cloning ? (picked[0]?.repo ?? '') : ''
+    if (!rule) return setName(suggestName(from, taken))
+    let stale = false
+    sendJSON<components['schemas']['NamePreview']>('POST', '/api/naming/preview', ruledName(rule.id, from, project?.name)).then(
+      (p) => !stale && setName(p.suggestion ?? p.name),
+      () => undefined, // the person names it; Create says what is wrong
+    )
+    return () => {
+      stale = true
+    }
   }, [named, cloning, picked[0]?.repo])
 
   const full = !editing && choices.counts.igloos >= choices.counts.max_igloos
@@ -354,7 +366,7 @@ function SetUp({ loaded, taken, editing, project, onDirty, onCancel, onCreated, 
                   changed(setName)(e.target.value)
                   emitTutorialEvent({ event: 'dialog.field_set', data: { field: 'name', value: e.target.value } })
                 }}
-                help="Lower-case letters, numbers and hyphens, 3 to 64 characters. None of your igloos may have it already."
+                help={`${rule ? `Your firm names igloos ${rule.template}. ` : ''}Lower-case letters, numbers and hyphens, 3 to 64 characters. None of your igloos may have it already.`}
                 error={problem.name}
                 autoComplete="off"
                 spellCheck={false}

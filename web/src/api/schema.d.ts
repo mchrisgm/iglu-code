@@ -9571,6 +9571,7 @@ export interface components {
             };
         };
         IglooChoices: {
+            naming_rule?: components["schemas"]["NamingRule"];
             /**
              * @description The AI providers the person may give an igloo (spec §12.11):
              *     enabled, allowed by their policies and, in gateway-only mode,

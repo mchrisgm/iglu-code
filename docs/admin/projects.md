@@ -56,6 +56,13 @@ While you edit a rule, the **Example** box renders it for a project name and a p
 you pick, and shows what breaks the rule. The same check runs for everyone through
 `POST /api/naming/preview`.
 
+**Igloo names** follow the rules a policy lists in `igloos.naming_rule`, and **project
+names** the project rules among `projects.naming_rules`. A name must follow one of them,
+with locked and editable meaning what they do for
+[site names](hosting.md). The new-igloo dialog suggests a name from the first rule.
+Practice igloos and names that already exist are exempt; with no rule any valid name
+will do.
+
 A rule that a policy names cannot be deleted. Remove it from those policies first.
 
 ## Repository locations

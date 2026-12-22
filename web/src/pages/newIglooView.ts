@@ -61,6 +61,12 @@ export function suggestName(from: string, taken: string[]): string {
   return name
 }
 
+/** The preview that names a new igloo by the person's naming rule: {name} is the repository's, {project} the project's (spec §10.1). */
+export function ruledName(rule: string, from: string, project?: string) {
+  const name = suggestName(from, [])
+  return { rule, name, project: project || name }
+}
+
 export type Drawn = { def: SettingDefinition; control: Exclude<Control, { kind: 'hidden' }> }
 export type Section = { id: string; name: string; groups: { name: string; fields: Drawn[] }[] }
 
